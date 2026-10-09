@@ -174,6 +174,37 @@ pub fn weights_path(record: &ModelRecord) -> Option<PathBuf> {
         .map(|f| file_path(&record.id, f))
 }
 
+/// The weights a load reads from disk, in MiB: the weights file or every
+/// shard of a shard set.
+pub fn weights_mib(record: &ModelRecord) -> u64 {
+    record
+        .files
+        .iter()
+        .filter(|file| matches!(file.part.as_str(), "weights" | "shard"))
+        .map(|file| file.size_bytes)
+        .sum::<u64>()
+        / (1024 * 1024)
+}
+
+/// Every file of a model, in MiB: what a media runtime reads for a job.
+pub fn files_mib(record: &ModelRecord) -> u64 {
+    record.files.iter().map(|file| file.size_bytes).sum::<u64>() / (1024 * 1024)
+}
+
+/// The memory a loaded projector takes, in MiB: its weights and buffers
+/// take about a third more than its file.
+pub fn projector_mib(record: &ModelRecord) -> u64 {
+    record
+        .files
+        .iter()
+        .filter(|file| file.part == "projector")
+        .map(|file| file.size_bytes)
+        .sum::<u64>()
+        / (1024 * 1024)
+        * 4
+        / 3
+}
+
 pub fn projector_path(record: &ModelRecord) -> Option<PathBuf> {
     record
         .files
@@ -190,6 +221,48 @@ pub fn gguf_info(record: &ModelRecord) -> Result<crate::gguf::GgufInfo> {
         .map(|file| file_path(&record.id, file))
         .collect();
     crate::gguf::inspect_files(&paths)
+}
+
+/// The name a model goes by wherever the person sees it: a curated model's
+/// own name; a Hub download's repository name without a trailing segment
+/// that names its file format, words split on dashes and underscores, with
+/// its quantization beside it when the library holds the repository in
+/// more than one file. `curated` holds the ids the release's catalogue
+/// names.
+pub fn label(record: &ModelRecord, library: &[ModelRecord], curated: &[String]) -> String {
+    if curated.contains(&record.id) {
+        return record.name.clone();
+    }
+    let suffix = format!("-{}", record.format).to_lowercase();
+    let bare: String = if record.name.to_lowercase().ends_with(&suffix) {
+        let keep = record.name.chars().count() - suffix.chars().count();
+        record.name.chars().take(keep).collect()
+    } else {
+        record.name.clone()
+    };
+    let mut name = String::with_capacity(bare.len());
+    let mut joined = false;
+    for c in bare.chars() {
+        if c == '-' || c == '_' {
+            if !joined {
+                name.push(' ');
+                joined = true;
+            }
+        } else {
+            name.push(c);
+            joined = false;
+        }
+    }
+    let name = name.trim().to_string();
+    let held = library
+        .iter()
+        .filter(|other| other.name == record.name && !curated.contains(&other.id))
+        .count();
+    if held > 1 && !record.quantization.is_empty() {
+        format!("{name} {}", record.quantization)
+    } else {
+        name
+    }
 }
 
 /// Auxiliary weights a target model's speculative decoding uses; never a

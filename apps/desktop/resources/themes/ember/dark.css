@@ -1,51 +1,15 @@
-/* Ember, dark: generated from one accent. Token values only. */
+/* Ember, dark: generated from #ff5e2e. Colours only. */
 .hs-shell {
   --bg: #0d0704;
-  --fadeL:
-    radial-gradient(
-      460px 360px at 2% 0%,
-      rgba(255, 98, 51, 0.176) 0%,
-      rgba(255, 98, 51, 0.096) 40%,
-      rgba(255, 98, 51, 0) 85%
-    ),
-    radial-gradient(
-      480px 600px at 9% 50%,
-      rgba(255, 43, 20, 0.096) 0%,
-      rgba(255, 43, 20, 0.051) 40%,
-      rgba(255, 43, 20, 0) 85%
-    ),
-    radial-gradient(
-      560px 200px at 62% 0%,
-      rgba(255, 138, 61, 0.128) 0%,
-      rgba(255, 138, 61, 0.064) 40%,
-      rgba(255, 138, 61, 0) 85%
-    ),
-    radial-gradient(
-      420px 460px at 2% 102%,
-      rgba(255, 98, 51, 0.096) 0%,
-      rgba(255, 98, 51, 0.045) 40%,
-      rgba(255, 98, 51, 0) 85%
-    ),
-    radial-gradient(
-      600px 230px at 45% -8%,
-      rgba(255, 43, 20, 0.102) 0%,
-      rgba(255, 43, 20, 0.051) 40%,
-      rgba(255, 43, 20, 0) 85%
-    ),
-    radial-gradient(
-      520px 210px at 88% -6%,
-      rgba(255, 98, 51, 0.109) 0%,
-      rgba(255, 98, 51, 0.058) 40%,
-      rgba(255, 98, 51, 0) 85%
-    );
+  --fade-1: rgba(255, 98, 51, 0.176) 0%, rgba(255, 98, 51, 0.096) 40%, rgba(255, 98, 51, 0) 85%;
+  --fade-2: rgba(255, 43, 20, 0.096) 0%, rgba(255, 43, 20, 0.051) 40%, rgba(255, 43, 20, 0) 85%;
+  --fade-3: rgba(255, 138, 61, 0.128) 0%, rgba(255, 138, 61, 0.064) 40%, rgba(255, 138, 61, 0) 85%;
+  --fade-4: rgba(255, 98, 51, 0.096) 0%, rgba(255, 98, 51, 0.045) 40%, rgba(255, 98, 51, 0) 85%;
+  --fade-5: rgba(255, 43, 20, 0.102) 0%, rgba(255, 43, 20, 0.051) 40%, rgba(255, 43, 20, 0) 85%;
+  --fade-6: rgba(255, 98, 51, 0.109) 0%, rgba(255, 98, 51, 0.058) 40%, rgba(255, 98, 51, 0) 85%;
   --glassrgb: 26 14 10;
-  --glassa: 0.44;
-  --gloss: linear-gradient(
-    180deg,
-    rgba(226, 188, 177, 0.08),
-    rgba(226, 188, 177, 0.02) 140px,
-    rgba(226, 188, 177, 0) 45%
-  );
+  --gloss-hi: rgba(226, 188, 177, 0.08);
+  --gloss-lo: rgba(226, 188, 177, 0.02);
   --glossline: rgba(226, 188, 177, 0.12);
   --text: #f5e9e5;
   --mut: #b5958c;
@@ -66,6 +30,7 @@
   --scroll: rgba(226, 188, 177, 0.16);
   --scrollhov: rgba(226, 188, 177, 0.34);
   --accent: #ff5e2e;
+  --link: #ff5e2e;
   --accent-grad: radial-gradient(
     95% 130% at 50% 96%,
     #f4dad2 0%,
@@ -82,28 +47,23 @@
     #c65a39 72%,
     #9e482e 100%
   );
-  --accent-conic: conic-gradient(
-    from 30deg,
-    #cc2f00,
-    #ff3b00,
-    #ff6638,
-    #fc9f83,
-    #f4dad2
-  );
-  --accent-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
-    0 2px 8px rgba(255, 94, 46, 0.35);
-  --accent-glow: 0 12px 32px rgba(255, 94, 46, 0.3);
   --accent-ink: #230d06;
+  --accent-glow-tint: rgba(255, 94, 46, 0.3);
+  --accent-shadow-tint: rgba(255, 94, 46, 0.35);
   --mark-hi: #fc9f83;
   --mark-lo: #ff3b00;
   --bubu: #f9f2f0;
   --bubut: #190e0b;
   --tiprgb: 38 19 13;
-  --tipa: 0.32;
   --tipline: rgba(226, 188, 177, 0.16);
-  --grain: 0.02;
   --glimmer: rgba(226, 188, 177, 0.5);
   --barbg: rgba(13, 7, 4, 0.32);
-  --wshadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);
+  --wshadow-near: rgba(0, 0, 0, 0.4);
+  --wshadow-far: rgba(0, 0, 0, 0.45);
+  --market-blob-1: rgba(168, 66, 36, 0.6);
+  --market-blob-2: rgba(160, 34, 68, 0.52);
+  --market-blob-3: rgba(149, 118, 32, 0.56);
+  --market-blob-4: rgba(133, 78, 28, 0.64);
+  --market-wash-top: #25130e;
+  --market-wash-foot: #180c0c;
 }

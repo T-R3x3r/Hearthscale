@@ -5,10 +5,15 @@ import {
   InfoRow,
   SettingsNote,
   SettingsSection,
+  SettingsSelect,
   ToggleRow,
   percentWords,
 } from '@hearthscale/ui';
+import { browserApps } from '../../../../../shared/browser.ts';
+import { SYSTEM_APP } from '../../../../../shared/system-app.ts';
 import { client } from '../../../platform.ts';
+import { useShell } from '../../context.ts';
+import { appTitle, openersOf, placesOf, systemShows } from '../../platform.ts';
 import { drainWords, useUpdates } from '../../updates.tsx';
 import { plural, problemWords, runningWords } from '../../words.ts';
 
@@ -64,8 +69,15 @@ function ReleaseLink({ version }: { version: string }) {
   );
 }
 
-/** Startup preferences, the client's onboarding, and the desktop client's
- *  update controls. */
+/** The choice in a file kind's row that drops its default. */
+const CHOOSE_EACH_TIME = '';
+
+/** The row of a kind of file's default, by its extension. */
+export const fileRowId = (kind: string) => `file${kind}`;
+
+/** Startup preferences, the client's onboarding, the desktop client's
+ *  update controls, the browser web links open in, and the app each kind
+ *  of file opens in by default. */
 export function GeneralPage({
   apps,
   onShowOnboarding,
@@ -75,6 +87,10 @@ export function GeneralPage({
   onShowOnboarding: () => void;
 }) {
   const services = useServices(apps);
+  const { panels } = useShell();
+  const fileDefaults = Object.entries(panels.fileDefaults ?? {})
+    .filter(([kind, place]) => placesOf(apps, kind).includes(place))
+    .sort(([a], [b]) => a.localeCompare(b));
   const [automatic, setAutomatic] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -218,6 +234,44 @@ export function GeneralPage({
         </>
       )}
       {updates.confirm}
+      <SettingsSection>Web</SettingsSection>
+      <InfoRow
+        id="browser"
+        title="Open web links in"
+        value={
+          <SettingsSelect
+            label="Open web links in"
+            value={panels.browser?.id ?? SYSTEM_APP}
+            options={[
+              ...browserApps(apps).map((app) => ({ value: app.id, label: appTitle(app) })),
+              { value: SYSTEM_APP, label: 'System browser' },
+            ]}
+            onPick={panels.pickBrowser}
+          />
+        }
+      />
+      {fileDefaults.length > 0 && <SettingsSection>Files</SettingsSection>}
+      {fileDefaults.map(([kind, place]) => (
+        <InfoRow
+          key={kind}
+          id={fileRowId(kind)}
+          title={`Open ${kind} files in`}
+          value={
+            <SettingsSelect
+              label={`Open ${kind} files in`}
+              value={place}
+              options={[
+                ...openersOf(apps, kind).map((app) => ({ value: app.id, label: appTitle(app) })),
+                ...(systemShows(kind) ? [{ value: SYSTEM_APP, label: 'System app' }] : []),
+                { value: CHOOSE_EACH_TIME, label: 'Choose each time' },
+              ]}
+              onPick={(next) =>
+                panels.setFileDefault(kind, next === CHOOSE_EACH_TIME ? null : next)
+              }
+            />
+          }
+        />
+      ))}
       <SettingsSection>Services</SettingsSection>
       {services.length === 0 && (
         <InfoRow id="services" title="No installed app runs as a service." value={null} />

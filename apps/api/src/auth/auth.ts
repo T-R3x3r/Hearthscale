@@ -4,6 +4,7 @@ import { betterAuth } from 'better-auth';
 import { emailOTP, lastLoginMethod } from 'better-auth/plugins';
 import { config, hasAuth, socialProviders } from '../config.js';
 import { getDb } from '../db/client.js';
+import { removePublisher } from '../market/registry.js';
 import { queueCodeMail } from './code-mail.js';
 import { authHash, CODE_SECONDS } from './code-security.js';
 
@@ -24,7 +25,7 @@ function buildAuth() {
     socialProviders: Object.fromEntries(
       socialProviders().map((provider) => [provider, config.auth[provider]]),
     ),
-    user: { deleteUser: { enabled: true } },
+    user: { deleteUser: { enabled: true, beforeDelete: (user) => removePublisher(user.id) } },
     plugins: [
       emailOTP({
         otpLength: 6,

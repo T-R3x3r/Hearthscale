@@ -1,11 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
-import { PostMessageTransport } from '@modelcontextprotocol/ext-apps';
-import type { Content, RealmAppearance, Structured } from '@hearthscale/contract';
-
-/** Where a view sits: inline in the transcript, in the sidebar's panel,
- *  or over the inner window. */
-export type ViewMode = 'inline' | 'panel' | 'fullscreen';
+import type { Protocol } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type { Notification, Request, Result } from '@modelcontextprotocol/sdk/types.js';
+import {
+  MCP_DISPLAY_MODES,
+  VIEW_ASSET_SCHEME,
+  VIEW_EXTENSION_METHODS,
+  VIEW_EXTENSIONS,
+  type Content,
+  type DisplayMode,
+  type HearthscaleHostCapability,
+  type ModelContextState,
+  type OpenedFile,
+  type ViewAppearance,
+  type ResourceWrite,
+  type ResourceWriteResult,
+  type SettingValues,
+  type Structured,
+  type Uses,
+  type ViewExtensionMethod,
+  type ViewPermission,
+  type ViewPolicy,
+  type ViewResourceRead,
+  type ViewSize,
+} from '@hearthscale/contract';
+import { readSlots, readTabName, type SlotHost, type TabName } from '../chat/slots.js';
+import { useFloatingTips } from '../ShellMenu.js';
+import { CloseGlyph, ExpandGlyph, ModalGlyph } from '../shell-icons.js';
+import { FrameTransport } from './frameTransport.js';
 
 /** One tool result a view renders, and where it came from. */
 export interface ViewTarget {
@@ -17,71 +39,229 @@ export interface ViewTarget {
   result: ViewResult;
 }
 
+/** A view outside any transcript, a view surface that fills a tab or a
+ *  modal: its app, the view's id, the tool input it opens with, and its
+ *  first tool result: `result` where the window has one, else what the
+ *  tool its surface names answers for that input; and the app-relative
+ *  address a link opened it on, which it reads as `openai/deepLink`. It
+ *  renders no tool result of a conversation. */
+export interface TabViewTarget {
+  app: string;
+  view: string;
+  arguments: Record<string, unknown>;
+  tool?: string;
+  result?: ViewResult;
+  path?: string;
+}
+
 /** A tool result as a view receives it. */
-interface ViewResult {
+export interface ViewResult {
   content: Content[];
   structured?: Structured;
   isError: boolean;
 }
 
+/** A hosted view as the platform registered it: the instance the host
+ *  names it by, the placements its app declares for it, its title, what
+ *  it may reach, its app's `uses`, its app's settings when the app
+ *  declares any, and whether a `ui://` view's server asks for the host's
+ *  border. */
+export interface ViewInstance {
+  instance: string;
+  sizes: ViewSize[];
+  title: string;
+  policy: ViewPolicy;
+  uses: Uses[];
+  settings?: SettingValues;
+  prefersBorder?: boolean;
+}
+
+/** A view whose extensions a host serves: its instance, its app, the
+ *  conversation whose transcript shows it, if any, and its app's `uses`. */
+export interface ExtensionView {
+  instance: string;
+  app: string;
+  session?: string;
+  uses: Uses[];
+}
+
+/** What a view's `sampling/createMessage` asks the model to write on:
+ *  the conversation so far, as text, the system prompt, and the most
+ *  tokens and the temperature. */
+export interface SampleRequest {
+  messages: { role: 'user' | 'assistant'; text: string }[];
+  system?: string;
+  maxTokens: number;
+  temperature?: number;
+}
+
+/** The message the model wrote, the card it ran on, and why it stopped. */
+export interface SampledMessage {
+  text: string;
+  model: string;
+  stop: 'endTurn' | 'maxTokens';
+}
+
+/** The extensions of one hosted view, as its host serves them. */
+export interface ViewExtensions {
+  /** One call whose `uses` entry the view's app names, and that a click
+   *  inside the view started where its method needs one; answers the
+   *  method's result. */
+  call(
+    method: ViewExtensionMethod,
+    params: Record<string, unknown>,
+  ): Promise<Record<string, unknown>>;
+  /** One message the model writes for a view whose app names `models`
+   *  in `uses`, on its app's chat card. */
+  sample(request: SampleRequest): Promise<SampledMessage>;
+  /** The files the person picks in the system's dialog, of the kinds
+   *  `accept` names, as files the view's app opened; none when the person
+   *  cancels. */
+  selectFiles(options: { accept?: string[]; multiple: boolean }): Promise<OpenedFile[]>;
+  /** Keeps bytes the view hands over as an asset of its conversation,
+   *  else of its app; answers the asset's id. */
+  upload(file: { name: string; mediaType: string; blob: string }): Promise<string>;
+  /** Ends the view's completions, terminal streams and notifications. */
+  close(): void;
+}
+
+/** A message a view asks the host to send: its content blocks, the
+ *  conversation it goes to, whether it is sent or left in the composer,
+ *  and whether a click inside the view started it. */
+export interface ViewMessage {
+  content: object[];
+  target?: 'active' | 'new';
+  send?: boolean;
+  activation: boolean;
+}
+
+/** A file a view hands over to be saved: its name, its media type, and
+ *  its bytes as text or in base64. */
+export type ViewDownload = { name: string; mediaType: string } & (
+  { text: string } | { blob: string }
+);
+
 /** How a host reaches the platform on a view's behalf. */
 export interface ViewSource {
-  /** The proxy document, on an origin of its own. */
-  proxyUrl: string;
-  /** The daemon's origin, which the view's document may load from. */
-  origin(): Promise<string>;
+  /** The proxy document of one view, on an origin of its app's own,
+   *  whose answer carries the view's policy. */
+  proxyUrl(app: string, view: string): string;
   resource(app: string, view: string): Promise<string>;
-  /** Registers the hosted view and answers its instance, the placements
-   *  its app declares for it and its title. */
-  instance(target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[]; title: string }>;
+  /** Registers the hosted view. */
+  instance(target: ViewTarget | TabViewTarget): Promise<ViewInstance>;
+  /** Lets go of the hosted view once its frame is gone. */
+  release(instance: string): Promise<void>;
   call(
     instance: string,
     name: string,
     input: Record<string, unknown>,
     activation: { label?: string } | null,
   ): Promise<ViewResult>;
-  asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
-  /** Text the view drafts into the composer for the person to submit. */
-  message(text: string): void;
-  openLink(url: string): void;
-  /** Opens a copy of the view in another placement its app declares; the
-   *  frame that asked stays where it is. */
-  open(target: ViewTarget, mode: ViewMode): void;
+  /** A resource the view reads, through the platform, with the
+   *  request's `_meta`. */
+  read(instance: string, uri: string, meta?: Record<string, unknown>): Promise<ViewResourceRead>;
+  /** Writes a file opened in the view's app. */
+  write(instance: string, write: ResourceWrite): Promise<ResourceWriteResult>;
+  /** Watches a file opened in the view's app, or stops. */
+  subscribe(instance: string, uri: string): Promise<void>;
+  unsubscribe(instance: string, uri: string): Promise<void>;
+  /** Hears each change of a file the view watches. */
+  onResourceUpdated(instance: string, fn: (uri: string) => void): () => void;
+  /** The view's context: its blocks become chips of the window;
+   *  `activation` is whether a click inside the view started it. */
+  context(
+    instance: string,
+    update: {
+      content: object[];
+      structuredContent?: Record<string, unknown>;
+      activation: boolean;
+    },
+  ): Promise<{ updateId: string; state: ModelContextState | null }>;
+  /** Hears what the view's chips hold each time the person removes one
+   *  or a message takes them. */
+  onContext(instance: string, fn: (state: ModelContextState | null) => void): () => void;
+  /** Hears every value of an app's settings each time one changes. */
+  onSettings(app: string, fn: (values: SettingValues) => void): () => void;
+  /** The view's message: the conversation it went to, or the text the
+   *  composer takes. */
+  message(instance: string, message: ViewMessage): Promise<{ session: string } | { draft: string }>;
+  /** Text for the composer of the chat that shows the view. */
+  draft(text: string): void;
+  /** Shows a conversation a view's message started. */
+  show(session: string): void;
+  /** Saves a file where the person picks; false when the person cancels. */
+  download(file: ViewDownload): Promise<boolean>;
+  /** Opens a web address or a `hearthscale:` link a view links to; `from`
+   *  is the view's app. */
+  openLink(url: string, from: string): void;
+  /** Serves the `hearthscale/*` extensions and `openai/files/open` to one
+   *  view; `notify` sends the view one notification. */
+  extensions(
+    view: ExtensionView,
+    notify: (method: string, params: Record<string, unknown>) => void,
+  ): ViewExtensions;
   /** The look the host wears, which the view wears too. */
-  appearance: RealmAppearance;
+  appearance: ViewAppearance;
 }
 
 const HOST = { name: 'Hearthscale', version: '1' };
-
-/** The SDK's display modes for the host's placements: a view in the
- *  sidebar's panel is the SDK's picture-in-picture, docked. */
-const SDK_MODES: Record<ViewMode, 'inline' | 'pip' | 'fullscreen'> = {
-  inline: 'inline',
-  panel: 'pip',
-  fullscreen: 'fullscreen',
-};
-const HOST_MODES: Record<string, ViewMode> = {
-  inline: 'inline',
-  pip: 'panel',
-  fullscreen: 'fullscreen',
-};
-const ASSET_SCHEME = 'hearthscale-asset://';
 const TEARDOWN_MS = 2000;
 const MIN_HEIGHT = 48;
 const MAX_HEIGHT = 720;
 
 /** The height an inline view takes until it asks for its own. */
-export const START_HEIGHT = 240;
+const START_HEIGHT = 240;
 
 /** The height an inline view asked for, within the least and the most it
  *  may take. */
-export function viewHeight(asked: number): number {
+function viewHeight(asked: number): number {
   return Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.ceil(asked)));
 }
 
 /** The place in a view document's head where the platform leaves room
  *  for the host's look. */
 const APPEARANCE_MARKER = '<!--hearthscale:appearance-->';
+
+/** The frame takes the keyboard focus only right after the person's own
+ *  click or key press in it, so a view cannot take the keys typed into the
+ *  shell or another tile. The client turns the policy on with the Blink
+ *  feature `BlockingFocusWithoutUserActivation`. */
+const NO_FOCUS_THEFT = "focus-without-user-activation 'none'";
+
+/** The host that moves a view that renders a tool result between its
+ *  result, a tab of its own and a modal over its tile: where the view is
+ *  drawn, the move the view or the person asks for, which answers where
+ *  the view is drawn after it, and the app's mark and name, which the
+ *  view's bar shows under its result and in its modal. */
+export interface DisplayHost {
+  mode: DisplayMode;
+  request(mode: DisplayMode): DisplayMode;
+  head: ReactNode;
+}
+
+/** The modal over a view's tile: `open` shows a view surface of the
+ *  view's app in it and answers why it cannot, or null; `close`, which
+ *  only the view the modal shows has, closes it. */
+export interface ModalHost {
+  open(surface: string, input: Record<string, unknown>): string | null;
+  close?(): void;
+}
+
+/** The most a view's saved state may take, as JSON text. */
+export const WIDGET_STATE_MAX = 64 * 1024;
+
+/** Where a view's saved state is kept: the value it saved last, which a
+ *  view loaded again starts with, and the keeping of a new one. */
+export interface WidgetStateHost {
+  value: unknown;
+  save(state: unknown): void;
+}
+
+/** The bridge as the SDK's `Protocol` it extends: the bridge's
+ *  declaration names that base by a path a `NodeNext` build cannot
+ *  resolve, so its own type lacks the base's members. */
+const protocolOf = (bridge: AppBridge) =>
+  bridge as unknown as Protocol<Request, Notification, Result>;
 
 /** What the SDK carries to a view as its host context. */
 type HostContext = Parameters<AppBridge['setHostContext']>[0];
@@ -122,11 +302,11 @@ const STYLE_TOKENS: Record<string, string> = {
   '--font-heading-md-size': '--fs-title',
   '--font-heading-lg-size': '--fs-page',
   '--font-text-md-line-height': '--lh-body',
-  '--border-radius-xs': '--r-xs',
+  '--border-radius-xs': '--r-sm',
   '--border-radius-sm': '--r-ctl',
   '--border-radius-md': '--r-ctl',
-  '--border-radius-lg': '--r-row',
-  '--border-radius-xl': '--r-card',
+  '--border-radius-lg': '--r-card',
+  '--border-radius-xl': '--r-tile',
   '--border-width-regular': '--bw',
   '--shadow-sm': '--shadow-raise',
   '--shadow-md': '--shadow-pop',
@@ -135,7 +315,7 @@ const STYLE_TOKENS: Record<string, string> = {
 
 /** An appearance's layers, faces and font stacks as one sheet for a view
  *  document built on the design system. */
-function appearanceSheet(a: RealmAppearance): string {
+function appearanceSheet(a: ViewAppearance): string {
   const stacks = [
     a.fontApp && `--font-app: ${a.fontApp};`,
     a.fontMono && `--font-mono: ${a.fontMono};`,
@@ -147,21 +327,49 @@ function appearanceSheet(a: RealmAppearance): string {
 }
 
 /** The view's document wearing the host's look on its first paint. */
-function dressed(html: string, a: RealmAppearance): string {
+function dressed(html: string, a: ViewAppearance): string {
   return html
     .replace(/<html\b/, () => `<html data-theme="${a.scheme}" style="color-scheme: ${a.scheme}"`)
     .replace(APPEARANCE_MARKER, () => `<style id="hs-appearance">${appearanceSheet(a)}</style>`);
 }
 
-/** What the view starts with and follows: the scheme, its placement and
- *  the placements its app declares, the standard variables and faces,
- *  and the whole look for the document's own script. */
-function hostContext(
-  a: RealmAppearance,
-  mode: ViewMode,
-  sizes: ViewMode[],
-  element: Element,
-): HostContext {
+/** What the view follows besides the look: whether it is a surface that
+ *  fills a tab, where a result's view is drawn and whether it may move,
+ *  the size of its frame once laid out, what its chips hold, its app's
+ *  settings, the state it saved before it loaded, and the address a link
+ *  opened it on. */
+interface ViewState {
+  tab: boolean;
+  mode: DisplayMode;
+  movable: boolean;
+  size: FrameSize | null;
+  modelContext: ModelContextState | null;
+  settings: SettingValues | undefined;
+  widgetState: unknown;
+  deepLink: string | undefined;
+}
+
+/** The width and height of a view's frame, in whole pixels. */
+interface FrameSize {
+  width: number;
+  height: number;
+}
+
+/** The size of the container a view is drawn in, as MCP Apps names it: a
+ *  result's view under its call takes the height it asks for, up to the
+ *  most an inline view may take; a view in a tab or a modal fills its
+ *  frame. */
+function containerOf(state: ViewState, size: FrameSize): HostContext['containerDimensions'] {
+  return !state.tab && state.mode === 'inline'
+    ? { width: size.width, maxHeight: MAX_HEIGHT }
+    : size;
+}
+
+/** What the view starts with and follows: the scheme, its placement, the
+ *  size of its container, the standard variables and faces, the whole
+ *  look for the document's own script, what its chips hold, its app's
+ *  settings, its saved state, and the address a link opened it on. */
+function hostContext(a: ViewAppearance, element: Element, state: ViewState): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
   for (const [key, token] of Object.entries(STYLE_TOKENS)) {
@@ -170,10 +378,19 @@ function hostContext(
   }
   return {
     theme: a.scheme,
-    displayMode: SDK_MODES[mode],
-    availableDisplayModes: sizes.map((s) => SDK_MODES[s]),
+    displayMode: state.tab ? 'fullscreen' : MCP_DISPLAY_MODES[state.mode],
+    availableDisplayModes: state.tab
+      ? ['fullscreen']
+      : state.movable
+        ? ['inline', 'fullscreen']
+        : ['inline'],
+    ...(state.size && { containerDimensions: containerOf(state, state.size) }),
     styles: { variables, css: { fonts: a.fontFaces } },
     'hearthscale/appearance': appearanceSheet(a),
+    'openai/modelContext': state.modelContext,
+    ...(state.settings && { 'hearthscale/settings': state.settings }),
+    'hearthscale/widgetState': state.widgetState,
+    ...(state.deepLink !== undefined && { 'openai/deepLink': { url: state.deepLink } }),
   };
 }
 
@@ -186,7 +403,7 @@ function mcpContent(content: Content[]) {
       case 'asset':
         return {
           type: 'resource_link' as const,
-          uri: `${ASSET_SCHEME}${part.asset}`,
+          uri: `${VIEW_ASSET_SCHEME}${part.asset}`,
           name: part.name ?? part.asset,
           mimeType: part.mediaType,
         };
@@ -208,48 +425,159 @@ function mcpResult(result: ViewResult) {
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** The SDK's names of the device capabilities a manifest declares. */
+const SDK_PERMISSIONS: Record<
+  ViewPermission,
+  'camera' | 'microphone' | 'geolocation' | 'clipboardWrite'
+> = {
+  camera: 'camera',
+  microphone: 'microphone',
+  geolocation: 'geolocation',
+  'clipboard-write': 'clipboardWrite',
+};
+
+/** A policy's device capabilities as the SDK names them. */
+function sdkPermissions(policy: ViewPolicy) {
+  return Object.fromEntries(policy.permissions.map((p) => [SDK_PERMISSIONS[p], {}]));
+}
+
+/** Whether the proxy reported that a click inside the view started a
+ *  request. */
+function clicked(meta: unknown): boolean {
+  return (
+    typeof meta === 'object' &&
+    meta !== null &&
+    (meta as Record<string, unknown>)['hearthscale/activation'] === true
+  );
+}
+
+/** Whether an extension call runs only on a click inside the view: one
+ *  that sends the person's words, deletes what cannot come back, opens
+ *  something on the person's screen, or puts the app in a room. */
+function needsClick(method: ViewExtensionMethod, params: Record<string, unknown>): boolean {
+  switch (method) {
+    case 'hearthscale/sessions/create':
+      return params.message !== undefined;
+    case 'hearthscale/sessions/send':
+    case 'hearthscale/sessions/delete':
+    case 'hearthscale/sessions/projects/delete':
+    case 'hearthscale/roots/request':
+    case 'hearthscale/surfaces/open':
+    case 'openai/files/open':
+    case 'hearthscale/peers/create':
+    case 'hearthscale/peers/join':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** The file one embedded resource of `ui/download-file` holds, named by
+ *  the last part of its address. */
+function downloadOf(content: unknown): ViewDownload {
+  const resource =
+    typeof content === 'object' &&
+    content !== null &&
+    (content as { type?: unknown }).type === 'resource'
+      ? (
+          content as {
+            resource?: { uri?: unknown; mimeType?: unknown; text?: unknown; blob?: unknown };
+          }
+        ).resource
+      : undefined;
+  if (!resource || typeof resource.uri !== 'string')
+    throw new Error('the host saves only the bytes a view hands it, as an embedded resource');
+  const name = decodeURIComponent(resource.uri.split(/[/\\]/).pop() ?? '') || 'download';
+  const mediaType =
+    typeof resource.mimeType === 'string' ? resource.mimeType : 'application/octet-stream';
+  if (typeof resource.text === 'string') return { name, mediaType, text: resource.text };
+  if (typeof resource.blob === 'string') return { name, mediaType, blob: resource.blob };
+  throw new Error('an embedded resource holds its text or its blob');
+}
+
 /**
  * The trusted host of one MCP Apps view: a sandboxed proxy iframe on its
- * own origin, the `AppBridge` speaking the SDK's protocol over
+ * app's own origin, the `AppBridge` speaking the SDK's protocol over
  * `postMessage`, and the host's answers to what the view asks, each one
  * through the source the shell fills. The view sees the tool's input and
- * result, its app's offered tools, the owning session's assets, a way to
- * draft a message in the composer, and a way to open an `https:` page;
- * nothing else. A mutating or outbound call runs only on a click inside
- * the view, which the proxy reports from its own user activation. The
- * view wears the host's look from its first paint and follows each change.
+ * result, the tools of its app that its views may call, the resources the
+ * platform lets it read, and what its chips hold; it pushes context, sends
+ * or drafts a message, saves a file, opens an `https:` page or a
+ * `hearthscale:` link, names its tab, and calls the extensions its app
+ * names in `uses`. A call
+ * that changes something or reaches out, a message that is sent, a file
+ * that is saved, a `hearthscale:` link and an extension call that sends,
+ * deletes or opens need a click inside the view, which the proxy reports
+ * from its own user activation. A view that renders a result shows the
+ * host's bar over it under its result and in a modal; the view and the
+ * bar's presses ask its display host to move it into a tab of its own or
+ * a modal over its tile and back, and the host moves this same frame,
+ * never a copy, which fills the tab or the modal's plate. A view surface
+ * that fills a tab renders no result and fills its box.
+ * The view wears the host's look from its first paint and follows each
+ * change.
  * @category Chat
  */
 export function ViewFrame({
   target,
   source,
-  mode,
+  slots,
+  widgetState,
+  display,
+  modal,
+  naming,
 }: {
-  target: ViewTarget;
+  target: ViewTarget | TabViewTarget;
   source: ViewSource;
-  mode: ViewMode;
+  /** The host of the slots the view reserves; a view in a transcript
+   *  reserves none. */
+  slots?: SlotHost;
+  /** Where the view's saved state is kept; without it the view saves
+   *  none. */
+  widgetState?: WidgetStateHost;
+  /** What moves a result's view into a tab of its own and back; without
+   *  it the view stays under its result. */
+  display?: DisplayHost;
+  /** The modal over the view's tile; without it the view opens none. */
+  modal?: ModalHost;
+  /** Names the tab the view shows in, or will show in; without it the
+   *  view names none. */
+  naming?: (change: TabName) => void;
 }) {
+  /** The tool result the view renders; null for a view that fills a tab. */
+  const rendered = 'call' in target ? target : null;
+  /** The view surface; null for a view that renders a tool result. */
+  const surface = 'call' in target ? null : target;
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
   const [height, setHeight] = useState(START_HEIGHT);
   const [failure, setFailure] = useState<string | null>(null);
-  const [minted, setMinted] = useState<{
-    instance: string;
-    sizes: ViewMode[];
-    title: string;
-  } | null>(null);
-  const latest = useRef({ source, mode });
-  latest.current = { source, mode };
+  const [minted, setMinted] = useState<ViewInstance | null>(null);
+  const [modelContext, setModelContext] = useState<ModelContextState | null>(null);
+  const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
+  /** The size of the view's frame, which the view reads as its
+   *  container's. */
+  const [size, setSize] = useState<FrameSize | null>(null);
+  /** Where a result's view is drawn now. */
+  const mode: DisplayMode = display?.mode ?? 'inline';
+  const latest = useRef({ source, mode, slots, widgetState, display, modal, naming });
+  latest.current = { source, mode, slots, widgetState, display, modal, naming };
+  /** The state the view saved before this document loaded. */
+  const started = useRef<unknown>(null);
 
   // The view is registered before its frame loads: its title names the
-  // frame, and its declared placements are in the context it starts with.
+  // frame, and what it may reach is in the capabilities it starts with.
+  // It is released once the frame is gone.
   useEffect(() => {
     let gone = false;
     setMinted(null);
     setFailure(null);
-    latest.current.source.instance(target).then(
+    const minting = latest.current.source.instance(target);
+    minting.then(
       (answer) => {
-        if (!gone) setMinted(answer);
+        if (gone) return;
+        setMinted(answer);
+        setSettings(answer.settings);
       },
       (e: unknown) => {
         if (!gone) setFailure(words(e));
@@ -257,61 +585,154 @@ export function ViewFrame({
     );
     return () => {
       gone = true;
+      void minting
+        .then((answer) => latest.current.source.release(answer.instance))
+        .catch(() => undefined);
     };
-  }, [target.session, target.call, target.app, target.view]);
+  }, [rendered?.session, rendered?.call, target.app, target.view]);
+
+  /** Whether a result's view may move out from under its result, into a
+   *  tab or a modal. */
+  const movable =
+    rendered !== null && display !== undefined && minted?.sizes.includes('fullscreen') === true;
 
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame?.contentWindow) return;
     let disposed = false;
-    const { instance, sizes } = minted;
+    const { instance, policy, uses } = minted;
+    const permissions = sdkPermissions(policy);
+    started.current = latest.current.widgetState?.value ?? null;
+    const hearthscale: HearthscaleHostCapability = {
+      extensions: VIEW_EXTENSIONS.filter((extension) => uses.includes(extension)),
+    };
+    const blocks = {
+      text: {},
+      image: {},
+      audio: {},
+      resource: {},
+      resourceLink: {},
+    };
     const bridge = new AppBridge(
       null,
       HOST,
       {
         openLinks: {},
-        message: {},
+        downloadFile: {},
+        message: blocks,
+        updateModelContext: { ...blocks, structuredContent: {} },
         serverTools: { listChanged: false },
         serverResources: {},
+        ...(uses.includes('models') && { sampling: {} }),
+        sandbox: {
+          csp: {
+            connectDomains: policy.connectDomains,
+            resourceDomains: policy.resourceDomains,
+            frameDomains: policy.frameDomains,
+          },
+          permissions,
+        },
+        experimental: {
+          'openai/modelContext': {},
+          'openai/message': {},
+          'openai/resource': {},
+          ...(uses.includes('files.open') && { 'openai/files': {} }),
+          hearthscale,
+        },
       },
       {
-        hostContext: hostContext(
-          latest.current.source.appearance,
-          latest.current.mode,
-          sizes,
-          frame,
-        ),
+        hostContext: hostContext(latest.current.source.appearance, frame, {
+          tab: rendered === null,
+          mode: latest.current.mode,
+          movable,
+          size: null,
+          modelContext: null,
+          settings: minted.settings,
+          widgetState: started.current,
+          deepLink: surface?.path,
+        }),
       },
     );
     bridgeRef.current = bridge;
+    const served = latest.current.source.extensions(
+      {
+        instance,
+        app: target.app,
+        ...(rendered && { session: rendered.session }),
+        uses,
+      },
+      (method, params) => {
+        if (!disposed) {
+          void protocolOf(bridge)
+            .notification({ method, params })
+            .catch(() => undefined);
+        }
+      },
+    );
     bridge.onsandboxready = () => {
       void (async () => {
         try {
-          const { source: live } = latest.current;
-          const [html, origin] = await Promise.all([
-            live.resource(target.app, target.view),
-            live.origin(),
-          ]);
+          const html = await latest.current.source.resource(target.app, target.view);
           if (disposed) return;
           await bridge.sendSandboxResourceReady({
             html: dressed(html, latest.current.source.appearance),
-            sandbox: 'allow-scripts',
-            csp: { resourceDomains: [origin], connectDomains: [] },
+            permissions,
           });
         } catch (e) {
           setFailure(words(e));
         }
       })();
     };
+    /** What the tool a view surface names answers for its input, or why
+     *  it failed. */
+    const opening = (tool: string): Promise<ViewResult> =>
+      latest.current.source.call(instance, tool, target.arguments, null).catch((e: unknown) => ({
+        content: [{ kind: 'text', text: words(e) }],
+        isError: true,
+      }));
     bridge.oninitialized = () => {
       if (disposed) return;
+      latest.current.slots?.place([]);
+      latest.current.slots?.started();
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
-        await bridge.sendToolResult(mcpResult(target.result));
+        if (rendered) await bridge.sendToolResult(mcpResult(rendered.result));
+        else if (surface?.result) await bridge.sendToolResult(mcpResult(surface.result));
+        else if (surface?.tool) {
+          const first = await opening(surface.tool);
+          if (!disposed) await bridge.sendToolResult(mcpResult(first));
+        }
       })();
     };
+    if (uses.includes('models')) {
+      bridge.oncreatesamplingmessage = async (params) => {
+        if (params.tools?.length) throw new Error('the host samples no tool calls');
+        const textOf = (content: unknown): string => {
+          const blocks = Array.isArray(content) ? content : [content];
+          return blocks
+            .map((block: { type?: unknown; text?: unknown }) => {
+              if (block.type !== 'text' || typeof block.text !== 'string')
+                throw new Error('a sampled message holds text only');
+              return block.text;
+            })
+            .join('');
+        };
+        const answer = await served.sample({
+          messages: params.messages.map((m) => ({ role: m.role, text: textOf(m.content) })),
+          ...(params.systemPrompt && { system: params.systemPrompt }),
+          maxTokens: params.maxTokens,
+          ...(params.temperature !== undefined && { temperature: params.temperature }),
+        });
+        return {
+          role: 'assistant',
+          content: { type: 'text', text: answer.text },
+          model: answer.model,
+          stopReason: answer.stop,
+        };
+      };
+    }
     bridge.onsizechange = (params) => {
-      if (latest.current.mode === 'inline' && typeof params.height === 'number') {
+      if (typeof params.height === 'number' && rendered && latest.current.mode === 'inline') {
         setHeight(viewHeight(params.height));
       }
     };
@@ -320,12 +741,7 @@ export function ViewFrame({
       // the label is the view's own words for the control it drew.
       const meta = params._meta as Record<string, unknown> | undefined;
       const label = meta?.['hearthscale/label'];
-      const activation =
-        meta?.['hearthscale/activation'] === true
-          ? typeof label === 'string'
-            ? { label }
-            : {}
-          : null;
+      const activation = clicked(meta) ? (typeof label === 'string' ? { label } : {}) : null;
       const answer = await latest.current.source.call(
         instance,
         params.name,
@@ -334,42 +750,223 @@ export function ViewFrame({
       );
       return mcpResult(answer);
     };
-    bridge.onreadresource = async (params) => {
-      if (!params.uri.startsWith(ASSET_SCHEME))
-        throw new Error(`the view may not read ${params.uri}`);
-      const id = params.uri.slice(ASSET_SCHEME.length);
-      const asset = await latest.current.source.asset(instance, id);
-      return {
-        contents: [{ uri: params.uri, mimeType: asset.mediaType, blob: asset.blob }],
-      };
-    };
-    bridge.onmessage = async (params) => {
-      const text = (params.content as { type: string; text?: string }[])
-        .flatMap((c) => (c.type === 'text' && c.text ? [c.text] : []))
-        .join('\n');
-      if (!text) throw new Error('only text reaches the composer');
-      latest.current.source.message(text);
-      return { isError: false };
-    };
-    bridge.onopenlink = async (params) => {
-      if (!/^https:\/\//i.test(params.url)) throw new Error('only an https: link opens');
-      latest.current.source.openLink(params.url);
-      return { isError: false };
-    };
-    // A placement the view's app declares opens a copy of the view there;
-    // each frame answers with its own placement.
-    bridge.onrequestdisplaymode = async (params) => {
-      const asked = HOST_MODES[params.mode];
-      const own = latest.current.mode;
-      if (asked && asked !== own && sizes.includes(asked)) {
-        latest.current.source.open(target, asked);
+    bridge.onreadresource = (params, extra) =>
+      latest.current.source.read(
+        instance,
+        params.uri,
+        extra._meta as Record<string, unknown> | undefined,
+      );
+    // Every request the SDK has no handler of its own for: the slots, the
+    // focus and the name of the tab, modals, picked and uploaded files,
+    // saved state, the watches and writes of resources, the tab's web page
+    // and the `hearthscale/*` extensions.
+    protocolOf(bridge).fallbackRequestHandler = async (request) => {
+      const params = (request.params ?? {}) as Record<string, unknown>;
+      const { source: live } = latest.current;
+      switch (request.method) {
+        case 'hearthscale/ui/slots': {
+          if (!latest.current.slots) throw new Error('only a view that fills a tab reserves slots');
+          const reserved = readSlots(params);
+          if (typeof reserved === 'string') throw new Error(reserved);
+          latest.current.slots.place(reserved);
+          return {};
+        }
+        case 'hearthscale/ui/focus-slot':
+          if (typeof params.id !== 'string') throw new Error('id names the slot');
+          if (!clicked(params._meta))
+            throw new Error('the focus moves right after a click or key press in the view');
+          latest.current.slots?.focus(params.id);
+          return {};
+        case 'hearthscale/ui/set-tab': {
+          const { naming } = latest.current;
+          if (!naming) throw new Error('this view has no tab to name');
+          const named = readTabName(params);
+          if (typeof named === 'string') throw new Error(named);
+          naming(named);
+          return {};
+        }
+        case 'hearthscale/ui/open-modal': {
+          const host = latest.current.modal;
+          if (!host) throw new Error('this view opens no modal');
+          if (!clicked(params._meta)) throw new Error('a modal opens on a click inside the view');
+          const input = params.input ?? {};
+          if (
+            typeof params.surface !== 'string' ||
+            typeof input !== 'object' ||
+            input === null ||
+            Array.isArray(input)
+          )
+            throw new Error('the body is { surface, input? } with an object for input');
+          const refused = host.open(params.surface, input as Record<string, unknown>);
+          if (refused) throw new Error(refused);
+          return {};
+        }
+        case 'hearthscale/ui/close-modal':
+          if (!latest.current.modal?.close) throw new Error('this view is in no modal');
+          latest.current.modal.close();
+          return {};
+        case 'hearthscale/ui/select-files': {
+          if (!clicked(params._meta))
+            throw new Error('the picker opens on a click inside the view');
+          const accept = params.accept;
+          if (
+            accept !== undefined &&
+            (!Array.isArray(accept) || !accept.every((a) => typeof a === 'string'))
+          )
+            throw new Error('accept is a list of extensions and media types');
+          return {
+            files: await served.selectFiles({
+              ...(accept && { accept: accept as string[] }),
+              multiple: params.multiple === true,
+            }),
+          };
+        }
+        case 'hearthscale/ui/upload-file': {
+          const { name, mediaType, blob } = params;
+          if (typeof name !== 'string' || typeof mediaType !== 'string' || typeof blob !== 'string')
+            throw new Error('the body is { name, mediaType, blob }');
+          return { asset: await served.upload({ name, mediaType, blob }) };
+        }
+        case 'hearthscale/ui/set-widget-state': {
+          const keep = latest.current.widgetState;
+          if (!keep) throw new Error('this host keeps no state for the view');
+          const text = JSON.stringify(params.state ?? null);
+          if (text.length > WIDGET_STATE_MAX) {
+            throw new Error(`a view's state takes at most ${WIDGET_STATE_MAX} characters as JSON`);
+          }
+          keep.save(JSON.parse(text));
+          return {};
+        }
+        case 'resources/subscribe':
+        case 'resources/unsubscribe':
+          if (typeof params.uri !== 'string') throw new Error('a watch names a resource');
+          await (request.method === 'resources/subscribe' ? live.subscribe : live.unsubscribe)(
+            instance,
+            params.uri,
+          );
+          return {};
+        case 'openai/resources/write':
+          return live.write(instance, params as unknown as ResourceWrite);
       }
-      return { mode: SDK_MODES[own] };
+      if (request.method.startsWith('hearthscale/web/')) {
+        if (!latest.current.slots) throw new Error('only a view that fills a tab has a web page');
+        const { _meta: meta, ...rest } = params;
+        return latest.current.slots.web(request.method, rest, clicked(meta));
+      }
+      // An extension answers a view whose app names its entry in `uses`;
+      // the proxy reports whether a click inside the view started it.
+      if (Object.hasOwn(VIEW_EXTENSION_METHODS, request.method)) {
+        const method = request.method as ViewExtensionMethod;
+        const entry = VIEW_EXTENSION_METHODS[method];
+        if (!uses.includes(entry)) throw new Error(`the app does not name "${entry}" in "uses"`);
+        const { _meta: meta, ...rest } = params;
+        if (needsClick(method, rest) && !clicked(meta)) {
+          throw new Error(`${method} runs only on a click inside the view`);
+        }
+        return served.call(method, rest);
+      }
+      throw new Error(`the host answers no ${request.method}`);
     };
-    const transport = new PostMessageTransport(frame.contentWindow, frame.contentWindow);
+    bridge.onupdatemodelcontext = async (params, extra) => {
+      const answer = await latest.current.source.context(instance, {
+        content: (params.content ?? []) as object[],
+        ...(params.structuredContent && { structuredContent: params.structuredContent }),
+        activation: clicked(extra._meta),
+      });
+      if (!disposed) setModelContext(answer.state);
+      return { _meta: { 'openai/modelContext': { updateId: answer.updateId } } };
+    };
+    // The SDK's schemas of `ui/message` and `ui/download-file` keep no
+    // `_meta`; the request's own `_meta` reaches the handler as
+    // `extra._meta`.
+    bridge.onmessage = async (params, extra) => {
+      const meta = extra._meta as Record<string, unknown> | undefined;
+      const options = (meta?.['openai/message'] ?? {}) as { target?: unknown; send?: unknown };
+      const newOne = options.target === 'new';
+      const message: ViewMessage = {
+        content: params.content as object[],
+        ...(newOne && { target: 'new' as const }),
+        ...(options.send === false && { send: false }),
+        activation: clicked(meta),
+      };
+      if (surface) {
+        if (!latest.current.slots) throw new Error('this view sends no message');
+        await latest.current.slots.message(instance, message);
+        return { isError: false };
+      }
+      const answer = await latest.current.source.message(instance, message);
+      if ('draft' in answer) {
+        if (answer.draft) latest.current.source.draft(answer.draft);
+      } else if (newOne) latest.current.source.show(answer.session);
+      return { isError: false };
+    };
+    bridge.ondownloadfile = async (params, extra) => {
+      if (!clicked(extra._meta)) throw new Error('a file is saved on a click inside the view');
+      for (const content of params.contents) {
+        if (!(await latest.current.source.download(downloadOf(content)))) return { isError: true };
+      }
+      return { isError: false };
+    };
+    // On a click inside the view, an `https:` page opens in the person's
+    // browser and a `hearthscale:` link opens what it names in the window.
+    bridge.onopenlink = async (params, extra) => {
+      if (!/^(hearthscale:|https:\/\/)/i.test(params.url))
+        throw new Error('only an https: or a hearthscale: link opens');
+      if (!clicked(extra._meta)) throw new Error('a link opens on a click inside the view');
+      latest.current.source.openLink(params.url, target.app);
+      return { isError: false };
+    };
+    // A result's view moves between its result and a tab of its own; a
+    // mode it cannot take answers the mode it is in.
+    // `fullscreen` moves a view under its result into a tab of its own and
+    // keeps one in a tab or a modal where it is; `inline` brings it back
+    // under its result.
+    bridge.onrequestdisplaymode = async (params) => {
+      if (!rendered) return { mode: 'fullscreen' };
+      const { display: host, mode: now } = latest.current;
+      const want =
+        params.mode === 'inline'
+          ? 'inline'
+          : params.mode === 'fullscreen' && minted.sizes.includes('fullscreen')
+            ? now === 'inline'
+              ? 'tab'
+              : now
+            : null;
+      if (!host || !want) return { mode: MCP_DISPLAY_MODES[now] };
+      return { mode: MCP_DISPLAY_MODES[host.request(want)] };
+    };
+    const unhearContext = latest.current.source.onContext(instance, (state) => {
+      if (!disposed) setModelContext(state);
+    });
+    const unhearResources = latest.current.source.onResourceUpdated(instance, (uri) => {
+      if (!disposed) {
+        void protocolOf(bridge)
+          .notification({ method: 'notifications/resources/updated', params: { uri } })
+          .catch(() => undefined);
+      }
+    });
+    const unhearSettings = minted.settings
+      ? latest.current.source.onSettings(target.app, (values) => {
+          if (!disposed) setSettings(values);
+        })
+      : () => {};
+    const unhearSlots =
+      latest.current.slots?.listen((note) => {
+        if (!disposed)
+          void protocolOf(bridge)
+            .notification(note)
+            .catch(() => undefined);
+      }) ?? (() => {});
+    const transport = new FrameTransport(frame.contentWindow);
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));
     return () => {
       disposed = true;
+      served.close();
+      unhearContext();
+      unhearResources();
+      unhearSettings();
+      unhearSlots();
+      latest.current.slots?.place([]);
       bridgeRef.current = null;
       const done = bridge.teardownResource({}).catch(() => undefined);
       void Promise.race([done, new Promise((r) => setTimeout(r, TEARDOWN_MS))]).finally(() =>
@@ -378,32 +975,135 @@ export function ViewFrame({
     };
   }, [minted]);
 
-  // A change of look or placement reaches the running view.
+  // The frame's size follows its box: its tile, its modal, or the width of
+  // the transcript and the height the view asked for.
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame) return;
-    bridgeRef.current?.setHostContext(hostContext(source.appearance, mode, minted.sizes, frame));
-  }, [source.appearance, mode, minted]);
+    const observer = new ResizeObserver(() => {
+      const width = Math.round(frame.clientWidth);
+      const height = Math.round(frame.clientHeight);
+      setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [minted]);
+
+  // A change of look, of placement, of the frame's size, of the chips or
+  // of the settings reaches the running view.
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!minted || !frame) return;
+    bridgeRef.current?.setHostContext(
+      hostContext(source.appearance, frame, {
+        tab: rendered === null,
+        mode,
+        movable,
+        size,
+        modelContext,
+        settings,
+        widgetState: started.current,
+        deepLink: surface?.path,
+      }),
+    );
+  }, [source.appearance, mode, movable, size, modelContext, settings, minted, surface?.path]);
 
   return (
-    <div
-      className="hs-view-frame"
-      data-mode={mode}
-      style={mode === 'inline' ? { height } : undefined}
+    <>
+      {rendered && display && mode !== 'tab' && (
+        <ViewBar head={display.head} mode={mode} movable={movable} request={display.request} />
+      )}
+      <div
+        className="hs-view-frame"
+        data-mode={rendered ? mode : 'tab'}
+        data-border={minted?.prefersBorder === false ? 'false' : undefined}
+        style={rendered && mode === 'inline' ? { height } : undefined}
+      >
+        {failure ? (
+          <div className="hs-view-failure">{failure}</div>
+        ) : (
+          minted && (
+            <div className="hs-view-sheet">
+              <iframe
+                ref={frameRef}
+                className="hs-view-iframe"
+                src={source.proxyUrl(target.app, target.view)}
+                sandbox="allow-scripts allow-same-origin"
+                allow={[NO_FOCUS_THEFT, ...minted.policy.permissions].join('; ')}
+                title={minted.title}
+                aria-label={minted.title}
+              />
+            </div>
+          )
+        )}
+      </div>
+    </>
+  );
+}
+
+/** A press of a view's bar, its name in a tooltip. */
+function BarPress({
+  label,
+  onPress,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  const { hover, tip } = useFloatingTips('top')(label, label);
+  return (
+    <span
+      className="hs-hovbox-ink hs-inkdim hs-panel-button"
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      onClick={onPress}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onPress();
+      }}
+      {...hover}
     >
-      {failure ? (
-        <div className="hs-view-failure">{failure}</div>
-      ) : (
-        minted && (
-          <iframe
-            ref={frameRef}
-            className="hs-view-iframe"
-            src={source.proxyUrl}
-            sandbox="allow-scripts"
-            title={minted.title}
-            aria-label={minted.title}
-          />
-        )
+      {children}
+      {tip}
+    </span>
+  );
+}
+
+/** The host's bar of a view that renders a tool result, under its result
+ *  and in its modal: the app's mark and name, then the presses that move
+ *  the view where its app allows it, into a tab of its own or a modal over
+ *  its tile, and back under its result. */
+function ViewBar({
+  head,
+  mode,
+  movable,
+  request,
+}: {
+  head: ReactNode;
+  mode: DisplayMode;
+  movable: boolean;
+  request: (mode: DisplayMode) => DisplayMode;
+}) {
+  return (
+    <div className="hs-view-bar" data-mode={mode}>
+      <span className="hs-view-bar-head">{head}</span>
+      {movable && (
+        <BarPress label="Open in a tab" onPress={() => request('tab')}>
+          <ExpandGlyph size={14} />
+        </BarPress>
+      )}
+      {movable && mode === 'inline' && (
+        <BarPress label="Open over the chat" onPress={() => request('modal')}>
+          <ModalGlyph size={14} />
+        </BarPress>
+      )}
+      {mode === 'modal' && (
+        <BarPress label="Back to the chat" onPress={() => request('inline')}>
+          <CloseGlyph size={12} />
+        </BarPress>
       )}
     </div>
   );

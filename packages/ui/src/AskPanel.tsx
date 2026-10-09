@@ -5,20 +5,38 @@
  * tool call's arguments below it, and the answers: Not now, the first
  * option, and the durable options behind More. Enter and Escape answer
  * while no field has the focus; a question's options take their number
- * keys. Docked on a composer or anchored on an app's page,
- * the panel ignores presses for a moment after it appears or moves, so a
- * click meant for something else cannot land on an answer.
+ * keys. A form an app's server asks the person to fill shows its fields
+ * under its words, the preview of a resource it offers under them, and
+ * sends their values; a refused answer shows the platform's words on the
+ * card. Docked on a composer or anchored on an
+ * app's page, the panel ignores presses for a moment after it appears or
+ * moves, so a click meant for something else cannot land on an answer.
  */
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ask, AskAnswer, AskFacts, AskOption } from '@hearthscale/contract';
 import { Button } from './Button.js';
 import { Card } from './Card.js';
+import { AskForm } from './form/AskForm.js';
+import {
+  fieldProblem,
+  formContent,
+  initialValues,
+  readForm,
+  type FormResource,
+  type FormValues,
+  type OwnResources,
+} from './form/fields.js';
 import { Kbd } from './Kbd.js';
-import { AskGlyph, ChevronDownGlyph } from './shell-icons.js';
+import { AskGlyph, ChevronDownGlyph, CloseGlyph } from './shell-icons.js';
+import { IconButton } from './Button.js';
+import { useNarrow } from './narrow.js';
 import { MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
 
 /** How long a press is ignored after the panel appears or moves. */
 const GUARD_MS = 500;
+
+/** The width under which the key hints go and the answers wrap. */
+const NARROW_PX = 400;
 
 export interface AskPanelProps {
   ask: Ask;
@@ -33,9 +51,18 @@ export interface AskPanelProps {
   /** Whether Enter, Escape and the number keys answer this panel: not
    *  while another panel is in front of it. */
   keys: boolean;
-  onAnswer(answer: AskAnswer): void;
+  /** Answers the request; a form's answer resolves to the platform's words
+   *  when it refused the values, else null. */
+  onAnswer(answer: AskAnswer): Promise<string | null> | void;
   /** The host's picker for an option that picks a folder or a file. */
   onPick(shape: 'folder' | 'file'): Promise<string | null>;
+  /** The host's picker of the person's own files or folders for a form's
+   *  resource field. */
+  onPickOwn?(own: OwnResources, multiple: boolean): Promise<FormResource[]>;
+  /** What the preview of a resource a form offers shows, as the host
+   *  draws it: the view of a tool of the server that asked, or the text of
+   *  one of its resources. */
+  renderPreview?(field: string, resource: FormResource): Promise<ReactNode>;
 }
 
 /** The words the core tools' requests are put in. */
@@ -92,6 +119,8 @@ export function askTitle(ask: Ask, appName: string): string {
   switch (ask.kind) {
     case 'question':
       return 'Question';
+    case 'elicitation':
+      return facts.title ?? facts.tool ?? `${appName} asks`;
     case 'root':
       return facts.purpose
         ? `Choose a ${facts.shape ?? 'folder'} for ${appName}?`
@@ -99,7 +128,7 @@ export function askTitle(ask: Ask, appName: string): string {
     case 'terminal':
       return 'Use your own shell?';
     case 'sandbox.violation':
-      return 'The sandbox stopped a command';
+      return facts.running ? 'The sandbox holds a command' : 'The sandbox stopped a command';
     case 'connector.tools':
       return `New tools from ${facts.connector ?? 'a connector'}`;
     case 'connector.login':
@@ -124,6 +153,8 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
   switch (ask.kind) {
     case 'question':
       return <>{facts.question}</>;
+    case 'elicitation':
+      return <span className="hs-ask-message">{facts.text}</span>;
     case 'root':
       return facts.purpose ? (
         <>
@@ -143,7 +174,15 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         </>
       );
     case 'sandbox.violation':
-      return (
+      return facts.running ? (
+        <>
+          {appName}’s command wants to reach{' '}
+          {(facts.hosts ?? []).map((what) => (
+            <Data key={what}>{what}</Data>
+          ))}
+          . It waits for your answer.
+        </>
+      ) : (
         <>
           {appName}’s command tried to reach{' '}
           {[...(facts.paths ?? []), ...(facts.hosts ?? [])].map((what) => (
@@ -227,6 +266,12 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
   );
 }
 
+/** The card's words and what follows them; a form's words, fields and
+ *  preview scroll as one inside the card. */
+function AskContent({ scroll, children }: { scroll: boolean; children: ReactNode }) {
+  return scroll ? <div className="hs-ask-scroll hs-scroll">{children}</div> : <>{children}</>;
+}
+
 const editable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
@@ -242,19 +287,79 @@ export function AskPanel({
   keys,
   onAnswer,
   onPick,
+  onPickOwn,
+  renderPreview,
 }: AskPanelProps) {
   const { facts } = ask;
   const question = ask.kind === 'question' || ask.kind.startsWith('app:');
+  const asking = ask.kind === 'elicitation';
+  /** A form's fields; null for a form the card cannot draw. */
+  const form = useMemo(() => (asking ? readForm(facts.schema) : null), [asking, facts.schema]);
+  const [values, setValues] = useState<FormValues>(() => (form ? initialValues(form) : {}));
+  const [checked, setChecked] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  /** The preview open on the card: its resource's title, and what it
+   *  shows, or why it shows nothing. */
+  const [preview, setPreview] = useState<{
+    key: string;
+    title: string;
+    shown?: ReactNode;
+    words?: string;
+  } | null>(null);
   const [first, ...rest] = ask.options;
   const [more, setMore] = useState<MenuAnchor | null>(null);
   const [picking, setPicking] = useState(false);
-  const latest = useRef({ since, onAnswer, onPick });
-  latest.current = { since, onAnswer, onPick };
+  const [box, narrow] = useNarrow(NARROW_PX);
+  const latest = useRef({ since, onAnswer, onPick, values });
+  latest.current = { since, onAnswer, onPick, values };
 
   const guarded = () => Date.now() - latest.current.since < GUARD_MS;
 
+  /** Sends a form's values once each field holds one it may send; a
+   *  refusal leaves the card with the platform's words. */
+  const send = () => {
+    if (guarded() || sending || !form) return;
+    const held = latest.current.values;
+    setChecked(true);
+    if (form.some((field) => fieldProblem(field, held[field.name] ?? field.initial))) return;
+    const content = formContent(form, held);
+    setSending(true);
+    setRefusal(null);
+    void Promise.resolve(
+      latest.current.onAnswer({
+        allow: true,
+        ...(first && { option: first.id }),
+        content,
+      }),
+    ).then((words) => {
+      if (!words) return;
+      setRefusal(words);
+      setSending(false);
+    });
+  };
+
+  /** Opens the preview of a resource on the card, in place of the one it
+   *  shows. */
+  const openPreview = (field: string, resource: FormResource) => {
+    if (!renderPreview) return;
+    const key = `${field}:${resource.uri}`;
+    setPreview({ key, title: resource.title });
+    renderPreview(field, resource).then(
+      (shown) => setPreview((held) => (held?.key === key ? { ...held, shown } : held)),
+      (e: unknown) =>
+        setPreview((held) =>
+          held?.key === key ? { ...held, words: e instanceof Error ? e.message : String(e) } : held,
+        ),
+    );
+  };
+
   const choose = (option: AskOption | undefined) => {
     if (guarded() || picking) return;
+    if (asking) {
+      send();
+      return;
+    }
     if (!option) {
       latest.current.onAnswer({ allow: true });
       return;
@@ -284,7 +389,9 @@ export function AskPanel({
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (editable(event.target)) return;
-      if (event.key === 'Enter' && !event.shiftKey) {
+      // Enter on a press inside a form presses it; a field sends the form.
+      const inForm = event.target instanceof HTMLElement && event.target.closest('.hs-ask-form');
+      if (event.key === 'Enter' && !event.shiftKey && !inForm) {
         event.preventDefault();
         chooseRef.current(first);
       } else if (event.key === 'Escape') {
@@ -304,11 +411,18 @@ export function AskPanel({
 
   const data =
     ask.kind === 'sandbox.violation'
-      ? facts.stderr
+      ? facts.running
+        ? facts.command
+        : facts.stderr
       : (facts.command ?? (ask.kind === 'tool' ? argumentsShown(facts.arguments) : undefined));
   return (
-    <div className="hs-ask" data-placement={placement}>
-      <Card variant="gate" tone={question ? 'info' : 'warn'}>
+    <div
+      ref={box}
+      className="hs-ask"
+      data-placement={placement}
+      data-narrow={narrow ? 'true' : undefined}
+    >
+      <Card variant="gate" tone={question || asking ? 'info' : 'warn'}>
         <div className="hs-ask-head">
           <span className="hs-ask-mark">
             <AskGlyph size={15} />
@@ -319,15 +433,51 @@ export function AskPanel({
           </span>
           {count > 1 && <span className="hs-ask-count">1 of {count}</span>}
         </div>
-        <div className="hs-ask-body">
-          <Body ask={ask} appName={appName} />
-          {facts.unfenced && (
-            <span className="hs-ask-note">
-              No sandbox holds this command: it runs with your own access.
-            </span>
+        <AskContent scroll={asking}>
+          <div className="hs-ask-body">
+            <Body ask={ask} appName={appName} />
+            {facts.unfenced && (
+              <span className="hs-ask-note">
+                No sandbox holds this command: it runs with your own access.
+              </span>
+            )}
+            {asking && !form && (
+              <span className="hs-ask-note">Hearthscale cannot show this form.</span>
+            )}
+          </div>
+          {data !== undefined && <pre className="hs-ask-command hs-scroll">{data}</pre>}
+          {form && form.length > 0 && (
+            <AskForm
+              fields={form}
+              values={values}
+              onChange={setValues}
+              checked={checked}
+              onSubmit={() => chooseRef.current(first)}
+              {...(onPickOwn && { onPickOwn })}
+              {...(renderPreview && { onPreview: openPreview })}
+            />
           )}
-        </div>
-        {data !== undefined && <pre className="hs-ask-command hs-scroll">{data}</pre>}
+          {preview && (
+            <div className="hs-ask-preview">
+              <div className="hs-ask-preview-head">
+                <span className="hs-ask-preview-title">{preview.title}</span>
+                <IconButton
+                  aria-label="Close the preview"
+                  size="sm"
+                  onClick={() => setPreview(null)}
+                >
+                  <CloseGlyph />
+                </IconButton>
+              </div>
+              {preview.words ? (
+                <span className="hs-ask-refusal">{preview.words}</span>
+              ) : (
+                preview.shown
+              )}
+            </div>
+          )}
+        </AskContent>
+        {refusal && <span className="hs-ask-refusal">{refusal}</span>}
         {question ? (
           <div className="hs-ask-options">
             {ask.options.map((option, i) => (
@@ -356,9 +506,7 @@ export function AskPanel({
                 size="sm"
                 variant="ghost"
                 trailingIcon={<ChevronDownGlyph size={10} />}
-                onClick={(e) =>
-                  setMore(more ? null : { key: 'more', element: e.currentTarget, closing: false })
-                }
+                onClick={(e) => setMore(more ? null : { key: 'more', element: e.currentTarget })}
               >
                 More
               </Button>
@@ -366,9 +514,16 @@ export function AskPanel({
             <Button size="sm" variant="secondary" onClick={decline}>
               Not now
             </Button>
-            <Button size="sm" variant="primary" disabled={picking} onClick={() => choose(first)}>
-              {first?.label ?? 'Allow'}
-            </Button>
+            {(!asking || form) && (
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={picking || sending}
+                onClick={() => choose(first)}
+              >
+                {first?.label ?? 'Allow'}
+              </Button>
+            )}
           </div>
         )}
         {more && (

@@ -1,13 +1,17 @@
 /**
- * The inner window in settings mode: a breadcrumb in the header slot the
- * chat header uses, whose parents open their pages, then one centred
- * column holding the page, or, while the search field has text, the
- * result list. Escape clears the search first and leaves the mode second.
+ * Settings in a tab: the navigation at the tile's left, a hairline, then
+ * one centred column holding the page, or, while the search field has
+ * text, the result list. The navigation takes its rail form in a narrow
+ * tile and while the person keeps it folded. The tab is named after the
+ * page on screen. Escape clears the search while the tab is in front of
+ * the focused tile.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AppRecord } from '@hearthscale/contract';
-import { GearGlyph, ModeCrumbs, SettingsDocs, SettingsTitle, useEscape } from '@hearthscale/ui';
+import { useEffect, useRef, useState } from 'react';
+import type { AppRecord, PlatformEvent } from '@hearthscale/contract';
+import { SettingsDocs, SettingsTitle, tokenMs, useEscape, useNarrow } from '@hearthscale/ui';
 import { rowDocs, type DocsTarget } from '../docs/targets.ts';
+import { useShell } from '../context.ts';
+import { NARROW_PAGE } from '../pages.ts';
 import { plural } from '../words.ts';
 import {
   appOfPage,
@@ -18,9 +22,9 @@ import {
   pageName,
   skillOfPage,
   skillPage,
-  type PageNames,
 } from './corePages.tsx';
-import type { SettingsHit } from './search.ts';
+import { searchSettings, useSettingsIndex, type SettingsHit } from './search.ts';
+import { SettingsNav } from './SettingsNav.tsx';
 import { AppPage } from './pages/App.tsx';
 import { AppearancePage } from './pages/Appearance.tsx';
 import { ConnectorsPage } from './pages/Connectors.tsx';
@@ -34,29 +38,36 @@ import { SkillsPage } from './pages/Skills.tsx';
 
 export function SettingsView(props: {
   page: string;
-  query: string;
   /** The installed apps, for their pages. */
   apps: AppRecord[];
   onAppsChanged: () => void;
   /** Opens the Marketplace on one entry. */
   onMarket: (id: string) => void;
-  /** The search results while the query has text; null otherwise. */
-  hits: SettingsHit[] | null;
-  /** The names the trail and the results show for pages with a name of
-   *  their own. */
-  names: PageNames;
-  /** The header's press that folds the sidebar. */
-  sidebarToggle: ReactNode;
+  /** The platform's events, which the search index reads again on. */
+  subscribe: (fn: (event: PlatformEvent) => void) => () => void;
+  /** The person keeps the navigation folded to its rail. */
+  folded: boolean;
+  /** The tab is in front of the focused tile. */
+  keyed: boolean;
   onPage: (page: string) => void;
-  onQuery: (query: string) => void;
-  onClose: () => void;
+  /** Names the place on screen in the tab. */
+  onTitle: (title: string) => void;
   /** Opens the documentation at a row the page documents. */
   onDocs: (target: DocsTarget) => void;
   /** Shows an app's introduction again, or with null the client's own
    *  onboarding. */
   onIntroduction: (app: string | null) => void;
 }) {
-  useEscape(() => (props.query ? props.onQuery('') : props.onClose()));
+  const [query, setQuery] = useState('');
+  const { panels } = useShell();
+  const index = useSettingsIndex(props.page, props.apps, props.subscribe, panels.fileDefaults);
+  const hits = query.trim() ? searchSettings(index.hits, query) : null;
+  const [box, narrow] = useNarrow(NARROW_PAGE);
+  useEscape(() => {
+    if (props.keyed && query) setQuery('');
+  });
+  // Every move to another page ends the search.
+  useEffect(() => setQuery(''), [props.page]);
 
   // A hit lands on its row: once the page has rendered it, scroll there
   // and flash it. Rows that arrive with fetched data are waited for.
@@ -66,12 +77,12 @@ export function SettingsView(props: {
     let tries = 0;
     let shown: Element | null = null;
     const timer = setInterval(() => {
-      shown = document.querySelector(`[data-row="${CSS.escape(flash)}"]`);
+      shown = box.current?.querySelector(`[data-row="${CSS.escape(flash)}"]`) ?? null;
       if (shown) {
         clearInterval(timer);
         shown.scrollIntoView({ block: 'center' });
         shown.classList.add('hs-flash');
-        setTimeout(() => setFlash(null), 1200);
+        setTimeout(() => setFlash(null), tokenMs(shown, '--dur-flash'));
       } else if (++tries > 30) {
         clearInterval(timer);
         setFlash(null);
@@ -87,31 +98,34 @@ export function SettingsView(props: {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [props.page, props.hits === null]);
+  }, [props.page, hits === null]);
 
   const goto = (hit: SettingsHit) => {
     props.onPage(hit.page);
-    props.onQuery('');
+    setQuery('');
     if (hit.id !== 'page') setFlash(hit.id);
   };
 
-  const names = props.names;
+  const names = index.names;
+  const crumbs = hits ? [{ name: 'Search', page: props.page }] : crumbsOf(props.page, names);
+  const title = crumbs[crumbs.length - 1]?.name || 'Settings';
+  useEffect(() => props.onTitle(title), [title]);
+
   const docsOf = (row: string) => {
     const target = rowDocs(navPage(props.page), row);
     return target ? () => props.onDocs(target) : undefined;
   };
-  const crumbs = props.hits ? [{ name: 'Search', page: props.page }] : crumbsOf(props.page, names);
   const pageApp = appOfPage(props.page);
   const appRecord = pageApp ? (props.apps.find((a) => a.id === pageApp) ?? null) : null;
-  const body = props.hits ? (
+  const body = hits ? (
     <>
       <SettingsTitle title="Search" />
       <span className="hs-search-summary">
-        {props.hits.length === 0
-          ? `Nothing matches “${props.query.trim()}”.`
-          : `${plural(props.hits.length, 'result')} for “${props.query.trim()}”`}
+        {hits.length === 0
+          ? `Nothing matches “${query.trim()}”.`
+          : `${plural(hits.length, 'result')} for “${query.trim()}”`}
       </span>
-      {props.hits.map((hit) => (
+      {hits.map((hit) => (
         <div
           key={`${hit.page}|${hit.id}|${hit.title}`}
           className="hs-hovbox-ink hs-search-result"
@@ -172,24 +186,23 @@ export function SettingsView(props: {
   ) : null;
 
   return (
-    <>
-      <div className="hs-toolbar">
-        {props.sidebarToggle}
-        <ModeCrumbs
-          icon={<GearGlyph size={17} />}
-          label="Settings"
-          onHome={() => props.onPage('general')}
-          crumbs={crumbs.map((crumb) => ({
-            name: crumb.name,
-            onOpen: () => props.onPage(crumb.page),
-          }))}
-        />
-      </div>
-      <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
-        <div className="hs-settings-content">
-          <SettingsDocs.Provider value={docsOf}>{body}</SettingsDocs.Provider>
+    <div ref={box} className="hs-page">
+      <SettingsNav
+        collapsed={props.folded || narrow}
+        page={props.page}
+        query={query}
+        visiblePages={hits ? new Set(hits.map((h) => navPage(h.page))) : null}
+        apps={props.apps}
+        onPage={props.onPage}
+        onQuery={setQuery}
+      />
+      <div className="hs-page-main">
+        <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
+          <div className="hs-settings-content">
+            <SettingsDocs.Provider value={docsOf}>{body}</SettingsDocs.Provider>
+          </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

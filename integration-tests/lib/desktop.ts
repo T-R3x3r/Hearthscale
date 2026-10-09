@@ -15,13 +15,23 @@
  * every connection, so supervision sees another program there and never
  * starts a Server.
  */
-import { spawnSync } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core';
-import { assertBuilt, desktopDir, desktopMain, removeTree, repo, requireFrom } from './repo.ts';
+import {
+  assertBuilt,
+  desktopDir,
+  desktopMain,
+  endTree,
+  removeTree,
+  repo,
+  requireFrom,
+} from './repo.ts';
 import { CLOSED_URL, holdEnginePort, releaseEnginePort } from './daemon.ts';
 import type { AuthorityEntry } from '../../packages/contract/src/index.ts';
 
@@ -118,11 +128,6 @@ function clientEnv(localAppData: string, dataRoot: string) {
   };
 }
 
-function killTree(pid: number | undefined): void {
-  if (pid === undefined) return;
-  spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-}
-
 export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   assertBuilt(desktopMain, 'pnpm --filter @hearthscale/desktop build');
   if (!existsSync(electronExe)) throw new Error(`the Electron binary is missing: ${electronExe}`);
@@ -138,9 +143,29 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   }
 
   const log: string[] = [];
-  let app: ElectronApplication;
+  // Playwright reads the client's output from its spawn on, so the harness
+  // starts its own reader at the same moment: a reader added once the
+  // launch resolves misses every line the client printed meanwhile.
+  const spawned: { child?: ChildProcess } = {};
+  const onSpawn = (message: unknown) => {
+    const child = (message as { process: ChildProcess }).process;
+    child.once('spawn', () => {
+      if (!child.spawnargs.some((arg) => arg.includes(profileDir))) return;
+      spawned.child = child;
+      for (const stream of [child.stdout, child.stderr]) {
+        if (!stream) continue;
+        createInterface({ input: stream, crlfDelay: Infinity }).on('line', (line) => {
+          if (line) log.push(line);
+        });
+      }
+    });
+  };
+
+  let launched: ElectronApplication | undefined;
+  let page: Page;
+  subscribe('child_process', onSpawn);
   try {
-    app = await _electron.launch({
+    launched = await _electron.launch({
       executablePath: electronExe,
       args: [
         desktopDir,
@@ -156,16 +181,36 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
       cwd: repo,
       timeout: 90_000,
     });
+    if (launched.process() !== spawned.child) {
+      throw new Error('the harness did not see the client start, so it cannot read its output');
+    }
+    const userData = await launched.evaluate(({ app: electronApp }) =>
+      electronApp.getPath('userData'),
+    );
+    if (!samePath(userData, profileDir)) {
+      throw new Error(`the client's profile is ${userData}, not the temporary ${profileDir}`);
+    }
+    await launched.evaluate(({ app: electronApp, webContents }) => {
+      for (const contents of webContents.getAllWebContents()) {
+        contents.setBackgroundThrottling(false);
+      }
+      electronApp.on('web-contents-created', (_event, contents) =>
+        contents.setBackgroundThrottling(false),
+      );
+    });
+    page = await launched.firstWindow({ timeout: 90_000 });
   } catch (e) {
+    // A start that fails ends the client and every process it started,
+    // its own daemon included, and frees the engine's port before it reports.
+    const child = launched?.process() ?? spawned.child;
+    if (child) await endTree(child);
     await releaseEnginePort();
     throw e;
+  } finally {
+    unsubscribe('child_process', onSpawn);
   }
+  const app = launched;
   const child = app.process();
-  const collect = (chunk: Buffer) => {
-    for (const line of chunk.toString('utf8').split(/\r?\n/)) if (line) log.push(line);
-  };
-  child.stdout?.on('data', collect);
-  child.stderr?.on('data', collect);
   let exited = child.exitCode !== null;
   const exit = new Promise<void>((done) => {
     if (exited) done();
@@ -174,29 +219,6 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
       done();
     });
   });
-
-  const kill = () => killTree(child.pid);
-
-  try {
-    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
-    if (!samePath(userData, profileDir)) {
-      kill();
-      throw new Error(`the client's profile is ${userData}, not the temporary ${profileDir}`);
-    }
-    await app.evaluate(({ app: electronApp, webContents }) => {
-      for (const contents of webContents.getAllWebContents()) {
-        contents.setBackgroundThrottling(false);
-      }
-      electronApp.on('web-contents-created', (_event, contents) =>
-        contents.setBackgroundThrottling(false),
-      );
-    });
-  } catch (e) {
-    kill();
-    await releaseEnginePort();
-    throw e;
-  }
-  const page = await app.firstWindow({ timeout: 90_000 });
   // A locator call on an element that just left waits this long, not the
   // default half minute; the polls around it say what was awaited.
   page.setDefaultTimeout(5_000);
@@ -235,7 +257,7 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
     ]);
     clearTimeout(timer);
     if (!clean) {
-      kill();
+      await endTree(child);
       await exit;
     }
     await closing;
@@ -321,36 +343,29 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
-/** Opens the settings mode from the title bar and one page by its name. */
+/** Opens Settings from the rail's ladder, as a tab of the focused tile,
+ *  and one page by its name. */
 export async function openSettings(page: Page, pageName?: string): Promise<void> {
-  const gear = page.locator('.hs-utility-button', { hasText: 'Settings' });
-  const mode = page.locator('.hs-toolbar .hs-settings-home');
-  if (!(await mode.isVisible())) await gear.click();
-  await visible(page, mode, 'the settings mode');
+  const nav = page.locator('.hs-nav-column:has(input[aria-label="Search settings"])');
+  if (!(await nav.isVisible())) {
+    const ladder = page.locator('.hs-ladder');
+    if ((await ladder.getAttribute('data-open')) !== 'true') {
+      await page.locator('.hs-ladder-button').click();
+    }
+    await page.locator('.hs-ladder-rung[aria-label="Settings"]').click();
+  }
+  await visible(page, nav, 'the settings navigation');
   if (pageName) {
-    await page
-      .locator('.hs-nav-column .hs-navrow')
+    await nav
+      .locator('.hs-navrow')
       .filter({ has: page.getByText(pageName, { exact: true }) })
       .click();
     await visible(
       page,
-      page.locator('.hs-settings-crumb', { hasText: pageName }),
+      nav.locator('.hs-navrow[data-sel="true"]', { hasText: pageName }),
       `the ${pageName} page`,
     );
   }
-}
-
-/** Runs a script inside an app's realm guest and answers its value. */
-export async function inRealm<T>(page: Page, app: string, script: string): Promise<T> {
-  return page.evaluate(
-    async ([id, code]) => {
-      const guest = document.querySelector(`webview[partition="persist:app-${id}"]`) as
-        (HTMLElement & { executeJavaScript(code: string): Promise<unknown> }) | null;
-      if (!guest) throw new Error(`no realm guest for ${id}`);
-      return guest.executeJavaScript(code);
-    },
-    [app, script] as const,
-  ) as Promise<T>;
 }
 
 /** Whether a process is alive. */

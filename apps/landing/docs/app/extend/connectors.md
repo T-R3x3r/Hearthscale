@@ -10,7 +10,7 @@ A **connector** is an MCP server whose tools apps can use. Install a connector o
 The Marketplace lists connectors; **Install** on a listing is all a listed one needs. For any other server, open **Settings → Connectors** and use **Install a connector** at the foot of the list. Under **Connect to**, choose:
 
 1. **A server address**: the address the publisher gives you, `https://` or `http://`, and a name you will recognise. A server that needs a sign-in shows **Sign in** on its page once it is installed.
-2. **A folder on this computer**: a folder holding a `connector.json` and the JavaScript entry it names. Hearthscale copies the folder into its own connectors folder and runs the entry on its own Node, in an environment that reaches only the endpoints the `connector.json` declares. When the connector's instructions name a secret, enter its **Secret name** and **Secret value**; the value goes to the operating system's keychain, never to a file.
+2. **A folder on this computer**: a folder that holds the connector's `app.json`. Hearthscale copies the folder into its own connectors folder and runs the connector's server in an environment of its own, which reaches only the addresses the `app.json` declares. The connector's page says what it runs and what it can reach. When the connector's instructions name a secret, enter its **Secret name** and **Secret value**; the value goes to the operating system's keychain, never to a file.
 
 A connector cannot start other programs, and Hearthscale never runs a command line from a form.
 
@@ -30,9 +30,9 @@ An app finds a connector's tools by searching for them in a conversation, and an
 
 A connector at a server address that needs a sign-in shows **Sign in** on its page. The page opens your browser; the sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. A connector on this computer or your local network signs in there as well; the sign-in of a connector anywhere else never reaches this computer or your local network, and it goes over https only. Some servers give a code instead: the card shows it and the address to enter it at, for as long as the server keeps the code valid, and closes on its own once you have signed in there. **Not now** on that card stops the sign-in. **Log out** asks the server to end the access, when its sign-in service offers that, and forgets the token either way; if the server does not confirm it, the page says so. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal: it asks you there, where the card would, and a window that is open can answer first.
 
-## Plugins {#plugins}
+## Connectors and headless apps {#headless}
 
-A plugin is an app from the Marketplace that offers tools, views, panels or skills to other apps and draws no window of its own. Unlike a connector, a plugin is attached to every app with an assistant as soon as you enable it; you detach it from one app on that app's settings page. A plugin shows under **Plugins** in Settings with what it offers, and switching it off takes its offers away from every app at once. See [Plugins](/docs/app/use/apps#plugins).
+A [headless app](/docs/app/use/apps#headless) also offers tools to your other apps, and it has no button on the rail. Unlike a connector, a headless app is attached to every app with an agent as soon as you enable it; you detach it from one app on that app's settings page.
 
 ## Disconnect or remove
 

@@ -1,0 +1,186 @@
+/* The workspace: the tiles' box beside the rail, the edge's width from the
+   window's right and bottom edges. Its tiles, dividers and surfaces are
+   laid out by script from the frame tokens, which it measures. */
+.hs-workspace {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 var(--edge) var(--edge) 0;
+  isolation: isolate;
+}
+
+.hs-workspace[data-drag='row'],
+.hs-workspace[data-drag='row'] * {
+  cursor: ew-resize;
+  user-select: none;
+}
+
+.hs-workspace[data-drag='column'],
+.hs-workspace[data-drag='column'] * {
+  cursor: ns-resize;
+  user-select: none;
+}
+
+.hs-workspace[data-drag='tab'],
+.hs-workspace[data-drag='tab'] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* One probe per frame length; a theme that changes one resizes it. */
+.hs-workspace-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hs-workspace-measure > span {
+  position: absolute;
+  display: block;
+  width: 0;
+  height: 0;
+}
+
+.hs-workspace-measure > [data-m='gap'] {
+  width: var(--gap-tile);
+}
+
+.hs-workspace-measure > [data-m='grab'] {
+  width: var(--grab-inset);
+}
+
+.hs-workspace-measure > [data-m='min-width'] {
+  width: var(--w-tile-min);
+}
+
+.hs-workspace-measure > [data-m='min-height'] {
+  height: var(--h-tile-min);
+}
+
+.hs-workspace-measure > [data-m='lane'] {
+  height: var(--h-lane);
+}
+
+.hs-workspace-measure > [data-m='lane-low'] {
+  height: var(--h-lane-low);
+}
+
+.hs-workspace-measure > [data-m='rule'] {
+  height: var(--h-lane-rule);
+}
+
+.hs-workspace-measure > [data-m='border'] {
+  width: var(--bw);
+}
+
+.hs-workspace-measure > [data-m='card'] {
+  width: var(--tabcard-w);
+}
+
+/* The hairline between the lanes of two tiles side by side. */
+.hs-lane-rule {
+  position: absolute;
+  width: var(--bw);
+  height: var(--h-lane-rule);
+  background: var(--tipline);
+  opacity: var(--lane-rule-alpha);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* The divider: the gap and a reach into each panel, seen only by its
+   cursor and, under the keyboard, the focus ring. */
+.hs-divider {
+  position: absolute;
+  z-index: 2;
+  outline: none;
+  touch-action: none;
+}
+
+.hs-divider[data-axis='row'] {
+  cursor: ew-resize;
+}
+
+.hs-divider[data-axis='column'] {
+  cursor: ns-resize;
+}
+
+.hs-divider:focus-visible {
+  border-radius: var(--r-sm);
+  box-shadow: var(--focus);
+}
+
+/* Where a dragged tab would land: the tile whose strip it joins, or the
+   half a new tile would take, in the composer's drop look. */
+.hs-tile-drop {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  border: var(--drop-border);
+  border-radius: var(--r-tile);
+  background: var(--scrim-soft);
+  pointer-events: none;
+}
+
+/* The stable layer. Only a live surface is seen and takes the pointer; a
+   warm one keeps its last box, or a desktop size if it never had one. */
+.hs-surfaces {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hs-surface {
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* stylelint-disable declaration-property-value-disallowed-list -- the size a hidden surface holds until the workspace places it */
+  width: 1280px;
+  height: 800px;
+  /* stylelint-enable declaration-property-value-disallowed-list */
+  display: flex;
+  border-radius: calc(var(--r-tile) - var(--bw));
+  overflow: hidden;
+  visibility: hidden;
+  content-visibility: hidden;
+}
+
+.hs-surface > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.hs-surface[data-state='live'] {
+  visibility: visible;
+  content-visibility: visible;
+  pointer-events: auto;
+}
+
+/* A surface out of sight whose web page an agent's turn drives keeps
+   rendering, so the page paints for its pictures, and draws nothing on
+   screen: a page that is hidden paints no picture. */
+.hs-surface:has(webview[data-awake='true']) {
+  content-visibility: visible;
+}
+
+.hs-surface:not([data-state='live']):has(webview[data-awake='true']) {
+  opacity: 0;
+}
+
+/* No guest takes the pointer while the frame drags: it would swallow the
+   drag's moves. This rule outranks every rule that gives a guest the
+   pointer. */
+.hs-surfaces[data-drag='true'] .hs-surface,
+.hs-surfaces[data-drag='true'] .hs-surface :is(webview, iframe) {
+  pointer-events: none;
+}
+
+.hs-surface[data-clip='run'] {
+  transition: clip-path var(--dur-slow) var(--ease-out);
+}

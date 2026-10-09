@@ -5,17 +5,17 @@
  * went wrong, an app's own entry, and the card of the files a turn
  * changed.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Entry } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
 import { ChatIcon } from '../chat-icons.js';
 import { Chip } from '../Chip.js';
-import { SystemIcon } from '../panel/fileIcons.js';
+import { SystemIcon } from '../fileIcons.js';
 import { ChevronRightGlyph, DocGlyph } from '../shell-icons.js';
 import { ThreadMark } from '../ThreadMark.js';
 import { Markdown } from './markdown.js';
 import { useAppIcon, WorkLabel } from './ActivityRows.js';
-import { useChat, useWebLinks } from './source.js';
+import { useChat, useWebLinks, type ChangedFile } from './source.js';
 import type { TimelineRow } from './timeline.js';
 import { baseName, formatDuration } from './tool-words.js';
 
@@ -196,22 +196,23 @@ export function AppEntryRow({ row }: { row: Extract<TimelineRow, { kind: 'app-en
   );
 }
 
-/** The files a turn changed, with their system icons, how many lines each
- *  gained and lost where they are in a repository, and the Diff. */
+/** The files a turn changed, with their system icons and how many lines
+ *  each gained and lost where they are in a repository; a press on a file
+ *  opens it where its tooltip says. */
 export function ChangedFilesCard({
   row,
 }: {
   row: Extract<TimelineRow, { kind: 'changed-files' }>;
 }) {
-  const { source } = useChat();
-  const [counts, setCounts] = useState<Record<string, { added: number; removed: number }>>({});
+  const { source, session } = useChat();
+  const [files, setFiles] = useState<Record<string, ChangedFile>>({});
   const key = row.paths.join('\n');
   useEffect(() => {
-    if (!source.changeCounts) return;
+    if (!source.changedFiles) return;
     let live = true;
-    void source.changeCounts(row.paths).then(
+    void source.changedFiles(row.paths).then(
       (known) => {
-        if (live) setCounts(known);
+        if (live) setFiles(known);
       },
       () => undefined,
     );
@@ -224,23 +225,21 @@ export function ChangedFilesCard({
     <div className="hs-changed">
       <div className="hs-changed-head">
         <span className="hs-changed-title">Changed {n === 1 ? '1 file' : `${n} files`}</span>
-        {source.showChanges && Object.keys(counts).length > 0 && (
-          <button
-            type="button"
-            className="hs-changed-show"
-            onClick={() => source.showChanges?.(row.paths)}
-          >
-            Show changes
-          </button>
-        )}
       </div>
       <div className="hs-changed-files">
         {row.paths.map((path) => {
-          const count = counts[path];
+          const count = files[path]?.counts;
+          const opens = files[path]?.opens;
+          const open = source.openChanged;
           return (
             <Chip
               key={path}
-              title={path}
+              title={opens === undefined ? path : `${opens}\n${path}`}
+              {...(session !== null &&
+                opens !== undefined &&
+                open && {
+                  onClick: (e: MouseEvent<HTMLElement>) => open(session, path, e.currentTarget),
+                })}
               icon={
                 <SystemIcon
                   path={path}

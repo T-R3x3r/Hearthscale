@@ -38,8 +38,7 @@
 //! port_range?}`) so install/uninstall/status can locate them by
 //! enumeration. BFE enumeration is admin-gated (see
 //! [`WfpAccessDenied`]) — `filter_status` returns `cannot-read` for a
-//! non-elevated caller; the non-elevated readiness check is `srt-win
-//! wfp verify` (a behavioral connect probe).
+//! non-elevated caller.
 
 // The WFP structs are large and partially-initialised; the
 // `..Default::default()` struct-update form clippy suggests is
@@ -78,14 +77,8 @@ const TOOL_TAG: &str = "hearthscale";
 /// Default loopback port range for the PERMIT filter. The platform's
 /// proxy binds inside this range so a sandboxed child can reach it.
 /// Twenty ports leaves headroom for both listeners and `EADDRINUSE`
-/// retries. Overridable via `--proxy-port-range`.
+/// retries.
 pub const DEFAULT_PROXY_PORT_RANGE: (u16, u16) = (60280, 60299);
-
-/// Sanity cap on `--proxy-port-range` width (`high - low`). The
-/// range exists to *narrow* loopback exposure relative to a
-/// blanket all-of-127/8 PERMIT; an unbounded range would defeat
-/// that.
-pub const MAX_PROXY_PORT_RANGE_WIDTH: u16 = 64;
 
 // WFP error codes we treat as benign idempotency outcomes.
 const FWP_E_ALREADY_EXISTS: u32 = 0x80320009;
@@ -600,9 +593,8 @@ pub fn uninstall_filters(sublayer: &GUID) -> Result<usize> {
 /// one `block-accounts` filter exists. `port_range` is read from the
 /// first `permit-loopback` tag.
 ///
-/// `cannot-read` is the graceful-degrade state when BFE enumeration
-/// is admin-gated ([`WfpAccessDenied`]). The non-elevated readiness
-/// check is `srt-win wfp verify`, not this enum.
+/// `cannot-read` is the state when BFE enumeration is admin-gated
+/// ([`WfpAccessDenied`]).
 #[derive(Debug, Serialize)]
 pub struct WfpStatus {
     pub state: &'static str,
@@ -616,7 +608,7 @@ pub struct WfpStatus {
 
 /// Live BFE enumeration. Admin-gated — a non-elevated caller gets
 /// `state:"cannot-read"` (not an error) so `status` exits 0 with a
-/// hint pointing at `wfp verify`.
+/// hint.
 pub fn filter_status(sublayer: &GUID) -> Result<WfpStatus> {
     let engine = match EngineHandle::open() {
         Ok(e) => e,
@@ -655,40 +647,6 @@ fn cannot_read(e: anyhow::Error) -> WfpStatus {
         state: "cannot-read",
         filters: 0,
         port_range: None,
-        hint: Some(format!(
-            "{e}; elevation required for filter enum — run `srt-win \
-             wfp verify` for a behavioral check"
-        )),
+        hint: Some(format!("{e}; elevation required for filter enum")),
     }
-}
-
-/// Parse a `--proxy-port-range LOW-HIGH` argument. Both ends are
-/// inclusive. Validates `low <= high` and width `<=
-/// MAX_PROXY_PORT_RANGE_WIDTH`.
-pub fn parse_port_range(s: &str) -> Result<(u16, u16)> {
-    let (lo_s, hi_s) = s
-        .split_once('-')
-        .ok_or_else(|| anyhow!("expected LOW-HIGH (e.g. 60280-60299)"))?;
-    let lo: u16 = lo_s
-        .trim()
-        .parse()
-        .map_err(|_| anyhow!("invalid low port '{lo_s}'"))?;
-    let hi: u16 = hi_s
-        .trim()
-        .parse()
-        .map_err(|_| anyhow!("invalid high port '{hi_s}'"))?;
-    if lo == 0 {
-        return Err(anyhow!("low port must be >= 1"));
-    }
-    if lo > hi {
-        return Err(anyhow!("low ({lo}) > high ({hi})"));
-    }
-    if hi - lo > MAX_PROXY_PORT_RANGE_WIDTH {
-        return Err(anyhow!(
-            "range too wide ({} ports); max width {}",
-            hi - lo + 1,
-            MAX_PROXY_PORT_RANGE_WIDTH + 1
-        ));
-    }
-    Ok((lo, hi))
 }

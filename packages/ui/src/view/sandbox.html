@@ -2,10 +2,6 @@
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline' http://127.0.0.1:*; style-src 'unsafe-inline' http://127.0.0.1:*; img-src http://127.0.0.1:* data: blob:; font-src http://127.0.0.1:* data:; connect-src 'none'; frame-src blob: data: about:; child-src blob: data: about:"
-    />
     <style>
       html,
       body {
@@ -25,18 +21,40 @@
   <body>
     <script>
       // The sandbox proxy of the MCP Apps double-iframe host: a document on
-      // its own origin, between the trusted host and the view. The host
-      // sends the view's document; this page frames it in a sandboxed
-      // iframe with no `allow-same-origin` and relays every message both
-      // ways. The framed document inherits this page's policy, which
-      // admits the loopback daemon as the outer bound; the document's own
-      // policy names the one daemon it may load from. A call the view makes carries whether a click inside the
-      // view started it, read from this frame's own user activation,
+      // `hs-view://proxy.<app>.view`, between the trusted host and the view.
+      // The host sends the view's document; this page frames it in a
+      // sandboxed iframe, hands it the device capabilities its app declares,
+      // and relays every message both ways. The view runs on its app's
+      // origin, `hs-view://<app>.view`, which the app's views share and
+      // whose browser storage they keep: its frame loads `view.html` there,
+      // whose answer carries the view's policy, and takes its document from
+      // this page at each load, a reload of its own included. The message
+      // names that origin, so no document on another origin receives it. The
+      // two origins differ, so the view does not reach into this page; they
+      // are one site, so both run in one process. A tool call, a message, a
+      // file saved, a link, the view's context, every `hearthscale/*`
+      // request and `openai/files/open` carry whether a click inside the
+      // view started them, read from this frame's own user activation,
       // which a click in the view grants and nothing outside it does.
       const host = window.parent;
+      const origin = `${location.protocol}//${location.host.slice('proxy.'.length)}`;
       let inner = null;
       const READY = 'ui/notifications/sandbox-proxy-ready';
       const RESOURCE = 'ui/notifications/sandbox-resource-ready';
+      const CLICKED = new Set([
+        'tools/call',
+        'ui/message',
+        'ui/download-file',
+        'ui/open-link',
+        'ui/update-model-context',
+      ]);
+      const FEATURES = {
+        camera: 'camera',
+        microphone: 'microphone',
+        geolocation: 'geolocation',
+        clipboardWrite: 'clipboard-write',
+      };
+      const EXTENSION = /^hearthscale\//;
       window.addEventListener('message', (event) => {
         const message = event.data;
         if (!message || typeof message !== 'object') return;
@@ -44,25 +62,32 @@
           if (message.method === RESOURCE) {
             const params = message.params || {};
             const frame = document.createElement('iframe');
-            frame.setAttribute('sandbox', params.sandbox || 'allow-scripts');
+            frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
             frame.setAttribute('referrerpolicy', 'no-referrer');
+            const allowed = Object.keys(params.permissions || {})
+              .filter((name) => FEATURES[name])
+              .map((name) => `${FEATURES[name]} *`);
+            if (allowed.length > 0) frame.setAttribute('allow', allowed.join('; '));
             if (inner) inner.remove();
             inner = frame;
-            document.body.appendChild(frame);
             const scheme = /<html[^>]*data-theme="(light|dark)"/.exec(params.html);
             if (scheme) document.documentElement.style.colorScheme = scheme[1];
-            frame.srcdoc = params.html;
+            frame.addEventListener('load', () =>
+              frame.contentWindow.postMessage({ html: params.html }, origin),
+            );
+            frame.src = `${origin}/view.html${location.search}`;
+            document.body.appendChild(frame);
             return;
           }
           if (inner && inner.contentWindow) inner.contentWindow.postMessage(message, '*');
           return;
         }
         if (inner && event.source === inner.contentWindow) {
-          if (
-            message.method === 'tools/call' &&
-            message.params &&
-            typeof message.params === 'object'
-          ) {
+          const asked =
+            CLICKED.has(message.method) ||
+            EXTENSION.test(message.method) ||
+            message.method === 'openai/files/open';
+          if (asked && message.params && typeof message.params === 'object') {
             const active =
               typeof navigator.userActivation === 'object' &&
               navigator.userActivation.isActive === true;

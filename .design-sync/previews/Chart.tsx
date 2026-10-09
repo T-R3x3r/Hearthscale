@@ -2,7 +2,7 @@ import { Chart } from '@hearthscale/ui';
 
 // A chart drawn from a Vega-Lite specification in a reply. Vega renders through its own DOM API,
 // so no part of the specification becomes markup, and `vega-interpreter` evaluates its expressions
-// so the same component draws inside a realm whose policy has no `'unsafe-eval'`. The frame — the
+// so the same component draws inside a view whose policy has no `'unsafe-eval'`. The frame — the
 // axes, the labels, the legend — is read from the tokens of the scope it sits in; the marks keep
 // Vega's own palette, which carries data.
 

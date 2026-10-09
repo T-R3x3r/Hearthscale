@@ -1,6 +1,6 @@
 import { PackageGlyph } from '@hearthscale/ui';
 
-// Plugin package — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
+// A package — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

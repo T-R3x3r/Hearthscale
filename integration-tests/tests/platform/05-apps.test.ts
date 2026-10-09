@@ -2,7 +2,7 @@
  * Apps as the person and the developer manage them: the dev-link and its
  * `app.dev` card, the manifest refusals the daemon names, the list and
  * one record, a folder found in the apps folder and its enable, disable
- * with the turns it ends, plugins attached and detached, revoke, remove
+ * with the turns it ends, headless apps attached and detached, revoke, remove
  * with its leftovers and the connectors it detaches, an app's
  * environment, the package files an app serves, and the `app.changed`
  * events every step emits.
@@ -15,10 +15,11 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { CLOSED_URL, startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, PAGE_SURFACE, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { authorityMark, authoritySince } from '../../lib/attach.ts';
 import { BRIDGE, until } from '../../lib/extensions.ts';
 import { ofType } from '../../lib/sessions.ts';
+import { hostView } from '../../lib/workspace.ts';
 import { ClientError } from '../../../packages/client/src/index.ts';
 import {
   PLATFORM_API,
@@ -156,7 +157,6 @@ test('linking a folder raises the app.dev card, and the yes links it enabled wit
         tools: ['read', 'bash'],
         roots: ['workspace'],
       },
-      contributes: { main: { kind: 'chat', title: 'Linked' } },
     },
     {},
   );
@@ -259,7 +259,6 @@ test('a no on the app.dev card refuses the link, and nothing is listed', async (
       name: 'Declined',
       version: '1.0.0',
       description: 'The person declines this link.',
-      contributes: { main: { kind: 'chat', title: 'Declined' } },
     },
     {},
   );
@@ -294,7 +293,6 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
     name: 'Refused',
     version: '1.0.0',
     description: 'A manifest with a problem.',
-    contributes: { main: { kind: 'chat', title: 'Refused' } },
   };
   const agent = { name: 'A', model: { kind: 'chat', tools: true } };
   const cases: { folder: string; manifest: Record<string, unknown>; message: string }[] = [
@@ -392,7 +390,7 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
   await mkdir(empty, { recursive: true });
   const none = await linkRefused(daemon, empty);
   assert.equal(none.status, 403);
-  assert.match(none.message, /ENOENT/);
+  assert.match(none.message, /does not exist/);
   assert.ok(none.message.includes(join(empty, 'app.json')), none.message);
 });
 
@@ -409,7 +407,6 @@ test('a manifest that names a prompt file the folder lacks is refused at the lin
         model: { kind: 'chat', tools: true },
         prompt: ['prompt/missing.md'],
       },
-      contributes: { main: { kind: 'chat', title: 'No prompt' } },
     },
     {},
   );
@@ -462,7 +459,6 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
       description: 'Placed in the apps folder.',
       agent: { name: 'Finder', model: { kind: 'chat', tools: true }, roots: ['workspace'] },
       uses: ['notifications'],
-      contributes: { main: { kind: 'chat', title: 'Found' } },
     }),
   });
   const found = await until('the found folder in the list', async () =>
@@ -478,14 +474,16 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
   const early = await refusal(daemon.client.sessions.create({ app: 'found-app' }));
   assert.equal(early.status, 403);
   assert.equal(early.message, 'Found app is not enabled yet');
-  const token = await refusal(daemon.client.tokens.realm('found-app'));
-  assert.equal(token.status, 403);
-  assert.equal(token.message, 'Found app is not enabled yet');
+  const view = await refusal(
+    daemon.client.views.instance({ app: 'found-app', view: 'page', input: {} }),
+  );
+  assert.equal(view.status, 403);
+  assert.equal(view.message, 'Found app is not enabled yet');
 
   const mark = await authorityMark(daemon);
   let enabled: AppRecord | undefined;
   const events = await daemon.collectEvents(async () => {
-    enabled = await daemon.client.apps.enable('found-app');
+    enabled = await daemon.client.apps.enable(await daemon.client.apps.get('found-app'));
   });
   assert.ok(enabled);
   assert.equal(enabled.state, 'enabled');
@@ -528,7 +526,7 @@ test('a folder whose manifest does not read is listed in error with the reason, 
     api: MANIFEST_API,
     description: 'This folder holds no readable app.json.',
   });
-  const enable = await refusal(daemon.client.apps.enable('broken-app'));
+  const enable = await refusal(daemon.client.apps.enable(broken));
   assert.equal(enable.status, 403);
   assert.equal(enable.code, 'refused');
   assert.equal(enable.message, broken.reason);
@@ -601,15 +599,17 @@ test('disabling an app ends its running turn, refuses new ones, and enabling bri
   assert.equal(post.message, 'Test switch is switched off');
   const create = await refusal(daemon.client.sessions.create({ app: 'switch' }));
   assert.equal(create.message, 'Test switch is switched off');
-  const token = await refusal(daemon.client.tokens.realm('switch'));
-  assert.equal(token.message, 'Test switch is switched off');
+  const view = await refusal(
+    daemon.client.views.instance({ app: 'switch', view: 'page', input: {} }),
+  );
+  assert.equal(view.message, 'Test switch is switched off');
   assert.equal(
     ofType(await daemon.client.sessions.entries(session.id), 'user.message').length,
     1,
     'the refused message is not logged',
   );
 
-  const enabled = await daemon.client.apps.enable('switch');
+  const enabled = await daemon.client.apps.enable(await daemon.client.apps.get('switch'));
   assert.equal(enabled.state, 'enabled');
   assert.deepEqual(enabled.facts, linked.facts);
   model.queue({ text: 'Back again.' });
@@ -622,9 +622,9 @@ test('disabling an app ends its running turn, refuses new ones, and enabling bri
   assert.equal(text(ofType(after, 'agent.message').at(-1)!), 'Back again.');
 });
 
-// ---- Plugins -------------------------------------------------------------------
+// ---- Headless apps -------------------------------------------------------------
 
-test('a plugin is attached to every app with an agent; detaching takes its tools away and attaching gives them back', async () => {
+test('a headless app is attached to every app with an agent; detaching takes its tools away and attaching gives them back', async () => {
   const pluginDir = await writeApp(
     daemon,
     {
@@ -645,16 +645,22 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
       name: 'Host app',
       version: '1.0.0',
       description: 'An app whose agent reaches tools through the bridge.',
+      environment: { kind: 'process' },
       agent: { name: 'Host', model: { kind: 'chat', tools: true }, tools: BRIDGE },
-      contributes: { main: { kind: 'chat', title: 'Host' } },
+      surfaces: [
+        { id: 'main', kind: 'view', title: 'Host', entry: 'views/host.js', placements: ['rail'] },
+      ],
     },
-    {},
+    { 'views/host.js': 'export {};\n' },
   );
   await linkApp(daemon, hostDir);
   await chatApp(daemon, 'bystander');
   const plugin = await linkApp(daemon, pluginDir);
   assert.equal(plugin.state, 'enabled');
-  assert.ok(plugin.attachedTo.includes('host'), 'an enabled plugin is attached to every agent');
+  assert.ok(
+    plugin.attachedTo.includes('host'),
+    'an enabled headless app is attached to every agent',
+  );
   assert.ok(plugin.attachedTo.includes('bystander'));
   assert.ok(!plugin.attachedTo.includes('greeter'));
   assert.deepEqual(plugin.facts, ['capability:tool:greet', 'environment:process', 'tool:greet']);
@@ -721,8 +727,8 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
   assert.deepEqual(await actsSince(mark), [
     {
       by: { kind: 'surface', id: daemon.surfaceId },
-      type: 'plugin.detached',
-      plugin: 'greeter',
+      type: 'headless.detached',
+      headless: 'greeter',
       app: 'host',
     },
   ]);
@@ -765,7 +771,7 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
   assert.equal(
     ofType(detachedRun, 'call.dispatched').length,
     0,
-    'a detached plugin never runs the call',
+    'a detached headless app never runs the call',
   );
 
   const reattached = await daemon.client.apps.attach('greeter', 'host', true);
@@ -785,9 +791,9 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
     detachedFrom: [],
   });
 
-  const notPlugin = await refusal(daemon.client.apps.attach('host', 'bystander', false));
-  assert.equal(notPlugin.status, 403);
-  assert.equal(notPlugin.message, 'no plugin "host"');
+  const notHeadless = await refusal(daemon.client.apps.attach('host', 'bystander', false));
+  assert.equal(notHeadless.status, 403);
+  assert.equal(notHeadless.message, 'no headless app "host"');
   const noAgent = await refusal(daemon.client.apps.attach('greeter', 'greeter', false));
   assert.equal(noAgent.status, 403);
   assert.equal(noAgent.message, 'no app with an agent "greeter"');
@@ -911,10 +917,10 @@ function stashManifest(id: string, name: string): Record<string, unknown> {
     api: MANIFEST_API,
     description: 'An app that is removed.',
     environment: { kind: 'process' },
+    uses: ['store'],
     agent: { name, model: { kind: 'chat', tools: true } },
     tools: [STASH_TOOL],
     capabilities: { tools: ['stash'] },
-    contributes: { main: { kind: 'chat', title: name } },
   };
 }
 
@@ -956,13 +962,14 @@ test('removing a dev-link unlinks it: it stays gone and its folder stays, even w
 
 test('removing an installed app deletes its folder, drops its grants, detaches its connectors and leaves the rest as a leftover', async () => {
   const folderPath = await placeInstalled('doomed', {
-    'app.json': JSON.stringify(stashManifest('doomed', 'Doomed')),
+    'app.json': JSON.stringify({ ...stashManifest('doomed', 'Doomed'), surfaces: [PAGE_SURFACE] }),
     'backend.js': STASH_BACKEND,
+    'views/page.js': 'export {};\n',
   });
   await until('the installed folder to be found', async () =>
     (await daemon.client.apps.list()).find((r) => r.id === 'doomed' && r.state === 'found'),
   );
-  await daemon.client.apps.enable('doomed');
+  await daemon.client.apps.enable(await daemon.client.apps.get('doomed'));
   await chatApp(daemon, 'survivor');
   const stashed = await daemon.client.capabilities.call('doomed', 'doomed_stash', {});
   const asset = stashed.structured?.asset as string;
@@ -987,8 +994,10 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   });
   await daemon.client.connectors.attach('relay', 'doomed');
   await daemon.client.connectors.attach('relay', 'survivor');
-  const token = await daemon.client.tokens.realm('doomed');
-  assert.equal((await daemon.raw('GET', '/apps/doomed', undefined, token)).status, 200);
+  const view = await hostView(daemon, 'doomed');
+  const stored = await daemon.raw('GET', view.path('/apps/doomed/store/kept'));
+  assert.equal(stored.status, 200, stored.text);
+  assert.deepEqual(stored.body, { value: 42 });
 
   const mark = await authorityMark(daemon);
   const events = await daemon.collectEvents(async () => {
@@ -1002,10 +1011,10 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   assert.ok(!(await daemon.client.apps.list()).some((r) => r.id === 'doomed'));
   assert.equal(existsSync(folderPath), false, "an installed app's folder is deleted");
   assert.equal(existsSync(`${folderPath}.deleting`), false);
-  assert.equal(
-    (await daemon.raw('GET', '/apps/doomed', undefined, token)).status,
-    401,
-    'the realm tokens of a removed app end',
+  assert.deepEqual(
+    (await daemon.raw('GET', view.path('/apps/doomed/store/kept'))).body,
+    { error: 'not-found', message: 'this window hosts no such view' },
+    'the views of a removed app end',
   );
 
   const relay = (await daemon.client.connectors.list()).find((c) => c.config.id === 'relay');
@@ -1087,7 +1096,6 @@ test('an app environment answers its kind, what it enforces, its mounts and its 
         },
       ],
       capabilities: { tools: ['mounts'] },
-      contributes: { main: { kind: 'chat', title: 'Mounted' } },
     },
     {
       'backend.js': `'use strict';
@@ -1136,13 +1144,16 @@ module.exports = {
   };
   const restarted = await until('the host with the old mounts to stop', async () => {
     const env = await daemon.client.apps.environment('mounted');
-    return env.host?.pid !== running.host!.pid ? env : null;
+    return env.host?.since !== running.host!.since ? env : null;
   });
   assert.deepEqual(restarted.mounts, [data, granted]);
   const second = await daemon.client.capabilities.call('mounted', 'mounted_mounts', {});
   assert.deepEqual(second.structured, { mounts: [data, granted] });
   const fresh = await daemon.client.apps.environment('mounted');
-  assert.ok(fresh.host && fresh.host.pid !== running.host.pid, 'a new host carries the new mount');
+  assert.ok(
+    fresh.host && fresh.host.since !== running.host.since,
+    'a new host carries the new mount',
+  );
 
   await chatApp(daemon, 'backendless');
   const chat = await daemon.client.apps.environment('backendless');
@@ -1179,7 +1190,6 @@ test("an app's icon.svg, icon.png and files under assets are served, and nothing
       description: 'An app with pictures.',
       icon: { light: 'icon.svg', dark: 'assets/dark/icon.svg' },
       agent: { name: 'Pictured', model: { kind: 'chat', tools: true }, prompt: ['prompt.md'] },
-      contributes: { main: { kind: 'chat', title: 'Pictured' } },
     },
     {
       'icon.svg': svg,
@@ -1237,14 +1247,13 @@ test('every step of an app emits one app.changed with its state', async () => {
       version: '1.0.0',
       description: 'An app taken through its states.',
       agent: { name: 'Cycle', model: { kind: 'chat', tools: true } },
-      contributes: { main: { kind: 'chat', title: 'Cycle' } },
     },
     {},
   );
   const events = await daemon.collectEvents(async () => {
     await linkApp(daemon, dir);
     await daemon.client.apps.disable('cycle');
-    await daemon.client.apps.enable('cycle');
+    await daemon.client.apps.enable(await daemon.client.apps.get('cycle'));
     await daemon.client.apps.remove('cycle');
   });
   assert.deepEqual(appChanges(events, 'cycle'), [
@@ -1267,7 +1276,6 @@ test('a daemon started without --dev refuses every link', async () => {
         name: 'Undeveloped',
         version: '1.0.0',
         description: 'A link to a daemon that admits none.',
-        contributes: { main: { kind: 'chat', title: 'Undeveloped' } },
       },
       {},
     );

@@ -28,9 +28,7 @@
 use anyhow::{Context, Result, anyhow};
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::Win32::Security::Authorization::{SE_REGISTRY_KEY, SetNamedSecurityInfoW};
-use windows::Win32::Security::{
-    DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, PROTECTED_DACL_SECURITY_INFORMATION,
-};
+use windows::Win32::Security::{DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, KEY_WRITE, REG_BINARY, REG_DWORD,
     REG_MULTI_SZ, REG_OPENED_EXISTING_KEY, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
@@ -237,17 +235,7 @@ impl Key {
 /// Rewrite a key's DACL from SDDL (PROTECTED). Drift-healing for
 /// open-existing paths — see [`Key::create`].
 pub fn set_key_dacl_from_sddl(path: &str, sddl: &str) -> Result<()> {
-    let sd = OwnedSd::from_sddl(sddl).with_context(|| format!("SD for HKLM\\{path}"))?;
-    let mut present = windows::core::BOOL::from(false);
-    let mut dacl = std::ptr::null_mut();
-    let mut defaulted = windows::core::BOOL::from(false);
-    unsafe {
-        GetSecurityDescriptorDacl(sd.ptr, &mut present, &mut dacl, &mut defaulted)
-            .with_context(|| format!("GetSecurityDescriptorDacl for HKLM\\{path}"))?;
-    }
-    if !present.as_bool() || dacl.is_null() {
-        anyhow::bail!("SDDL '{sddl}' yielded no DACL");
-    }
+    let (_sd, dacl) = crate::util::dacl_from_sddl(sddl, &format!("HKLM\\{path}"))?;
     let full = format!(r"MACHINE\{path}");
     let w = wstr(&full);
     let r = unsafe {

@@ -18,9 +18,10 @@ export {
   type IconButtonSize,
 } from './Button.js';
 
-export { Notice, GoldActionButton } from './Notice.js';
+export { Notice } from './Notice.js';
 
 export { Card, type CardProps } from './Card.js';
+export { EmptyState, type EmptyStateProps } from './EmptyState.js';
 
 export { Label, Mono, PageTitle, type PageTitleProps } from './Typography.js';
 
@@ -36,24 +37,15 @@ export { SelectionDialog } from './SelectionDialog.js';
 
 /* The agent surface: the requests it puts in the person's way. */
 export { AskPanel, askTitle, serviceOf, type AskPanelProps } from './AskPanel.js';
+export { ownResource, type FormResource, type OwnResources } from './form/fields.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
   LevelMark,
-  LevelMenu,
   PermissionLevelControl,
   type PermissionLevelControlProps,
 } from './PermissionLevelControl.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
-export {
-  DiffView,
-  parsePatch,
-  type DiffLine,
-  type DiffSelection,
-  type DiffViewProps,
-  type Hunk,
-  type ParsedPatch,
-  type PatchFile,
-} from './Diff.js';
+export { parsePatch } from './patch.js';
 export { Diagram, type DiagramProps } from './Diagram.js';
 export { Chart, type ChartProps } from './Chart.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
@@ -66,11 +58,8 @@ export {
   PersonGlyph,
   GearGlyph,
   DotsGlyph,
-  KebabGlyph,
   PlusGlyph,
-  PinGlyph,
   PencilGlyph,
-  ArchiveGlyph,
   TrashGlyph,
   ChevronRightGlyph,
   ChevronDownGlyph,
@@ -84,8 +73,6 @@ export {
   CheckGlyph,
   SideWideGlyph,
   SideNarrowGlyph,
-  PanelClosedGlyph,
-  PanelOpenGlyph,
   MarketGlyph,
   AppsGlyph,
   FolderGlyph,
@@ -94,10 +81,8 @@ export {
   CheckedGlyph,
   UncheckedGlyph,
   DocGlyph,
-  BackGlyph,
-  ForwardGlyph,
-  ReloadGlyph,
   ExpandGlyph,
+  ExternalGlyph,
   SearchGlyph,
   GoGlyph,
   SendGlyph,
@@ -105,12 +90,10 @@ export {
   AttachPlusGlyph,
   LockClosedGlyph,
   ShieldGlyph,
-  LockOpenGlyph,
   PaletteGlyph,
   KeyboardGlyph,
   PackageGlyph,
   PlugGlyph,
-  TreeChevronGlyph,
   TuneGlyph,
   EyeGlyph,
   TerminalGlyph,
@@ -125,28 +108,21 @@ export {
   DiagramGlyph,
   ChartGlyph,
   ForkGlyph,
-  BranchGlyph,
-  SessionStatusGlyph,
-  ProjectGlyph,
   CopyGlyph,
   CloseGlyph,
   MenuGlyph,
-  CompactGlyph,
   GlobeGlyph,
+  SplitGlyph,
+  SwapGlyph,
+  MaximizeGlyph,
+  RestoreGlyph,
   LevelManualGlyph,
   LevelAutoGlyph,
   LevelSkipGlyph,
   LevelBypassGlyph,
-  IntegrationsGlyph,
   SkillsGlyph,
   DownloadGlyph,
   HeartGlyph,
-  MicrophoneGlyph,
-  MusicGlyph,
-  VideoGlyph,
-  RobotGlyph,
-  CubeGlyph,
-  TranslateGlyph,
   LinkGlyph,
   MailGlyph,
   RestartGlyph,
@@ -184,21 +160,22 @@ export {
   SettingsButton,
   SettingsNote,
   SettingsActions,
+  SettingsTabs,
 } from './settings.js';
 
 export {
   Chat,
   type AssetUrl,
+  type ChangedFile,
+  type ChatContext,
   type ChatProps,
   type ChatRecord,
   type ChatRecords,
   type ChatDraft,
   type ChatSource,
-  type ViewHost,
 } from './chat/Chat.js';
 export { SuggestionDrawer } from './chat/Dock.js';
 export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';
-export { survives, type ReviewComment } from './panel/review.js';
 export { textDraft } from './chat/editor.js';
 export { Kbd } from './Kbd.js';
 export { percentWords, sizeWords } from './chat/tool-words.js';
@@ -208,34 +185,53 @@ export { Meter, type MeterProps } from './Meter.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
 export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';
-export { GoldGlyph, type GoldGlyphProps } from './GoldGlyph.js';
 export { ModelPicker, type ModelPickerKind, type ModelPickerProps } from './ModelPicker.js';
 export { ProviderMark } from './ProviderMark.js';
-export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
-export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
-export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
-export type { ViewPlacement } from './view/ViewSlot.js';
-export { Panel, type PanelProps } from './panel/Panel.js';
-export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
+export { SystemIcon, type FileIconSource } from './fileIcons.js';
 export {
-  PANEL_DEFAULT,
-  instanceTab,
-  newTabId,
-  type AppPanel,
-  type BrowserPage,
-  type CorePanel,
-  type DiffSource,
-  type PageHost,
-  type PanelChange,
-  type PanelKind,
-  type PanelRefusal,
-  type PanelSource,
-  type PanelState,
-  type PanelTab,
-} from './panel/types.js';
+  ViewFrame,
+  WIDGET_STATE_MAX,
+  type DisplayHost,
+  type ExtensionView,
+  type ModalHost,
+  type SampledMessage,
+  type SampleRequest,
+  type TabViewTarget,
+  type ViewDownload,
+  type ViewExtensions,
+  type ViewInstance,
+  type ViewMessage,
+  type ViewResult,
+  type ViewSource,
+  type ViewTarget,
+  type WidgetStateHost,
+} from './view/ViewFrame.js';
+export { ViewModal } from './view/ViewModal.js';
+export type { SlotHost, TabName } from './chat/slots.js';
+export { TabPicture } from './tabs/TabPicture.js';
+export { LauncherRow } from './tabs/LauncherRow.js';
+export { LiveTerminal, type TerminalSource } from './LiveTerminal.js';
+/* The frame: the rail, and the workspace of tiles over one stable layer of
+   surfaces. */
+export { Workspace } from './workspace/Workspace.js';
+export { Rail } from './rail/Rail.js';
+export type {
+  Direction,
+  LaneControl,
+  LayoutNode,
+  Rect,
+  SplitNode,
+  SurfaceDescriptor,
+  TabDescriptor,
+  TabDrop,
+  TileNode,
+  WorkspaceLayout,
+  WorkspaceProps,
+} from './workspace/types.js';
+export type { RailApp, RailProps, RailRung } from './rail/types.js';
+export { tokenMs } from './motion/motion.js';
 export { Markdown } from './chat/markdown.js';
 export {
-  SettingsTabs,
   SettingsBreadcrumbs,
   SettingsFileInput,
   SettingsInput,
@@ -245,15 +241,7 @@ export {
   ModelRuntimeRow,
 } from './ModelSettings.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
-export {
-  BrandMark,
-  BRAND_NAMES,
-  brandOfModel,
-  brandOfPublisher,
-  brandOfHost,
-  brandOfService,
-  type Brand,
-} from './brand-marks.js';
+export { BrandMark, BRAND_NAMES, brandOfModel, brandOfHost, type Brand } from './brand-marks.js';
 export { ChatIcon, setChatIconSet } from './chat-icons.js';
 /* The roles `ChatIcon` draws, as the contract lists them. */
 export { CHAT_ICON_NAMES } from '@hearthscale/contract';
@@ -275,9 +263,9 @@ export {
   Tip,
   useFloatingTips,
   anchorFrom,
+  popupRoot,
   type MenuAnchor,
 } from './ShellMenu.js';
-export { SidebarRowMetrics, type SidebarRowHeights } from './SidebarRowMetrics.js';
 export * from './UnknownPart.js';
 
 export {
@@ -300,7 +288,6 @@ export {
 } from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
-export { useAdaptiveGlass } from './adaptive.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';
@@ -308,9 +295,10 @@ export { factLines } from './market/facts.js';
 
 export { SignInMethod } from './SignInMethod.js';
 export { SidebarAction } from './SidebarAction.js';
-export { ModelFit } from './ModelFit.js';
+export { ModelFit, ModelMemory } from './ModelFit.js';
 export { ModelAvatar } from './ModelAvatar.js';
 export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnostics.js';
 export { PerformanceReports } from './PerformanceReports.js';
-export { SidebarToggle, ModeCrumbs, useEscape } from './mode.js';
+export { useEscape } from './escape.js';
+export { useNarrow } from './narrow.js';
 export { MODEL_KIND_WORDS, whereWords } from './ModelPicker.js';

@@ -9,7 +9,6 @@
  * `provider.changed`.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { catalogLabels } from '@hearthscale/contract';
 import type {
   AccountDirectory,
   CatalogModel,
@@ -230,7 +229,6 @@ export function ProvidersPage() {
   const patch = (id: string, body: ProviderPatch) => act(() => client.providers.update(id, body));
 
   const cards = models?.cards ?? [];
-  const labelOf = catalogLabels(library);
   const device = providers.find((p) => p.kind === 'hearthd' && !p.remote);
   const computers = providers.filter((p) => p.kind === 'hearthd' && p.remote);
   const runtimes = providers.filter((p) => p.kind === 'ollama' || p.kind === 'lmstudio');
@@ -321,10 +319,11 @@ export function ProvidersPage() {
       ...((windowless || card.state !== 'ready') && { disabled: true }),
     };
   };
-  /** The name of the card a kind runs on while no role names one. */
+  /** The name of the card a role runs on while it is unset: the daemon's
+   *  own pick for a kind, the chat model for the utility role. */
   const automaticLabel = (kind: ModelKind | 'utility') => {
-    const effective = models?.effective[kind];
-    return effective?.card ? cards.find((c) => c.id === effective.card)?.label : undefined;
+    const card = kind === 'utility' ? models?.effective.utility.card : models?.automatic[kind];
+    return card ? cards.find((c) => c.id === card)?.label : undefined;
   };
 
   const checkButton = (p: ProviderSummary) => (
@@ -522,7 +521,7 @@ export function ProvidersPage() {
               key={row.id}
               id={`device-${row.id}`}
               mark={<ModelAvatar identity={row.identity} size={18} />}
-              title={labelOf(row)}
+              title={row.label}
               sub={[sizeWords(row.sizeBytes), row.quantization, stateWords(row)]
                 .filter(Boolean)
                 .join(', ')}
@@ -780,6 +779,7 @@ export function ProvidersPage() {
                     options={[{ value: '', label: unset }, ...options]}
                     onPick={(card) => act(() => client.models.setRole(role.kind, card || null))}
                     minWidth={240}
+                    menuWidth={360}
                   />
                 }
               />

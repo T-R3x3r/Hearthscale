@@ -7,11 +7,18 @@ A job is one piece of model work that takes a while: a picture, a piece of music
 
 ## Submit one
 
+Name `jobs` in `uses`, which gives the backend `ctx.jobs`, and declare the kind under `models`, so the person sees it on the enable card and can choose its model:
+
+```json title="app.json"
+"uses": ["jobs"],
+"models": { "image": { "required": false } }
+```
+
 ```javascript
 const job = await ctx.jobs.submit('image', { prompt: 'A lighthouse at dusk', size: '1024x1024' });
 ```
 
-Declare the kind under `models`, so the person sees it on the enable card and can choose its model. The job runs on the model the app runs that kind on; see [which model runs](/docs/developers/apps/models#effective). The answer is the job as submitted: its `id`, `kind`, `status` and `submittedAt`.
+The job runs on the model the app runs that kind on; see [which model runs](/docs/developers/apps/models#effective). The answer is the job as submitted: its `id`, `kind`, `status` and `submittedAt`.
 
 ## Follow it
 
@@ -43,4 +50,4 @@ A job submitted from a tool body belongs to that call. While it runs, the transc
 
 A job submitted from a tool body belongs to that conversation. Its assets show in the transcript, and the agent can refer to them, when the body answers them as [asset parts](/docs/developers/apps/tools#answer-a-useful-result) of its result. The body reads them with `ctx.assets.get(id)`. When an offered tool submits a job in another app's conversation, your app holds the results too, until you release them with `ctx.assets.release(id)`. A job submitted elsewhere belongs to the app; read its assets with `ctx.assets.get(id)`, or export one into a mount the person granted with `ctx.fs.export`.
 
-A page hears the same jobs through `client.jobs.watch(fn)` and submits its own with `client.jobs.submit(kind, input)`.
+A view with `jobs` in `uses` submits, reads and cancels the app's jobs with `hearthscale/jobs/submit`, `get` and `cancel`, and hears each move as `hearthscale/jobs/progress`. A job a view submits belongs to the app.

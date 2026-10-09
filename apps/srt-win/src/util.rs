@@ -156,9 +156,30 @@ pub fn reg_set_value(
 }
 
 use windows::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
-use windows::Win32::Security::{GetSecurityDescriptorLength, PSECURITY_DESCRIPTOR};
+use windows::Win32::Security::{
+    ACL, GetSecurityDescriptorDacl, GetSecurityDescriptorLength, PSECURITY_DESCRIPTOR,
+};
 
 const SDDL_REVISION_1: u32 = 1;
+
+/// The DACL of the security descriptor an SDDL string describes, with the
+/// descriptor that holds it, so the DACL lives as long as the descriptor;
+/// `label` names the object it is for in an error.
+pub fn dacl_from_sddl(sddl: &str, label: &str) -> Result<(OwnedSd, *mut ACL)> {
+    use anyhow::Context;
+    let sd = OwnedSd::from_sddl(sddl).with_context(|| format!("{label}: build SD from SDDL"))?;
+    let mut present = windows::core::BOOL::from(false);
+    let mut dacl: *mut ACL = std::ptr::null_mut();
+    let mut defaulted = windows::core::BOOL::from(false);
+    unsafe {
+        GetSecurityDescriptorDacl(sd.ptr, &mut present, &mut dacl, &mut defaulted)
+            .with_context(|| format!("{label}: GetSecurityDescriptorDacl"))?;
+    }
+    if !present.as_bool() || dacl.is_null() {
+        bail!("{label}: SDDL '{sddl}' yielded no DACL");
+    }
+    Ok((sd, dacl))
+}
 
 /// Heap-allocated security descriptor owned by us; `LocalFree` on
 /// drop. Built from an SDDL string via [`OwnedSd::from_sddl`].

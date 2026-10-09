@@ -3,14 +3,14 @@
  * (https://remixicon.com/, Apache-2.0): each glyph names its Remix icon,
  * whose path `remix-paths.ts` holds on the 24-unit viewBox. Fill variants
  * by default; line variants where a lighter mark reads better, and the
- * names below are the record of which. The four sidebar and panel marks
- * are the shell's own rectangles. Every
- * glyph has a role name, and a drop-in set — a folder of monochrome SVGs
- * named by role — replaces the marks it covers through `setIconSet`, each
- * SVG drawn as a mask in the text colour. The transcript's marks are a
- * second vocabulary over the same path table, in `chat-icons.tsx`, with a
- * store and a setter of their own. The window's caption glyphs, the
- * session status mark and the brand are not icons and have no role.
+ * names below are the record of which. The two sidebar marks are the
+ * shell's own rectangles. Every glyph has a role name, and a drop-in set
+ * — a folder of monochrome SVGs named by role — replaces the marks it
+ * covers through `setIconSet`, each SVG drawn as a mask in the text
+ * colour. The transcript's marks are a second vocabulary over the same
+ * path table, in `chat-icons.tsx`, with a store and a setter of their
+ * own. The window's caption glyphs, the session status mark and the brand
+ * are not icons and have no role.
  */
 import { useSyncExternalStore, type CSSProperties } from 'react';
 import { REMIX } from './remix-paths.js';
@@ -110,10 +110,7 @@ function useMasked(
 export function remixGlyph(store: IconStore, role: string, name: string, defaultSize = 16) {
   const d = REMIX[name];
   if (!d) throw new Error(`remix-paths.ts holds no "${name}"`);
-  const image = `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${d}"/></svg>`,
-  )}`;
-  function Glyph({ size = defaultSize, style, className }: GlyphProps) {
+  return function Glyph({ size = defaultSize, style, className }: GlyphProps) {
     const alt = useMasked(store, role, size, style, className);
     if (alt) return alt;
     return (
@@ -127,14 +124,10 @@ export function remixGlyph(store: IconStore, role: string, name: string, default
         <path d={d} fill="currentColor" />
       </svg>
     );
-  }
-  /** The picture a mask of the glyph reads: the drop-in set's, else the
-   *  Remix path. */
-  Glyph.useImage = (): string => store.use()?.[role] ?? image;
-  return Glyph;
+  };
 }
 
-/** A glyph of either vocabulary, as `GoldGlyph` draws it. */
+/** A glyph of either vocabulary. */
 export type RemixGlyph = ReturnType<typeof remixGlyph>;
 
 /** A Remix Icon by its remixicon.com name alone, with no role and so no
@@ -179,16 +172,10 @@ export const PersonGlyph = remix('person', 'user-3-fill');
 export const GearGlyph = remix('gear', 'settings-fill');
 /** Horizontal overflow. @category Icons */
 export const DotsGlyph = remix('dots', 'more-fill');
-/** Vertical overflow. @category Icons */
-export const KebabGlyph = remix('kebab', 'more-2-fill');
 /** New session, new tab. @category Icons */
 export const PlusGlyph = remix('plus', 'add-fill');
-/** Pin. @category Icons */
-export const PinGlyph = remix('pin', 'pushpin-2-fill');
 /** Rename. @category Icons */
 export const PencilGlyph = remix('pencil', 'edit-2-fill');
-/** Archive. @category Icons */
-export const ArchiveGlyph = remix('archive', 'archive-fill');
 /** Delete. @category Icons */
 export const TrashGlyph = remix('trash', 'delete-bin-fill');
 /** Disclosure, closed. @category Icons */
@@ -207,13 +194,6 @@ export const CheckGlyph = remix('check', 'check-fill');
 export const SideWideGlyph = glyph('side-wide', 'M3 3.5h14v13H3v-13Zm5.2 1.7v9.6h7.1V5.2H8.2Z');
 /** Sidebar collapsed. @category Icons */
 export const SideNarrowGlyph = glyph('side-narrow', 'M3 3.5h14v13H3v-13Zm3.2 1.7v9.6h9.1V5.2H6.2Z');
-/** Right panel closed. @category Icons */
-export const PanelClosedGlyph = glyph(
-  'panel-closed',
-  'M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h9.1V5.2H4.7Z',
-);
-/** Right panel open. @category Icons */
-export const PanelOpenGlyph = glyph('panel-open', 'M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h7.1V5.2H4.7Z');
 /** Community marketplace. @category Icons */
 export const MarketGlyph = remix('market', 'apps-fill');
 /** Every one of a kind, such as every provider on the model picker's rail. @category Icons */
@@ -230,36 +210,10 @@ export const CheckedGlyph = remix('checked', 'checkbox-circle-fill');
 export const UncheckedGlyph = remix('unchecked', 'checkbox-blank-circle-line');
 /** File-tree document. @category Icons */
 export const DocGlyph = remix('doc', 'file-fill');
-/** A PDF, until its system icon is known. @category Icons */
-export const FilePdfGlyph = remix('file-pdf', 'file-pdf-2-fill');
-/** A word-processor document, until its system icon is known. @category Icons */
-export const FileDocumentGlyph = remix('file-document', 'file-word-fill');
-/** A spreadsheet, until its system icon is known. @category Icons */
-export const FileSheetGlyph = remix('file-sheet', 'file-excel-fill');
-/** A presentation, until its system icon is known. @category Icons */
-export const FileSlidesGlyph = remix('file-slides', 'file-ppt-fill');
-/** A picture file, until its system icon is known. @category Icons */
-export const FilePictureGlyph = remix('file-picture', 'file-image-fill');
-/** A sound file, until its system icon is known. @category Icons */
-export const FileAudioGlyph = remix('file-audio', 'file-music-fill');
-/** A video file, until its system icon is known. @category Icons */
-export const FileVideoGlyph = remix('file-video', 'file-video-fill');
-/** An archive, until its system icon is known. @category Icons */
-export const FileArchiveGlyph = remix('file-archive', 'file-zip-fill');
-/** A source or data file, until its system icon is known. @category Icons */
-export const FileCodeGlyph = remix('file-code', 'file-code-fill');
-/** A Markdown file, until its system icon is known. @category Icons */
-export const FileMarkdownGlyph = remix('file-markdown', 'markdown-fill');
-/** A plain text file, until its system icon is known. @category Icons */
-export const FileTextGlyph = remix('file-text', 'file-text-fill');
-/** Browser back. @category Icons */
-export const BackGlyph = remix('back', 'arrow-left-line');
-/** Browser forward. @category Icons */
-export const ForwardGlyph = remix('forward', 'arrow-right-line');
-/** Browser reload. @category Icons */
-export const ReloadGlyph = remix('reload', 'refresh-line');
-/** Panel full-width. @category Icons */
+/** A view in a tab of its own. @category Icons */
 export const ExpandGlyph = remix('expand', 'fullscreen-line');
+/** A view in a modal over its tile. @category Icons */
+export const ModalGlyph = remix('modal', 'window-2-line');
 /** Search. @category Icons */
 export const SearchGlyph = remix('search', 'search-line');
 /** Go to address. @category Icons */
@@ -278,13 +232,11 @@ export const AttachPlusGlyph = remix('attach-plus', 'add-fill');
 export const LockClosedGlyph = remix('lock-closed', 'lock-fill');
 /** Protection — what a permission guards. @category Icons */
 export const ShieldGlyph = remix('shield', 'shield-fill');
-/** Access opened up. @category Icons */
-export const LockOpenGlyph = remix('lock-open', 'lock-unlock-fill');
 /** Appearance settings. @category Icons */
 export const PaletteGlyph = remix('palette', 'palette-fill');
 /** Keybinding settings. @category Icons */
 export const KeyboardGlyph = remix('keyboard', 'keyboard-box-fill');
-/** Plugin package. @category Icons */
+/** A package: an app or a model. @category Icons */
 export const PackageGlyph = remix('package', 'box-3-fill');
 /** Provider integration. @category Icons */
 export const PlugGlyph = remix('plug', 'plug-fill');
@@ -316,10 +268,6 @@ export const DiagramGlyph = remix('diagram', 'flow-chart');
 export const ChartGlyph = remix('chart', 'bar-chart-fill');
 /** Fork: one line that splits in two. @category Icons */
 export const ForkGlyph = remix('fork', 'git-fork-line');
-/** A branch of a repository, and the changes read against it. @category Icons */
-export const BranchGlyph = remix('branch', 'git-branch-line');
-/** File-tree twisty. @category Icons */
-export const TreeChevronGlyph = remix('tree-chevron', 'arrow-right-s-line');
 /** Site controls: two sliders. @category Icons */
 export const TuneGlyph = remix('tune', 'equalizer-fill');
 /** Copy a message. @category Icons */
@@ -344,8 +292,6 @@ export const LevelAutoGlyph = remix('level-auto', 'shield-check-fill');
 export const LevelSkipGlyph = remix('level-skip', 'lock-unlock-line');
 /** The permission level Bypass all permissions: a warning. @category Icons */
 export const LevelBypassGlyph = remix('level-bypass', 'error-warning-fill');
-/** Integrations settings. @category Icons */
-export const IntegrationsGlyph = remix('integrations', 'puzzle-fill');
 /** Skills settings. @category Icons */
 export const SkillsGlyph = remix('skills', 'receipt-fill');
 /** Take a catalogue entry onto this machine, or an update. @category Icons */
@@ -395,82 +341,20 @@ export const PowerGlyph = remix('power', 'shut-down-line');
 export const CloseGlyph = remix('close', 'close-line', 12);
 /** Open a narrow page's navigation. @category Icons */
 export const MenuGlyph = remix('menu', 'menu-line');
-/** Fold a session's history on demand. @category Icons */
-export const CompactGlyph = remix('compact', 'collapse-diagonal-line');
 /** Browser globe. @category Icons */
 export const GlobeGlyph = remix('globe', 'global-line');
-
-const PROJECT = {
-  open: remix('project-open', 'folder-open-fill'),
-  closed: remix('project-closed', 'folder-fill'),
-  emptyOpen: remix('project-open-empty', 'folder-open-line'),
-  emptyClosed: remix('project-closed-empty', 'folder-line'),
-};
-
-/** A project folder, open with its list or closed; one with no sessions
- *  inside is drawn in outline. @category Icons */
-export function ProjectGlyph({
-  open,
-  empty,
-  size = 16,
-  style,
-  className,
-}: GlyphProps & { open: boolean; empty: boolean }) {
-  const Glyph = empty
-    ? open
-      ? PROJECT.emptyOpen
-      : PROJECT.emptyClosed
-    : open
-      ? PROJECT.open
-      : PROJECT.closed;
-  return <Glyph size={size} {...(className && { className })} {...(style && { style })} />;
-}
-
-/** The mark in front of a session row: an empty ring at rest, a turning
- *  arc while a turn runs, a filled dot when a turn finished unseen, a
- *  dot in the warning colour while a request waits for the person. The
- *  layers cross-fade, so a state change never pops. @category Icons */
-export function SessionStatusGlyph({
-  state,
-  size = 14,
-  style,
-  className,
-}: GlyphProps & { state: 'rest' | 'working' | 'unread' | 'waiting' }) {
-  const fade = (on: boolean) => ({ opacity: on ? 1 : 0, transition: 'opacity var(--dur)' });
-  return (
-    <svg
-      className={['hs-glyph', className].filter(Boolean).join(' ')}
-      width={size}
-      height={size}
-      viewBox="0 0 14 14"
-      style={style}
-    >
-      <circle
-        cx={7}
-        cy={7}
-        r={2.6}
-        fill="none"
-        stroke="var(--capt)"
-        strokeWidth={1.1}
-        style={fade(state === 'rest' || state === 'working')}
-      />
-      <circle
-        className="hs-spin"
-        cx={7}
-        cy={7}
-        r={2.6}
-        fill="none"
-        stroke="var(--mut)"
-        strokeWidth={1.1}
-        strokeDasharray="3.7 12.6"
-        strokeLinecap="round"
-        style={fade(state === 'working')}
-      />
-      <circle cx={7} cy={7} r={2.6} fill="var(--text)" style={fade(state === 'unread')} />
-      <circle cx={7} cy={7} r={2.6} fill="var(--warn)" style={fade(state === 'waiting')} />
-    </svg>
-  );
-}
+/** Split a tile. @category Icons */
+export const SplitGlyph = remix('split', 'split-cells-horizontal');
+/** Swap two tiles. @category Icons */
+export const SwapGlyph = remix('swap', 'swap-box-line');
+/** Maximize a tile over the workspace. @category Icons */
+export const MaximizeGlyph = remix('maximize', 'expand-diagonal-line');
+/** Restore a maximized tile. @category Icons */
+export const RestoreGlyph = remix('restore', 'collapse-diagonal-line');
+/** Unfold the system ladder. @category Icons */
+export const LadderOpenGlyph = remix('ladder-open', 'arrow-up-double-line');
+/** Fold the system ladder. @category Icons */
+export const LadderCloseGlyph = remix('ladder-close', 'arrow-down-double-line');
 
 /** The width the system strokes its caption symbols with: one whole
  *  device pixel. The close cross asks for a tenth more and is drawn
@@ -541,8 +425,6 @@ export const AskGlyph = remix('ask', 'shield-check-line');
 export const AttachGlyph = remix('attach', 'attachment-2');
 /** A skill the agent can use. @category Icons */
 export const SkillGlyph = remix('skill', 'sparkling-line');
-/** A comment on a changed line. @category Icons */
-export const CommentGlyph = remix('comment', 'chat-quote-line');
 /** Lines taken from a terminal. @category Icons */
 export const TerminalLinesGlyph = remix('terminal-lines', 'terminal-box-line');
 /** A command of the composer. @category Icons */

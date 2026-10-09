@@ -51,18 +51,16 @@ interface AdminRequest extends Request {
   actor?: AdminActor;
 }
 
-export const requireAdmin: RequestHandler = (req, res, next) => {
-  void (async () => {
-    if (!getDb()) return res.status(503).json({ ok: false, error: 'Database not configured' });
+export const requireAdmin: RequestHandler = async (req, res, next) => {
+  if (!getDb()) return res.status(503).json({ ok: false, error: 'Database not configured' });
 
-    const actor = await resolveActor(req);
-    if (!actor) return res.status(401).json({ ok: false, error: 'Not signed in' });
-    // 403, not 404: the existence of `/api/admin` is not a secret.
-    if (!actor.admin) return res.status(403).json({ ok: false, error: 'Admin access required' });
+  const actor = await resolveActor(req);
+  if (!actor) return res.status(401).json({ ok: false, error: 'Not signed in' });
+  // 403, not 404: the existence of `/api/admin` is not a secret.
+  if (!actor.admin) return res.status(403).json({ ok: false, error: 'Admin access required' });
 
-    (req as AdminRequest).actor = actor;
-    return next();
-  })().catch(next);
+  (req as AdminRequest).actor = actor;
+  return next();
 };
 
 export const actorOf = (req: unknown): AdminActor => (req as AdminRequest).actor!;

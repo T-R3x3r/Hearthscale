@@ -26,6 +26,7 @@ export interface ThemeRootProps {
 }
 
 const SchemeContext = createContext<'light' | 'dark' | null>(null);
+const LookContext = createContext('');
 
 /** The scheme the nearest `<ThemeRoot>` resolved: `system` already turned
  *  into the one the OS shows. @category Theme */
@@ -33,6 +34,14 @@ export function useScheme(): 'light' | 'dark' {
   const scheme = useContext(SchemeContext);
   if (!scheme) throw new Error('useScheme needs a <ThemeRoot> above it');
   return scheme;
+}
+
+/** A key of the look the nearest `<ThemeRoot>` wears: its scheme, its
+ *  theme, its colourway and the tokens set on its root. A part that reads
+ *  tokens once to draw outside the cascade (a chart, a diagram, the
+ *  terminal's grid) draws again when it changes. */
+export function useLook(): string {
+  return useContext(LookContext);
 }
 
 function systemTheme(): 'light' | 'dark' {
@@ -82,19 +91,23 @@ export function ThemeRoot({
     document.documentElement.style.colorScheme = resolved;
   }, [resolved]);
 
+  const look = JSON.stringify([resolved, themeCss ?? '', palettes?.[resolved] ?? '', style ?? {}]);
+
   return (
     <SchemeContext.Provider value={resolved}>
-      <div
-        className={className ? `hs-shell ${className}` : 'hs-shell'}
-        data-theme={resolved}
-        style={style}
-      >
-        {themeCss ? <style>{`@layer hs.theme { ${themeCss} }`}</style> : null}
-        {palettes?.[resolved] ? (
-          <style>{`@layer hs.colourway { ${palettes[resolved]} }`}</style>
-        ) : null}
-        {children}
-      </div>
+      <LookContext.Provider value={look}>
+        <div
+          className={className ? `hs-shell ${className}` : 'hs-shell'}
+          data-theme={resolved}
+          style={style}
+        >
+          {themeCss ? <style>{`@layer hs.theme { ${themeCss} }`}</style> : null}
+          {palettes?.[resolved] ? (
+            <style>{`@layer hs.colourway { ${palettes[resolved]} }`}</style>
+          ) : null}
+          {children}
+        </div>
+      </LookContext.Provider>
     </SchemeContext.Provider>
   );
 }

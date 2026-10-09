@@ -90,6 +90,7 @@ pub async fn start() -> Result<Daemon> {
     ));
     tokio::spawn(crate::model_identity::refresh_models(state.clone()));
     tokio::spawn(crate::reports::run(state.clone()));
+    tokio::spawn(crate::reads::run(state.clone()));
 
     let router = server::router(state.clone());
     let cors = CorsLayer::new()

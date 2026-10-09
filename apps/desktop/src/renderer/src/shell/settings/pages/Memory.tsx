@@ -1,6 +1,7 @@
 /**
  * The Memory page: the switch that turns memory off for every agent, the
- * user-wide store each app may read, and every store's files for the
+ * switch per app that gives its agent the user-wide store, to read and
+ * keep notes in outside projects, and every store's files for the
  * person to read, edit, delete and undo, each store named by its app and
  * its project.
  */
@@ -93,7 +94,7 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
                 key={a.id}
                 id={`memory-user-${a.id}`}
                 title={`${a.manifest.name} reads your notes outside projects`}
-                sub="Read only for the agent; you write them here."
+                sub="The agent reads them and keeps its notes here; you write here too."
                 on={state.userWide.includes(a.id)}
                 onFlip={() =>
                   act(() => client.memory.setUserWide(a.id, !state.userWide.includes(a.id)))
@@ -190,6 +191,7 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
           hint="The agent reads index.md at the start of a conversation and the other files when their line matters."
           placeholder=""
           initial={editing.text}
+          action="Save"
           onSave={(text) => {
             const { store, name } = editing;
             setEditing(null);

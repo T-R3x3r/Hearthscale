@@ -1,7 +1,7 @@
 {
   "title": "Developers",
-  "description": "Build apps, plugins and connectors",
+  "description": "Build apps, headless apps, connectors and themes",
   "icon": "code-s-slash-line",
   "root": true,
-  "pages": ["start", "apps", "extensions", "publish", "reference"]
+  "pages": ["start", "apps", "views", "extensions", "themes", "publish", "reference"]
 }

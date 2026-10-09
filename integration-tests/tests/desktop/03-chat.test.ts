@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { railChatApp } from '../../lib/fixtures.ts';
 import { launchDesktop, sendMessage, until, visible, type Desktop } from '../../lib/desktop.ts';
 import { textOf } from '../../lib/sessions.ts';
 import { contentText } from '../../lib/workspace.ts';
@@ -23,7 +23,7 @@ let session: string;
 
 before(async () => {
   ({ daemon, model } = await startWithModel());
-  await chatApp(daemon, 'writer');
+  await railChatApp(daemon, 'writer');
   desktop = await launchDesktop({ dataRoot: daemon.dataRoot });
   await visible(desktop.page, desktop.page.locator('.hs-composer-editor'), 'the composer');
 });
@@ -97,8 +97,8 @@ test('the words typed in the composer reach the model exactly', async () => {
   assert.equal(sent.words, typed, 'the model got the typed words, unchanged');
   assert.match(
     sent.block ?? '',
-    /^<turn nonce="[0-9a-f]+">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)\.\n<\/turn>$/,
-    'the only addition is the turn’s own block after the words',
+    /^<turn nonce="[0-9a-f]+">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)(?: in the time zone [\w/+-]+)?\.\n<untrusted nonce="[0-9a-f]+" source="workspace">\n[\s\S]*\(app writer, surface chat\): in front, this conversation\n<\/untrusted>\n<\/turn>$/,
+    'the only addition is the turn’s own block after the words: the date and the window’s tiles',
   );
 
   const entries = await daemon.client.sessions.entries(session);
@@ -163,15 +163,11 @@ test('the reply streams in word for word and stands whole after the turn', async
   );
 });
 
-test('the conversation is listed under its app with the title the daemon gave it', async () => {
+test('the lane names the conversation by the title the daemon gave it', async () => {
   const page = desktop.page;
   const summary = await daemon.client.sessions.get(session);
-  await until(page, 'the session row with its title', async () => {
-    const rows = await page.locator('.hs-session-row .hs-session-label').allInnerTexts();
-    return rows.includes(summary.title) ? rows : null;
-  });
-  await until(page, 'the toolbar title', async () =>
-    (await page.locator('.hs-session-title').innerText()) === summary.title ? true : null,
+  await until(page, 'the title in the lane of its tile', async () =>
+    (await page.locator('.hs-lane-crumb-title').innerText()) === summary.title ? true : null,
   );
 });
 

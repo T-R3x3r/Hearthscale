@@ -1,5 +1,6 @@
 /**
- * `@hearthscale/app`: the types an app's backend and its page import. The
+ * `@hearthscale/app`: the types an app's backend and its views import,
+ * and the type of its manifest, `app.json` (`Manifest`). The
  * running implementation lives in the app host, which serves this import
  * from itself, so an app bundles nothing of the platform. Everything here
  * is wire-shaped: every method is asynchronous, every value is JSON, files
@@ -21,10 +22,14 @@ import type {
   EffectiveModel,
   FetchAnswer,
   FetchParams,
+  HostSlot,
+  HostSlotKind,
+  HostSlotNotification,
   Job,
   JobInput,
   JobInputs,
   JobKind,
+  Manifest,
   ModelKind,
   ModelListing,
   ModelSource,
@@ -35,10 +40,7 @@ import type {
   Origin,
   PrincipalRef,
   ProjectListing,
-  RealmChat,
-  RealmChatOptions,
-  RealmClient as Client,
-  RealmSlot,
+  Room,
   Sampling,
   Session,
   SessionCell,
@@ -47,7 +49,8 @@ import type {
   SessionProcess,
   SessionRoot,
   SessionStatus,
-  SlotRenderer as Renderer,
+  SettingValues,
+  SlotInsets,
   StopReason,
   Structured,
   SurfaceAnswer,
@@ -60,6 +63,7 @@ import type {
   ToolDefinition,
   TurnOutcome,
   Usage,
+  WebPageState,
 } from '@hearthscale/contract';
 
 export type {
@@ -78,10 +82,14 @@ export type {
   EffectiveModel,
   FetchAnswer,
   FetchParams,
+  HostSlot,
+  HostSlotKind,
+  HostSlotNotification,
   Job,
   JobInput,
   JobInputs,
   JobKind,
+  Manifest,
   ModelKind,
   ModelListing,
   ModelSource,
@@ -92,9 +100,7 @@ export type {
   Origin,
   PrincipalRef,
   ProjectListing,
-  RealmChat,
-  RealmChatOptions,
-  RealmSlot,
+  Room,
   Sampling,
   Session,
   SessionCell,
@@ -103,6 +109,8 @@ export type {
   SessionProcess,
   SessionRoot,
   SessionStatus,
+  SettingValues,
+  SlotInsets,
   StopReason,
   Structured,
   SurfaceAnswer,
@@ -115,11 +123,8 @@ export type {
   ToolDefinition,
   TurnOutcome,
   Usage,
+  WebPageState,
 };
-
-/** What `ui.js`'s default export is called with, drawing into DOM elements. */
-export type RealmClient = Client<HTMLElement>;
-export type SlotRenderer = Renderer<HTMLElement>;
 
 /** A relayed TCP or TLS stream. Bytes have no message boundaries; the
  *  protocol on top is the app's. */
@@ -188,11 +193,13 @@ export interface AppContext {
   };
   surface?: {
     /** A tab command on the session's executor surface, from inside a
-     *  body whose tool is declared outbound; `show` reaches no network and
+     *  body whose tool is declared outbound: on the page of the app's
+     *  first surface placed in the rail or a tab, a `web` surface's own
+     *  page or the web page of a view's tab; `show` reaches no network and
      *  runs from any body. Rejects with the error the window met. */
     command(op: SurfaceOp, args?: Record<string, unknown>): Promise<SurfaceAnswer>;
   };
-  store: {
+  store?: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
     delete(key: string): Promise<void>;
@@ -220,7 +227,7 @@ export interface AppContext {
      *  access. */
     logout(issuer: string): Promise<string | null>;
   };
-  events: {
+  events?: {
     emit(event: AppEvent): Promise<void>;
   };
   notify?(notice: AppNotice): Promise<void>;
@@ -245,7 +252,15 @@ export interface AppContext {
     /** Called when the set of enabled apps changed. */
     on(event: 'changed', fn: () => void): () => void;
   };
-  models: {
+  /** The settings the manifest declares, which the platform keeps. */
+  settings: {
+    /** Every setting, with the value the person set or its default;
+     *  rejects for an app that declares no settings. */
+    get(): Promise<SettingValues>;
+    /** Called with every setting's value when the person changed one. */
+    on(event: 'changed', fn: (values: SettingValues) => void): () => void;
+  };
+  models?: {
     /** One streaming completion on the card this app runs chat on, or
      *  the chat role; `format` asks for JSON against a schema. A call
      *  inside a tool body counts against the budget of the turn that
@@ -280,19 +295,38 @@ export interface AppContext {
     ): Promise<CapabilityAnswer>;
   };
   /** With `readers`: a reader for a format the manifest declares under
-   *  `contributes.formats`; the read tool hands it the file's bytes. */
+   *  `formats`; the read tool hands it the file's bytes. */
   readers?: {
     register(
       format: string,
       read: (bytes: Uint8Array, name: string) => Promise<string> | string,
     ): () => void;
   };
-  jobs: {
+  jobs?: {
     /** One job on the card this app runs that kind on. */
     submit(kind: JobKind, input: JobInput): Promise<Job>;
     get(id: string): Promise<Job>;
     cancel(id: string): Promise<Job>;
     on(event: 'progress', fn: (job: Job) => void): () => void;
+  };
+  /** With `peers`: the rooms the app is in. The person opens or joins a
+   *  room through a view of the app; a backend sends to the room's other
+   *  members, hears their messages, and may leave. While the app is in a
+   *  room, an event of it starts the backend when it is not up. */
+  peers?: {
+    list(): Promise<Room[]>;
+    /** Sends `data`, at most 64 KiB as JSON, to every other
+     *  member; inside a tool body, the tool is declared outbound. */
+    send(room: string, data: unknown): Promise<void>;
+    leave(room: string): Promise<void>;
+    on(
+      event: 'message',
+      fn: (message: { room: string; from: string; data: unknown }) => void,
+    ): () => void;
+    /** The app entered a room, or a member came to it or left it. */
+    on(event: 'changed', fn: (room: Room) => void): () => void;
+    /** The app is out of a room. */
+    on(event: 'ended', fn: (room: string) => void): () => void;
   };
 }
 
@@ -338,5 +372,6 @@ export interface Backend {
   activate?(ctx: AppContext): Promise<void> | void;
   deactivate?(): Promise<void> | void;
   tools?: Record<string, ToolBody>;
-  invoke?: Record<string, (params: unknown, ctx: AppContext) => Promise<unknown> | unknown>;
 }
+
+export type * from './view.ts';

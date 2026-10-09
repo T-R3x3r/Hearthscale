@@ -1,9 +1,9 @@
 /**
  * The chat's composer and everything it drives: the `/` and `@` menus,
  * the attach menu, the shelf, the context ring, the helpers at work, and
- * the message a send assembles from the editor and the shelf. Review
- * comments and terminal lines ride the prompt as blocks before the
- * person's words; files ride as parts. ArrowUp on an empty editor recalls
+ * the message a send assembles from the editor and the shelf. Terminal
+ * lines ride the prompt as blocks before the person's words; files ride
+ * as parts. ArrowUp on an empty editor recalls
  * the conversation's earlier prompts.
  */
 import {
@@ -19,13 +19,14 @@ import {
 import type { JSONContent } from '@tiptap/core';
 import type {
   ComposerTarget,
+  ContextChip,
   Session,
   SessionRoot,
   SkillRow,
   UserPart,
 } from '@hearthscale/contract';
-import { SystemIcon } from '../panel/fileIcons.js';
-import { reviewBlock } from '../panel/review.js';
+import { AppIcon } from '../AppIcon.js';
+import { SystemIcon } from '../fileIcons.js';
 import {
   AttachPlusGlyph,
   CommandGlyph,
@@ -45,6 +46,7 @@ import {
   type MenuAnchor,
 } from '../ShellMenu.js';
 import { Toggle } from '../Toggle.js';
+import { useAppIcon } from './ActivityRows.js';
 import { COMMANDS, rank, type CommandContext } from './commands.js';
 import { Composer } from './Composer.js';
 import { ComposerMenu, type MenuRow } from './ComposerMenu.js';
@@ -66,6 +68,8 @@ interface ChatComposerProps {
   answerText?(text: string): void;
   draft: JSONContent | null;
   onDraftChange(draft: JSONContent): void;
+  /** The editor never takes the keyboard focus by itself. */
+  quiet?: boolean;
   shelf: ShelfItem[];
   onShelfChange(items: ShelfItem[]): void;
   /** The conversation's prompts, oldest first. */
@@ -84,9 +88,13 @@ interface ChatComposerProps {
   /** Requests and proposals the host docks on the composer. */
   dock?: ReactNode;
   leading?: ReactNode;
-  /** A level change the footer's control asked for and the platform
-   *  refused, in words. */
-  levelRefused?: string;
+  models?: ReactNode;
+  /** What the platform refused the composer besides a file, in words: a
+   *  level change the footer's control asked for, a message. */
+  refused?: string[];
+  /** What the window's views add to the model's context, which rides the
+   *  next message unless the person removes it. */
+  context?: ChatContext;
   /** Posts a message: the words shown at once, and the parts built once
    *  the conversation exists; false when it was refused. */
   send(shown: string, build: (session: string) => Promise<UserPart[]>): Promise<boolean>;
@@ -113,9 +121,20 @@ const parentOf = (path: string) => {
   return cut > 0 ? path.slice(0, cut) : '';
 };
 
+/** The chips of the window's views, and how the person removes one. */
+export interface ChatContext {
+  chips: ContextChip[];
+  remove(chip: string): void;
+}
+
 /** What the chat hands the composer: files dropped anywhere on it. */
 export interface ChatComposerHandle {
   take(files: File[]): void;
+}
+
+/** The icon of the app an item of the `@` list comes from. */
+function AppItemMark({ app }: { app: string }) {
+  return <AppIcon src={useAppIcon(app)} size={14} />;
 }
 
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
@@ -141,13 +160,15 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const latest = useRef(p);
     latest.current = p;
 
+    // Read again as the session changes: the folders a new conversation's
+    // first message carries join it after this composer mounted on it.
     const readRoots = useCallback(() => {
       if (!p.sessionId || !source.roots) {
         setRoots([]);
         return;
       }
       void source.roots(p.sessionId).then(setRoots, () => setRoots([]));
-    }, [p.sessionId, source]);
+    }, [p.sessionId, p.version, source]);
     useEffect(readRoots, [readRoots]);
 
     const addToShelf = useCallback((items: ShelfItem[]) => {
@@ -242,37 +263,48 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       }
       setStatus('Searching files…');
       const timer = setTimeout(() => {
-        void source.findFiles(p.target, trigger.query).then(
-          (found) => {
-            if (!live) return;
-            setRows(
-              found.entries.slice(0, FIND_LIMIT).map((entry) => ({
-                key: `file:${entry.path}`,
-                icon: entry.dir ? (
-                  <FolderGlyph size={14} />
-                ) : (
-                  <SystemIcon
-                    path={entry.path}
-                    size={16}
-                    source={source.fileIcon}
-                    fallback={<DocGlyph size={14} />}
-                  />
-                ),
-                label: baseName(entry.path),
-                sub: parentOf(entry.path),
-                run: () =>
-                  editor.current?.insertChip(range, {
-                    kind: 'file',
-                    root: found.root,
-                    path: entry.path,
-                    dir: entry.dir,
-                  }),
-              })),
-            );
-            setStatus(found.entries.length === 0 ? 'No matching files.' : null);
-          },
-          () => live && setStatus('No matching files.'),
-        );
+        // Files and the items of the apps' searches, asked at once; either
+        // that fails lists nothing of its own.
+        const waiting = p.shelf.flatMap((i) => (i.kind === 'folder' ? [i.path] : []));
+        const files = source.findFiles(p.target, trigger.query, waiting).catch(() => null);
+        const groups = source.mentions?.(trigger.query).catch(() => []) ?? Promise.resolve([]);
+        void Promise.all([files, groups]).then(([found, offered]) => {
+          if (!live) return;
+          const fileRows: MenuRow[] = (found?.entries ?? []).slice(0, FIND_LIMIT).map((entry) => ({
+            key: `file:${entry.root}:${entry.path}`,
+            icon: entry.dir ? (
+              <FolderGlyph size={14} />
+            ) : (
+              <SystemIcon
+                path={entry.path}
+                size={16}
+                source={source.fileIcon}
+                fallback={<DocGlyph size={14} />}
+              />
+            ),
+            label: baseName(entry.path),
+            sub: [entry.folder, parentOf(entry.path)].filter(Boolean).join('/'),
+            run: () =>
+              editor.current?.insertChip(range, {
+                kind: 'file',
+                root: entry.root,
+                path: entry.path,
+                dir: entry.dir,
+              }),
+          }));
+          const itemRows: MenuRow[] = offered.flatMap((group) =>
+            group.items.map((item) => ({
+              key: `mention:${group.app}:${item.uri}`,
+              icon: <AppItemMark app={group.app} />,
+              label: item.title ?? item.name,
+              sub: source.appName(group.app) ?? group.app,
+              run: () =>
+                editor.current?.insertChip(range, { kind: 'mention', app: group.app, item }),
+            })),
+          );
+          setRows([...fileRows, ...itemRows]);
+          setStatus(fileRows.length + itemRows.length === 0 ? 'No matching files.' : null);
+        });
       }, FIND_DELAY_MS);
       return () => {
         live = false;
@@ -317,13 +349,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       if (p.answering) return;
       const message = edit.read();
       const shelf = p.shelf;
-      const blocks = shelf.flatMap((i) =>
-        i.kind === 'comment'
-          ? [reviewBlock(i.comment)]
-          : i.kind === 'selection'
-            ? [selectionBlock(i)]
-            : [],
-      );
+      const blocks = shelf.flatMap((i) => (i.kind === 'selection' ? [selectionBlock(i)] : []));
       const text = [...blocks, message.text].filter(Boolean).join('\n\n');
       const files = shelf.filter((i) => i.kind === 'part' || i.kind === 'held');
       if (!text && message.parts.length === 0 && files.length === 0) return;
@@ -408,7 +434,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     };
 
     const openAttach = (element: HTMLElement) => {
-      setAttach({ key: 'attach', element, closing: false });
+      setAttach({ key: 'attach', element });
       if (source.connectors) void source.connectors().then(setConnectors, () => setConnectors([]));
     };
 
@@ -435,6 +461,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       <Composer
         ref={editor}
         draft={p.draft}
+        {...(p.quiet && { quiet: true })}
         onDraftChange={(draft, isEmpty) => {
           setEmpty(isEmpty);
           if (!isEmpty && Date.now() - warmedAt.current > WARM_EVERY_MS) {
@@ -458,6 +485,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         onFiles={take}
         {...(source.fileIcon && { fileIcon: source.fileIcon })}
         leading={p.leading}
+        models={p.models}
         dock={
           (p.dock || running > 0 || (open && (rows.length > 0 || status))) && (
             <>
@@ -481,10 +509,12 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
           <Shelf
             items={p.shelf}
             folders={shelfRoots}
-            refused={p.levelRefused ? [...refused, p.levelRefused] : refused}
+            context={p.context?.chips ?? []}
+            refused={p.refused ? [...refused, ...p.refused] : refused}
             onRemove={(item) =>
               p.onShelfChange(p.shelf.filter((i) => shelfKey(i) !== shelfKey(item)))
             }
+            onRemoveContext={(chip) => p.context?.remove(chip)}
           />
         }
         tools={

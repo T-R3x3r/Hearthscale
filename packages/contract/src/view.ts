@@ -1,0 +1,827 @@
+/**
+ * The view bridge: what a view, an app's UI in a sandboxed frame, and its
+ * host say to each other beyond the MCP Apps standard the view speaks.
+ * Every method is a JSON-RPC request over the MCP Apps transport, and
+ * every result is an object, as that protocol requires.
+ *
+ * Where OpenAI's MCP extensions name a key or a method, the bridge uses
+ * that name, so a view written for ChatGPT runs unchanged; `hearthscale/*`
+ * names only what those extensions have no name for.
+ *
+ * The host fills the standard capabilities of `ui/initialize` as follows:
+ * `updateModelContext` and `message` take text, image, resource link and
+ * embedded resource blocks, and `updateModelContext` also structured
+ * content; `sampling` is offered when the app names `models` in `uses`,
+ * and answers on the card the app's chat runs on; `downloadFile` saves
+ * through the system's save dialog; `sandbox.permissions` holds the
+ * manifest's `permissions` (`clipboard-write` as `clipboardWrite`), and
+ * `sandbox.csp` the hosts of `environment.network` for connections,
+ * resources and frames alike. Under `experimental`, the keys
+ * `openai/modelContext`, `openai/message` and `openai/resource` each hold
+ * `{}`, `openai/files` holds `{}` when the app names `files.open` in
+ * `uses`, and `hearthscale` holds `HearthscaleHostCapability`. In the host
+ * context, `displayMode` and `availableDisplayModes` follow
+ * `MCP_DISPLAY_MODES` and the surface's placements, and
+ * `containerDimensions` is the size of the view's frame, `width` and
+ * `height` in a tab or a modal and `width` and `maxHeight` under a
+ * result, sent again on each change.
+ *
+ * Every block a view sends with `ui/update-model-context` shows as a
+ * removable chip above the composer of each chat on screen in the same
+ * window, and rides the next message sent there as a `context` part; no
+ * block reaches a model without a chip, whatever its
+ * `annotations.audience` says.
+ */
+import type {
+  CompletionDelta,
+  CompletionRequest,
+  Entry,
+  FsListing,
+  FsRead,
+  Job,
+  JobInput,
+  JobKind,
+  ModelContextState,
+  Mount,
+  OpenedFile,
+  Placement,
+  ProjectRecord,
+  ResourceWriteResult,
+  Room,
+  Session,
+  SettingValues,
+  TerminalFrame,
+  TerminalSnapshot,
+  Uses,
+  VcsDiff,
+  VcsDiffQuery,
+  VcsFile,
+  VcsFileQuery,
+  VcsRefs,
+  VcsRepo,
+} from './platform.ts';
+
+// ---------- Display modes ----------
+
+/** Where a view is drawn: `inline` under the tool result it renders in a
+ *  transcript, `tab` as a tab of a tile, filling the tile's panel, `modal`
+ *  over its tile, which it dims. A surface's placements name the modes it
+ *  allows; a result's view may move into a tab or a modal where its app
+ *  allows `fullscreen`, and the person moves it with the presses of the
+ *  bar the host draws over it. */
+export type DisplayMode = Exclude<Placement, 'rail'>;
+
+/** The MCP Apps display mode a view is told for each of ours: a tab fills
+ *  its tile as `fullscreen` fills a window, and so does a modal over the
+ *  dimmed tile. The host offers no `pip`. `ui/request-display-mode` for
+ *  `fullscreen` moves the same view, never a copy, from under its result
+ *  into a tab beside the chat that shows it, and keeps one in a tab or a
+ *  modal where it is; for `inline`, it moves a view back under the tool
+ *  result it renders. A mode the view may not take answers the mode the
+ *  view is in. */
+export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
+  inline: 'inline',
+  tab: 'fullscreen',
+  modal: 'fullscreen',
+};
+
+/** The address a view reads an asset of its conversation by, with
+ *  `resources/read`: this prefix and the asset's id. */
+export const VIEW_ASSET_SCHEME = 'hearthscale-asset://';
+
+// ---------- Network ----------
+
+/** The port each scheme a policy names takes when an address names none. */
+const DEFAULT_PORTS: Record<string, string> = {
+  'http:': '80',
+  'https:': '443',
+  'ws:': '80',
+  'wss:': '443',
+};
+
+const SCHEME_SOURCE = /^[a-z][a-z0-9+.-]*:$/;
+const HOST_SOURCE = /^([a-z][a-z0-9+.-]*:)\/\/(\*\.)?([^:/]+)(?::(\d+|\*))?$/;
+
+/** Whether a source expression of a `ViewPolicy` covers `target`, an
+ *  origin or a narrower source expression of the same form. A scheme
+ *  alone covers that scheme. A scheme and a host covers the same scheme
+ *  on that host; with `*.` before the host, on the hosts under it; on the
+ *  port it names, on any port for `*`, or else on the scheme's own. */
+export function policyCovers(source: string, target: string): boolean {
+  if (SCHEME_SOURCE.test(source)) return target === source || target.startsWith(`${source}//`);
+  const s = HOST_SOURCE.exec(source);
+  const t = HOST_SOURCE.exec(target);
+  if (!s || !t) return false;
+  const [, scheme, wildcard, host, port] = s;
+  const [, targetScheme, targetWildcard, targetHost, targetPort] = t;
+  if (scheme !== targetScheme) return false;
+  const named = (p: string | undefined) => (p === undefined ? DEFAULT_PORTS[scheme!] : p);
+  if (port !== '*' && named(port) !== named(targetPort)) return false;
+  if (!wildcard) return targetWildcard === undefined && targetHost === host;
+  return targetHost === host ? targetWildcard !== undefined : targetHost!.endsWith(`.${host}`);
+}
+
+// ---------- Capabilities and host context ----------
+
+/** The extensions a view calls as `hearthscale/<extension>/…`, each only
+ *  when its app names it in `uses`: the app's own conversations and
+ *  projects, its store, its backend's events, its folders, its models,
+ *  its jobs, its terminals, opening a surface, and its rooms. Opening a
+ *  file is OpenAI's `openai/files/open`, which `files.open` in `uses`
+ *  gates. */
+export const VIEW_EXTENSIONS = [
+  'sessions',
+  'store',
+  'events',
+  'roots',
+  'models',
+  'jobs',
+  'terminals',
+  'surfaces.open',
+  'peers',
+] as const satisfies readonly Uses[];
+
+export type ViewExtension = (typeof VIEW_EXTENSIONS)[number];
+
+/** `hostCapabilities.experimental.hearthscale`: the extensions this view
+ *  may call. The `hearthscale/ui/*` methods are offered to every view. */
+export interface HearthscaleHostCapability {
+  extensions: ViewExtension[];
+}
+
+/** The look a window wears, which it dresses its views in. */
+export interface ViewAppearance {
+  scheme: 'light' | 'dark';
+  /** The theme's own sheet and the colourway, as `@layer` bodies. */
+  theme: string;
+  colourway: string;
+  /** The `@font-face` rules of the worn font set. */
+  fontFaces: string;
+  fontApp: string | null;
+  fontMono: string | null;
+  glass: number;
+  chatSize: number;
+  zoom: number;
+}
+
+/** The keys the host adds to the MCP Apps host context, set when the view
+ *  starts and changed by `ui/notifications/host-context-changed`. */
+export interface ViewHostContext {
+  /** The look the host wears, as one style sheet of `@layer` bodies. */
+  'hearthscale/appearance': string;
+  /** The app's settings; absent for an app that declares none. */
+  'hearthscale/settings'?: SettingValues;
+  /** What the view's chips hold from its last `ui/update-model-context`;
+   *  null once no chip of it is left. */
+  'openai/modelContext': ModelContextState | null;
+  /** The state the view last saved with `hearthscale/ui/set-widget-state`,
+   *  given back when the host loads a discarded view again; null before
+   *  the first save. */
+  'hearthscale/widgetState': unknown;
+  /** The app-relative address, with its query, that a deep link or
+   *  `hearthscale/surfaces/open` opened the surface on; absent for a
+   *  surface opened without one. The link is
+   *  `hearthscale://open?app=<id>&surface=<id>&path=<address>`, the
+   *  address percent-encoded and starting with `/`. */
+  'openai/deepLink'?: { url: string };
+}
+
+// ---------- Metadata on standard messages ----------
+
+/** The `_meta` of a text or image block of `ui/update-model-context` or
+ *  `ui/message`. `openai/title` is the label of the block's chip: in a
+ *  message, a titled block becomes a chip and an untitled text block
+ *  becomes the message's text. */
+export interface ContentBlockMeta {
+  'openai/title'?: string;
+}
+
+/** `_meta['openai/modelContext']` on the result of
+ *  `ui/update-model-context`. Each update replaces the view's last. */
+export interface ModelContextAnswer {
+  updateId: string;
+}
+
+/** `_meta['openai/message']` on a `ui/message` request. */
+export interface MessageOptions {
+  /** `active`, also when absent: the conversation whose transcript shows
+   *  the view; for a view that fills a tab, the conversation of its app
+   *  that its first `chat` or `composer` slot shows, made there by the
+   *  message when the slot shows a new one. `new`: a new conversation of
+   *  that app, which the slot then shows. A view that fills a tab and
+   *  shows no such slot sends no message, and drafts its words in the
+   *  composer of the conversation on screen. */
+  target?: 'active' | 'new';
+  /** True, also when absent, sends the message; false leaves it in the
+   *  composer for the person to send. */
+  send?: boolean;
+}
+
+// ---------- Opened files ----------
+
+/** The tool input a view gets when its surface opens a file. */
+export interface FileInput {
+  file: OpenedFile;
+}
+
+/** `_meta['openai/resource']` on a `resources/read` of an opened file:
+ *  whether its bytes come as text or as a base64 blob; absent, by the
+ *  file's kind. The host answers the read, the subscription and its
+ *  `notifications/resources/updated` itself. */
+export interface ResourceReadOptions {
+  representation: 'text' | 'blob';
+}
+
+/** `_meta['openai/resource']` on the content a read of an opened file
+ *  answers: the version read, and whether `openai/resources/write` may
+ *  replace it. */
+export interface ResourceVersion {
+  etag: string;
+  writable: boolean;
+}
+
+/** `_meta['openai/resource']` the host adds to a tool call a view showing
+ *  an opened file makes to its app's MCP server: the file's absolute path
+ *  on the platform's machine, which the view never sees. */
+export interface ResourcePath {
+  path: string;
+}
+
+/** Replaces an opened file's bytes, when the version is still `ifMatch`
+ *  or `ifMatch` is absent. */
+export type ResourceWrite = { uri: string; ifMatch?: string } & (
+  | { text: string }
+  /** Base64. */
+  | { blob: string }
+);
+
+/** What a view's `resources/read` answers: each content of the resource,
+ *  as text or as base64. */
+export type ViewResourceRead = {
+  contents: ({ uri: string; mimeType?: string; _meta?: Record<string, unknown> } & (
+    { text: string } | { blob: string }
+  ))[];
+};
+
+// ---------- Host slots ----------
+
+/** What the shell draws in a rectangle a view reserves: `chat`, the
+ *  transcript and the composer; `composer`, the composer alone; `cards`,
+ *  the requests of the view's app alone, for a view that has no composer;
+ *  `terminal`, the person's own live shell, which the window opens with
+ *  its own authority and the view never reads or types into; `web`, the
+ *  tab's web page on the app's own partition, which reaches only the hosts
+ *  the app declares, and which the view drives with `hearthscale/web/*`.
+ *  A view reserves at most one `web` slot. */
+export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards', 'terminal', 'web'] as const;
+
+export type HostSlotKind = (typeof HOST_SLOT_KINDS)[number];
+
+/** The distances, in the view's CSS pixels, from each edge of the view to
+ *  the same edge of a slot. The shell anchors the slot by them in its own
+ *  layout, so a slot follows a change of its tile's size in the same frame. */
+export interface SlotInsets {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** One rectangle a view reserves for the shell's trusted parts. */
+export interface HostSlot {
+  /** The view's own name for the slot, unique among its slots. */
+  id: string;
+  kind: HostSlotKind;
+  /** On a `chat` or `composer` slot: the conversation of the view's app
+   *  it shows. Null or absent, it shows a new conversation, which the
+   *  first message creates in `project` when one is named, and
+   *  `hearthscale/ui/slot-session` tells the view its id. */
+  session?: string | null;
+  project?: string;
+  /** On a `terminal` slot: the folder its shell starts in, inside a folder
+   *  the person gave the view's app. The slot's id, letters, digits, `-`
+   *  and `_`, names the shell in the view's tab: the same id takes up the
+   *  shell it opened while the platform holds it, and the shell ends with
+   *  the tab. */
+  cwd?: string;
+  insets: SlotInsets;
+}
+
+/** The id a `terminal` slot takes. */
+export const TERMINAL_SLOT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The least size the shell draws a slot at, in CSS pixels: a `chat` or
+ *  `terminal` slot this wide and high, a `composer` or `cards` slot this
+ *  wide with this much of the view above its bottom edge. */
+export const SLOT_MIN_WIDTH = 280;
+export const SLOT_MIN_HEIGHT = 200;
+
+/** The notifications the host sends every view that reserved a slot. */
+export type HostSlotNotification =
+  /** The height the composer or the cards in the slot take now. They lie
+   *  on the slot's bottom edge and grow upward, past the slot's top edge
+   *  when they need to; the view may make room for them. */
+  | { method: 'hearthscale/ui/slot-size'; params: { id: string; height: number } }
+  /** The chat or the composer in the slot shows another conversation of
+   *  the app: the one its first message created, a fork, or a helper. The
+   *  shell shows it at once; the view's next report of the slot names it. */
+  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string } }
+  /** The tab's web page changed: its address, title, icon, load, history
+   *  or zoom. Sent once when the view starts and at each change. */
+  | { method: 'hearthscale/web/page'; params: WebPageState }
+  /** The matches of the last `hearthscale/web/find`. */
+  | { method: 'hearthscale/web/found'; params: { active: number; total: number } }
+  /** A download of the app's pages started or moved; each view tab of the
+   *  app hears it, and `mine` is set for the tab whose page started it. */
+  | { method: 'hearthscale/web/download'; params: WebDownload & { mine: boolean } }
+  /** The tab's page sent a password with a sign-in form, which the host
+   *  holds for ten minutes and keeps in the system's keychain once the
+   *  view asks with `hearthscale/web/password-save`. */
+  | { method: 'hearthscale/web/password'; params: { id: string } & WebLogin };
+
+// ---------- The web page of a tab ----------
+
+/** The web page of a view's tab as the view hears it. The page lives as
+ *  long as the tab, whether or not the view reserves its `web` slot, and
+ *  it lies over the slot unless the view covers it. */
+export type WebPageState = {
+  /** The address the page shows; null for a tab that has loaded none. */
+  url: string | null;
+  title: string;
+  /** The page's own icon, an address; absent while it names none. */
+  icon?: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** The page's zoom factor, 1 at 100 %. */
+  zoom: number;
+};
+
+// ---------- Methods every view may call ----------
+
+type Empty = Record<never, never>;
+
+/** The longest title and mark `hearthscale/ui/set-tab` takes. */
+export const TAB_TITLE_CHARS = 200;
+export const TAB_ICON_CHARS = 64 * 1024;
+
+/** The host methods beyond MCP Apps that every view may call. */
+export interface ViewHostMethods {
+  /** Reserves rectangles of a view that fills a tab, each for a part the
+   *  shell draws and answers there: the chat, the composer or the cards.
+   *  The list replaces the last one; an empty list gives every rectangle
+   *  back, and a new document of the view starts with none. A slot is cut
+   *  to the view. A slot below `SLOT_MIN_WIDTH` or `SLOT_MIN_HEIGHT`, or
+   *  one that names a conversation of another app, is not drawn. The view
+   *  never receives what the person types there. Requests of the app dock
+   *  on the composer of its slot or in its `cards` slot, and a press on a
+   *  card counts only once the slot has kept its place for a moment. A
+   *  view in a transcript reserves none. */
+  'hearthscale/ui/slots': { params: { slots: HostSlot[] }; result: Empty };
+  /** Gives the keyboard focus to the composer of a `chat` or `composer`
+   *  slot, right after the person's own click or key press in the view. */
+  'hearthscale/ui/focus-slot': { params: { id: string }; result: Empty };
+  /** Names the tab a view fills, in its lane and its hover card: `title`
+   *  its title, at most `TAB_TITLE_CHARS` characters, and `icon` its mark,
+   *  a picture as a `data:` address of at most `TAB_ICON_CHARS`
+   *  characters. A field left out stays as it is; null gives back the
+   *  tab's own: the surface's title or its conversation's, and the
+   *  surface's mark or its app's. The tab keeps its name through a
+   *  restart. A result's view names the tab it moves into, whenever it
+   *  moves. */
+  'hearthscale/ui/set-tab': {
+    params: { title?: string | null; icon?: string | null };
+    result: Empty;
+  };
+
+  /** Shows a view surface of the same app that its manifest places in
+   *  `modal` over the asking view's tile, on a click inside the view. The
+   *  tile dims under the modal, and the modal's view fills the tile on a
+   *  clear plate and draws its own box. It takes `input` as its tool
+   *  input, `{}` when absent, and the tool its surface names is called
+   *  with it. One modal per tile: another replaces it. The app's
+   *  requests draw above the modal. */
+  'hearthscale/ui/open-modal': {
+    params: { surface: string; input?: Record<string, unknown> };
+    result: Empty;
+  };
+  /** Closes the modal the calling view is in. */
+  'hearthscale/ui/close-modal': { params: Empty; result: Empty };
+  /** Keeps a JSON value for this view's tab, which the host gives back in
+   *  `hearthscale/widgetState`; it never reaches a model. The value takes
+   *  at most 64 KiB as JSON text. */
+  'hearthscale/ui/set-widget-state': { params: { state: unknown }; result: Empty };
+  /** Lets the person pick files with the system's dialog, on a click
+   *  inside the view and at every level, filtered by extension (`.png`),
+   *  media type (`image/png`) or a family of types (`image/*`); the files
+   *  read through `resources/read`, as files the app opened. A cancelled
+   *  dialog answers none. */
+  'hearthscale/ui/select-files': {
+    params: { accept?: string[]; multiple?: boolean };
+    result: { files: OpenedFile[] };
+  };
+  /** Stores `blob`, base64 of at most 64 MiB, as an
+   *  asset of the conversation the view belongs to, else of its app; the
+   *  view reads it back as `hearthscale-asset://<asset>` and hands `asset`
+   *  to its tools. */
+  'hearthscale/ui/upload-file': {
+    params: { name: string; mediaType: string; blob: string };
+    result: { asset: string };
+  };
+  'openai/resources/write': { params: ResourceWrite; result: ResourceWriteResult };
+
+  /** Loads an `https:` or `http:` address in the tab's web page, which
+   *  starts with the first one. A host the app does not declare in
+   *  `environment.network` is refused before it leaves the machine. */
+  'hearthscale/web/navigate': { params: { url: string }; result: Empty };
+  /** Steps the page back or forward in its history, loads it again, or
+   *  stops its load. */
+  'hearthscale/web/go': {
+    params: { to: 'back' | 'forward' | 'reload' | 'stop' };
+    result: Empty;
+  };
+  /** Finds text in the page, the next match with `next`, backwards
+   *  unless `forward`; empty text ends the find and clears its marks. The
+   *  matches arrive as `hearthscale/web/found`. */
+  'hearthscale/web/find': {
+    params: { text: string; forward?: boolean; next?: boolean };
+    result: Empty;
+  };
+  /** Sets the page's zoom factor, between 0.25 and 5. */
+  'hearthscale/web/zoom': { params: { factor: number }; result: Empty };
+  /** Opens the system's print dialog for the page; needs a click. */
+  'hearthscale/web/print': { params: Empty; result: Empty };
+  /** A picture of the page as it shows, a PNG in base64. */
+  'hearthscale/web/capture': { params: Empty; result: { png: string } };
+  /** Lays the page under the view while `covered`, so a menu or a mark the
+   *  view draws over the slot shows above it; the page shows through
+   *  where the view is transparent and takes no pointer. Uncovered, the
+   *  page lies over its slot. */
+  'hearthscale/web/cover': { params: { covered: boolean }; result: Empty };
+  /** Opens a new tab of the calling view's surface in its tile, after its
+   *  tab, with its page on `url` when one is given, and its view starting
+   *  from `state` as the state it saved; needs a click. */
+  'hearthscale/web/open-tab': { params: { url?: string; state?: unknown }; result: Empty };
+  /** Draws the page as a device's screen draws it, or as the slot's own
+   *  size with null. */
+  'hearthscale/web/device': { params: { device: WebDevice | null }; result: Empty };
+  /** The element of the page at a point of the slot, in the view's CSS
+   *  pixels from the slot's top left; null where the page shows none. */
+  'hearthscale/web/inspect': {
+    params: { x: number; y: number };
+    result: { element: WebElement | null };
+  };
+  /** Clears what the app's pages keep: their cookies and site storage,
+   *  and their cached files; needs a click. */
+  'hearthscale/web/clear': { params: { cookies: boolean; cache: boolean }; result: Empty };
+  /** Whether a download of the app's pages asks where to save it, with
+   *  the system's dialog, or goes to the system's downloads folder. */
+  'hearthscale/web/downloads': { params: { ask: boolean }; result: Empty };
+  /** The origins and accounts the system's keychain keeps passwords of
+   *  the app's pages for. No view reads a password: the host fills a
+   *  sign-in form of a page with the password of the page's own origin
+   *  when the person reaches for one of its fields. */
+  'hearthscale/web/passwords': { params: Empty; result: { logins: WebLogin[] } };
+  /** Keeps a password a page sent in the system's keychain; needs a
+   *  click. */
+  'hearthscale/web/password-save': { params: { id: string }; result: Empty };
+  /** Removes a kept password; needs a click. */
+  'hearthscale/web/password-remove': { params: WebLogin; result: Empty };
+  /** Keeps the passwords of a passwords export file (a CSV with the
+   *  columns url, username and password, as Chrome writes it) that the
+   *  person picks with the system's dialog; answers how many, or null
+   *  for a cancelled pick. Needs a click. */
+  'hearthscale/web/passwords-import': { params: Empty; result: { count: number | null } };
+  /** Whether Hearthscale blocks ads in the person's browser's pages; null
+   *  for an app that is not the person's browser. */
+  'hearthscale/web/ad-blocking': { params: Empty; result: { enabled: boolean | null } };
+  /** Turns ad blocking in the person's browser on or off; needs a click. */
+  'hearthscale/web/set-ad-blocking': { params: { enabled: boolean }; result: Empty };
+  /** Whether the person's browser draws its pages dark; null for an app
+   *  that is not the person's browser. */
+  'hearthscale/web/dark-pages': { params: Empty; result: { enabled: boolean | null } };
+  /** Turns dark pages in the person's browser on or off; needs a click. */
+  'hearthscale/web/set-dark-pages': { params: { enabled: boolean }; result: Empty };
+  /** Opens a finished download in the system's app for its kind, shows it
+   *  in its folder, or cancels one under way; needs a click. */
+  'hearthscale/web/download': {
+    params: { id: string; action: 'open' | 'show' | 'cancel' };
+    result: Empty;
+  };
+}
+
+/** A screen a page is drawn at: its size in CSS pixels, its device pixel
+ *  ratio, and whether it is a phone's or a tablet's, which draws the page
+ *  with a mobile viewport. */
+export type WebDevice = {
+  width: number;
+  height: number;
+  scale: number;
+  mobile: boolean;
+};
+
+/** An element of a page as the person points at it. */
+export type WebElement = {
+  /** The tag, with its id and classes, as a CSS selector names it. */
+  selector: string;
+  /** Its text, its label, or its address, cut to a line. */
+  text: string;
+  /** Its box in the slot, in the view's CSS pixels. */
+  box: { x: number; y: number; width: number; height: number };
+};
+
+/** An account a page signs in with: its page's origin and its name. */
+export type WebLogin = { origin: string; username: string };
+
+/** A download of one of the app's pages, as its tab's view hears it. */
+export type WebDownload = {
+  id: string;
+  url: string;
+  /** The file's name as it is saved. */
+  name: string;
+  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  received: number;
+  /** The size in bytes; 0 while it is unknown. */
+  total: number;
+};
+
+// ---------- The extensions ----------
+
+/** The methods gated by `uses`, each with the entry its app must name
+ *  before the host answers it. A view acts as its app: what it reads and
+ *  changes is its app's own, a terminal line it types goes at its app's
+ *  level as one a page types, and the platform's log names the app. An
+ *  act that sends the person's words, deletes what cannot come back,
+ *  opens something on the person's screen or puts the app in a room runs
+ *  only on a click inside the view. */
+export interface ViewExtensionMethods {
+  /** The app's own conversations, newest first; archived ones only when
+   *  asked. Without `spawnedBy` the list holds the conversations no helper
+   *  call started; with it, the helpers that conversation started. */
+  'hearthscale/sessions/list': {
+    uses: 'sessions';
+    params: { archived?: boolean; spawnedBy?: string };
+    result: { sessions: Session[] };
+  };
+  /** A new conversation of the app, with `agent` or the app's own agent;
+   *  `message`, sent as its first message, needs a click. */
+  'hearthscale/sessions/create': {
+    uses: 'sessions';
+    params: { agent?: string; project?: string; title?: string; message?: string };
+    result: { session: Session };
+  };
+  /** Renames a conversation, files it in a project or none, pins,
+   *  archives or orders it. */
+  'hearthscale/sessions/update': {
+    uses: 'sessions';
+    params: {
+      id: string;
+      title?: string;
+      project?: string | null;
+      pinned?: boolean;
+      archived?: boolean;
+      rank?: number;
+    };
+    result: { session: Session };
+  };
+  /** Deletes a conversation and the helpers it started; needs a click. */
+  'hearthscale/sessions/delete': { uses: 'sessions'; params: { id: string }; result: Empty };
+  /** A copy of a conversation from its current leaf, as a new
+   *  conversation of the app. */
+  'hearthscale/sessions/fork': {
+    uses: 'sessions';
+    params: { id: string };
+    result: { session: Session };
+  };
+  /** Sends the person's words as the conversation's next message; needs
+   *  a click. */
+  'hearthscale/sessions/send': {
+    uses: 'sessions';
+    params: { id: string; text: string };
+    result: Empty;
+  };
+  'hearthscale/sessions/entries': {
+    uses: 'sessions';
+    params: { id: string };
+    result: { entries: Entry[] };
+  };
+  'hearthscale/sessions/projects/list': {
+    uses: 'sessions';
+    params: Empty;
+    result: { projects: ProjectRecord[] };
+  };
+  'hearthscale/sessions/projects/create': {
+    uses: 'sessions';
+    params: { name: string };
+    result: { project: ProjectRecord };
+  };
+  'hearthscale/sessions/projects/update': {
+    uses: 'sessions';
+    params: { id: string; name?: string; instructions?: string; rank?: number };
+    result: { project: ProjectRecord };
+  };
+  /** Deletes a project; its conversations stay, filed under none. Needs a
+   *  click. */
+  'hearthscale/sessions/projects/delete': {
+    uses: 'sessions';
+    params: { id: string };
+    result: Empty;
+  };
+  /** The store the app's backend shares; `value` is null for a key that
+   *  holds nothing. */
+  'hearthscale/store/get': { uses: 'store'; params: { key: string }; result: { value: unknown } };
+  'hearthscale/store/set': {
+    uses: 'store';
+    params: { key: string; value: unknown };
+    result: Empty;
+  };
+  'hearthscale/store/delete': { uses: 'store'; params: { key: string }; result: Empty };
+  'hearthscale/roots/list': { uses: 'roots'; params: Empty; result: { mounts: Mount[] } };
+  /** Opens the system's picker right after the person's own click or key
+   *  press; the pick becomes a grant and a mount. */
+  'hearthscale/roots/request': {
+    uses: 'roots';
+    params: { purpose: string; shape: 'folder' | 'file'; mode: 'read' | 'read-write' };
+    result: { mount: Mount | null };
+  };
+  /** A folder's folders and files by name, hidden ones left out. Every
+   *  path of `hearthscale/fs/*` and `hearthscale/vcs/*` is absolute on the
+   *  platform's machine and lies inside a folder or file the person gave
+   *  the app; one outside, or in a folder that holds credentials, is
+   *  refused in words. Each reads and never writes. */
+  'hearthscale/fs/list': { uses: 'roots'; params: { path: string }; result: FsListing };
+  /** A file's size, and its head as text unless it is binary. */
+  'hearthscale/fs/read': { uses: 'roots'; params: { path: string }; result: FsRead };
+  /** A whole file of at most 64 MiB, in base64, with the media type of
+   *  its extension. */
+  'hearthscale/fs/raw': {
+    uses: 'roots';
+    params: { path: string };
+    result: { data: string; mediaType: string };
+  };
+  /** The system's icon of a file's kind, or of a folder when `folder` is
+   *  set, as a PNG `data:` address; null where the system draws none. */
+  'hearthscale/fs/icon': {
+    uses: 'roots';
+    params: { path: string; folder?: boolean };
+    result: { icon: string | null };
+  };
+  /** The repository a folder belongs to and its branch, or null where it
+   *  belongs to none. A repository that reaches past what the person gave
+   *  the app is refused, because `git` reads all of it. */
+  'hearthscale/vcs/repo': {
+    uses: 'roots';
+    params: { path: string };
+    result: { repo: VcsRepo | null };
+  };
+  /** The branches a comparison may use, and the one checked out. */
+  'hearthscale/vcs/refs': { uses: 'roots'; params: { root: string }; result: VcsRefs };
+  /** One scope's patch. */
+  'hearthscale/vcs/diff': { uses: 'roots'; params: VcsDiffQuery; result: VcsDiff };
+  /** One file whole, as the scope's new side holds it. */
+  'hearthscale/vcs/file': { uses: 'roots'; params: VcsFileQuery; result: VcsFile };
+  /** One streaming completion on the app's chat card or the chat role;
+   *  the frames arrive as `hearthscale/models/delta` with `stream`, and
+   *  the call answers once the stream has ended. */
+  'hearthscale/models/complete': {
+    uses: 'models';
+    params: { stream: string; request: CompletionRequest };
+    result: Empty;
+  };
+  'hearthscale/models/cancel': { uses: 'models'; params: { stream: string }; result: Empty };
+  'hearthscale/jobs/submit': {
+    uses: 'jobs';
+    params: { kind: JobKind; input: JobInput };
+    result: { job: Job };
+  };
+  'hearthscale/jobs/get': { uses: 'jobs'; params: { id: string }; result: { job: Job } };
+  'hearthscale/jobs/cancel': { uses: 'jobs'; params: { id: string }; result: { job: Job } };
+  /** Opens the person's own shell in a folder, at the app's level as a
+   *  page opens one, or takes up the one this window holds under the same
+   *  id; its snapshot and output arrive as `hearthscale/terminals/frame`.
+   *  The id is the view's own. Each line the view writes goes at the app's
+   *  level before it reaches the shell. */
+  'hearthscale/terminals/open': {
+    uses: 'terminals';
+    params: { id: string; cwd: string; cols: number; rows: number };
+    result: { terminal: TerminalSnapshot };
+  };
+  'hearthscale/terminals/write': {
+    uses: 'terminals';
+    params: { id: string; data: string };
+    result: Empty;
+  };
+  'hearthscale/terminals/resize': {
+    uses: 'terminals';
+    params: { id: string; cols: number; rows: number };
+    result: Empty;
+  };
+  'hearthscale/terminals/close': { uses: 'terminals'; params: { id: string }; result: Empty };
+  /** Opens a file by its absolute path on the platform's machine in the
+   *  surface that opens its extension, else in the system's own app when
+   *  the system shows its kind without running it; and shows a folder of
+   *  the app's own, one the person gave it, its data folder or a folder of
+   *  one of its projects, in the system's file manager. Needs a click. */
+  'openai/files/open': { uses: 'files.open'; params: { path: string }; result: Empty };
+  /** Opens a surface of this app, or of `app`, that its manifest places
+   *  in the rail or a tab, beside the view's tile; `session` is a
+   *  conversation of that app a chat opens on, `path` the address a view
+   *  opens on, as a deep link gives it. With `session` and no `surface`,
+   *  the conversation opens in its own app, as a notification's click
+   *  opens it; `app`, when given, must be that app. Needs a click. */
+  'hearthscale/surfaces/open': {
+    uses: 'surfaces.open';
+    params: { app?: string; surface?: string; session?: string; path?: string };
+    result: Empty;
+  };
+  /** The rooms the app is in. */
+  'hearthscale/peers/rooms': { uses: 'peers'; params: Empty; result: { rooms: Room[] } };
+  /** Opens a new room of the app, whose ticket the view shows the person
+   *  to pass on. Needs a click. */
+  'hearthscale/peers/create': { uses: 'peers'; params: Empty; result: { room: Room } };
+  /** Asks the person for the ticket of a room in a sheet the host draws,
+   *  at every level, and joins that room; null when the person cancels.
+   *  The view never names the ticket. Needs a click. */
+  'hearthscale/peers/join': { uses: 'peers'; params: Empty; result: { room: Room | null } };
+  /** Sends `data`, at most 64 KiB as JSON, to every other
+   *  member of a room of the app; each member's app hears it as
+   *  `hearthscale/peers/message`, its views and its backend alike. */
+  'hearthscale/peers/send': {
+    uses: 'peers';
+    params: { room: string; data: unknown };
+    result: Empty;
+  };
+  /** Takes the app out of a room; a room it opened ends for every member. */
+  'hearthscale/peers/leave': { uses: 'peers'; params: { room: string }; result: Empty };
+}
+
+export type ViewExtensionMethod = keyof ViewExtensionMethods;
+
+/** Each extension method with the `uses` entry that gates it. */
+export const VIEW_EXTENSION_METHODS: {
+  [M in ViewExtensionMethod]: ViewExtensionMethods[M]['uses'];
+} = {
+  'hearthscale/sessions/list': 'sessions',
+  'hearthscale/sessions/create': 'sessions',
+  'hearthscale/sessions/update': 'sessions',
+  'hearthscale/sessions/delete': 'sessions',
+  'hearthscale/sessions/fork': 'sessions',
+  'hearthscale/sessions/send': 'sessions',
+  'hearthscale/sessions/entries': 'sessions',
+  'hearthscale/sessions/projects/list': 'sessions',
+  'hearthscale/sessions/projects/create': 'sessions',
+  'hearthscale/sessions/projects/update': 'sessions',
+  'hearthscale/sessions/projects/delete': 'sessions',
+  'hearthscale/store/get': 'store',
+  'hearthscale/store/set': 'store',
+  'hearthscale/store/delete': 'store',
+  'hearthscale/roots/list': 'roots',
+  'hearthscale/roots/request': 'roots',
+  'hearthscale/fs/list': 'roots',
+  'hearthscale/fs/read': 'roots',
+  'hearthscale/fs/raw': 'roots',
+  'hearthscale/fs/icon': 'roots',
+  'hearthscale/vcs/repo': 'roots',
+  'hearthscale/vcs/refs': 'roots',
+  'hearthscale/vcs/diff': 'roots',
+  'hearthscale/vcs/file': 'roots',
+  'hearthscale/models/complete': 'models',
+  'hearthscale/models/cancel': 'models',
+  'hearthscale/jobs/submit': 'jobs',
+  'hearthscale/jobs/get': 'jobs',
+  'hearthscale/jobs/cancel': 'jobs',
+  'hearthscale/terminals/open': 'terminals',
+  'hearthscale/terminals/write': 'terminals',
+  'hearthscale/terminals/resize': 'terminals',
+  'hearthscale/terminals/close': 'terminals',
+  'openai/files/open': 'files.open',
+  'hearthscale/surfaces/open': 'surfaces.open',
+  'hearthscale/peers/rooms': 'peers',
+  'hearthscale/peers/create': 'peers',
+  'hearthscale/peers/join': 'peers',
+  'hearthscale/peers/send': 'peers',
+  'hearthscale/peers/leave': 'peers',
+};
+
+/** The notifications the host sends a view, each only to a view whose app
+ *  names the extension in `uses`: a conversation of the app changed or
+ *  went, a project of any app changed, the app's backend emitted an
+ *  event, a completion or a terminal of the view moved, a job of the app
+ *  moved, a room of the app changed, ended or carried a message. */
+export type ViewExtensionNotification =
+  | { method: 'hearthscale/sessions/changed'; params: { session: string } }
+  | { method: 'hearthscale/sessions/deleted'; params: { id: string } }
+  | { method: 'hearthscale/sessions/projects/changed'; params: Empty }
+  /** A transient event the app's backend emitted. */
+  | {
+      method: 'hearthscale/events/event';
+      params: { name: string; session?: string; data: unknown };
+    }
+  | { method: 'hearthscale/models/delta'; params: { stream: string; delta: CompletionDelta } }
+  | { method: 'hearthscale/jobs/progress'; params: { job: Job } }
+  | { method: 'hearthscale/terminals/frame'; params: { id: string; frame: TerminalFrame } }
+  /** The app entered a room, or a member came to it or left it. */
+  | { method: 'hearthscale/peers/changed'; params: { room: Room } }
+  /** The app is out of a room. */
+  | { method: 'hearthscale/peers/ended'; params: { room: string } }
+  | { method: 'hearthscale/peers/message'; params: { room: string; from: string; data: unknown } };

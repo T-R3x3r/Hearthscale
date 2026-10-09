@@ -142,6 +142,10 @@ pub struct EngineRow {
     pub supported_options: Vec<String>,
     #[serde(skip)]
     pub supported_values: BTreeMap<String, Vec<String>>,
+    /// The tokens a llama.cpp build leaves at least between two context
+    /// checkpoints of a slot, as it publishes its default.
+    #[serde(skip)]
+    pub checkpoint_spacing: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub install_error: Option<String>,
 }
@@ -367,6 +371,7 @@ pub async fn load() -> Result<Engines> {
             installing: None,
             supported_options: Vec::new(),
             supported_values: BTreeMap::new(),
+            checkpoint_spacing: None,
             install_error: None,
         };
         devices.push(row.survey().await);
@@ -417,6 +422,7 @@ impl EngineRow {
         self.status = survey.status;
         self.supported_options = survey.options;
         self.supported_values = survey.values;
+        self.checkpoint_spacing = survey.checkpoint_spacing;
         survey.devices
     }
 }
@@ -549,6 +555,11 @@ impl Engines {
             .unwrap_or_default()
     }
 
+    pub fn checkpoint_spacing(&self, kind: &str) -> Option<u32> {
+        self.selected_row(kind)
+            .and_then(|row| row.checkpoint_spacing)
+    }
+
     /// The row of a build, by its selection name.
     pub fn row(&self, name: &str) -> Option<&EngineRow> {
         self.rows
@@ -630,6 +641,7 @@ impl Engines {
                 installing: None,
                 supported_options: Vec::new(),
                 supported_values: BTreeMap::new(),
+                checkpoint_spacing: None,
                 install_error: None,
                 spec,
             });
@@ -766,6 +778,7 @@ impl Engines {
         row.installed = false;
         row.supported_options.clear();
         row.supported_values.clear();
+        row.checkpoint_spacing = None;
         row.install_error = None;
         row.status = match ensure_host(&row.spec) {
             Ok(()) => Status {
@@ -846,6 +859,7 @@ pub struct Survey {
     pub devices: Vec<Device>,
     pub options: Vec<String>,
     pub values: BTreeMap<String, Vec<String>>,
+    pub checkpoint_spacing: Option<u32>,
 }
 
 impl Default for Status {
@@ -949,6 +963,7 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
         "--fit",
         "--fit-target",
         "--cache-ram",
+        "--ctx-checkpoints",
         "--load-mode",
         "--log-verbosity",
     ];
@@ -1033,6 +1048,24 @@ fn crashed(output: &std::process::Output) -> Survey {
     )
 }
 
+/// The number an option's help states as its default, as `(default:
+/// 8192`, on the option's line or the lines its description wraps onto.
+fn published_default(help: &str, option: &str) -> Option<u32> {
+    let mut lines = help
+        .lines()
+        .skip_while(|line| !line.split([' ', ',']).any(|word| word == option));
+    let first = lines.next()?;
+    let text = std::iter::once(first)
+        .chain(lines.take_while(|line| !line.trim_start().starts_with('-')))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let (_, rest) = text.split_once("(default: ")?;
+    rest.split(|ch: char| !ch.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
+}
+
 /// Reads the command options a `--help` print names into the survey and,
 /// for the text and image engines, the choices it lists for the options a
 /// setting picks from.
@@ -1055,6 +1088,14 @@ fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) ->
     }
     let mut values = BTreeMap::new();
     if spec.engine == "llama.cpp" {
+        survey.checkpoint_spacing = Some(
+            published_default(help, "--checkpoint-min-step").with_context(|| {
+                format!(
+                    "{} publishes no default for --checkpoint-min-step",
+                    spec.name
+                )
+            })?,
+        );
         if let Some(choices) = help.lines().find_map(|line| {
             let mut words = line.split_whitespace();
             (words.next() == Some("--spec-type"))

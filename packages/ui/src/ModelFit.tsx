@@ -1,5 +1,30 @@
+import type { MemoryPlan } from '@hearthscale/contract';
 import { ServerGlyph } from './shell-icons.js';
 import { Tip, useFloatingTips } from './ShellMenu.js';
+
+/** What loading a model takes, as the Server plans it: the memory its
+ *  process holds once loaded, with the plan in words as its tip. A plan
+ *  that cannot start now reads as one that does not fit. The Server's
+ *  dashboard and the model picker show the same plan. @category Models */
+export function ModelMemory({ plan }: { plan: MemoryPlan }) {
+  const tips = useFloatingTips();
+  const label = `${plan.takes} in memory`;
+  const { hover, tip } = tips('memory', plan.words);
+  return (
+    <span
+      className="hs-model-fit"
+      data-fit={plan.ready ? 'unknown' : 'unlikely'}
+      data-variant="icon"
+      role="img"
+      aria-label={`${label}. ${plan.words}`}
+      {...hover}
+    >
+      {tip}
+      <ServerGlyph size={13} />
+      {label}
+    </span>
+  );
+}
 
 /** A download-size estimate with its hardware assumptions. @category Models */
 export function ModelFit({

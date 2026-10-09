@@ -198,6 +198,11 @@ pub struct ImageConfig {
     pub vae_tiling: Option<bool>,
 }
 impl ImageConfig {
+    /// The picture's width and height: 512 by 512 where none is set.
+    pub fn size(&self) -> (u32, u32) {
+        (self.width.unwrap_or(512), self.height.unwrap_or(512))
+    }
+
     pub fn with(&self, over: &Self) -> Self {
         Self {
             width: over.width.or(self.width),

@@ -38,9 +38,9 @@ insets, gaps, faces and sizes are rules on its `hs-*` class in `shell.css` or
 at run time: a position, a size a person dragged, a value from content.
 
 `styles.css` is a **compiled** stylesheet and contains no utility classes: a
-utility class you invent will not exist. An app's own page (a realm) is the
-one place where no theme selects on the elements, because the elements are
-the app's. There, for the app's own layout and glue, use inline styles that
+utility class you invent will not exist. An app's own view is the one
+place where no theme selects on the elements, because the elements are the
+app's. There, for the app's own layout and glue, use inline styles that
 read the tokens:
 
 ```jsx
@@ -56,13 +56,14 @@ read the tokens:
 | Sheet        | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg`                                                                                                                                 |
 | Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer`                                                                                      |
 | Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                                                            |
-| Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols)                                                                                                                                  |
+| Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--link` (a link in text), `--capt` (caption symbols)                                                                                                                                  |
 | States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                                                       |
 | Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button)                                   |
 | Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent)                                                                                                                            |
 | Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                                                  |
 | Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                                                         |
 | Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                                                  |
+| Marketplace  | `--market-blob-1` to `--market-blob-4`, `--market-wash-top`, `--market-wash-foot` (the front's banner: four blobs over a wash; a colourway recolours them); `--market-hero-ink`, `--market-hero-brightness` (the text on a kind's picture banner, and how bright the picture is drawn under it)                                                                      |
 | Plates       | `--avatar-plate` (under a model publisher's picture, which is drawn for a white page)                                                                                                                                           |
 | Scrims       | `--scrim` (dark in every scheme, under a picture shown over the window), `--scrim-soft` (the window thinned, under a floating request or files dragged over the chat), `--scrim-walk` (the blue-black veil under a walkthrough) |
 | Bubbles      | `--bubu` / `--bubut` (the user bubble and its text; the assistant's answer has no bubble)                                                                                                                                       |
@@ -91,22 +92,19 @@ Beside the colour axis above, `.hs-shell` declares the properties that carry
 the product's _form_. These are the ones a theme rewrites. The value in each
 row is the built-in look's own.
 
-**Shape — 11.** A corner is picked by what the surface **is**, never scaled to
+**Shape — 8.** A corner is picked by what the surface **is**, never scaled to
 how big it is, and the name says which role it serves.
 
-| Token          | Value | The role it names                                |
-| -------------- | ----- | ------------------------------------------------ |
-| `--r-ctl`      | 6px   | buttons, chips, small controls                   |
-| `--r-row`      | 8px   | rows, list items, bubbles                        |
-| `--r-mark`     | 10px  | marks, openers, logo plates                      |
-| `--r-card`     | 12px  | cards, the inner window, popups, dialogs         |
-| `--r-round`    | 50%   | the send button, orbs, status dots               |
-| `--r-xs`       | 3px   | favicons, insertion pips, a prompt bubble's tail |
-| `--r-scroll`   | 9px   | the scrollbar thumb                              |
-| `--r-pill`     | 999px | pills: the jump pill, the drop pill              |
-| `--r-icon`     | 22%   | an app's icon, cut to its tile                   |
-| `--r-composer` | 16px  | the composer's box                               |
-| `--r-drawer`   | 14px  | a drawer on the composer's top edge              |
+| Token       | Value                    | The role it names                                                         |
+| ----------- | ------------------------ | ------------------------------------------------------------------------- |
+| `--r`       | 12px                     | the one corner the three roles below read                                 |
+| `--r-ctl`   | `var(--r)`               | buttons, inputs, rows, rail plates                                        |
+| `--r-card`  | `var(--r)`               | cards, menus, tips, blocks, pictures                                      |
+| `--r-tile`  | `var(--r)`               | the window's panels, dialogs, sheets, the composer and its drawers        |
+| `--r-sm`    | `calc(var(--r-ctl) / 2)` | a box under 26px tall: a key, inline code, a small icon button, a favicon |
+| `--r-round` | 50%                      | the send button, orbs, status dots                                        |
+| `--r-pill`  | 999px                    | pills: tags, badges, avatars, the scrollbar thumb, the jump and drop pill |
+| `--r-icon`  | 22%                      | an app's icon, cut to its tile                                            |
 
 There is no `--corner` token. `corner-shape` is not set anywhere in the
 built-in look, so a theme reaches it with an ordinary `hs-*` selector rather
@@ -115,11 +113,17 @@ than through a variable.
 **Border — 1.** `--bw` `1px`, read by every hairline. A theme that wants no
 hairlines sets it to `0`.
 
-**Space — 19.** The insets, gaps and heights rows, cards and controls are set
-with. A theme reshapes a whole family of surfaces by changing one of them.
+**Space — 20.** `--space` is the scale's unit. Every other inset, gap, offset,
+line box and part size in the shell is a count of it, `calc(var(--space) * n)`,
+the tokens below included, so a theme that sets the unit changes the density of
+the whole app. An app's view writes its own lengths the same way, and a theme's
+density reaches it. The tokens below are the insets, gaps and heights rows,
+cards and controls are set with. A theme reshapes a whole family of surfaces by
+changing one of them.
 
 | Token            | Value       | The role it names                                      |
 | ---------------- | ----------- | ------------------------------------------------------ |
+| `--space`        | 4px         | the unit every length is a count of                    |
 | `--pad-row-y`    | 13px        | a row's inset, top and bottom                          |
 | `--pad-row-x`    | 18px        | a row's inset, left and right                          |
 | `--gap-row`      | 14px        | between a row's text and its value                     |
@@ -207,9 +211,8 @@ control moves what they write as well as what the model replies.
 The documentation and the Marketplace are shared with the site, so they keep
 tokens of their own, and a theme that reshapes the shell leaves them as they
 are: `--fs-docs`, `--fs-docs-aside`, `--fs-docs-note`, `--fs-docs-tab`,
-`--fs-docs-code`, `--fs-docs-code-title`, `--r-docs-block`,
-`--r-docs-picture`, `--r-docs-control`, `--r-docs-code` and
-`--docs-callout-info` for a documentation page; `--fs-market-title`,
+`--fs-docs-code`, `--fs-docs-code-title` and `--docs-callout-info` for a
+documentation page, whose corners read the shape roles above; `--fs-market-title`,
 `--fs-market-lead`, `--fs-market-tile`, `--fs-market-tile-first`,
 `--fs-market-name`, `--fs-market-name-narrow`, `--fs-market-line`,
 `--fs-market-fact` and `--fw-market-name` for the store.
@@ -219,20 +222,26 @@ A value set at run time on the element that reads it is declared on
 declared nowhere: `--hue` (a Marketplace plate's hue) and `--b1-*` to
 `--b4-*` (the four blobs of an entry's banner).
 
-**Motion — 4.**
+**Motion — 8.**
 
-| Token        | Value                          | The role it names                                          |
-| ------------ | ------------------------------ | ---------------------------------------------------------- |
-| `--dur-fast` | 0.1s                           | a hover, a press, an ink change                            |
-| `--dur`      | 0.15s                          | the ordinary transition                                    |
-| `--dur-slow` | 0.2s                           | a surface that travels: the panel's width, a sheet's entry |
-| `--ease`     | `cubic-bezier(0.4, 0, 0.2, 1)` | the one curve all three run on                             |
+| Token           | Value                        | The role it names                                                        |
+| --------------- | ---------------------------- | ------------------------------------------------------------------------ |
+| `--ease-out`    | `cubic-bezier(0, 0, 0.2, 1)` | the one curve every move runs on: it starts at once and slows to its end |
+| `--dur`         | 0.15s                        | a move inside a strip or the rail: the tab card's glide, a tab's growth and close, a rung, the switch |
+| `--dur-slow`    | 0.23s                        | a tile or a tab that opens                                               |
+| `--dur-stagger` | 30ms                         | the delay between two rungs of the ladder                                |
+| `--dur-spin`    | 0.9s                         | one turn of the working arc                                              |
+| `--dur-shine`   | 2.2s                         | one pass of a live label's shine                                         |
+| `--dur-flash`   | 1.2s                         | the flash of a settings row a search landed on                           |
+| `--dur-scroll`  | 25ms                         | the time a long label takes to scroll one pixel as it shows its end      |
 
-The grammar is: **a duration is named by its speed, not by its surface**, and
-every shell transition names one of the three. One
-`@media (prefers-reduced-motion: reduce)` block sets all three to `0.01s` at
-the root, so a theme that respects the three names respects the preference for
-free.
+The grammar is: **few short decelerating moves, and every other change is a
+cut**. A hover, a press, a menu or popover that opens or closes, a tile that
+closes, swaps, maximizes or restores, and content that appears all change in
+one frame. A move is one of the moves above, and it reads `--ease-out` and
+`--dur` or `--dur-slow`. One `@media (prefers-reduced-motion: reduce)` block
+sets the durations of the moves to `0s` at the root and stops the loops by
+name, so under that preference every change is a cut.
 
 **Hover and press — 3.**
 
@@ -297,7 +306,7 @@ hover. Switch tracks and thumbs have their own radius and colour tokens
 `--switch-thumb-on`, `--switch-gloss`). Virtual sidebar slots use
 `--session-row-height`, `--subagent-row-height`, `--project-row-height` and
 `--selection-bar-height`; theme authors must keep them a positive, uniform
-height per role. Embedded app realms receive the same theme sheet, colourway,
+height per role. An app's views receive the same theme sheet, colourway,
 font faces, glass factor, text size and page zoom.
 
 ### The house style binds us, not a theme
@@ -336,7 +345,7 @@ Two places do not read a token, and neither is an oversight:
   paths, hashes, keys; inline that is `<Mono>`. No `text-transform:
 uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
-  holding a sentence and one `<GoldActionButton>`. No toasts, no banners, no
+  holding a sentence and one `hs-link` button. No toasts, no banners, no
   modal errors. A destructive or irreversible action asks through
   `<ShellConfirm>`; a small text entry opens in `<ShellTextSheet>`; a list to
   pick from opens in `<SelectionDialog>`.
@@ -365,27 +374,28 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   itself, in no theme and on its own timing, and the two kinds side by side read
   as a bug. The system's window buttons are the one exception, and only because
   their tooltip cannot be turned off.
-- **Corners are small and constant.** 6px for controls, 8px for rows, 10px for
-  marks and openers, 12px for cards, windows and popups, 3px for pips.
-  Never a pill, never a radius scaled to the element. Reach them by role name —
-  `--r-ctl`, `--r-row`, `--r-mark`, `--r-card`, `--r-round`, `--r-xs` — never as
-  a number. This binds us and every new surface; it does not bind a theme (§3).
+- **One corner, by role.** Every rounded box takes `--r` (12px) through the
+  role that names it; a box under 26px tall takes the small corner; tags,
+  badges and avatars are pills, dots and round buttons are circles. Never a
+  radius scaled to the element. Reach them by role name — `--r-ctl`,
+  `--r-card`, `--r-tile`, `--r-sm`, `--r-pill`, `--r-round` — never as a
+  number. This binds us and every new surface; it does not bind a theme (§3).
 - **Scrollbars are furniture.** Every scroller in a document whose root
   carries `.hs-shell` wears one look: a neutral thumb on `--scroll`,
   brightening to `--scrollhov`, inset from its track, `--scroll-size` wide,
-  with `--r-scroll` corners and no stepper arrows. Setting the standard
+  with `--r-pill` corners and no stepper arrows. Setting the standard
   `scrollbar-width` or `scrollbar-color` anywhere makes Chromium drop every
   `::-webkit-scrollbar` rule, so the shell styles the pseudo-elements only,
   and stylelint refuses the two standard properties.
-- **Every document knows its scheme.** The shell, a realm page, a view
-  document, the view host and the sandbox proxy each carry `.hs-shell` and
+- **Every document knows its scheme.** The shell, a view document and the
+  sandbox proxy each carry `.hs-shell` and
   `color-scheme` on their root element, so native controls and scrollbars
   paint in the scheme the window shows. The renderer resolves the scheme in
   one place, `<ThemeRoot>`, and reads it with `useScheme()`.
-- **The frame has two rows.** `.hs-shell-frame` has exactly two in-flow
-  children, the title bar and the frame body. Every other layer is absolute
-  or fixed, or lives inside the inner window, so nothing can push the layout
-  down. A stopped platform is told by a `<Card variant="gate">` over the
+- **The frame has one row.** `.hs-shell-frame` has exactly one in-flow
+  child, the frame body: the rail and the tiles, whose top lanes are the
+  window's title row. Every other layer is absolute or fixed, or lives inside
+  the inner window, so nothing can push the layout down. A stopped platform is told by a `<Card variant="gate">` over the
   inner window, never by a bar across the frame.
 - **Caption symbols are the system's, drawn by us.** On Windows the window
   controls are the OS's — that is what Snap Layouts reads — but the overlay
@@ -412,33 +422,29 @@ the roles it covers.
 **The interface vocabulary** — `packages/ui/src/shell-icons.tsx`, one
 `<Name>Glyph` component per role, taking `size`, `style` and `className` and
 drawing in `currentColor`. Fill variants by default, line variants where a
-lighter mark reads better. 125 roles:
+lighter mark reads better. 103 roles:
 
-`help`, `person`, `gear`, `dots`, `kebab`, `plus`, `pin`, `pencil`,
-`archive`, `trash`, `chevron-right`, `chevron-down`, `laptop`, `network`,
-`cloud`, `check`, `market`, `apps`, `folder`, `graphics`, `memory`,
-`checked`, `unchecked`, `doc`, `file-pdf`, `file-document`, `file-sheet`,
-`file-slides`, `file-picture`, `file-audio`, `file-video`, `file-archive`,
-`file-code`, `file-markdown`, `file-text`, `back`, `forward`, `reload`,
-`expand`, `search`, `go`, `verified`, `scan`, `send`, `edit`, `attach-plus`,
-`lock-closed`, `shield`, `lock-open`, `palette`, `keyboard`, `package`,
-`plug`, `clock`, `eye`, `terminal`, `brain`, `sun`, `moon`, `chat`,
-`hammer`, `code`, `image`, `table`, `diagram`, `chart`, `fork`, `branch`,
-`tree-chevron`, `tune`, `copy`, `done`, `chevron-left`, `external`, `play`,
-`pause`, `run`, `level-manual`, `level-auto`, `level-skip`, `level-bypass`,
-`integrations`, `skills`, `download`, `heart`, `microphone`, `music`,
-`video`, `robot`, `cube`, `translate`, `link`, `mail`, `restart`,
-`progress-1` … `progress-8`, `server`, `power`, `close`, `menu`, `compact`,
-`globe`, `project-open`, `project-closed`, `project-open-empty`,
-`project-closed-empty`, `stop`, `ask`, `attach`, `skill`, `comment`,
+`help`, `person`, `gear`, `dots`, `plus`, `pencil`, `trash`,
+`chevron-right`, `chevron-down`, `laptop`, `network`, `cloud`, `check`,
+`market`, `apps`, `folder`, `graphics`, `memory`, `checked`, `unchecked`,
+`doc`, `expand`, `modal`, `search`, `go`, `verified`, `scan`, `send`,
+`edit`, `attach-plus`, `lock-closed`, `shield`, `palette`, `keyboard`,
+`package`, `plug`, `clock`, `eye`, `terminal`, `brain`, `sun`, `moon`,
+`chat`, `hammer`, `code`, `image`, `table`, `diagram`, `chart`, `fork`,
+`tune`, `copy`, `done`, `chevron-left`, `external`, `play`, `pause`, `run`,
+`level-manual`, `level-auto`, `level-skip`, `level-bypass`, `skills`,
+`download`, `heart`, `microphone`, `music`, `video`, `robot`, `cube`,
+`translate`, `link`, `mail`, `restart`, `progress-1` … `progress-8`,
+`server`, `power`, `close`, `menu`, `globe`, `split`, `swap`, `maximize`,
+`restore`, `ladder-open`, `ladder-close`, `stop`, `ask`, `attach`, `skill`,
 `terminal-lines`, `command`, `file-add`, `folder-add`, `side-wide`,
-`side-narrow`, `panel-closed`, `panel-open`.
+`side-narrow`.
 
-The last four are the shell's own rectangles rather than Remix marks. The
+The last two are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons
 and carry no role. `UiIcon` sits over this table and names the topics the
 interface talks about — `general`, `appearance`, `keybindings`, `providers`,
-`connectors`, `skills`, `memory`, `permissions`, `app`, `plugin` — so a topic
+`connectors`, `skills`, `memory`, `permissions`, `app`, `headless` — so a topic
 wears one mark everywhere.
 
 **The transcript vocabulary** — `packages/ui/src/chat-icons.tsx`, drawn through

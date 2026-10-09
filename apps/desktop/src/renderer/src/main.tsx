@@ -4,7 +4,7 @@ import { setChatIconSet, setIconSet, ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { glassFactor } from '../../shared/palette.ts';
 import { useAppearance } from './appearance.tsx';
-import { fontFaces } from '../../shared/font-faces.ts';
+import { fontFaces } from './font-faces.ts';
 import { Shell } from './shell/Shell.tsx';
 
 function App() {

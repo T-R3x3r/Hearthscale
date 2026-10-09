@@ -8,12 +8,13 @@ import {
   ModelAvatar,
   ModelLibraryRow,
   ModelCapabilities,
+  ModelMemory,
   SettingsCard,
   SettingsSection,
   Toggle,
   Tip,
 } from '@hearthscale/ui';
-import { catalogLabels, type CatalogModel } from '@hearthscale/contract';
+import type { CatalogModel } from '@hearthscale/contract';
 import { get, post } from '../daemon.ts';
 import {
   countdown,
@@ -77,6 +78,7 @@ function holds(view: MemoryView | null, id: string): string | null {
   const parts = [
     ...(graphics > 0 ? [`${gb(graphics * MIB)} graphics memory`] : []),
     `${gb(claim.hostMib * MIB)} system memory`,
+    ...(claim.growthMib > 0 ? [`up to ${gb(claim.growthMib * MIB)} more as it serves`] : []),
     ...(model.spilledMib > 0 ? [`${gb(model.spilledMib * MIB)} moved off the graphics card`] : []),
   ];
   return `${parts.join(', ')}${claim.measured ? '' : ', estimated'}`;
@@ -95,7 +97,6 @@ export function LoadedPage({
   onModelSettings: (id: string) => void;
   onChanged: () => void;
 }) {
-  const nameOf = catalogLabels(models);
   const [refused, setRefused] = useState<{ id: string; message: string } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const readAt = useRef(Date.now());
@@ -156,7 +157,7 @@ export function LoadedPage({
         {loaded.map((model) => (
           <ModelLibraryRow
             key={model.id}
-            name={nameOf(model)}
+            name={model.label}
             mark={<ModelAvatar identity={model.identity} size={24} />}
             facts={
               <>
@@ -174,7 +175,7 @@ export function LoadedPage({
               <>
                 <IconButton
                   className="hs-model-hover-action"
-                  aria-label={`Settings for ${nameOf(model)}`}
+                  aria-label={`Settings for ${model.label}`}
                   size="sm"
                   onClick={() => onModelSettings(model.id)}
                 >
@@ -182,7 +183,7 @@ export function LoadedPage({
                 </IconButton>
                 <span className="hs-tipwrap">
                   <Toggle
-                    aria-label={`Keep ${nameOf(model)} loaded`}
+                    aria-label={`Keep ${model.label} loaded`}
                     checked={model.instance?.pinned ?? false}
                     disabled={pending !== null || model.state === 'loading'}
                     onChange={(pinned) =>
@@ -216,8 +217,9 @@ export function LoadedPage({
                   facts={
                     <>
                       <span>{RENDER_KIND_LABELS[render.kind]}</span>
-                      {model && <span>{nameOf(model)}</span>}
+                      {model && <span>{model.label}</span>}
                       <span>{renderLabel(render)}</span>
+                      {render.memory && <ModelMemory plan={render.memory} />}
                     </>
                   }
                   {...(refused?.id === render.jobId ? { error: refused.message } : {})}

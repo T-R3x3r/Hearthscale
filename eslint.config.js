@@ -1,7 +1,52 @@
+import { readFileSync } from 'node:fs';
 import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
+
+/** The JS host's isolate prelude: each kind of isolate runs its fragments
+ *  as one function body that receives deno_core's `core`
+ *  (`jshost/worker/src/isolate.rs`), so a fragment reads the top-level
+ *  names of the other fragments of its kind. */
+const PRELUDE = 'apps/platform/jshost/worker/js';
+const PRELUDE_KINDS = [
+  ['common', 'web', 'backend'],
+  ['common', 'program'],
+  ['common', 'web', 'node', 'server'],
+];
+
+/** The names a prelude fragment declares at its top level. */
+function preludeNames(fragment) {
+  const text = readFileSync(`${PRELUDE}/${fragment}.js`, 'utf8');
+  const names = [...text.matchAll(/^(?:const|let|function|async function|class) +([\w$]+)/gm)].map(
+    (match) => match[1],
+  );
+  for (const [, list] of text.matchAll(/^const \{([^}]*)\}/gm)) {
+    names.push(...list.split(',').map((part) => part.split(':').pop().trim()));
+  }
+  return names.filter(Boolean);
+}
+
+/** For each fragment, the names the other fragments of its kinds declare. */
+function preludeGlobals() {
+  const shared = new Map();
+  for (const kind of PRELUDE_KINDS) {
+    for (const fragment of kind) {
+      const names = shared.get(fragment) ?? new Set();
+      for (const other of kind) {
+        if (other === fragment) continue;
+        for (const name of preludeNames(other)) names.add(name);
+      }
+      shared.set(fragment, names);
+    }
+  }
+  return [...shared].map(([fragment, names]) => ({
+    files: [`${PRELUDE}/${fragment}.js`],
+    languageOptions: {
+      globals: Object.fromEntries([...names].map((name) => [name, 'readonly'])),
+    },
+  }));
+}
 
 /** A middle dot as a separator between values. */
 const NO_MIDDLE_DOT = [
@@ -87,9 +132,9 @@ export default tseslint.config(
       '**/dist/**',
       '**/target/**',
       // electron-vite's build output, the client's resources tree (the
-      // daemon's bundle linked by tools/release/link-resources.mjs, the
-      // inference programs copied by tools/release/stage-resources.mjs) and
-      // the Windows package tools/release/package.mjs writes.
+      // platform and the inference programs copied by
+      // tools/release/stage-resources.mjs) and the Windows package
+      // tools/release/package.mjs writes.
       'apps/desktop/out/**',
       'apps/desktop/resources/**',
       'build-output/**',
@@ -112,28 +157,27 @@ export default tseslint.config(
     },
   },
   {
-    // The forked app host and the iroh worker: plain CommonJS entries that
-    // Node loads directly, outside the daemon's bundle.
-    files: ['apps/hearthp/host/*.cjs'],
-    languageOptions: {
-      ecmaVersion: 2022,
-      sourceType: 'commonjs',
-      globals: { ...globals.node },
-    },
-    rules: {
-      '@typescript-eslint/no-require-imports': 'off',
-    },
-  },
-  {
-    // The CLI's bin wrapper and its bundle step, and the tools folder's
-    // scripts: plain Node ES modules.
-    files: ['apps/*/bin/*.mjs', 'apps/*/build.mjs', 'tools/*.mjs', 'tools/*/*.mjs'],
+    // The tools folder's scripts: plain Node ES modules.
+    files: ['tools/*.mjs', 'tools/*/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
       globals: { ...globals.node },
     },
   },
+  {
+    files: [`${PRELUDE}/*.js`],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: { core: 'readonly', queueMicrotask: 'readonly' },
+    },
+    rules: {
+      'no-unused-vars': ['error', { vars: 'local' }],
+      '@typescript-eslint/no-unused-vars': ['error', { vars: 'local' }],
+    },
+  },
+  ...preludeGlobals(),
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
@@ -153,7 +197,6 @@ export default tseslint.config(
     files: [
       'packages/ui/src/**/*.{ts,tsx}',
       'apps/desktop/src/**/*.{ts,tsx}',
-      'apps/hearthp/src/commands/**/*.ts',
       'apps/api/src/**/*.{ts,tsx}',
       'apps/landing/**/*.{ts,tsx,mjs}',
       '.design-sync/previews/**/*.tsx',

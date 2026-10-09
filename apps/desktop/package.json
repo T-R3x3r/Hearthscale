@@ -6,7 +6,7 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter hearthp build && node ../../tools/release/link-resources.mjs && electron-vite dev",
+    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter @hearthscale/app-ui build && cargo build --release --manifest-path ../platform/Cargo.toml && electron-vite dev",
     "build": "electron-vite build",
     "package": "node ../../tools/release/package.mjs",
     "start": "electron-vite preview",
@@ -58,7 +58,11 @@
       },
       {
         "from": "resources/hearthp",
-        "to": "app.asar.unpacked/hearthp"
+        "to": "hearthp"
+      },
+      {
+        "from": "resources/hearthp/node_modules",
+        "to": "hearthp/node_modules"
       },
       {
         "from": "resources/inference",
@@ -76,7 +80,7 @@
       "icon": "resources/icon.ico",
       "extraFiles": [
         {
-          "from": "../hearthp/hearthscale.cmd",
+          "from": "bin/hearthscale.cmd",
           "to": "bin/hearthscale.cmd"
         }
       ]
@@ -103,7 +107,7 @@
       "notarize": true,
       "extraResources": [
         {
-          "from": "../hearthp/hearthscale",
+          "from": "bin/hearthscale",
           "to": "bin/hearthscale"
         }
       ]
@@ -123,7 +127,7 @@
       "category": "Development",
       "extraResources": [
         {
-          "from": "../hearthp/hearthscale",
+          "from": "bin/hearthscale",
           "to": "bin/hearthscale"
         }
       ]
@@ -167,16 +171,10 @@
     "vite": "^5.4.21"
   },
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.74",
-    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@modelcontextprotocol/sdk": "1.30.1",
+    "@ghostery/adblocker-electron": "2.18.2",
+    "@ghostery/adblocker-electron-preload": "2.18.2",
     "@napi-rs/keyring": "^2.0.0",
-    "@number0/iroh": "1.1.0",
     "electron-updater": "^6.8.9",
-    "koffi": "^3.3.1",
-    "node-pty": "^1.1.0",
-    "quickjs-emscripten-core": "0.32.0",
-    "tree-sitter-bash": "0.25.1",
-    "web-tree-sitter": "0.27.0"
+    "koffi": "^3.3.1"
   }
 }

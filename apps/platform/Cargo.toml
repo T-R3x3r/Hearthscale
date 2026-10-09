@@ -1,0 +1,55 @@
+[workspace]
+resolver = "3"
+members = ["contract", "ports", "toolkit", "harness", "sessions", "store", "authority", "hearthp", "api", "models", "consent", "apps", "fence", "jshost", "jshost/worker", "files", "terminals", "views", "mcp", "account", "peers"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+contract = { path = "contract" }
+ports = { path = "ports" }
+toolkit = { path = "toolkit" }
+harness = { path = "harness" }
+sessions = { path = "sessions" }
+store = { path = "store" }
+authority = { path = "authority" }
+api = { path = "api" }
+models = { path = "models" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.151", features = ["preserve_order", "raw_value"] }
+schemars = { version = "1.2.2", features = ["preserve_order", "indexmap2"] }
+indexmap = { version = "2.12.0", features = ["serde"] }
+serde_with = { version = "3.24.0", default-features = false, features = ["macros", "std"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+iana-time-zone = "0.1.65"
+uuid = { version = "1.26.1", features = ["v4", "v7"] }
+getrandom = "0.4.3"
+sha2 = "0.11.0"
+hmac = "0.13.0"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+keyring = "4.2.0"
+keyring-core = "1.0.0"
+tokio = { version = "1.53.1", features = ["full"] }
+axum = "0.8.9"
+futures-util = "0.3.34"
+dunce = "1.0.5"
+consent = { path = "consent" }
+apps = { path = "apps" }
+fence = { path = "fence" }
+jshost = { path = "jshost" }
+mcp = { path = "mcp" }
+files = { path = "files" }
+terminals = { path = "terminals" }
+views = { path = "views" }
+account = { path = "account" }
+peers = { path = "peers" }
+jsonschema = { version = "0.58.3", default-features = false }
+referencing = "0.58.3"
+url = "2.5.8"
+async-trait = "0.1.92"
+tokio-util = "0.7.19"
+
+[profile.release]
+strip = true

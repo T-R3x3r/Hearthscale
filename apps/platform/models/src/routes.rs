@@ -1,0 +1,495 @@
+//! The model routes: the merged catalogue with its roles and app cards,
+//! this device's library and performance reports, the role per kind and
+//! the card per app and kind, a download, the warm-up, the provider
+//! records and their four writes, one streaming completion answered as
+//! server-sent events, and the jobs.
+
+use std::convert::Infallible;
+use std::sync::Arc;
+
+use authority::http::{body_of, fault, refused};
+use authority::principals::Caller;
+use axum::Router;
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, State};
+use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, patch, post, put};
+use axum::{Extension, Json};
+use contract::app::ModelKind;
+use contract::models::{CompletionDelta, CompletionStop, JobKind, model_kind};
+use contract::schema::True;
+use contract::surface::ErrorCode;
+use futures_util::StreamExt;
+use ports::LogLevel;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::Models;
+use crate::http::Answer;
+use crate::openai::{Call, send, truthy};
+use crate::registry::{Error, is_role, model_of};
+
+type Shared = Arc<Models>;
+
+/// The job a route names; the routes a view reaches also answer under its
+/// prefix, whose own parameter is beside it.
+#[derive(Deserialize)]
+struct Named {
+    id: String,
+}
+
+/// The app a caller names: a view's own app whatever it names, else the
+/// app the body names.
+fn app_of<'a>(caller: &'a Caller, body: &'a Value) -> Option<&'a str> {
+    match &caller.view {
+        Some(view) => Some(view.app.as_str()),
+        None => named(body, "app"),
+    }
+}
+
+/// The routes under `/models`, for the daemon to nest behind its
+/// authentication.
+pub fn routes(models: Shared) -> Router {
+    Router::new()
+        .route("/", get(list))
+        .route("/device", get(device))
+        .route("/reports", get(reports))
+        .route("/reports/sharing", put(sharing))
+        .route("/roles/{kind}", put(set_role))
+        .route("/apps/{app}/{kind}", put(set_app_card))
+        .route("/pull", post(pull))
+        .route("/warm", post(warm))
+        .route("/complete", post(complete))
+        .route("/providers", get(providers).post(create))
+        .route("/providers/{id}", patch(update).delete(remove))
+        .route("/providers/{id}/check", post(check))
+        .route("/jobs", post(submit))
+        .route("/jobs/{id}", get(job))
+        .route("/jobs/{id}/cancel", post(cancel))
+        .with_state(models)
+}
+
+/// A fault no route foresaw, answered in words and logged.
+fn failed(models: &Models, method: &Method, uri: &Uri, message: String) -> Response {
+    models.log.write(
+        "http",
+        LogLevel::Error,
+        &format!("{method} {}: {message}", uri.path()),
+    );
+    fault(message)
+}
+
+/// A registry change that did not happen, as its route answers it.
+fn unchanged(models: &Models, method: &Method, uri: &Uri, error: Error) -> Response {
+    match error {
+        Error::Refused(words) => refused(ErrorCode::Invalid, words),
+        Error::Failed(words) => failed(models, method, uri, words),
+    }
+}
+
+/// A string field that is set.
+fn named<'a>(body: &'a Value, field: &str) -> Option<&'a str> {
+    body.get(field)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+/// A card field: an id, or null to clear; none when it is neither.
+fn card_of(body: &Value) -> Option<Option<&str>> {
+    match body.get("card") {
+        Some(Value::Null) => Some(None),
+        Some(Value::String(card)) => Some(Some(card)),
+        _ => None,
+    }
+}
+
+/// Relays one answer of the Server's plane as it came.
+fn relayed(res: Answer) -> Response {
+    let status = StatusCode::from_u16(res.status).unwrap_or(StatusCode::BAD_GATEWAY);
+    let kind = res
+        .content_type
+        .unwrap_or_else(|| HeaderValue::from_static("application/json"));
+    let mut response = Response::new(Body::new(res.body));
+    *response.status_mut() = status;
+    response.headers_mut().insert(header::CONTENT_TYPE, kind);
+    response
+}
+
+/// What a request to this computer's Server answers when it does not.
+fn unanswered() -> Response {
+    refused(
+        ErrorCode::Unavailable,
+        "the Server on this computer does not answer",
+    )
+}
+
+/// One request to this computer's Server, relayed; one that does not
+/// answer is refused in words.
+async fn from_server(models: &Models, method: &Method, uri: &Uri, call: Call<'_>) -> Response {
+    let local = match models.registry.local() {
+        Ok(local) => local,
+        Err(words) => return failed(models, method, uri, words),
+    };
+    match send(&local, call).await {
+        Ok(res) => relayed(res),
+        Err(_) => unanswered(),
+    }
+}
+
+async fn list(State(models): State<Shared>) -> Response {
+    Json(models.registry.models(&models.apps.enabled())).into_response()
+}
+
+/// This device's library as the Server itself holds it: every row in every
+/// state, and the tier this machine's memory earns.
+async fn device(State(models): State<Shared>, method: Method, uri: Uri) -> Response {
+    from_server(&models, &method, &uri, Call::get("/control/models")).await
+}
+
+/// The performance reports of this device's Server: whether it shares
+/// them, the one it sends next and every one it sent.
+async fn reports(State(models): State<Shared>, method: Method, uri: Uri) -> Response {
+    from_server(&models, &method, &uri, Call::get("/local/reports")).await
+}
+
+async fn sharing(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
+    let Some(on) = body_of(&body).get("on").and_then(Value::as_bool) else {
+        return refused(ErrorCode::Invalid, "on is true or false");
+    };
+    let body = json!({ "on": on });
+    from_server(
+        &models,
+        &method,
+        &uri,
+        Call::put("/local/reports/sharing", &body),
+    )
+    .await
+}
+
+async fn set_role(
+    State(models): State<Shared>,
+    method: Method,
+    uri: Uri,
+    Path(kind): Path<String>,
+    body: Bytes,
+) -> Response {
+    if !is_role(&kind) {
+        return refused(ErrorCode::Invalid, format!("no role \"{kind}\""));
+    }
+    let body = body_of(&body);
+    let Some(card) = card_of(&body) else {
+        return refused(ErrorCode::Invalid, "card is an id or null");
+    };
+    match models.registry.set_role(&kind, card) {
+        Ok(roles) => Json(roles).into_response(),
+        Err(error) => unchanged(&models, &method, &uri, error),
+    }
+}
+
+async fn set_app_card(
+    State(models): State<Shared>,
+    method: Method,
+    uri: Uri,
+    Path((app, kind)): Path<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let Some(model) = model_kind(&kind) else {
+        return refused(ErrorCode::Invalid, format!("no kind \"{kind}\""));
+    };
+    let body = body_of(&body);
+    let Some(card) = card_of(&body) else {
+        return refused(ErrorCode::Invalid, "card is an id or null");
+    };
+    match models.registry.set_app_card(&app, model, card) {
+        Ok(apps) => Json(apps).into_response(),
+        Err(error) => unchanged(&models, &method, &uri, error),
+    }
+}
+
+/// A download is the person's own act on a surface that holds full
+/// authority; progress arrives on the `model.residency` frame.
+async fn pull(State(models): State<Shared>, body: Bytes) -> Response {
+    let body = body_of(&body);
+    let Some(card) = named(&body, "card") else {
+        return refused(ErrorCode::Invalid, "card is required");
+    };
+    match models.registry.pull(card).await {
+        Err(_) => unanswered(),
+        Ok(Err(words)) => refused(ErrorCode::Refused, words),
+        Ok(Ok(res)) => relayed(res),
+    }
+}
+
+/// The person writes a message: the model the conversation's next turn
+/// runs on starts to load, and nothing waits for it. The body names the
+/// composer's target, a session or, before a conversation's first
+/// message, its app.
+async fn warm(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
+    let body = body_of(&body);
+    let summary = match body.get("session").and_then(Value::as_str) {
+        None => None,
+        Some(session) => match models.store.summary(session) {
+            Ok(Some(summary)) => Some(summary),
+            Ok(None) => return refused(ErrorCode::NotFound, "no such session"),
+            Err(e) => return failed(&models, &method, &uri, e.to_string()),
+        },
+    };
+    let app = summary
+        .as_ref()
+        .map(|s| s.app.clone())
+        .or_else(|| body.get("app").and_then(Value::as_str).map(String::from))
+        .filter(|app| !app.is_empty());
+    let Some(app) = app else {
+        return refused(ErrorCode::Invalid, "session, or app, is required");
+    };
+    let key = summary.as_ref().map_or("agent", |s| s.agent.as_str());
+    let agent = match models.apps.agent_of(&app, key) {
+        Ok(agent) => agent,
+        Err(words) => return refused(ErrorCode::Refused, words),
+    };
+    let session_model = summary.as_ref().and_then(|s| s.model.as_deref());
+    if let Ok(card) = models.registry.resolve(&app, &agent, session_model) {
+        models.registry.warm(&card);
+    }
+    StatusCode::ACCEPTED.into_response()
+}
+
+/// The completion body a caller sent, checked, with only the fields a
+/// request carries; or the refusal in words.
+pub fn completion_of(body: &Value) -> Result<Value, String> {
+    let messages = body.get("messages").and_then(Value::as_array);
+    if messages.is_none_or(|m| m.is_empty()) {
+        return Err("messages is required".into());
+    }
+    if let Some(format) = body.get("format") {
+        let object = |v: &Value| matches!(v, Value::Object(_) | Value::Array(_) | Value::Null);
+        let schema = format.get("schema");
+        if !truthy(Some(format)) || !object(format) || !schema.is_some_and(object) {
+            return Err("format names a schema".into());
+        }
+    }
+    let mut request = serde_json::Map::new();
+    request.insert("messages".into(), body["messages"].clone());
+    for field in ["tools", "format", "sampling", "reasoning"] {
+        if truthy(body.get(field)) {
+            request.insert(field.into(), body[field].clone());
+        }
+    }
+    Ok(Value::Object(request))
+}
+
+fn frame(delta: &CompletionDelta) -> Bytes {
+    let data = serde_json::to_string(delta).unwrap_or_default();
+    Bytes::from(format!("data: {data}\n\n"))
+}
+
+/// One completion on the app's chosen chat card or the chat role; a
+/// surface may name the card outright, and a view completes on its own
+/// app's card only.
+async fn complete(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    let body = body_of(&body);
+    let request = match completion_of(&body) {
+        Ok(request) => request,
+        Err(words) => return refused(ErrorCode::Invalid, words),
+    };
+    let named_card = body
+        .get("model")
+        .and_then(Value::as_str)
+        .filter(|_| caller.view.is_none());
+    let card = match named_card {
+        Some(model) => models
+            .registry
+            .usable_chat(model)
+            .map_err(|words| format!("{model} cannot run: {words}")),
+        None => models
+            .registry
+            .card_for(app_of(&caller, &body), ModelKind::Chat),
+    };
+    let card = match card {
+        Ok(card) => card,
+        Err(words) => return refused(ErrorCode::Unavailable, words),
+    };
+    let (tx, rx) = mpsc::channel::<CompletionDelta>(64);
+    let cancel = CancellationToken::new();
+    let hung_up = cancel.clone().drop_guard();
+    let registry = models.registry.clone();
+    tokio::spawn(async move {
+        let completed = registry
+            .complete(
+                &card.provider,
+                model_of(&card),
+                &request,
+                &cancel,
+                &tx,
+                None,
+            )
+            .await;
+        if let Err(failed) = completed {
+            let _ = tx
+                .send(CompletionDelta::Done {
+                    done: True,
+                    tool_calls: None,
+                    usage: None,
+                    stop: CompletionStop::Error,
+                    error: Some(failed.message()),
+                })
+                .await;
+        }
+    });
+    let stream = futures_util::stream::unfold((rx, hung_up), |(mut rx, hung_up)| async move {
+        let delta = rx.recv().await?;
+        Some((Ok::<_, Infallible>(frame(&delta)), (rx, hung_up)))
+    });
+    Response::builder()
+        .header(header::CONTENT_TYPE, "text/event-stream")
+        .header(header::CACHE_CONTROL, "no-cache")
+        .header(header::CONNECTION, "keep-alive")
+        .body(Body::from_stream(stream.boxed()))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn providers(State(models): State<Shared>) -> Response {
+    models.registry.discover().await;
+    Json(models.registry.statuses()).into_response()
+}
+
+async fn create(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
+    let body = body_of(&body);
+    match models.registry.create(&body).await {
+        Ok(made) => {
+            let status = if truthy(body.get("remote")) {
+                StatusCode::ACCEPTED
+            } else {
+                StatusCode::CREATED
+            };
+            (status, Json(made)).into_response()
+        }
+        Err(error) => unchanged(&models, &method, &uri, error),
+    }
+}
+
+async fn update(
+    State(models): State<Shared>,
+    method: Method,
+    uri: Uri,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Response {
+    match models.registry.update(&id, &body_of(&body)).await {
+        Ok(edited) => Json(edited).into_response(),
+        Err(error) => unchanged(&models, &method, &uri, error),
+    }
+}
+
+async fn remove(
+    State(models): State<Shared>,
+    method: Method,
+    uri: Uri,
+    Path(id): Path<String>,
+) -> Response {
+    match models.registry.remove(&id).await {
+        Ok(()) => Json(json!({ "removed": id })).into_response(),
+        Err(error) => unchanged(&models, &method, &uri, error),
+    }
+}
+
+async fn check(State(models): State<Shared>, Path(id): Path<String>) -> Response {
+    match models.registry.check(&id).await {
+        Some(found) => Json(found).into_response(),
+        None => refused(ErrorCode::NotFound, format!("no provider \"{id}\"")),
+    }
+}
+
+async fn submit(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    method: Method,
+    uri: Uri,
+    body: Bytes,
+) -> Response {
+    let body = body_of(&body);
+    let Some(kind) = body
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(JobKind::parse)
+    else {
+        return refused(
+            ErrorCode::Invalid,
+            "kind is one of embedding, image, music, speech, transcription",
+        );
+    };
+    let input = body.get("input").filter(|i| i.is_object() || i.is_array());
+    let Some(input) = input else {
+        return refused(ErrorCode::Invalid, "input is an object");
+    };
+    let Some(app) = app_of(&caller, &body) else {
+        return refused(ErrorCode::Invalid, "app is required");
+    };
+    // A view reads only what its app or the app's sessions hold.
+    let audio = (kind == JobKind::Transcription)
+        .then(|| input.get("audio").and_then(Value::as_str))
+        .flatten();
+    if caller.view.is_some()
+        && audio.is_some_and(|id| !store::assets::app_holds(&models.assets, &models.store, app, id))
+    {
+        return refused(ErrorCode::NotFound, "no such asset");
+    }
+    let session = named(&body, "session");
+    if let Some(session) = session {
+        match models.store.summary(session) {
+            Ok(Some(summary)) => {
+                if let Err(refusal) = caller.own_app(&summary.app) {
+                    return refused(refusal.code, refusal.message);
+                }
+            }
+            Ok(None) => return refused(ErrorCode::NotFound, "no such session"),
+            Err(e) => return failed(&models, &method, &uri, e.to_string()),
+        }
+    }
+    let card = match models.registry.card_for(Some(app), kind.model_kind()) {
+        Ok(card) => card,
+        Err(words) => return refused(ErrorCode::Unavailable, words),
+    };
+    let job = models
+        .jobs
+        .submit(kind, input.clone(), card, app, session, None);
+    (StatusCode::ACCEPTED, Json(job)).into_response()
+}
+
+async fn job(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(Named { id }): Path<Named>,
+) -> Response {
+    let Some(job) = models.jobs.get(&id) else {
+        return refused(ErrorCode::NotFound, "no such job");
+    };
+    match caller.own_app(&job.app) {
+        Ok(()) => Json(job).into_response(),
+        Err(refusal) => refused(refusal.code, refusal.message),
+    }
+}
+
+async fn cancel(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(Named { id }): Path<Named>,
+) -> Response {
+    let Some(job) = models.jobs.get(&id) else {
+        return refused(ErrorCode::NotFound, "no such job");
+    };
+    if let Err(refusal) = caller.own_app(&job.app) {
+        return refused(refusal.code, refusal.message);
+    }
+    match models.jobs.cancel(&id) {
+        Some(job) => Json(job).into_response(),
+        None => refused(ErrorCode::NotFound, "no such job"),
+    }
+}

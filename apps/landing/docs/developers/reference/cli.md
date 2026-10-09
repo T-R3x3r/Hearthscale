@@ -3,7 +3,7 @@ title: The hearthscale command
 description: Every command of the CLI, and what each one prints.
 ---
 
-`hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which need none: `logs` and `fsck` read the data root themselves, and `pack` and `publish` work on your folder. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout.
+`hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which need none: `logs` and `fsck` read the data root themselves, and `pack`, `publish` and `import` work on your folder. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout.
 
 | Command                                                      | What it does                                                                                                                                          |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -18,8 +18,9 @@ description: Every command of the CLI, and what each one prints.
 | `hearthscale chat <text>`                                    | One completion on the chat model this computer runs, streamed to the terminal.                                                                        |
 | `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                                                                     |
 | `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Alone.**                                                            |
-| `hearthscale pack [folder]`                                  | Writes the release zips of an app, a plugin, a connector, a theme, or of every package in a folder. **Alone.**                                        |
+| `hearthscale pack [folder]`                                  | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Alone.**                                  |
 | `hearthscale publish [folder]`                               | Packs, tags the commit and creates the GitHub release. **Alone.**                                                                                     |
+| `hearthscale import <folder>`                                | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry. See [Port an OpenAI app](/docs/developers/start/port). **Alone.**  |
 | `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or by its own checks when none runs. `setup` runs the one elevated Windows step, **alone**. |
 | `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs it. **Alone.**                                                                                    |
 
@@ -51,7 +52,6 @@ It asks in the terminal what the sign-in card asks; an open desktop window shows
 ## pack
 
 ```text
-imports: (none)
 packed 2 files into C:\Users\you\greeting-tools-0.1.0.zip
 release tag: 0.1.0
 facts the listing publishes:
@@ -60,7 +60,7 @@ facts the listing publishes:
   tool:greet
 ```
 
-It builds the package as `dev` does and writes `<id>-<version>.zip` beside the package's folder; a folder of packages gets each package's zip inside it. `imports` lists what the backend requires from outside the zip; `facts` are the consent facts the listing will show. A folder with no manifest of its own is packed package by package. See [Package an extension](/docs/developers/publish/packaging).
+It builds the package as `dev` does and writes `<id>-<version>.zip` beside the package's folder; a folder of packages gets each package's zip inside it. The facts are the consent facts the listing will show. A folder with no manifest of its own is packed package by package. See [Package an app](/docs/developers/publish/packaging).
 
 ## publish
 
@@ -100,6 +100,8 @@ engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 ```
 
 An app that is not available shows the reason at the end of its line. A kind the daemon picks a model for on its own reads `automatic` with the model's name; a kind you set a role for names its model; a kind nothing can run gives the reason.
+
+Each check waits at most ten seconds for the daemon or the engine to answer. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s)`, and a daemon that does not answer ends the command with a line that says what did not answer.
 
 ## model role
 

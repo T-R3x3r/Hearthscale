@@ -1,11 +1,9 @@
 import {
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type InputHTMLAttributes,
   type ReactNode,
-  type RefObject,
   type TextareaHTMLAttributes,
 } from 'react';
 import { SettingsButton } from './settings.js';
@@ -86,61 +84,6 @@ export function SettingsFileInput({
         }}
       />
       {hint && <p>{hint}</p>}
-    </div>
-  );
-}
-
-/** Settings categories with arrow-key navigation. @category Settings */
-export function SettingsTabs<T extends string>({
-  value,
-  tabs,
-  onPick,
-  panelRef,
-}: {
-  value: T;
-  tabs: { value: T; label: string }[];
-  onPick: (value: T) => void;
-  /** Starts the linked scroll panel at its heading when the category changes. */
-  panelRef?: RefObject<HTMLElement | null>;
-}) {
-  useLayoutEffect(() => {
-    if (panelRef?.current) panelRef.current.scrollTop = 0;
-  }, [value, panelRef]);
-  return (
-    <div className="hs-settings-tabs" role="tablist" aria-label="Settings category">
-      {tabs.map((tab, index) => (
-        <button
-          key={tab.value}
-          type="button"
-          className={
-            value === tab.value ? 'hs-glassbtn hs-hovink hs-inktext' : 'hs-hovbox-ink hs-inkmut'
-          }
-          role="tab"
-          aria-selected={value === tab.value}
-          tabIndex={value === tab.value ? 0 : -1}
-          onClick={() => onPick(tab.value)}
-          onKeyDown={(event) => {
-            const next =
-              event.key === 'ArrowRight'
-                ? (index + 1) % tabs.length
-                : event.key === 'ArrowLeft'
-                  ? (index + tabs.length - 1) % tabs.length
-                  : event.key === 'Home'
-                    ? 0
-                    : event.key === 'End'
-                      ? tabs.length - 1
-                      : null;
-            if (next === null) return;
-            event.preventDefault();
-            onPick(tabs[next]!.value);
-            (
-              event.currentTarget.parentElement?.children[next] as HTMLButtonElement | undefined
-            )?.focus();
-          }}
-        >
-          {tab.label}
-        </button>
-      ))}
     </div>
   );
 }

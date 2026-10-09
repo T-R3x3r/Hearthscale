@@ -1,0 +1,13 @@
+{
+  "name": "hearthscale-platform-scripts",
+  "private": true,
+  "type": "module",
+  "description": "The contract pipeline: the Rust types to JSON Schema to the committed TypeScript of packages/contract, the published manifest schema and the Marketplace entry's schemas of the api's OpenAPI document, and the check that they are current.",
+  "scripts": {
+    "contract": "node contract.mjs",
+    "contract:check": "node contract.mjs --check"
+  },
+  "devDependencies": {
+    "json-schema-to-typescript": "16.0.0"
+  }
+}

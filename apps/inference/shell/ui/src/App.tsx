@@ -23,12 +23,7 @@ import {
   SettingsBreadcrumbs,
   SidebarAction,
 } from '@hearthscale/ui';
-import {
-  catalogLabels,
-  type CatalogModel,
-  type InstallPlan,
-  type ModelCatalog,
-} from '@hearthscale/contract';
+import type { CatalogModel, InstallPlan, ModelCatalog } from '@hearthscale/contract';
 import {
   ContractMismatch,
   get,
@@ -293,6 +288,7 @@ export function App() {
             importIds={importIds}
             visionModel={visionModel}
             onModelSettings={openModelSettings}
+            onRuntime={() => navigate('runtime')}
             onChanged={() => void refresh()}
           />
         );
@@ -380,7 +376,7 @@ export function App() {
           </div>
         </div>
 
-        <div className="hs-window-wrap">
+        <div className="hs-server-window">
           <div className="hs-window">
             {!(page === 'explore' && host && settings && !stopped) && (
               <SettingsBreadcrumbs
@@ -391,7 +387,7 @@ export function App() {
                     label: PAGES.find((entry) => entry.id === page)?.name ?? '',
                     ...(selectedModel ? { onPick: () => navigate('models') } : {}),
                   },
-                  ...(selectedModel ? [{ label: catalogLabels(models)(selectedModel) }] : []),
+                  ...(selectedModel ? [{ label: selectedModel.label }] : []),
                 ]}
               />
             )}

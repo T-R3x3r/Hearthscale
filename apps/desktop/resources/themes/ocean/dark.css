@@ -1,51 +1,15 @@
-/* Ocean, dark: generated from one accent. Token values only. */
+/* Ocean, dark: generated from #4da3ff. Colours only. */
 .hs-shell {
   --bg: #04090d;
-  --fadeL:
-    radial-gradient(
-      460px 360px at 2% 0%,
-      rgba(51, 150, 255, 0.176) 0%,
-      rgba(51, 150, 255, 0.096) 40%,
-      rgba(51, 150, 255, 0) 85%
-    ),
-    radial-gradient(
-      480px 600px at 9% 50%,
-      rgba(20, 165, 255, 0.096) 0%,
-      rgba(20, 165, 255, 0.051) 40%,
-      rgba(20, 165, 255, 0) 85%
-    ),
-    radial-gradient(
-      560px 200px at 62% 0%,
-      rgba(61, 123, 255, 0.128) 0%,
-      rgba(61, 123, 255, 0.064) 40%,
-      rgba(61, 123, 255, 0) 85%
-    ),
-    radial-gradient(
-      420px 460px at 2% 102%,
-      rgba(51, 150, 255, 0.096) 0%,
-      rgba(51, 150, 255, 0.045) 40%,
-      rgba(51, 150, 255, 0) 85%
-    ),
-    radial-gradient(
-      600px 230px at 45% -8%,
-      rgba(20, 165, 255, 0.102) 0%,
-      rgba(20, 165, 255, 0.051) 40%,
-      rgba(20, 165, 255, 0) 85%
-    ),
-    radial-gradient(
-      520px 210px at 88% -6%,
-      rgba(51, 150, 255, 0.109) 0%,
-      rgba(51, 150, 255, 0.058) 40%,
-      rgba(51, 150, 255, 0) 85%
-    );
+  --fade-1: rgba(51, 150, 255, 0.176) 0%, rgba(51, 150, 255, 0.096) 40%, rgba(51, 150, 255, 0) 85%;
+  --fade-2: rgba(20, 165, 255, 0.096) 0%, rgba(20, 165, 255, 0.051) 40%, rgba(20, 165, 255, 0) 85%;
+  --fade-3: rgba(61, 123, 255, 0.128) 0%, rgba(61, 123, 255, 0.064) 40%, rgba(61, 123, 255, 0) 85%;
+  --fade-4: rgba(51, 150, 255, 0.096) 0%, rgba(51, 150, 255, 0.045) 40%, rgba(51, 150, 255, 0) 85%;
+  --fade-5: rgba(20, 165, 255, 0.102) 0%, rgba(20, 165, 255, 0.051) 40%, rgba(20, 165, 255, 0) 85%;
+  --fade-6: rgba(51, 150, 255, 0.109) 0%, rgba(51, 150, 255, 0.058) 40%, rgba(51, 150, 255, 0) 85%;
   --glassrgb: 10 18 26;
-  --glassa: 0.44;
-  --gloss: linear-gradient(
-    180deg,
-    rgba(177, 201, 226, 0.08),
-    rgba(177, 201, 226, 0.02) 140px,
-    rgba(177, 201, 226, 0) 45%
-  );
+  --gloss-hi: rgba(177, 201, 226, 0.08);
+  --gloss-lo: rgba(177, 201, 226, 0.02);
   --glossline: rgba(177, 201, 226, 0.12);
   --text: #e5edf5;
   --mut: #8ca0b5;
@@ -66,6 +30,7 @@
   --scroll: rgba(177, 201, 226, 0.16);
   --scrollhov: rgba(177, 201, 226, 0.34);
   --accent: #4da3ff;
+  --link: #4da3ff;
   --accent-grad: radial-gradient(
     95% 130% at 50% 96%,
     #d2e2f4 0%,
@@ -82,28 +47,23 @@
     #397dc6 72%,
     #2e649e 100%
   );
-  --accent-conic: conic-gradient(
-    from 30deg,
-    #0063cc,
-    #007bff,
-    #3898ff,
-    #83bdfc,
-    #d2e2f4
-  );
-  --accent-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
-    0 2px 8px rgba(77, 163, 255, 0.35);
-  --accent-glow: 0 12px 32px rgba(77, 163, 255, 0.3);
   --accent-ink: #061423;
+  --accent-glow-tint: rgba(77, 163, 255, 0.3);
+  --accent-shadow-tint: rgba(77, 163, 255, 0.35);
   --mark-hi: #83bdfc;
   --mark-lo: #007bff;
   --bubu: #f0f5f9;
   --bubut: #0b1219;
   --tiprgb: 13 25 38;
-  --tipa: 0.32;
   --tipline: rgba(177, 201, 226, 0.16);
-  --grain: 0.02;
   --glimmer: rgba(177, 201, 226, 0.5);
   --barbg: rgba(4, 9, 13, 0.32);
-  --wshadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);
+  --wshadow-near: rgba(0, 0, 0, 0.4);
+  --wshadow-far: rgba(0, 0, 0, 0.45);
+  --market-blob-1: rgba(36, 100, 168, 0.6);
+  --market-blob-2: rgba(23, 107, 108, 0.52);
+  --market-blob-3: rgba(46, 43, 202, 0.56);
+  --market-blob-4: rgba(32, 60, 151, 0.64);
+  --market-wash-top: #0e1925;
+  --market-wash-foot: #0c1518;
 }

@@ -1,7 +1,8 @@
 # @hearthscale/client — the client of the session API
 
 The typed client every surface talks to the platform daemon through: the
-desktop's main process and the CLI by URL and token, the desktop's renderer
+desktop's main process, the integration tests and scripts such as
+`apps/landing/scripts/seed-demo.ts` by URL and token, the desktop's renderer
 over the IPC transport its main process provides, so a window's attachment
 token and its one event stream never reach a renderer.
 
@@ -17,6 +18,9 @@ token and its one event stream never reach a renderer.
   and `stream` for a streamed answer; `connect({ url, token })` builds the
   loopback one. A refusal is a `ClientError` carrying the daemon's error
   code, its status and the rest of the body.
+- `viewTransport(transport, instance)` — a window's transport for one view
+  it hosts: every path goes under `/view/<instance>`, where the daemon
+  answers as the view's app on the routes its `uses` opens.
 
 The types come from `@hearthscale/contract` and are re-exported here.
 

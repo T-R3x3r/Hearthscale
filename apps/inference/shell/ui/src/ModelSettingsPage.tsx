@@ -9,7 +9,12 @@ import {
   SettingsTabs,
   SettingsTextArea,
 } from '@hearthscale/ui';
-import type { CatalogModel, ModelSettings, ModelSettingsDocument } from '@hearthscale/contract';
+import type {
+  CatalogModel,
+  MemoryPlan,
+  ModelSettings,
+  ModelSettingsDocument,
+} from '@hearthscale/contract';
 import { del, get, post, put } from './daemon.ts';
 import {
   buildLabel,
@@ -21,7 +26,6 @@ import {
   roleLabel,
   tokens,
   type EngineSet,
-  type Estimate,
 } from './types.ts';
 import { ModelPreview } from './ModelPreview.tsx';
 
@@ -71,7 +75,7 @@ export function ModelSettingsPage({
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [estimate, setEstimate] = useState<Estimate | string | null>(null);
+  const [estimate, setEstimate] = useState<MemoryPlan | string | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const [listInputs, setListInputs] = useState<Record<string, string>>({});
   const [jsonInputs, setJsonInputs] = useState<Record<string, string>>({});
@@ -104,7 +108,7 @@ export function ModelSettingsPage({
     let live = true;
     setEstimate(null);
     const timer = setTimeout(() => {
-      void post<Estimate>('/local/models/estimate', {
+      void post<MemoryPlan>('/local/models/estimate', {
         id: model.id,
         config: { ...document.catalog.load, ...settings.load },
       })
@@ -520,9 +524,7 @@ export function ModelSettingsPage({
       ? 'Estimating memory…'
       : typeof estimate === 'string'
         ? estimate
-        : estimate.gpuBytes === null || estimate.freeBytes === null
-          ? 'The runtime did not report a memory estimate.'
-          : `${gb(estimate.gpuBytes)} estimated, ${gb(estimate.freeBytes)} available${estimate.fits ? '' : '. This may exceed the available memory.'}`;
+        : estimate.words;
 
   return (
     <form
@@ -533,7 +535,13 @@ export function ModelSettingsPage({
         if (!auxiliary) void save(false);
       }}
     >
-      <SettingsTabs value={tab} tabs={tabs} onPick={setTab} panelRef={panel} />
+      <SettingsTabs
+        label="Settings category"
+        value={tab}
+        tabs={tabs}
+        onPick={setTab}
+        panelRef={panel}
+      />
       <div
         ref={panel}
         className="hs-scroll hs-settings-scroll"

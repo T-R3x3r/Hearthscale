@@ -1,15 +1,83 @@
 # @hearthscale/app
 
-The types an app imports: what `backend.js` exports (`Backend`), what its
-tool bodies and `invoke` handlers receive (`AppContext`, `ToolRun`), and
-what `ui.js`'s default export is called with (`RealmClient`). The package
-carries no runtime: the app host serves `require('@hearthscale/app')` from
+The types an app imports: its manifest, `app.json` (`Manifest`), what
+`backend.js` exports (`Backend`), what its
+tool bodies receive (`AppContext`, `ToolRun`), and the slots a view
+reserves for the shell's chat, composer, cards, live terminal and the
+tab's web page (`HostSlot`). The package carries no runtime: the app host serves `require('@hearthscale/app')` from
 itself, so a bundle with the package marked external ships nothing of the
 platform.
 
-`pnpm --filter @hearthscale/app build` writes `apps/landing/public/app.schema.json`
-from the manifest parser in `@hearthscale/contract`; the schema is never
-edited by hand.
+```sh
+npm install --save-dev @hearthscale/app
+```
+
+Type-check a backend with `"lib": ["ES2022", "DOM"]`: `AppContext.signal`
+is an `AbortSignal` and `models.complete` answers an `AsyncIterable`. That
+library also declares `fetch` and `URL`, which the backend's engine does not
+have; a backend reaches the network with `ctx.net`. The manifest's schema is
+`https://hearthscale.com/app.schema.json`.
+
+A view draws with the UI kit, `@hearthscale/app-ui` beside this package:
+the tokens, the `hs-*` classes, React parts and the Remix Icon font the host
+loads into every view.
+
+A view calls the methods every view may call (`ViewHostMethods`), the
+`hearthscale/*` extensions and `openai/files/open` (`ViewExtensionMethods`)
+as requests of its MCP Apps `App`, and hears the host's notifications
+(`HostSlotNotification`, `ViewExtensionNotification`) on
+`app.fallbackNotificationHandler`. `ViewHostContext` types the keys the host
+adds to the host context, and `ContentBlockMeta`, `ModelContextAnswer`,
+`MessageOptions`, `ResourceReadOptions`, `ResourceVersion` and
+`ResourcePath` the `_meta` of the standard messages. `ViewExtensionCall`
+types one call of an extension:
+
+```js
+import { App, McpUiMessageResultSchema } from '@modelcontextprotocol/ext-apps';
+const call = (method, params) => app.request({ method, params }, McpUiMessageResultSchema);
+const { sessions } = await call('hearthscale/sessions/list', {});
+```
+
+A view keeps a JSON value for its next load with
+`hearthscale/ui/set-widget-state` (`{ state }`, at most 64 KiB as JSON) and
+reads it back from the host context as `hearthscale/widgetState`, null
+before the first save. The host loads a view in a tab again when the tab
+comes back after the window discarded its surface, and after a restart.
+A view that fills a tab names it with `hearthscale/ui/set-tab`
+(`{ title?, icon? }`, the icon a picture as a `data:` address); null gives
+back the surface's own title or mark, and the tab keeps the name through a
+restart.
+
+A view whose app names `models` in `uses` asks the model with MCP's
+`sampling/createMessage` (text only, on the app's chat card).
+`hearthscale/ui/select-files` (`{ accept?, multiple? }`, on a click) answers
+the files the person picked, which the view reads with `resources/read`;
+`hearthscale/ui/upload-file` (`{ name, mediaType, blob }`) keeps bytes as an
+asset the view reads back as `hearthscale-asset://<asset>`.
+
+A view that fills a tab has a web page of its tab: the shell loads it on
+the app's own partition, where it reaches only the hosts of
+`environment.network`, once the view asks for an address with
+`hearthscale/web/navigate`. The page lies over the view's `web` slot, and
+under the view while the view covers it (`hearthscale/web/cover`), so a
+menu the view opens draws over the page and the page shows through where
+the view draws nothing. The view drives the page with the other
+`hearthscale/web/*` methods and hears its state as `hearthscale/web/page`
+(`WebPageState`). A link the page opens in a new window opens a tab of the
+same surface. The page keeps its address through a restart, and the app's
+tools drive it through `surface.command`.
+
+An app that names `peers` in `uses` talks to itself on other computers in
+rooms. A view opens a room with `hearthscale/peers/create` and shows the
+person its ticket to pass on; `hearthscale/peers/join` asks the person for
+a ticket in a sheet the shell draws, so the view never names one. Both
+need a click. The view and the backend (`ctx.peers`) then send messages,
+JSON of at most 64 KiB, to the room's other members, hear
+theirs (`hearthscale/peers/message`, `ctx.peers.on('message')`) and leave.
+A room carries only these messages: no file, process or credential of
+either platform. It ends for everyone when the computer that opened it
+leaves. A member keeps its place and joins again on its own after a drop
+or a restart; no message is kept.
 
 ## Traps
 
@@ -17,3 +85,7 @@ edited by hand.
   the context's `assets` and `net` methods hide that, but a tool body
   that returns a `Uint8Array` returns nothing useful: publish it as an
   asset and answer the id.
+- `App.request` checks a result against the schema it is given, and drops
+  every field the schema does not name unless the schema keeps them.
+  `McpUiMessageResultSchema` keeps every field, so an extension's result
+  arrives whole.

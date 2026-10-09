@@ -824,6 +824,14 @@ pub fn preset_line(key: &str, value: &str) -> Result<String> {
     Ok(format!("{key} = {value}\n"))
 }
 
+/// The slots `llama-server` serves where no count is set: four sequences
+/// sharing one unified cache.
+pub const SERVER_SLOTS: u32 = 4;
+
+/// The engine arguments that change what a load takes, as the fit tool
+/// reads them. The tool estimates the server's slots, each with its own
+/// recurrent state; a unified cache holds as many cells as one per slot,
+/// and the tool takes no argument for it.
 pub fn estimate_args(
     config: &LoadConfig,
     model: &ModelRecord,
@@ -845,7 +853,6 @@ pub fn estimate_args(
         "tensor-split",
         "cpu-moe",
         "n-cpu-moe",
-        "kv-unified",
         "swa-full",
     ];
     let mut args = Vec::new();
@@ -853,19 +860,20 @@ pub fn estimate_args(
         if !memory.contains(&key.as_str()) {
             continue;
         }
-        if matches!(
-            key.as_str(),
-            "kv-offload" | "kv-unified" | "cpu-moe" | "swa-full"
-        ) {
+        if matches!(key.as_str(), "kv-offload" | "cpu-moe" | "swa-full") {
             if value == "true" {
                 args.push(format!("--{key}"));
-            } else if !matches!(key.as_str(), "cpu-moe" | "swa-full") {
-                args.push(format!("--no-{key}"));
+            } else if key == "kv-offload" {
+                args.push("--no-kv-offload".to_owned());
             }
         } else {
             args.push(format!("--{key}"));
             args.push(value);
         }
+    }
+    if config.parallel.is_none() {
+        args.push("--parallel".to_owned());
+        args.push(SERVER_SLOTS.to_string());
     }
     Ok(args)
 }

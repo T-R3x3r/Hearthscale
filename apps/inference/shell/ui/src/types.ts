@@ -5,6 +5,7 @@
  */
 import type {
   CatalogModel,
+  MemoryPlan,
   ModelIdentity,
   RenderKind,
   RenderState,
@@ -70,12 +71,14 @@ export interface EngineSet {
 
 /** A media job that has not ended, as `GET /control/renders` lists it.
  *  `prompt` is the prompt, the text to speak, or the length of the audio
- *  to transcribe. */
+ *  to transcribe. `memory` is the plan the memory broker weighed once the
+ *  job reached the head of its lane. */
 export type RenderRow = {
   jobId: string;
   kind: RenderKind;
   model: string;
   prompt: string;
+  memory?: MemoryPlan;
 } & RenderState;
 
 /** The daemon's settings, as `GET /local/settings` answers them. A memory
@@ -96,12 +99,13 @@ export interface DaemonSettings {
   fitMinContext: number;
 }
 
-/** What a loaded model holds, in MiB: graphics memory by device, and
- *  system memory. */
-export interface MemoryClaim {
+/** What a loaded model holds, in MiB: graphics memory by device, system
+ *  memory, and the system memory it may still fill as it serves. */
+interface MemoryClaim {
   devices: Record<string, number>;
   hostMib: number;
-  /** The runtime reported the sizes once the model loaded. */
+  growthMib: number;
+  /** The system reported what the process held once the model loaded. */
   measured: boolean;
 }
 
@@ -206,14 +210,6 @@ export interface Listing {
   files: number;
   candidates: Candidate[];
   capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
-}
-
-/** What `POST /local/models/estimate` projects: the engine's own fit tool,
- *  which reports no total. */
-export interface Estimate {
-  fits: boolean;
-  gpuBytes: number | null;
-  freeBytes: number | null;
 }
 
 export const gb = (bytes: number) =>

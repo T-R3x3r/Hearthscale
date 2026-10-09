@@ -4,7 +4,7 @@
  * person enables it.
  */
 import { useState } from 'react';
-import { isPlugin, type AppRecord } from '@hearthscale/contract';
+import type { AppRecord } from '@hearthscale/contract';
 import {
   FactRow,
   SettingsActions,
@@ -15,7 +15,7 @@ import {
   factLines,
 } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import { problemWords } from './words.ts';
+import { kindWords, problemWords } from './words.ts';
 
 const STATE: Record<AppRecord['state'], [string, 'ok' | 'mut' | 'warn' | 'bad']> = {
   enabled: ['Enabled', 'ok'],
@@ -42,7 +42,7 @@ export function EnableCard({
   const enable = () => {
     setProblem(null);
     void client.apps
-      .enable(app.id)
+      .enable(app)
       .then(onEnabled)
       .catch((e: unknown) => setProblem(problemWords(e)));
   };
@@ -52,7 +52,7 @@ export function EnableCard({
         <SettingsTitle title={app.manifest.name} />
         <SettingsSection first>Information</SettingsSection>
         <FactRow label="Description" value={app.manifest.description} />
-        <FactRow label="Kind" value={isPlugin(app.manifest) ? 'Plugin' : 'App'} />
+        <FactRow label="Kind" value={kindWords(app.manifest)} />
         <FactRow label="Version" value={app.manifest.version} />
         <FactRow
           label="State"

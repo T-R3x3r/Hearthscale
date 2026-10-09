@@ -5,6 +5,8 @@
 //! busy models, or refuse. The runtime still places the layers itself,
 //! inside the budget the decision gives it.
 
+pub mod media;
+pub mod plan;
 pub mod probe;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,16 +22,19 @@ use probe::{Snapshot, SystemMemory};
 pub struct Claim {
     /// Graphics memory, by device id.
     pub devices: BTreeMap<String, u64>,
-    /// System memory the engine allocated as it loaded. The prompt cache it
-    /// fills later is not in it: what the cache takes shows in the system's
-    /// own free figure.
+    /// System memory the process holds once loaded: its buffers, the
+    /// weights left in system memory and the runtime's own memory.
     pub host_mib: u64,
-    /// The runtime reported these sizes once the model loaded; before, they
-    /// are the estimate.
+    /// System memory the process may still fill as it serves: its prompt
+    /// cache and the saved states of its slots.
+    pub growth_mib: u64,
+    /// The system reported what the process held once the model loaded;
+    /// before, the sizes are the plan.
     pub measured: bool,
 }
 
 /// The memory settings as the broker applies them, in MiB.
+#[derive(Clone, Copy)]
 pub struct Limits {
     /// Graphics memory kept free for other programs on a device of its own.
     pub reserve_mib: u64,
@@ -85,22 +90,38 @@ pub struct Holder {
     /// its weights over the read speed this computer's loads have shown,
     /// else, before any load was measured, its weights in MiB.
     pub reload_cost: f64,
+    /// System memory its process holds now, as the system reports it; none
+    /// where the system names no process for it.
+    pub held_mib: Option<u64>,
+}
+
+impl Holder {
+    /// System memory the holder holds now: what the system reports, else
+    /// its claim less what it may still fill.
+    fn held(&self) -> u64 {
+        self.held_mib.unwrap_or(self.claim.host_mib)
+    }
+
+    /// System memory the holder may still take beyond what it holds now.
+    fn unfilled(&self) -> u64 {
+        match self.held_mib {
+            Some(held) => (self.claim.host_mib + self.claim.growth_mib).saturating_sub(held),
+            None => self.claim.growth_mib,
+        }
+    }
 }
 
 /// What a load needs: on each device, all the runtime would put there
-/// given room; in system memory, what stays there wherever the layers go.
+/// given room; in system memory, what stays there wherever the layers go,
+/// and what the runtime may still fill as it serves.
 #[derive(Clone, Debug)]
 pub struct Need {
     pub devices: BTreeMap<String, u64>,
     pub host_mib: u64,
+    pub growth_mib: u64,
     /// The weights a load reads from disk, in MiB, which weighs it against
     /// the models it could push out.
     pub weights_mib: u64,
-    /// The least a device must give for the runtime to use it at all, by
-    /// device id: a media runtime computes on the device whatever part of
-    /// its weights stays in system memory. None for a runtime that can run
-    /// on system memory alone.
-    pub floor: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -113,14 +134,27 @@ pub enum Decision {
         /// Why the budget is smaller than the model would take on an
         /// empty computer, where it is.
         shrunk: Option<&'static str>,
-        /// What the load takes of system memory beyond what is free now,
-        /// in MiB, which the system finds by moving other programs'
-        /// memory to disk.
-        short_mib: u64,
+        /// System memory still free beside the load once it holds all it
+        /// may take, in MiB: within the models' share, what the system has
+        /// free, and on Windows what it can still commit.
+        room_mib: u64,
     },
     /// Busy models hold what the load needs; it waits for them.
     Wait {
         reason: String,
+    },
+    /// Other programs hold the memory the load needs: it takes `need_mib`
+    /// and `free_mib` is free for it once every idle model has unloaded.
+    /// `commit` where the limit is what Windows can still commit, the
+    /// graphics memory counted, rather than the system memory free. The
+    /// load would take `graphics_mib` of the devices as they stand and
+    /// `system_mib` of system memory beside what it may still fill.
+    Crowded {
+        need_mib: u64,
+        free_mib: u64,
+        commit: bool,
+        graphics_mib: u64,
+        system_mib: u64,
     },
     Refuse {
         reason: String,
@@ -156,12 +190,7 @@ pub fn decide(
     let floor = pools.system_need(need, &best);
     if floor > pools.system_cap() {
         return Decision::Refuse {
-            reason: format!(
-                "{name} needs about {} of system memory besides the graphics card, more \
-                 than this computer can give models from its {}. Choose a smaller model.",
-                gigabytes(floor),
-                gigabytes(snapshot.system.total_mib)
-            ),
+            reason: beyond_cap(name, floor, snapshot, limits),
         };
     }
     let evictable: Vec<&Holder> = holders.iter().filter(|h| !h.busy && !h.pinned).collect();
@@ -210,15 +239,7 @@ pub fn decide(
     // that frees some has gone.
     let mut chosen = required.clone();
     chosen.extend(open.iter().map(|h| h.id.as_str()));
-    let smaller: BTreeMap<String, u64> = best
-        .iter()
-        .map(|(device, mib)| {
-            (
-                device.clone(),
-                (*mib).min(pools.device_available(device, &chosen)),
-            )
-        })
-        .collect();
+    let smaller = pools.within_devices(need, &best, &chosen);
     let kept: u64 = smaller.values().sum();
     let full: u64 = best.values().sum();
     let busy: Vec<&Holder> = holders
@@ -226,10 +247,7 @@ pub fn decide(
         .filter(|h| h.busy && pools.frees(h, &short))
         .collect();
     let enough = kept * SHRINK_FLOOR.1 >= full * SHRINK_FLOOR.0 || busy.is_empty();
-    let usable = smaller
-        .iter()
-        .all(|(device, mib)| *mib >= need.floor.get(device).copied().unwrap_or(0));
-    if enough && usable && pools.fits(need, &smaller, &chosen) {
+    if enough && pools.fits(need, &smaller, &chosen) {
         let held = holders
             .iter()
             .any(|h| (h.busy || h.pinned || protected(h)) && pools.frees(h, &short));
@@ -246,25 +264,184 @@ pub fn decide(
     if let Some(chosen) = pools.enough(need, &best, &required, &all) {
         return pools.load(need, best, chosen, None);
     }
-    let refusal = if holders.iter().any(|h| h.pinned && pools.frees(h, &short)) {
-        "Models kept loaded hold the memory it needs. Let one of them unload, then try again."
-            .to_owned()
-    } else {
-        format!(
-            "{name} does not fit in the memory models may use. Raise the limits in Model \
-             defaults, or choose a smaller model."
-        )
+    let names: Vec<&str> = busy.iter().map(|h| h.name.as_str()).collect();
+    if !names.is_empty() {
+        return Decision::Wait {
+            reason: format!("Waiting for {} to finish", names.join(" and ")),
+        };
+    }
+    if holders.iter().any(|h| h.pinned && pools.frees(h, &short)) {
+        return Decision::Refuse {
+            reason: "Models kept loaded hold the memory it needs. Let one of them unload, \
+                     then try again."
+                .to_owned(),
+        };
+    }
+    // What still blocks once every idle model has gone: the memory other
+    // programs hold, or the share the person gives models. Of system
+    // memory and the commit, the one it lacks more of is named.
+    let mut gone = required;
+    gone.extend(all.iter().map(|h| h.id.as_str()));
+    let budget = pools.within_devices(need, &best, &gone);
+    let system = pools.system_need(need, &budget);
+    let free = pools.system_free(&gone);
+    let graphics = pools.on_devices(&budget);
+    let held = system - need.growth_mib;
+    let mut crowded =
+        (system > free && system <= pools.system_available(&gone)).then_some(Decision::Crowded {
+            need_mib: system,
+            free_mib: free,
+            commit: false,
+            graphics_mib: graphics,
+            system_mib: held,
+        });
+    if let Some(commit) = pools.commit_free(&gone) {
+        let total = system + graphics;
+        let lacks = |decision: &Option<Decision>| match decision {
+            Some(Decision::Crowded {
+                need_mib, free_mib, ..
+            }) => need_mib.saturating_sub(*free_mib),
+            _ => 0,
+        };
+        if total > commit && total - commit > lacks(&crowded) {
+            crowded = Some(Decision::Crowded {
+                need_mib: total,
+                free_mib: commit,
+                commit: true,
+                graphics_mib: graphics,
+                system_mib: held,
+            });
+        }
+    }
+    if let Some(crowded) = crowded {
+        return crowded;
+    }
+    if system > pools.system_cap() {
+        return Decision::Refuse {
+            reason: beyond_cap(name, system, snapshot, limits),
+        };
+    }
+    // Models and jobs that stay hold what the load lacks. The limits the
+    // person set refuse it where the broker would take it without them.
+    let unlimited = Limits {
+        device_limit_mib: None,
+        system_limit_mib: None,
+        ..*limits
     };
-    wait_or_refuse(busy.into_iter(), &refusal)
+    let limited = (limits.device_limit_mib.is_some() || limits.system_limit_mib.is_some())
+        && !matches!(
+            decide(snapshot, &unlimited, holders, need, name),
+            Decision::Refuse { .. }
+        );
+    Decision::Refuse {
+        reason: if limited {
+            format!(
+                "{name} does not fit beside what other models and jobs hold, within the limits \
+                 in Model defaults. Raise the limits, or choose a smaller model."
+            )
+        } else {
+            format!(
+                "{name} does not fit beside what other models and jobs hold, in the memory this \
+                 computer gives models now. Choose a smaller model."
+            )
+        },
+    }
 }
 
-/// What a new load could take now without unloading anything and without
-/// the system moving other programs' memory to disk, in MiB.
+/// The words of a load that needs more system memory than models may take
+/// at all: past the limit the person set in Model defaults where that limit
+/// is the bound and the computer gives more, else past what this computer
+/// gives models.
+fn beyond_cap(name: &str, need_mib: u64, snapshot: &Snapshot, limits: &Limits) -> String {
+    let total = snapshot.system.total_mib;
+    let given = total.saturating_sub(limits.system_reserve_mib);
+    let need = amount(need_mib);
+    match limits
+        .system_limit_mib
+        .filter(|limit| *limit < given && need_mib <= given)
+    {
+        Some(limit) => format!(
+            "{name} needs about {need} of system memory besides the graphics card, more than \
+             the {} limit in Model defaults allows. Raise the limit, or choose a smaller model.",
+            amount(limit)
+        ),
+        None => format!(
+            "{name} needs about {need} of system memory besides the graphics card, more than \
+             this computer can give models from its {}. Choose a smaller model.",
+            amount(total)
+        ),
+    }
+}
+
+/// The words of a load that other programs crowd out: what it needs, what
+/// is free, and what the person does about it.
+pub fn crowded_words(name: &str, need_mib: u64, free_mib: u64, commit: bool) -> String {
+    let (need, free) = (amount(need_mib), amount(free_mib));
+    let state = if commit {
+        format!(
+            "{name} needs about {need} of memory, its graphics memory included, and Windows \
+             has {free} left to give now."
+        )
+    } else {
+        format!("{name} needs about {need} of system memory, and the computer has {free} free now.")
+    };
+    format!(
+        "{state} Close other programs to free {}, or choose a smaller model.",
+        amount(need_mib.saturating_sub(free_mib))
+    )
+}
+
+/// Whether this computer holds a model of `model_mib` and still leaves half
+/// of its system memory to the person's programs, the system and the
+/// platform: what the graphics devices may give models, by their total
+/// memory less what other programs keep there, takes the model first, and
+/// the rest takes at most half of the system's total memory, within the
+/// person's own limit. Free memory plays no part, so the answer is the same
+/// at every start of one computer.
+pub fn roomy(snapshot: &Snapshot, limits: &Limits, model_mib: u64) -> bool {
+    let pools = Pools {
+        snapshot,
+        limits,
+        holders: &[],
+    };
+    let devices: u64 = snapshot
+        .devices
+        .iter()
+        .filter(|device| !device.unified)
+        .map(|device| pools.device_cap(&device.id))
+        .sum();
+    let half = snapshot.system.total_mib / 2;
+    let share = limits
+        .system_limit_mib
+        .map_or(half, |limit| half.min(limit));
+    model_mib.saturating_sub(devices) <= share
+}
+
+/// What a load takes with nothing else loaded, in MiB: on the graphics
+/// devices what each may give models, and in system memory what stays
+/// there and what the devices leave to it, beside what it may still fill.
+pub fn alone(snapshot: &Snapshot, limits: &Limits, need: &Need) -> (u64, u64) {
+    let pools = Pools {
+        snapshot,
+        limits,
+        holders: &[],
+    };
+    let best = pools.best(need);
+    (
+        pools.on_devices(&best),
+        pools.system_need(need, &best) - need.growth_mib,
+    )
+}
+
+/// What a new load could take now without unloading anything, in MiB.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Headroom {
     /// By device id.
     pub devices: BTreeMap<String, u64>,
+    /// System memory: within the models' share, what the system has free
+    /// less what loaded models may still fill, and on Windows what it can
+    /// still commit.
     pub system_mib: u64,
 }
 
@@ -281,23 +458,7 @@ pub fn headroom(snapshot: &Snapshot, limits: &Limits, holders: &[Holder]) -> Hea
             .iter()
             .map(|device| (device.id.clone(), pools.device_available(&device.id, &none)))
             .collect(),
-        system_mib: pools.system_available(&none).min(pools.system_free(&none)),
-    }
-}
-
-impl Headroom {
-    /// Whether a load fits as it is, every layer where it wants to be.
-    pub fn holds(&self, need: &Need, snapshot: &Snapshot) -> bool {
-        let unified: u64 = need
-            .devices
-            .iter()
-            .filter(|(device, _)| snapshot.device(device).is_some_and(|d| d.unified))
-            .map(|(_, mib)| mib)
-            .sum();
-        need.devices
-            .iter()
-            .all(|(device, mib)| *mib <= self.devices.get(device).copied().unwrap_or(0))
-            && need.host_mib + unified <= self.system_mib
+        system_mib: pools.room(&none),
     }
 }
 
@@ -337,14 +498,19 @@ impl Pools<'_> {
         evict: BTreeSet<&str>,
         shrunk: Option<&'static str>,
     ) -> Decision {
-        let short_mib = self
-            .system_need(need, &budget)
-            .saturating_sub(self.system_free(&evict));
+        let system = self.system_need(need, &budget);
+        let mut room = self
+            .system_available(&evict)
+            .min(self.system_free(&evict))
+            .saturating_sub(system);
+        if let Some(commit) = self.commit_free(&evict) {
+            room = room.min(commit.saturating_sub(system + self.on_devices(&budget)));
+        }
         Decision::Load {
             budget,
             evict: evict.into_iter().map(str::to_owned).collect(),
             shrunk,
-            short_mib,
+            room_mib: room,
         }
     }
 
@@ -372,8 +538,8 @@ impl Pools<'_> {
         let Some(memory) = self.snapshot.device(device) else {
             return 0;
         };
-        let (freed, held) = self.split(gone, |claim| {
-            claim.devices.get(device).copied().unwrap_or(0)
+        let (freed, held) = self.split(gone, |holder| {
+            holder.claim.devices.get(device).copied().unwrap_or(0)
         });
         let reserve = if memory.unified {
             0
@@ -383,6 +549,23 @@ impl Pools<'_> {
         (memory.free_mib + freed)
             .saturating_sub(reserve)
             .min(self.device_cap(device).saturating_sub(held))
+    }
+
+    /// A budget within what each device can give once the models in `gone`
+    /// have unloaded.
+    fn within_devices(
+        &self,
+        need: &Need,
+        best: &BTreeMap<String, u64>,
+        gone: &BTreeSet<&str>,
+    ) -> BTreeMap<String, u64> {
+        need.devices
+            .keys()
+            .map(|device| {
+                let mib = best.get(device).copied().unwrap_or(0);
+                (device.clone(), mib.min(self.device_available(device, gone)))
+            })
+            .collect()
     }
 
     /// What system memory can give models at most.
@@ -397,31 +580,48 @@ impl Pools<'_> {
             .map_or(cap, |limit| cap.min(limit))
     }
 
-    /// What system memory can give a new load once the models in `gone`
-    /// have unloaded: what the ledger leaves of the cap. Other programs'
-    /// memory is not a limit here: past what is free now, the system moves
-    /// it to disk, which is slow and which the decision reports, but not
-    /// the failure a full graphics card is.
+    /// What the ledger leaves of the models' share of system memory once
+    /// the models in `gone` have unloaded.
     fn system_available(&self, gone: &BTreeSet<&str>) -> u64 {
-        let (_, held) = self.split(gone, |claim| self.system_share(claim));
+        let (_, held) = self.split(gone, |holder| self.system_share(&holder.claim));
         self.system_cap().saturating_sub(held)
     }
 
     /// What system memory has free now once the models in `gone` have
-    /// unloaded, within what the system can still commit, less what stays
-    /// free.
+    /// unloaded, less what stays free and what the models that stay may
+    /// still fill.
     fn system_free(&self, gone: &BTreeSet<&str>) -> u64 {
-        let (freed, _) = self.split(gone, |claim| self.system_share(claim));
-        let system = &self.snapshot.system;
-        let free = system.commit_mib.map_or(system.available_mib, |commit| {
-            commit.min(system.available_mib)
+        let (freed, _) = self.split(gone, |holder| holder.held() + self.unified_share(holder));
+        let (_, unfilled) = self.split(gone, Holder::unfilled);
+        (self.snapshot.system.available_mib + freed)
+            .saturating_sub(self.limits.system_reserve_mib + unfilled)
+    }
+
+    /// What the system can still commit once the models in `gone` have
+    /// unloaded, less what stays free and what the models that stay may
+    /// still fill. Windows charges every program's graphics memory to the
+    /// commit as well; other systems state no commit, and answer none.
+    fn commit_free(&self, gone: &BTreeSet<&str>) -> Option<u64> {
+        let commit = self.snapshot.system.commit_mib?;
+        let (freed, _) = self.split(gone, |holder| {
+            holder.held() + self.on_devices(&holder.claim.devices)
         });
-        (free + freed).saturating_sub(self.limits.system_reserve_mib)
+        let (_, unfilled) = self.split(gone, Holder::unfilled);
+        Some((commit + freed).saturating_sub(self.limits.system_reserve_mib + unfilled))
+    }
+
+    /// The system memory a new load can take now: the least of the
+    /// models' share, what is free and what can be committed.
+    fn room(&self, gone: &BTreeSet<&str>) -> u64 {
+        let room = self.system_available(gone).min(self.system_free(gone));
+        self.commit_free(gone)
+            .map_or(room, |commit| room.min(commit))
     }
 
     /// What a claim takes of system memory, its unified devices included.
     fn system_share(&self, claim: &Claim) -> u64 {
         claim.host_mib
+            + claim.growth_mib
             + claim
                 .devices
                 .iter()
@@ -430,10 +630,32 @@ impl Pools<'_> {
                 .sum::<u64>()
     }
 
-    /// The part of the holders' claims in `gone`, and the part of the rest.
-    fn split(&self, gone: &BTreeSet<&str>, part: impl Fn(&Claim) -> u64) -> (u64, u64) {
+    /// A holder's memory on unified devices, which the system counts as its
+    /// own.
+    fn unified_share(&self, holder: &Holder) -> u64 {
+        holder
+            .claim
+            .devices
+            .iter()
+            .filter(|(device, _)| self.snapshot.device(device).is_some_and(|d| d.unified))
+            .map(|(_, mib)| mib)
+            .sum()
+    }
+
+    /// Memory on graphics devices of their own, which Windows also charges
+    /// to the commit.
+    fn on_devices(&self, devices: &BTreeMap<String, u64>) -> u64 {
+        devices
+            .iter()
+            .filter(|(device, _)| !self.snapshot.device(device).is_some_and(|d| d.unified))
+            .map(|(_, mib)| mib)
+            .sum()
+    }
+
+    /// The part of the holders in `gone`, and the part of the rest.
+    fn split(&self, gone: &BTreeSet<&str>, part: impl Fn(&Holder) -> u64) -> (u64, u64) {
         self.holders.iter().fold((0, 0), |(freed, held), holder| {
-            let mib = part(&holder.claim);
+            let mib = part(holder);
             if gone.contains(holder.id.as_str()) {
                 (freed + mib, held)
             } else {
@@ -451,9 +673,11 @@ impl Pools<'_> {
     }
 
     /// System memory a load takes under a budget: what stays there anyway,
-    /// what the devices leave to it, and a unified device's own part.
+    /// what it may still fill, what the devices leave to it, and a unified
+    /// device's own part.
     fn system_need(&self, need: &Need, budget: &BTreeMap<String, u64>) -> u64 {
         need.host_mib
+            + need.growth_mib
             + need
                 .devices
                 .iter()
@@ -466,22 +690,31 @@ impl Pools<'_> {
     }
 
     fn fits(&self, need: &Need, budget: &BTreeMap<String, u64>, gone: &BTreeSet<&str>) -> bool {
+        let system = self.system_need(need, budget);
         budget
             .iter()
             .all(|(device, mib)| *mib <= self.device_available(device, gone))
-            && self.system_need(need, budget) <= self.system_available(gone)
+            && system <= self.system_available(gone)
+            && system <= self.system_free(gone)
+            && self
+                .commit_free(gone)
+                .is_none_or(|commit| system + self.on_devices(budget) <= commit)
     }
 
     /// The pools a load's full budget does not fit as memory stands.
     fn short(&self, need: &Need, budget: &BTreeMap<String, u64>) -> Short {
         let none = BTreeSet::new();
+        let system = self.system_need(need, budget);
         Short {
             devices: budget
                 .iter()
                 .filter(|(device, mib)| **mib > self.device_available(device, &none))
                 .map(|(device, _)| device.clone())
                 .collect(),
-            system: self.system_need(need, budget) > self.system_available(&none),
+            system: system > self.system_available(&none).min(self.system_free(&none))
+                || self
+                    .commit_free(&none)
+                    .is_some_and(|commit| system + self.on_devices(budget) > commit),
         }
     }
 
@@ -544,8 +777,27 @@ impl Pools<'_> {
     }
 }
 
-pub fn gigabytes(mib: u64) -> String {
-    format!("{:.1} GB", mib as f64 / 1024.0)
+/// An amount of memory as the person reads it: in GB to one decimal, and in
+/// MB below a tenth of a GB, which one decimal of a GB shows as nothing.
+pub fn amount(mib: u64) -> String {
+    if mib * 10 < 1024 {
+        format!("{mib} MB")
+    } else {
+        format!("{:.1} GB", mib as f64 / 1024.0)
+    }
+}
+
+/// A count as the person reads it, with thousands separated.
+pub fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 /// One decision the broker took, as the Memory view lists it.

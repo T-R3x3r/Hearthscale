@@ -7,7 +7,7 @@
 //! Every job exposes progress and cancellation, and hands its output over
 //! once.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -19,7 +19,7 @@ use crate::contract::ControlEvent;
 use crate::fail::fail;
 use crate::state::SharedState;
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Image,
@@ -35,6 +35,17 @@ impl Kind {
             Kind::Image => "image/png",
             Kind::Music | Kind::Speech => "audio/wav",
             Kind::Transcription => "text/plain; charset=utf-8",
+        }
+    }
+
+    /// The kind of job a model of this role runs, for a media role.
+    pub fn of_role(role: &str) -> Option<Self> {
+        match role {
+            "image" => Some(Kind::Image),
+            "music" => Some(Kind::Music),
+            "speech" => Some(Kind::Speech),
+            "transcription" => Some(Kind::Transcription),
+            _ => None,
         }
     }
 
@@ -104,6 +115,10 @@ pub struct RenderRow {
     pub prompt: String,
     #[serde(flatten)]
     pub state: JobState,
+    /// What the job takes, as the memory broker planned it once the job
+    /// reached the head of its lane.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<crate::contract::MemoryPlan>,
 }
 
 pub struct Job {
@@ -114,15 +129,21 @@ pub struct Job {
     /// The prompt of an image or music job, the text of a speech job, and
     /// the length of a transcription job's audio.
     pub prompt: String,
+    /// The request's size in the units its memory grows with, and the
+    /// request in words.
+    units: u64,
+    about: String,
     /// Taken by the worker when the job starts.
     input: Option<Input>,
     pub state: JobState,
     pub output: Option<Vec<u8>>,
     cancel: bool,
+    memory: Option<crate::contract::MemoryPlan>,
 }
 
 impl Job {
     pub fn new(model: String, prompt: String, input: Input) -> Self {
+        let (units, about) = input.size(&prompt);
         Self {
             submitted: 0,
             kind: match input {
@@ -133,10 +154,13 @@ impl Job {
             },
             model,
             prompt,
+            units,
+            about,
             input: Some(input),
             state: JobState::Queued,
             output: None,
             cancel: false,
+            memory: None,
         }
     }
 }
@@ -152,8 +176,46 @@ pub enum Input {
     },
     Transcription {
         wav: Vec<u8>,
+        /// The length of the audio.
+        seconds: u64,
         config: crate::model_settings::AudioConfig,
     },
+}
+
+impl Input {
+    /// The request's size in the units its memory grows with, and the
+    /// request in the plan's words: an image's pixels, the seconds of a
+    /// clip or of audio, the characters of text to speak. `prompt` is the
+    /// text a speech job speaks.
+    pub fn size(&self, prompt: &str) -> (u64, String) {
+        match self {
+            Input::Image(image) => image_size(image.width, image.height),
+            Input::Music { config, .. } => crate::music::size(config),
+            Input::Speech { .. } => text_size(prompt.chars().count() as u64),
+            Input::Transcription { seconds, .. } => audio_size(*seconds),
+        }
+    }
+}
+
+pub fn image_size(width: u32, height: u32) -> (u64, String) {
+    (
+        u64::from(width) * u64::from(height),
+        format!("a picture of {width} by {height}"),
+    )
+}
+
+pub fn text_size(characters: u64) -> (u64, String) {
+    (
+        characters,
+        format!("{} characters of text", crate::memory::grouped(characters)),
+    )
+}
+
+pub fn audio_size(seconds: u64) -> (u64, String) {
+    (
+        seconds,
+        format!("{} of audio", crate::clock::duration_words(seconds)),
+    )
 }
 
 pub struct ImageInput {
@@ -277,6 +339,7 @@ impl Renders {
                         model: j.model.clone(),
                         prompt: j.prompt.clone(),
                         state: j.state.clone(),
+                        memory: j.memory.clone(),
                     },
                 )
             })
@@ -430,9 +493,9 @@ pub async fn worker(state: SharedState, lane: Lane) {
 
         let exclusive = lane == Lane::Device
             && state.settings.read().unwrap().render_mode == crate::settings::RenderMode::Exclusive;
-        let budget = if exclusive {
+        let admitted = if exclusive {
             match one_at_a_time(&state, &id).await {
-                Admitted::Yes => BTreeMap::new(),
+                Admitted::Yes => alone(&state, &id).await.map(Some),
                 Admitted::Later => continue,
                 Admitted::Ended => {
                     *state.renders.gate.lock().unwrap() = (Gate::Open, None);
@@ -441,23 +504,27 @@ pub async fn worker(state: SharedState, lane: Lane) {
                 }
             }
         } else {
-            match reserve(&state, &id).await {
-                Ok(Some(budget)) => budget,
-                Ok(None) => {
-                    state.renders.set(&id, JobState::Cancelled);
-                    announce(&state, &id);
-                    continue;
+            reserve(&state, &id).await
+        };
+        let grant = match admitted {
+            Ok(Some(grant)) => grant,
+            Ok(None) => {
+                state.renders.set(&id, JobState::Cancelled);
+                announce(&state, &id);
+                continue;
+            }
+            Err(e) => {
+                state.renders.set(
+                    &id,
+                    JobState::Failed {
+                        error: crate::fail::message(&e),
+                    },
+                );
+                if exclusive {
+                    *state.renders.gate.lock().unwrap() = (Gate::Open, None);
                 }
-                Err(e) => {
-                    state.renders.set(
-                        &id,
-                        JobState::Failed {
-                            error: crate::fail::message(&e),
-                        },
-                    );
-                    announce(&state, &id);
-                    continue;
-                }
+                announce(&state, &id);
+                continue;
             }
         };
         state.renders.progress(&state, &id, 0.0);
@@ -470,17 +537,18 @@ pub async fn worker(state: SharedState, lane: Lane) {
         }
 
         tracing::info!(job_id = id, "Media worker started; loading model weights");
-        let budget_mib = budget.values().next().copied();
         let started = Instant::now();
-        let outcome = run(&state, &id, budget).await;
+        let outcome = run(&state, &id, &grant).await;
         let seconds = started.elapsed().as_secs_f64();
         state.release_job(&id);
+        let mut peak = None;
         let final_state = match outcome {
             _ if state.renders.cancelled(&id) => JobState::Cancelled,
-            Ok(output) => {
+            Ok((output, held)) => {
                 if let Some(job) = state.renders.jobs.lock().unwrap().get_mut(&id) {
                     job.output = Some(output);
                 }
+                peak = Some(held);
                 JobState::Done
             }
             Err(e) => JobState::Failed {
@@ -488,22 +556,7 @@ pub async fn worker(state: SharedState, lane: Lane) {
             },
         };
         if !matches!(final_state, JobState::Cancelled) {
-            let (kind, model) = {
-                let jobs = state.renders.jobs.lock().unwrap();
-                let job = jobs.get(&id);
-                (
-                    job.map_or("", |j| j.kind.name()),
-                    job.map(|j| j.model.clone()).unwrap_or_default(),
-                )
-            };
-            crate::measurements::append(&crate::measurements::Record::Job {
-                at: crate::clock::unix_now(),
-                job: kind.to_owned(),
-                model,
-                seconds,
-                ok: matches!(final_state, JobState::Done),
-                budget_mib,
-            });
+            record(&state, &id, &grant, seconds, peak);
         }
         match &final_state {
             JobState::Done => tracing::info!(job_id = id, "Media worker finished"),
@@ -589,24 +642,72 @@ async fn one_at_a_time(state: &SharedState, id: &str) -> Admitted {
     Admitted::Yes
 }
 
-/// Asks the memory broker for the job's budget, waiting while busy models
+/// The job's model and its request, as its plan weighs them.
+fn request_of(
+    state: &SharedState,
+    id: &str,
+) -> anyhow::Result<(crate::library::ModelRecord, crate::memory::media::Request)> {
+    let (kind, model, units, about, tiled) = {
+        let jobs = state.renders.jobs.lock().unwrap();
+        let job = jobs
+            .get(id)
+            .ok_or_else(|| anyhow::anyhow!("job {id} is gone"))?;
+        let tiled = match &job.input {
+            Some(Input::Image(image)) if image.vae_tiling => Some(true),
+            Some(Input::Image(_)) => None,
+            _ => Some(false),
+        };
+        (
+            job.kind,
+            job.model.clone(),
+            job.units,
+            job.about.clone(),
+            tiled,
+        )
+    };
+    let record = state
+        .model(&model)
+        .ok_or_else(|| fail("model_unknown", format!("no model named {model}")))?;
+    Ok((
+        record,
+        crate::memory::media::Request {
+            kind,
+            units,
+            about,
+            tiled,
+        },
+    ))
+}
+
+/// Shows the job's plan on its row.
+fn show(state: &SharedState, id: &str, memory: crate::contract::MemoryPlan) {
+    if let Some(job) = state.renders.jobs.lock().unwrap().get_mut(id) {
+        job.memory = Some(memory);
+    }
+}
+
+/// Asks the memory broker for the job's memory, waiting while busy models
 /// hold what it needs. None once the job is cancelled while it waits.
-async fn reserve(state: &SharedState, id: &str) -> anyhow::Result<Option<BTreeMap<String, u64>>> {
-    let (need, name) = need(state, id)?;
+async fn reserve(state: &SharedState, id: &str) -> anyhow::Result<Option<crate::state::Grant>> {
+    let (model, request) = request_of(state, id)?;
     loop {
         if state.renders.cancelled(id) {
             return Ok(None);
         }
         let freed = state.memory_freed();
-        match state.reserve_job(id, &name, &need).await? {
-            crate::state::Reservation::Granted(budget) => return Ok(Some(budget)),
+        let (reservation, memory) = state.reserve_job(id, &model, &request).await?;
+        show(state, id, memory);
+        match reservation {
+            crate::state::Reservation::Granted(grant) => return Ok(Some(grant)),
             crate::state::Reservation::Wait(reason) => {
                 let changed = !matches!(
                     state.renders.jobs.lock().unwrap().get(id).map(|job| &job.state),
                     Some(JobState::Waiting { reason: shown }) if *shown == reason
                 );
                 if changed {
-                    state.journal.note(format!("{name}: {reason}."));
+                    state
+                        .journal
+                        .note(format!("{}: {reason}.", state.label(&model)));
                     state.renders.set(id, JobState::Waiting { reason });
                     announce(state, id);
                 }
@@ -616,78 +717,81 @@ async fn reserve(state: &SharedState, id: &str) -> anyhow::Result<Option<BTreeMa
     }
 }
 
-/// Graphics memory stable-diffusion.cpp keeps free beside the weights on
-/// its compute device, as its own automatic placement reserves it: 2 GiB
-/// of compute buffers for the diffusion model and text encoders, and 512
-/// MiB of scratch. Below it the device cannot compute the image.
-const IMAGE_COMPUTE_MIB: u64 = 2560;
+/// The plan of a job that runs one at a time, with the whole device and
+/// no budget: it settles whether an image is drawn in tiles, and what the
+/// job's measurement is weighed against.
+async fn alone(state: &SharedState, id: &str) -> anyhow::Result<crate::state::Grant> {
+    let (model, request) = request_of(state, id)?;
+    let (grant, memory) = state.plan_alone(&model, &request).await?;
+    show(state, id, memory);
+    Ok(grant)
+}
 
-/// Graphics memory the music worker takes beside its weights: PyTorch's
-/// CUDA context and the activations of one component at a time.
-const MUSIC_COMPUTE_MIB: u64 = 1536;
-
-/// The least graphics memory the music worker can run with: leaf by leaf,
-/// its heaviest component streams through this much.
-const MUSIC_FLOOR_MIB: u64 = 2048;
-
-/// What a job needs, as the broker weighs it, and the name its decisions
-/// carry. An image or music job computes on the first graphics device the
-/// text runtime lists; speech and transcription need system memory only.
-fn need(state: &SharedState, id: &str) -> anyhow::Result<(crate::memory::Need, String)> {
-    let (kind, model) = {
-        let jobs = state.renders.jobs.lock().unwrap();
-        let job = jobs
-            .get(id)
-            .ok_or_else(|| anyhow::anyhow!("job {id} is gone"))?;
-        (job.kind, job.model.clone())
-    };
-    let record = state
-        .model(&model)
-        .ok_or_else(|| fail("model_unknown", format!("no model named {model}")))?;
-    let weights_mib = record.files.iter().map(|file| file.size_bytes).sum::<u64>() / (1024 * 1024);
-    let device = state
-        .engines
+/// Appends the job's measurement to the record, and learns from what its
+/// process held where it ran to its end.
+fn record(
+    state: &SharedState,
+    id: &str,
+    grant: &crate::state::Grant,
+    seconds: f64,
+    peak: Option<crate::memory::probe::Peak>,
+) {
+    use crate::measurements::{Record, Took};
+    let Some((kind, model, units)) = state
+        .renders
+        .jobs
         .lock()
         .unwrap()
-        .devices
-        .iter()
-        .find(|device| !device.id.starts_with("CPU"))
-        .map(|device| device.id.clone());
-    let on_device = |compute: u64, floor: u64| {
-        let (devices, floors) = match &device {
-            Some(device) => (
-                BTreeMap::from([(device.clone(), weights_mib + compute)]),
-                BTreeMap::from([(device.clone(), floor)]),
-            ),
-            None => (BTreeMap::new(), BTreeMap::new()),
-        };
-        crate::memory::Need {
-            devices,
-            host_mib: 512,
-            weights_mib,
-            floor: floors,
-        }
+        .get(id)
+        .map(|job| (job.kind, job.model.clone(), job.units))
+    else {
+        return;
     };
-    let need = match kind {
-        Kind::Image => on_device(IMAGE_COMPUTE_MIB, IMAGE_COMPUTE_MIB),
-        Kind::Music => on_device(MUSIC_COMPUTE_MIB, MUSIC_FLOOR_MIB),
-        // A CPU runtime holds its weights and about as much again in
-        // buffers.
-        Kind::Speech | Kind::Transcription => crate::memory::Need {
-            devices: BTreeMap::new(),
-            host_mib: weights_mib * 2 + 256,
-            weights_mib,
-            floor: BTreeMap::new(),
-        },
-    };
-    Ok((need, record.name))
+    let measured = peak.and_then(|peak| {
+        Some(Took {
+            graphics_mib: peak.graphics_mib,
+            system_mib: peak.system_mib?,
+        })
+    });
+    if let Some(took) = measured {
+        tracing::info!(
+            job_id = id,
+            "{model}: held {:?} MiB of graphics memory and {} MiB of system memory at most; planned {:?} and {}",
+            took.graphics_mib,
+            took.system_mib,
+            grant.planned.graphics_mib,
+            grant.planned.system_mib
+        );
+        state.learn_job(
+            crate::memory::media::Key {
+                build: grant.build.clone(),
+                kind: kind.name().to_owned(),
+                model: model.clone(),
+                tiled: grant.tiled,
+            },
+            units,
+            took,
+        );
+    }
+    crate::measurements::append(&Record::Job {
+        at: crate::clock::unix_now(),
+        job: kind.name().to_owned(),
+        model,
+        build: grant.build.clone(),
+        units,
+        tiled: grant.tiled,
+        seconds,
+        ok: peak.is_some(),
+        planned: grant.planned,
+        measured,
+    });
 }
 
 async fn run(
     state: &SharedState,
     id: &str,
-    budget: BTreeMap<String, u64>,
-) -> anyhow::Result<Vec<u8>> {
+    grant: &crate::state::Grant,
+) -> anyhow::Result<(Vec<u8>, crate::memory::probe::Peak)> {
     let (model, prompt, input) = {
         let mut jobs = state.renders.jobs.lock().unwrap();
         let job = jobs
@@ -700,14 +804,17 @@ async fn run(
         (job.model.clone(), job.prompt.clone(), input)
     };
     // One-at-a-time mode gives a job the whole device, and no budget.
-    let budget_mib = budget.values().next().copied();
+    let budget_mib = grant.budget.values().next().copied();
     match input {
-        Input::Image(input) => image(state, id, &model, prompt, input, budget_mib).await,
+        Input::Image(mut input) => {
+            input.vae_tiling |= grant.tiled;
+            image(state, id, &model, prompt, input, budget_mib).await
+        }
         Input::Music { lyrics, config } => {
             crate::music::generate(state, id, &model, prompt, lyrics, config, budget_mib).await
         }
         Input::Speech { config } => crate::audio::speak(state, id, &model, prompt, config).await,
-        Input::Transcription { wav, config } => {
+        Input::Transcription { wav, config, .. } => {
             crate::audio::transcribe(state, id, &model, wav, config).await
         }
     }
@@ -720,7 +827,7 @@ async fn image(
     prompt: String,
     input: ImageInput,
     budget_mib: Option<u64>,
-) -> anyhow::Result<Vec<u8>> {
+) -> anyhow::Result<(Vec<u8>, crate::memory::probe::Peak)> {
     let record = state
         .model(model)
         .ok_or_else(|| fail("model_unknown", format!("no model named {model}")))?;

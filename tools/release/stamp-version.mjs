@@ -1,7 +1,7 @@
 // One version across three toolchains. `apps/desktop/package.json` is the
-// source of truth; the daemon's and the contract's package files, the three
-// Rust manifests and the two Tauri configurations are written from it, and
-// every one of the eight is read back afterwards.
+// source of truth; the contract's package file, the four Rust manifests and
+// the two Tauri configurations are written from it, and every one of the
+// eight is read back afterwards.
 //
 //   node tools/release/stamp-version.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -12,8 +12,9 @@ const read = (path) => readFileSync(fileURLToPath(new URL(path, repo)), 'utf8');
 const write = (path, text) => writeFileSync(fileURLToPath(new URL(path, repo)), text);
 
 const SOURCE = 'apps/desktop/package.json';
-const PACKAGES = ['apps/hearthp/package.json', 'packages/contract/package.json'];
+const PACKAGES = ['packages/contract/package.json'];
 const CARGO = [
+  'apps/platform/Cargo.toml',
   'apps/inference/hearthd/Cargo.toml',
   'apps/inference/shell/Cargo.toml',
   'apps/installer/Cargo.toml',
@@ -25,8 +26,9 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
   throw new Error(`${SOURCE}: "${version}" is not an x.y.z version`);
 }
 
-// The `version` key of the `[package]` table, which both manifests open with.
-const CARGO_VERSION = /(\[package\][^[]*?\nversion = ")([^"]*)(")/;
+// The `version` key of the `[package]` table, or of the `[workspace.package]`
+// table whose version the platform's crates inherit.
+const CARGO_VERSION = /(\[(?:workspace\.)?package\][^[]*?\nversion = ")([^"]*)(")/;
 const TAURI_VERSION = /("version": ")([^"]*)(")/;
 
 for (const path of PACKAGES) {
@@ -37,7 +39,7 @@ for (const path of PACKAGES) {
 
 for (const path of CARGO) {
   const text = read(path);
-  if (!CARGO_VERSION.test(text)) throw new Error(`${path}: no [package] version`);
+  if (!CARGO_VERSION.test(text)) throw new Error(`${path}: no package version`);
   write(path, text.replace(CARGO_VERSION, `$1${version}$3`));
 }
 

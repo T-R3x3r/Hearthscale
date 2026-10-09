@@ -13,8 +13,8 @@ COPY . .
 # The whole context, then one install: pnpm reinstalls before it runs a script
 # whose set of workspace projects has changed, so installing over a partial
 # tree only means installing again, once per filtered build below.
-# --ignore-scripts: nothing in this image links a native module, and node-pty's
-# would need a C++ toolchain to fail in.
+# --ignore-scripts: nothing in this image runs Electron or links a native
+# module, so no install script has work to do here.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Five filtered builds in dependency order, never `pnpm -r run build`: the

@@ -1,31 +1,33 @@
 ---
-title: Conversations, projects and the sidebar
-description: Find your work in the sidebar, keep it in projects, and explore another version of a conversation.
+title: Conversations and projects
+description: Find your work in Ash's sidebar, keep it in projects, and explore another version of a conversation.
 ---
 
 A conversation keeps a task and its history together. Each one belongs to an app. Start a new conversation for a fresh task; continue an existing one when the earlier context matters.
 
-The sidebar lists your apps. Click an app with an assistant to show its projects and conversations, and click it again to fold them away. Press **Ctrl+B** to shrink the sidebar to a row of app icons, and again to widen it.
+Ash lists its conversations and projects in a sidebar of its own, on the left of its tile. Another app with an agent may show its conversations in its own way; the conversation itself, its composer and its requests work the same in every app.
 
-:::figure{caption="The sidebar: an app with two projects, conversations inside the open one, and two helpers under the conversation that started them."}
-![The sidebar with Ash open, a closed project showing its count, an open project with three conversations, one of them with two helper rows under it, and loose conversations below.](/docs/images/sidebar.jpg)
+:::figure{caption="Ash's sidebar: a project with its conversations, two helpers under the conversation that started them, and the conversations outside projects."}
+![Ash's tile with its sidebar showing the projects Trip to Lisbon and Balcony garden, the open project's conversations with two helper rows under one of them, and the conversations below.](/docs/images/ash-sidebar-light.jpg)
 :::
 
-## Start a conversation {#start}
+## Ash's sidebar {#sidebar}
 
-Click **+** on an app's row. For an app with projects, **+** offers **New conversation** and **New project**. You can also click the app's name at the top of the conversation to start a new one.
-
-The new conversation shows in the sidebar once you send its first message. After the first exchange, Hearthscale names it with the [utility model](/docs/app/extend/models#defaults). To choose your own title, open the conversation's **⋯** menu and select **Rename**, then press **Enter** to save or **Escape** to cancel.
-
-## Read the sidebar {#sidebar}
+The top of the sidebar shows Ash's name, the **Hide sidebar** button and the **+**. Hidden, the sidebar leaves a narrow strip beside the conversation, with **Show sidebar** and a **+** for a new conversation. In a narrow tile, the sidebar folds into a bar above the conversation; its button opens the sidebar over the whole tile, and picking a conversation closes it again.
 
 A mark before each conversation shows its state: a reply is running, a request is waiting for your answer, or a reply arrived that you have not read yet.
 
-Hover a conversation for its pin and its **⋯** menu: **Rename**, **Archive**, **Pin**, **Fork**, **Move to** a project, **Remove from project** and **Delete**. An app's own **⋯** menu opens **App settings** or takes back every permission you gave it with **Revoke permissions**. An app at [Bypass all permissions](/docs/app/settings/permissions#bypass) shows a warning mark on its row.
+Hover a conversation for its pin and its **⋯** menu: **Rename**, **Archive**, **Pin**, **Fork**, **Move to** and a project's name, **Remove from project** and **Delete**. Deleting asks first, in a sheet over Ash's tile.
+
+## Start a conversation {#start}
+
+Click the **+** at the top of the sidebar and choose **New conversation**, or **New project** for a [project](#projects). The new conversation shows in the sidebar once you send its first message. After the first exchange, Hearthscale names it with the [utility model](/docs/app/extend/models#defaults). To choose your own title, choose **Rename** in its **⋯** menu, then press **Enter** to save or **Escape** to cancel.
+
+The tile's lane shows the app and the conversation's title, for example "Ash / Dinner from what's in the fridge".
 
 ## Keep related work in a project {#projects}
 
-In an app with projects, choose **+ → New project**, type its name and press **Enter**. Click a project to open it and start a new conversation in it; the empty conversation says "New conversation in" and the project's name. A closed project shows how many conversations it holds. The **+** on a project's row starts a conversation in that project.
+Choose **+ → New project**, type its name and press **Enter**. Click a project to open it and start a new conversation in it; the empty conversation says "New conversation in" and the project's name. A closed project shows how many conversations it holds. The **+** on a project's row starts a conversation in that project.
 
 Each project has a folder of its own, where the agent works and where **@** in the composer searches. The project's **⋯** menu holds:
 
@@ -34,28 +36,28 @@ Each project has a folder of its own, where the agent works and where **@** in t
 
   > Write for readers who are new to the product. Use short paragraphs and include the next action they should take.
 
-- **Open folder**, which opens the project's folder on your computer.
+- **Open folder**, which shows the project's folder in your file manager.
 - **Delete project**. Its conversations stay and move to the list without a project, and its folder stays on your computer.
 
-An agent that keeps notes keeps one set per project; see [Memory](/docs/app/settings/memory).
+An agent that keeps notes keeps one set per project, and one for its other conversations once you give it your user-wide notes; see [Memory](/docs/app/settings/memory).
 
 ## Drag conversations {#drag}
 
 Drag a conversation, or a selection of several, to file it:
 
 - Drop it on a project to move it into that project. Hold it over a closed project for a moment, and the project opens.
-- Drop it on the app's row to take it out of its project.
+- Drop it on Ash's name at the top to take it out of its project.
 - Drop it between two conversations of the same list to change its place in the list.
 
-Drag an app's row up or down to change the order of your apps. Press **Escape** during a drag to cancel it.
+Press **Escape** during a drag to cancel it.
 
 ## Select several conversations {#select}
 
-**Shift-click** selects a range of conversations of one app, and **Ctrl-click** (**⌘-click** on macOS) adds or removes one. A bar under the app's list shows how many are selected, with **Move to** in an app with projects, **Archive** and **Delete**. Press **Escape** to clear the selection.
+**Shift-click** selects a range of conversations, and **Ctrl-click** (**⌘-click** on macOS) adds or removes one. A bar under the list shows how many are selected, with **Move to** when you have projects, **Archive** and **Delete**.
 
 ## Helpers {#helpers}
 
-An agent can hand part of a task to a helper. A helper is a conversation of its own: it shows in the sidebar under the conversation that started it, with the helper mark and its state, while that conversation or one of its helpers is open. Click a helper to read what it does. A request or a question a helper raises appears on the composer of the conversation that started it, and a banner there shows the helpers at work ([Work that goes on beside the reply](/docs/app/use/composer#helpers)). Stopping the conversation's reply stops its helpers too.
+An agent can hand part of a task to a helper. A helper is a conversation of its own: it shows in Ash's sidebar under the conversation that started it, with the helper mark and its state, while that conversation or one of its helpers is open. Click a helper to read what it does. A request or a question a helper raises appears on the composer of the conversation that started it, and a banner there shows the helpers at work ([Work that goes on beside the reply](/docs/app/use/composer#helpers)). Stopping the conversation's reply stops its helpers too.
 
 ## Pin, archive or delete {#keep}
 
@@ -85,4 +87,4 @@ Hover over a reply and choose **Fork from here** to start a separate conversatio
 
 From the third message on, a mark for each of your messages runs down the left edge of the conversation. Hover the marks to preview an exchange, and click one to go there. When you have scrolled up, **Scroll to end** takes you back to the newest message.
 
-Next: [Write a message](/docs/app/use/composer) or [Work with files](/docs/app/use/files).
+Next: [Write a message](/docs/app/use/composer) or [Tiles, tabs and the rail](/docs/app/use/workspace).

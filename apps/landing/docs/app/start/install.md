@@ -3,7 +3,7 @@ title: Install Hearthscale
 description: Download the desktop app and complete your first setup.
 ---
 
-Download **Hearthscale** from the [download page](/download) on the computer where you want to work. Choose the desktop app for conversations, files and tools. Choose [Hearthscale Server](/docs/server/start/install) when you only want that computer to run models.
+Download **Hearthscale** from the [download page](/download) on the computer where you want to work. Choose the desktop app for conversations, files and apps. Choose [Hearthscale Server](/docs/server/start/install) when you only want that computer to run models.
 
 ## Install the desktop app
 
@@ -26,19 +26,19 @@ Open the downloaded installer and follow its steps. Keep an internet connection 
 
 Open Hearthscale and follow the onboarding pages. The pages reflect what is already available on this computer, including its model downloads and sandbox setup.
 
-You can revisit them from **Settings → General → Show onboarding**.
+You can see them again from **Settings → General → Show onboarding**.
 :::
 :::step
 
 ### Install Ash
 
-A new Hearthscale has no apps yet. Choose **Marketplace** in the sidebar, open **Ash** and choose **Install**.
+A new Hearthscale has no apps yet, so the rail on the left of the window is empty. Choose **Marketplace**, the last button on the rail, open **Ash** and choose **Install**. Ash's button then appears on the rail.
 :::
 :::step
 
 ### Choose a model
 
-Open Ash and use the model picker at the top of the conversation. If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
+Open Ash and click the model's name in the composer, beside **Send**. If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
 :::
 ::::
 

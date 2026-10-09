@@ -7,17 +7,21 @@ An app keeps its data in places Hearthscale gives it. Each has one purpose; choo
 
 | Data                                | Where                                        | Needs                              |
 | ----------------------------------- | -------------------------------------------- | ---------------------------------- |
-| Small app-wide values               | `ctx.store`                                  |                                    |
+| Small app-wide values               | `ctx.store`                                  | `store`                            |
 | Passwords, keys and tokens          | `ctx.secrets`                                | `secrets`                          |
 | Sign-ins to the person's accounts   | `ctx.oauth`                                  | `oauth`                            |
 | Pictures, documents and other blobs | `ctx.assets`                                 | `roots` to import or export a file |
 | Files the backend keeps for itself  | The app's own folder, the `data` mount       |                                    |
 | Files the person works with         | A mount the person granted, through `ctx.fs` | `roots`                            |
-| What a page keeps between its loads | `client.storage.remote` in the page          |                                    |
+| What a view keeps for its next load | `hearthscale/ui/set-widget-state`            |                                    |
 
 ## Store app state
 
-`ctx.store` holds JSON values for the app:
+With `store` in `uses`, `ctx.store` holds JSON values for the app:
+
+```json title="app.json"
+"uses": ["store"]
+```
 
 ```javascript
 await ctx.store.set('preferredFormat', 'markdown');
@@ -27,7 +31,7 @@ await ctx.store.delete('preferredFormat');
 
 A key that was never set comes back as `null`. Avoid keeping a second copy of state the platform already owns, such as conversations.
 
-The page reads the same store through `client.storage.remote.get(key)` and `set(key, value)`. The page reaches only keys of 1 to 128 letters, digits, `_`, `.`, `:` and `-`, so give such keys to the values both sides share. Keep nothing that must last in the page's own web storage, such as `localStorage`: the page's address changes each time Hearthscale starts, and that storage belongs to the address.
+The app's views read and write the same values with `hearthscale/store/get`, `set` and `delete`, which `store` in `uses` gives them too. A view reaches only keys of 1 to 128 letters, digits, `_`, `.`, `:` and `-`, so give such keys to the values both sides share. A view also has [browser storage](/docs/developers/views/display#storage), which your app's views share on this computer only; keep a view's own place, such as its scroll or its open item, with [widget state](/docs/developers/views/display#state).
 
 ## Store secrets
 
@@ -39,19 +43,19 @@ Declare `secrets` and use `ctx.secrets.set(name, value)`, `ctx.secrets.get(name)
 
 ## The app's own folder {#data}
 
-Every backend has a read-write mount `data` on the app's own folder in Hearthscale's data root. The backend runs in it: your code reads and writes it with Node's `fs`, by paths relative to its working folder, and the programs it runs with `ctx.exec.run` may write it; with `roots` in `uses`, `ctx.fs` works in it too. Keep files there that only the app needs, such as an index or a cache. The folder also holds `store.json`, where Hearthscale keeps `ctx.store`: leave that file to Hearthscale, since a `store.json` that does not parse makes every store call fail. When the person removes your app, the folder stays with its secrets until they delete what it left behind.
+Every backend has a read-write mount `data` on the app's own folder in Hearthscale's data root. With `roots` in `uses`, `ctx.fs` reads and writes it, and the programs the backend runs with `ctx.exec.run` work in it and may write it. The app's bundled MCP servers see it as their home folder, `/home`. Keep files there that only the app needs, such as an index or a cache. The folder also holds `store.json`, where Hearthscale keeps `ctx.store`: leave that file to Hearthscale, since a `store.json` that does not parse makes every store call fail. When the person removes your app, the folder stays with its secrets until they delete what it left behind.
 
 ## Files the person granted
 
 With `roots`, `ctx.fs.read`, `list`, `write` and `edit` work on paths inside a mount, `{ root: mount.handle, path }`. See [Roots](/docs/developers/apps/roots).
 
-## Talk to the page
+## Talk to the views
 
-For anything the backend computes for its page, export `invoke` handlers and call them from the page with `client.invoke(method, params)`; push changes with `ctx.events.emit`. See [Build a page](/docs/developers/apps/ui#talk-to-the-backend).
+A view calls the backend through its tools: declare a tool with `"visibility": ["app"]` for anything the backend computes for its views alone, and the view calls it with `tools/call`; see [Call a tool](/docs/developers/views#tools). With `events` in `uses`, the backend pushes changes with `ctx.events.emit`, and each view of the app with `events` hears them as `hearthscale/events/event`. The store above is shared as it is.
 
 ## Start promptly
 
-`activate(ctx)` has 5 seconds. Keep the context, read the store and return. Work that needs a person's answer belongs in a tool body or an `invoke` handler, not in activation.
+`activate(ctx)` has 5 seconds. Keep the context, read the store and return. Work that needs a person's answer belongs in a tool body, not in activation.
 
 ```javascript
 let ctx;
@@ -66,7 +70,7 @@ module.exports = {
 };
 ```
 
-The backend starts the first time the app is needed, stops after a minute with no page open and no call in flight, and starts again on the next need. A backend whose `environment.lifetime` is `"service"` starts when the app is enabled and when Hearthscale starts, and keeps running. Keep what must survive in the store.
+The backend starts the first time the app is needed, stops after a minute with no call in flight, and starts again on the next need. A backend whose `environment.lifetime` is `"service"` starts when the app is enabled and when Hearthscale starts, and keeps running. Keep what must survive in the store.
 
 ## Stop cleanly
 

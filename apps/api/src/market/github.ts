@@ -44,7 +44,7 @@ export interface GitHubRepo {
 export interface GitHubRelease {
   tag_name: string;
   published_at: string;
-  assets: { name: string; browser_download_url: string; size: number }[];
+  assets: { name: string; browser_download_url: string; size: number; updated_at: string }[];
 }
 
 interface GitHubFile {
@@ -54,13 +54,13 @@ interface GitHubFile {
   download_url: string | null;
 }
 
-/** `owner/name`, or null for anything that is not one. */
+/** `owner/name`, or null for anything that is not one: an owner is letters,
+ *  digits and hyphens, and a name is never `.` or `..`. */
 export function repoName(value: string): string | null {
-  const m =
-    /^(?:https?:\/\/github\.com\/)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(
-      value.trim(),
-    );
-  return m ? `${m[1]}/${m[2]}` : null;
+  const m = /^(?:https?:\/\/github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(
+    value.trim(),
+  );
+  return m && m[2] !== '.' && m[2] !== '..' ? `${m[1]}/${m[2]}` : null;
 }
 
 export const repository = (repo: string) => call<GitHubRepo>(`/repos/${repo}`);
@@ -104,7 +104,7 @@ export async function packageFolders(repo: string, ref: string): Promise<Map<str
       (node) =>
         node.type === 'blob' &&
         (node.size ?? 0) <= MANIFEST_BYTES &&
-        /(^|\/)(app\.json|manifest\.json|connector\.json)$/.test(node.path) &&
+        /(^|\/)(app\.json|manifest\.json)$/.test(node.path) &&
         !/(^|\/)(node_modules|\.[^/]+)\//.test(node.path),
     )
     .slice(0, 20);

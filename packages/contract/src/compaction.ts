@@ -5,8 +5,12 @@
  * outside the newest rounds and longer than its floor, and the reads that
  * a later read or write of the same path made obsolete; only results at or
  * before the watermark are subject to it.
+ *
+ * TypeScript mirror of `apps/platform/harness/src/projection.rs`, where the
+ * daemon builds the view. The two are kept in sync by hand: a change to the
+ * rule or its constants changes both files in the same commit.
  */
-import type { Entry } from './session.ts';
+import type { Entry, Structured } from './platform.ts';
 
 type ToolResult = Extract<Entry, { type: 'tool.result' }>;
 type Prepared = Extract<Entry, { type: 'call.prepared' }>;
@@ -14,19 +18,32 @@ type Prepared = Extract<Entry, { type: 'call.prepared' }>;
 /** Tier 1 clears an old result only when it is longer than this. */
 const CLEAR_CHARS = 1_000;
 
+/** The most of a structured result a model reads, when no text of the
+ *  result carries it. */
+const STRUCTURED_CHARS = 50_000;
+
+/** A structured result as a model reads it: its JSON, cut past
+ *  `STRUCTURED_CHARS`. */
+function structuredText(structured: Structured): string {
+  const json = JSON.stringify(structured);
+  return json.length <= STRUCTURED_CHARS
+    ? json
+    : `${json.slice(0, STRUCTURED_CHARS)}\n[cut here; the structured result has ${json.length} characters]`;
+}
+
 /** A tool result's text as the model reads it. */
-export function toolResultText(entry: ToolResult): string {
+function toolResultText(entry: ToolResult): string {
   const lines = entry.content.map((c) =>
     c.kind === 'text' ? c.text : c.kind === 'asset' ? `[asset ${c.asset}]` : `[link ${c.uri}]`,
   );
   if (entry.structured && !entry.content.some((c) => c.kind === 'text')) {
-    lines.push(JSON.stringify(entry.structured));
+    lines.push(structuredText(entry.structured));
   }
   return lines.join('\n');
 }
 
 /** The file a read, write or edit call names, as `root/path`. */
-export function callFilePath(prepared: Prepared): string | null {
+function callFilePath(prepared: Prepared): string | null {
   if (!['read', 'write', 'edit'].includes(prepared.name)) return null;
   try {
     const args = JSON.parse(prepared.arguments) as { root?: unknown; path?: unknown };

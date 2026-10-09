@@ -1,4 +1,4 @@
-import { Notice, GoldActionButton, Label } from '@hearthscale/ui';
+import { Notice, Label } from '@hearthscale/ui';
 
 const stack: React.CSSProperties = {
   display: 'flex',
@@ -13,16 +13,22 @@ export function ChatStates() {
     <div style={stack}>
       <Notice>
         No device is paired yet.
-        <GoldActionButton onClick={() => {}}>Pair one</GoldActionButton>
+        <button type="button" className="hs-link" onClick={() => {}}>
+          Pair one
+        </button>
       </Notice>
       <Notice>
         All paired devices are offline. Start Hearthscale on a device.
-        <GoldActionButton onClick={() => {}}>View devices</GoldActionButton>
+        <button type="button" className="hs-link" onClick={() => {}}>
+          View devices
+        </button>
       </Notice>
       <Notice>
         The relay connection dropped. Reconnecting automatically; interrupted prompts are never
         replayed.
-        <GoldActionButton onClick={() => {}}>Reconnect now</GoldActionButton>
+        <button type="button" className="hs-link" onClick={() => {}}>
+          Reconnect now
+        </button>
       </Notice>
     </div>
   );
@@ -39,7 +45,9 @@ export function TranscriptNotice() {
       <Notice>
         <Label>Device offline</Label>
         The model could not finish this response.
-        <GoldActionButton onClick={() => {}}>Use prompt again</GoldActionButton>
+        <button type="button" className="hs-link" onClick={() => {}}>
+          Use prompt again
+        </button>
       </Notice>
     </div>
   );

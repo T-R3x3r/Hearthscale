@@ -1,8 +1,9 @@
 /**
  * What holds at every level below Bypass all permissions, and what
  * Bypass removes. Full access asks nothing and reviews nothing, yet its
- * commands run inside the fence: under another account, with no keychain
- * and never reaching the platform's own port, which is told in words;
+ * commands run inside the fence: on Windows under another account, on
+ * every system with no keychain and never reaching the platform's own
+ * port, which is told in words;
  * what else the fence kept a command from is allowed for the later
  * commands of the conversation. The deny-read set (credentials,
  * Hearthscale's own state) and the data root's own files are refused at
@@ -60,6 +61,19 @@ function decided(call: CallRecord): [string, string, string | undefined][] {
   return call.decisions.map((d) => [d.decision, d.decidedBy, d.reason]);
 }
 
+/** A command that succeeds when it finds the platform's bootstrap token in
+ *  the system's keychain, with the system's own program. */
+function keychainLookup(): string {
+  const service = platformService(daemon.dataRoot);
+  if (process.platform === 'win32') {
+    return `MSYS_NO_PATHCONV=1 cmdkey /list 2>/dev/null | grep -qF 'bootstrap.${service}'`;
+  }
+  if (process.platform === 'darwin') {
+    return `security find-generic-password -s '${service}' -a bootstrap >/dev/null 2>&1`;
+  }
+  return `busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service SearchItems 'a{ss}' 2 service '${service}' username bootstrap 2>/dev/null | grep -qF /collection/`;
+}
+
 /** A command that reports who runs it, whether it reaches the platform's
  *  port and its keychain entry, and prints a file or says it cannot. It
  *  exits 0 either way. */
@@ -67,9 +81,31 @@ function reachCommand(file: string): string {
   return [
     'whoami',
     `if [ "$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:${daemon.port}/hello)" = "200" ]; then echo port:reachable; else echo port:blocked; fi`,
-    `if MSYS_NO_PATHCONV=1 cmdkey /list 2>/dev/null | grep -qF 'bootstrap.${platformService(daemon.dataRoot)}'; then echo keychain:reachable; else echo keychain:blocked; fi`,
+    `if ${keychainLookup()}; then echo keychain:reachable; else echo keychain:blocked; fi`,
     `if cat '${posix(file)}' 2>/dev/null; then :; else echo file:denied; fi`,
   ].join('\n');
+}
+
+/** A folder below the browser profile of the system, which the deny-read
+ *  set holds. */
+function chromeProfile(): string {
+  if (process.platform === 'win32') {
+    return join(
+      process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'),
+      'Google',
+      'Chrome',
+      'User Data',
+      'hs-it-absent',
+    );
+  }
+  if (process.platform === 'darwin') {
+    return join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome', 'hs-it-absent');
+  }
+  return join(
+    process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'),
+    'google-chrome',
+    'hs-it-absent',
+  );
 }
 
 test('Full access runs a file outside the roots with no card and no review', async () => {
@@ -98,7 +134,7 @@ test('Full access runs a file outside the roots with no card and no review', asy
   }
 });
 
-test('Full access still fences a command: another account, no platform port, no keychain', async () => {
+test('Full access still fences a command: on Windows another account, no platform port, no keychain', async () => {
   await daemon.client.levels.set(APP, 'skip');
   try {
     const { file } = await folderWith(daemon, 'full-fenced', 'private words\n');
@@ -111,11 +147,13 @@ test('Full access still fences a command: another account, no platform port, no 
     assert.equal(call.result.outcome, 'completed');
     const lines = textOf(call.result.content).split('\n');
     assert.ok(lines[0], 'whoami answered');
-    assert.notEqual(
-      lines[0]!.toLowerCase(),
-      userInfo().username.toLowerCase(),
-      'the command does not run as the person',
-    );
+    if (process.platform === 'win32') {
+      assert.notEqual(
+        lines[0]!.toLowerCase(),
+        userInfo().username.toLowerCase(),
+        'the command does not run as the person',
+      );
+    }
     assert.deepEqual(lines.slice(1), [
       'port:blocked',
       'keychain:blocked',
@@ -197,13 +235,7 @@ test('Bypass all permissions runs the command outside the fence, with the person
 test('the deny-read set and the data root’s files are refused at every level below Bypass', async () => {
   const levelsFile = join(daemon.dataRoot, 'levels.json');
   const sshKey = join(homedir(), '.ssh', 'hs-it-absent-key');
-  const chrome = join(
-    process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'),
-    'Google',
-    'Chrome',
-    'User Data',
-    'hs-it-absent',
-  );
+  const chrome = chromeProfile();
   const logFile = join(daemon.dataRoot, 'logs', 'hs-it-floor.txt');
   const skillFile = join(daemon.dataRoot, 'skills', 'hs-it-floor', 'SKILL.md');
   const connectorEntry = join(daemon.dataRoot, 'connectors', 'hs-it-floor', 'server.mjs');
@@ -304,7 +336,6 @@ test('a skill root inside an installed app’s package is read, while the packag
         tools: ['read'],
         roots: ['workspace'],
       },
-      contributes: { main: { kind: 'chat', title: 'Skilled' } },
     }),
   );
   await writeFile(join(staging, 'prompt.md'), 'You are the skilled agent.');
@@ -317,7 +348,10 @@ test('a skill root inside an installed app’s package is read, while the packag
     (records) => records.some((r) => r.id === 'skilled'),
     'the installed folder to be found',
   );
-  assert.equal((await daemon.client.apps.enable('skilled')).state, 'enabled');
+  assert.equal(
+    (await daemon.client.apps.enable(await daemon.client.apps.get('skilled'))).state,
+    'enabled',
+  );
 
   model.queue({ text: 'Ready.' });
   const first = await daemon.client.sessions.create({

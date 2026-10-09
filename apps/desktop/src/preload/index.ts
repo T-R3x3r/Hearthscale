@@ -8,14 +8,16 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
-import type { Answer } from '@hearthscale/client';
-import type { ViewMode, ViewTarget } from '@hearthscale/ui';
+import { basename, join } from 'node:path';
+import { contextBridge, ipcRenderer, webUtils, webFrame, type IpcRendererEvent } from 'electron';
+import type { Answer, Mount } from '@hearthscale/client';
+import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
+import type { CredentialOffer } from '../main/web-credentials.ts';
+import type { WebDownloadNote } from '../main/web-surfaces.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
@@ -32,6 +34,8 @@ import {
   marketThemes,
   readTheme,
   themeFolders,
+  themePath,
+  type ThemeDir,
 } from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
@@ -45,7 +49,13 @@ function named(variable: string): string {
 const sharedDir = named('HEARTHSCALE_SHARED_DIR');
 const appearance = readAppearance(sharedDir);
 const themesDir = join(sharedDir, 'themes');
-const themeDirs = [themesDir, named('HEARTHSCALE_BUNDLED_THEMES_DIR')];
+/** The theme folder a development build reads ahead of every other. */
+const devTheme = process.env.HEARTHSCALE_DEV_THEME;
+const themeDirs: ThemeDir[] = [
+  ...(devTheme ? [{ folder: devTheme }] : []),
+  themesDir,
+  named('HEARTHSCALE_BUNDLED_THEMES_DIR'),
+];
 // The drop-in folders exist from the first run, so the buttons that open
 // them always have somewhere to go.
 const iconsDir = join(sharedDir, 'icons');
@@ -67,12 +77,18 @@ const docsOrigin = named('HEARTHSCALE_DOCS_ORIGIN');
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
 
-/** Whether a colourway name's folder is taken: the user's or the bundled
- *  themes hold a folder of that name, theme or not. A name that makes no
+/** Whether a colourway name's folder is taken: a place themes are read
+ *  from holds a folder of that name, theme or not. A name that makes no
  *  folder name takes nothing. */
 const colourwayTaken = (name: string): boolean => {
   const folder = colourwayFolder(name);
-  return folder !== '' && themeDirs.some((dir) => existsSync(join(dir, folder)));
+  return (
+    folder !== '' &&
+    themeDirs.some((dir) => {
+      const path = themePath(dir, folder);
+      return path !== null && existsSync(path);
+    })
+  );
 };
 
 interface OverlayGeometry {
@@ -106,6 +122,16 @@ if (overlay) {
   });
 }
 
+/** Calls `fn` with the arguments of every message on a channel. Returns
+ *  the way to stop listening. */
+function subscribe<A extends unknown[]>(channel: string, fn: (...args: A) => void): () => void {
+  const listener = (_event: IpcRendererEvent, ...args: unknown[]) => fn(...(args as A));
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.off(channel, listener);
+  };
+}
+
 const bridge = {
   /** The platform through the main process, which holds this window's
    *  attachment: one request with a JSON answer, one streamed answer, and
@@ -121,21 +147,11 @@ const bridge = {
     uploadFile: (path: string, session: string): Promise<Answer> =>
       ipcRenderer.invoke('hs:platform:upload-file', path, session),
     streamAbort: (id: string): void => ipcRenderer.send('hs:platform:stream-abort', id),
-    onStream: (fn: (id: string, frame: StreamFrame) => void): (() => void) => {
-      const listener = (_event: unknown, id: string, frame: StreamFrame) => fn(id, frame);
-      ipcRenderer.on('hs:platform:stream', listener);
-      return () => {
-        ipcRenderer.off('hs:platform:stream', listener);
-      };
-    },
+    onStream: (fn: (id: string, frame: StreamFrame) => void): (() => void) =>
+      subscribe('hs:platform:stream', fn),
     daemon: (): Promise<DaemonState> => ipcRenderer.invoke('hs:daemon:state'),
-    onDaemon: (fn: (state: DaemonState) => void): (() => void) => {
-      const listener = (_event: unknown, state: DaemonState) => fn(state);
-      ipcRenderer.on('hs:daemon:changed', listener);
-      return () => {
-        ipcRenderer.off('hs:daemon:changed', listener);
-      };
-    },
+    onDaemon: (fn: (state: DaemonState) => void): (() => void) =>
+      subscribe('hs:daemon:changed', fn),
     restartDaemon: (): Promise<DaemonState> => ipcRenderer.invoke('hs:daemon:restart'),
   },
   /** The OS family, for the grab bar's per-OS layout. */
@@ -151,19 +167,12 @@ const bridge = {
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** Files outside the platform: the system's icon for a file's name or a
-   *  folder as a picture address, the app the system opens a file with, and
-   *  a file of a conversation saved where the person picks or opened in the
-   *  system's own app. */
+   *  folder as a picture address, and a file of a conversation saved where
+   *  the person picks or opened in the system's own app. */
   files: {
     icon: (name: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', name),
     folderIcon: (path: string): Promise<string | null> =>
       ipcRenderer.invoke('hs:folder-icon', path),
-    defaultApp: (path: string): Promise<string | null> =>
-      ipcRenderer.invoke('hs:default-app', path),
-    /** The address the Files tab's preview loads for one file of this
-     *  window's app; every other file stays out of reach of the preview. */
-    preview: (app: string, path: string): Promise<string | null> =>
-      ipcRenderer.invoke('hs:preview', app, path),
     stat: (path: string): Promise<{ size: number; dir: boolean } | null> =>
       ipcRenderer.invoke('hs:file-stat', path),
     /** A small picture of a picture file, for its tile on the shelf. */
@@ -181,51 +190,44 @@ const bridge = {
     open: (asset: string, name: string): Promise<boolean> =>
       ipcRenderer.invoke('hs:asset:open', asset, name),
   },
-  /** The realms the shell draws: the apps' names for their own facts, and
-   *  the panels a realm asked the shell for. */
-  realm: {
-    catalogue: (entries: { id: string; name: string; version: string }[]): void =>
-      ipcRenderer.send('hs:realm:catalogue', entries),
-    onPanel: (
-      fn: (request: {
-        app: string;
-        action: 'open' | 'close';
-        id: string;
-        key?: string;
-        title?: string;
-      }) => void,
-    ): (() => void) => {
-      const listener = (_event: unknown, request: Parameters<typeof fn>[0]) => fn(request);
-      ipcRenderer.on('hs:realm-panel', listener);
-      return () => {
-        ipcRenderer.off('hs:realm-panel', listener);
-      };
-    },
-  },
-  /** The views the shell hosts over realms: binds a view-host guest, by
-   *  its webContents id, to the one view it frames. */
+  /** The views the shell frames: saves a file a view hands over where the
+   *  person picks; opens the system's picker for a view's app, whose pick
+   *  becomes a grant and a mount; and the offline switch, which takes every
+   *  declared host away from every view. */
   views: {
-    bind: (guest: number, target: ViewTarget, mode: ViewMode): void =>
-      ipcRenderer.send('hs:view:bind', guest, target, mode),
+    download: (file: ViewDownload): Promise<boolean> =>
+      ipcRenderer.invoke('hs:view:download', file),
+    pickRoot: (
+      app: string,
+      purpose: string,
+      shape: 'folder' | 'file',
+      mode: 'read' | 'read-write',
+    ): Promise<Mount | null> => ipcRenderer.invoke('hs:view:pick-root', app, purpose, shape, mode),
+    offline: (): Promise<boolean> => ipcRenderer.invoke('hs:views:offline'),
+    setOffline: (on: boolean): Promise<void> => ipcRenderer.invoke('hs:views:set-offline', on),
+  },
+  /** The browser data of apps: the apps whose views or pages ran here;
+   *  those of them the platform holds no more, neither installed nor left
+   *  behind; and forgetting one, which clears its web pages' data once the
+   *  window cleared its views' origin. */
+  appStorage: {
+    apps: (): Promise<string[]> => ipcRenderer.invoke('hs:app-storage:apps'),
+    gone: (): Promise<string[]> => ipcRenderer.invoke('hs:app-storage:gone'),
+    forget: (app: string): Promise<void> => ipcRenderer.invoke('hs:app-storage:forget', app),
   },
   /** An OS notification, in the person's own notification centre; a
    *  click opens its session. With `whileHidden`, it shows only while no
    *  window of the client shows. */
   notify: (notice: Notice): void => ipcRenderer.send('hs:notify', notice),
-  /** A session to open, asked by a realm or a notification click. */
-  onOpenSession: (fn: (session: string) => void): (() => void) => {
-    const listener = (_event: unknown, session: string) => fn(session);
-    ipcRenderer.on('hs:open-session', listener);
-    return () => {
-      ipcRenderer.off('hs:open-session', listener);
-    };
-  },
+  /** A session to open, asked by a notification click. */
+  onOpenSession: (fn: (session: string) => void): (() => void) => subscribe('hs:open-session', fn),
   /** The OS folder picker; null when the person cancelled. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker for one file; null when the person cancelled. */
   pickFile: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-file'),
   /** The OS file picker; empty when the person cancelled. */
-  pickFiles: (): Promise<string[]> => ipcRenderer.invoke('hs:pick-files'),
+  pickFiles: (only?: { extensions?: string[]; multiple?: boolean }): Promise<string[]> =>
+    ipcRenderer.invoke('hs:pick-files', only),
   /** Starts a loopback listener a sign-in's browser page comes back to;
    *  the answer is the redirect address to hand the daemon. */
   oauthLoopback: (): Promise<string> => ipcRenderer.invoke('hs:oauth-loopback'),
@@ -246,21 +248,32 @@ const bridge = {
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
-  /** Keeps a browser tab's page running at full speed and drawing while
-   *  out of sight, or lets it rest as a background page again. */
+  /** The machine's free memory and what one view frame or web page holds
+   *  on average, in bytes; null when the window cannot say. */
+  surfaceMemory: (): Promise<{ free: number; footprint: number | null } | null> =>
+    ipcRenderer.invoke('hs:surface-memory'),
+  /** A picture of a part of the window, given in the page's own pixels,
+   *  small enough for a tab's hover card, as an image address; null when
+   *  the window has nothing there to show. */
+  surfacePicture: (rect: { x: number; y: number; width: number; height: number }) => {
+    const zoom = webFrame.getZoomFactor();
+    return ipcRenderer.invoke('hs:surface-picture', {
+      x: rect.x * zoom,
+      y: rect.y * zoom,
+      width: rect.width * zoom,
+      height: rect.height * zoom,
+    }) as Promise<string | null>;
+  },
+  /** Keeps a tab's web page running at full speed and drawing while out
+   *  of sight, or lets it rest as a background page again. */
   browserAwake: (webContentsId: number, awake: boolean): Promise<void> =>
     ipcRenderer.invoke('hs:browser-awake', webContentsId, awake),
   /** The Server app as supervision sees it: the standing state, then
    *  every change. Subscribing returns the way to stop listening. */
   server: {
     state: (): Promise<ServerAppState> => ipcRenderer.invoke('hs:server:state'),
-    onState: (fn: (state: ServerAppState) => void): (() => void) => {
-      const listener = (_event: unknown, state: ServerAppState) => fn(state);
-      ipcRenderer.on('hs:server:changed', listener);
-      return () => {
-        ipcRenderer.off('hs:server:changed', listener);
-      };
-    },
+    onState: (fn: (state: ServerAppState) => void): (() => void) =>
+      subscribe('hs:server:changed', fn),
   },
   /** Clears the restart counter and the stop, and starts the engine. */
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
@@ -285,52 +298,99 @@ const bridge = {
   updateAuto: (on: boolean): Promise<UpdateState> => ipcRenderer.invoke('hs:update:auto', on),
   /** Every transition, including the drain's falling count. Returns the
    *  way to stop listening. */
-  onUpdateChanged: (fn: (state: UpdateState) => void): (() => void) => {
-    const listener = (_event: unknown, state: UpdateState) => fn(state);
-    ipcRenderer.on('hs:update:changed', listener);
-    return () => {
-      ipcRenderer.off('hs:update:changed', listener);
-    };
-  },
+  onUpdateChanged: (fn: (state: UpdateState) => void): (() => void) =>
+    subscribe('hs:update:changed', fn),
   /** The quit, once it has begun: first with null, then with the count of
    *  turns still finishing each time it is read. Returns the way to stop
    *  listening. */
-  onQuit: (fn: (running: number | null) => void): (() => void) => {
-    const listener = (_event: unknown, running: number | null) => fn(running);
-    ipcRenderer.on('hs:quit', listener);
-    return () => {
-      ipcRenderer.off('hs:quit', listener);
-    };
-  },
+  onQuit: (fn: (running: number | null) => void): (() => void) => subscribe('hs:quit', fn),
   /** A bound command whose keys were pressed while a guest page had the
-   *  focus: a browser tab, an app's page or a view. Returns the way to
-   *  stop listening. */
-  onCommand: (fn: (command: string) => void): (() => void) => {
-    const listener = (_event: unknown, command: string) => fn(command);
-    ipcRenderer.on('hs:command', listener);
-    return () => {
-      ipcRenderer.off('hs:command', listener);
-    };
-  },
+   *  focus: an app's web page or a view. Returns the way to stop
+   *  listening. */
+  onCommand: (fn: (command: string) => void): (() => void) => subscribe('hs:command', fn),
+  /** A web page of a view's tab asked for a window at an address: a
+   *  popup, or a link it opens in a new window. The main process opens
+   *  none; the page is named by its contents id. */
+  onWebWindow: (fn: (contents: number, url: string) => void): (() => void) =>
+    subscribe('hs:web-window', fn),
+  /** Draws an app's web page as a device's screen draws it, at `fit` of
+   *  its size, or as its own element again with null. */
+  webDevice: (
+    webContentsId: number,
+    device: { width: number; height: number; scale: number; mobile: boolean; fit: number } | null,
+  ): Promise<void> => ipcRenderer.invoke('hs:web-device', webContentsId, device),
+  /** Clears the cookies and site storage, or the cached files, of the
+   *  partition an app's web pages run on. */
+  webClear: (app: string, what: { cookies: boolean; cache: boolean }): Promise<void> =>
+    ipcRenderer.invoke('hs:web-clear', app, what),
+  /** A page's icon as a `data:` picture for its tab, read on the app's
+   *  partition; null for none. */
+  webIcon: (app: string, url: string): Promise<string | null> =>
+    ipcRenderer.invoke('hs:web-icon', app, url),
+  /** Whether an app's downloads ask where to save them. */
+  webDownloads: (app: string, ask: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:web-downloads', app, ask),
+  /** Opens, shows or cancels a download of an app's pages. */
+  webDownload: (app: string, id: string, action: 'open' | 'show' | 'cancel'): Promise<void> =>
+    ipcRenderer.invoke('hs:web-download', app, id, action),
+  /** The person's pick of a browser: an app's id, `SYSTEM_APP` for the
+   *  system's own browser, or null for none. */
+  browserPick: (): Promise<string | null> => ipcRenderer.invoke('hs:browser-pick'),
+  setBrowserPick: (pick: string | null): Promise<void> =>
+    ipcRenderer.invoke('hs:browser-set-pick', pick),
+  /** The person's default app for each kind of file, by its extension:
+   *  an app's id, or `SYSTEM_APP` for the system's own app. */
+  fileDefaults: (): Promise<Record<string, string>> => ipcRenderer.invoke('hs:file-defaults'),
+  /** Makes a choice the default for a kind of file; null drops it. */
+  setFileDefault: (kind: string, choice: string | null): Promise<void> =>
+    ipcRenderer.invoke('hs:file-default-set', kind, choice),
+  /** Names the app that is the person's browser now, whose pages ad
+   *  blocking and dark pages act in; null for the system's browser. */
+  setBrowserApp: (app: string | null): Promise<void> => ipcRenderer.invoke('hs:browser-app', app),
+  /** Whether ad blocking is on in an app's pages; null unless it is the
+   *  person's browser. */
+  webAdBlocking: (app: string): Promise<boolean | null> =>
+    ipcRenderer.invoke('hs:web-ad-blocking', app),
+  webSetAdBlocking: (app: string, on: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:web-set-ad-blocking', app, on),
+  /** Whether an app's pages draw dark; null unless it is the person's
+   *  browser. */
+  webDarkPages: (app: string): Promise<boolean | null> =>
+    ipcRenderer.invoke('hs:web-dark-pages', app),
+  webSetDarkPages: (app: string, on: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:web-set-dark-pages', app, on),
+  /** The origins and accounts the keychain keeps an app's passwords for. */
+  webPasswords: (app: string): Promise<{ origin: string; username: string }[]> =>
+    ipcRenderer.invoke('hs:web-passwords', app),
+  /** Keeps a password a page of the app sent. */
+  webPasswordSave: (app: string, id: string): Promise<void> =>
+    ipcRenderer.invoke('hs:web-password-save', app, id),
+  webPasswordRemove: (app: string, origin: string, username: string): Promise<void> =>
+    ipcRenderer.invoke('hs:web-password-remove', app, origin, username),
+  /** Keeps the passwords of an export file the person picks; how many,
+   *  or null for a cancelled pick. */
+  webPasswordsImport: (app: string): Promise<number | null> =>
+    ipcRenderer.invoke('hs:web-passwords-import', app),
+  /** Each password a page's sign-in form sent, without the password. */
+  onWebPassword: (fn: (offer: CredentialOffer) => void): (() => void) =>
+    subscribe('hs:web-credential', fn),
+  /** Each download of an app's pages as it starts, moves and ends. */
+  onWebDownload: (fn: (note: WebDownloadNote) => void): (() => void) =>
+    subscribe('hs:web-download', fn),
   /** A side button pressed over a guest page: back or forward. Returns
    *  the way to stop listening. */
-  onPanelStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {
-    const listener = (_event: unknown, step: 'back' | 'forward') => fn(step);
-    ipcRenderer.on('hs:panel-step', listener);
-    return () => {
-      ipcRenderer.off('hs:panel-step', listener);
-    };
-  },
+  onTabStep: (fn: (step: 'back' | 'forward') => void): (() => void) => subscribe('hs:tab-step', fn),
   /** Which of the system's caption buttons the pointer is on, counting
-   *  from the left of the strip; -1 for none. */
-  onCaptionHover: (fn: (index: number) => void): void => {
-    ipcRenderer.on('hs:caption-hover', (_event, index: number) => fn(index));
-  },
+   *  from the left of the strip; -1 for none. Returns the way to stop
+   *  listening. */
+  onCaptionHover: (fn: (index: number) => void): (() => void) => subscribe('hs:caption-hover', fn),
   /** Whether the window fills the screen, for the restore glyph: the
-   *  standing answer first, then every change. */
-  onMaximized: (fn: (maximized: boolean) => void): void => {
-    ipcRenderer.on('hs:maximized-changed', (_event, maximized: boolean) => fn(maximized));
+   *  standing answer first, then every change. Returns the way to stop
+   *  listening. */
+  onMaximized: (fn: (maximized: boolean) => void): (() => void) => {
+    const stop = subscribe('hs:maximized-changed', fn);
     void ipcRenderer.invoke('hs:maximized').then(fn);
+    return stop;
   },
   /** The appearance preference as the file holds it at boot. */
   appearance,
@@ -338,7 +398,8 @@ const bridge = {
   theme: (prefs: Appearance): WornAppearance => worn(prefs),
   /** One theme folder, problems and all, for a tile that names them. */
   readTheme: (folder: string) => readTheme(themeDirs, folder),
-  /** Every theme folder, the user's first, then the bundled. */
+  /** Every theme folder: a development build's own first, then the
+   *  user's, then the bundled. */
   listThemes: () => listThemes(themeDirs),
   /** Every theme folder's name and the pickers that offer it, read no
    *  further than its manifests and sheets. */
@@ -360,30 +421,25 @@ const bridge = {
   /** A theme from the catalogue, checked and put under the themes folder. */
   installTheme: (entry: ThemeInstall): Promise<void> =>
     ipcRenderer.invoke('hs:theme-install', entry),
-  /** Removes a theme folder. Only the user's own folder is reachable. */
+  /** Removes a theme folder of the user's themes folder, named by its own
+   *  name alone. */
   deleteTheme: (folder: string): void => {
+    if (!folder || folder !== basename(folder) || folder === '.' || folder === '..') {
+      throw new Error(`"${folder}" names no theme folder`);
+    }
     rmSync(join(themesDir, folder), { recursive: true, force: true });
   },
   /** Every change under the themes folder or inside the worn theme: the
    *  main process watches, the renderer re-reads. Returns the way to stop
    *  listening. */
-  onThemesChanged: (fn: () => void): (() => void) => {
-    const listener = () => fn();
-    ipcRenderer.on('hs:themes', listener);
-    return () => {
-      ipcRenderer.off('hs:themes', listener);
-    };
-  },
+  onThemesChanged: (fn: () => void): (() => void) => subscribe('hs:themes', () => fn()),
   /** A `hearthscale://` address the machine handed the client, from a
    *  link elsewhere. Subscribing also asks for one that arrived before
    *  the shell was listening. Returns the way to stop listening. */
   onOpenUrl: (fn: (url: string) => void): (() => void) => {
-    const listener = (_event: unknown, url: string) => fn(url);
-    ipcRenderer.on('hs:open-url', listener);
+    const stop = subscribe('hs:open-url', fn);
     ipcRenderer.send('hs:open-url-ready');
-    return () => {
-      ipcRenderer.off('hs:open-url', listener);
-    };
+    return stop;
   },
   /** The user's themes folder, where a new one is dropped. */
   themesDir,
@@ -415,6 +471,11 @@ const bridge = {
     const made = generateColourway(name, lightAccent, darkAccent);
     return { light: made.light, dark: made.dark };
   },
+  /** Every change of the appearance file, by this window or another
+   *  surface or program: the preference as the file holds it now. Returns
+   *  the way to stop listening. */
+  onAppearanceChanged: (fn: (prefs: Appearance) => void): (() => void) =>
+    subscribe('hs:appearance-file', () => fn(readAppearance(sharedDir))),
   /** Writes the machine-shared appearance preference; the caller applies it
    *  in place. A null colourway, icon set or font names the built-in one. */
   setAppearance: (next: Appearance): void => {
@@ -423,7 +484,6 @@ const bridge = {
   },
   /** The interface size: Chromium's page zoom. */
   setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
-  zoomFactor: (): number => webFrame.getZoomFactor(),
   onboardingSeen,
   /** Written when a sequence reaches its end, and never anywhere else. */
   markOnboardingSeen: (key: string, value: number | boolean): void => {

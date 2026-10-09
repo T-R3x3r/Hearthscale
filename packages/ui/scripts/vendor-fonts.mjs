@@ -9,6 +9,7 @@
  *  woff2 itself is sha256
  *  693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3. */
 import { cpSync, mkdirSync } from 'node:fs';
+
 mkdirSync('dist/fonts', { recursive: true });
 cpSync('src/fonts', 'dist/fonts', { recursive: true });
 

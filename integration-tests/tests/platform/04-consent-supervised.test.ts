@@ -41,6 +41,17 @@ const APP = 'sup';
 const principal = { kind: 'app' as const, id: APP };
 const NOT_ALLOWED = 'The person did not allow this call.';
 
+/** How bash names itself in a refusal, and the words the system gives a
+ *  write the fence blocked: Git Bash and the sandbox account's missing
+ *  right on Windows, the system's bash and its read-only binding on
+ *  Linux, and the sandbox's refusal on macOS. */
+const [BASH, BLOCKED_WRITE] =
+  process.platform === 'win32'
+    ? ['/usr/bin/bash', 'Permission denied']
+    : process.platform === 'linux'
+      ? ['/bin/bash', 'Read-only file system']
+      : ['/bin/bash', 'Operation not permitted'];
+
 before(async () => {
   ({ daemon, model } = await startWithModel());
   await chatApp(daemon, APP, { tools: ['read', 'write', 'find', 'bash'], roots: ['workspace'] });
@@ -672,7 +683,7 @@ test('a fenced write outside the roots raises a sandbox.violation card, and a de
   assert.equal(ask.facts.command, command);
   assert.deepEqual(ask.facts.paths, [target]);
   assert.equal(ask.facts.hosts, undefined);
-  assert.match(ask.facts.stderr ?? '', /new\.txt: Permission denied/);
+  assert.ok((ask.facts.stderr ?? '').includes(`new.txt: ${BLOCKED_WRITE}`), ask.facts.stderr);
   assert.deepEqual(ask.options, [
     { id: 'yes', label: 'Allow' },
     {
@@ -699,7 +710,7 @@ test('a fenced write outside the roots raises a sandbox.violation card, and a de
   assert.equal(call.result.outcome, 'failed');
   assert.equal(
     textOf(call.result.content),
-    `/usr/bin/bash: line 1: ${posix(target)}: Permission denied\n\nThe sandbox kept this command from writing to ${target}. It ran to its end, so it may have changed files before that. ${NOT_ALLOWED}\n\nExit code 1.`,
+    `${BASH}: line 1: ${posix(target)}: ${BLOCKED_WRITE}\n\nThe sandbox kept this command from writing to ${target}. It ran to its end, so it may have changed files before that. ${NOT_ALLOWED}\n\nExit code 1.`,
   );
   assert.equal(existsSync(target), false, 'nothing was written');
   assert.equal(call.decisions[1]!.ask, ask.id, 'the decision names the card it came from');

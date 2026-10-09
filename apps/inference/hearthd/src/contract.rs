@@ -206,6 +206,9 @@ pub struct ModelIdentity {
 pub struct CatalogModel {
     pub id: String,
     pub name: String,
+    /// The name the person sees the model under, in every list and in the
+    /// Server's own words.
+    pub label: String,
     pub identity: ModelIdentity,
     #[serde(deserialize_with = "deserialize_catalog_role")]
     pub role: String,
@@ -220,6 +223,9 @@ pub struct CatalogModel {
     pub location: String,
     pub provider: String,
     pub state: CatalogModelState,
+    /// On `failed` and `absent`, why the last load or download failed; on
+    /// `unavailable`, in words, what the model needs to run here and where
+    /// the person gets it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -234,6 +240,42 @@ pub struct CatalogModel {
     /// A Hub download outside the curated set that no plan names: nothing
     /// installed through a plan still counts on it.
     pub unused: bool,
+    /// Whether this computer holds the model and still leaves half of its
+    /// system memory to everything else, weighed from its total memory and
+    /// the model's files, never from what is free at the moment. Stated
+    /// for a present model of a language runtime.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fits: Option<bool>,
+    /// What loading the model takes now, as the memory broker plans it:
+    /// stated for a present model of a language runtime that its build has
+    /// read, and not while it is resident; for a present media model, what
+    /// a job of it takes for the request the plan's words name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<MemoryPlan>,
+}
+
+/// The plan of a load or a media job against the memory as it stands, in
+/// MiB. A loaded model's process holds the graphics and system memory, and
+/// may fill the growth beside them as it keeps conversations ready; a
+/// job's process holds them at most while it runs.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryPlan {
+    pub graphics_mib: u64,
+    pub system_mib: u64,
+    pub growth_mib: u64,
+    /// The graphics and system memory together, written as the words write
+    /// an amount of memory.
+    pub takes: String,
+    /// The context a language model's load takes, shorter than its settings
+    /// ask where the memory free now holds no more; none for a media job.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_tokens: Option<u32>,
+    /// Whether a load can start now.
+    pub ready: bool,
+    /// The plan in words, or why the load cannot start now and what the
+    /// person closes or chooses.
+    pub words: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

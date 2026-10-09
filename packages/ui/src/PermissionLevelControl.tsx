@@ -91,7 +91,7 @@ export function LevelMark({
       onClick={(e) => onPress(e.currentTarget)}
     >
       {MARKS[inForce]}
-      <span>{PERMISSION_LEVEL_LABELS[inForce]}</span>
+      <span className="hs-level-name">{PERMISSION_LEVEL_LABELS[inForce]}</span>
       <ChevronDownGlyph size={11} className="hs-level-chevron" />
     </span>
   );
@@ -121,8 +121,8 @@ function LevelRows({
 }
 
 /** The three levels a composer's switch offers, as a menu on an anchor;
- *  Bypass all permissions is never chosen here. @category Settings */
-export function LevelMenu({
+ *  Bypass all permissions is never chosen here. */
+function LevelMenu({
   anchor,
   inForce,
   autoUnavailable,
@@ -174,11 +174,7 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
         inForce={inForce}
         open={menu !== null}
         onPress={(element) =>
-          setMenu(
-            menu
-              ? null
-              : { anchor: { key: 'level', element, closing: false }, root: popupRoot(element) },
-          )
+          setMenu(menu ? null : { anchor: { key: 'level', element }, root: popupRoot(element) })
         }
       />
       {menu && plain && (

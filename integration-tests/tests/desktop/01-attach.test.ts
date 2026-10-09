@@ -2,16 +2,17 @@
  * The desktop client meets a daemon that is already running: it reads the
  * discovery file on the data root it is given, registers one attachment
  * with the bootstrap token (the daemon lists it and its authority log
- * records it), and draws the shell with the apps the daemon holds, an app
- * linked while it runs included. Quitting detaches it and leaves the
- * daemon serving.
+ * records it), and draws the rail with the apps the daemon holds that
+ * place a surface in it, an app linked while it runs included. Quitting
+ * detaches it and leaves the daemon serving.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Page } from 'playwright-core';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { linkApp, railChatApp, writeApp } from '../../lib/fixtures.ts';
 import { actOf, composer, launchDesktop, until, visible, type Desktop } from '../../lib/desktop.ts';
 import { discoveryFile } from '../../lib/attach.ts';
 
@@ -32,15 +33,15 @@ const GREETINGS = [
 before(async () => {
   ({ daemon } = await startWithModel());
   harnessSurface = daemon.surfaceId;
-  await chatApp(daemon, 'alpha');
-  await chatApp(daemon, 'beta');
+  await railChatApp(daemon, 'alpha');
+  await railChatApp(daemon, 'beta');
   await linkApp(
     daemon,
     await writeApp(daemon, {
-      id: 'gamma-plugin',
-      name: 'Gamma plugin',
+      id: 'gamma-headless',
+      name: 'Gamma headless',
       version: '1.0.0',
-      description: 'A plugin with no window of its own.',
+      description: 'A headless app, which places no surface.',
     }),
   );
   authorityBefore = (await daemon.client.authority()).length;
@@ -114,19 +115,25 @@ test('the client keeps its own files under the home it runs in', async () => {
   assert.equal(sharedDir.toLowerCase(), join(desktop.sharedDir, 'themes').toLowerCase());
 });
 
-test('the shell draws every linked app with a window, and no plugin', async () => {
+/** The names of the apps on the rail, in its order. */
+const railApps = (page: Page) =>
+  page
+    .locator('.hs-rail-plate')
+    .evaluateAll((plates) => plates.map((plate) => plate.getAttribute('aria-label')));
+
+test('the rail shows every linked app with a rail surface, and no headless app', async () => {
   assert.ok(desktop);
   const page = desktop.page;
-  const rows = page.locator('.hs-app-row');
-  await until(page, 'two app rows in the sidebar', async () =>
-    (await rows.count()) === 2 ? true : null,
+  await until(page, 'two app plates on the rail', async () =>
+    (await railApps(page)).length === 2 ? true : null,
   );
-  assert.deepEqual(await rows.allInnerTexts(), ['alpha', 'beta']);
-  assert.equal(await page.getByText('Gamma plugin').count(), 0, 'a plugin has no row');
+  assert.deepEqual(await railApps(page), ['alpha', 'beta']);
+  assert.equal(await page.getByText('Gamma headless').count(), 0, 'a headless app has no plate');
 
-  // The first app with a window opens on its empty chat.
-  await visible(page, page.locator('.hs-app-picker .hs-toolbar-label'), 'the app picker');
-  assert.equal(await page.locator('.hs-app-picker .hs-toolbar-label').innerText(), 'alpha');
+  // The rail's first app opens on its empty chat.
+  const crumb = page.locator('.hs-lane-crumb-app');
+  await visible(page, crumb, 'the app in the lane');
+  assert.equal(await crumb.innerText(), 'alpha');
   await visible(page, composer(page), 'the chat composer');
   const greeting = await page.locator('.hs-chat-greeting').innerText();
   assert.ok(GREETINGS.includes(greeting), `the empty chat greets: ${greeting}`);
@@ -135,33 +142,36 @@ test('the shell draws every linked app with a window, and no plugin', async () =
     'Ask anything, @ to add a file, / for a command or a skill',
   );
 
-  // The other app opens on a click, on its own empty chat.
-  await rows.filter({ hasText: 'beta' }).click();
+  // The other app opens on a press of its plate, as a tab beside the
+  // first, on its own empty chat.
+  await page.locator('.hs-rail-plate[aria-label="beta"]').click();
+  const shown = page.locator('.hs-lane-tab[data-sel="true"] .hs-tab-label');
   await until(page, 'beta on screen', async () =>
-    (await page.locator('.hs-app-picker .hs-toolbar-label').innerText()) === 'beta' ? true : null,
+    (await shown.innerText()) === 'beta' ? true : null,
   );
 });
 
-test('an app linked while the client runs appears in the sidebar', async () => {
+test('an app linked while the client runs appears on the rail', async () => {
   assert.ok(desktop);
   const page = desktop.page;
-  await chatApp(daemon, 'delta');
-  await until(page, 'the delta row', async () =>
-    (await page.locator('.hs-app-row').allInnerTexts()).includes('delta') ? true : null,
+  await railChatApp(daemon, 'delta');
+  await until(page, 'the delta plate', async () =>
+    (await railApps(page)).includes('delta') ? true : null,
   );
-  assert.deepEqual(await page.locator('.hs-app-row').allInnerTexts(), ['alpha', 'beta', 'delta']);
+  assert.deepEqual(await railApps(page), ['alpha', 'beta', 'delta']);
 });
 
-test('a session started elsewhere shows under its app', async () => {
+test('a session started elsewhere opens in its app’s tab, as a notification’s click opens it', async () => {
   assert.ok(desktop);
   const page = desktop.page;
   const session = await daemon.client.sessions.create({ app: 'alpha', title: 'Planned elsewhere' });
-  await page.locator('.hs-app-row', { hasText: 'alpha' }).click();
-  const row = page.locator('.hs-session-row', { hasText: 'Planned elsewhere' });
-  await visible(page, row, 'the session row');
-  await row.click();
-  await until(page, 'the session title in the toolbar', async () =>
-    (await page.locator('.hs-session-title').innerText()) === 'Planned elsewhere' ? true : null,
+  await desktop.app.evaluate(({ BrowserWindow }, id) => {
+    BrowserWindow.getAllWindows()[0]!.webContents.send('hs:open-session', id);
+  }, session.id);
+  // The lane is a strip by now: the tab in front carries the title.
+  const title = page.locator('.hs-lane-tab[data-sel="true"] .hs-tab-label');
+  await until(page, 'the session title in the lane', async () =>
+    (await title.innerText()) === 'Planned elsewhere' ? true : null,
   );
   assert.equal((await daemon.client.sessions.get(session.id)).app, 'alpha');
 });

@@ -100,11 +100,17 @@ export function fetchManifest(): Promise<DocsManifest> {
   return manifest;
 }
 
+/** A twin names its pictures on the site it was built for; they are read
+ *  from the site the documentation is read from. */
+const picturesFromDocs = (text: string) =>
+  text.replace(/!\[([^\]]*)\]\(https?:\/\/[^/)\s]+\/docs\//g, `![$1](${DOCS_ORIGIN}/docs/`);
+
 export function fetchPage(entry: DocsPageEntry): Promise<string> {
   let body = bodies.get(entry.slug);
   if (!body) {
     body = read(`${DOCS_ORIGIN}${entry.path}.md`)
       .then((response) => response.text())
+      .then(picturesFromDocs)
       .catch((error: unknown) => {
         bodies.delete(entry.slug);
         throw error;

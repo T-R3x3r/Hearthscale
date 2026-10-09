@@ -1,10 +1,8 @@
 /**
  * The chat: the transcript of one session's current branch and the
- * composer under it, fed by a `ChatSource` the host fills. The desktop
- * fills it from the client; an app that draws the chat inside its own
- * realm fills it from its bridge, and the two draw the same thing. The
- * component fills the box it is given and owns nothing outside it: cards
- * stay the host's.
+ * composer under it, or the composer alone, fed by a `ChatSource` the host
+ * fills from its client. The component fills the box it is given and
+ * owns nothing outside it: cards stay the host's.
  *
  * The transcript follows the newest words while the reader is at the end,
  * keeps a sent prompt near the top while its answer streams below it, and
@@ -33,8 +31,7 @@ import { Lightbox, type LightboxItem } from '../Lightbox.js';
 import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
 import { ThreadMark } from '../ThreadMark.js';
-import { ViewFrame, type ViewTarget } from '../view/ViewFrame.js';
-import { ViewCovers, ViewSlot } from '../view/ViewSlot.js';
+import type { ViewTarget } from '../view/ViewFrame.js';
 import {
   ActivityGroupRow,
   LiveRow,
@@ -43,7 +40,7 @@ import {
   SpawnRow,
   WorkRow,
 } from './ActivityRows.js';
-import { ChatComposer, type ChatComposerHandle } from './ChatComposer.js';
+import { ChatComposer, type ChatComposerHandle, type ChatContext } from './ChatComposer.js';
 import type { MarkdownLinks } from './markdown.js';
 import { MediaRow, playAsset } from './Media.js';
 import { AnswerActions, AssistantRow, promptPieces, QueuedRow, UserRow } from './Messages.js';
@@ -69,7 +66,8 @@ import {
 } from './TurnRows.js';
 import { callsUnder, mediaOf, workEntriesOf, type MediaItem, type WorkEntry } from './work.js';
 
-export type { AssetUrl, ChatRecord, ChatRecords, ChatSource, ViewHost } from './source.js';
+export type { AssetUrl, ChangedFile, ChatRecord, ChatRecords, ChatSource } from './source.js';
+export type { ChatContext } from './ChatComposer.js';
 
 /** A draft as the composer's editor holds it, chips and all. */
 export type ChatDraft = JSONContent;
@@ -88,13 +86,23 @@ export interface ChatProps {
   /** The project's name, which the opening screen says the conversation
    *  goes into. */
   destination?: string;
+  /** `composer` draws the composer alone, at its own height, for a host
+   *  that shows the conversation's transcript its own way or not at all. */
+  layout: 'chat' | 'composer';
   /** The draft and the shelf, which the host keeps per conversation. */
   draft: JSONContent | null;
   onDraftChange: (draft: JSONContent) => void;
+  /** The composer never takes the keyboard focus by itself: the host
+   *  shows the chat where the person does not work now. */
+  quiet: boolean;
   shelf: ShelfItem[];
   onShelfChange: (items: ShelfItem[]) => void;
+  /** What the window's views add to the model's context. */
+  context: ChatContext;
   /** What leads the composer's footer: the level control. */
   composerLeading?: ReactNode;
+  /** The models the conversation runs on, before the composer's tools. */
+  composerModels?: ReactNode;
   /** A level change the control asked for and the platform refused, in
    *  the platform's words; the composer shows it. */
   levelRefused?: string;
@@ -167,22 +175,13 @@ export function Chat(props: ChatProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const spacerRef = useRef<HTMLDivElement | null>(null);
-  const composeRef = useRef<HTMLDivElement | null>(null);
   const composeBoxRef = useRef<HTMLDivElement | null>(null);
   const composer = useRef<ChatComposerHandle | null>(null);
   const mode = useRef<ScrollMode>('follow');
   const restore = useRef<number | null>(null);
   const kept = useRef<{ row: HTMLElement; top: number } | null>(null);
-  // The composer lies over the transcript's foot; a view a host draws over
-  // the transcript stops at its edge.
-  const covers = useCallback(
-    () => (composeRef.current ? [composeRef.current.getBoundingClientRect()] : []),
-    [],
-  );
   const sessionRef = useRef(sessionId);
   sessionRef.current = sessionId;
-  const pendingRef = useRef(pending);
-  pendingRef.current = pending;
   // Whether the conversation handed work to helpers, whose changes then
   // move its rows.
   const handsOff = useRef(false);
@@ -345,11 +344,8 @@ export function Chat(props: ChatProps) {
           setTree(add);
           break;
         case 'user.message':
-          // A message sent while the turn runs lands as a steer, or in an
-          // app's page with the realm's origin, which a message that
-          // starts a turn there has too.
-          if (entry.origin === 'steer' || (entry.origin === 'realm' && pendingRef.current === null))
-            setQueued((q) => q.slice(1));
+          // A message sent while the turn runs lands as a steer.
+          if (entry.origin === 'steer') setQueued((q) => q.slice(1));
           else setPending(null);
           setPath(add);
           setTree(add);
@@ -652,15 +648,18 @@ export function Chat(props: ChatProps) {
     place();
   }, [rows, place, restored]);
 
-  // Late content, a picture arriving or a view growing, moves the end.
+  // Late content, a picture arriving or a view growing, moves the end, and
+  // so does a viewport that grows or shrinks.
   useEffect(() => {
     const content = contentRef.current;
-    if (!content) return;
+    const vp = viewportRef.current;
+    if (!content || !vp) return;
     const observer = new ResizeObserver(() => {
       if (restored()) return;
       if (mode.current !== 'free') place();
     });
     observer.observe(content);
+    observer.observe(vp);
     return () => observer.disconnect();
   }, [place, restored]);
 
@@ -961,8 +960,7 @@ export function Chat(props: ChatProps) {
   const jumpTo = useCallback((id: string) => reveal(`[data-turn="${id}"]`), [reveal]);
 
   const viewOf = (entry: WorkEntry): ReactNode => {
-    const views = source.views;
-    if (!entry.view || !views || !sessionId) return null;
+    if (!entry.view || !source.views || !sessionId) return null;
     const target: ViewTarget = {
       app: entry.view.app,
       view: entry.view.id,
@@ -975,11 +973,7 @@ export function Chat(props: ChatProps) {
         isError: entry.isError,
       },
     };
-    return views.kind === 'frame' ? (
-      <ViewFrame target={target} source={views.source} mode="inline" />
-    ) : (
-      <ViewSlot target={target} host={views.host} />
-    );
+    return source.views(target);
   };
 
   const drawRow = (row: TimelineRow): ReactNode => {
@@ -1090,138 +1084,153 @@ export function Chat(props: ChatProps) {
     }
   };
 
+  // Alone, the composer shows a refused message on its shelf, where the
+  // transcript would show it otherwise.
+  const refusedHere = [
+    ...(props.levelRefused ? [props.levelRefused] : []),
+    ...(props.layout === 'composer' && failure ? [failure] : []),
+  ];
+  const composeBox = (
+    <div ref={composeBoxRef} className="hs-compose-box">
+      <ChatComposer
+        ref={composer}
+        key={sessionId ?? `new:${props.app}`}
+        sessionId={sessionId}
+        target={
+          sessionId
+            ? { session: sessionId }
+            : { app: props.app, ...(props.project && { project: props.project }) }
+        }
+        running={live !== null && !props.stopped}
+        answering={props.answering ?? false}
+        {...(props.answerText && { answerText: props.answerText })}
+        draft={props.draft}
+        {...(props.quiet && { quiet: true })}
+        onDraftChange={props.onDraftChange}
+        shelf={props.shelf}
+        onShelfChange={props.onShelfChange}
+        prompts={promptTexts}
+        lastAnswer={lastAnswer}
+        helpers={helpers}
+        programs={background.cells.length}
+        commands={background.processes.length}
+        version={version}
+        dock={props.dock}
+        leading={props.composerLeading}
+        models={props.composerModels}
+        {...(refusedHere.length > 0 && { refused: refusedHere })}
+        context={props.context}
+        send={send}
+        interrupt={interrupt}
+        viewWork={viewWork}
+        stopWork={stopWork}
+      />
+    </div>
+  );
+  const pictures = lightbox && (
+    <Lightbox items={lightbox.items} start={lightbox.start} onClose={() => setLightbox(null)} />
+  );
+
+  if (props.layout === 'composer') {
+    return (
+      <ChatRuntimeContext.Provider value={runtime}>
+        <div className="hs-chat" data-layout="composer">
+          {composeBox}
+          {pictures}
+        </div>
+      </ChatRuntimeContext.Provider>
+    );
+  }
+
   return (
     <ChatRuntimeContext.Provider value={runtime}>
-      <ViewCovers.Provider value={covers}>
-        <div className="hs-chat">
-          <div
-            className="hs-chat-body"
-            onDragEnter={(e) => {
-              if (source.takeFiles && e.dataTransfer.types.includes('Files')) setDropping(true);
-            }}
-            onDragOver={(e) => {
-              if (dropping) e.preventDefault();
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
-            }}
-            onDrop={(e) => {
-              if (!dropping) return;
-              e.preventDefault();
-              setDropping(false);
-              composer.current?.take([...e.dataTransfer.files]);
-            }}
-          >
-            {dropping && (
-              <div className="hs-drop-overlay">
-                <span className="hs-drop-pill">
-                  <AttachGlyph size={14} />
-                  Drop files to attach
-                </span>
-              </div>
-            )}
-            <div ref={viewportRef} className="hs-scroll hs-chat-scroll" tabIndex={-1}>
-              <div ref={contentRef} className="hs-transcript">
-                {props.forkedFrom && (
-                  <div className="hs-fork-origin">
-                    <ThreadMark>Forked from {props.forkedFrom}</ThreadMark>
-                  </div>
-                )}
-                {rows.map(drawRow)}
-                {failure && (
-                  <NoticeRow
-                    row={{
-                      kind: 'notice',
-                      id: 'refused',
-                      tone: 'bad',
-                      text: failure,
-                    }}
-                  />
-                )}
-                <div ref={spacerRef} className="hs-transcript-spacer" />
-              </div>
+      <div className="hs-chat">
+        <div
+          className="hs-chat-body"
+          onDragEnter={(e) => {
+            if (source.takeFiles && e.dataTransfer.types.includes('Files')) setDropping(true);
+          }}
+          onDragOver={(e) => {
+            if (dropping) e.preventDefault();
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+          }}
+          onDrop={(e) => {
+            if (!dropping) return;
+            e.preventDefault();
+            setDropping(false);
+            composer.current?.take([...e.dataTransfer.files]);
+          }}
+        >
+          {dropping && (
+            <div className="hs-drop-overlay">
+              <span className="hs-drop-pill">
+                <AttachGlyph size={14} />
+                Drop files to attach
+              </span>
             </div>
-
-            <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
-
-            {confirm && (
-              <ShellConfirm
-                title="Regenerate from here?"
-                body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager under the prompt brings them back.`}
-                action="Regenerate"
-                onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
-                onCancel={() => setConfirm(null)}
-              />
-            )}
-
-            <div className="hs-compose-layer">
-              <div className="hs-compose-wrap">
-                <div
-                  ref={composeRef}
-                  className="hs-compose-position"
-                  data-empty={empty ? 'true' : 'false'}
-                >
-                  {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
-                  {empty && props.destination && (
-                    <span className="hs-chat-destination">
-                      <FolderGlyph size={13} />
-                      New conversation in {props.destination}
-                    </span>
-                  )}
-                  {!empty && pill && (
-                    <div className="hs-jump-place">
-                      <button type="button" className="hs-jump hs-glassbtn" onClick={toEnd}>
-                        <ChevronDownGlyph size={12} />
-                        Scroll to end
-                      </button>
-                    </div>
-                  )}
-                  <div ref={composeBoxRef} className="hs-compose-box">
-                    <ChatComposer
-                      ref={composer}
-                      key={sessionId ?? `new:${props.app}`}
-                      sessionId={sessionId}
-                      target={
-                        sessionId
-                          ? { session: sessionId }
-                          : { app: props.app, ...(props.project && { project: props.project }) }
-                      }
-                      running={live !== null && !props.stopped}
-                      answering={props.answering ?? false}
-                      {...(props.answerText && { answerText: props.answerText })}
-                      draft={props.draft}
-                      onDraftChange={props.onDraftChange}
-                      shelf={props.shelf}
-                      onShelfChange={props.onShelfChange}
-                      prompts={promptTexts}
-                      lastAnswer={lastAnswer}
-                      helpers={helpers}
-                      programs={background.cells.length}
-                      commands={background.processes.length}
-                      version={version}
-                      dock={props.dock}
-                      leading={props.composerLeading}
-                      {...(props.levelRefused && { levelRefused: props.levelRefused })}
-                      send={send}
-                      interrupt={interrupt}
-                      viewWork={viewWork}
-                      stopWork={stopWork}
-                    />
-                  </div>
+          )}
+          <div ref={viewportRef} className="hs-scroll hs-chat-scroll" tabIndex={-1}>
+            <div ref={contentRef} className="hs-transcript">
+              {props.forkedFrom && (
+                <div className="hs-fork-origin">
+                  <ThreadMark>Forked from {props.forkedFrom}</ThreadMark>
                 </div>
-              </div>
+              )}
+              {rows.map(drawRow)}
+              {failure && (
+                <NoticeRow
+                  row={{
+                    kind: 'notice',
+                    id: 'refused',
+                    tone: 'bad',
+                    text: failure,
+                  }}
+                />
+              )}
+              <div ref={spacerRef} className="hs-transcript-spacer" />
             </div>
-            <div className="hs-chat-fade" />
           </div>
-          {lightbox && (
-            <Lightbox
-              items={lightbox.items}
-              start={lightbox.start}
-              onClose={() => setLightbox(null)}
+
+          <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
+
+          {confirm && (
+            <ShellConfirm
+              title="Regenerate from here?"
+              body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager under the prompt brings them back.`}
+              action="Regenerate"
+              onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
+              onCancel={() => setConfirm(null)}
             />
           )}
+
+          <div className="hs-compose-layer">
+            <div className="hs-compose-wrap">
+              <div className="hs-compose-position" data-empty={empty ? 'true' : 'false'}>
+                {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
+                {empty && props.destination && (
+                  <span className="hs-chat-destination">
+                    <FolderGlyph size={13} />
+                    New conversation in {props.destination}
+                  </span>
+                )}
+                {!empty && pill && (
+                  <div className="hs-jump-place">
+                    <button type="button" className="hs-jump hs-glassbtn" onClick={toEnd}>
+                      <ChevronDownGlyph size={12} />
+                      Scroll to end
+                    </button>
+                  </div>
+                )}
+                {composeBox}
+              </div>
+            </div>
+          </div>
+          <div className="hs-chat-fade" />
         </div>
-      </ViewCovers.Provider>
+        {pictures}
+      </div>
     </ChatRuntimeContext.Provider>
   );
 }

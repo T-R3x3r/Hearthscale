@@ -3,7 +3,10 @@
 Vite and React build the site and prerender each public page. Documentation
 sources live in docs/: meta.json orders the roots and sidebar groups; each
 Markdown page requires a title and description in front matter. The site and
-desktop help view share @hearthscale/ui’s DocsMarkdown renderer.
+desktop help view share @hearthscale/ui’s DocsMarkdown renderer. The
+Marketplace's two pages are frames: the build writes `marketplace.html` and
+`marketplace-entry.html` with no rows, and `apps/api` fills them from the live
+catalogue on every request.
 
 Run pnpm --filter @hearthscale/landing dev for the local site on port 5175.
 Run pnpm --filter @hearthscale/landing build for HTML, Markdown twins, the help
@@ -19,17 +22,26 @@ task-focused: short introductions, descriptive headings and one action or idea
 per paragraph. Use the same numbered-step layout as the desktop guides.
 
 Use the supported directives listed in packages/ui/src/docs/DocsMarkdown.tsx.
-Nested containers need more colons than their children. A figure wraps an
+Nested containers need more colons than their children. A generated
+reference is never copied into a page: a line
+`::include{file="packages/ui/TOKENS.md" section="Every token"}` takes that
+`##` section of a repository file when the docs are read, and the page's
+date follows the file's commits too. A figure wraps an
 ordinary Markdown image and requires a caption; images open at full size.
 Use absolute site paths for links and images so Markdown twins also work in
 the desktop help view. Keep desktop help paths and anchors in sync with
 apps/desktop/src/renderer/src/shell/docs/map.json.
 
 Product screenshots live in public/docs/images and are captured from the real
-Windows desktop and Server in light mode. Capture settled views, keep tokens
-and account details hidden, and pair images with descriptive alternative text.
-Do not manufacture product states or substitute design mockups. The existing
-public/shots/chat-light.png is also used by the introductory guide.
+Windows desktop and Server. A picture named `name-light.jpg` has a twin
+`name-dark.jpg` of the same scene in dark mode: a page shows the one that
+matches the reader's colour scheme, and the build's link check requires the
+twin. Capture settled views, keep tokens and account details hidden, and pair
+images with descriptive alternative text. Do not manufacture product states or
+substitute design mockups. `scripts/capture.ps1` captures the desktop window
+through PrintWindow, `scripts/cut-capture.py` clears what lies outside its
+rounded corners, and `scripts/seed-demo.ts` fills the running client with the
+conversations the captures show.
 
 ## Verification
 
@@ -39,10 +51,10 @@ search, code tabs, figures and full-size images. Follow Help links from the
 desktop as well. Developer examples should be reviewed against the source SDK
 and tried through the real product; there is no documentation test runner.
 
-The server/models documentation folder is explicitly unignored: the generic
-models/ rule otherwise hides its sources from git. Never place model weights
-in that folder. The CLI root covers availability; development and packaging
-commands are documented with their workflows under Developers.
+The `docs/server/models` folder holds documentation only; never place model
+weights there. The CLI root documents `hearthd`, the Server's command line;
+the `hearthscale` commands are documented with their workflows under
+Developers and listed in `developers/reference/cli.md`.
 
 ## Accounts
 

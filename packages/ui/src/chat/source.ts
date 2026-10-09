@@ -1,16 +1,16 @@
 /**
  * What the chat asks of its host, and what its rows share while they draw.
- * The desktop fills the source from its client; an app that draws the
- * chat inside its own realm fills it from its bridge. A method a host
- * cannot offer is left out, and the control that needs it with it.
+ * The desktop fills the source from its client. A method a host cannot
+ * offer is left out, and the control that needs it with it.
  */
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type {
   ComposerTarget,
   DescriptionFailure,
   Entry,
   FoundFiles,
   HarnessView,
+  MentionGroup,
   PlatformEvent,
   Session,
   SessionEvent,
@@ -18,9 +18,8 @@ import type {
   SkillRow,
 } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
-import type { FileIconSource } from '../panel/fileIcons.js';
-import type { ViewSource } from '../view/ViewFrame.js';
-import type { ViewSlotHost } from '../view/ViewSlot.js';
+import type { FileIconSource } from '../fileIcons.js';
+import type { ViewTarget } from '../view/ViewFrame.js';
 import type { MarkdownLinks } from './markdown.js';
 import type { AttachedPart, ShelfItem } from './shelf.js';
 import type { WordContext } from './tool-words.js';
@@ -29,9 +28,13 @@ import type { WordContext } from './tool-words.js';
  *  a fetch to know. */
 export type AssetUrl = (asset: string) => string | Promise<string>;
 
-/** How a chat hosts a result's view: framed in its own document, or as a
- *  box a host outside the document draws the view over. */
-export type ViewHost = { kind: 'frame'; source: ViewSource } | { kind: 'slot'; host: ViewSlotHost };
+/** A file a turn changed: how many lines it gained and lost, where the
+ *  working tree of its repository holds the change, and where a press on
+ *  it opens, in words; a file that opens nowhere has no `opens`. */
+export interface ChangedFile {
+  counts?: { added: number; removed: number };
+  opens?: string;
+}
 
 export interface ChatSource {
   entries(session: string, path: 'leaf' | 'all'): Promise<Entry[]>;
@@ -51,10 +54,11 @@ export interface ChatSource {
   describe(session: string, asset: string): Promise<void>;
   /** The helpers a conversation started. */
   children(session: string): Promise<Session[]>;
-  /** A web address an answer links to. */
+  /** A web address or a `hearthscale:` link an answer links to. */
   openLink(url: string): void;
-  /** How a result's view is hosted; absent, a result stays readable text. */
-  views?: ViewHost;
+  /** The place the host draws a result's view in, under the result;
+   *  absent, a result stays readable text. */
+  views?(target: ViewTarget): ReactNode;
   /** An app's own icon, when its manifest names one. */
   appIcon?(app: string): Promise<string | null>;
   /** The name the person knows an installed app by; null for an app this
@@ -73,19 +77,25 @@ export interface ChatSource {
   /** Whether a file of this type may open in the system's own app. */
   canOpen?(mediaType: string): boolean;
   /** Opens a file the person sent by its path, on a root of the
-   *  conversation, in the system's own app. */
-  openFile?(session: string, root: string, path: string): void;
-  /** Whether a file of this name may open in the system's own app. */
+   *  conversation: in the view of an app that opens its kind, or in the
+   *  system's own app; `at` is the press that opened it. */
+  openFile?(session: string, root: string, path: string, at: HTMLElement): void;
+  /** Whether a file of this name opens in an app's view or in the
+   *  system's own app. */
   canOpenFile?(path: string): boolean;
-  /** Shows what a turn changed, in the panel's Diff. */
-  showChanges?(paths: string[]): void;
-  /** How many lines each changed file gained and lost, for the files in a
-   *  repository. */
-  changeCounts?(paths: string[]): Promise<Record<string, { added: number; removed: number }>>;
+  /** What the card of a turn's changed files shows of each file, by its
+   *  path. */
+  changedFiles?(paths: string[]): Promise<Record<string, ChangedFile>>;
+  /** Opens a file a turn changed, where its `ChangedFile.opens` says;
+   *  `at` is the press that opened it. */
+  openChanged?(session: string, path: string, at: HTMLElement): void;
   /** The skills the conversation's agent carries, for `/`. */
   skills(target: ComposerTarget): Promise<SkillRow[]>;
   /** The files and folders `@` finds. */
-  findFiles(target: ComposerTarget, query: string): Promise<FoundFiles>;
+  findFiles(target: ComposerTarget, query: string, folders: string[]): Promise<FoundFiles>;
+  /** The items `@` finds in the apps that offer a search, one group per
+   *  app. */
+  mentions?(query: string): Promise<MentionGroup[]>;
   /** Starts loading the model the target's next turn runs on, while the
    *  person writes the message. A load that cannot start is not shown
    *  here: the turn loads the model and reports why it cannot. */

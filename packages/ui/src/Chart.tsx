@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Config } from 'vega';
 import type { TopLevelSpec } from 'vega-lite';
 import { CodeBlock } from './CodeBlock.js';
+import { useLook } from './ThemeRoot.js';
 
 /** The chart's frame — its type, axes and legend — in the tokens of the scope
  *  it is drawn in. The marks keep Vega's own palette, which carries data. */
@@ -36,8 +37,8 @@ export interface ChartProps {
  *
  * Vega renders through its own DOM API into a container this component owns —
  * no part of the specification becomes markup — and `vega-interpreter`
- * evaluates the specification's expressions, so the same component draws
- * inside a realm, whose Content-Security-Policy has no `'unsafe-eval'`. A
+ * evaluates the specification's expressions, so the component draws under
+ * a Content-Security-Policy that has no `'unsafe-eval'`. A
  * specification that does not parse or compile is shown unchanged in a
  * `CodeBlock` with the reason.
  *
@@ -48,6 +49,7 @@ export interface ChartProps {
 export function Chart({ spec }: ChartProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const [reason, setReason] = useState<string | null>(null);
+  const look = useLook();
 
   useEffect(() => {
     const element = host.current;
@@ -88,7 +90,7 @@ export function Chart({ spec }: ChartProps) {
       view?.finalize();
       element.replaceChildren();
     };
-  }, [spec]);
+  }, [spec, look]);
 
   if (reason !== null) return <CodeBlock code={spec} language="vega-lite" reason={reason} />;
   return <div ref={host} className="hs-chart" />;

@@ -98,7 +98,9 @@ Respect these. Do not re-open them; do not invent the rest.
    element starts from that package**; add reusable product UI there, never
    as a one-off in an app. The brand assets are in `web/brand/`. **Every
    interface and transcript icon comes from Remix Icon**
-   (https://remixicon.com/, Apache-2.0) through two role tables,
+   (https://remixicon.com/, Apache-2.0, pinned at 4.8.0: later releases
+   carry another licence, so an update waits for a person's licence check)
+   through two role tables,
    `packages/ui/src/shell-icons.tsx` for the interface and
    `packages/ui/src/chat-icons.tsx` for the transcript's tool marks, where
    each glyph names its icon by its remixicon.com name; a new mark is picked
@@ -124,10 +126,102 @@ Respect these. Do not re-open them; do not invent the rest.
    a call is the level of the conversation's app. A fourth level, Bypass all
    permissions, is chosen only on an app's settings page after a warning:
    the agent runs with no sandbox, no checks and no floor.
-6. **Pricing, as the site states it**: Hearthscale and Ash are free; a
+6. **Pricing, as the site states it**: Hearthscale and its first-party apps
+   (Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts) are free; a
    Supporter plan at 5 USD a month; a licence for organisations at 20 USD per
    user a month or 200 USD per user a year. Cloud models and every other paid
    service are undecided, and nothing invents a price for them.
+
+Items 7 to 15 decide the shape of the product: apps in tiles, on a Rust
+platform. The code follows them.
+
+7. **One package type: the app.** Every package is an app. An app may hold
+   surfaces, tools, an agent, skills and MCP servers; one with no surface in
+   the rail or a tab is a headless app with no rail icon, and the views it
+   draws under its tool results do not change that. "Plugin" is not a word
+   of the product, the docs or the CLI. A connector, a package that holds
+   nothing but MCP servers, keeps its name and stays a separate listing
+   kind. A package's kind comes from what it contains; themes keep their own
+   files.
+8. **Apps own their UI**, as ChatGPT apps do. Hearthscale gives an app a
+   frame, a bridge (MCP Apps, with OpenAI's `openai/*` extension keys
+   wherever OpenAI has one and `hearthscale/*` keys only where it has none,
+   with no alias; `uses` gates the extensions that reach the platform, as
+   it gates a backend's namespaces) and a UI kit, and the app fills its
+   panel with its own views, or with web pages at origins it declares.
+   There is no privileged app page.
+   This repository holds no UI of a particular app: Ash's sessions and
+   projects sidebar and its toggle are authored in the Ash repository, and
+   Browser, Files, Diff, Terminal and Schedules ship their UI in their own
+   packages. The UI kit is part of the app SDK, not of the core, and gives
+   every app the whole Remix Icon set by remixicon.com names; the shell
+   keeps the two role tables of item 2 for its own icons.
+9. **The frame: a rail and one to four tiles.** A narrow rail of app icons
+   sits at the window's left edge, and the workspace beside it holds one to
+   four tiles, never a fifth. Each tile is a lane above a panel. The lane
+   holds only controls of the tile itself: its tabs, or a breadcrumb for a
+   lone tab, the plus, Maximize, Split and the tile menu. A control that
+   acts on what an app shows belongs to the app, inside its panel. The
+   shell sets no rule about an app's sidebar: it has no sidebar button,
+   toggle slot, shortcut or manifest field. Settings, Help and docs, the
+   Marketplace and Account open as tabs in a tile.
+10. **A view's network and context are declared and visible.** A view
+    reaches the network only at hosts its app's manifest declares, each a
+    consent fact on the enable card, and with none it is offline. What a
+    view adds to a model's context shows as a removable chip above the
+    composer, for on-device and remote models alike; a view adds no context
+    the person cannot see. A view's policy allows `'wasm-unsafe-eval'` and
+    `worker-src blob:`, never `'unsafe-eval'`.
+11. **The chat, the composer, the approval cards and the live terminal are
+    the shell's.** The shell draws them, and an app's page places them
+    through slots anchored by `insets`; there is no `chat` surface kind.
+    Every approval card draws above every app frame; no app draws or covers
+    one. A tool has no `destructive` flag: what needs a yes follows item 5.
+    The live terminal is the person's own shell: the Terminal app places a
+    `terminal` slot, and the person's keystrokes reach the shell without
+    passing through app code. This is the one part of the Terminal app's
+    UI that this repository holds.
+12. **The platform is Rust.** `hearthp` is a Rust program in its own
+    Cargo workspace, `apps/platform`. The agent harness is a standalone
+    crate that sees the platform only through port traits, and it is the
+    one path of every tool call, the consent check included. The Rust
+    types, with `serde` and `schemars`, are the source of the contract: one
+    command turns them into JSON Schema and then into TypeScript with
+    json-schema-to-typescript, and that output is the TypeScript of the
+    platform contract. App backends, bundled MCP servers and `exec`
+    programs run in V8 isolates (`deno_core`) inside one fenced worker
+    process, never in the daemon, and cannot use Node built-ins, except one
+    confined set the platform gives a bundled MCP server, so a server built
+    for ChatGPT runs unchanged: `process` stdio and env, `Buffer`, `path`,
+    `os.homedir`, hashes, and files only in its own package and data
+    folder. The desktop client stays Electron and TypeScript.
+13. **The current look stays, and themes act through tokens.** The rework
+    moves parts into the new frame and does not restyle them: two classes
+    merge only where they already look the same, and every search, filter
+    and address field uses the `SettingsSearch` recipe. Every rounded box
+    takes one corner radius from one token, which a theme may split by
+    role; circles and pills are shapes, and the switch keeps its own
+    design. Themes and colourways act only through tokens and the public
+    `hs-*` classes, so no component hardcodes a radius, colour, alpha,
+    blur, size or duration. What carries over unchanged is most of the
+    design: the window's caption controls (on Windows the system's overlay
+    with the symbols the page draws, so their custom colours, hover plates
+    and Snap Layouts hit testing stay; on macOS the traffic lights), the
+    glass frame and its background colours, the fonts, the logo and the
+    brand identity, the icons, the themes and colourways, and every
+    component of `packages/ui`. Only the layout of the parts changes, and
+    nothing that works is rewritten. The code as it stands is the reference
+    for how anything looks and behaves; a sketch of the new layout says only
+    where parts go, and where the two differ the code is right.
+14. **No subtexts in new UI.** New UI has no subtexts, eyebrow texts or
+    explanatory sentences under an action, a heading or a menu row: a label
+    names the action, and a reason, where one is needed, goes in a tooltip.
+    The ones that exist stay until a person decides on each.
+15. **The Browser's extensions are curated.** The Browser loads a curated
+    set of unpacked extensions again at each start and promises no
+    store-wide support and no password managers; it adds no
+    `electron-chrome-extensions`. There is no embedded second Chromium, and
+    Chrome import reads an export file.
 
 **Everything else is open and must not be assumed.** If a task needs a choice
 in an open area, surface it for a human decision instead of guessing.
@@ -138,19 +232,24 @@ in an open area, surface it for a human decision instead of guessing.
 apps/
   desktop/     The Electron client. It attaches to a running platform through
                the discovery file, otherwise starts it as a child process.
-               One realm (a `<webview>` guest) per app draws that app's UI.
-  hearthp/     The `hearthp` daemon and the `hearthscale` CLI, one bundle
-               with one entry: `serve` runs the daemon, and every other
-               command is a client of it except `sandbox`, `fsck`, `logs`,
-               `pack` and `publish`, which run alone.
+               The rail and the tiles frame the apps, whose views and web
+               pages one stable surface layer places over their tabs.
   inference/   The Rust inference Server — its own Cargo workspace.
     hearthd/     The daemon: engines, models, plans, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
+  platform/    The platform daemon `hearthp` and the `hearthscale` CLI, one
+               Rust program with one entry, and its crates — its own Cargo
+               workspace. `serve` runs the daemon, and every other command
+               is a client of it except `sandbox`, `fsck`, `logs`, `pack`,
+               `publish` and `import`, which run alone. `scripts/` turn the
+               contract crate's types into the TypeScript of
+               `packages/contract`.
   installer/   The Windows bootstrapper — its own Cargo workspace; `ui` is
                the pnpm member.
   srt-win/     The Windows sandbox helper — its own Cargo workspace. It runs
-               each fenced process as a sandbox account; `hearthp`'s build
-               copies it beside the bundle.
+               each fenced process as a sandbox account; the platform's
+               fence links it, and the platform's build places `srt-win.exe`
+               beside `hearthp`.
   api/         Express — the cloud service: sign-in and the account, the
                device directory and link approval, the Marketplace's
                registry, scan, verified builds and catalogue, the enterprise
@@ -164,9 +263,13 @@ packages/
   contract/    The shared contracts: inference, the session API, the app
                manifest, the Marketplace's entries.
   client/      @hearthscale/client — the typed client of the session API
-               for the desktop, the CLI and any surface.
+               for the desktop and any surface.
   db/          The Drizzle/Postgres layer behind apps/api.
   app/         @hearthscale/app — the types an app's backend and page import.
+  app-ui/      @hearthscale/app-ui — the UI kit of the app SDK: the tokens and
+               `hs-*` classes a view may use, the Remix Icon font and React
+               parts, built from `packages/ui`; the view host serves the
+               same build.
 tools/         Person-run scripts: release/ (the version stamp, the resources
                link and staging, the catalogue staging, the Windows package,
                the mock update server, a local release rehearsal) and
@@ -185,37 +288,51 @@ have already cost a day. A stale note is worse than none.
 
 ## Commands
 
-**Four workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
-`apps/installer/ui` and `packages/*`. `apps/inference`, `apps/installer`
-and `apps/srt-win` are **separate Cargo workspaces** that no pnpm command
-touches.
+**Five workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
+`apps/installer/ui` and `packages/*`. `apps/inference`, `apps/installer`,
+`apps/platform` and `apps/srt-win` are **separate Cargo workspaces** that no
+pnpm command touches.
 
 ```
 pnpm install
 pnpm typecheck · pnpm lint · pnpm build · pnpm format
-pnpm --filter @hearthscale/desktop dev      # the Electron app
-pnpm --filter hearthp cli serve             # the platform daemon in a terminal
-pnpm --filter hearthp cli logs              # the `hearthscale` CLI; `logs` follows the daemon's log
+pnpm --filter @hearthscale/desktop dev      # the Electron app; it builds and starts the platform
+```
+
+The platform daemon and the `hearthscale` CLI are one program, the release
+build of `apps/platform`:
+
+```
+apps/platform/target/release/hearthp serve --dev   # the platform daemon in a terminal
+apps/platform/target/release/hearthp logs          # any CLI command; `logs` follows the daemon's log
 ```
 
 For the Rust side, each Cargo workspace builds into its own `target/`, where
-the release scripts look for its programs:
+the release scripts look for the programs they ship. The platform's build
+script copies the app UI kit's build beside `hearthp`, so `pnpm build` runs
+before it:
 
 ```
 cd apps/inference && cargo check --workspace
 cd apps/installer && cargo check
-cd apps/srt-win && cargo build --release
+cd apps/platform && cargo build --release
+cd apps/srt-win && cargo check
 ```
 
-On Windows the fence needs the sandbox helper: build it before
-`pnpm --filter hearthp build`, which copies it beside the bundle.
+The contract pipeline, from the Rust types to JSON Schema and TypeScript,
+writes `packages/contract/src/platform.ts`,
+`apps/landing/public/app.schema.json` and
+`apps/api/src/routes/market.components.json`; `contract:check` finds a
+stale one:
+`cd apps/platform/scripts && npm install && npm run contract`.
 
 The integration tests run from their own folder, against those builds: see
 `integration-tests/README.md`.
 
-The daemon runs inside the Server shell, so a daemon change needs a release
-build of `hearthscale-server` copied into `apps/desktop/resources/inference`
-before the dev desktop shows it (`tools/release/stage-resources.mjs`).
+The inference daemon runs inside the Server shell, so a change to it needs
+a release build of `hearthscale-server` copied into
+`apps/desktop/resources/inference` before the dev desktop shows it
+(`tools/release/stage-resources.mjs`, which stages the platform too).
 
 The installer's window can be worked on without installing anything: its
 `preview` feature rehearses every step on a clock, and the window loads the
@@ -228,10 +345,13 @@ TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features
 
 ## Conventions
 
-- **`packages/contract` is hand-mirrored in Rust.** The TypeScript shapes in
-  `packages/contract/src/` have their counterpart in
-  `apps/inference/hearthd/src/contract.rs`. Change both sides in the same
-  commit, or they drift silently.
+- **`packages/contract` has two Rust counterparts.** Its inference half is
+  mirrored by hand in `apps/inference/hearthd/src/contract.rs` and the
+  Server modules the package's README names: change both sides in the same
+  commit, or they drift silently. Its platform types are generated from the
+  `contract` crate of `apps/platform` into `src/platform.ts`, which is
+  never edited by hand: after a change to the crate, run `npm run contract`
+  in `apps/platform/scripts` and commit what it writes.
 - **Brand changes go through `web/brand/`**: everything visual is regenerable
   from `web/brand/mark.svg` plus the two gradient stops.
 - **Write in the design system.** If a component does not exist in

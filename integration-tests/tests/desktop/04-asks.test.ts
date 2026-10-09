@@ -5,7 +5,8 @@
  * editor. Allow once runs the call and grants nothing; Not now refuses it
  * and the model hears the refusal; the lasting answer under More adds a
  * grant, after which the folder is read without asking. A request of a
- * conversation that is not on screen floats over the window instead.
+ * headless app's conversation, which no tab shows and no page of its app
+ * docks, floats over the window instead.
  * Each answer reaches the daemon from the client's own attachment.
  */
 import { after, before, test } from 'node:test';
@@ -15,7 +16,7 @@ import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { chatApp, railChatApp } from '../../lib/fixtures.ts';
 import {
   actOf,
   composer,
@@ -39,7 +40,8 @@ const APP_NAME = 'Test reader';
 
 before(async () => {
   ({ daemon, model } = await startWithModel());
-  await chatApp(daemon, 'reader', { tools: ['read'], roots: ['workspace'] });
+  await railChatApp(daemon, 'reader', { tools: ['read'], roots: ['workspace'] });
+  await chatApp(daemon, 'clerk', { tools: ['read'], roots: ['workspace'] });
   notes = join(daemon.scratch, 'notes');
   await mkdir(join(notes, 'kept'), { recursive: true });
   await writeFile(join(notes, 'groceries.txt'), 'rice\nspinach\nlemons\n');
@@ -281,7 +283,7 @@ test('the lasting answer under More grants the folder, and the next read asks no
   assert.match(resultText(toolResult(entries.slice(after), 'read')), /1\|chickpeas/);
 });
 
-test('a request of a conversation not on screen floats over the window', async () => {
+test('a request of a headless app’s conversation floats over the window', async () => {
   const page = desktop.page;
   const file = join(notes, 'groceries.txt');
   model.queue(
@@ -289,7 +291,7 @@ test('a request of a conversation not on screen floats over the window', async (
     { text: 'Read in the background.' },
   );
   const background = await daemon.client.sessions.create({
-    app: 'reader',
+    app: 'clerk',
     title: 'Background reading',
     message: { parts: [{ kind: 'text', text: 'Read the grocery list in the background.' }] },
   });
@@ -298,7 +300,7 @@ test('a request of a conversation not on screen floats over the window', async (
   const card = await visible(page, panel(page, 'floating'), 'the floating card');
   assert.equal(
     await card.locator('.hs-ask-title').innerText(),
-    `Open a file outside ${APP_NAME}’s reach?`,
+    'Open a file outside Test clerk’s reach?',
   );
   assert.equal(await panel(page, 'docked').count(), 0, 'nothing docks on the conversation shown');
   await visible(page, composer(page), 'the editor of the conversation on screen');

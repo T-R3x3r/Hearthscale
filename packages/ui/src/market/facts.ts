@@ -4,9 +4,9 @@ import {
   type CoreToolName,
   type EnvironmentKind,
   type Manifest,
-  type MarketEntry,
   type MarketPackageEntry,
   type Uses,
+  type ViewPermission,
 } from '@hearthscale/contract';
 
 /**
@@ -31,6 +31,21 @@ const USES_WORDS: Record<Uses, string> = {
   catalogue: 'Finds and uses other apps',
   oauth: 'Signs in to online services of its own, with your approval',
   surface: 'Can browse as you',
+  store: 'Keeps its own data on this computer',
+  events: 'Updates its screens and conversations from its own work',
+  models: 'Runs your models for its own work',
+  jobs: 'Makes pictures and media with your models',
+  terminals: 'Opens terminals in folders you gave it',
+  'files.open': 'Opens files in your other apps',
+  'surfaces.open': 'Opens apps beside itself',
+  peers: 'Talks to itself on other computers, in rooms you open or join',
+};
+
+const PERMISSION_WORDS: Record<ViewPermission, string> = {
+  camera: 'Uses your camera',
+  microphone: 'Uses your microphone',
+  geolocation: 'Reads where you are',
+  'clipboard-write': 'Writes to your clipboard',
 };
 
 const ROOT_WORDS: Record<AgentRoot, string> = {
@@ -57,23 +72,23 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   ask: 'Asks you questions',
   tool_search: 'Finds tools of other apps and connectors',
   tool_call: 'Calls tools of other apps and connectors',
+  workspace_open: 'Opens apps beside the conversation',
 };
 
 /** The titles of what the facts name by id. */
 interface Titles {
   tools: Record<string, string>;
-  views: Record<string, string>;
   asks: Record<string, string>;
 }
 
 /**
  * What a package may do, in the words a person reads: one line per fact,
- * and one per group of tools, views, formats and asks. The settings page,
- * the enable card and the Marketplace say the same lines. A manifest adds
- * what the package draws itself, its own window and its panels, and the
- * titles of its tools, views and asks; a listing names the tools and
- * views it summarises. `nameOf` names a package the manifest recommends,
- * by its id, as the caller knows it.
+ * and one per group of tools, formats and asks. The settings page, the
+ * enable card and the Marketplace say the same lines. A manifest adds
+ * what the package draws itself, the pages of its surfaces, and the
+ * titles of its tools and asks; a listing names the tools it summarises.
+ * `nameOf` names a package the manifest recommends, by its id, as the
+ * caller knows it.
  */
 export function factLines(
   of: Manifest | MarketPackageEntry,
@@ -85,20 +100,22 @@ export function factLines(
     'facts' in of
       ? {
           tools: Object.fromEntries((of.capabilities?.tools ?? []).map((t) => [t.name, t.title])),
-          views: Object.fromEntries((of.capabilities?.views ?? []).map((v) => [v.id, v.title])),
           asks: {},
         }
       : {
           tools: Object.fromEntries((of.tools ?? []).map((t) => [t.name, t.title])),
-          views: Object.fromEntries((of.capabilities?.views ?? []).map((v) => [v.id, v.title])),
-          asks: Object.fromEntries((of.contributes?.asks ?? []).map((a) => [a.kind, a.title])),
+          asks: Object.fromEntries((of.asks ?? []).map((a) => [a.kind, a.title])),
         };
   const values = (kind: string, among = facts) =>
     among.filter((f) => f.startsWith(`${kind}:`)).map((f) => f.slice(kind.length + 1));
 
   lines.push(...inOrder(ENVIRONMENT_WORDS, values('environment')));
-  for (const host of values('network')) lines.push(`Talks to the network: ${host}`);
+  for (const host of values('network')) {
+    lines.push(host === '*' ? 'Talks to any host on the network' : `Talks to the network: ${host}`);
+  }
+  for (const url of values('mcp')) lines.push(`Talks to the MCP server at ${url}`);
   if (values('lifetime').includes('service')) lines.push('Keeps running in the background');
+  lines.push(...inOrder(PERMISSION_WORDS, values('permission')));
 
   // The default agent's facts stand bare, a named agent's under
   // `agent:<name>:`.
@@ -132,6 +149,9 @@ export function factLines(
     lines.push(`${required ? 'Needs' : 'Uses'} ${article(kind)} ${kind} model`);
   }
   lines.push(...inOrder(USES_WORDS, values('uses')));
+  for (const name of values('mentions')) {
+    lines.push(`Runs its tool ${quoted([titles.tools[name] ?? name])} when you type @`);
+  }
 
   const tools = values('tool')
     .filter((f) => !Object.hasOwn(CORE_TOOL_WORDS, coreName(f)))
@@ -164,10 +184,6 @@ export function factLines(
   } else if (offeredTools.length > 0) {
     lines.push(`Offers its ${noun('tool', offeredTools)} ${quoted(offeredTools)} to other apps`);
   }
-  const views = values('view', offered).map((id) => titles.views[id] ?? id);
-  if (views.length > 0) {
-    lines.push(`Shows its ${noun('view', views)} ${quoted(views)} inside other apps`);
-  }
   if (offered.some((f) => f === 'skills' || f.startsWith('skills:'))) {
     lines.push('Offers skills to other apps');
   }
@@ -187,16 +203,15 @@ function inOrder<K extends string>(table: Record<K, string>, held: string[]): st
   return (Object.keys(table) as K[]).filter((key) => held.includes(key)).map((key) => table[key]);
 }
 
-/** What a manifest draws itself, which no consent fact states: its own
- *  window and its panels. */
+/** What a manifest draws itself, which no consent fact states: the
+ *  pages of its surfaces. */
 function drawnLines(manifest: Manifest): string[] {
-  const lines: string[] = [];
-  if (manifest.contributes?.main?.kind === 'own') {
-    lines.push('Runs code in the app window', "Can draw windows that look like Hearthscale's");
-  }
-  const panels = (manifest.contributes?.panels ?? []).map((p) => p.title);
-  if (panels.length > 0) lines.push(`Runs code in its ${noun('panel', panels)} ${quoted(panels)}`);
-  return lines;
+  const pages = (manifest.surfaces ?? []).map((s) => s.title);
+  if (pages.length === 0) return [];
+  return [
+    `Runs code in its ${noun('page', pages)} ${quoted(pages)}`,
+    "Can draw pages that look like Hearthscale's",
+  ];
 }
 
 /** "a" or "an" before a kind of model. */
@@ -229,9 +244,4 @@ export function absoluteReadme(markdown: string, readmeUrl: string): string {
     /(!?\[[^\]]*\]\()(?!(?:[a-z]+:|#|\/))([^)\s]+)/g,
     (_match, open: string, path: string) => `${open}${base}${path}`,
   );
-}
-
-/** The entry's date fields, absent on a connector. */
-export function datesOf(entry: MarketEntry): { published: string; updated: string } | null {
-  return 'publishedAt' in entry ? { published: entry.publishedAt, updated: entry.updatedAt } : null;
 }

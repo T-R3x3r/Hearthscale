@@ -252,8 +252,7 @@ What changed in the package (`393644e`, `4903926`, `516b7cc`):
   tokens are gone; every caller reads `--text`, `--accent`, `--win`,
   `--r-card` … directly. The landing site and the api link page changed look
   with it (the landing is due an overhaul). The desktop frame keeps its
-  `data-collapsed` / `data-rdrag` / `data-sdrag` / `data-vswitch` states on
-  `.hs-shell-frame`.
+  `data-sdrag` / `data-vswitch` states on `.hs-shell-frame`.
 - `icons.tsx` (the hand-drawn 20-viewBox set) is gone; `ChevronUpGlyph`,
   `ShieldGlyph` and `MenuGlyph` were added for the roles it alone covered,
   and `StatusDot` has its own file.
@@ -287,3 +286,13 @@ one JSON string — write it to `.design-sync/.cache/remote-sync.json` before
 the driver run. `--entry` is cwd-relative: `packages/ui/dist/index.js`. The
 `finalize_plan` delete list takes globs, so `components/**` and `_preview/**`
 cover a long diff; `delete_files` still takes explicit paths, 250 per call.
+
+## 2026-10-07 — eight unused glyphs deleted
+
+`KebabGlyph`, `BackGlyph`, `ForwardGlyph`, `ReloadGlyph`, `LockOpenGlyph`,
+`TreeChevronGlyph`, `IntegrationsGlyph` and `CompactGlyph` had no user in the
+code or the docs. They are deleted with their previews and their
+`componentSrcMap` entries, and the remote project holds their cards until the
+next upload. `conventions.md` lists the 103 interface roles that remain; the
+transcript's 28 roles are unchanged, since an app's manifest may name any of
+them.

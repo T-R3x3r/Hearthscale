@@ -5,13 +5,13 @@
  * Copy, Edit, Regenerate and the branch pager. An answer's actions, on
  * the final answer of a settled turn, are Copy and Fork from here.
  */
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DescriptionFailure, Entry, UserPart } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
-import { SystemIcon } from '../panel/fileIcons.js';
+import { SystemIcon } from '../fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import {
-  CommentGlyph,
+  AppsGlyph,
   SkillGlyph,
   TerminalLinesGlyph,
   FolderGlyph,
@@ -70,7 +70,7 @@ function Action({
   children,
 }: {
   label: string;
-  onClick: () => void;
+  onClick: (e: MouseEvent<HTMLElement>) => void;
   children: ReactNode;
 }) {
   const tips = useFloatingTips();
@@ -189,10 +189,9 @@ function DescriptionNote({ asset }: { asset: string }) {
   );
 }
 
-/** The blocks a prompt carries before the person's words: review
- *  comments and terminal lines, as the composer wrote them. */
-const BLOCK =
-  /<review_comment file="([^"]*)" range="([^"]*)"[^>]*>[\s\S]*?<\/review_comment>|<terminal_selection shell="([^"]*)">\n([\s\S]*?)\n<\/terminal_selection>/g;
+/** The blocks a prompt carries before the person's words: terminal lines,
+ *  as the composer wrote them. */
+const BLOCK = /<terminal_selection shell="([^"]*)">\n([\s\S]*?)\n<\/terminal_selection>/g;
 
 /** A prompt's text parted into the blocks it carries and the person's own
  *  words. */
@@ -202,10 +201,10 @@ export function promptPieces(text: string): { blocks: string[]; words: string } 
 
 type Piece = { text: string } | { chip: ReactNode; key: string };
 
-type Token = { text: string; part: Extract<UserPart, { kind: 'file' | 'skill' }> };
+type Token = { text: string; part: Extract<UserPart, { kind: 'file' | 'skill' | 'mention' }> };
 
 /** A prompt's text as the bubble draws it: its blocks as chips, and the
- *  files and skills it names as inline chips. A chip that shortens what
+ *  files, skills and app items it names as inline chips. A chip that shortens what
  *  it names shows the whole of it in one of `tips`. */
 function piecesOf(
   text: string,
@@ -214,32 +213,20 @@ function piecesOf(
 ): { blocks: Piece[]; body: Piece[] } {
   const blocks: Piece[] = [];
   const rest = text
-    .replace(BLOCK, (_all, file: string, range: string, shell: string, lines: string) => {
-      if (file !== undefined) {
-        blocks.push({
-          key: `comment:${file}:${range}`,
-          chip: (
-            <span className="hs-shelf-chip" data-kind="comment">
-              <CommentGlyph size={12} />
-              {baseName(file)} {range}
-            </span>
-          ),
-        });
-      } else {
-        const n = lines.split('\n').length;
-        const key = `terminal:${blocks.length}`;
-        const { hover, tip } = tips(key, lines);
-        blocks.push({
-          key,
-          chip: (
-            <span className="hs-shelf-chip" data-kind="terminal" {...hover}>
-              <TerminalLinesGlyph size={12} />
-              {shell}, {n === 1 ? '1 line' : `${n} lines`}
-              {tip}
-            </span>
-          ),
-        });
-      }
+    .replace(BLOCK, (_all, shell: string, lines: string) => {
+      const n = lines.split('\n').length;
+      const key = `terminal:${blocks.length}`;
+      const { hover, tip } = tips(key, lines);
+      blocks.push({
+        key,
+        chip: (
+          <span className="hs-shelf-chip" data-kind="terminal" {...hover}>
+            <TerminalLinesGlyph size={12} />
+            {shell}, {n === 1 ? '1 line' : `${n} lines`}
+            {tip}
+          </span>
+        ),
+      });
       return '';
     })
     .trim();
@@ -248,7 +235,9 @@ function piecesOf(
       ? [{ text: chipText({ kind: 'file', root: p.root, path: p.path, dir: false }), part: p }]
       : p.kind === 'skill'
         ? [{ text: chipText({ kind: 'skill', name: p.name }), part: p }]
-        : [],
+        : p.kind === 'mention'
+          ? [{ text: chipText(p), part: p }]
+          : [],
   );
   const body: Piece[] = [];
   let at = 0;
@@ -283,6 +272,13 @@ function piecesOf(
             </span>
             {baseName(part.path)}
             {tip}
+          </span>
+        ) : part.kind === 'mention' ? (
+          <span className="hs-inline-chip" data-kind="mention">
+            <span className="hs-inline-chip-mark">
+              <AppsGlyph size={12} />
+            </span>
+            {part.item.title ?? part.item.name}
           </span>
         ) : null,
     });
@@ -442,7 +438,10 @@ export function UserRow(props: UserRowProps) {
                   {tip}
                 </span>
                 {session && source.canOpenFile?.(f.path) && (
-                  <Action label="Open" onClick={() => source.openFile?.(session, f.root, f.path)}>
+                  <Action
+                    label="Open"
+                    onClick={(e) => source.openFile?.(session, f.root, f.path, e.currentTarget)}
+                  >
                     <ExternalGlyph size={13} />
                   </Action>
                 )}

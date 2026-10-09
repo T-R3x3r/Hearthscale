@@ -1,8 +1,9 @@
 /**
  * Where the programs under test live in this checkout. The tests run the
- * built daemon bundle and the built desktop client, so a missing build is
- * refused up front instead of failing somewhere deep inside a test.
+ * platform's release build and the built desktop client, so a missing build
+ * is refused up front instead of failing somewhere deep inside a test.
  */
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -11,8 +12,20 @@ import { fileURLToPath } from 'node:url';
 
 export const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** The daemon and CLI bundle, `pnpm --filter hearthp build`. */
-export const hearthpBundle = join(repo, 'apps', 'hearthp', 'dist', 'hearthp.mjs');
+/** The platform daemon and the `hearthscale` command, the release build
+ *  of `apps/platform`. A missing build is refused. */
+export function platformProgram(): string {
+  const program = join(
+    repo,
+    'apps',
+    'platform',
+    'target',
+    'release',
+    process.platform === 'win32' ? 'hearthp.exe' : 'hearthp',
+  );
+  assertBuilt(program, 'cargo build --release in apps/platform');
+  return program;
+}
 
 /** The desktop client's main process, `pnpm --filter @hearthscale/desktop build`. */
 export const desktopMain = join(repo, 'apps', 'desktop', 'out', 'main', 'index.js');
@@ -41,4 +54,16 @@ export async function removeTree(path: string): Promise<void> {
       await new Promise((r) => setTimeout(r, 300));
     }
   }
+}
+
+/** Ends a process and every process it started, and waits until it has
+ *  exited. */
+export async function endTree(child: ChildProcess): Promise<void> {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise<void>((done) => child.once('exit', () => done()));
+  spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  await exited;
 }

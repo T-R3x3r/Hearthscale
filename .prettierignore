@@ -5,8 +5,10 @@ pnpm-lock.yaml
 packages/db/drizzle/meta/
 # Tauri's capability schemas, written by every build of the two shells.
 **/gen/schemas/
-# The manifest schema, written by `packages/app/scripts/schema.ts`.
+# The manifest schema and the Marketplace entry's schemas, written by
+# `npm run contract` in `apps/platform/scripts`.
 apps/landing/public/app.schema.json
+apps/api/src/routes/market.components.json
 
 # design-sync: `.ds-sync/` is the converter staged from the skill bundle,
 # `.design-sync/` its inputs.

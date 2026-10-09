@@ -5,12 +5,39 @@ import '@hearthscale/ui/ui.css';
 import { App } from './App.tsx';
 import { get, loadToken } from './daemon.ts';
 
+/** The colourway a scheme wears: its folder, and that scheme's sheet where
+ *  the person's themes folder holds the folder. */
+interface Worn {
+  folder: string;
+  sheet: string | null;
+}
+
 interface Appearance {
   scheme: 'system' | 'light' | 'dark';
-  /** The light scheme's colourway sheet, or null for the built-in look. */
-  light: string | null;
-  /** The dark scheme's colourway sheet, or null for the built-in look. */
-  dark: string | null;
+  /** The light scheme's colourway, or null for the built-in look. */
+  light: Worn | null;
+  /** The dark scheme's colourway, or null for the built-in look. */
+  dark: Worn | null;
+}
+
+/** The colourways that ship with the client, read at build time from the
+ *  client's own folder of them, which the client reads at run time. */
+const SHIPPED = import.meta.glob<string>('../../../../desktop/resources/themes/*/*.css', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+/** The sheet a scheme wears, as the client finds it: the person's own
+ *  folder of that name first, then the colourway of that name that ships
+ *  with the client. */
+function sheetOf(worn: Worn | null, scheme: 'light' | 'dark'): string | null {
+  if (!worn) return null;
+  return (
+    worn.sheet ??
+    SHIPPED[`../../../../desktop/resources/themes/${worn.folder}/${scheme}.css`] ??
+    null
+  );
 }
 
 /** The machine-shared appearance, read from the daemon's local plane the
@@ -35,10 +62,15 @@ function Root() {
     };
   }, []);
 
+  const light = sheetOf(worn.light, 'light');
+  const dark = sheetOf(worn.dark, 'dark');
   return (
     <ThemeRoot
       theme={worn.scheme}
-      palettes={{ ...(worn.light && { light: worn.light }), ...(worn.dark && { dark: worn.dark }) }}
+      palettes={{
+        ...(light && { light }),
+        ...(dark && { dark }),
+      }}
       style={{ height: '100vh' }}
     >
       <App />

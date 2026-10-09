@@ -1,3 +1,4 @@
+import type { ReportAnswers, ReportDevice, ReportJobs, ReportLoads } from '@hearthscale/contract';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -185,28 +186,34 @@ export const docsFeedback = hs.table(
 
 // ---------- The marketplace ----------
 
-export type MarketKind = 'app' | 'plugin' | 'connector' | 'theme';
+/** What a package holds, as the scan derives it: an `app.json` with
+ *  surfaces, one with none, one with MCP servers and nothing else, or a
+ *  theme's `manifest.json`. */
+export type MarketKind = 'app' | 'headless' | 'connector' | 'theme';
 
 /** `listed` is in the catalogue; `withheld` has no version that passed the
- *  scan; `archived` was taken down by its publisher; `removed` by an admin. */
+ *  scan; `archived` was taken down by its publisher; `removed` by an admin,
+ *  or with its publisher's account. */
 export type MarketState = 'listed' | 'withheld' | 'archived' | 'removed';
 
 /**
  * One entry of the catalogue: the repository it is read from, who owns
  * it, whether it is listed, and the published row as the daemon and the
- * site read it. A connector row is written by an admin and has no
- * repository and no owner.
+ * site read it. Every row is a package a publisher submitted. A row
+ * outlives its publisher's account as a removed row with no owner, so
+ * nobody else takes its id or its repository.
  */
 export const marketEntry = hs.table(
   'market_entry',
   {
-    /** The entry id, global across the four kinds. */
+    /** The entry id, global across the kinds. */
     id: text('id').primaryKey(),
     kind: text('kind').notNull().$type<MarketKind>(),
-    ownerUserId: text('owner_user_id').references(() => user.id, { onDelete: 'cascade' }),
+    /** The publisher's account; null only on a removed row. */
+    ownerUserId: text('owner_user_id').references(() => user.id, { onDelete: 'restrict' }),
     /** `owner/name` of the public repository whose releases are read; a
      *  repository that releases several packages holds one row each. */
-    repo: text('repo'),
+    repo: text('repo').notNull(),
     /** `owner/name` of the source repository the Hearthscale GitHub App
      *  reads for build verification, once the publisher linked one. */
     sourceRepo: text('source_repo'),
@@ -225,10 +232,17 @@ export const marketEntry = hs.table(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    check('market_entry_kind_valid', sql`${table.kind} in ('app', 'plugin', 'connector', 'theme')`),
+    check(
+      'market_entry_kind_valid',
+      sql`${table.kind} in ('app', 'headless', 'connector', 'theme')`,
+    ),
     check(
       'market_entry_state_valid',
       sql`${table.state} in ('listed', 'withheld', 'archived', 'removed')`,
+    ),
+    check(
+      'market_entry_owner_kept',
+      sql`${table.ownerUserId} is not null or ${table.state} = 'removed'`,
     ),
     index('market_entry_repo_idx').on(table.repo),
     index('market_entry_owner_idx').on(table.ownerUserId),
@@ -272,35 +286,6 @@ export const marketScan = hs.table(
 );
 
 // ---------- Performance reports ----------
-
-/** The parts of `PerformanceReport` in `@hearthscale/contract`, in the same shape. */
-interface ReportDevice {
-  name: string;
-  memoryGb: number;
-  unified: boolean;
-  driver?: string;
-}
-
-interface ReportLoads {
-  ok: number;
-  failed: number;
-  seconds?: number;
-  context?: number;
-  deviceMib?: number;
-  hostMib?: number;
-}
-
-interface ReportAnswers {
-  promptPerSecond?: number;
-  answerPerSecond?: number;
-}
-
-interface ReportJobs {
-  kind: 'image' | 'music' | 'speech' | 'transcription';
-  ok: number;
-  failed: number;
-  seconds?: number;
-}
 
 /**
  * The nonce of each performance report taken, kept only so that a report

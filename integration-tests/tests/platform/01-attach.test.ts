@@ -3,18 +3,18 @@
  * attachment token; the loopback Host check and CORS; registering with the
  * bootstrap token; unknown, ended and detached tokens; the grace an
  * attachment lives on without its stream; the authority log; the event
- * stream with its replay, resync, text deltas and realm filter; surface
- * commands and their executor; the notices kept for the next window; and
- * `POST /shutdown`.
+ * stream with its replay, resync and text deltas; the views a window
+ * hosts; surface commands and their executor; the notices kept for the
+ * next window; and `POST /shutdown`.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import {
   attach,
   authorityFile,
@@ -29,6 +29,7 @@ import {
   type Attachment,
 } from '../../lib/attach.ts';
 import { textOf, until } from '../../lib/sessions.ts';
+import { hostView } from '../../lib/workspace.ts';
 import {
   PLATFORM_API,
   type AttachedHello,
@@ -120,7 +121,6 @@ const SURFACER = {
     prompt: ['prompt.md'],
     tools: ['show_tab', 'ping'],
   },
-  contributes: { main: { kind: 'chat', title: 'Surfacer' } },
 };
 
 const SURFACER_BACKEND = `let ctx;
@@ -143,8 +143,9 @@ module.exports = {
 
 before(async () => {
   ({ daemon, model } = await startWithModel());
-  await chatApp(daemon, 'alpha');
-  await chatApp(daemon, 'beta');
+  const page = withPage(['sessions']);
+  await chatApp(daemon, 'alpha', {}, page.fields, page.files);
+  await chatApp(daemon, 'beta', {}, page.fields, page.files);
   await chatApp(daemon, 'writer', { tools: ['write'], roots: ['workspace'] });
   const dir = await writeApp(daemon, SURFACER, {
     'prompt.md': 'You drive the tab.',
@@ -377,7 +378,7 @@ test('a missing, unknown or bootstrap token is refused on every route', async ()
     ['GET', '/sessions'],
     ['GET', '/apps'],
     ['GET', '/asks'],
-    ['POST', '/tokens', { app: 'alpha' }],
+    ['POST', '/views/instances', { app: 'alpha', view: 'page' }],
     ['POST', '/shutdown'],
     ['DELETE', `/surfaces/${daemon.surfaceId}`],
     ['POST', '/surfaces/commands/any', { result: 1 }],
@@ -395,18 +396,21 @@ test('a missing, unknown or bootstrap token is refused on every route', async ()
     }
   }
   assert.equal((await attachedHello(daemon.token)).api, PLATFORM_API, 'the daemon still runs');
-  const lines = logLines(daemon.dataRoot).filter((l) => l.includes(bogus.slice(0, 8)));
+  const hashed = createHash('sha256').update(bogus).digest('hex').slice(0, 8);
+  const lines = logLines(daemon.dataRoot).filter((l) => l.includes(hashed));
   assert.equal(lines.length, 1, 'one log line per refused token');
   assert.match(
     lines[0]!,
     new RegExp(
-      `WARN  \\[auth\\] unauthorized: token ${bogus.slice(0, 8)}… names no live attachment$`,
+      `WARN  \\[auth\\] unauthorized: a token with the hash ${hashed}… names no live attachment$`,
     ),
   );
-  assert.ok(
-    logLines(daemon.dataRoot).every((l) => !l.includes(bogus.slice(8, 20))),
-    'the log never holds the whole token',
-  );
+  for (const token of [bogus, bootstrapOf(daemon.dataRoot)]) {
+    assert.ok(
+      logLines(daemon.dataRoot).every((l) => !l.includes(token.slice(0, 8))),
+      'the log holds no part of a refused token',
+    );
+  }
 });
 
 test('an attachment detaches itself and nobody else', async () => {
@@ -471,31 +475,26 @@ test("an ended attachment's open stream carries nothing more", async () => {
   await stream.close();
 });
 
-test("a realm's open stream carries nothing more once its app is disabled", async () => {
+test('a view a window hosts ends when its app is disabled', async () => {
   const window = await register(true);
-  const realm = await window.client.tokens.realm('beta');
-  const stream = await openStream(daemon.url, realm);
+  const stream = await openStream(daemon.url, window.token);
   try {
+    const view = await hostView(daemon, 'beta', window);
+    const listed = await daemon.raw('GET', view.path('/sessions'), undefined, window.token);
+    assert.equal(listed.status, 200, listed.text);
     await daemon.client.apps.disable('beta');
-    await until(
-      () => daemon.raw('GET', '/apps', undefined, realm),
-      (a) => a.status === 401,
-      'the realm token ending with its app',
+    const ended = await until(
+      () => daemon.raw('GET', view.path('/sessions'), undefined, window.token),
+      (a) => a.status === 404,
+      'the view ending with its app',
     );
-    await daemon.client.apps.enable('beta');
-    const seen = stream.events.length;
-    model.queue({ text: 'Beta again.' });
-    const session = await daemon.client.sessions.create({
-      app: 'beta',
-      message: { parts: [{ kind: 'text', text: 'Speak once more.' }] },
+    assert.deepEqual(ended.body, {
+      error: 'not-found',
+      message: 'this window hosts no such view',
     });
-    await finished(daemon.client, session.id);
-    await new Promise((r) => setTimeout(r, 500));
-    assert.deepEqual(
-      stream.events.slice(seen).filter((e) => e.type !== 'app.changed'),
-      [],
-      "an ended realm receives none of its app's conversation",
-    );
+    await daemon.client.apps.enable(await daemon.client.apps.get('beta'));
+    const again = await daemon.raw('GET', view.path('/sessions'), undefined, window.token);
+    assert.equal(again.status, 404, 'an ended view stays ended when its app comes back');
   } finally {
     await stream.close();
     await window.client.detach(window.id);
@@ -762,120 +761,67 @@ test('the text deltas of one part arrive whole, in order, beside the entries', a
   await stream.close();
 });
 
-test("a realm token's stream carries its own app's events and nothing else", async () => {
+test("a view a window hosts acts as its app on its app's routes only, and ends with the window", async () => {
   const window = await register(true);
   const windowStream = await openStream(daemon.url, window.token);
   const before = await authorityMark(daemon);
-  const refusedMint = await daemon.raw('POST', '/tokens', { app: 'no-such-app' }, window.token);
+  const refusedMint = await daemon.raw(
+    'POST',
+    '/views/instances',
+    { app: 'no-such-app', view: 'page' },
+    window.token,
+  );
   assert.deepEqual(refusedMint.body, { error: 'refused', message: 'no app "no-such-app"' });
-  const realm = await window.client.tokens.realm('alpha');
-  assert.match(realm, /^[0-9a-f]{64}$/);
+  const view = await hostView(daemon, 'alpha', window);
+  assert.match(view.instance, /^[0-9a-f]{32}$/);
   const minted = await authoritySince(daemon, before);
   assert.deepEqual(
     minted.map(({ seq: _s, at: _a, ...rest }) => rest),
-    [{ by: { kind: 'surface', id: window.id }, type: 'token.minted', kind: 'realm', app: 'alpha' }],
+    [{ by: { kind: 'surface', id: window.id }, type: 'token.minted', kind: 'view', app: 'alpha' }],
   );
 
-  const hello = await helloWith(realm);
-  assert.deepEqual(
-    Object.keys(hello.body).sort(),
-    ['api', 'instanceId'],
-    'a realm is not a window',
-  );
   for (const [method, path, body] of [
     ['GET', '/authority'],
     ['POST', '/shutdown'],
     ['DELETE', `/surfaces/${window.id}`],
-    ['POST', '/tokens', { app: 'alpha' }],
+    ['POST', '/views/instances', { app: 'alpha', view: 'page' }],
     ['POST', '/surfaces/commands/any', {}],
     ['GET', '/levels'],
+    ['GET', '/events'],
   ] as [string, string, unknown?][]) {
-    const answer = await daemon.raw(method, path, body, realm);
-    assert.equal(answer.status, 403, `${method} ${path}`);
+    const answer = await daemon.raw(method, view.path(path), body, window.token);
+    assert.equal(answer.status, 404, `${method} ${path}`);
     assert.deepEqual(answer.body, {
-      error: 'scope',
-      message: 'this route is not open to the realm scope',
+      error: 'not-found',
+      message: `a view reaches no ${method} ${path}`,
     });
   }
   assert.equal((await attachedHello(window.token)).api, PLATFORM_API, 'the window is untouched');
 
-  const seqAtOpen = (await attachedHello(window.token)).seq;
-  const realmStream = await openStream(daemon.url, realm, 0);
+  // A view reads its own app's conversations and changes no other app's.
   const alphaSession = await daemon.client.sessions.create({ app: 'alpha', title: 'Alpha talk' });
   const betaSession = await daemon.client.sessions.create({ app: 'beta', title: 'Beta talk' });
-  model.queue({ text: 'Beta answers first.' }, { text: 'Alpha answers second.' });
-  await daemon.client.sessions.post(betaSession.id, {
-    type: 'user.message',
-    parts: [{ kind: 'text', text: 'Beta, speak.' }],
-  });
-  await finished(daemon.client, betaSession.id);
-  await daemon.client.sessions.post(alphaSession.id, {
-    type: 'user.message',
-    parts: [{ kind: 'text', text: 'Alpha, speak.' }],
-  });
-  await finished(daemon.client, alphaSession.id);
-  await daemon.client.levels.set('beta', 'auto');
-  await daemon.client.grants.add({
-    principal: { kind: 'app', id: 'beta' },
-    right: 'net.host',
-    subject: 'example.org',
-  });
-  await daemon.client.apps.disable('beta');
-  await daemon.client.apps.enable('beta');
-  await windowStream.waitFor(
-    (e) => e.type === 'app.changed' && e.id === 'beta' && e.state === 'enabled',
-    'beta enabled again',
-  );
-  await realmStream.waitFor((e) => e.type === 'grant.changed', 'grant.changed');
-  await realmStream.waitFor(
-    (e) => isEntry(e) && e.entry.session === alphaSession.id && e.entry.type === 'turn.finished',
-    "alpha's turn.finished",
-  );
-  await new Promise((r) => setTimeout(r, 500));
-
-  const summary = (e: PlatformEvent) =>
-    isEntry(e) ? e.entry.session : 'session' in e ? String(e.session) : null;
-  for (const event of realmStream.events) {
-    if (isEntry(event) || isDelta(event) || event.type === 'session.changed') {
-      assert.equal(summary(event), alphaSession.id, `a realm of alpha saw ${event.type} of beta`);
-    }
-    if (event.type === 'app.changed') assert.equal(event.id, 'alpha');
-  }
-  const realmTypes = new Set(realmStream.events.map((e) => e.type));
-  for (const type of ['level.changed', 'authority.appended', 'surface.command']) {
-    assert.ok(!realmTypes.has(type as PlatformEvent['type']), `the realm saw ${type}`);
-  }
-  assert.ok(realmTypes.has('text.delta'), 'the realm saw its own deltas');
-  const realmEntries = realmStream.events.filter(isEntry).map((e) => e.entry);
+  const listed = await view.client.sessions.list();
+  assert.ok(listed.some((s) => s.id === alphaSession.id));
   assert.ok(
-    realmEntries.every((e) => e.seq > seqAtOpen),
-    'a realm stream replays nothing, whatever its cursor',
+    listed.every((s) => s.app === 'alpha'),
+    'a view lists its own app only',
   );
-  assert.ok(realmEntries.some((e) => e.type === 'user.message'));
-  const windowTypes = new Set(windowStream.events.map((e) => e.type));
-  for (const type of ['level.changed', 'authority.appended', 'grant.changed', 'app.changed']) {
-    assert.ok(windowTypes.has(type as PlatformEvent['type']), `the window saw ${type}`);
-  }
-  assert.ok(
-    windowStream.events.some((e) => isEntry(e) && e.entry.session === betaSession.id),
-    "the window saw beta's entries",
+  const other = await daemon.raw(
+    'PATCH',
+    view.path(`/sessions/${betaSession.id}`),
+    { title: 'Taken' },
+    window.token,
   );
+  assert.deepEqual(other.body, { error: 'scope', message: 'a view reaches its own app only' });
+  assert.equal((await daemon.client.sessions.get(betaSession.id)).title, 'Beta talk');
 
-  // A realm reads its own app and no other.
-  assert.equal(
-    (await daemon.raw('GET', `/sessions/${alphaSession.id}`, undefined, realm)).status,
-    200,
-  );
-  const other = await daemon.raw('GET', `/sessions/${betaSession.id}`, undefined, realm);
-  assert.deepEqual(other.body, { error: 'scope', message: 'a realm reaches its own app only' });
-
-  // The realm ends with its window.
+  // The view ends with its window.
   await window.client.detach(window.id);
-  const afterDetach = await daemon.raw('GET', '/apps', undefined, realm);
+  const afterDetach = await daemon.raw('GET', view.path('/sessions'), undefined, window.token);
   assert.equal(afterDetach.status, 401);
   assert.deepEqual(afterDetach.body, UNAUTHORIZED);
   await windowStream.close();
-  await realmStream.close();
 });
 
 test("a surface command goes to the session's executor, and only it answers", async () => {
@@ -883,8 +829,7 @@ test("a surface command goes to the session's executor, and only it answers", as
   const bystander = await register(true);
   const executorStream = await openStream(daemon.url, executor.token);
   const bystanderStream = await openStream(daemon.url, bystander.token);
-  const realm = await executor.client.tokens.realm('surfacer');
-  const realmStream = await openStream(daemon.url, realm);
+  const view = await hostView(daemon, 'alpha', executor);
   const session = await executor.client.sessions.create({ app: 'surfacer' });
   model.queue(
     { toolCalls: [{ name: 'show_tab', arguments: { note: 'first' } }] },
@@ -930,8 +875,13 @@ test("a surface command goes to the session's executor, and only it answers", as
     title: 'Hijacked',
   });
   assert.equal(harnessAnswer.status, 403, 'the harness window cannot answer either');
-  const realmAnswer = await daemon.raw('POST', `/surfaces/commands/${first.command.id}`, {}, realm);
-  assert.equal(realmAnswer.status, 403);
+  const viewAnswer = await daemon.raw(
+    'POST',
+    view.path(`/surfaces/commands/${first.command.id}`),
+    {},
+    executor.token,
+  );
+  assert.equal(viewAnswer.status, 404, "a view of the executor's window cannot answer");
   const unknown = await daemon.raw(
     'POST',
     `/surfaces/commands/${randomBytes(8).toString('hex')}`,
@@ -986,9 +936,8 @@ test("a surface command goes to the session's executor, and only it answers", as
   assert.equal(finishedEntry?.type === 'turn.finished' && finishedEntry.stopReason, 'end_turn');
 
   assert.equal(bystanderStream.events.filter(isCommand).length, 0, 'the bystander saw no command');
-  assert.equal(realmStream.events.filter(isCommand).length, 0, 'the realm saw no command');
   assert.equal(executorStream.events.filter(isCommand).length, 2);
-  for (const stream of [executorStream, bystanderStream, realmStream]) await stream.close();
+  for (const stream of [executorStream, bystanderStream]) await stream.close();
   await executor.client.detach(executor.id);
   await bystander.client.detach(bystander.id);
 });

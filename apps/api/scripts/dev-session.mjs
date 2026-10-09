@@ -29,6 +29,9 @@ function fail(message) {
 
 if (!databaseUrl) fail('DATABASE_URL is not set. Copy .env.example to .env first.');
 if (!secret) fail('BETTER_AUTH_SECRET is not set. Copy .env.example to .env first.');
+if (secret.length < 32) {
+  fail('BETTER_AUTH_SECRET is shorter than 32 characters, so the api serves no sign-in.');
+}
 
 // A signed cookie for a seeded user is a master key. Keep it impossible to
 // point this at anything but a database on this machine.
@@ -74,13 +77,6 @@ try {
   console.log(`Seeded ${USER.email} — session valid for 30 days.\n`);
   console.log('Paste this into the browser console at %s, then reload:\n', publicUrl);
   console.log(`  document.cookie = '${COOKIE_NAME}=${value}; path=/'\n`);
-  if (!process.env.GOOGLE_CLIENT_ID) {
-    console.log(
-      'Note: GOOGLE_CLIENT_ID is empty, so the API mounts no auth routes at all and\n' +
-        'this cookie will not resolve. Put any placeholder in .env — the seeded session\n' +
-        'never reaches Google, it only needs Better Auth to be constructed.\n',
-    );
-  }
 } finally {
   await pool.end();
 }

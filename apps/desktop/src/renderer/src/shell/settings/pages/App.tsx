@@ -1,12 +1,12 @@
 /**
  * One installed app's page: its state with the Enable or Disable press,
- * the review of facts an update added, the quarantine and its Enable, the
- * facts the person agreed to, the model of each kind it runs, its
- * permission level and grants, the services it signed in to, the
- * connectors and plugins attached to it, its file readers, the
- * conversations it may start in other apps, the environment it runs in,
- * what it offers to other apps, its archived and stored conversations,
- * and the removal.
+ * the review of facts an update added, the quarantine and its Enable, its
+ * own settings, the facts the person agreed to, the model of each kind it
+ * runs, its permission level and grants, the services it signed in to,
+ * the rooms it is in, the connectors and headless apps attached to it,
+ * its file readers, the conversations it may start in other apps, the
+ * environment it runs in, what it offers to other apps, its archived and
+ * stored conversations, and the removal.
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type {
@@ -20,19 +20,20 @@ import type {
   ModelKind,
   ModelsAnswer,
   ReaderClaim,
+  Room,
   Session,
 } from '@hearthscale/contract';
-import { isPlugin } from '@hearthscale/contract';
+import { manifestKind } from '@hearthscale/contract';
 import {
   AppIcon,
   Button,
   ChatIcon,
   CloseGlyph,
   DownloadGlyph,
-  EyeGlyph,
   FactRow,
   HammerGlyph,
   InfoRow,
+  LaptopGlyph,
   ListRow,
   LockClosedGlyph,
   MarketGlyph,
@@ -62,8 +63,9 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
-import { AppMark, PanelMark } from '../../AppMark.tsx';
-import { listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
+import { AppMark } from '../../AppMark.tsx';
+import { kindWords, listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
+import { AppSettings } from '../AppSettings.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
@@ -211,7 +213,6 @@ export function AppPage({
 
   const manifest = app.manifest;
   const [stateWords, stateTone] = STATE[app.state];
-  const plugin = isPlugin(manifest);
   const { recommends = [], ...unrecommended } = manifest;
   /** A recommended id by the name a person knows it by. */
   const nameOf = (other: string) =>
@@ -233,11 +234,7 @@ export function AppPage({
     (a) => a.id !== id && a.state === 'enabled' && a.manifest.agent !== undefined,
   );
   const offersTools = manifest.capabilities?.tools ?? [];
-  const offersViews = manifest.capabilities?.views ?? [];
   const offersSkills = (manifest.capabilities?.skills ?? []).length > 0;
-  // A plugin's panels show in the windows of the apps it is attached to;
-  // an app's own panels stay in its own window.
-  const offersPanels = plugin ? (manifest.contributes?.panels ?? []) : [];
   const kinds = modelKinds(app, models);
 
   return (
@@ -264,7 +261,7 @@ export function AppPage({
               variant="primary"
               icon={<PowerGlyph size={13} />}
               disabled={busy}
-              onClick={() => void act(() => client.apps.enable(id))}
+              onClick={() => void act(() => client.apps.enable(app))}
             >
               Enable
             </Button>
@@ -286,7 +283,7 @@ export function AppPage({
             <Button
               variant="primary"
               disabled={busy}
-              onClick={() => void act(() => client.apps.enable(id))}
+              onClick={() => void act(() => client.apps.enable(app))}
             >
               Accept and enable
             </Button>
@@ -300,7 +297,7 @@ export function AppPage({
             <Button
               variant="primary"
               disabled={busy}
-              onClick={() => void act(() => client.apps.enable(id))}
+              onClick={() => void act(() => client.apps.enable(app))}
             >
               Enable
             </Button>
@@ -308,6 +305,8 @@ export function AppPage({
         </SettingsCard>
       )}
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
+
+      {manifest.settings && <AppSettings app={app} declared={manifest.settings} />}
 
       {models && kinds.length > 0 && (
         <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
@@ -319,7 +318,7 @@ export function AppPage({
         {app.reason && app.state !== 'quarantined' && (
           <FactRow label={app.available ? 'Reason' : 'Cannot run here'} value={app.reason} />
         )}
-        <FactRow label="Kind" value={plugin ? 'Plugin' : 'App'} />
+        <FactRow label="Kind" value={kindWords(manifest)} />
         <FactRow label="Version" value={manifest.version} />
         {app.devPath && (
           <FactRow label="Linked from" value={<span className="hs-mono">{app.devPath}</span>} />
@@ -346,7 +345,7 @@ export function AppPage({
             <Button
               variant="primary"
               disabled={busy}
-              onClick={() => void act(() => client.apps.enable(id))}
+              onClick={() => void act(() => client.apps.enable(app))}
             >
               Enable {manifest.name}
             </Button>
@@ -384,6 +383,10 @@ export function AppPage({
 
       {manifest.uses?.includes('oauth') && <SignInSection app={app} busy={busy} act={act} />}
 
+      {app.state === 'enabled' && manifest.uses?.includes('peers') && (
+        <RoomsSection app={app} busy={busy} act={act} />
+      )}
+
       {app.state === 'enabled' && (
         <ConnectorSection
           app={app}
@@ -395,7 +398,7 @@ export function AppPage({
         />
       )}
 
-      {app.state === 'enabled' && <PluginSection app={app} apps={apps} busy={busy} act={act} />}
+      {app.state === 'enabled' && <HeadlessSection app={app} apps={apps} busy={busy} act={act} />}
 
       {app.state === 'enabled' && readers.length > 0 && (
         <>
@@ -469,10 +472,7 @@ export function AppPage({
         </>
       )}
 
-      {(offersTools.length > 0 ||
-        offersViews.length > 0 ||
-        offersPanels.length > 0 ||
-        offersSkills) && (
+      {(offersTools.length > 0 || offersSkills) && (
         <>
           <SettingsSection>Offered to other apps</SettingsSection>
           <SettingsCard>
@@ -489,22 +489,6 @@ export function AppPage({
                 />
               );
             })}
-            {offersViews.map((view) => (
-              <ListRow
-                key={view.id}
-                mark={<EyeGlyph size={14} />}
-                title={view.title}
-                sub="A view other apps can show"
-              />
-            ))}
-            {offersPanels.map((panel) => (
-              <ListRow
-                key={panel.id}
-                mark={<PanelMark app={app} panel={panel.id} size={14} />}
-                title={panel.title}
-                sub="A panel in the windows of the apps it is attached to"
-              />
-            ))}
             {offersSkills && (
               <ListRow
                 mark={<SkillsGlyph size={14} />}
@@ -803,23 +787,78 @@ function SignInSection({
   );
 }
 
-/** What a plugin offers another app, in words. */
-function offerWords(manifest: AppRecord['manifest']): string {
-  const tools = manifest.capabilities?.tools?.length ?? 0;
-  const panels = manifest.contributes?.panels?.length ?? 0;
-  return listed([
-    ...(tools > 0 ? [plural(tools, 'tool', 'tools')] : []),
-    ...(panels > 0 ? [plural(panels, 'panel', 'panels')] : []),
-  ]);
+/** The rooms the app is in, each with the others in it, and the press
+ *  that takes the app out: a room this computer opened ends for everyone
+ *  in it. A room this computer joined and is with no one in is out of
+ *  reach, and the platform joins it again. */
+function RoomsSection({
+  app,
+  busy,
+  act,
+}: {
+  app: AppRecord;
+  busy: boolean;
+  act: (work: () => Promise<unknown>) => Promise<void>;
+}) {
+  const id = app.id;
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const read = useCallback(() => {
+    void client.peers
+      .rooms(id)
+      .then(setRooms)
+      .catch(() => {});
+  }, [id]);
+  useEffect(read, [read]);
+  usePlatformEvent(['peers.changed', 'peers.ended'], read);
+
+  return (
+    <>
+      <SettingsSection>Rooms</SettingsSection>
+      <SettingsCard>
+        {rooms.length === 0 && <SettingsNote>{app.manifest.name} is in no room.</SettingsNote>}
+        {rooms.map((room) => (
+          <ListRow
+            key={room.id}
+            mark={<LaptopGlyph size={14} />}
+            title={
+              room.peers.length > 0
+                ? `With ${plural(room.peers.length, 'other computer')}`
+                : room.opener === room.me
+                  ? 'No one else yet'
+                  : 'Joining again'
+            }
+            actions={
+              <Button
+                disabled={busy}
+                onClick={() => void act(() => client.peers.leave(id, room.id))}
+              >
+                {room.opener === room.me ? 'End room' : 'Leave'}
+              </Button>
+            }
+          />
+        ))}
+      </SettingsCard>
+    </>
+  );
 }
 
+/** What a headless app offers another app, in words. */
+function offerWords(manifest: AppRecord['manifest']): string {
+  const tools = manifest.capabilities?.tools?.length ?? 0;
+  return tools > 0 ? plural(tools, 'tool', 'tools') : '';
+}
+
+/** Whether a package is a headless app, which serves the apps it is
+ *  attached to. */
+const headless = (manifest: AppRecord['manifest']) => manifestKind(manifest) === 'headless';
+
 /**
- * The attachments of plugins to apps with an agent: on an app's page, a
- * switch per enabled plugin that offers tools or panels; on a plugin's
- * page, a switch per enabled app with an agent. One switch gives the
- * app's agent the plugin's tools and the app's window its panels.
+ * The attachments of headless apps to apps with an agent: on an app's
+ * page, a switch per enabled headless app that offers tools; on a
+ * headless app's page, a switch per enabled app with an agent. One switch
+ * gives the app's agent the headless app's tools.
  */
-function PluginSection({
+function HeadlessSection({
   app,
   apps,
   busy,
@@ -830,43 +869,43 @@ function PluginSection({
   busy: boolean;
   act: (work: () => Promise<unknown>) => Promise<void>;
 }) {
-  const pluginPage = isPlugin(app.manifest);
-  if (!pluginPage && !app.manifest.agent) return null;
+  const headlessPage = headless(app.manifest);
+  if (!headlessPage && !app.manifest.agent) return null;
   const rows = apps
     .filter((other) => other.id !== app.id && other.state === 'enabled')
     .filter((other) =>
-      pluginPage
+      headlessPage
         ? other.manifest.agent !== undefined
-        : isPlugin(other.manifest) && offerWords(other.manifest) !== '',
+        : headless(other.manifest) && offerWords(other.manifest) !== '',
     )
     .map((other) => {
-      const [plugin, target] = pluginPage ? [app, other] : [other, app];
-      return { other, plugin, target, on: plugin.attachedTo.includes(target.id) };
+      const [offerer, target] = headlessPage ? [app, other] : [other, app];
+      return { other, offerer, target, on: offerer.attachedTo.includes(target.id) };
     });
-  if (rows.length === 0 || (pluginPage && offerWords(app.manifest) === '')) return null;
+  if (rows.length === 0 || (headlessPage && offerWords(app.manifest) === '')) return null;
   return (
     <>
-      <SettingsSection>{pluginPage ? 'Attached to' : 'Plugins'}</SettingsSection>
+      <SettingsSection>{headlessPage ? 'Attached to' : 'Headless apps'}</SettingsSection>
       <SettingsCard>
-        {rows.map(({ other, plugin, target, on }) => (
+        {rows.map(({ other, offerer, target, on }) => (
           <ListRow
             key={other.id}
-            id={`plugin-${other.id}`}
+            id={`headless-${other.id}`}
             mark={<AppMark app={other} size={16} />}
             title={other.manifest.name}
             sub={
-              pluginPage
+              headlessPage
                 ? on
                   ? 'Attached'
                   : 'Not attached'
-                : `${offerWords(plugin.manifest)}${on ? '' : `, not attached to ${target.manifest.name}`}`
+                : `${offerWords(offerer.manifest)}${on ? '' : `, not attached to ${target.manifest.name}`}`
             }
             actions={
               <Toggle
                 checked={on}
                 disabled={busy}
-                aria-label={`${target.manifest.name} uses ${plugin.manifest.name}`}
-                onChange={(next) => void act(() => client.apps.attach(plugin.id, target.id, next))}
+                aria-label={`${target.manifest.name} uses ${offerer.manifest.name}`}
+                onChange={(next) => void act(() => client.apps.attach(offerer.id, target.id, next))}
               />
             }
           />

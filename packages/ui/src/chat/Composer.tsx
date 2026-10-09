@@ -8,8 +8,9 @@
  * Send both show, and Send steers the running turn.
  */
 import { forwardRef, type ReactNode } from 'react';
+import { useNarrow } from '../narrow.js';
 import type { JSONContent } from '@tiptap/core';
-import type { FileIconSource } from '../panel/fileIcons.js';
+import type { FileIconSource } from '../fileIcons.js';
 import { SendGlyph, StopGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { PromptEditor, type EditorTrigger, type PromptEditorHandle } from './editor.js';
@@ -19,6 +20,8 @@ interface ComposerProps {
    *  switch opens that conversation's draft. */
   draft: JSONContent | null;
   onDraftChange(draft: JSONContent, empty: boolean): void;
+  /** The editor never takes the keyboard focus by itself. */
+  quiet?: boolean;
   placeholder: string;
   /** A request waits in a drawer: the editor rests and the footer hides. */
   answering: boolean;
@@ -38,25 +41,37 @@ interface ComposerProps {
   shelf?: ReactNode;
   /** What leads the footer: the level control. */
   leading?: ReactNode;
+  /** The model picker, after the room and before the tools. */
+  models?: ReactNode;
   /** Attach, and the context ring, before Stop and Send. */
   tools?: ReactNode;
   fileIcon?: FileIconSource;
 }
 
+/** The width under which the footer shows the level by its mark alone. */
+const NARROW_PX = 360;
+
 export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
   function Composer(props, ref) {
+    const [box, narrow] = useNarrow(NARROW_PX);
     const tips = useFloatingTips();
     const stop = tips('stop', 'Stop');
     const sendLabel = props.sendLabel ?? (props.running ? 'Send to the running turn' : 'Send');
     const send = tips('send', sendLabel);
     return (
-      <div className="hs-composer" data-answering={props.answering ? 'true' : undefined}>
+      <div
+        ref={box}
+        className="hs-composer"
+        data-answering={props.answering ? 'true' : undefined}
+        data-narrow={narrow ? 'true' : undefined}
+      >
         {props.dock && <div className="hs-composer-dock">{props.dock}</div>}
         <div className="hs-composer-main">
           {props.shelf}
           <PromptEditor
             ref={ref}
             draft={props.draft}
+            {...(props.quiet && { quiet: true })}
             placeholder={props.placeholder}
             disabled={props.answering}
             onChange={props.onDraftChange}
@@ -69,6 +84,7 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
             <div className="hs-composer-footer">
               {props.leading}
               <span className="hs-composer-fill" />
+              {props.models}
               {props.tools}
               {props.running && (
                 <button

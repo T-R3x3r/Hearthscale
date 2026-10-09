@@ -1,11 +1,11 @@
 /**
- * The `hearthscale` command as a person runs it: the built bundle with a
+ * The `hearthscale` command as a person runs it: the platform's build with a
  * data root named by `HEARTHSCALE_DATA_ROOT`, and the catalogue and the
  * account service on the closed loopback port unless a test names its
  * own. A command either runs to its end or is followed while it runs.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { hearthpBundle, repo } from './repo.ts';
+import { endTree, platformProgram, repo } from './repo.ts';
 import { CLOSED_URL } from './daemon.ts';
 
 export interface CliOptions {
@@ -45,7 +45,7 @@ function environment(options: CliOptions): NodeJS.ProcessEnv {
 
 /** Starts a command and follows its output. */
 export function startCli(args: string[], options: CliOptions): RunningCli {
-  const child = spawn(process.execPath, ['--no-warnings', hearthpBundle, ...args], {
+  const child = spawn(platformProgram(), args, {
     cwd: repo,
     env: environment(options),
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -87,23 +87,26 @@ export function startCli(args: string[], options: CliOptions): RunningCli {
   };
 }
 
-/** Runs a command to its end; one that outlives the bound is killed and
- *  fails the test. */
+/** Runs a command to its end; one that outlives the bound fails the test
+ *  once it and every process it started have ended. */
 export async function runCli(args: string[], options: CliOptions, ms = 60_000): Promise<CliResult> {
   const running = startCli(args, options);
   if (options.input === undefined) running.child.stdin!.end();
   const code = await new Promise<number | null>((resolve, reject) => {
+    let outlived = false;
     const timer = setTimeout(() => {
-      running.child.kill();
-      reject(
-        new Error(
-          `hearthscale ${args.join(' ')} did not end in ${ms} ms:\n${running.stdout()}\n${running.stderr()}`,
+      outlived = true;
+      void endTree(running.child).then(() =>
+        reject(
+          new Error(
+            `hearthscale ${args.join(' ')} did not end in ${ms} ms:\n${running.stdout()}\n${running.stderr()}`,
+          ),
         ),
       );
     }, ms);
     running.child.once('close', (exitCode) => {
       clearTimeout(timer);
-      resolve(exitCode);
+      if (!outlived) resolve(exitCode);
     });
   });
   return { code, stdout: running.stdout(), stderr: running.stderr() };

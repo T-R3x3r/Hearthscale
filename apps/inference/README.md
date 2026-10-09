@@ -2,9 +2,12 @@
 
 The Rust inference plane: `hearthd`, the daemon, and `shell`, the Tauri
 program that embeds it and draws the tray and the dashboard (`shell/ui`, the
-pnpm member `@hearthscale/inference-ui`, on `@hearthscale/ui`). The desktop
-and the platform reach it only through the contract in
-`hearthd/src/contract.rs`; it never runs model-generated tools.
+pnpm member `@hearthscale/inference-ui`, on `@hearthscale/ui` and
+`@hearthscale/contract`). The platform reaches it through the contract in
+`hearthd/src/contract.rs` and three routes of its local plane: model pulls
+(`/local/models/pull`) and the performance reports (`/local/reports`,
+`/local/reports/sharing`). The desktop only starts it and probes
+`/control/health`. It never runs model-generated tools.
 
 ## Runtimes
 
@@ -16,6 +19,15 @@ more source of builds, read with the family's release layout and listed in
 the family's dropdown with its source. One build is selected per family and
 one runs at a time. Installs verify the digest, unpack into staging and
 survey the executable before it can be selected.
+
+The selected build reads every present model of its family with its fit
+tool (`reads.rs`): at start, after each change of the library or the
+engines, and before each load. A model whose file it cannot read — a
+tensor type, a format or an architecture that build does not know — is
+listed `unavailable`, in words that name the family's installed build
+that can read it or say that one is added as a fork on the Runtime page,
+and a load of it is refused as `model_unavailable`. The fit tool's own
+words go to the log.
 
 Two shapes (`Shape` in `engines.rs`): a **server** family (llama.cpp) runs
 one router child (`router.rs`) on a loopback port with a per-start key; a
@@ -30,33 +42,85 @@ command line and reads from the output.
 memory from the system, never from a runtime: on Windows, DXGI names each
 adapter and its PDH counters give the used memory (CUDA's own free figure
 is 1.6 to 2.7 GB too high on an RTX 3080, a Vulkan budget about 2 GB); NVML
-and the amdgpu counters on Linux; one pool on a Mac. Each loaded model
-holds a claim, planned from `llama-fit-params` (`fit.rs`) and replaced by
-the buffer sizes its child prints at `log-verbosity = 4` plus the context
-its process took. `decide` in `memory/mod.rs` gives a load its budget, or
-unloads idle models first, or has it wait for busy ones, or refuses it; the
-budget reaches the engine as that model's own `fit-target`, stated in the
-build's view of free memory. A smaller model does not push out a larger one
-used within two minutes. The sweeper unloads an idle model whose process
-lost graphics memory to the driver since it loaded: Windows moves memory
-off a full card without an error, and the model then runs several times
-slower. `GET /local/memory` is the dashboard's Memory view.
+and the amdgpu counters on Linux; one pool on a Mac. On Windows it also
+reads what the system can still commit: Windows charges a program's
+graphics memory to the commit (RAM and page file together) as well, so a
+model on the card takes commit it never takes of RAM.
+
+A language model's load follows one plan (`memory/plan.rs`), and the
+catalogue states the same plan for each present model (`memory` on the row:
+the figures and the words the dashboard and the picker show). The plan
+reads `llama-fit-params` (`fit.rs`) with the server's slots (four, sharing
+one cache, where none is set), and adds what no buffer line states: the
+graphics memory the process takes of its own on each device, the system
+memory the runtime takes of its own (learned per build and model from each
+load: the process's private bytes less its graphics memory less its
+buffers, kept in the measurement record), the prompt cache (`cache-ram`,
+half of what stays free beside the load) and the context checkpoints of a
+model with recurrent or sliding-window state (the Server sets
+`ctx-checkpoints` to the spacing the build publishes over the context, plus
+three a task adds). The claim holds what the process holds once loaded and
+what it may still fill; the measured claim takes the system's figure for
+the process. With no context set, the plan takes the longest whose every
+layer fits the graphics devices, as the runtime's own fit would.
+
+`decide` in `memory/mod.rs` gives a load its budget, or unloads idle models
+first, or has it wait for busy ones, or refuses it. A load must fit what is
+free now (system memory less a tenth of it, at least 2 GB, kept free, less
+what loaded models may still fill) and on Windows what can still be
+committed; where it does not, the plan shortens its context down to
+`fitMinContext`, and past that the load is refused in words that say what
+it needs, what is free, and to close other programs or choose a smaller
+model. The budget reaches the engine as that model's own `fit-target`,
+stated in the build's view of free memory. A smaller model does not push
+out a larger one used within two minutes. The sweeper unloads an idle model
+whose process lost graphics memory to the driver since it loaded: Windows
+moves memory off a full card without an error, and the model then runs
+several times slower. `GET /local/memory` is the dashboard's Memory view.
+
+A model goes by one label (`library::label`): each catalogue row carries
+it as `label`, the dashboard, the tray and the platform show it, and every
+word of the broker names the model by it. No client builds it again.
+
+Each catalogue row of a present language model states `fits`
+(`memory::roomy`): whether the computer holds the model's files and
+still leaves half of its system memory to the person's programs, the
+system and the platform. It weighs total memory only, never what is free
+at the moment, so it reads the same at every start; the platform's
+Automatic pick passes over a row that does not fit.
 
 Media jobs run on two lanes (`render.rs`): images and music on the first
-graphics device, speech and transcription on the CPU. A job asks the same
-broker for a budget (`reserve_job`) and holds a busy claim while it runs;
-an image or music job has a floor below which it cannot compute, so it
-waits or makes room rather than shrink past it. stable-diffusion.cpp takes
-the budget as `--auto-fit --max-vram` where the person set no placement of
-their own; the music worker holds PyTorch to it and, where the person chose
-no memory mode, gets `none`, `model` or `group` by what fits. One-at-a-time
-mode keeps the old gate: it waits for turns and unloads every text model.
+graphics device, speech and transcription on the CPU. A job follows a plan
+too (`memory/media.rs`), which the same broker weighs (`reserve_job`), and
+the catalogue states the same plan for each present media model: for a
+picture of the size its settings ask, a clip of the length they ask, else
+the longest text, audio or clip a request may carry. `job.rs` reads each
+job's process as it runs: on Windows its peak commit (the system's own
+counter, graphics memory included) and its graphics memory every 100 ms;
+on Linux its peak resident memory. The measurement record keeps what the
+latest job of each request size held, by build, model and whether an
+image was drawn in tiles. The plan for a request is what a job of that
+size held; between two sizes, for an image the line through them and
+otherwise what the larger held; past the largest, the growth between the
+two largest sizes goes on, in the square of the pixels for an image. A
+model with no measured job takes its weights and the most the build's
+other models held beyond theirs; a build's first job plans its weights
+alone. Where the whole picture does not get the graphics memory it needs
+now, the plan draws it in tiles; past that the job is refused before its
+process starts, in the words of a language model's load. The ledger holds
+the plan while the job runs, and the runtime may take all a new load could
+have of the device: stable-diffusion.cpp places its parts itself under
+`--auto-fit --max-vram` where the person set no placement of their own, so
+what a job holds follows what the card has free. The music worker holds
+PyTorch to that budget and, where the person chose no memory mode, gets
+`none`, `model` or `group` by what fits. In one-at-a-time mode a job waits
+for its turn and unloads every text model.
 
 `measurements.rs` appends one JSON line per load, completion and media job
 to `<data>/measurements.jsonl` (rotated at 8 MiB): load seconds with the
 planned and measured claims, prompt and answer speed from the engine's own
-`timings`, job seconds with the budget. No prompt, answer, file name or
-path. The broker weighs an eviction by the model's last measured load time.
+`timings`, job seconds with the request's size, the plan and what the
+process held. No prompt, answer, file name or path. The broker weighs an eviction by the model's last measured load time.
 
 `reports.rs` builds the weekly performance report from that record: the
 hardware (`sysinfo`, the probe, the driver versions), and per model its
@@ -125,16 +189,19 @@ machine with no screen, named with the Server window's words; each listing takes
 `--json`, and anything that downloads, deletes or replaces asks first
 unless `--yes` is given. A verb whose argument is left out offers what fits
 in an `inquire` picker, but only when stdin and stdout are both a terminal;
-a script gets an error naming what to pass. Only `run`, `id` and `service`
-work with no daemon: `id` reads the key files, `service` writes what the
-platform uses to start a person's own programs — a systemd user unit, a
-launchd agent, a logon entry — and everything else says which command
-starts one.
+a script gets an error naming what to pass. `hello` checks a device's
+handshake and `chat` streams one prompt's answer, over loopback or, with
+`--node`, over iroh to another device. `run`, `id`, `service` and the two
+verbs with `--node` work with no daemon: `id` reads the key files,
+`service` writes what the platform uses to start a person's own programs —
+a systemd user unit, a launchd agent, a logon entry — and everything else
+says which command starts one.
 
 A bare `hearthd` opens the dashboard (`src/cli/dashboard/`, ratatui), on
 the window's pages: Overview, Explore, My models, Runtime, API & access and
-Account. It reads the same routes once a second and runs the commands' own
-actions: each command's module keeps its rows, its states and which rows an
+Account. It reads the same routes again whenever the daemon's event
+streams say something changed, every 3 seconds besides, and at once after
+each action, and it runs the commands' own actions: each command's module keeps its rows, its states and which rows an
 action fits, and both the tables and the dashboard draw from them. Where no daemon answers,
 the dashboard starts one in its own process, logging only to the file, and
 stops it on quit. `run`, `status` and the dashboard open with
@@ -162,13 +229,14 @@ A separate Cargo workspace, which builds into its own `target/`:
 
 ```
 cargo check --workspace
-cargo build --release -p hearthscale-server
-node scripts/stage.mjs
+cargo build --release --workspace
+node scripts/stage.mjs --release
 ```
 
 The daemon lives inside the Server executable, so a daemon change needs the
-release build copied to `apps/desktop/resources/inference/Hearthscale Server.exe`
-before the dev desktop shows it. A dashboard change needs `pnpm build` in
+release build staged into `apps/desktop/resources/inference` by
+`tools/release/stage-resources.mjs`, which needs the platform's release
+build too, before the dev desktop shows it. A dashboard change needs `pnpm build` in
 `shell/ui` before that build, since the page is embedded at compile time.
 `scripts/stage.mjs` copies the model catalogue beside the executable and into
 the Tauri resource directory; no runtime binary is packaged — the daemon
@@ -176,9 +244,9 @@ fetches each family's default build on its first boot.
 
 ## Traps
 
-- A persisted record that predates a new required field (`engines.json`,
-  `plans/*.json`) stops the boot; there is no migration, delete or rewrite
-  the record.
+- An `engines.json` that predates a new required field stops the boot;
+  there is no migration, delete or rewrite the record. A `plans/*.json`
+  that does not parse is logged and left out.
 - An Electron main-process exception on the desktop opens a modal "Error"
   dialog that freezes every request to the platform; look for that window
   before hunting a deadlock in the Server.

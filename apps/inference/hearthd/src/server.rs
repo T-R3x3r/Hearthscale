@@ -919,13 +919,14 @@ async fn submit_image(
             &engines.selected_values("stable-diffusion.cpp"),
         )?;
     }
+    let (width, height) = config.size();
     state.renders.submit(crate::render::Job::new(
         model.id,
         prompt,
         crate::render::Input::Image(crate::render::ImageInput {
             negative: config.negative_prompt.unwrap_or_default(),
-            width: config.width.unwrap_or(512),
-            height: config.height.unwrap_or(512),
+            width,
+            height,
             steps: config.steps.unwrap_or(20),
             seed: config.seed.unwrap_or(-1),
             cfg_scale: config.cfg_scale,
@@ -1315,6 +1316,7 @@ async fn local_survey(State(state): State<SharedState>) -> Response {
                 row.status = surveyed.status;
                 row.supported_options = surveyed.supported_options;
                 row.supported_values = surveyed.supported_values;
+                row.checkpoint_spacing = surveyed.checkpoint_spacing;
             }
         }
         guard.devices = engines.devices;
@@ -1378,6 +1380,16 @@ async fn local_engines_select(
     let server =
         state.engines.lock().unwrap().shape_of(&pick.engine) == Some(crate::engines::Shape::Server);
     if server {
+        // What the plans weigh is the devices the selected build sees.
+        let binary = state.engines.lock().unwrap().selected_binary(&pick.engine);
+        let devices = match binary {
+            Ok(binary) => crate::engines::list_devices(&binary).await,
+            Err(e) => Err(e),
+        };
+        match devices {
+            Ok(devices) => state.engines.lock().unwrap().devices = devices,
+            Err(e) => return refuse(e),
+        }
         state.router_stop(&pick.engine).await;
         if let Err(e) = state.router_start(&pick.engine).await {
             return refuse(e);
@@ -1591,11 +1603,10 @@ async fn local_plans_discard(
     }
 }
 
-/// What a model takes under the settings the resolution order gives it,
-/// from the build's fit tool, against what the memory broker could give a
-/// new load now without unloading anything: whether the whole model fits
-/// on its devices that way, the graphics memory it would take, and the
-/// graphics memory there is for it.
+/// The plan of a model's load under the settings the resolution order
+/// gives it, from the build's fit tool, against the memory as it stands
+/// with the model itself unloaded: the plan the catalogue states for the
+/// model's saved settings, for the settings the person is editing.
 async fn local_models_estimate(
     State(state): State<SharedState>,
     Json(req): Json<LoadRequest>,
@@ -1606,7 +1617,7 @@ async fn local_models_estimate(
             fail("model_unknown", format!("no model named {}", req.id)),
         );
     };
-    let Some(weights) = crate::library::weights_path(&model).filter(|p| p.exists()) else {
+    if !crate::library::weights_path(&model).is_some_and(|p| p.exists()) {
         return error(
             StatusCode::CONFLICT,
             fail(
@@ -1614,11 +1625,10 @@ async fn local_models_estimate(
                 format!("{} is not downloaded", model.id),
             ),
         );
-    };
-    let server = match state.engines.lock().unwrap().selected_binary(&model.engine) {
-        Ok(exe) => exe,
-        Err(e) => return error(StatusCode::CONFLICT, e),
-    };
+    }
+    if let Err(e) = state.engines.lock().unwrap().selected_binary(&model.engine) {
+        return error(StatusCode::CONFLICT, e);
+    }
     let config = state.resolved_config(&model, &req.config);
     let library = state.models();
     let validation = {
@@ -1647,48 +1657,28 @@ async fn local_models_estimate(
         Ok(args) => args,
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
-    let estimate = match crate::fit::estimate(&server, &weights, &args).await {
+    let estimate = match crate::reads::estimate(&state, &model, &args).await {
         Ok(estimate) => estimate,
         Err(e) => return refuse(e),
     };
-    let mib = |part: &str| {
-        model
-            .files
-            .iter()
-            .filter(|file| file.part == part)
-            .map(|file| file.size_bytes)
-            .sum::<u64>()
-            / (1024 * 1024)
-    };
-    let need = estimate.need(&crate::fit::Load {
-        weights_mib: mib("weights") + mib("shard"),
-        projector_mib: mib("projector") * 4 / 3,
-        projector_on_device: config.offload_projector != Some(false),
-        mixture: false,
-        batch_set: true,
-    });
     let snapshot = crate::memory::probe::snapshot(&estimate.listed);
     let settings = state.settings.read().unwrap().clone();
-    let limits = crate::memory::limits(&settings, &snapshot.system);
     let holders: Vec<crate::memory::Holder> = state
         .memory_holders()
         .await
         .into_iter()
         .filter(|holder| holder.id != model.id)
         .collect();
-    let headroom = crate::memory::headroom(&snapshot, &limits, &holders);
-    let gpu: u64 = need.devices.values().sum();
-    let free: u64 = need
-        .devices
-        .keys()
-        .map(|device| headroom.devices.get(device).copied().unwrap_or(0))
-        .sum();
-    Json(json!({
-        "fits": headroom.holds(&need, &snapshot),
-        "gpuBytes": gpu * 1024 * 1024,
-        "freeBytes": free * 1024 * 1024,
-    }))
-    .into_response()
+    match state.memory_plan(&model, &config, &estimate, &snapshot, &holders, &settings) {
+        Some(plan) => Json(plan).into_response(),
+        None => error(
+            StatusCode::CONFLICT,
+            fail(
+                "engine_absent",
+                format!("No usable {} build is selected", model.engine),
+            ),
+        ),
+    }
 }
 
 /// The memory view: every device and system memory as the system reads
@@ -2096,11 +2086,14 @@ fn read_json_file(path: &std::path::Path) -> serde_json::Value {
         .unwrap_or(serde_json::Value::Null)
 }
 
-/// The machine-shared appearance preference with the selected colourway's
-/// two palettes, for the shell UI. Mirrors the desktop app's reader: the
-/// shared file first, this app's own data-dir file overriding per field. A
-/// colourway is a folder under the shared themes directory holding
-/// `manifest.json` (its name), `light.css` and `dark.css`.
+/// The machine-shared appearance preference for the shell UI: the scheme,
+/// and for each scheme the colourway folder it names, with that scheme's
+/// sheet where the shared themes directory holds the folder. Mirrors the
+/// desktop app's reader: the shared file first, this app's own data-dir
+/// file overriding per field. A colourway there is a folder holding
+/// `manifest.json` (its name), `light.css` and `dark.css`; a colourway
+/// that ships with the client is not there, and the UI wears it from the
+/// client's own folder of them.
 async fn local_appearance() -> Response {
     let shared = crate::paths::shared_dir();
     let mut scheme = "system".to_string();
@@ -2124,15 +2117,19 @@ async fn local_appearance() -> Response {
         }
     }
     // Each scheme wears its own colourway's sheet for that scheme.
-    let sheet = |folder: Option<String>, file: &str| -> Option<String> {
-        let dir = shared.join("themes").join(folder?);
-        read_json_file(&dir.join("manifest.json"))
-            .get("name")?
-            .as_str()?;
-        std::fs::read_to_string(dir.join(file)).ok()
+    let worn = |folder: Option<String>, file: &str| -> serde_json::Value {
+        let Some(folder) = folder else {
+            return serde_json::Value::Null;
+        };
+        let dir = shared.join("themes").join(&folder);
+        let sheet = read_json_file(&dir.join("manifest.json"))
+            .get("name")
+            .and_then(|name| name.as_str())
+            .and_then(|_| std::fs::read_to_string(dir.join(file)).ok());
+        json!({ "folder": folder, "sheet": sheet })
     };
-    let light = sheet(light_name, "light.css");
-    let dark = sheet(dark_name, "dark.css");
+    let light = worn(light_name, "light.css");
+    let dark = worn(dark_name, "dark.css");
     Json(json!({ "scheme": scheme, "light": light, "dark": dark })).into_response()
 }
 

@@ -22,14 +22,19 @@
       "types": "./dist/docs.d.ts",
       "default": "./dist/docs.js"
     },
-    "./ui.css": "./dist/ui.css"
+    "./kit": {
+      "types": "./dist/kit.d.ts",
+      "default": "./dist/kit.js"
+    },
+    "./ui.css": "./dist/ui.css",
+    "./view-host/*": "./dist/view-host/*"
   },
   "files": [
     "dist"
   ],
   "scripts": {
     "icons": "node scripts/remix-icons.mjs && node scripts/brand-marks.mjs",
-    "build": "pnpm --filter @hearthscale/contract build && node scripts/remix-icons.mjs && node scripts/brand-marks.mjs && node ../../web/brand/generate-shader-mark.mjs && tsc -p tsconfig.build.json && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/vendor-fonts.mjs && node scripts/bundles.mjs",
+    "build": "pnpm --filter @hearthscale/contract build && node scripts/remix-icons.mjs && node scripts/brand-marks.mjs && node ../../web/brand/generate-shader-mark.mjs && tsc -p tsconfig.build.json && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/tokens.mjs && node scripts/vendor-fonts.mjs && node scripts/bundles.mjs",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
@@ -42,10 +47,9 @@
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "esbuild": "^0.24.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "remixicon": "^4.9.1",
+    "remixicon": "4.8.0",
     "simple-icons": "16.30.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.6.0"

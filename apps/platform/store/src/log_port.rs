@@ -1,0 +1,99 @@
+//! The session store as the agent harness reads and appends to it.
+
+use contract::session::{Entry, EntryBody, SessionCell, SessionProcess};
+use ports::sessions::{AppendOptions, CreateOptions, SessionLog, SessionState, Summary};
+
+use crate::index::{ListOptions, SpawnedBy};
+use crate::sessions::{SessionStore, filed_project};
+use contract::session::SessionRecord;
+
+fn summary_of(record: SessionRecord) -> Summary {
+    Summary {
+        id: record.id,
+        app: record.app,
+        title: record.title,
+        status: record.status,
+        spawned_by: record.spawned_by,
+        started_by: record.started_by,
+        authority_session: record.authority_session,
+        spent: record.spent,
+    }
+}
+
+impl SessionLog for SessionStore {
+    fn open(&self, id: &str) -> Result<Option<SessionState>, String> {
+        self.with_session(id, |state| SessionState {
+            created: state.created.clone(),
+            entries: state.entries.clone(),
+            leaf: state.leaf.clone(),
+            titled: state.titled,
+            model: state.model.clone(),
+            project: filed_project(state),
+            open_turn: state.open_turn.clone(),
+            last_turn: state.last_turn.clone(),
+            spent: state.spent,
+            roots: state.roots.clone(),
+            read_paths: state.read_paths.clone(),
+            descriptions: state.descriptions.clone(),
+            fold: state.fold,
+            cleared: state.cleared,
+        })
+        .map_err(|e| e.to_string())
+    }
+
+    fn summary(&self, id: &str) -> Result<Option<Summary>, String> {
+        SessionStore::summary(self, id)
+            .map(|record| record.map(summary_of))
+            .map_err(|e| e.to_string())
+    }
+
+    fn helpers(&self, id: &str) -> Result<Vec<Summary>, String> {
+        SessionStore::helpers(self, id)
+            .map(|records| records.into_iter().map(summary_of).collect())
+            .map_err(|e| e.to_string())
+    }
+
+    fn leaf(&self, id: &str) -> Result<Option<String>, String> {
+        SessionStore::leaf(self, id).map_err(|e| e.to_string())
+    }
+
+    fn leaf_path(&self, id: &str) -> Result<Vec<Entry>, String> {
+        SessionStore::leaf_path(self, id).map_err(|e| e.to_string())
+    }
+
+    fn append(&self, id: &str, body: EntryBody, options: AppendOptions) -> Result<Entry, String> {
+        SessionStore::append(self, id, body, options).map_err(|e| e.to_string())
+    }
+
+    fn create(&self, options: CreateOptions) -> Result<String, String> {
+        SessionStore::create(self, options).map_err(|e| e.to_string())
+    }
+
+    fn open_turns(&self) -> Result<Vec<String>, String> {
+        SessionStore::open_turns(self)
+            .map(|rows| rows.into_iter().map(|row| row.id).collect())
+            .map_err(|e| e.to_string())
+    }
+
+    fn running_processes(&self) -> Result<Vec<(String, Vec<SessionProcess>)>, String> {
+        let listed = self
+            .list(&ListOptions::default())
+            .map_err(|e| e.to_string())?;
+        Ok(listed
+            .into_iter()
+            .filter(|record| !record.processes.is_empty())
+            .map(|record| (record.id, record.processes))
+            .collect())
+    }
+
+    fn running_cells(&self) -> Result<Vec<(String, Vec<SessionCell>)>, String> {
+        let listed = self
+            .list_all(None, SpawnedBy::Any)
+            .map_err(|e| e.to_string())?;
+        Ok(listed
+            .into_iter()
+            .filter(|record| !record.cells.is_empty())
+            .map(|record| (record.id, record.cells))
+            .collect())
+    }
+}

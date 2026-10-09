@@ -25,6 +25,7 @@ export function Empty() {
         hint="Read at the top of every turn in this session, before anything you write."
         placeholder="Reply in British English. Never edit files under vendor/."
         initial=""
+        action="Save"
         onSave={() => {}}
         onCancel={() => {}}
       />
@@ -43,6 +44,7 @@ export function WithText() {
         initial={
           'Reply in British English.\nNever edit files under vendor/.\nRun the typecheck before you say a change is done.'
         }
+        action="Save"
         onSave={() => {}}
         onCancel={() => {}}
       />

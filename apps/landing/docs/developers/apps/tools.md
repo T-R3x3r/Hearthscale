@@ -9,7 +9,7 @@ A tool is a named operation a model can request. Declare it in `app.json` with i
 
 Choose a specific name and description. Explain when the tool should be used and what it answers. Prefer a small operation with a clear result to a tool that takes free-form instructions and does unrelated work.
 
-The names `read`, `write`, `edit`, `find`, `grep`, `bash`, `bash_wait`, `exec`, `exec_wait`, `generate`, `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent`, `finish`, `ask`, `memory`, `tool_search` and `tool_call` belong to Hearthscale's [core tools](/docs/developers/apps/agent#tools); an app's tool cannot take one. Other apps see an offered tool as `<app id>_<name>`, so that name cannot be a core tool's either.
+The names `read`, `write`, `edit`, `find`, `grep`, `bash`, `bash_wait`, `exec`, `exec_wait`, `generate`, `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent`, `finish`, `ask`, `memory`, `tool_search`, `tool_call` and `workspace_open` belong to Hearthscale's [core tools](/docs/developers/apps/agent#tools); an app's tool cannot take one. Other apps see an offered tool as `<app id>_<name>`, so that name cannot be a core tool's either.
 
 ## Define the input
 
@@ -38,13 +38,13 @@ The model sees the schema, and Hearthscale checks every call against it before t
 }
 ```
 
-A tool that declares it answers one object that matches it, and an answer that does not match is refused. The model sees the result's type in the tool's definition, a [program](/docs/developers/apps/agent#programs) reads its fields directly, and a [view](/docs/developers/apps/views) or another app reads the object.
+A tool that declares it answers one object that matches it, and an answer that does not match is refused. The model sees the result's type in the tool's definition, a [program](/docs/developers/apps/agent#programs) reads its fields directly, and a [view](/docs/developers/views) or another app reads the object.
 
 ## Declare effects honestly
 
 `mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the person agrees to them when the app is enabled; the body cannot lower them. A body that reaches out through `ctx.net`, `ctx.oauth.login` or the browser must belong to a tool declared `outbound`, and a body that calls `ctx.fs.write`, `edit` or `export`, `ctx.exec.run`, or `ctx.sessions.create` or `send` must belong to a tool declared `mutating`.
 
-The flags declare what a body does, for the permission level and for the person; they are not a fence around your backend: `activate`, `invoke` handlers, timers and a body's requests after its call has ended run with no flag, and `ctx.oauth.token` and `ctx.oauth.logout` may reach the service from any body, for a refresh and for a revocation.
+The flags declare what a body does, for the permission level and for the person; they are not a fence around your backend: `activate`, timers and a body's requests after its call has ended run with no flag, and `ctx.oauth.token` and `ctx.oauth.logout` may reach the service from any body, for a refresh and for a revocation.
 
 They decide when a person is asked. Under the **Supervised** permission level, a tool that neither changes anything nor sends anything runs without a card, and any other tool asks first. **Auto** never asks: it runs a tool that only reads with no review, and sends any other tool to a review, which runs it or refuses it with a reason the model reads. **Full access** runs every tool. When another app calls a tool you offer, the person can allow it always on its card; it then runs with no card and no review at every level. A tool that sends a message must not call itself a read-only lookup. See [the permission levels](/docs/developers/apps/permissions#levels).
 
@@ -53,9 +53,12 @@ They decide when a person is asked. Under the **Supervised** permission level, a
 `backend.js` exports one body per declared tool. A body receives the input the model sent and the run:
 
 ```javascript title="backend.js"
-'use strict';
+let ctx;
 
-module.exports = {
+export default {
+  activate(context) {
+    ctx = context;
+  },
   tools: {
     async report(input, run) {
       run.signal.throwIfAborted();
@@ -71,7 +74,7 @@ module.exports = {
 };
 ```
 
-`ctx` is what `activate(ctx)` received; keep it in a module variable. A body that needs no context, like the first app's, can leave `activate` out.
+`ctx` is what `activate(ctx)` received; keep it in a module variable. A body that needs no context, like the first app's, can leave `activate` out. See [the backend API](/docs/developers/reference/context) for everything `ctx` offers.
 
 | Property             | What it is                                                                                                                         |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -97,6 +100,24 @@ A picture or a file goes into the asset store with `ctx.assets.put` and is answe
 
 Throw an error when the operation failed, rather than reporting success because part of it worked. The model reads the message and can react to it. Keep credentials and unrelated private data out of results and logs.
 
+## Tools for your views {#visibility}
+
+`visibility`, as MCP Apps names it, says who may call a tool: `model`, the agents, and `app`, your app's own views. Without it, both may: your agent names the tool in `agent.tools`, and a view calls it with `tools/call`. `["app"]` makes it a tool for your views alone: no agent sees it, and no other app can be offered it. This is how a view asks the backend for anything it computes for the view alone. `["model"]` keeps a tool from your views.
+
+```json
+{
+  "name": "listing",
+  "title": "List the schedules",
+  "description": "The schedules the view shows.",
+  "input": { "type": "object" },
+  "mutating": false,
+  "outbound": false,
+  "visibility": ["app"]
+}
+```
+
+A tool for your views that changes something or reaches out runs on the person's click inside a view that fills a tab, at every level, because the person accepted it with the app; see [Call a tool](/docs/developers/views#tools). The `@` list runs its tool at every level too. A [quick action](/docs/developers/apps/surfaces#quick-actions) and a [settings button](/docs/developers/apps/settings) are the person's own act as well, decided at the app's level: a tool that changes something or reaches out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the person allowed it always.
+
 ## Offer it to other apps
 
-Every declared tool is one the app's own agents may name. To let other apps call it, list it under `capabilities.tools`; see [the capability bus](/docs/developers/apps/capabilities).
+Every declared tool is one the app's own agents may name, unless only its views may call it. To let other apps call it, list it under `capabilities.tools`; see [the capability bus](/docs/developers/apps/capabilities).

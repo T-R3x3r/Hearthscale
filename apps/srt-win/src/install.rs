@@ -257,6 +257,24 @@ pub(crate) fn read_cred_blob(account: &str) -> Result<Vec<u8>> {
 }
 
 /// Whether `account`'s credential blob exists AND decrypts.
+/// Whether the install is complete: the marker at this version, the
+/// account in the group, and its credential readable.
+pub fn provisioned() -> bool {
+    use crate::{sam, sid};
+    let marker_ok = read_setup()
+        .ok()
+        .flatten()
+        .is_some_and(|s| s.marker_version == SETUP_VERSION);
+    let in_group = || match (
+        sid::lookup_account_sid(user::SANDBOX_ACCOUNT),
+        sid::lookup_account_sid(user::SANDBOX_GROUP),
+    ) {
+        (Ok(account), Ok(group)) => sam::is_member_of(&group, &account).unwrap_or(false),
+        _ => false,
+    };
+    marker_ok && in_group() && cred_present(user::SANDBOX_ACCOUNT)
+}
+
 pub fn cred_present(account: &str) -> bool {
     read_cred_blob(account)
         .and_then(|b| dpapi::unprotect(&b))

@@ -16,12 +16,12 @@ interface ShellCommand {
 }
 
 export const COMMANDS: ShellCommand[] = [
-  { id: 'sidebar.toggle', title: 'Toggle sidebar', default: 'Control+B' },
-  { id: 'panel.toggle', title: 'Toggle panel', default: 'Control+.' },
+  { id: 'settings.navigation', title: 'Toggle settings navigation', default: null },
   { id: 'tab.new', title: 'New browser tab', default: 'Control+T' },
-  { id: 'files.open', title: 'Open files panel', default: 'Control+P' },
-  { id: 'terminal.open', title: 'Open terminal', default: 'Control+`' },
   { id: 'settings.open', title: 'Open settings', default: 'Control+,' },
+  { id: 'tile.split', title: 'Split right', default: 'Control+\\' },
+  { id: 'tile.maximize', title: 'Maximize or restore tile', default: 'Control+Shift+M' },
+  { id: 'tile.close', title: 'Close tab', default: 'Control+W' },
 ];
 
 /** One key press as a DOM keydown and Electron's input event both

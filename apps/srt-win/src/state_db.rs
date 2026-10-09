@@ -27,18 +27,19 @@
 //!
 //! ## Locking
 //!
-//! Every change runs under an exclusive file lock on `.acl-init.lock`
-//! beside the DB (a file lock, not a named mutex: a sandbox child
-//! could squat a well-known named object, while the lock file lives in
-//! a directory the account is denied, and the kernel drops the lock
-//! when its holder dies). The lock is waited for without a deadline,
-//! because the walk of a large tree runs under it.
+//! Every change, the set-up of a new DB included, runs under an
+//! exclusive file lock on `.acl-init.lock` beside the DB (a file
+//! lock, not a named mutex: a sandbox child could squat a well-known
+//! named object, while the lock file lives in a directory the account
+//! is denied, and the kernel drops the lock when its holder dies). The
+//! lock is waited for without a deadline, because the walk of a large
+//! tree runs under it.
 
 use anyhow::{Context, Result, anyhow, bail};
 use rusqlite::{Connection, OptionalExtension, params};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::HANDLE;
 
 use crate::acl::{self, SbAce};
@@ -155,8 +156,55 @@ fn query_vec<T, P: rusqlite::Params>(
 /// Open (creating if needed) the DB. Stamps the parent directory
 /// real-user-only (plus a sandbox-group DENY) on EVERY open: rows
 /// here DRIVE ACL mutations, so the account must not be able to seed
-/// them.
-pub fn open_db() -> Result<Connection> {
+/// them. What goes wrong on the way without stopping the open is added
+/// to `warnings`, in the words the helper prints.
+pub fn open_db(warnings: &mut Vec<String>) -> Result<Connection> {
+    open(warnings, false)
+}
+
+/// Open the DB; a DB not yet at [`SCHEMA_VERSION`] is set up under the
+/// lock, which `held` says the caller already holds. The switch into
+/// WAL reads the header and then upgrades to a write, and SQLite never
+/// waits on a busy upgrade: two openers that set up a new DB at once
+/// fail one of them with "database is locked".
+fn open(warnings: &mut Vec<String>, held: bool) -> Result<Connection> {
+    let path = stamped_dir(warnings)?.join("state.db");
+    if let Some(conn) = open_set_up(&path)? {
+        return Ok(conn);
+    }
+    let _mutex = if held {
+        None
+    } else {
+        Some(InitMutex::acquire()?)
+    };
+    open_db_at(&path)
+}
+
+/// The DB at `path` when it is already at [`SCHEMA_VERSION`]; such an
+/// open writes nothing.
+fn open_set_up(path: &std::path::Path) -> Result<Option<Connection>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let conn = Connection::open(path).with_context(|| format!("sqlite open {}", path.display()))?;
+    let ver: Option<i64> = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).ok();
+    if ver != Some(SCHEMA_VERSION) {
+        return Ok(None);
+    }
+    configure(&conn)?;
+    Ok(Some(conn))
+}
+
+/// The settings each connection holds for itself.
+fn configure(conn: &Connection) -> Result<()> {
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.pragma_update(None, "busy_timeout", 5000)?;
+    Ok(())
+}
+
+/// The DB's directory, created and stamped real-user-only.
+fn stamped_dir(warnings: &mut Vec<String>) -> Result<PathBuf> {
     let dir = session_store_dir()?;
     std::fs::create_dir_all(&dir).with_context(|| format!("create_dir_all {}", dir.display()))?;
     let dir_str = dir.to_str().ok_or_else(|| {
@@ -170,75 +218,36 @@ pub fn open_db() -> Result<Connection> {
     // it the real-user-only allow set still excludes the account.
     let deny_sid = crate::sid::lookup_account_sid(crate::user::SANDBOX_GROUP).ok();
     if let Err(e) = acl::stamp_dir_inheriting(dir_str, deny_sid.as_deref()) {
-        eprintln!(
+        warnings.push(format!(
             "srt-win: WARNING: failed to stamp state-DB dir {} \
              real-user-only: {e:#}",
             dir.display()
-        );
+        ));
     }
-    open_db_at(&dir.join("state.db"))
+    Ok(dir)
 }
 
-/// Open the DB at `path` with [`SCHEMA_SQL`] at [`SCHEMA_VERSION`].
-/// A schema mismatch renames the old DB aside and recreates a fresh
-/// one — no migration.
+/// Open the DB at `path` with [`SCHEMA_SQL`] at [`SCHEMA_VERSION`],
+/// under the lock. A new DB is set up; a DB at another schema version
+/// is refused.
 fn open_db_at(path: &std::path::Path) -> Result<Connection> {
-    if path.exists() {
-        let probe = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY);
-        if let Ok(c) = probe {
-            // A garbage (non-SQLite) file fails the pragma — mark it
-            // ver -1 so it takes the rename-away path below.
-            let ver: i64 = c
-                .query_row("PRAGMA user_version", [], |r| r.get(0))
-                .unwrap_or(-1);
-            drop(c);
-            if ver != 0 && ver != SCHEMA_VERSION {
-                let dir = path
-                    .parent()
-                    .ok_or_else(|| anyhow!("state DB path '{}' has no parent", path.display()))?;
-                let stem = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("state.db");
-                let ts = unix_now();
-                let bak = dir.join(format!("{stem}.v{ver}.{ts}.bak"));
-                std::fs::rename(path, &bak).map_err(|e| {
-                    if e.raw_os_error() == Some(32) {
-                        anyhow!(
-                            "rename incompatible state DB {} → {}: {e} \
-                             — the DB is open in another process \
-                             (likely a running srt-win); close it and \
-                             retry",
-                            path.display(),
-                            bak.display()
-                        )
-                    } else {
-                        anyhow::Error::new(e).context(format!(
-                            "rename incompatible state DB {} → {}",
-                            path.display(),
-                            bak.display()
-                        ))
-                    }
-                })?;
-                for ext in ["-wal", "-shm"] {
-                    let p = dir.join(format!("{stem}{ext}"));
-                    let to = dir.join(format!("{stem}.v{ver}.{ts}.bak{ext}"));
-                    let _ = std::fs::rename(&p, &to);
-                }
-                eprintln!(
-                    "srt-win: state DB at schema v{ver} found, expected \
-                     v{SCHEMA_VERSION}; renamed to {} and created fresh",
-                    bak.display(),
-                );
-            }
-        }
-    }
     let conn = Connection::open(path).with_context(|| format!("sqlite open {}", path.display()))?;
+    let ver: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .with_context(|| format!("read the schema version of {}", path.display()))?;
+    if ver == SCHEMA_VERSION {
+        configure(&conn)?;
+        return Ok(conn);
+    }
+    if ver != 0 {
+        bail!(
+            "the state DB {} is at schema v{ver}; this helper reads v{SCHEMA_VERSION}",
+            path.display()
+        );
+    }
     // WAL = concurrent readers + single writer + crash safety.
     conn.pragma_update(None, "journal_mode", "WAL")?;
-    conn.pragma_update(None, "synchronous", "NORMAL")?;
-    conn.pragma_update(None, "foreign_keys", "ON")?;
-    conn.pragma_update(None, "busy_timeout", 5000)?;
+    configure(&conn)?;
     conn.execute_batch(SCHEMA_SQL).context("apply schema")?;
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(conn)
@@ -301,13 +310,24 @@ pub fn holder_current(conn: &Connection, holder: &str, request: &str) -> Result<
     Ok(true)
 }
 
+/// The name of every holder. Needs no lock.
+pub fn holder_names(conn: &Connection) -> Result<Vec<String>> {
+    query_vec(conn, "SELECT name FROM holders", [], |r| r.get(0))
+}
+
 /// Run `f` under the lock with the DB open, after finishing whatever
-/// an earlier run left half-written.
-pub fn with_lock<R>(f: impl FnOnce(&Locked) -> Result<R>) -> Result<R> {
+/// an earlier run left half-written. What goes wrong without stopping
+/// the run is added to `warnings`, whether `f` succeeds or fails.
+pub fn with_lock<R>(warnings: &mut Vec<String>, f: impl FnOnce(&Locked) -> Result<R>) -> Result<R> {
     let _mutex = InitMutex::acquire()?;
-    let locked = Locked { conn: open_db()? };
+    let locked = Locked {
+        conn: open(warnings, true)?,
+        warnings: RefCell::new(Vec::new()),
+    };
     locked.finish_pending();
-    f(&locked)
+    let outcome = f(&locked);
+    warnings.append(&mut locked.warnings.borrow_mut());
+    outcome
 }
 
 /// One row a holder asks for: the ACE on a path, and whether a failure
@@ -326,11 +346,17 @@ type Writes<'a> = BTreeMap<(String, String), (Vec<u8>, Vec<(&'a Want, bool)>)>;
 /// The DB under the lock. Each method commits as it goes.
 pub struct Locked {
     conn: Connection,
+    /// The paths left for a later run, in the words the helper prints.
+    warnings: RefCell<Vec<String>>,
 }
 
 impl Locked {
     pub fn conn(&self) -> &Connection {
         &self.conn
+    }
+
+    fn warn(&self, line: String) {
+        self.warnings.borrow_mut().push(line);
     }
 
     /// Bring `holder` to exactly `wants` for `sid`, then record
@@ -391,7 +417,9 @@ impl Locked {
                 continue;
             };
             if held.is_empty() {
-                eprintln!("srt-win: release '{canon}': {e:#} (finished later)");
+                self.warn(format!(
+                    "srt-win: release '{canon}': {e:#} (finished later)"
+                ));
                 continue;
             }
             let present = acl::sandbox_ace_present(canon, row_sid).unwrap_or(true);
@@ -422,11 +450,10 @@ impl Locked {
     /// Release every holder whose name starts with one of `prefixes`,
     /// writing each path it touches once; the number released.
     pub fn forget(&self, prefixes: &[String]) -> Result<usize> {
-        let names: Vec<String> =
-            query_vec(&self.conn, "SELECT name FROM holders", [], |r| r.get(0))?
-                .into_iter()
-                .filter(|n: &String| prefixes.iter().any(|p| n.starts_with(p.as_str())))
-                .collect();
+        let names: Vec<String> = holder_names(&self.conn)?
+            .into_iter()
+            .filter(|n| prefixes.iter().any(|p| n.starts_with(p.as_str())))
+            .collect();
         let mut writes: BTreeMap<(String, String), Vec<u8>> = BTreeMap::new();
         for name in &names {
             for (sid, canon, kind) in self.rows_of(name)? {
@@ -440,7 +467,9 @@ impl Locked {
         }
         for ((sid, canon), fid) in &writes {
             if let Err(e) = self.settle(sid, canon, fid) {
-                eprintln!("srt-win: release '{canon}': {e:#} (finished later)");
+                self.warn(format!(
+                    "srt-win: release '{canon}': {e:#} (finished later)"
+                ));
             }
         }
         Ok(names.len())
@@ -558,7 +587,9 @@ impl Locked {
             if let Some(fid) = self.unhold(holder, sid, canon, kind)?
                 && let Err(e) = self.settle(sid, canon, &fid)
             {
-                eprintln!("srt-win: release {kind} '{canon}': {e:#} (finished later)");
+                self.warn(format!(
+                    "srt-win: release {kind} '{canon}': {e:#} (finished later)"
+                ));
             }
             return Ok(());
         }
@@ -628,13 +659,13 @@ impl Locked {
         ) {
             Ok(p) => p,
             Err(e) => {
-                eprintln!("srt-win: pending grants: {e:#}");
+                self.warn(format!("srt-win: pending grants: {e:#}"));
                 return;
             }
         };
         for (sid, canon, fid) in pending {
             if let Err(e) = self.settle(&sid, &canon, &fid) {
-                eprintln!("srt-win: pending '{canon}': {e:#} (retried later)");
+                self.warn(format!("srt-win: pending '{canon}': {e:#} (retried later)"));
             }
         }
     }
@@ -709,11 +740,4 @@ fn recompose_at(conn: &Connection, sid: &str, canon: &str) -> Result<()> {
     )
     .context("DELETE working_aces (revoked)")?;
     Ok(())
-}
-
-fn unix_now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }

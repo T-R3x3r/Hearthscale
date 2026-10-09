@@ -1,0 +1,687 @@
+//! Reading an app's manifest: the file as `JSON.parse` reads it, the api
+//! check, the generated schema of `contract::app::Manifest`, and the checks
+//! the schema cannot express. A refusal names every problem it finds, so a
+//! developer fixes them in one pass, in the words the manifest parser of
+//! `packages/contract` uses.
+
+use std::collections::HashSet;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+
+use contract::app::{
+    AgentDefinition, MANIFEST_API, Manifest, McpServerDeclaration, Placement, SettingsItem,
+    SurfaceDeclaration, ToolVisibility,
+};
+use serde_json::{Map, Value};
+use url::Url;
+
+use contract::catalogue::ManifestKind;
+
+use crate::issues::schema_issues;
+use toolkit::js::{as_parsed, number_words};
+use toolkit::schemas::{schema_error, schema_problem};
+
+/// The core tools an agent names in `tools` to get them.
+pub const CORE_TOOL_NAMES: [&str; 18] = [
+    "read",
+    "write",
+    "edit",
+    "find",
+    "grep",
+    "bash",
+    "generate",
+    "spawn_agent",
+    "message_agent",
+    "wait_agents",
+    "stop_agent",
+    "ask",
+    "tool_search",
+    "tool_call",
+    "exec",
+    "exec_wait",
+    "bash_wait",
+    "workspace_open",
+];
+
+/// The core tools an agent gets another way, never by naming them, with
+/// that way.
+const GIVEN_CORE_TOOLS: [(&str, &str); 2] = [
+    ("finish", "declaring \"result\""),
+    ("memory", "naming \"memory\" in \"roots\""),
+];
+
+/// A failed read of a package's file or folder, in words.
+pub fn read_error(e: &std::io::Error, path: &Path) -> String {
+    let path = path.display();
+    match e.kind() {
+        ErrorKind::NotFound => format!("{path} does not exist"),
+        ErrorKind::PermissionDenied => format!("{path} may not be read"),
+        _ => format!("{path} cannot be read: {e}"),
+    }
+}
+
+/// The words of an `app.json` that does not parse as JSON.
+fn parse_words(e: &serde_json::Error) -> String {
+    if e.is_eof() {
+        return "app.json ends before its JSON is complete".into();
+    }
+    format!("app.json is not valid JSON: {e}")
+}
+
+/// The parsed manifest of a folder; an api other than this platform's is
+/// refused with the direction of the mismatch.
+pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
+    let file = dir.join("app.json");
+    if file.is_dir() {
+        return Err("app.json is a folder, not a file".into());
+    }
+    let bytes = fs::read(&file).map_err(|e| read_error(&e, &file))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let raw: Value = serde_json::from_str(text).map_err(|e| parse_words(&e))?;
+    let raw = as_parsed(raw);
+    if let Some(Value::Number(api)) = raw.get("api") {
+        let value = api.as_f64().unwrap_or(f64::NAN);
+        if value != f64::from(MANIFEST_API) {
+            let api = number_words(api);
+            return Err(if value > f64::from(MANIFEST_API) {
+                format!("this app needs a newer Hearthscale (api {api}); update Hearthscale")
+            } else {
+                format!("this app was built for an older Hearthscale (api {api}); update the app")
+            });
+        }
+    }
+    parse_manifest(raw)
+}
+
+/// A manifest's text as `JSON.parse` reads it, parsed and validated;
+/// refused with every problem it holds.
+pub fn parse_manifest_text(text: &str) -> Result<Manifest, String> {
+    let raw: Value = serde_json::from_str(text).map_err(|e| parse_words(&e))?;
+    parse_manifest(raw)
+}
+
+/// Parses and validates a manifest object as `JSON.parse` read it;
+/// refuses it with every problem it finds.
+pub fn parse_manifest(value: Value) -> Result<Manifest, String> {
+    let value = as_parsed(value);
+    let issues = schema_issues(&value);
+    if !issues.is_empty() {
+        return Err(format!("app.json: {}", issues.join("; ")));
+    }
+    let manifest: Manifest = serde_json::from_value(value).map_err(|e| format!("app.json: {e}"))?;
+    let problems = cross_checks(&manifest);
+    if !problems.is_empty() {
+        return Err(format!("app.json: {}", problems.join("; ")));
+    }
+    Ok(manifest)
+}
+
+/// Whether an address is `https:`, or `http:` on this machine.
+pub fn reachable_url(value: &str) -> bool {
+    match Url::parse(value) {
+        Ok(url) if url.scheme() == "https" => true,
+        Ok(url) => {
+            url.scheme() == "http" && url.host_str().is_some_and(fence::hosts::is_loopback_name)
+        }
+        Err(_) => false,
+    }
+}
+
+/// Whether a name is a relative path inside the package, forward slashes,
+/// never leaving it.
+pub fn inside_package(p: &str) -> bool {
+    let mut chars = p.chars();
+    let drive =
+        matches!((chars.next(), chars.next()), (Some(c), Some(':')) if c.is_ascii_alphabetic());
+    !p.starts_with('/') && !drive && !p.split('/').any(|part| part == "..")
+}
+
+/// Whether a name is a `ui://` resource of one of the app's MCP servers.
+pub fn is_ui_resource(entry: &str) -> bool {
+    entry
+        .strip_prefix("ui://")
+        .is_some_and(|rest| !rest.is_empty() && !rest.chars().any(char::is_whitespace))
+}
+
+fn is_core_name(name: &str) -> bool {
+    CORE_TOOL_NAMES.contains(&name) || GIVEN_CORE_TOOLS.iter().any(|(given, _)| *given == name)
+}
+
+/// The agent blocks of a manifest with where each is declared.
+pub fn agent_blocks(m: &Manifest) -> Vec<(String, &AgentDefinition)> {
+    let mut agents = Vec::new();
+    if let Some(agent) = &m.agent {
+        agents.push(("agent".to_string(), agent));
+    }
+    for (name, block) in m.agents.iter().flatten() {
+        agents.push((format!("agents.{name}"), block));
+    }
+    agents
+}
+
+fn is_object_schema(schema: &Map<String, Value>) -> bool {
+    schema.get("type").and_then(Value::as_str) == Some("object")
+}
+
+/// The checks the schema cannot express: names that refer to other names
+/// in the same manifest, and collisions with the core's names.
+fn cross_checks(m: &Manifest) -> Vec<String> {
+    let mut problems = Vec::new();
+    let tools = m.tools.as_deref().unwrap_or_default();
+    let mut own: HashSet<&str> = HashSet::new();
+    for tool in tools {
+        if is_core_name(&tool.name) {
+            problems.push(format!("tool \"{}\" takes a core tool's name", tool.name));
+        }
+        if !own.insert(&tool.name) {
+            problems.push(format!("tool \"{}\" is declared twice", tool.name));
+        }
+    }
+    for tool in tools {
+        if let Some(view) = &tool.view {
+            let surface = m.surfaces.iter().flatten().find_map(|s| match s {
+                SurfaceDeclaration::View(v) if v.id == *view => Some(v),
+                _ => None,
+            });
+            match surface {
+                None => problems.push(format!(
+                    "tool \"{}\" names the view \"{view}\", which is not declared",
+                    tool.name
+                )),
+                Some(surface) if !surface.placements.contains(&Placement::Inline) => {
+                    problems.push(format!(
+                        "tool \"{}\" names the surface \"{view}\", which is not placed inline",
+                        tool.name
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+        if let Some(input) = schema_error(&tool.input) {
+            problems.push(format!(
+                "tool \"{}\" declares an \"input\" that does not compile: {input}",
+                tool.name
+            ));
+        }
+        if let Some(output) = &tool.output {
+            if !is_object_schema(output) {
+                problems.push(format!(
+                    "tool \"{}\" declares an \"output\" that is not an object schema",
+                    tool.name
+                ));
+            }
+            if let Some(error) = schema_error(output) {
+                problems.push(format!(
+                    "tool \"{}\" declares an \"output\" that does not compile: {error}",
+                    tool.name
+                ));
+            }
+        }
+    }
+    let view_only: HashSet<&str> = tools
+        .iter()
+        .filter(|t| {
+            t.visibility
+                .as_ref()
+                .is_some_and(|v| !v.contains(&ToolVisibility::Model))
+        })
+        .map(|t| t.name.as_str())
+        .collect();
+    let offered = m
+        .capabilities
+        .as_ref()
+        .and_then(|c| c.tools.as_deref())
+        .unwrap_or_default();
+    for name in offered {
+        if !own.contains(name.as_str()) {
+            problems.push(format!(
+                "\"capabilities.tools\" offers \"{name}\", which is not declared"
+            ));
+        }
+        if view_only.contains(name.as_str()) {
+            problems.push(format!(
+                "\"capabilities.tools\" offers \"{name}\", which only the app's views may call"
+            ));
+        }
+        if is_core_name(&format!("{}_{name}", m.id)) {
+            problems.push(format!(
+                "\"capabilities.tools\" offers \"{name}\", whose name {}_{name} is a core tool's",
+                m.id
+            ));
+        }
+    }
+    if !tools.is_empty() && m.environment.is_none() {
+        problems
+            .push("\"tools\" needs an \"environment\" for the backend that implements them".into());
+    }
+    for (place, block) in agent_blocks(m) {
+        for name in block.tools.iter().flatten() {
+            if let Some((_, way)) = GIVEN_CORE_TOOLS.iter().find(|(given, _)| given == name) {
+                problems.push(format!(
+                    "\"{place}.tools\" names \"{name}\", which an agent gets by {way}"
+                ));
+            } else if !CORE_TOOL_NAMES.contains(&name.as_str()) && !own.contains(name.as_str()) {
+                problems.push(format!(
+                    "\"{place}.tools\" names \"{name}\", which is neither a core tool nor declared"
+                ));
+            } else if view_only.contains(name.as_str()) {
+                problems.push(format!(
+                    "\"{place}.tools\" names \"{name}\", which only the app's views may call"
+                ));
+            }
+        }
+        if let Some(result) = &block.result {
+            if !is_object_schema(result) {
+                problems.push(format!("\"{place}.result\" is not an object schema"));
+            }
+            if let Some(error) = schema_error(result) {
+                problems.push(format!("\"{place}.result\" does not compile: {error}"));
+            }
+        }
+        if block.projects == Some(true) && place != "agent" {
+            problems.push(format!(
+                "\"{place}.projects\": only the default agent files sessions into projects"
+            ));
+        }
+    }
+    if m.agents.is_some() && m.agent.is_none() {
+        problems.push("\"agents\" needs a default \"agent\" beside it".into());
+    }
+    problems.extend(surface_checks(m, &own));
+    problems.extend(settings_checks(m, &own));
+    if let Some(mentions) = &m.mentions {
+        problems.extend(tool_named(m, &own, "\"mentions.tool\"", &mentions.tool));
+    }
+    problems.extend(network_checks(m));
+    problems.extend(mcp_checks(m));
+    let permissions: Vec<&str> = m.permissions.iter().flatten().map(|p| p.as_str()).collect();
+    problems.extend(twice(&permissions, "\"permissions\""));
+    problems
+}
+
+/// A problem when `name` is not a tool the host may call for the app's own
+/// screens: one it declares in `tools` that its views may call, or, for an
+/// app with MCP servers, any name, since those servers list their tools
+/// only when they run.
+fn tool_named(m: &Manifest, own: &HashSet<&str>, place: &str, name: &str) -> Vec<String> {
+    let tool = m.tools.iter().flatten().find(|t| t.name == name);
+    if tool
+        .and_then(|t| t.visibility.as_ref())
+        .is_some_and(|v| !v.contains(&ToolVisibility::App))
+    {
+        return vec![format!(
+            "{place} names \"{name}\", which only agents may call"
+        )];
+    }
+    if own.contains(name) || m.mcp.is_some() {
+        return Vec::new();
+    }
+    vec![format!("{place} names \"{name}\", which is not declared")]
+}
+
+/// A problem for each value a list holds more than once.
+fn twice(list: &[&str], place: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    list.iter()
+        .filter(|value| !seen.insert(**value))
+        .map(|value| format!("{place} names \"{value}\" twice"))
+        .collect()
+}
+
+fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut ids = HashSet::new();
+    let mut opened: Vec<(String, String)> = Vec::new();
+    let mut rail = Vec::new();
+    for surface in m.surfaces.iter().flatten() {
+        let place = format!("surface \"{}\"", surface.id());
+        if !ids.insert(surface.id()) {
+            problems.push(format!("{place} is declared twice"));
+        }
+        let placements: Vec<&str> = surface
+            .placements()
+            .iter()
+            .map(|p| match p {
+                Placement::Rail => "rail",
+                Placement::Tab => "tab",
+                Placement::Inline => "inline",
+                Placement::Modal => "modal",
+            })
+            .collect();
+        problems.extend(twice(&placements, &format!("{place} \"placements\"")));
+        if placements.contains(&"rail") {
+            rail.push(surface.id());
+        }
+        let view = matches!(surface, SurfaceDeclaration::View(_));
+        if placements.contains(&"inline") && !view {
+            problems.push(format!("{place} is placed inline, which only a view is"));
+        } else if placements.contains(&"inline")
+            && !m
+                .tools
+                .iter()
+                .flatten()
+                .any(|t| t.view.as_deref() == Some(surface.id()))
+        {
+            problems.push(format!(
+                "{place} is placed inline, and no tool names it as its \"view\""
+            ));
+        }
+        if placements.contains(&"modal") && !view {
+            problems.push(format!(
+                "{place} is placed in a modal, which only a view is"
+            ));
+        }
+        let actions = surface.quick_actions();
+        if !actions.is_empty() && !placements.contains(&"rail") {
+            problems.push(format!(
+                "{place} has quick actions and no \"rail\" placement to offer them in"
+            ));
+        }
+        for action in actions {
+            problems.extend(tool_named(
+                m,
+                own,
+                &format!("{place} quick action \"{}\"", action.title),
+                &action.tool,
+            ));
+        }
+        match surface {
+            SurfaceDeclaration::View(view) => {
+                if is_ui_resource(&view.entry) && m.mcp.is_none() {
+                    problems.push(format!(
+                        "{place} names {}, and the app declares no \"mcp\" server",
+                        view.entry
+                    ));
+                }
+                if let Some(tool) = &view.tool {
+                    problems.extend(tool_named(m, own, &format!("{place} \"tool\""), tool));
+                }
+                if view.opens.is_some() && !placements.contains(&"tab") {
+                    problems.push(format!(
+                        "{place} opens files and has no \"tab\" placement to show them in"
+                    ));
+                }
+                if view.shows.is_some()
+                    && !placements.contains(&"tab")
+                    && !placements.contains(&"rail")
+                {
+                    problems.push(format!(
+                        "{place} shows files or changes and has no \"rail\" or \"tab\" placement to show them in"
+                    ));
+                }
+                for extension in view.opens.iter().flatten() {
+                    if let Some((_, other)) = opened.iter().find(|(e, _)| *e == extension.0) {
+                        problems.push(format!(
+                            "{place} opens {}, which surface \"{other}\" opens",
+                            extension.0
+                        ));
+                    }
+                    opened.retain(|(e, _)| *e != extension.0);
+                    opened.push((extension.0.clone(), view.id.clone()));
+                }
+            }
+            SurfaceDeclaration::Web(web) => {
+                if let Ok(url) = Url::parse(&web.entry) {
+                    let https = url.scheme() == "https";
+                    let port =
+                        url.port()
+                            .filter(|&p| p != 0)
+                            .unwrap_or(if https { 443 } else { 80 });
+                    let host = url.host_str().unwrap_or_default();
+                    let network: Vec<String> = m
+                        .environment
+                        .as_ref()
+                        .and_then(|e| e.network.as_deref())
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|n| n.0.clone())
+                        .collect();
+                    if !fence::hosts::allows(&network, host, port) {
+                        let shown = match url.port() {
+                            Some(p) => format!("{host}:{p}"),
+                            None => host.to_string(),
+                        };
+                        problems.push(format!(
+                            "{place} opens on {shown}, which \"environment.network\" does not name"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if rail.len() > 1 {
+        let named: Vec<String> = rail.iter().map(|id| format!("\"{id}\"")).collect();
+        problems.push(format!(
+            "surfaces {} all take the rail; one may",
+            named.join(", ")
+        ));
+    }
+    problems
+}
+
+fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
+    let Some(settings) = &m.settings else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    let schema = match serde_json::to_value(&settings.schema) {
+        Ok(Value::Object(schema)) => schema,
+        _ => Map::new(),
+    };
+    let names: Vec<&String> = settings.schema.properties.keys().collect();
+    match schema_error(&schema) {
+        Some(compiled) => {
+            problems.push(format!("\"settings.schema\" does not compile: {compiled}"))
+        }
+        None => {
+            let defaults: Map<String, Value> = settings
+                .schema
+                .properties
+                .iter()
+                .map(|(name, setting)| {
+                    let value = serde_json::to_value(setting)
+                        .ok()
+                        .and_then(|v| v.get("default").cloned())
+                        .unwrap_or(Value::Null);
+                    (name.clone(), value)
+                })
+                .collect();
+            if let Some(wrong) = schema_problem(&schema, &Value::Object(defaults), "the defaults") {
+                problems.push(format!("\"settings.schema\": {wrong}"));
+            }
+        }
+    }
+    let Some(layout) = &settings.layout else {
+        return problems;
+    };
+    let mut placed: Vec<(&str, usize)> = Vec::new();
+    for group in layout {
+        for item in &group.items {
+            match item {
+                SettingsItem::Tool { tool, .. } => problems.extend(tool_named(
+                    m,
+                    own,
+                    &format!("settings group \"{}\"", group.title),
+                    tool,
+                )),
+                SettingsItem::Property { property } => {
+                    if !names.contains(&property) {
+                        problems.push(format!(
+                            "settings group \"{}\" names \"{property}\", which is not a setting",
+                            group.title
+                        ));
+                    } else if let Some(count) = placed.iter_mut().find(|(n, _)| n == property) {
+                        count.1 += 1;
+                    } else {
+                        placed.push((property, 1));
+                    }
+                }
+            }
+        }
+    }
+    for name in names {
+        let count = placed
+            .iter()
+            .find(|(n, _)| *n == name.as_str())
+            .map_or(0, |(_, c)| *c);
+        if count == 0 {
+            problems.push(format!(
+                "the setting \"{name}\" sits in no group of \"settings.layout\""
+            ));
+        }
+        if count > 1 {
+            problems.push(format!(
+                "the setting \"{name}\" sits in more than one group of \"settings.layout\""
+            ));
+        }
+    }
+    problems
+}
+
+fn network_checks(m: &Manifest) -> Vec<String> {
+    let network: Vec<&str> = m
+        .environment
+        .as_ref()
+        .and_then(|e| e.network.as_deref())
+        .unwrap_or_default()
+        .iter()
+        .map(|n| n.0.as_str())
+        .collect();
+    let mut problems = twice(&network, "\"environment.network\"");
+    if network.contains(&"*") && network.len() > 1 {
+        problems.push(
+            "\"environment.network\" names \"*\", which covers every host, beside other hosts"
+                .into(),
+        );
+    }
+    problems
+}
+
+fn is_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_uppercase())
+        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// The checks of `mcp` entries, made here so that a refusal names the
+/// entry's own fault rather than the shapes it fits neither of.
+fn mcp_checks(m: &Manifest) -> Vec<String> {
+    let mut problems = Vec::new();
+    let servers = m.mcp.as_deref().unwrap_or_default();
+    for server in servers {
+        match server {
+            McpServerDeclaration::Remote(remote) => {
+                if !reachable_url(&remote.url) {
+                    problems.push(format!(
+                        "\"mcp\" names {}, which is not an https: address",
+                        remote.url
+                    ));
+                }
+            }
+            McpServerDeclaration::Bundled(bundled) => {
+                let entry = &bundled.entry;
+                let script = [".js", ".cjs", ".mjs"].iter().any(|e| entry.ends_with(e));
+                if !inside_package(entry) || !script {
+                    problems.push(format!(
+                        "\"mcp\" names {entry}, which is not a JavaScript file in the package"
+                    ));
+                }
+                if bundled.env.as_ref().is_some_and(Vec::is_empty) {
+                    problems.push(format!("\"mcp\" entry {entry} names no \"env\""));
+                }
+                for name in bundled.env.iter().flatten() {
+                    if !is_env_name(name) {
+                        problems.push(format!(
+                            "\"mcp\" entry {entry} names \"{name}\", which is not an environment variable"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    let keys: Vec<&str> = servers
+        .iter()
+        .map(|server| match server {
+            McpServerDeclaration::Remote(remote) => remote.url.as_str(),
+            McpServerDeclaration::Bundled(bundled) => bundled.entry.as_str(),
+        })
+        .collect();
+    problems.extend(twice(&keys, "\"mcp\""));
+    problems
+}
+
+/// The fields a connector's `app.json` holds beside `mcp`: the ones that
+/// name and list the package, and the environment its bundled server runs
+/// in.
+const CONNECTOR_FIELDS: [&str; 13] = [
+    "$schema",
+    "id",
+    "name",
+    "version",
+    "api",
+    "description",
+    "icon",
+    "license",
+    "categories",
+    "payment",
+    "author",
+    "environment",
+    "mcp",
+];
+
+/// What a package holds, which decides how it installs: a surface placed
+/// in the rail or a tab makes an app; MCP servers and nothing else beside
+/// the fields that name and list the package make a connector; anything
+/// else is a headless app, also one whose surfaces are placed only
+/// `inline` or `modal`.
+pub fn manifest_kind(manifest: &Manifest) -> ManifestKind {
+    let shown = manifest.surfaces.iter().flatten().any(|s| {
+        s.placements()
+            .iter()
+            .any(|p| matches!(p, Placement::Rail | Placement::Tab))
+    });
+    if shown {
+        return ManifestKind::App;
+    }
+    let held = serde_json::to_value(manifest).expect("a manifest serializes");
+    let fields = held.as_object().expect("a manifest is an object");
+    let connector = manifest.mcp.is_some()
+        && fields
+            .keys()
+            .all(|key| CONNECTOR_FIELDS.contains(&key.as_str()));
+    if connector {
+        ManifestKind::Connector
+    } else {
+        ManifestKind::Headless
+    }
+}
+
+/// The MCP server a connector brings: a connector is one server, which
+/// the person attaches to apps. Refuses a connector that names more.
+pub fn connector_server(manifest: &Manifest) -> Result<&McpServerDeclaration, String> {
+    match manifest.mcp.as_deref() {
+        Some([server]) => Ok(server),
+        servers => Err(format!(
+            "app.json: a connector brings one MCP server, and \"mcp\" names {}",
+            servers.map_or(0, <[McpServerDeclaration]>::len)
+        )),
+    }
+}
+
+/// Whether a manifest makes a headless app, whose tools, skills and
+/// agents serve only the apps it is attached to.
+pub fn is_headless(manifest: &Manifest) -> bool {
+    manifest_kind(manifest) == ManifestKind::Headless
+}
+
+/// Whether a word is an app id: lowercase letters, digits and hyphens,
+/// starting with a letter or a digit.
+pub(crate) fn is_app_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}

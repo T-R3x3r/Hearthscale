@@ -10,6 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { mkdir, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { MANIFEST_API } from '../../packages/contract/src/index.ts';
 
 /** The entry of the echo connector: six tools over the SDK's stdio
  *  transport, one of which adds a seventh while the server runs. */
@@ -83,14 +84,34 @@ await server.connect(new StdioServerTransport());
 /** The tools the echo server lists when it starts, in its order. */
 export const ECHO_TOOLS = ['echo', 'secret', 'note', 'fail', 'grow', 'crash'];
 
-/** Writes a stdio connector folder: `connector.json` and its entry. */
+/** The `app.json` of a connector whose one MCP server is a bundled entry,
+ *  with the secrets it reads and the hosts its environment reaches. */
+export function connectorApp(fields: {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  entry: string;
+  env?: string[];
+  network?: string[];
+}): Record<string, unknown> {
+  const { entry, env, network, ...named } = fields;
+  return {
+    api: MANIFEST_API,
+    ...named,
+    environment: { kind: 'process', ...(network && { network }) },
+    mcp: [{ entry, ...(env && { env }) }],
+  };
+}
+
+/** Writes a connector folder: its `app.json` and its entry. */
 export async function writeConnectorFolder(
   dir: string,
   manifest: Record<string, unknown>,
   files: Record<string, string> = { 'server.mjs': ECHO_SERVER },
 ): Promise<string> {
   await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, 'connector.json'), JSON.stringify(manifest, null, 2));
+  await writeFile(join(dir, 'app.json'), JSON.stringify(manifest, null, 2));
   for (const [name, body] of Object.entries(files)) await writeFile(join(dir, name), body);
   return dir;
 }

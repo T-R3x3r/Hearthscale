@@ -3,7 +3,15 @@
  * the settings sidebar, and the title, toggle and info rows of a
  * settings page. Presentation lives in the design system stylesheet.
  */
-import { createContext, useContext, useState, type MouseEvent, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { ChevronDownGlyph, ChevronRightGlyph, HelpGlyph, SearchGlyph } from './shell-icons.js';
 import { anchorFrom, MenuSurface, MItem, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
@@ -43,30 +51,24 @@ export function NavRow({
 
 /** One press of the collapsed settings nav: a mark alone, whose name
  *  floats beside it on hover, over the rail that clips anything wider
- *  than itself. `back` is the glass press that leaves the settings.
- *  @category Settings */
+ *  than itself. @category Settings */
 export function NavRailItem({
   icon,
   name,
   selected = false,
-  back = false,
   onClick,
 }: {
   icon: ReactNode;
   name: string;
   selected?: boolean;
-  back?: boolean;
   onClick: () => void;
 }) {
   const { hover, tip } = useFloatingTips('right')('name', name);
-  const look = back
-    ? 'hs-glassbtn hs-hovink hs-inktext hs-nav-rail-back'
-    : `${selected ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`;
   return (
     <button
       type="button"
       aria-label={name}
-      className={`hs-nav-rail-press ${look}`}
+      className={`hs-nav-rail-press ${selected ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`}
       data-sel={selected ? 'true' : 'false'}
       onClick={onClick}
       {...hover}
@@ -193,6 +195,7 @@ export function SettingsSelect<T extends string>({
   onPick,
   minWidth = 180,
   menuHeight,
+  menuWidth,
   placeholder,
   disabled,
   label,
@@ -205,6 +208,8 @@ export function SettingsSelect<T extends string>({
   minWidth?: number;
   /** Caps the menu of a long list, which then scrolls. */
   menuHeight?: number;
+  /** Caps the menu of rows whose sub lines carry prose, which then wraps. */
+  menuWidth?: number;
   placeholder?: string;
   disabled?: boolean;
   label?: string;
@@ -236,6 +241,7 @@ export function SettingsSelect<T extends string>({
           onDismiss={() => setAnchor(null)}
           minWidth={minWidth}
           {...(menuHeight !== undefined && { maxHeight: menuHeight })}
+          {...(menuWidth !== undefined && { maxWidth: menuWidth })}
         >
           {options.map((option) => (
             <MItem
@@ -480,4 +486,62 @@ export function SettingsNote({
 /** The presses of a settings card, in one row at its foot. @category Settings */
 export function SettingsActions({ children }: { children: ReactNode }) {
   return <div className="hs-setrow hs-settings-actions">{children}</div>;
+}
+
+/** Categories of one page with arrow-key navigation. @category Settings */
+export function SettingsTabs<T extends string>({
+  label,
+  value,
+  tabs,
+  onPick,
+  panelRef,
+}: {
+  /** The name of the row of tabs, for assistive technology. */
+  label: string;
+  value: T;
+  tabs: { value: T; label: string }[];
+  onPick: (value: T) => void;
+  /** Starts the linked scroll panel at its heading when the category changes. */
+  panelRef?: RefObject<HTMLElement | null>;
+}) {
+  useLayoutEffect(() => {
+    if (panelRef?.current) panelRef.current.scrollTop = 0;
+  }, [value, panelRef]);
+  return (
+    <div className="hs-settings-tabs" role="tablist" aria-label={label}>
+      {tabs.map((tab, index) => (
+        <button
+          key={tab.value}
+          type="button"
+          className={
+            value === tab.value ? 'hs-glassbtn hs-hovink hs-inktext' : 'hs-hovbox-ink hs-inkmut'
+          }
+          role="tab"
+          aria-selected={value === tab.value}
+          tabIndex={value === tab.value ? 0 : -1}
+          onClick={() => onPick(tab.value)}
+          onKeyDown={(event) => {
+            const next =
+              event.key === 'ArrowRight'
+                ? (index + 1) % tabs.length
+                : event.key === 'ArrowLeft'
+                  ? (index + tabs.length - 1) % tabs.length
+                  : event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? tabs.length - 1
+                      : null;
+            if (next === null) return;
+            event.preventDefault();
+            onPick(tabs[next]!.value);
+            (
+              event.currentTarget.parentElement?.children[next] as HTMLButtonElement | undefined
+            )?.focus();
+          }}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
 }

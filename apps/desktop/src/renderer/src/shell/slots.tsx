@@ -1,0 +1,480 @@
+/**
+ * A view surface that fills its tab, and the slots it reserves: what the
+ * shell draws over the view in each, the chat or the composer alone on a
+ * conversation of the view's app, the app's requests alone, the person's
+ * own live shell, or the tab's web page. Each part lies on its slot,
+ * anchored to the view's edges by the slot's insets, so it follows its
+ * tile in the same frame; the composer and the cards lie on the slot's
+ * bottom edge and grow upward, and the view hears their height. A slot
+ * below the least size, one that names a conversation of another app, or
+ * a shell in a folder outside the ones the person gave the app, stays
+ * empty, and the requests it would dock go elsewhere.
+ */
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { flushSync } from 'react-dom';
+import {
+  SLOT_MIN_HEIGHT,
+  SLOT_MIN_WIDTH,
+  type AppRecord,
+  type HostSlot,
+  type HostSlotKind,
+  type HostSlotNotification,
+  type OpenedFile,
+} from '@hearthscale/contract';
+import {
+  LiveTerminal,
+  textDraft,
+  ViewFrame,
+  type SlotHost,
+  type TabViewTarget,
+  type ViewMessage,
+} from '@hearthscale/ui';
+import { client } from '../platform.ts';
+import { AppChat } from './appChat.tsx';
+import { useShell } from './context.ts';
+import { keyOf } from './memory.ts';
+import { holds } from './paths.ts';
+import { slotShell } from './slotShells.ts';
+import { appOfSession } from './view-extensions.ts';
+import { useTabPage } from './web.tsx';
+import type { TabHistory } from './workspace/history.ts';
+import { widgetStateOf } from './workspace/widgetState.ts';
+
+/** Whether a slot has the least size the shell draws it at, in a box of
+ *  this size: a chat or a terminal fills a slot at least this high, and a
+ *  composer or the cards, which grow upward from the slot's bottom edge,
+ *  have at least this height of the box above that edge. */
+function fits(slot: HostSlot, box: { width: number; height: number }): boolean {
+  const width = box.width - slot.insets.left - slot.insets.right;
+  const tall = slot.kind === 'chat' || slot.kind === 'terminal';
+  const height = box.height - slot.insets.bottom - (tall ? slot.insets.top : 0);
+  return width >= SLOT_MIN_WIDTH && height >= SLOT_MIN_HEIGHT;
+}
+
+/** The folders and files the person gave an app, read again as its grants
+ *  change; null until read. */
+function useGiven(app: string): string[] | null {
+  const { subscribeTurn } = useShell().platform;
+  const [given, setGiven] = useState<string[] | null>(null);
+  const [asked, setAsked] = useState(0);
+  useEffect(
+    () =>
+      subscribeTurn((event) => {
+        if (event.type === 'grant.changed') setAsked((n) => n + 1);
+      }),
+    [subscribeTurn],
+  );
+  useEffect(() => {
+    let live = true;
+    void client.apps.environment(app).then(
+      (environment) => live && setGiven(environment.mounts.map((m) => m.path)),
+      () => live && setGiven([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [app, asked]);
+  return given;
+}
+
+/** The person's own live shell on a terminal slot: the window opens it
+ *  with its own authority in the slot's folder, once that folder lies
+ *  inside one the person gave the view's app, and the person's keys reach
+ *  it from the window, never through the view. */
+function SlotTerminal({ tab, app, slot }: { tab: string; app: string; slot: HostSlot }) {
+  const { panels, memory } = useShell();
+  const given = useGiven(app);
+  const cwd = slot.cwd!;
+  const id = useMemo(() => slotShell(tab, slot.id), [tab, slot.id]);
+  if (!given?.some((root) => holds(root, cwd))) return null;
+  return (
+    <LiveTerminal
+      key={id}
+      id={id}
+      cwd={cwd}
+      source={panels.terminalSource(app)}
+      onQuote={(shell, text) =>
+        memory.addToShelf([{ kind: 'selection', id: crypto.randomUUID(), shell, text }])
+      }
+    />
+  );
+}
+
+/** The app of each conversation the slots name: the session list's, else
+ *  read once; null until it is known, and for one that is gone. */
+function useSessionApps(named: string[]): (session: string) => string | null {
+  const { sessions: rows } = useShell().platform;
+  const [read, setRead] = useState<Record<string, string | null>>({});
+  const unknown = named.filter((s) => !rows.some((r) => r.id === s) && !(s in read));
+  useEffect(() => {
+    for (const session of unknown) {
+      void appOfSession(session).then((app) => setRead((m) => ({ ...m, [session]: app })));
+    }
+  }, [unknown.join(' ')]);
+  return (session) => rows.find((s) => s.id === session)?.app ?? read[session] ?? null;
+}
+
+/** One slot's part: its box anchored by the slot's insets, and the height
+ *  of a composer or cards told to the view. */
+function SlotBox({
+  slot,
+  tell,
+  children,
+}: {
+  slot: HostSlot;
+  tell: (note: HostSlotNotification) => void;
+  children: ReactNode;
+}) {
+  const part = useRef<HTMLDivElement | null>(null);
+  const { id, kind } = slot;
+  useLayoutEffect(() => {
+    const el = part.current;
+    if (!el || kind === 'chat' || kind === 'terminal') return;
+    let last = -1;
+    const report = () => {
+      const height = Math.round(el.getBoundingClientRect().height);
+      if (height === last) return;
+      last = height;
+      tell({ method: 'hearthscale/ui/slot-size', params: { id, height } });
+    };
+    report();
+    const sizes = new ResizeObserver(report);
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, [id, kind, tell]);
+  const { left, top, right, bottom } = slot.insets;
+  return (
+    <div className="hs-slot" data-kind={kind} data-slot={id} style={{ left, top, right, bottom }}>
+      <div ref={part} className="hs-slot-part">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** A slot the slot layer draws a part of the shell in: every kind but the
+ *  tab's web page, which lies under the view. */
+type PartSlot = HostSlot & { kind: Exclude<HostSlotKind, 'web'> };
+
+/** The chat a view's messages go to: the conversation its first `chat`
+ *  or `composer` slot shows, null for a new one, the project a new one is
+ *  born in, and the move of that slot to another conversation. */
+interface Talk {
+  session: string | null;
+  project?: string;
+  move(session: string): void;
+}
+
+/** The parts the shell draws over one view's slots. */
+function SlotLayer({
+  tab,
+  app,
+  slots,
+  front,
+  tell,
+  layer,
+  talk,
+}: {
+  tab: string;
+  app: AppRecord;
+  slots: PartSlot[];
+  front: boolean;
+  tell: (note: HostSlotNotification) => void;
+  layer: RefObject<HTMLDivElement | null>;
+  talk: RefObject<Talk | null>;
+}) {
+  const { asks, workspace, sessions } = useShell();
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = layer.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setBox((b) => (b.width === r.width && b.height === r.height ? b : r));
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, [layer]);
+
+  // A conversation the chat or composer of a slot moved to, which the
+  // shell shows until the view reports the slot again with another.
+  const [bound, setBound] = useState<Record<string, { from: string | null; to: string }>>({});
+  const sessionOf = (slot: HostSlot) => {
+    const reported = slot.session ?? null;
+    const held = bound[slot.id];
+    return held && held.from === reported ? held.to : reported;
+  };
+  const moveTo = (slot: HostSlot, session: string) => {
+    setBound((m) => ({ ...m, [slot.id]: { from: slot.session ?? null, to: session } }));
+    tell({ method: 'hearthscale/ui/slot-session', params: { id: slot.id, session } });
+  };
+  // A move ends once the view reports its slot with another conversation,
+  // so a later report of the first one shows that one again.
+  useEffect(() => {
+    setBound((m) => {
+      const left = Object.entries(m).filter(([id, held]) => {
+        const slot = slots.find((s) => s.id === id);
+        return slot === undefined || (slot.session ?? null) === held.from;
+      });
+      return left.length === Object.keys(m).length ? m : Object.fromEntries(left);
+    });
+  }, [slots]);
+
+  // When each slot last moved, for the press guard of the cards on it.
+  const moves = useRef(new Map<string, { insets: string; at: number }>());
+  const movedAt = useMemo(() => {
+    const now = Date.now();
+    for (const slot of slots) {
+      const insets = JSON.stringify(slot.insets);
+      if (moves.current.get(slot.id)?.insets !== insets) {
+        moves.current.set(slot.id, { insets, at: now });
+      }
+    }
+    return (id: string) => moves.current.get(id)?.at ?? 0;
+  }, [slots]);
+
+  /** The conversation a chat or composer slot shows. */
+  const chatOf = (slot: HostSlot) =>
+    slot.kind === 'chat' || slot.kind === 'composer' ? sessionOf(slot) : null;
+  const appOf = useSessionApps(
+    slots.flatMap((slot) => {
+      const session = chatOf(slot);
+      return session ? [session] : [];
+    }),
+  );
+  const drawn = slots.filter((slot) => {
+    if (!fits(slot, box)) return false;
+    const session = chatOf(slot);
+    return session === null || appOf(session) === app.id;
+  });
+  const shown = drawn.flatMap((slot) => {
+    const session = chatOf(slot);
+    return session ? [session] : [];
+  });
+  const shownWords = shown.join(' ');
+  const docks = drawn.some((slot) => slot.kind !== 'terminal');
+  const talking = drawn.find((slot) => slot.kind === 'chat' || slot.kind === 'composer');
+  talk.current = talking
+    ? {
+        session: sessionOf(talking),
+        ...(talking.project && { project: talking.project }),
+        move: (session) => moveTo(talking, session),
+      }
+    : null;
+  useEffect(() => {
+    asks.reportPage(tab, { app: app.id, sessions: shown, docks });
+  }, [tab, app.id, shownWords, docks]);
+  useEffect(() => () => asks.reportPage(tab, null), [tab]);
+
+  // The conversation of the page's first chat and its tab's follow each
+  // other: the first chat the page draws opens on the tab's conversation,
+  // the shell opening one moves the chat, and the person moving the chat
+  // in the focused tile moves the tab's crumb.
+  const tabRow = workspace.state.tabs[tab];
+  const tabSession = tabRow?.kind === 'app' ? tabRow.session : undefined;
+  const chatSlot = drawn.find((s) => s.kind === 'chat');
+  const chatSession = chatSlot ? sessionOf(chatSlot) : undefined;
+  const seen = useRef({ tab: tabSession, chat: chatSession });
+  const opened = useRef(false);
+  const focused = workspace.current?.id === tab && front;
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = { tab: tabSession, chat: chatSession };
+    if (tabSession === undefined || chatSlot === undefined || chatSession === undefined) return;
+    const first = !opened.current;
+    opened.current = true;
+    if (tabSession === chatSession) return;
+    if ((first || tabSession !== was.tab) && tabSession !== null) moveTo(chatSlot, tabSession);
+    else if (chatSession !== was.chat && focused) workspace.showSession(tab, chatSession);
+  }, [tabSession, chatSession]);
+
+  const paged = asks.pagedOf(app.id, tab);
+  const pagedOn =
+    drawn.find((s) => s.kind === 'cards') ??
+    drawn.find((s) => s.kind === 'composer') ??
+    drawn.find((s) => s.kind === 'chat');
+  const current = workspace.current?.id === tab;
+  return (
+    <div ref={layer} className="hs-slot-layer">
+      {drawn.map((slot) => {
+        const extra = slot === pagedOn ? paged : [];
+        if (slot.kind === 'cards') {
+          return (
+            <SlotBox key={slot.id} slot={slot} tell={tell}>
+              {asks.dockOf(tab, null, extra, movedAt(slot.id)).dock}
+            </SlotBox>
+          );
+        }
+        if (slot.kind === 'terminal') {
+          return (
+            <SlotBox key={slot.id} slot={slot} tell={tell}>
+              <SlotTerminal tab={tab} app={app.id} slot={slot} />
+            </SlotBox>
+          );
+        }
+        const session = sessionOf(slot);
+        return (
+          <SlotBox key={slot.id} slot={slot} tell={tell}>
+            <AppChat
+              tab={tab}
+              app={app}
+              session={session}
+              {...(slot.project && { project: slot.project })}
+              layout={slot.kind}
+              current={current}
+              onSession={async (made) => {
+                // The tab shows the new conversation, and the platform
+                // hears so, before its first message starts a turn.
+                flushSync(() => {
+                  moveTo(slot, made);
+                  if (slot === chatSlot && focused) workspace.showSession(tab, made);
+                });
+                await workspace.reported();
+              }}
+              onOpenSession={(opened) =>
+                appOf(opened) === app.id ? moveTo(slot, opened) : sessions.openSession(opened)
+              }
+              paged={extra}
+              movedAt={movedAt(slot.id)}
+            />
+          </SlotBox>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A view surface that fills its tab: one frame over the whole panel, and
+ *  over it the parts the shell draws in the view's slots. The view keeps
+ *  its saved state and the name it gives its tab under its tab, and its
+ *  messages go to the conversation of its slots. The tab's web page, once
+ *  the view or an agent loads one, lies under the frame and over its
+ *  slot. */
+export function ViewTab({
+  tab,
+  app,
+  surface,
+  front,
+  history,
+  file,
+  path,
+}: {
+  tab: string;
+  app: AppRecord;
+  surface: string;
+  front: boolean;
+  history: (h: TabHistory | null) => void;
+  /** The file the surface opened, its tool input. */
+  file?: OpenedFile | undefined;
+  /** The app-relative address a link opened the surface on. */
+  path?: string | undefined;
+}) {
+  const { panels, memory, workspace, modals } = useShell();
+  const [slots, setSlots] = useState<HostSlot[]>([]);
+  const listeners = useRef(new Set<(note: HostSlotNotification) => void>());
+  const layer = useRef<HTMLDivElement | null>(null);
+  const tell = useCallback((note: HostSlotNotification) => {
+    for (const send of listeners.current) send(note);
+  }, []);
+  const page = useTabPage({ tab, app, surface, tell, history });
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const talk = useRef<Talk | null>(null);
+  const live = useRef({ tab, app, memory, workspace, views: panels.views });
+  live.current = { tab, app, memory, workspace, views: panels.views };
+  /** A message of the view: drafted in the composer of its slot's
+   *  conversation, else of the conversation on screen; sent, on a click
+   *  in the view, to its slot's conversation, or to a new one of its app
+   *  that the slot then shows. */
+  const message = async (instance: string, said: ViewMessage) => {
+    const { app: record, memory: kept, views } = live.current;
+    const chat = talk.current;
+    if (said.send === false) {
+      const answer = await client.views.message(instance, said);
+      const draft = 'draft' in answer ? answer.draft : '';
+      if (!draft) return;
+      if (chat) kept.setDraftOf(keyOf({ app: record.id, session: chat.session }), textDraft(draft));
+      else views.draft(draft);
+      return;
+    }
+    const name = record.manifest.name;
+    if (!said.activation)
+      throw new Error(`${name} sends a message only on a click inside the view`);
+    if (!chat) throw new Error(`${name} shows no chat here to send a message to`);
+    const session =
+      said.target === 'new' || chat.session === null
+        ? await kept.createSession(record.id, chat.project)
+        : chat.session;
+    if (session !== chat.session) chat.move(session);
+    await client.views.message(instance, {
+      content: said.content,
+      activation: true,
+      session,
+    });
+  };
+  const host = useMemo<SlotHost>(
+    () => ({
+      place: (next) => {
+        setSlots((held) => (JSON.stringify(held) === JSON.stringify(next) ? held : next));
+        pageRef.current.tellState();
+      },
+      started: () => pageRef.current.started(),
+      focus: (id) =>
+        layer.current
+          ?.querySelector<HTMLElement>(`[data-slot="${CSS.escape(id)}"] [contenteditable="true"]`)
+          ?.focus(),
+      listen: (send) => {
+        listeners.current.add(send);
+        return () => listeners.current.delete(send);
+      },
+      web: (method, params, clicked) => pageRef.current.web(method, params, clicked),
+      message: (instance, said) => message(instance, said),
+    }),
+    [],
+  );
+  const declared = app.manifest.surfaces?.find((s) => s.id === surface);
+  const tool = declared?.kind === 'view' ? declared.tool : undefined;
+  const target = useMemo<TabViewTarget>(
+    () => ({
+      app: app.id,
+      view: surface,
+      arguments: file ? { file } : {},
+      ...(tool && { tool }),
+      ...(path !== undefined && { path }),
+    }),
+    [app.id, surface, tool, file?.resourceUri, path],
+  );
+  return (
+    <div className="hs-main-view" data-web={page.paged ? 'true' : undefined}>
+      {page.page(slots.find((s) => s.kind === 'web') ?? null)}
+      <ViewFrame
+        target={target}
+        source={panels.views}
+        slots={host}
+        widgetState={widgetStateOf(`tab:${tab}`)}
+        modal={{ open: (view, input) => modals.openSurface(tab, app.id, view, input) }}
+        naming={(change) => workspace.nameView(tab, change)}
+      />
+      <SlotLayer
+        tab={tab}
+        app={app}
+        slots={slots.filter((s): s is PartSlot => s.kind !== 'web')}
+        front={front}
+        tell={tell}
+        layer={layer}
+        talk={talk}
+      />
+    </div>
+  );
+}

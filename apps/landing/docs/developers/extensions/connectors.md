@@ -1,46 +1,41 @@
 ---
-title: Build an MCP connector
-description: Package a tool server that Hearthscale runs on its own Node, or connect a remote one.
+title: Build a connector
+description: Package one MCP server that the person attaches to apps, bundled in the package or reached by address.
 ---
 
-Use MCP when your tools should run as an independent server that other MCP clients can use too. Use a [Hearthscale plugin](/docs/developers/extensions/plugins) when the tools should live in Hearthscale's app lifecycle and use its backend API.
+A connector is a package that holds one MCP server and nothing else. The person installs it once and attaches it to the apps that should use it; each attached app's agent then finds and calls its tools. Use a connector when your tools should be a server that other MCP clients can use too. Use a [headless app](/docs/developers/extensions/headless) when the tools belong in Hearthscale's app lifecycle and use its backend API, and give an app its own [MCP servers](/docs/developers/apps/mcp) when the server serves that app alone.
 
-Hearthscale runs a **stdio** server from a folder it copies, on its own Node, in an environment that reaches only the hosts the folder declares; and it connects to a remote **Streamable HTTP** server by address. It uses their tools; resources and prompts are not used.
+## Build a bundled connector
 
-## Build a stdio connector
-
-A connector folder holds `connector.json` and the JavaScript entry it names:
+A connector's folder holds `app.json` and the JavaScript entry it names:
 
 ```text
 scratch-echo/
-  connector.json
+  app.json
   server.mjs
 ```
 
-```json title="connector.json"
+```json title="app.json"
 {
   "id": "scratch-echo",
   "name": "Scratch echo",
-  "description": "An echo tool and a shout tool.",
   "version": "1.0.0",
-  "entry": "server.mjs",
-  "endpoints": ["example.com"]
+  "api": 6,
+  "description": "An echo tool.",
+  "environment": { "kind": "process" },
+  "mcp": [{ "entry": "server.mjs" }]
 }
 ```
 
-| Field                 | Value                                                                                                                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                  | Lowercase letters, digits and dashes, starting with a letter or a digit.                                                                                                                          |
-| `name`                | The name people see, in Settings and in the transcript.                                                                                                                                           |
-| `description`         | One or two sentences about the connector.                                                                                                                                                         |
-| `version`             | Your version string; a release tag must match it.                                                                                                                                                 |
-| `entry`               | A JavaScript file the platform runs on its own Node.                                                                                                                                              |
-| `endpoints`           | The only hosts the server may reach. Absent, none.                                                                                                                                                |
-| `env`                 | The secrets the person supplies at install, one environment variable each, in capital letters, digits and underscores: `["API_KEY"]`. See [Install it](#install-it).                              |
-| `icon`                | `icon.svg`, `icon.png` or a file under `assets/`, or `{ light, dark }` with one per colour scheme. Settings shows it beside the name; absent, a plug mark.                                        |
-| `homepage`, `license` | The Marketplace listing's homepage and licence. Without them, the listing shows the repository's address and the licence GitHub finds in its `LICENSE` file, which a listed repository must have. |
+What makes the package a connector is what its manifest holds: one entry in `mcp`, the fields of identity and listing (`id`, `name`, `version`, `api`, `description`, `icon`, `license`, `categories`, `payment`, `author`) and `environment`, and nothing else. A manifest with any other field is a headless app, and one with two servers is refused.
 
-The entry imports only `@modelcontextprotocol/sdk`, `zod` and Node's own modules; bundle anything else into it. It starts no program of its own, so it never names `child_process`, `npx` or `uvx`. The Marketplace scan refuses an entry that does.
+| Field                 | Value                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp`                 | `[{ "entry": "server.mjs" }]`: a JavaScript file of the package that Hearthscale runs. Add `"env": ["API_KEY"]` for the secrets the person supplies, one environment variable each, in capital letters, digits and underscores. |
+| `environment.network` | The only hosts the server may reach. Absent, none.                                                                                                                                                                              |
+| `icon`                | `icon.svg`, `icon.png` or a file under `assets/`, or `{ light, dark }` with one per colour scheme. Settings shows it beside the name.                                                                                           |
+
+The entry imports only `@modelcontextprotocol/sdk`, `zod` and the Node modules Hearthscale gives a bundled server; bundle anything else into it. It starts no program and opens no socket of its own, so `hearthscale pack` and the Marketplace scan refuse an entry that imports another Node module, such as `child_process` or `net`. See [the environment of a bundled server](/docs/developers/apps/mcp#bundled) for what it may use.
 
 ```javascript title="server.mjs"
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -63,17 +58,34 @@ server.registerTool(
 await server.connect(new StdioServerTransport());
 ```
 
-The official [MCP server guide](https://modelcontextprotocol.io/docs/develop/build-server) explains server construction and the other SDKs. With stdio, stdout carries the protocol, so write your own messages to stderr.
+The official [MCP server guide](https://modelcontextprotocol.io/docs/develop/build-server) explains server construction. The server speaks over its standard streams, so stdout carries the protocol: write your own messages to stderr.
 
 ## Install it
 
-Open **Settings → Connectors**. Under **Install a connector**, set **Connect to** to **A folder on this computer** and choose the folder. When its `env` names a secret, enter the variable's name as **Secret name** and its value as **Secret value**; the form takes one secret. Hearthscale copies the folder into its own connectors folder, keeps the secret in the keychain, and starts the entry. The connector appears under its `name`, with its icon and its tools; attach it to an app under **Apps** on the connector's page.
+Open **Settings → Connectors**. Under **Install a connector**, set **Connect to** to **A folder on this computer** and choose the folder. When its `env` names a secret, enter the variable's name as **Secret name** and its value as **Secret value**; the form takes one secret. Hearthscale copies the folder into its own connectors folder, keeps the secret in the keychain, and starts the server. The connector appears under its `name`, with its icon and its tools; attach it to an app under **Apps** on the connector's page.
 
-Hearthscale never runs a command line from a form: a stdio connector is always a folder with a `connector.json`.
+Hearthscale never runs a command line from a form: a bundled connector is always a folder with an `app.json`.
 
-## Connect an HTTP server
+## A remote server
 
-Under the same form, set **Connect to** to **A server address**, and enter a **Name** and the server's MCP endpoint, including its path, as the **Address**. The name is what people see, and the connector's id is made from it. If the server uses OAuth, choose **Sign in** on the connector's page and finish in the browser; the token stays in the keychain. A server that needs a registered client and offers no way to register one says so. A server on this computer or the local network may name sign-in addresses there, over plain http as well; the sign-in of a server anywhere else never reaches this computer or the local network, whatever its metadata names. Every other sign-in address, the token and revocation endpoints included, must be https, or the sign-in is refused before it starts. Never put an access token in the address.
+A connector may name a remote server instead, by its address:
+
+```json title="app.json"
+{
+  "id": "issues",
+  "name": "Issues",
+  "version": "1.0.0",
+  "api": 6,
+  "description": "Search and file issues.",
+  "mcp": [{ "url": "https://mcp.example.com/mcp" }]
+}
+```
+
+The address is `https:`, or `http:` on this computer, and Hearthscale reaches it over Streamable HTTP. Nothing of a remote connector runs on this computer, so its manifest has no `environment`.
+
+The person can also connect any remote server with no package at all: under the same form, set **Connect to** to **A server address**, and enter a **Name** and the server's MCP endpoint, including its path, as the **Address**. The name is what people see, and the connector's id is made from it.
+
+If the server uses OAuth, the person chooses **Sign in** on the connector's page and finishes in the browser; the token stays in the keychain. A server that needs a registered client and offers no way to register one says so. A server on this computer or the local network may name sign-in addresses there, over plain http as well; the sign-in of a server anywhere else never reaches this computer or the local network, whatever its metadata names. Every other sign-in address, the token and revocation endpoints included, must be https, or the sign-in is refused before it starts. Never put an access token in the address. On a computer with no window, [`hearthscale connector login`](/docs/developers/reference/cli#connector-login) signs a connector in from the terminal.
 
 ## Tool changes need review
 
@@ -83,7 +95,7 @@ An app reaches an attached connector's tools through the [capability bus](/docs/
 
 ## Publish it
 
-A repository's `connectors/<id>/` folders are packed and listed with its apps; see [Package an extension](/docs/developers/publish/packaging#several). A listed connector installs from the Marketplace with one click. That install asks for no secret, so a connector whose `env` names one does not start after it: the connector shows **failed** with the words that the secret is not in the keychain.
+A connector is packed and listed like any package; see [Package an app](/docs/developers/publish/packaging). A listed connector installs from the Marketplace with one click. That install asks for no secret, so a connector whose `env` names one does not start after it: the connector shows **failed** with the words that the secret is not in the keychain.
 
 ## If it does not connect
 

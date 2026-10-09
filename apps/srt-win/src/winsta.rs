@@ -431,7 +431,7 @@ fn recompose_dacl(
 
 /// Name of the window station this process is attached to (e.g.
 /// `WinSta0`, `Service-0x0-<logonid>$`).
-pub fn current_winsta_name() -> Result<String> {
+fn current_winsta_name() -> Result<String> {
     let ws = unsafe { GetProcessWindowStation() }.context("GetProcessWindowStation")?;
     if ws.0.is_null() {
         return Err(anyhow!("GetProcessWindowStation returned null"));
@@ -441,7 +441,7 @@ pub fn current_winsta_name() -> Result<String> {
 
 /// Name of this thread's current desktop (e.g. `Default`,
 /// `srt-sb-…`). `None` on failure.
-pub fn current_desktop_name() -> Option<String> {
+fn current_desktop_name() -> Option<String> {
     let d = unsafe { GetThreadDesktop(GetCurrentThreadId()) }.ok()?;
     if d.0.is_null() {
         return None;

@@ -1,8 +1,9 @@
 /**
- * The capability bus on one daemon: an app that offers tools, a view and
- * skills, a plugin, an http connector attached to one app, and a listing
+ * The capability bus on one daemon: an app that offers tools and skills,
+ * a plugin, an http connector attached to one app, and a listing
  * of a Marketplace catalogue served on loopback. Covers the catalogue as
- * each app and a realm see it, search, a call outside a turn at each
+ * each app sees it, search, the routes no view reaches, a call outside a
+ * turn at each
  * level with the app as the caller, the same tools reached inside a turn
  * through `tool_search` and `tool_call`, a call refused for a schema that
  * changed, with the definition as it is now, the suggestion of a listed
@@ -15,13 +16,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import { HttpMcpServer } from '../../lib/mcp.ts';
 import { CatalogueServer, packageEntry, type Packed } from '../../lib/market.ts';
 import { BRIDGE, nextTurn, runSession, textOf, until } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
 import { ofType, refused } from '../../lib/sessions.ts';
-import { isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
+import { hostView, isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
 import type { CapabilityEntry, Entry } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -79,11 +80,9 @@ const LOOKUP = {
   description: 'A glossary other apps may read and write.',
   environment: { kind: 'process' },
   agent: { name: 'Lookup agent', model: { kind: 'chat', tools: true }, prompt: ['prompt.md'] },
-  contributes: { main: { kind: 'chat', title: 'Lookup' } },
   tools: [FIND, SAVE, SECRET],
   capabilities: {
     tools: ['find_word', 'save_word'],
-    views: [{ id: 'card', title: 'Word card', entry: 'views/card.html', sizes: ['inline'] }],
     skills: ['skills'],
   },
 };
@@ -218,7 +217,6 @@ before(async () => {
               outbound: true,
             },
           ],
-          views: [],
         },
       },
     ),
@@ -236,7 +234,6 @@ before(async () => {
   lookupDir = await writeApp(daemon, LOOKUP, {
     'prompt.md': 'You keep the glossary.',
     'backend.js': LOOKUP_BACKEND,
-    'views/card.html': '<!doctype html><title>Word card</title><p>A word.</p>',
     'skills/define/SKILL.md':
       '---\nname: define\ndescription: How to define a word well.\n---\nDefine a word in one sentence.\n',
   });
@@ -261,17 +258,12 @@ before(async () => {
   for (const id of ['reader', 'other', 'careful', 'autoapp']) {
     await chatApp(daemon, id, { tools: BRIDGE });
   }
-  const quiet = await writeApp(
-    daemon,
-    {
-      id: 'quiet',
-      name: 'Quiet app',
-      version: '1.0.0',
-      description: 'An app without an agent.',
-      contributes: { main: { kind: 'own', title: 'Quiet' } },
-    },
-    { 'ui.js': 'export default function activate() {}\n' },
-  );
+  const quiet = await writeApp(daemon, {
+    id: 'quiet',
+    name: 'Quiet app',
+    version: '1.0.0',
+    description: 'An app without an agent.',
+  });
   await linkApp(daemon, quiet);
   await daemon.client.levels.set('reader', 'skip');
   await daemon.client.levels.set('autoapp', 'auto');
@@ -297,7 +289,7 @@ after(async () => {
   await catalogue?.close();
 });
 
-test('the catalogue as one app sees it: offered tools, views and skills, a plugin, a connector and a listing', async () => {
+test('the catalogue as one app sees it: offered tools and skills, a plugin, a connector and a listing', async () => {
   const seen = await entriesOf('reader');
   assert.deepEqual(await entry('reader', 'lookup_find_word'), {
     id: 'app:lookup/find_word',
@@ -322,22 +314,6 @@ test('the catalogue as one app sees it: offered tools, views and skills, a plugi
     seen.find((e) => e.name === 'lookup_secret_word'),
     undefined,
     'a tool the app does not offer stays absent',
-  );
-  assert.deepEqual(
-    seen.find((e) => e.kind === 'view'),
-    {
-      id: 'app:lookup/view:card',
-      name: 'lookup_card',
-      kind: 'view',
-      source: 'lookup',
-      sourceName: 'Lookup desk',
-      title: 'Word card',
-      description: 'A view of Lookup desk: Word card.',
-      mutating: false,
-      outbound: false,
-      state: 'available',
-      attached: true,
-    },
   );
   assert.deepEqual(
     seen.find((e) => e.kind === 'skills'),
@@ -391,17 +367,6 @@ test('the catalogue as one app sees it: offered tools, views and skills, a plugi
     'attached to reader only',
   );
   assert.equal(other.find((e) => e.name === 'lookup_find_word')?.attached, true);
-
-  const realm = await daemon.client.tokens.realm('other');
-  const asRealm = await daemon.raw('GET', '/capabilities?app=reader', undefined, realm);
-  assert.equal(asRealm.status, 200);
-  const realmSeen = asRealm.body as CapabilityEntry[];
-  assert.equal(
-    realmSeen.find((e) => e.name === 'web_lookup')?.attached,
-    false,
-    'a realm sees the catalogue as its own app, whatever the query names',
-  );
-  assert.equal(realmSeen.find((e) => e.name === 'shouter_shout')?.attached, false);
 });
 
 test('search answers whole definitions, the sources when nothing matches, and a suggestion for a listing', async () => {
@@ -524,12 +489,6 @@ test('a call outside a turn runs on the provider with the app as the caller, and
     'refused: there is no tool named "lookup_secret_word"',
   );
   await refused(
-    call('reader', 'lookup_card', {}),
-    403,
-    'refused',
-    'refused: there is no tool named "lookup_card"',
-  );
-  await refused(
     call('other', 'shouter_shout', { words: 'x' }),
     403,
     'refused',
@@ -562,34 +521,23 @@ test('a tool whose body throws is refused with its words', async () => {
   );
 });
 
-test('a realm calls as its own app only', async () => {
-  const realm = await daemon.client.tokens.realm('other');
-  const own = await daemon.raw(
-    'POST',
-    '/capabilities/other/lookup_find_word/call',
-    { input: { word: 'ember' } },
-    realm,
-  );
-  assert.equal(own.status, 200, JSON.stringify(own.body));
-  assert.deepEqual((own.body as { structured?: unknown }).structured, {
-    principal: { kind: 'app', id: 'other' },
-    chain: [
-      { kind: 'app', id: 'other' },
-      { kind: 'app', id: 'lookup' },
-    ],
-    origin: 'realm',
-    session: null,
-  });
+test('a view reaches no capability route', async () => {
+  const page = withPage();
+  await chatApp(daemon, 'cap-viewer', {}, page.fields, page.files);
+  const view = await hostView(daemon, 'cap-viewer');
   isRefusal(
-    await daemon.raw(
-      'POST',
-      '/capabilities/reader/lookup_find_word/call',
-      { input: { word: 'x' } },
-      realm,
-    ),
-    403,
-    'scope',
-    'a realm reaches its own app only',
+    await daemon.raw('GET', view.path('/capabilities?app=cap-viewer')),
+    404,
+    'not-found',
+    'a view reaches no GET /capabilities',
+  );
+  isRefusal(
+    await daemon.raw('POST', view.path('/capabilities/cap-viewer/lookup_find_word/call'), {
+      input: { word: 'ember' },
+    }),
+    404,
+    'not-found',
+    'a view reaches no POST /capabilities/cap-viewer/lookup_find_word/call',
   );
 });
 
@@ -721,7 +669,6 @@ test('a provider switched off is listed by its summary only and refused until it
     assert.equal(find?.parameters, undefined, 'no schema before the enable card is answered');
     assert.equal(find?.pin, undefined);
     assert.equal(find?.description, FIND.description.slice(0, 200));
-    assert.equal((await entriesOf('reader')).find((e) => e.kind === 'view')?.state, 'unenabled');
     await refused(
       daemon.client.capabilities.call('reader', 'lookup_find_word', { word: 'x' }),
       403,
@@ -734,7 +681,7 @@ test('a provider switched off is listed by its summary only and refused until it
       'lookup_find_word: Finds the meaning of one word in the local glossary. (not enabled)',
     );
   } finally {
-    await daemon.client.apps.enable('lookup');
+    await daemon.client.apps.enable(await daemon.client.apps.get('lookup'));
   }
   assert.equal((await entry('reader', 'lookup_find_word'))?.state, 'available');
 });
@@ -759,7 +706,7 @@ test('the next turn tells the model that a provider switched on can be called no
       'no definition of a provider switched off',
     );
   } finally {
-    await daemon.client.apps.enable('lookup');
+    await daemon.client.apps.enable(await daemon.client.apps.get('lookup'));
   }
   await nextTurn(daemon, model, session, 'After the desk is on.', [{ text: 'two' }]);
   const second = model.turnRequests.at(-1)!;

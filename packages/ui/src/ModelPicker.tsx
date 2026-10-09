@@ -10,6 +10,7 @@
 import { useMemo, useState } from 'react';
 import type { ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
 import { ModelAvatar } from './ModelAvatar.js';
+import { ModelMemory } from './ModelFit.js';
 import { ProviderMark } from './ProviderMark.js';
 import { AppsGlyph, CheckGlyph, ChevronDownGlyph, LaptopGlyph } from './shell-icons.js';
 import { MenuSurface, Tip, type MenuAnchor } from './ShellMenu.js';
@@ -53,7 +54,7 @@ const SEARCH_ABOVE = 12;
 /** Where a card runs, or why it cannot. */
 export function whereWords(card: ModelCard, provider: ProviderSummary | undefined): string {
   if (card.state === 'absent') return 'Not downloaded';
-  if (card.state === 'unavailable') return provider?.message ?? 'Unavailable';
+  if (card.state === 'unavailable') return card.reason ?? provider?.message ?? 'Unavailable';
   if (provider?.remote) return `On ${provider.remote.name}`;
   if (card.location === 'local')
     return provider?.kind === 'hearthd' ? 'This computer' : `This computer, ${provider?.label}`;
@@ -99,6 +100,7 @@ function Picker({
         aria-disabled={!ready}
         className="hs-picker-row"
         data-state={card.state}
+        {...(card.reason && { title: card.reason })}
         onClick={() => ready && onPick(card.id)}
       >
         <CardMark card={card} size={20} />
@@ -106,6 +108,7 @@ function Picker({
           <span className="hs-picker-row-name">{card.label}</span>
           <span className="hs-picker-row-sub">{whereWords(card, byId.get(card.provider))}</span>
         </span>
+        {card.memory && <ModelMemory plan={card.memory} />}
         {card.id === chosen && <CheckGlyph size={13} />}
       </button>
     );
@@ -120,7 +123,10 @@ function Picker({
           onClick={() => setRail(null)}
         >
           <AppsGlyph size={16} />
-          <Tip title="Every provider" style={{ left: 40, top: 4 }} />
+          <Tip
+            title="Every provider"
+            style={{ left: 'calc(var(--space) * 10)', top: 'var(--space)' }}
+          />
         </button>
         {onRail.map((p) => (
           <button
@@ -131,7 +137,7 @@ function Picker({
             onClick={() => setRail(p.id)}
           >
             <ProviderMark provider={p} size={16} />
-            <Tip title={p.label} style={{ left: 40, top: 4 }} />
+            <Tip title={p.label} style={{ left: 'calc(var(--space) * 10)', top: 'var(--space)' }} />
           </button>
         ))}
       </div>
@@ -223,7 +229,7 @@ function Trigger({
       <ChevronDownGlyph size={11} className="hs-model-trigger-chevron" />
       {!open && (
         <Tip
-          style={{ top: 32, right: 0 }}
+          style={{ top: 'calc(var(--space) * 8)', right: 0 }}
           title={MODEL_KIND_WORDS[entry.kind]}
           sub={current.card ? whereWords(current.card, provider) : current.reason}
         />
@@ -240,7 +246,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
   const shared = kinds.slice(own.length);
   const entry = open ? kinds.find((k) => k.kind === open.kind) : undefined;
   const press = (kind: ModelKind, element: HTMLElement) =>
-    setOpen(open?.kind === kind ? null : { kind, anchor: { key: kind, element, closing: false } });
+    setOpen(open?.kind === kind ? null : { kind, anchor: { key: kind, element } });
   return (
     <span className="hs-model-picker">
       {own.map((k) => (
@@ -257,9 +263,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
         <button
           type="button"
           className={`hs-model-trigger hs-hovbox${more || (open && shared.some((k) => k.kind === open.kind)) ? ' hs-boxsel' : ''}`}
-          onClick={(e) =>
-            setMore(more ? null : { key: 'more', element: e.currentTarget, closing: false })
-          }
+          onClick={(e) => setMore(more ? null : { key: 'more', element: e.currentTarget })}
         >
           <span className="hs-model-trigger-name">{shared.length} more models</span>
           <ChevronDownGlyph size={11} className="hs-model-trigger-chevron" />
@@ -277,7 +281,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
               onClick={() => {
                 const element = more.element;
                 setMore(null);
-                setOpen({ kind: k.kind, anchor: { key: k.kind, element, closing: false } });
+                setOpen({ kind: k.kind, anchor: { key: k.kind, element } });
               }}
             >
               <CardMark card={k.current.card} size={20} />

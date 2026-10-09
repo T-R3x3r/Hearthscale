@@ -23,7 +23,7 @@ Then declare `oauth` in `uses`, and name every host the sign-in talks to in `env
 
 ## Sign in
 
-Call `ctx.oauth.login` from a tool body declared `outbound`, or from an `invoke` handler your page calls:
+Call `ctx.oauth.login` from a tool body declared `outbound`: a tool the agent calls, or one your view calls on the person's click:
 
 ```javascript
 const GOOGLE = 'https://accounts.google.com';
@@ -57,7 +57,8 @@ const answer = await ctx.net.fetch({
   url: 'https://www.googleapis.com/calendar/v3/calendars/primary/events',
   headers: { authorization: `Bearer ${token}` },
 });
-const events = JSON.parse(Buffer.from(answer.body, 'base64').toString('utf8'));
+const bytes = Uint8Array.from(atob(answer.body), (c) => c.charCodeAt(0));
+const events = JSON.parse(new TextDecoder().decode(bytes));
 ```
 
 `token(issuer)` answers the access token. Past half its lifetime, Hearthscale refreshes it first with the refresh token the service gave. It answers `null` when no token is held, or when the token expired and could not be refreshed; call `login` again then.

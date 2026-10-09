@@ -4,13 +4,15 @@
  * it wears already read from disk. A change writes the shared file — the
  * main process watches it to recolour the window frame — and re-renders the
  * theme root, so switching anything never reloads the window. A change
- * under the themes folder arrives from the main process and is re-read the
- * same way; a folder that has gone clears the preference that named it.
+ * another surface or program writes to the file is worn the same way. A
+ * change under the themes folder arrives from the main process and is
+ * re-read the same way; a folder that has gone clears the preference that
+ * named it.
  */
 import { useMemo, useSyncExternalStore } from 'react';
-import type { RealmAppearance } from '@hearthscale/contract';
+import type { ViewAppearance } from '@hearthscale/contract';
 import { useScheme } from '@hearthscale/ui';
-import { fontFaces } from '../../shared/font-faces.ts';
+import { fontFaces } from './font-faces.ts';
 import { glassFactor } from '../../shared/palette.ts';
 
 type Prefs = Window['hearthscale']['appearance'];
@@ -39,9 +41,9 @@ export function useAppearance(): LiveAppearance {
   return useSyncExternalStore(subscribe, () => current);
 }
 
-/** What the shell's guest pages and views wear: the live appearance, for
- *  the scheme in effect. */
-export function useGuestAppearance(): RealmAppearance {
+/** What the window's views wear: the live appearance, for the scheme in
+ *  effect. */
+export function useViewAppearance(): ViewAppearance {
   const { prefs, theme, light, dark, font } = useAppearance();
   const scheme = useScheme();
   return useMemo(
@@ -88,6 +90,15 @@ export function applyAppearance(patch: Partial<Prefs>): void {
   current = { prefs, ...window.hearthscale.theme(prefs) };
   announce();
 }
+
+// The file as another surface or program wrote it; this window's own
+// write reads back as the preference it already wears.
+window.hearthscale.onAppearanceChanged((prefs) => {
+  const keys = Object.keys(prefs) as (keyof Prefs)[];
+  if (keys.every((key) => prefs[key] === current.prefs[key])) return;
+  current = { prefs, ...window.hearthscale.theme(prefs) };
+  announce();
+});
 
 // A theme folder that arrived, changed or went away: everything is read
 // again. A preference naming a folder that is gone has nothing left to

@@ -26,7 +26,7 @@ Check [connector attachments](/docs/app/extend/connectors) and [permissions](/do
 
 The platform stores conversations and app state in its local data directory. Files an app writes remain in the workspace or folder it was given access to.
 
-Archiving a conversation hides it from the sidebar. It does not delete it. Deleting a conversation does not undo an email sent, a website action completed, or a file edited outside its stored history.
+Archiving a conversation hides it from its app's list of conversations. It does not delete it. Deleting a conversation does not undo an email sent, a website action completed, or a file edited outside its stored history.
 
 ## Accounts and Server sharing
 
@@ -40,7 +40,7 @@ Fetching an app update, runtime or model connects to its download host. Searchin
 
 Opening Marketplace fetches its catalogue from hearthscale.com. While you have extensions installed from it, Hearthscale also checks it when it starts and every six hours after that. Requests can identify the cached catalogue version to avoid downloading it again.
 
-Listing images and READMEs load from GitHub. Installing an app, plugin or theme downloads the publisher's GitHub release. GitHub receives those requests separately from Hearthscale.
+Listing images and READMEs load from GitHub. Installing an app, a connector or a theme downloads the publisher's GitHub release. GitHub receives those requests separately from Hearthscale.
 
 ## Performance reports {#share-reports}
 

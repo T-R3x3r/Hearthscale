@@ -1,17 +1,18 @@
 /**
- * The inner window in documentation mode: "Docs" and the page's crumbs in
- * the header slot the chat header uses, then one centred column holding
- * the page read from the site, the date it was last changed, and the
- * pages either side of it. A link to another page opens it here, a
+ * The documentation in a tab: the navigation at the tile's left, a
+ * hairline, then one centred column holding the page read from the site,
+ * the date it was last changed, and the pages either side of it, with
+ * the press that asks an app about the page at the top right. A narrow
+ * tile shows the page alone. A link to another page opens it here, a
  * heading link scrolls to it, and any other link goes to the machine's
- * browser. Escape leaves the mode.
+ * browser. The tab is named after the page.
  */
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from 'react';
 import {
   anchorFrom,
@@ -22,10 +23,11 @@ import {
   DocsUpdated,
   MenuSurface,
   MItem,
-  ModeCrumbs,
-  useEscape,
+  useNarrow,
   type MenuAnchor,
 } from '@hearthscale/ui';
+import { NARROW_PAGE } from '../pages.ts';
+import { DocsNav } from './DocsNav.tsx';
 import { DOCS_ORIGIN, fetchPage, pageOf, rootOf, type DocsManifest } from './manifest.ts';
 
 export function DocsView(props: {
@@ -35,9 +37,9 @@ export function DocsView(props: {
   onRetry: () => void;
   slug: string;
   hash: string | null;
-  /** The header's press that folds the sidebar. */
-  sidebarToggle: ReactNode;
   onPage: (slug: string, hash: string | null) => void;
+  /** Names the page on screen in the tab. */
+  onTitle: (title: string) => void;
   onExternal: (url: string) => void;
   /** The installed apps a page can be asked about: those with an agent
    *  and a chat as their main view. One draws a press with its name, two
@@ -45,13 +47,15 @@ export function DocsView(props: {
   askIn: { id: string; name: string }[];
   /** Starts a session in the app with the page as its opening message. */
   onAsk: (app: string, prompt: string) => void;
-  onClose: () => void;
 }) {
   const [askMenu, setAskMenu] = useState<MenuAnchor | null>(null);
-  useEscape(props.onClose);
+  const [query, setQuery] = useState('');
+  const [box, narrow] = useNarrow(NARROW_PAGE);
 
   const manifest = typeof props.manifest === 'object' ? props.manifest : null;
   const page = manifest ? pageOf(manifest, props.slug) : undefined;
+  const title = page?.title ?? 'Docs';
+  useEffect(() => props.onTitle(title), [title]);
   const root = manifest ? rootOf(manifest, props.slug) : undefined;
   const index = page && root ? root.pages.indexOf(page) : -1;
   const previous = index > 0 ? root?.pages[index - 1] : undefined;
@@ -73,6 +77,27 @@ export function DocsView(props: {
   }, [page, tries]);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Where the page's column reaches under the Ask press, the page starts
+  // below the press.
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
+  const askRef = useRef<HTMLSpanElement | null>(null);
+  const [crowded, setCrowded] = useState(false);
+  const asking = page !== undefined && props.askIn.length > 0;
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main || !asking) return;
+    const measure = () => {
+      const press = askRef.current?.getBoundingClientRect();
+      const column = columnRef.current?.getBoundingClientRect();
+      setCrowded(press !== undefined && column !== undefined && press.left < column.right);
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(main);
+    return () => sizes.disconnect();
+  }, [asking]);
   const scrollTo = (hash: string | null) => {
     const column = scrollRef.current;
     if (!column) return;
@@ -116,13 +141,6 @@ export function DocsView(props: {
     );
   };
 
-  /** The folders above the page and the page itself; a root's own index
-   *  is named once. */
-  const trail = page
-    ? page.crumbs[page.crumbs.length - 1] === page.title
-      ? page.crumbs
-      : [...page.crumbs, page.title]
-    : [];
   const content =
     props.manifest === 'failed' ? (
       <Unreachable what="The documentation" onRetry={props.onRetry} />
@@ -141,17 +159,26 @@ export function DocsView(props: {
     );
 
   return (
-    <>
-      <div className="hs-toolbar">
-        {props.sidebarToggle}
-        <ModeCrumbs
-          icon={<DocsIcon name="book-open-line" size={17} />}
-          label="Docs"
-          onHome={() => root && props.onPage(root.slug, null)}
-          crumbs={trail.map((name) => ({ name }))}
+    <div ref={box} className="hs-page">
+      {!narrow && (
+        <DocsNav
+          manifest={manifest}
+          slug={props.slug}
+          query={query}
+          onQuery={setQuery}
+          onPage={props.onPage}
+          onLink={props.onExternal}
         />
-        {page && props.askIn.length > 0 && (
+      )}
+      <div ref={mainRef} className="hs-page-main" data-crowded={crowded ? 'true' : undefined}>
+        <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
+          <div ref={columnRef} className="hs-settings-content">
+            {content}
+          </div>
+        </div>
+        {asking && (
           <span
+            ref={askRef}
             className="hs-glassbtn hs-hovink hs-inktext hs-docs-ask"
             onClick={(e: ReactMouseEvent<HTMLElement>) => {
               if (props.askIn.length === 1) ask(props.askIn[0]!.id);
@@ -177,10 +204,7 @@ export function DocsView(props: {
           </MenuSurface>
         )}
       </div>
-      <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
-        <div className="hs-settings-content">{content}</div>
-      </div>
-    </>
+    </div>
   );
 }
 

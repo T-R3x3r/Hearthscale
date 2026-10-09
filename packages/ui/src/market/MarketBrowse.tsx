@@ -12,9 +12,16 @@ import { Chip } from '../Chip.js';
 import { SettingsSearch } from '../settings.js';
 import { MenuSurface, MItem, anchorFrom, type MenuAnchor } from '../ShellMenu.js';
 import { MarketMark } from './MarketMark.js';
-import { datesOf } from './facts.js';
 
-type MarketKindFilter = 'all' | 'app' | 'plugin' | 'connector' | 'theme';
+/** The kind a listing stands under: a headless app is an app. */
+export type ListingKind = 'app' | 'connector' | 'theme';
+
+/** The kind a listing of a package of this kind stands under. */
+export function listingKind(kind: MarketEntry['kind']): ListingKind {
+  return kind === 'headless' ? 'app' : kind;
+}
+
+type MarketKindFilter = 'all' | ListingKind;
 type MarketSort = 'name' | 'newest' | 'updated';
 
 /** The kinds as the switch names them, each with the line its banner
@@ -22,7 +29,6 @@ type MarketSort = 'name' | 'newest' | 'updated';
 export const MARKET_KINDS: { id: MarketKindFilter; label: string; lead: string; hue: number }[] = [
   { id: 'all', label: 'All', lead: '', hue: 0 },
   { id: 'app', label: 'Apps', lead: 'Agents that work on your own computer.', hue: 30 },
-  { id: 'plugin', label: 'Plugins', lead: 'What an app can carry along.', hue: 215 },
   { id: 'connector', label: 'Connectors', lead: 'The services an app can reach.', hue: 165 },
   { id: 'theme', label: 'Themes', lead: 'Colours and shapes for the shell.', hue: 290 },
 ];
@@ -58,7 +64,7 @@ export type MarketLinking =
 /** The entries a filter set leaves, in its order. */
 function browse(entries: MarketEntry[], filters: MarketFilters): MarketEntry[] {
   const kept = entries.filter((e) => {
-    if (filters.kind !== 'all' && e.kind !== filters.kind) return false;
+    if (filters.kind !== 'all' && listingKind(e.kind) !== filters.kind) return false;
     if (filters.category && !('categories' in e && e.categories.includes(filters.category))) {
       return false;
     }
@@ -66,11 +72,8 @@ function browse(entries: MarketEntry[], filters: MarketFilters): MarketEntry[] {
   });
   return kept.sort((a, b) => {
     if (filters.sort === 'name') return a.name.localeCompare(b.name);
-    const da = datesOf(a);
-    const db = datesOf(b);
-    if (!da || !db) return da ? -1 : db ? 1 : a.name.localeCompare(b.name);
-    const key = filters.sort === 'newest' ? 'published' : 'updated';
-    return db[key].localeCompare(da[key]) || a.name.localeCompare(b.name);
+    const key = filters.sort === 'newest' ? 'publishedAt' : 'updatedAt';
+    return b[key].localeCompare(a[key]) || a.name.localeCompare(b.name);
   });
 }
 
@@ -131,7 +134,7 @@ export function MarketControls({
   const found = search(entries, query);
   const offered = offering && query.trim() !== '';
   const browsing = page === 'browse';
-  const categorised = browsing && filters.kind !== 'connector' && filters.kind !== 'theme';
+  const categorised = browsing && filters.kind !== 'theme';
   // A wheel over the field while its offer is open moves nothing, as one
   // over the offer moves the offer alone.
   useEffect(() => {
@@ -147,8 +150,7 @@ export function MarketControls({
     else onOpen(entry.id);
   };
   // While the search offer is open, the first Escape closes the offer;
-  // the next clears the field and goes no further: in the client it would
-  // otherwise close the store.
+  // the next clears the field and goes no further.
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -276,7 +278,7 @@ export function MarketControls({
       )}
       {offered && field.current && (
         <MenuSurface
-          anchor={{ key: 'search', element: field.current, closing: false }}
+          anchor={{ key: 'search', element: field.current }}
           align="left"
           minWidth={field.current.offsetWidth}
           onDismiss={() => setOffering(false)}
@@ -381,8 +383,8 @@ export function MarketBrowse({
   const featured = front ? shown.filter((e) => e.featured).slice(0, TILES) : [];
   const updated = front
     ? [...shown]
-        .filter((e) => !e.featured && datesOf(e))
-        .sort((a, b) => datesOf(b)!.updated.localeCompare(datesOf(a)!.updated))
+        .filter((e) => !e.featured)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, TILES)
     : [];
   const set = (patch: Partial<MarketFilters>) => onFilters({ ...filters, ...patch });
@@ -392,7 +394,7 @@ export function MarketBrowse({
   const tiles = (list: MarketEntry[]) => (
     <div className="hs-market-tiles">
       {list.map((e, i) => {
-        const shot = 'screenshots' in e ? e.screenshots[0] : undefined;
+        const shot = e.screenshots[0];
         return (
           <Link key={e.id} entry={e} className="hs-market-tile" {...linking}>
             {shot ? (
@@ -427,7 +429,7 @@ export function MarketBrowse({
     <MarketRows list={list} {...(status && { status })} {...linking} />
   );
   const section = (of: (typeof MARKET_KINDS)[number]) => {
-    const list = shown.filter((e) => e.kind === of.id);
+    const list = shown.filter((e) => listingKind(e.kind) === of.id);
     if (list.length === 0) return null;
     return (
       <section key={of.id} className="hs-market-section">
@@ -441,16 +443,16 @@ export function MarketBrowse({
       </section>
     );
   };
-  const [apps, plugins, connectors, themes] = MARKET_KINDS.slice(1);
+  const [apps, connectors, themes] = MARKET_KINDS.slice(1);
   const hero = front
     ? {
         title: 'Discover what local AI can do.',
-        lead: 'Get more out of Hearthscale with apps, plugins, connectors and themes.',
+        lead: 'Get more out of Hearthscale with apps, connectors and themes.',
       }
     : filters.category
       ? {
           title: CATEGORIES[filters.category],
-          lead: 'Apps and plugins for it.',
+          lead: 'Apps and connectors for it.',
           hue: hueOf(filters.category),
         }
       : { title: kind.label, lead: kind.lead, hue: kind.hue };
@@ -483,7 +485,6 @@ export function MarketBrowse({
           <>
             {featured.length > 0 && tiles(featured)}
             {section(apps!)}
-            {section(plugins!)}
             {updated.length > 0 && (
               <section className="hs-market-section">
                 <h2 className="hs-market-section-title">
@@ -533,13 +534,8 @@ export function MarketRows({
 
 /** A kind's name on a card. */
 export function kindLabel(kind: MarketEntry['kind']): string {
-  return kind === 'app'
-    ? 'App'
-    : kind === 'plugin'
-      ? 'Plugin'
-      : kind === 'connector'
-        ? 'Connector'
-        : 'Theme';
+  const listed = listingKind(kind);
+  return listed === 'app' ? 'App' : listed === 'connector' ? 'Connector' : 'Theme';
 }
 
 /** A card or a tile: an anchor where the host gives addresses, and a

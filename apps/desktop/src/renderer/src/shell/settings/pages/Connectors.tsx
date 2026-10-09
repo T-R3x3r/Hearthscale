@@ -133,7 +133,8 @@ export function ConnectorsPage({
     act('login', () =>
       browserSignIn(async (redirectUri) => {
         const started = await client.connectors.login(id, redirectUri).catch((e: unknown) => {
-          if (e instanceof ClientError && e.message === 'consent.refused') return null;
+          if (e instanceof ClientError && e.message === 'the sign-in card was declined or closed')
+            return null;
           throw e;
         });
         if (!started || started.kind === 'device') return null;
@@ -162,7 +163,7 @@ export function ConnectorsPage({
         onOpen(info.config.id);
         return;
       }
-      if (!draft.folder) throw new Error('Choose the folder that holds connector.json.');
+      if (!draft.folder) throw new Error('Choose the folder that holds the connector’s app.json.');
       const secret = draft.secretName.trim();
       const info = await client.connectors.addFolder(
         draft.folder,
@@ -414,7 +415,7 @@ export function ConnectorsPage({
         <InfoRow
           id="install"
           title="Connect to"
-          help="A server address for a connector that runs online, or a folder on this computer that holds a connector.json."
+          help="A server address for a connector that runs online, or a folder on this computer that holds a connector’s app.json."
           value={
             <SettingsSelect
               label="Connect to"
@@ -459,7 +460,7 @@ export function ConnectorsPage({
           <>
             <InfoRow
               title="Folder"
-              sub={draft.folder ?? 'The folder that holds connector.json.'}
+              sub={draft.folder ?? 'The folder that holds the connector’s app.json.'}
               value={
                 <Button
                   onClick={() =>

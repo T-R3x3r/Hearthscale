@@ -1,88 +1,263 @@
 {
   "$id": "https://hearthscale.com/app.schema.json",
-  "title": "Hearthscale app manifest",
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Hearthscale app manifest",
   "type": "object",
   "properties": {
     "$schema": {
+      "description": "The address of this schema, for an editor's completion; nothing in\nHearthscale reads it.",
       "type": "string"
     },
     "id": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]*$"
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "errorMessage": "must be lowercase kebab-case without an underscore"
     },
     "name": {
       "type": "string",
       "minLength": 1
     },
     "version": {
+      "description": "Semver, shown and never interpreted.",
       "type": "string",
       "minLength": 1
     },
     "api": {
-      "type": "number",
-      "const": 4
+      "type": "integer",
+      "errorMessage": "must be 6; an app built for an earlier api is refused and has to be rebuilt",
+      "minimum": 0,
+      "const": 6
     },
     "description": {
       "type": "string",
       "minLength": 1
     },
     "icon": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "light": {
-              "type": "string"
-            },
-            "dark": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "light",
-            "dark"
-          ],
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/definitions/Schemed"
     },
     "license": {
       "type": "string",
       "minLength": 1
     },
     "categories": {
-      "minItems": 1,
-      "maxItems": 3,
+      "description": "One to three categories, each once.",
       "type": "array",
       "items": {
-        "type": "string",
-        "enum": [
-          "chat",
-          "writing",
-          "coding",
-          "research",
-          "notes",
-          "productivity",
-          "communication",
-          "data",
-          "finance",
-          "design",
-          "audio",
-          "video",
-          "games",
-          "education",
-          "health",
-          "lifestyle",
-          "automation",
-          "utilities"
-        ]
+        "$ref": "#/definitions/Category"
+      },
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "errorMessage": {
+        "uniqueItems": "names a category twice"
       }
     },
     "payment": {
+      "$ref": "#/definitions/PaymentKind"
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1
+    },
+    "environment": {
+      "$ref": "#/definitions/Environment"
+    },
+    "agent": {
+      "$ref": "#/definitions/AgentDefinition"
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/AgentDefinition"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z0-9][a-z0-9-]*$"
+      }
+    },
+    "models": {
+      "type": "object",
+      "properties": {
+        "chat": {
+          "$ref": "#/definitions/ModelNeed"
+        },
+        "embedding": {
+          "$ref": "#/definitions/ModelNeed"
+        },
+        "image": {
+          "$ref": "#/definitions/ModelNeed"
+        },
+        "music": {
+          "$ref": "#/definitions/ModelNeed"
+        },
+        "speech": {
+          "$ref": "#/definitions/ModelNeed"
+        },
+        "transcription": {
+          "$ref": "#/definitions/ModelNeed"
+        }
+      },
+      "propertyNames": {
+        "enum": [
+          "chat",
+          "embedding",
+          "image",
+          "music",
+          "speech",
+          "transcription"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ToolDeclaration"
+      }
+    },
+    "capabilities": {
+      "$ref": "#/definitions/Capabilities"
+    },
+    "asks": {
+      "description": "The questions the app's backend raises from inside a tool call, by\nkind, each with the title its card shows: a sign-in, a handoff.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AskDeclaration"
+      }
+    },
+    "formats": {
+      "description": "The file formats the app's backend turns into text for the read\ntool, each an id and the extensions it claims.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/FormatDeclaration"
+      }
+    },
+    "uses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Uses"
+      }
+    },
+    "recommends": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]*$"
+      }
+    },
+    "onboarding": {
+      "$ref": "#/definitions/Onboarding"
+    },
+    "surfaces": {
+      "description": "What the app shows in tiles, in the rail and in transcripts.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SurfaceDeclaration"
+      },
+      "minItems": 1
+    },
+    "settings": {
+      "$ref": "#/definitions/SettingsDeclaration"
+    },
+    "mentions": {
+      "description": "The tool that answers the composer's `@` list with the app's items:\nit takes `MentionSearch` and answers `MentionResult` as its\nstructured result. A consent fact: the person's `@` runs it at\nevery level.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Mentions"
+        }
+      ]
+    },
+    "mcp": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/McpServerDeclaration"
+      },
+      "minItems": 1
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ViewPermission"
+      },
+      "minItems": 1
+    },
+    "examples": {
+      "description": "Sample prompts the app's Marketplace listing shows.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "version",
+    "api",
+    "description"
+  ],
+  "definitions": {
+    "Schemed": {
+      "description": "One picture for both colour schemes, or one per scheme.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ServedPicture"
+        },
+        {
+          "$ref": "#/definitions/SchemePair"
+        }
+      ]
+    },
+    "ServedPicture": {
+      "description": "A picture the platform lets out of the package beside its page:\n`icon.svg`, `icon.png` or a path under `assets/`.",
+      "type": "string",
+      "pattern": "^(icon\\.svg|icon\\.png|assets/([^.]|\\.[^.])*\\.?)$",
+      "errorMessage": "is not \"icon.svg\", \"icon.png\" or a path under \"assets/\""
+    },
+    "SchemePair": {
+      "type": "object",
+      "properties": {
+        "light": {
+          "$ref": "#/definitions/ServedPicture"
+        },
+        "dark": {
+          "$ref": "#/definitions/ServedPicture"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "light",
+        "dark"
+      ]
+    },
+    "Category": {
+      "description": "What an app is for: one to three per listing, from this list and no\nother.",
+      "type": "string",
+      "enum": [
+        "chat",
+        "writing",
+        "coding",
+        "research",
+        "notes",
+        "productivity",
+        "communication",
+        "data",
+        "finance",
+        "design",
+        "audio",
+        "video",
+        "games",
+        "education",
+        "health",
+        "lifestyle",
+        "automation",
+        "utilities"
+      ]
+    },
+    "PaymentKind": {
+      "description": "What a listing discloses about money, never a price: nothing is paid,\nsomething behind it is, or the whole of it is.",
       "type": "string",
       "enum": [
         "free",
@@ -90,38 +265,48 @@
         "paid"
       ]
     },
-    "author": {
-      "type": "string",
-      "minLength": 1
-    },
-    "environment": {
+    "Environment": {
       "type": "object",
       "properties": {
         "kind": {
-          "type": "string",
-          "enum": [
-            "process",
-            "vm"
-          ]
+          "$ref": "#/definitions/EnvironmentKind"
         },
         "network": {
+          "description": "The hosts the app reaches: its backend through the relay, its views\nand its web surfaces. Each is a consent fact.",
           "type": "array",
           "items": {
-            "type": "string",
-            "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\\d{1,5})?$"
+            "$ref": "#/definitions/NetworkEntry"
           }
         },
         "lifetime": {
-          "type": "string",
-          "const": "service"
+          "$ref": "#/definitions/Lifetime"
         }
       },
+      "additionalProperties": false,
       "required": [
         "kind"
-      ],
-      "additionalProperties": false
+      ]
     },
-    "agent": {
+    "EnvironmentKind": {
+      "type": "string",
+      "enum": [
+        "process",
+        "vm"
+      ]
+    },
+    "NetworkEntry": {
+      "description": "An entry of `environment.network`.",
+      "type": "string",
+      "pattern": "^\\*$|^(\\*\\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\\d{1,5})?$",
+      "errorMessage": "is not a host[:port] or \"*\""
+    },
+    "Lifetime": {
+      "type": "string",
+      "enum": [
+        "service"
+      ]
+    },
+    "AgentDefinition": {
       "type": "object",
       "properties": {
         "name": {
@@ -134,93 +319,21 @@
           "maxLength": 300
         },
         "model": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "enum": [
-                "chat",
-                "embedding",
-                "image",
-                "music",
-                "speech",
-                "transcription"
-              ]
-            },
-            "tools": {
-              "type": "boolean"
-            },
-            "vision": {
-              "type": "boolean"
-            },
-            "recommend": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "sampling": {
-              "type": "object",
-              "properties": {
-                "temperature": {
-                  "type": "number",
-                  "minimum": 0,
-                  "maximum": 2
-                },
-                "topP": {
-                  "type": "number",
-                  "minimum": 0,
-                  "maximum": 1
-                },
-                "maxTokens": {
-                  "type": "integer",
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991
-                }
-              },
-              "additionalProperties": false
-            },
-            "reasoning": {
-              "type": "string",
-              "enum": [
-                "none",
-                "auto",
-                "high"
-              ]
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "additionalProperties": false
+          "$ref": "#/definitions/ModelRequirement"
         },
         "prompt": {
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 1
+            "$ref": "#/definitions/PackagePath"
           }
         },
         "compaction": {
-          "type": "object",
-          "properties": {
-            "focus": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2000
-            }
-          },
-          "required": [
-            "focus"
-          ],
-          "additionalProperties": false
+          "$ref": "#/definitions/Compaction"
         },
         "skills": {
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 1
+            "$ref": "#/definitions/PackagePath"
           }
         },
         "tools": {
@@ -233,325 +346,265 @@
         "roots": {
           "type": "array",
           "items": {
-            "type": "string",
-            "enum": [
-              "home",
-              "workspace",
-              "memory"
-            ]
+            "$ref": "#/definitions/AgentRoot"
           }
         },
         "budget": {
-          "type": "object",
-          "properties": {
-            "tokens": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991
-            },
-            "rounds": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/definitions/Budget"
         },
         "projects": {
           "type": "boolean"
         },
         "result": {
+          "description": "The result a session of this agent answers through `finish`, when a\nhelper's parent or an app started it: an object schema.",
           "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {}
+          "additionalProperties": true
         }
       },
+      "additionalProperties": false,
       "required": [
         "name",
         "model"
-      ],
+      ]
+    },
+    "ModelRequirement": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/definitions/ModelKind"
+        },
+        "tools": {
+          "type": "boolean"
+        },
+        "vision": {
+          "type": "boolean"
+        },
+        "recommend": {
+          "description": "Models the author knows the agent runs well on, as a catalogue\nspells them; a preference in the pick, never a requirement.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "sampling": {
+          "$ref": "#/definitions/Sampling"
+        },
+        "reasoning": {
+          "$ref": "#/definitions/Reasoning"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ]
+    },
+    "ModelKind": {
+      "description": "The kinds a model card answers on.",
+      "type": "string",
+      "enum": [
+        "chat",
+        "embedding",
+        "image",
+        "music",
+        "speech",
+        "transcription"
+      ]
+    },
+    "Sampling": {
+      "type": "object",
+      "properties": {
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "maxTokens": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": 0
+        }
+      },
       "additionalProperties": false
     },
-    "agents": {
+    "Reasoning": {
+      "type": "string",
+      "enum": [
+        "none",
+        "auto",
+        "high"
+      ]
+    },
+    "PackagePath": {
+      "description": "A relative path inside the package, forward slashes, never leaving it.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?![a-zA-Z]:)(?!([\\s\\S]*/)?\\.\\.(/|$))[\\s\\S]*$",
+      "errorMessage": {
+        "pattern": "must be a relative path inside the package"
+      }
+    },
+    "Compaction": {
       "type": "object",
-      "propertyNames": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9-]*$"
+      "properties": {
+        "focus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
       },
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "description": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300
-          },
-          "model": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "chat",
-                  "embedding",
-                  "image",
-                  "music",
-                  "speech",
-                  "transcription"
-                ]
-              },
-              "tools": {
-                "type": "boolean"
-              },
-              "vision": {
-                "type": "boolean"
-              },
-              "recommend": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "sampling": {
-                "type": "object",
-                "properties": {
-                  "temperature": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 2
-                  },
-                  "topP": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1
-                  },
-                  "maxTokens": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
-                  }
-                },
-                "additionalProperties": false
-              },
-              "reasoning": {
-                "type": "string",
-                "enum": [
-                  "none",
-                  "auto",
-                  "high"
-                ]
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "additionalProperties": false
-          },
-          "prompt": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "compaction": {
-            "type": "object",
-            "properties": {
-              "focus": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 2000
-              }
-            },
-            "required": [
-              "focus"
-            ],
-            "additionalProperties": false
-          },
-          "skills": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "tools": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,64}$"
-            }
-          },
-          "roots": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "home",
-                "workspace",
-                "memory"
-              ]
-            }
-          },
-          "budget": {
-            "type": "object",
-            "properties": {
-              "tokens": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-              },
-              "rounds": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-              }
-            },
-            "additionalProperties": false
-          },
-          "projects": {
-            "type": "boolean"
-          },
-          "result": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {}
-          }
-        },
-        "required": [
-          "name",
-          "model"
-        ],
-        "additionalProperties": false
-      }
+      "additionalProperties": false,
+      "required": [
+        "focus"
+      ]
     },
-    "models": {
+    "AgentRoot": {
+      "description": "The well-known roots an agent may name; a project adds `project` on its\nown.",
+      "type": "string",
+      "enum": [
+        "home",
+        "workspace",
+        "memory"
+      ]
+    },
+    "Budget": {
       "type": "object",
-      "propertyNames": {
-        "type": "string",
-        "enum": [
-          "chat",
-          "embedding",
-          "image",
-          "music",
-          "speech",
-          "transcription"
-        ]
+      "properties": {
+        "tokens": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": 0
+        },
+        "rounds": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": 0
+        }
       },
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "required": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "required"
-        ],
-        "additionalProperties": false
-      }
+      "additionalProperties": false
     },
-    "tools": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "description": {
-            "type": "string",
-            "minLength": 1
-          },
-          "input": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {}
-          },
-          "output": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {}
-          },
-          "mutating": {
-            "type": "boolean"
-          },
-          "outbound": {
-            "type": "boolean"
-          },
-          "timeoutMs": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
-          },
-          "view": {
-            "type": "string",
-            "minLength": 1
-          },
-          "icon": {
-            "type": "string",
-            "enum": [
-              "back",
-              "brain",
-              "camera",
-              "check",
-              "chevron-down",
-              "alert",
-              "clock",
-              "code",
-              "eye",
-              "globe",
-              "hammer",
-              "image",
-              "keyboard",
-              "click",
-              "scroll",
-              "search",
-              "pen",
-              "terminal",
-              "x",
-              "compact",
-              "agent",
-              "lightbulb",
-              "music",
-              "speech",
-              "transcript",
-              "connector",
-              "question",
-              "view"
-            ]
-          }
-        },
-        "required": [
-          "name",
-          "title",
-          "description",
-          "input",
-          "mutating",
-          "outbound"
-        ],
-        "additionalProperties": false
-      }
+    "ModelNeed": {
+      "description": "The kinds of model a package needs, each marked as required or not, in\nthe order the manifest names them.",
+      "type": "object",
+      "properties": {
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "required"
+      ]
     },
-    "capabilities": {
+    "ToolDeclaration": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "mutating": {
+          "type": "boolean"
+        },
+        "outbound": {
+          "type": "boolean"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": 0
+        },
+        "view": {
+          "description": "The view that renders the tool's result: a view surface placed\n`inline`.",
+          "type": "string",
+          "minLength": 1
+        },
+        "icon": {
+          "$ref": "#/definitions/ChatIconRole"
+        },
+        "visibility": {
+          "description": "Who may call the tool. Absent, both.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ToolVisibility"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "title",
+        "description",
+        "input",
+        "mutating",
+        "outbound"
+      ]
+    },
+    "ChatIconRole": {
+      "description": "A transcript mark an app's manifest names for a tool.",
+      "type": "string",
+      "enum": [
+        "back",
+        "brain",
+        "camera",
+        "check",
+        "chevron-down",
+        "alert",
+        "clock",
+        "code",
+        "eye",
+        "globe",
+        "hammer",
+        "image",
+        "keyboard",
+        "click",
+        "scroll",
+        "search",
+        "pen",
+        "terminal",
+        "x",
+        "compact",
+        "agent",
+        "lightbulb",
+        "music",
+        "speech",
+        "transcript",
+        "connector",
+        "question",
+        "view"
+      ]
+    },
+    "ToolVisibility": {
+      "description": "Who may call a tool, as MCP Apps names them: `model`, the agents;\n`app`, the app's own views.",
+      "type": "string",
+      "enum": [
+        "model",
+        "app"
+      ]
+    },
+    "Capabilities": {
       "type": "object",
       "properties": {
         "tools": {
@@ -561,297 +614,685 @@
             "pattern": "^[a-zA-Z0-9_-]{1,64}$"
           }
         },
-        "views": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
-              },
-              "title": {
-                "type": "string",
-                "minLength": 1
-              },
-              "entry": {
-                "type": "string",
-                "minLength": 1
-              },
-              "sizes": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "inline",
-                    "panel",
-                    "fullscreen"
-                  ]
-                }
-              }
-            },
-            "required": [
-              "id",
-              "title",
-              "entry",
-              "sizes"
-            ],
-            "additionalProperties": false
-          }
-        },
         "skills": {
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 1
+            "$ref": "#/definitions/PackagePath"
           }
         }
       },
       "additionalProperties": false
     },
-    "contributes": {
+    "AskDeclaration": {
       "type": "object",
       "properties": {
-        "main": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "enum": [
-                "chat",
-                "own"
-              ]
-            },
-            "title": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "kind",
-            "title"
-          ],
-          "additionalProperties": false
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
         },
-        "panels": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
-              },
-              "title": {
-                "type": "string",
-                "minLength": 1
-              },
-              "icon": {
-                "type": "string"
-              },
-              "instances": {
-                "type": "string",
-                "enum": [
-                  "one",
-                  "many"
-                ]
-              }
-            },
-            "required": [
-              "id",
-              "title"
-            ],
-            "additionalProperties": false
-          }
+        "title": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "title"
+      ]
+    },
+    "FormatDeclaration": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
         },
-        "corePanels": {
+        "extensions": {
           "type": "array",
           "items": {
             "type": "string",
-            "enum": [
-              "browser",
-              "files",
-              "diff",
-              "terminal"
-            ]
-          }
-        },
-        "asks": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
-              },
-              "title": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "kind",
-              "title"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "formats": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
-              },
-              "extensions": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^\\.[a-z0-9]+$"
-                }
-              }
-            },
-            "required": [
-              "id",
-              "extensions"
-            ],
-            "additionalProperties": false
-          }
+            "pattern": "^\\.[a-z0-9]+$"
+          },
+          "minItems": 1
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "extensions"
+      ]
     },
-    "uses": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "enum": [
-          "sessions",
-          "sessions.create",
-          "secrets",
-          "notifications",
-          "readers",
-          "roots",
-          "exec",
-          "catalogue",
-          "oauth",
-          "surface"
-        ]
-      }
+    "Uses": {
+      "description": "The namespaces `uses` may name: the backend's channel namespaces, the\nview extensions, and `files.open`. A backend and a view reach `store`,\n`events`, `models`, `jobs` and `peers` alike, each only when its app\nnames it here. An agent's core tools need no namespace here.",
+      "type": "string",
+      "enum": [
+        "sessions",
+        "sessions.create",
+        "secrets",
+        "notifications",
+        "readers",
+        "roots",
+        "exec",
+        "catalogue",
+        "oauth",
+        "surface",
+        "store",
+        "events",
+        "models",
+        "jobs",
+        "terminals",
+        "files.open",
+        "surfaces.open",
+        "peers"
+      ]
     },
-    "recommends": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9-]*$"
-      }
-    },
-    "onboarding": {
+    "Onboarding": {
       "type": "object",
       "properties": {
         "version": {
           "type": "integer",
           "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
+          "minimum": 0
         },
         "cards": {
-          "minItems": 1,
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "title": {
-                "type": "string",
-                "minLength": 1
-              },
-              "text": {
-                "type": "string"
-              },
-              "image": {
-                "type": "string"
-              },
-              "rows": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "icon": {
-                      "type": "string",
-                      "enum": [
-                        "back",
-                        "brain",
-                        "camera",
-                        "check",
-                        "chevron-down",
-                        "alert",
-                        "clock",
-                        "code",
-                        "eye",
-                        "globe",
-                        "hammer",
-                        "image",
-                        "keyboard",
-                        "click",
-                        "scroll",
-                        "search",
-                        "pen",
-                        "terminal",
-                        "x",
-                        "compact",
-                        "agent",
-                        "lightbulb",
-                        "music",
-                        "speech",
-                        "transcript",
-                        "connector",
-                        "question",
-                        "view"
-                      ]
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "text": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "icon",
-                    "title",
-                    "text"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "download": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "title"
-            ],
-            "additionalProperties": false
-          }
+            "$ref": "#/definitions/OnboardingCard"
+          },
+          "minItems": 1
         }
       },
+      "additionalProperties": false,
       "required": [
         "version",
         "cards"
+      ]
+    },
+    "OnboardingCard": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/definitions/ServedPicture"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OnboardingRow"
+          }
+        },
+        "download": {
+          "description": "A model this computer's engine can pull, by the id its device row\ngives it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ]
+    },
+    "OnboardingRow": {
+      "type": "object",
+      "properties": {
+        "icon": {
+          "$ref": "#/definitions/ChatIconRole"
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "icon",
+        "title",
+        "text"
+      ]
+    },
+    "SurfaceDeclaration": {
+      "description": "What a surface is: `view`, an MCP Apps document in a sandboxed frame,\nwhich may reserve slots for the chat the shell draws for the app's own\nagent; `web`, a web page on the app's own partition.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "icon": {
+              "description": "The mark of the surface's tab and launcher row; absent, they show\nthe app's icon.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Schemed"
+                }
+              ]
+            },
+            "placements": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Placement"
+              },
+              "minItems": 1
+            },
+            "quickActions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/QuickAction"
+              },
+              "minItems": 1
+            },
+            "entry": {
+              "description": "The view's document: a file in the package, or a `ui://` resource\nof one of the app's MCP servers.",
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(ui://\\S+|(?!/)(?![a-zA-Z]:)(?!([\\s\\S]*/)?\\.\\.(/|$))[\\s\\S]*)$",
+              "errorMessage": {
+                "pattern": "must be a relative path inside the package or a ui:// address"
+              }
+            },
+            "tool": {
+              "description": "The tool the host calls when the surface opens, with `{}`, or with\nthe `FileInput` of the file it opens; its result is the view's first\ntool result. Absent, the view receives the tool input alone.",
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
+            },
+            "opens": {
+              "description": "The file extensions the view opens, in a tab, in place of the\nsystem's own app; with `https:` and `http:`, the web addresses of\nthose schemes, each as the web page of a new tab of the view, which\nmakes the app one the person may pick as their browser.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Opened"
+              },
+              "minItems": 1
+            },
+            "shows": {
+              "description": "What the view shows at an address. A file a turn changed opens in\nthe one usable app whose view shows its change when the working\ntree of its repository holds one, and in the one whose view shows\nfiles when it does not; the window first gives that app read\naccess to the repository or the file's folder.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Shown"
+              },
+              "minItems": 1
+            },
+            "kind": {
+              "type": "string",
+              "const": "view"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "placements",
+            "entry"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "icon": {
+              "description": "The mark of the surface's tab and launcher row; absent, they show\nthe app's icon.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Schemed"
+                }
+              ]
+            },
+            "placements": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Placement"
+              },
+              "minItems": 1
+            },
+            "quickActions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/QuickAction"
+              },
+              "minItems": 1
+            },
+            "entry": {
+              "description": "The page the surface opens on: an `https:` address, or `http:` on\nthis machine, whose host `environment.network` covers.",
+              "type": "string"
+            },
+            "storage": {
+              "description": "Local storage the page finds at each load: on the origin of\n`entry`, each key holds its value before the page's own scripts\nrun, so a setting the site keeps there, such as its theme, is the\napp's.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "web"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "placements",
+            "entry"
+          ]
+        }
+      ]
+    },
+    "Placement": {
+      "description": "Where a surface appears: `rail` gives the app its rail button, which\nopens the surface in the focused tile; `tab` lists it in the launcher as\na tab of a tile; `inline` draws it in a transcript, under the result of\neach of the app's tools whose `view` names it; `modal` draws it over a\ntile of its app when a view of the app opens it with\n`hearthscale/ui/open-modal`.",
+      "type": "string",
+      "enum": [
+        "rail",
+        "tab",
+        "inline",
+        "modal"
+      ]
+    },
+    "QuickAction": {
+      "description": "A right-click entry of the app's rail button: a call of one of the\napp's tools with these arguments, `{}` when absent. A result that names\na view opens that view as a tab of the focused tile.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tool": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "tool"
+      ]
+    },
+    "Opened": {
+      "description": "What a view surface opens: a file extension, or a scheme of web\naddresses.",
+      "type": "string",
+      "pattern": "^(\\.[a-z0-9]+|https?:)$",
+      "errorMessage": "is not a dot and an extension, or https: or http:"
+    },
+    "Shown": {
+      "description": "What a view surface shows at an address the window opens it on,\n`/?path=<absolute path>` with the path percent-encoded: `file`, a file\nof this machine in its folder; `change`, a file's change in the working\ntree of its git repository.",
+      "type": "string",
+      "enum": [
+        "file",
+        "change"
+      ]
+    },
+    "SettingsDeclaration": {
+      "description": "The app's settings: a JSON Schema object of booleans, strings and\nnumbers, which the platform stores and hands to the app's backend and\nviews, and the groups the settings page draws them in. With `layout`,\nevery setting sits in exactly one group; without it, the settings show\nin the order the schema declares them.",
+      "type": "object",
+      "properties": {
+        "schema": {
+          "$ref": "#/definitions/SettingsSchema"
+        },
+        "layout": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SettingsGroup"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schema"
+      ]
+    },
+    "SettingsSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/ObjectType"
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/SettingDeclaration"
+          },
+          "propertyNames": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
+            "errorMessage": "is not a setting name"
+          },
+          "minProperties": 1,
+          "errorMessage": {
+            "minProperties": "declares no setting"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "properties"
+      ]
+    },
+    "ObjectType": {
+      "description": "The literal `object`, the type of a settings schema.",
+      "type": "string",
+      "enum": [
+        "object"
+      ]
+    },
+    "SettingDeclaration": {
+      "description": "One setting as a JSON Schema property.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The setting's label.",
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "description": "The tooltip of the setting's row.",
+              "type": "string",
+              "minLength": 1
+            },
+            "default": {
+              "description": "The value the platform holds until the person changes it.",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "default"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The setting's label.",
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "description": "The tooltip of the setting's row.",
+              "type": "string",
+              "minLength": 1
+            },
+            "enum": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pattern": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": {
+              "description": "The value the platform holds until the person changes it.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "default"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The setting's label.",
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "description": "The tooltip of the setting's row.",
+              "type": "string",
+              "minLength": 1
+            },
+            "minimum": {
+              "type": "number"
+            },
+            "maximum": {
+              "type": "number"
+            },
+            "multipleOf": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "default": {
+              "description": "The value the platform holds until the person changes it.",
+              "type": "number"
+            },
+            "type": {
+              "type": "string",
+              "const": "number"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "default"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The setting's label.",
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "description": "The tooltip of the setting's row.",
+              "type": "string",
+              "minLength": 1
+            },
+            "minimum": {
+              "type": "integer"
+            },
+            "maximum": {
+              "type": "integer"
+            },
+            "multipleOf": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "minimum": 0
+            },
+            "default": {
+              "description": "The value the platform holds until the person changes it.",
+              "type": "integer"
+            },
+            "type": {
+              "type": "string",
+              "const": "integer"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "default"
+          ]
+        }
+      ]
+    },
+    "SettingsGroup": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SettingsItem"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "items"
+      ]
+    },
+    "SettingsItem": {
+      "description": "One row of a settings group: a setting by its name, or a button that\ncalls one of the app's tools with `{}`. A tool whose result names a view\nopens that view in a modal over the settings; any other shows its text\nin a tooltip of the button.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "property": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "type": "string",
+              "const": "property"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "property"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "type": "string",
+              "const": "tool"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "tool",
+            "title"
+          ]
+        }
+      ]
+    },
+    "Mentions": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "tool"
+      ]
+    },
+    "McpServerDeclaration": {
+      "description": "One MCP server the app brings. Its tools, `ui://` views and resources\nare the app's.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/RemoteMcpServer"
+        },
+        {
+          "$ref": "#/definitions/BundledMcpServer"
+        }
       ],
-      "additionalProperties": false
+      "errorMessage": "is { \"url\" } or { \"entry\", \"env\" }"
+    },
+    "RemoteMcpServer": {
+      "description": "A remote MCP server, by its address.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ]
+    },
+    "BundledMcpServer": {
+      "description": "A JavaScript file in the package the platform runs in the app's\nenvironment, with the environment variables it reads, each a secret the\nperson enters.",
+      "type": "object",
+      "properties": {
+        "entry": {
+          "type": "string"
+        },
+        "env": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "entry"
+      ]
+    },
+    "ViewPermission": {
+      "description": "The device capabilities a view may ask for, each a consent fact, as the\nMCP Apps sandbox permissions name them.",
+      "type": "string",
+      "enum": [
+        "camera",
+        "microphone",
+        "geolocation",
+        "clipboard-write"
+      ]
     }
-  },
-  "required": [
-    "id",
-    "name",
-    "version",
-    "api",
-    "description"
-  ],
-  "additionalProperties": false
+  }
 }

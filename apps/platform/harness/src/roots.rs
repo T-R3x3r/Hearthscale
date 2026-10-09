@@ -1,0 +1,369 @@
+//! The folders a session's tools reach, by the handle the model names: the
+//! well-known roots the agent's manifest names (`home` read-only,
+//! `workspace` read-write under the data root), the folders and files the
+//! person granted the app, and the folders and files attached to the
+//! session. A file root holds one file and nothing else. Read at call
+//! time, because a grant can arrive while a turn runs.
+
+use std::path::{Path, PathBuf};
+
+use ports::contract::app::{AgentDefinition, AgentRoot};
+use ports::contract::authority::{Grant, Right};
+use ports::contract::session::{MountMode, RootKind, SessionRoot};
+use ports::policy::Target;
+use toolkit::paths::{in_one_file, is_inside, is_one_file, real, resolve, same_path};
+
+use crate::prompt::sha256;
+
+/// Whether a path a model names is absolute: on Windows a drive with a
+/// separator, or a leading separator alone.
+pub fn is_absolute(path: &str) -> bool {
+    if cfg!(windows) {
+        let bytes = path.as_bytes();
+        path.starts_with(['/', '\\'])
+            || (bytes.len() >= 3
+                && bytes[0].is_ascii_alphabetic()
+                && bytes[1] == b':'
+                && (bytes[2] == b'/' || bytes[2] == b'\\'))
+    } else {
+        path.starts_with('/')
+    }
+}
+
+/// `resolve(path)` as a string.
+pub fn resolved(path: &Path) -> String {
+    resolve(path).to_string_lossy().into_owned()
+}
+
+/// `rest` joined beneath `base` and resolved; a leading separator of
+/// `rest` still joins beneath `base`.
+pub fn joined(base: &Path, rest: &str) -> PathBuf {
+    resolve(&base.join(rest.trim_start_matches(['/', '\\'])))
+}
+
+/// The person's home folder.
+pub fn home() -> PathBuf {
+    std::env::home_dir().unwrap_or_default()
+}
+
+/// Eight hex characters that stay the same for one path.
+fn path_key(path: &str) -> String {
+    sha256(&resolved(Path::new(path)))[..8].to_string()
+}
+
+/// The handle a granted or attached folder gets: stable for one path.
+pub fn folder_handle(path: &str) -> String {
+    format!("folder-{}", path_key(path))
+}
+
+/// The handle a granted or attached file gets: stable for one path.
+pub fn file_handle(path: &str) -> String {
+    format!("file-{}", path_key(path))
+}
+
+/// The root a session filed in a project reaches the project's folder by.
+pub fn project_root(folder: &str) -> SessionRoot {
+    SessionRoot {
+        handle: "project".into(),
+        path: folder.into(),
+        mode: MountMode::ReadWrite,
+        kind: RootKind::Project,
+    }
+}
+
+/// Whether a root reaches a path: the one file of a file root, and
+/// anything inside any other root.
+pub fn root_holds(root: &SessionRoot, path: &Path) -> bool {
+    if root.kind == RootKind::File {
+        same_path(path, Path::new(&root.path))
+    } else {
+        is_inside(path, Path::new(&root.path))
+    }
+}
+
+pub struct Roots {
+    data_root: PathBuf,
+}
+
+impl Roots {
+    pub fn new(data_root: PathBuf) -> Roots {
+        Roots { data_root }
+    }
+
+    pub fn workspace_dir(&self, app: &str) -> PathBuf {
+        self.data_root.join("workspace").join(app)
+    }
+
+    pub fn ensure_workspace(&self, app: &str) -> std::io::Result<PathBuf> {
+        let dir = self.workspace_dir(app);
+        std::fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    /// The roots one session reaches now, from the agent's well-known
+    /// roots, the app's file grants and the session's attached roots. A
+    /// folder or a file granted and attached appears once, with the wider
+    /// mode.
+    pub fn roots_for(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        attached: &[SessionRoot],
+        grants: &[Grant],
+    ) -> Vec<SessionRoot> {
+        let mut roots = Vec::new();
+        for name in agent.roots.iter().flatten() {
+            match name {
+                AgentRoot::Home => roots.push(SessionRoot {
+                    handle: "home".into(),
+                    path: home().to_string_lossy().into_owned(),
+                    mode: MountMode::Read,
+                    kind: RootKind::Home,
+                }),
+                AgentRoot::Workspace => roots.push(SessionRoot {
+                    handle: "workspace".into(),
+                    path: self.workspace_dir(app).to_string_lossy().into_owned(),
+                    mode: MountMode::ReadWrite,
+                    kind: RootKind::Workspace,
+                }),
+                AgentRoot::Memory => {}
+            }
+        }
+        let mut granted: Vec<SessionRoot> = Vec::new();
+        let mut place = |path: &str, mode: MountMode, file: bool| {
+            let handle = if file {
+                file_handle(path)
+            } else {
+                folder_handle(path)
+            };
+            let root = SessionRoot {
+                handle: handle.clone(),
+                path: resolved(Path::new(path)),
+                mode,
+                kind: if file {
+                    RootKind::File
+                } else {
+                    RootKind::Folder
+                },
+            };
+            match granted.iter_mut().find(|r| r.handle == handle) {
+                Some(held) if held.mode == MountMode::ReadWrite || mode == MountMode::Read => {}
+                Some(held) => *held = root,
+                None => granted.push(root),
+            }
+        };
+        for grant in grants {
+            if grant.right != Right::FsWrite && grant.right != Right::FsRead {
+                continue;
+            }
+            let mode = if grant.right == Right::FsWrite {
+                MountMode::ReadWrite
+            } else {
+                MountMode::Read
+            };
+            place(&grant.subject, mode, is_one_file(Path::new(&grant.subject)));
+        }
+        for root in attached {
+            place(&root.path, root.mode, root.kind == RootKind::File);
+        }
+        roots.extend(granted);
+        roots
+    }
+}
+
+/// Whether a root reaches a real path by its own real path.
+fn root_reaches(root: &SessionRoot, landing: &Path) -> bool {
+    let held = real(Path::new(&root.path));
+    if root.kind == RootKind::File {
+        same_path(landing, &held)
+    } else {
+        is_inside(landing, &held)
+    }
+}
+
+/// The deepest of the roots; the first of equal depth.
+fn deepest<'a>(roots: impl Iterator<Item = &'a SessionRoot>) -> Option<&'a SessionRoot> {
+    roots.fold(None, |best, r| match best {
+        Some(b) if toolkit::js::length(&b.path) >= toolkit::js::length(&r.path) => Some(b),
+        _ => Some(r),
+    })
+}
+
+/// A path in the root that holds it as written, while its real path lies
+/// in that root too. A link or a short name that leads elsewhere places
+/// the real path: in the deepest root that reaches it, or outside every
+/// root.
+fn placed(roots: &[SessionRoot], written: Option<&SessionRoot>, target: &Path) -> Target {
+    let landing = real(target);
+    if let Some(root) = written
+        && root_reaches(root, &landing)
+    {
+        return Target::Inside {
+            root: root.clone(),
+            path: target.to_string_lossy().into_owned(),
+        };
+    }
+    let path = landing.to_string_lossy().into_owned();
+    match deepest(roots.iter().filter(|r| root_reaches(r, &landing))) {
+        Some(root) => Target::Inside {
+            root: root.clone(),
+            path,
+        },
+        None => Target::Outside(path),
+    }
+}
+
+/// The absolute path a root handle and a path name, confined to the root,
+/// or the reason in words it cannot be resolved. An absolute path is taken
+/// as it is: inside a root it resolves there, outside every root it is
+/// answered as outside, for the policy to decide. A relative path that
+/// climbs out of its root is refused before any file is touched. A file
+/// root holds its one file, named by its base name, "." or "". A path
+/// whose real path leaves the root it names is placed by its real path.
+pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
+    let expanded = match path.strip_prefix('~') {
+        Some(rest) => joined(&home(), rest).to_string_lossy().into_owned(),
+        None => path.to_string(),
+    };
+    if is_absolute(&expanded) {
+        let target = resolve(Path::new(&expanded));
+        let within = deepest(roots.iter().filter(|r| root_holds(r, &target)));
+        return placed(roots, within, &target);
+    }
+    let Some(root) = roots.iter().find(|r| r.handle == handle) else {
+        let known = roots
+            .iter()
+            .map(|r| r.handle.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let known = if known.is_empty() {
+            "none".into()
+        } else {
+            known
+        };
+        return Target::Refused(format!(
+            "\"{handle}\" is not a root this session reaches (the roots are: {known})"
+        ));
+    };
+    if root.kind == RootKind::File {
+        let file = Path::new(&root.path);
+        let name = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return match in_one_file(file, path) {
+            Some(file) => placed(roots, Some(root), &file),
+            None => Target::Refused(format!(
+                "the root \"{handle}\" is the one file {name}; name it by the path \"{name}\""
+            )),
+        };
+    }
+    let target = joined(
+        Path::new(&root.path),
+        if path.is_empty() { "." } else { path },
+    );
+    let mut parts = path.split(['/', '\\']);
+    let first = parts.next().unwrap_or("");
+    let rest: Vec<&str> = parts.collect();
+    if first == handle && !rest.is_empty() && !target.exists() {
+        return Target::Refused(format!(
+            "\"{path}\" starts with the root name; paths are relative to the root \"{handle}\": use \"{}\"",
+            rest.join("/")
+        ));
+    }
+    if !is_inside(&target, Path::new(&root.path)) {
+        return Target::Refused(format!("\"{path}\" leaves the root \"{handle}\""));
+    }
+    placed(roots, Some(root), &target)
+}
+
+/// A body's words for a path that names nothing. A relative path was taken
+/// inside its root, which a model that meant a file elsewhere needs to
+/// hear.
+pub fn nothing_at(root: &SessionRoot, path: &str, asked: &str) -> String {
+    let within = if is_absolute(asked) || asked.starts_with('~') {
+        String::new()
+    } else {
+        format!(
+            " The path was taken inside the root \"{}\" ({}); name a file anywhere else by its absolute path.",
+            root.handle, root.path
+        )
+    };
+    format!("Nothing is at {path}.{within}")
+}
+
+/// The resolution a tool body works with: a refusal, or the path with its
+/// root. A path outside every root reaches a body only when the policy let
+/// it through, as a root of its own.
+pub fn resolve_for_body(
+    roots: &[SessionRoot],
+    handle: &str,
+    path: &str,
+) -> Result<(SessionRoot, String), String> {
+    match resolve_in(roots, handle, path) {
+        Target::Inside { root, path } => Ok((root, path)),
+        Target::Outside(path) => Err(format!(
+            "{path} is outside every folder this session reaches"
+        )),
+        Target::Refused(words) => Err(words),
+        Target::None => Err(format!("\"{handle}\" names no path")),
+    }
+}
+
+/// The memory root's own words: whose notes they are and how they are kept.
+const MEMORY_WORDS: &str = "The memory root holds your notes from earlier sessions: keep or forget a note with the memory tool, and read a note's file when its index line matters.";
+
+/// The refusal a file tool gives for a root it may not write, or none. A
+/// memory root is written by the memory tool alone.
+pub fn write_refusal(root: &SessionRoot) -> Option<String> {
+    if root.kind == RootKind::Memory {
+        return Some("notes are kept with the memory tool; the file tools only read them".into());
+    }
+    (root.mode != MountMode::ReadWrite)
+        .then(|| format!("the root \"{}\" is read only", root.handle))
+}
+
+/// The roots as the prompt lists them for the model. Skill roots are named
+/// by the skills index instead; a file root says which one file it holds
+/// and the path that names it.
+pub fn root_words(roots: &[SessionRoot]) -> String {
+    let listed: Vec<&SessionRoot> = roots.iter().filter(|r| r.kind != RootKind::Skill).collect();
+    if listed.is_empty() {
+        return "This session reaches no folders.".into();
+    }
+    let lines: Vec<String> = listed
+        .iter()
+        .map(|r| {
+            let mode = if r.mode == MountMode::ReadWrite {
+                "read and write"
+            } else {
+                "read only"
+            };
+            if r.kind == RootKind::File {
+                let name = Path::new(&r.path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                format!(
+                    "- {}: the one file {} ({mode}); its path is \"{name}\"",
+                    r.handle, r.path
+                )
+            } else {
+                format!("- {}: {} ({mode})", r.handle, r.path)
+            }
+        })
+        .collect();
+    let what = if listed.iter().any(|r| r.kind == RootKind::File) {
+        "folders and files"
+    } else {
+        "folders"
+    };
+    let mut parts = vec![format!(
+        "The {what} your file tools reach, each by the root handle you pass as \"root\":\n{}",
+        lines.join("\n")
+    )];
+    if listed.iter().any(|r| r.kind == RootKind::Memory) {
+        parts.push(MEMORY_WORDS.into());
+    }
+    parts.join("\n\n")
+}

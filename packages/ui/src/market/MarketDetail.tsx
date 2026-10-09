@@ -1,10 +1,16 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
-import { CATEGORIES, PAYMENT_LABELS, recommendsOf, type MarketEntry } from '@hearthscale/contract';
+import {
+  CATEGORIES,
+  PAYMENT_LABELS,
+  recommendsOf,
+  type MarketEntry,
+  type ThemeAxes,
+} from '@hearthscale/contract';
 import { sizeWords } from '../chat/tool-words.js';
 import { DocsMarkdown } from '../docs/DocsMarkdown.js';
 import { HelpTip } from '../settings.js';
 import { ChevronDownGlyph, ScanGlyph, VerifiedGlyph } from '../shell-icons.js';
-import { MarketRows, Link, kindLabel, type MarketLinking } from './MarketBrowse.js';
+import { MarketRows, Link, kindLabel, listingKind, type MarketLinking } from './MarketBrowse.js';
 import { MarketMark } from './MarketMark.js';
 import { MarketShots } from './MarketShots.js';
 import { useEdges } from './edges.js';
@@ -13,10 +19,11 @@ import { usePalette, type Palette } from './palette.js';
 
 /**
  * One entry's page: a banner in the colours of the entry's own picture
- * behind its name, a strip of facts, the screenshots, the README beside
- * what installs with the entry, its access and requirements, an
- * information table, the versions, and the rows of the publisher's other
- * entries and of entries like it. The install control is the host's, and
+ * behind its name, a strip of facts, the screenshots, the sample prompts
+ * of a package that names some, the README beside what installs with the
+ * entry, its access and requirements, an information table, the
+ * versions, and the rows of the publisher's other entries and of entries
+ * like it. The install control is the host's, and
  * the README is read by the host, which alone knows how to fetch.
  * @category Market
  */
@@ -51,7 +58,6 @@ export function MarketDetail({
     'facts' in entry
       ? factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id)
       : null;
-  const dated = 'publishedAt' in entry;
   // The banner's colours are the picture's own; a picture without colour
   // gets a grey wash at its own lightness.
   const palette = usePalette(entry);
@@ -61,7 +67,11 @@ export function MarketDetail({
     (e) => e.id !== entry.id && e.source.publisher === entry.source.publisher,
   );
   const alike = entries
-    .filter((e) => e.kind === entry.kind && e.source.publisher !== entry.source.publisher)
+    .filter(
+      (e) =>
+        listingKind(e.kind) === listingKind(entry.kind) &&
+        e.source.publisher !== entry.source.publisher,
+    )
     .sort((a, b) => shared(b, entry) - shared(a, entry))
     .slice(0, 6);
   const facts = strip(entry);
@@ -86,11 +96,20 @@ export function MarketDetail({
 
       <Strip facts={facts} />
 
-      {'screenshots' in entry && entry.screenshots.length > 0 && (
-        <MarketShots shots={entry.screenshots} name={entry.name} />
+      {entry.screenshots.length > 0 && <MarketShots shots={entry.screenshots} name={entry.name} />}
+
+      {entry.kind !== 'theme' && entry.examples && (
+        <section className="hs-market-part">
+          <h2>Try asking</h2>
+          <ul className="hs-market-examples">
+            {entry.examples.map((prompt, i) => (
+              <li key={i}>{prompt}</li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      {readme !== null && 'readme' in entry && readme !== '' && (
+      {readme !== null && readme !== '' && (
         <section className="hs-market-part hs-market-about">
           <div className="hs-market-readme">
             <h2>About</h2>
@@ -109,7 +128,10 @@ export function MarketDetail({
               {recommended.map((rec) =>
                 typeof rec === 'string' ? (
                   <span key={rec} className="hs-market-recommended-row">
-                    <span className="hs-market-logo" style={{ width: 36, height: 36 }} />
+                    <span
+                      className="hs-market-logo"
+                      style={{ width: 'calc(var(--space) * 9)', height: 'calc(var(--space) * 9)' }}
+                    />
                     <span className="hs-market-recommended-text">
                       <strong>{rec}</strong>
                       <span>Not in the catalogue</span>
@@ -172,13 +194,11 @@ export function MarketDetail({
             </div>
           ))}
         </dl>
-        {dated && (
-          <p className="hs-market-note">
-            {entry.source.verified
-              ? `The build was verified from ${entry.source.verified.repo ?? 'a private repository'} on ${entry.source.verified.at.slice(0, 10)}.`
-              : `The release was scanned automatically on ${entry.updatedAt.slice(0, 10)}.`}
-          </p>
-        )}
+        <p className="hs-market-note">
+          {entry.source.verified
+            ? `The build was verified from ${entry.source.verified.repo ?? 'a private repository'} on ${entry.source.verified.at.slice(0, 10)}.`
+            : `The release was scanned automatically on ${entry.updatedAt.slice(0, 10)}.`}
+        </p>
       </section>
 
       {versions && versions.length > 0 && (
@@ -338,34 +358,24 @@ const SCANNED =
 const VERIFIED =
   'GitHub built this release from its source code and produced identical files, so the package contains only the code the publisher committed. This is a higher level of assurance than the automatic check alone.';
 
-/** The word for what an entry installs with: plugins where all of it is,
+/** The word for what an entry installs with: apps where all of it is,
  *  extensions otherwise. */
 function plural(companions: (MarketEntry | string)[]): string {
-  return companions.every((c) => typeof c !== 'string' && c.kind === 'plugin')
-    ? 'plugins'
+  return companions.every((c) => typeof c !== 'string' && listingKind(c.kind) === 'app')
+    ? 'apps'
     : 'extensions';
 }
 
 /** The facts the strip under the banner carries. */
 function strip(entry: MarketEntry): StripFact[] {
   const facts: StripFact[] = [{ label: 'Publisher', value: entry.source.publisher }];
-  if (entry.kind === 'connector') {
-    if ('artifact' in entry) {
-      facts.push(
-        { label: 'Version', value: entry.artifact.version },
-        { label: 'Size', value: sizeWords(entry.artifact.bytes) },
-        { label: 'Licence', value: entry.artifact.license },
-      );
-    } else facts.push({ label: 'Transport', value: 'http' });
-    return facts;
-  }
   facts.push(
     { label: 'Version', value: entry.version },
     { label: 'Price', value: PAYMENT_LABELS[entry.payment] },
     { label: 'Size', value: sizeWords(entry.bytes) },
     { label: 'Licence', value: entry.license },
   );
-  if ('categories' in entry && entry.categories[0]) {
+  if (entry.kind !== 'theme' && entry.categories[0]) {
     facts.push({ label: 'Category', value: CATEGORIES[entry.categories[0]] });
   }
   if (entry.kind === 'theme') facts.push({ label: 'Supplies', value: supplies(entry.theme) });
@@ -394,33 +404,6 @@ export function information(entry: MarketEntry): { label: string; value: string;
     value: entry.homepage.replace(/^https?:\/\//, ''),
     href: entry.homepage,
   };
-  if (entry.kind === 'connector') {
-    return [
-      { label: 'Publisher', value: entry.source.publisher },
-      site,
-      ...(entry.source.repo
-        ? [
-            {
-              label: 'Repository',
-              value: entry.source.repo,
-              href: `https://github.com/${entry.source.repo}`,
-            },
-          ]
-        : []),
-      ...('http' in entry
-        ? [
-            { label: 'Transport', value: 'http' },
-            { label: 'URL', value: entry.http.url },
-            ...(entry.http.scope ? [{ label: 'Scope', value: entry.http.scope }] : []),
-          ]
-        : [
-            { label: 'Transport', value: 'runs on this computer' },
-            ...(entry.artifact.endpoints?.length
-              ? [{ label: 'Reaches', value: entry.artifact.endpoints.join(', ') }]
-              : []),
-          ]),
-    ];
-  }
   return [
     { label: 'Publisher', value: entry.source.publisher },
     {
@@ -433,7 +416,7 @@ export function information(entry: MarketEntry): { label: string; value: string;
     { label: 'Price', value: PAYMENT_LABELS[entry.payment] },
     { label: 'Licence', value: entry.license },
     { label: 'Size', value: sizeWords(entry.bytes) },
-    ...('categories' in entry && entry.categories.length > 0
+    ...(entry.kind !== 'theme' && entry.categories.length > 0
       ? [{ label: 'Categories', value: entry.categories.map((c) => CATEGORIES[c]).join(', ') }]
       : []),
     ...(entry.kind === 'theme' ? [{ label: 'Supplies', value: supplies(entry.theme) }] : []),
@@ -443,7 +426,7 @@ export function information(entry: MarketEntry): { label: string; value: string;
 }
 
 /** The axes a theme supplies, in words. */
-function supplies(theme: Record<string, boolean>): string {
+function supplies(theme: ThemeAxes): string {
   return Object.entries(theme)
     .filter(([, on]) => on)
     .map(([axis]) => AXIS[axis] ?? axis)

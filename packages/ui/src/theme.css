@@ -13,6 +13,10 @@
    still win. */
 @import '@xterm/xterm/css/xterm.css' layer(hs.base);
 @import './shell.css' layer(hs.base);
+@import './rail/rail.css' layer(hs.base);
+@import './tile/tile.css' layer(hs.base);
+@import './tabs/tabs.css' layer(hs.base);
+@import './workspace/workspace.css' layer(hs.base);
 
 /* Tailwind declares `theme, base, components, utilities` first, so these four
  * follow them: our rules sit in `hs.base`, a theme's sheet in `hs.theme`, a
@@ -78,7 +82,7 @@
   /* ---------------------------------------------------------------------------
    * The shell — the glass frame every Hearthscale surface renders in
    * (`.design-sync/conventions.md`). `<ThemeRoot>` renders this class; every
-   * value is a token on it, and a theme plugin restyles the whole frame by
+   * value is a token on it, and a theme restyles the whole frame by
    * overriding this set at `.hs-shell[data-theme]` specificity.
    * ------------------------------------------------------------------------- */
 
@@ -90,49 +94,34 @@
     --chat-size: 15px;
     --chat-lh: 1.65;
     --bg: #0b0b0c;
+    /* The six colour blobs behind the shell: the size and place of each
+       here, and its colour stops from the centre out in `--fade-1` to
+       `--fade-6`, which a colourway sets. */
     --fadeL:
-      radial-gradient(
-        460px 360px at 2% 0%,
-        rgba(94, 150, 196, 0.16) 0%,
-        rgba(94, 150, 196, 0.1) 35%,
-        rgba(94, 150, 196, 0.05) 60%,
-        rgba(94, 150, 196, 0) 85%
-      ),
-      radial-gradient(
-        480px 600px at 9% 50%,
-        rgba(60, 150, 135, 0.1) 0%,
-        rgba(60, 150, 135, 0.07) 35%,
-        rgba(60, 150, 135, 0.03) 60%,
-        rgba(60, 150, 135, 0) 85%
-      ),
-      radial-gradient(
-        560px 200px at 62% 0%,
-        rgba(94, 150, 196, 0.13) 0%,
-        rgba(94, 150, 196, 0.09) 35%,
-        rgba(94, 150, 196, 0.04) 60%,
-        rgba(94, 150, 196, 0) 85%
-      ),
-      radial-gradient(
-        420px 460px at 2% 102%,
-        rgba(215, 206, 190, 0.12) 0%,
-        rgba(215, 206, 190, 0.08) 35%,
-        rgba(215, 206, 190, 0.04) 60%,
-        rgba(215, 206, 190, 0) 85%
-      ),
-      radial-gradient(
-        600px 230px at 45% -8%,
-        rgba(140, 110, 220, 0.11) 0%,
-        rgba(140, 110, 220, 0.07) 35%,
-        rgba(140, 110, 220, 0.04) 60%,
-        rgba(140, 110, 220, 0) 85%
-      ),
-      radial-gradient(
-        520px 210px at 88% -6%,
-        rgba(94, 150, 196, 0.1) 0%,
-        rgba(94, 150, 196, 0.07) 35%,
-        rgba(94, 150, 196, 0.03) 60%,
-        rgba(94, 150, 196, 0) 85%
-      );
+      radial-gradient(460px 360px at 2% 0%, var(--fade-1)),
+      radial-gradient(480px 600px at 9% 50%, var(--fade-2)),
+      radial-gradient(560px 200px at 62% 0%, var(--fade-3)),
+      radial-gradient(420px 460px at 2% 102%, var(--fade-4)),
+      radial-gradient(600px 230px at 45% -8%, var(--fade-5)),
+      radial-gradient(520px 210px at 88% -6%, var(--fade-6));
+    --fade-1:
+      rgba(94, 150, 196, 0.16) 0%, rgba(94, 150, 196, 0.1) 35%, rgba(94, 150, 196, 0.05) 60%,
+      rgba(94, 150, 196, 0) 85%;
+    --fade-2:
+      rgba(60, 150, 135, 0.1) 0%, rgba(60, 150, 135, 0.07) 35%, rgba(60, 150, 135, 0.03) 60%,
+      rgba(60, 150, 135, 0) 85%;
+    --fade-3:
+      rgba(94, 150, 196, 0.13) 0%, rgba(94, 150, 196, 0.09) 35%, rgba(94, 150, 196, 0.04) 60%,
+      rgba(94, 150, 196, 0) 85%;
+    --fade-4:
+      rgba(215, 206, 190, 0.12) 0%, rgba(215, 206, 190, 0.08) 35%, rgba(215, 206, 190, 0.04) 60%,
+      rgba(215, 206, 190, 0) 85%;
+    --fade-5:
+      rgba(140, 110, 220, 0.11) 0%, rgba(140, 110, 220, 0.07) 35%, rgba(140, 110, 220, 0.04) 60%,
+      rgba(140, 110, 220, 0) 85%;
+    --fade-6:
+      rgba(94, 150, 196, 0.1) 0%, rgba(94, 150, 196, 0.07) 35%, rgba(94, 150, 196, 0.03) 60%,
+      rgba(94, 150, 196, 0) 85%;
     --glassrgb: 19 19 21;
     --glassa: 0.42;
     --glass: rgb(
@@ -149,12 +138,11 @@
     --pane: rgb(
       var(--panergb) / calc(0.13 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
     );
-    --gloss: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.07),
-      rgba(255, 255, 255, 0.02) 140px,
-      rgba(255, 255, 255, 0) 45%
-    );
+    /* The sheen down the frame's top: its colour at the edge and 140px
+       below, which a colourway sets. */
+    --gloss: linear-gradient(180deg, var(--gloss-hi), var(--gloss-lo) 140px, transparent 45%);
+    --gloss-hi: rgba(255, 255, 255, 0.07);
+    --gloss-lo: rgba(255, 255, 255, 0.02);
     --glossline: rgba(255, 255, 255, 0.1);
     --text: #ebedf2;
     --mut: #9aa0ae;
@@ -163,37 +151,46 @@
     --winb: #26262c;
     --line: #1e1e24;
     --card: #18181d;
-    --content-width: 778px;
+    --content-width: calc(var(--space) * 194.5);
     --cardb: #2b2b33;
     --hov: rgba(150, 158, 175, 0.13);
+    /* The hover of a page's own content (settings, the Marketplace), which
+       stands on the window rather than on glass, and the plate a settings
+       card and its rows are filled with: both blends of the card and the
+       window. */
+    --hov-page: color-mix(in srgb, var(--card) 65%, var(--win));
+    --plate: color-mix(in srgb, var(--card) 60%, var(--win));
     --act: rgba(158, 166, 182, 0.19);
     --accent: #ff9d2e;
+    /* The ink of a link in text, kept apart from the accent so that a
+       light scheme can darken it to read on the window. */
+    --link: var(--accent);
     --selection: var(--hov);
     --selection-ink: var(--text);
-    --switch-radius: var(--r-ctl);
+    /* The switch keeps corners of its own: the control corner would turn
+       its 23px track into a pill. */
+    --switch-radius: 6px;
     --switch-gloss: var(--glimmer);
     --switch-thumb-radius: 4px;
     --switch-thumb: var(--mut);
     --switch-thumb-on: var(--accent-ink);
-    --session-row-height: 29px;
-    --subagent-row-height: 27px;
-    --project-row-height: 31px;
-    --selection-bar-height: 28px;
-    /* The room a dragged app row's closing blocks give up, set on the list
-       while the drag runs. */
-    --sidebar-hold-top: 0px;
-    --sidebar-hold-bottom: 0px;
+    --session-row-height: calc(var(--space) * 7.25);
+    --subagent-row-height: calc(var(--space) * 6.75);
+    --project-row-height: calc(var(--space) * 7.75);
+    --selection-bar-height: calc(var(--space) * 7);
     /* The composer's height, set on the transcript as the chat measures
        it. */
     --compose-height: 0px;
     /* How far project members and helpers stand in from the list, and the
        width a row's actions take at its right, where its title fades. */
-    --sidebar-inset: 14px;
-    --sidebar-rowact-w: 48px;
+    --sidebar-inset: calc(var(--space) * 3.5);
+    --sidebar-rowact-w: calc(var(--space) * 12);
     --info: #58a6ff;
     --bad: #d5573f;
     --ok: #3fb950;
     --warn: #d29922;
+    /* The ink on a fill of the bad colour. */
+    --bad-ink: #fff;
     /* A patch's two tints and the stronger wash behind their line numbers,
        mixed from the two status colours, so a colourway that recolours those
        recolours a diff with them. */
@@ -220,14 +217,35 @@
       #a97431 72%,
       #91601f 100%
     );
-    /* The accent run around a ring, for the gold mark of an update that
-       waits for a restart. */
-    --accent-conic: conic-gradient(from 30deg, #cf6404, #ef8409, #ffab38, #ffd77e, #fff3c4);
     --accent-ink: #241505;
-    --accent-glow: 0 12px 32px rgba(240, 138, 18, 0.3);
+    /* The glow under a primary button and the accent fill's own drop
+       shadow, each cast in a colour a colourway sets. */
+    --accent-glow: 0 12px 32px var(--accent-glow-tint);
+    --accent-glow-tint: rgba(240, 138, 18, 0.3);
     --accent-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
-      0 2px 8px rgba(240, 138, 18, 0.35);
+      0 2px 8px var(--accent-shadow-tint);
+    --accent-shadow-tint: rgba(240, 138, 18, 0.35);
+    /* The accent as glass on a solid button: the sheen over its top half,
+       its rim and drop, the glimmer line along its top edge, and the
+       fainter rim of an accent fill that is off. */
+    --accent-sheen: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34),
+      rgba(255, 255, 255, 0.12) 48%,
+      rgba(255, 255, 255, 0) 52%
+    );
+    --accent-bevel:
+      inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --accent-glimmer: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.95) 50%,
+      transparent
+    );
+    --accent-shadow-off:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
     --bubu: #f4f5f6;
     --bubut: #101115;
     --tiprgb: 26 26 30;
@@ -245,46 +263,90 @@
     --sline: #26262c;
     --glimmer: rgba(255, 255, 255, 0.45);
     --barbg: rgba(13, 13, 17, 0.3);
-    --wshadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
-    /* Shape: the four corner roles, the round case, the pip and the
-       scrollbar thumb. A corner is picked by what the surface is, never
-       scaled to how big it is. */
-    --r-ctl: 6px;
-    --r-row: 8px;
-    --r-mark: 10px;
-    --r-card: 12px;
+    /* The inner window's shadow: a near and a far layer, each cast in a
+       colour a colourway sets. */
+    --wshadow: 0 2px 8px var(--wshadow-near), 0 10px 28px var(--wshadow-far);
+    --wshadow-near: rgba(0, 0, 0, 0.2);
+    --wshadow-far: rgba(0, 0, 0, 0.22);
+    /* Shape: one corner for every rounded box, read through three roles
+       a theme may set apart: a control (buttons, inputs, rows, rail
+       plates), a card (cards, menus, tips, blocks, pictures) and a tile
+       (the window's panels, dialogs, sheets, the composer and its
+       drawers). A box under 26px tall takes the small corner, so the
+       role's corner never turns it into a pill. Tags, badges and avatars
+       are pills; dots and round buttons are circles; an app icon's
+       corner scales with the icon. */
+    --r: 12px;
+    --r-ctl: var(--r);
+    --r-card: var(--r);
+    --r-tile: var(--r);
+    --r-sm: calc(var(--r-ctl) / 2);
     --r-round: 50%;
     --r-pill: 999px;
     --r-icon: 22%;
-    --r-xs: 3px;
-    --r-scroll: 9px;
-    /* The composer's box, and the drawers on its top edge, which stand in
-       from its sides by the inset. */
-    --r-composer: 16px;
-    --r-drawer: 14px;
-    --drawer-inset: 22px;
+    /* How far the drawers on the composer's top edge stand in from its
+       sides. */
+    --drawer-inset: calc(var(--space) * 5.5);
     --bw: 1px;
-    /* Space: the insets and gaps rows, cards and controls are set with. A
-       theme reshapes a whole family of surfaces by changing one of these. */
-    --pad-row-y: 13px;
-    --pad-row-x: 18px;
-    --gap-row: 14px;
-    --gap-label: 2px;
-    --pad-card: 13px 15px;
-    --pad-ctl: 0 14px;
-    --pad-ctl-lg: 0 18px;
-    --h-ctl: 30px;
-    --h-ctl-md: 36px;
-    --h-ctl-lg: 44px;
-    --icon-ctl-sm: 22px;
-    --icon-ctl-md: 30px;
-    --icon-ctl-lg: 38px;
-    --gap-stack: 8px;
-    --gap-inline: 6px;
-    --pad-chip: 1px 6px;
-    --gap-page: 24px;
+    /* Space: the scale's unit. Every inset, gap, offset, line box and
+       part size in the shell is a count of it, written
+       `calc(var(--space) * n)`, so a theme that sets it makes the whole
+       app denser or roomier. Hairlines and strokes, the corners, the type
+       and the top lane, which the system's caption buttons fill, keep
+       their own tokens. */
+    --space: 4px;
+    /* The insets and gaps rows, cards and controls are set with, as
+       counts of the unit. A theme reshapes a whole family of surfaces by
+       changing one of these. */
+    --pad-row-y: calc(var(--space) * 3.25);
+    --pad-row-x: calc(var(--space) * 4.5);
+    --gap-row: calc(var(--space) * 3.5);
+    --gap-label: calc(var(--space) * 0.5);
+    --pad-card: calc(var(--space) * 3.25) calc(var(--space) * 3.75);
+    --pad-ctl: 0 calc(var(--space) * 3.5);
+    --pad-ctl-lg: 0 calc(var(--space) * 4.5);
+    --h-ctl: calc(var(--space) * 7.5);
+    --h-ctl-md: calc(var(--space) * 9);
+    --h-ctl-lg: calc(var(--space) * 11);
+    --icon-ctl-sm: calc(var(--space) * 5.5);
+    --icon-ctl-md: calc(var(--space) * 7.5);
+    --icon-ctl-lg: calc(var(--space) * 9.5);
+    --gap-stack: calc(var(--space) * 2);
+    --gap-inline: calc(var(--space) * 1.5);
+    --pad-chip: 1px calc(var(--space) * 1.5);
+    --gap-page: calc(var(--space) * 6);
     --lh-body: 1.5;
-    --scroll-size: 11px;
+    --scroll-size: calc(var(--space) * 2.75);
+    /* Frame: the rail and its square plates; the one edge between the
+       window's sides, the rail and the tiles; the lane above a tile at
+       the window's top, which is the caption controls' height, and the
+       lane of a tile below; a tab, its hover card's width, how far the
+       card fades as it glides to another tab and how much a hovered tab
+       grows; the hairline between two lanes and how much of it shows;
+       the gap between tiles and how far a divider's grab area reaches
+       into each; a tile's least size; the width of the shell's own
+       navigation; and the ladder's backing, the gap between its rungs and
+       how much of a pressed rung's mark shows. */
+    --w-rail: calc(var(--space) * 14);
+    --icon-ctl-rail: calc(var(--space) * 10);
+    --gap-rail: calc(var(--space) * 1.25);
+    --edge: calc(var(--space) * 2);
+    --h-lane: 42px;
+    --h-lane-low: calc(var(--space) * 9);
+    --h-tab: calc(var(--space) * 7.5);
+    --tabcard-w: calc(var(--space) * 80);
+    --tabcard-dip: 0.82;
+    --tab-grow-hover: 1.35;
+    --h-lane-rule: calc(var(--space) * 6);
+    --lane-rule-alpha: 0.22;
+    --gap-tile: calc(var(--space) * 1.5);
+    --grab-inset: var(--space);
+    --w-tile-min: calc(var(--space) * 80);
+    --h-tile-min: calc(var(--space) * 50);
+    --w-sidebar: calc(var(--space) * 59);
+    --pad-ladder: calc(var(--space) * 0.75);
+    --gap-ladder: calc(var(--space) * 0.5);
+    --rung-pressed-alpha: 0.55;
     /* The mark's two gradient stops, which a colourway recolours. */
     --mark-hi: #ffd074;
     --mark-lo: #ff9d2e;
@@ -299,11 +361,17 @@
     --shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.25);
     --shadow-drag: 0 8px 24px rgba(0, 0, 0, 0.3);
     --ring: inset 0 0 0 1px var(--cardb);
+    /* The light catching a surface's top edge. A whole shadow layer, which
+       rules list beside others, so a theme removes it with
+       `0 0 transparent`, never `none`. */
+    --gloss-edge: inset 0 1px 0 var(--glossline);
     --shadow-raise: none;
     --focus: 0 0 0 2px var(--btnhov);
     /* What lies under a picture shown over the window: dark in every
        scheme, so the picture reads as it is. */
     --scrim: rgba(0, 0, 0, 0.78);
+    /* The ink of the controls and words that stand on the picture scrim. */
+    --scrim-ink: #fff;
     /* What lies under a walkthrough over the window: a blue-black veil. */
     --scrim-walk: rgba(4, 9, 18, 0.45);
     /* The plate under a model publisher's picture, which is drawn for a
@@ -312,12 +380,19 @@
     /* What lies under a request floating over the window or files dragged
        over the chat: the window itself, thinned. */
     --scrim-soft: color-mix(in srgb, var(--win) 55%, transparent);
+    /* The edge of a place a drag would drop into: files over the chat, a
+       tab over a tile. */
+    --drop-border: 2px dashed color-mix(in srgb, var(--mut) 50%, transparent);
+    /* What lies under a dialog over the window: a dark veil, and in the
+       light scheme the window thinned, as under a request. */
+    --scrim-dialog: rgba(0, 0, 0, 0.55);
+    /* The fill of a menu or a dialog standing over the window. */
+    --plate-menu: color-mix(in srgb, var(--win) 75%, var(--tipbg));
     /* The composer's chips, one soft tint per kind, mixed from the status
        hues so a colourway that recolours those recolours them. */
     --chip-file: color-mix(in srgb, var(--info) 16%, transparent);
     --chip-folder: color-mix(in srgb, var(--warn) 18%, transparent);
     --chip-skill: color-mix(in srgb, var(--ok) 16%, transparent);
-    --chip-comment: color-mix(in srgb, var(--bad) 14%, transparent);
     --chip-terminal: color-mix(in srgb, var(--mut) 18%, transparent);
     /* Material: the frost each depth of surface stands on, and the grain the
        frame lays over its background. `--grain` carries that grain's opacity. */
@@ -326,13 +401,24 @@
     --blur-sheet: blur(36px) saturate(1.45);
     --blur-tip: blur(1px);
     --grain-image: url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E');
-    /* Motion: the three speeds and the one curve every shell transition runs
-       on. A press moves the mark inside a button, a hover lifts the button
-       itself; both are inert until a theme gives them a value. */
-    --dur-fast: 0.1s;
+    /* Motion: the one decelerating curve every move runs on, the short
+       duration of a move inside a strip or the rail (the tab card's glide,
+       a tab's growth and close, a rung, the switch), the longer one of a
+       tile or a tab that opens, and the delay between the ladder's rungs.
+       Every other change is a cut. The loops keep periods of their own:
+       one turn of the working arc, one pass of a live label's shine, the
+       flash of a settings row a search landed on, and the time a long
+       label takes to scroll one pixel. A press moves the mark inside a
+       button, a hover lifts the button itself; both are inert until a
+       theme gives them a value. */
+    --ease-out: cubic-bezier(0, 0, 0.2, 1);
     --dur: 0.15s;
-    --dur-slow: 0.2s;
-    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --dur-slow: 0.23s;
+    --dur-stagger: 30ms;
+    --dur-spin: 0.9s;
+    --dur-shine: 2.2s;
+    --dur-flash: 1.2s;
+    --dur-scroll: 25ms;
     --press: none;
     --press-fade: 1;
     --hov-lift: none;
@@ -360,26 +446,21 @@
     --fw-med: 500;
     --fw-semi: 600;
     --fw-strong: 620;
-    /* The documentation's type and corners, shared with the site's
-       documentation: prose, an aside or a card, a table or a note, a tab,
-       code and its title bar; the corner of a block, a picture, a control
-       and inline code; and the hue of an information callout. */
+    /* The documentation's type, shared with the site's documentation:
+       prose, an aside or a card, a table or a note, a tab, code and its
+       title bar; and the hue of an information callout. */
     --fs-docs: 15.5px;
     --fs-docs-aside: 14.5px;
     --fs-docs-note: 14px;
     --fs-docs-tab: 13.5px;
     --fs-docs-code: 13px;
     --fs-docs-code-title: 12.5px;
-    --r-docs-block: 12px;
-    --r-docs-picture: 10px;
-    --r-docs-control: 8px;
-    --r-docs-code: 6px;
     --docs-callout-info: #3b82f6;
     /* The Marketplace's display type, shared with the site's store: the
        front's title and lead, a tile's name and the first tile's, an
        entry's name on its banner and on a narrow page, its line, a value in
        its strip of facts, and the weight of its name. */
-    --fs-market-title: clamp(32px, 4.2vw, 64px);
+    --fs-market-title: clamp(32px, 4.2cqi, 64px);
     --fs-market-lead: 20px;
     --fs-market-tile: clamp(22px, 2.2vw, 30px);
     --fs-market-tile-first: clamp(28px, 3vw, 40px);
@@ -388,6 +469,18 @@
     --fs-market-line: 18px;
     --fs-market-fact: 17px;
     --fw-market-name: 700;
+    /* The Marketplace front's banner: four soft blobs over a wash from its
+       top to its foot, which a colourway recolours. */
+    --market-blob-1: oklch(0.4 0.1 245 / 0.6);
+    --market-blob-2: oklch(0.4 0.08 185 / 0.52);
+    --market-blob-3: oklch(0.6 0.12 84 / 0.56);
+    --market-blob-4: oklch(0.38 0.1 300 / 0.64);
+    --market-wash-top: oklch(0.18 0.02 250);
+    --market-wash-foot: oklch(0.15 0.015 220);
+    /* The title and lead over a kind's or a category's picture plate, and
+       how bright that plate is drawn under them. */
+    --market-hero-ink: #fff;
+    --market-hero-brightness: 0.82;
     /* Set at run time on the element that reads them: the hue of a
        Marketplace plate, and the four blobs of an entry's banner, each its
        swatch's hue, lightness and chroma, its width and height, its offset
@@ -438,61 +531,32 @@
   .hs-shell[data-theme='light'],
   [data-theme='light'] .hs-shell:not([data-theme='dark']) {
     --bg: #eef0f2;
-    --fadeL:
-      radial-gradient(
-        460px 360px at 2% 0%,
-        rgba(150, 192, 228, 0.65) 0%,
-        rgba(150, 192, 228, 0.43) 35%,
-        rgba(150, 192, 228, 0.22) 60%,
-        rgba(150, 192, 228, 0) 85%
-      ),
-      radial-gradient(
-        480px 600px at 9% 50%,
-        rgba(178, 214, 200, 0.42) 0%,
-        rgba(178, 214, 200, 0.28) 35%,
-        rgba(178, 214, 200, 0.14) 60%,
-        rgba(178, 214, 200, 0) 85%
-      ),
-      radial-gradient(
-        560px 200px at 62% 0%,
-        rgba(242, 211, 184, 0.38) 0%,
-        rgba(242, 211, 184, 0.25) 35%,
-        rgba(242, 211, 184, 0.13) 60%,
-        rgba(242, 211, 184, 0) 85%
-      ),
-      radial-gradient(
-        420px 460px at 2% 102%,
-        rgba(233, 222, 200, 0.5) 0%,
-        rgba(233, 222, 200, 0.33) 35%,
-        rgba(233, 222, 200, 0.16) 60%,
-        rgba(233, 222, 200, 0) 85%
-      ),
-      radial-gradient(
-        600px 230px at 45% -8%,
-        rgba(200, 186, 238, 0.45) 0%,
-        rgba(200, 186, 238, 0.3) 35%,
-        rgba(200, 186, 238, 0.15) 60%,
-        rgba(200, 186, 238, 0) 85%
-      ),
-      radial-gradient(
-        520px 210px at 88% -6%,
-        rgba(150, 192, 228, 0.4) 0%,
-        rgba(150, 192, 228, 0.27) 35%,
-        rgba(150, 192, 228, 0.13) 60%,
-        rgba(150, 192, 228, 0) 85%
-      );
+    --fade-1:
+      rgba(150, 192, 228, 0.65) 0%, rgba(150, 192, 228, 0.43) 35%, rgba(150, 192, 228, 0.22) 60%,
+      rgba(150, 192, 228, 0) 85%;
+    --fade-2:
+      rgba(178, 214, 200, 0.42) 0%, rgba(178, 214, 200, 0.28) 35%, rgba(178, 214, 200, 0.14) 60%,
+      rgba(178, 214, 200, 0) 85%;
+    --fade-3:
+      rgba(242, 211, 184, 0.38) 0%, rgba(242, 211, 184, 0.25) 35%, rgba(242, 211, 184, 0.13) 60%,
+      rgba(242, 211, 184, 0) 85%;
+    --fade-4:
+      rgba(233, 222, 200, 0.5) 0%, rgba(233, 222, 200, 0.33) 35%, rgba(233, 222, 200, 0.16) 60%,
+      rgba(233, 222, 200, 0) 85%;
+    --fade-5:
+      rgba(200, 186, 238, 0.45) 0%, rgba(200, 186, 238, 0.3) 35%, rgba(200, 186, 238, 0.15) 60%,
+      rgba(200, 186, 238, 0) 85%;
+    --fade-6:
+      rgba(150, 192, 228, 0.4) 0%, rgba(150, 192, 228, 0.27) 35%, rgba(150, 192, 228, 0.13) 60%,
+      rgba(150, 192, 228, 0) 85%;
     --glassrgb: 250 251 252;
     --glassa: 0.4;
     --panergb: 120 127 145;
     --pane: rgb(
       var(--panergb) / calc(0.12 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
     );
-    --gloss: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.55),
-      rgba(255, 255, 255, 0.18) 140px,
-      rgba(255, 255, 255, 0) 45%
-    );
+    --gloss-hi: rgba(255, 255, 255, 0.55);
+    --gloss-lo: rgba(255, 255, 255, 0.18);
     --glossline: rgba(255, 255, 255, 0.75);
     --text: #15181f;
     --mut: #4c5260;
@@ -505,6 +569,7 @@
     --hov: rgba(120, 127, 145, 0.12);
     --act: rgba(255, 255, 255, 0.55);
     --accent: #ff9d2e;
+    --link: #b66000;
     --info: #1867c0;
     --bad: #c2452e;
     --ok: #2f9e44;
@@ -526,14 +591,25 @@
     --sline: rgba(30, 30, 40, 0.11);
     --glimmer: rgba(255, 255, 255, 0.95);
     --barbg: rgba(215, 212, 206, 0.3);
-    --wshadow: 0 2px 8px rgba(95, 72, 40, 0.08), -8px 10px 48px rgba(95, 72, 40, 0.12);
+    --wshadow: 0 2px 8px var(--wshadow-near), -8px 10px 48px var(--wshadow-far);
+    --wshadow-near: rgba(95, 72, 40, 0.08);
+    --wshadow-far: rgba(95, 72, 40, 0.12);
+    --scrim-dialog: var(--scrim-soft);
+    --market-blob-1: oklch(0.8 0.11 245 / 0.68);
+    --market-blob-2: oklch(0.84 0.09 185 / 0.58);
+    --market-blob-3: oklch(0.86 0.13 80 / 0.63);
+    --market-blob-4: oklch(0.8 0.11 300 / 0.72);
+    --market-wash-top: oklch(0.94 0.02 240);
+    --market-wash-foot: oklch(0.95 0.015 200);
+    --market-hero-ink: var(--text);
+    --market-hero-brightness: 1;
   }
 
   /* Shell structural rules — hover surfaces, popups, animation grammar. No rule
    * here names a hue: every colour comes from a token, and the only literals are
    * the neutral black and white alphas that build gloss, shadow and masks. */
   .hs-shell a {
-    color: var(--accent);
+    color: var(--link);
   }
   /* A link that runs a handler instead of carrying an address. */
   .hs-shell .hs-link {
@@ -541,7 +617,7 @@
     border: 0;
     background: none;
     font: inherit;
-    color: var(--accent);
+    color: var(--link);
     cursor: pointer;
   }
   /* The ink an element rests at, named at the site instead of set inline, so
@@ -562,11 +638,11 @@
   }
   .hs-hovbox:hover {
     background: var(--hov);
-    box-shadow: inset 0 1px 0 var(--glossline);
+    box-shadow: var(--gloss-edge);
   }
   .hs-hovbox-ink:hover {
     background: var(--hov);
-    box-shadow: inset 0 1px 0 var(--glossline);
+    box-shadow: var(--gloss-edge);
     color: var(--text);
   }
   .hs-hovink:hover {
@@ -580,17 +656,17 @@
   .hs-boxsel {
     background: var(--selection);
     color: var(--selection-ink);
-    box-shadow: inset 0 1px 0 var(--glossline);
+    box-shadow: var(--gloss-edge);
   }
   .hs-boxact {
     background: var(--act);
-    box-shadow: inset 0 1px 0 var(--glossline);
+    box-shadow: var(--gloss-edge);
   }
   .hs-glassbtn {
     border-radius: var(--r-ctl);
     background: var(--hov);
     border: var(--bw) solid var(--tipline);
-    box-shadow: inset 0 1px 0 var(--glossline);
+    box-shadow: var(--gloss-edge);
   }
   .hs-glassbtn:hover {
     background: var(--btnhov);
@@ -636,7 +712,7 @@
     background:
       linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 60%), var(--pane);
     box-shadow:
-      inset 0 1px 0 var(--glossline),
+      var(--gloss-edge),
       0 1px 2px rgba(0, 0, 0, 0.25),
       0 8px 22px rgba(0, 0, 0, 0.22);
     backdrop-filter: blur(14px);
@@ -666,7 +742,7 @@
       linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0) 60%),
       color-mix(in srgb, var(--pane) 55%, transparent);
     box-shadow:
-      inset 0 1px 0 var(--glossline),
+      var(--gloss-edge),
       0 1px 2px rgba(0, 0, 0, 0.18);
   }
   .hs-walk-body .hs-glassbtn[data-ticked='true']::before {
@@ -676,26 +752,11 @@
     background:
       linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02) 60%), var(--pane);
   }
-  .hs-utilbtn {
-    color: var(--capt);
-    transition: color var(--dur-fast);
-  }
-  .hs-utilbtn:hover,
-  .hs-utilbtn[data-active='true'] {
-    color: var(--text);
-  }
-  /* Held down while what it started runs. */
-  .hs-utilbtn[data-pressed='true'] {
-    cursor: default;
-  }
-  .hs-utilbtn[data-pressed='true'] :is(svg, .hs-mask, .hs-gold-glyph) {
-    opacity: 0.55;
-  }
   /* A hover lifts the control, a press moves and fades the mark inside it
-   * rather than the plate under it. A built-in mark is an inline `svg` and
-   * a drop-in set's is `.hs-mask`, so the press names both. */
+   * rather than the plate under it. A built-in mark is an inline `svg`, a
+   * drop-in set's is `.hs-mask` and a font mark is `.hs-icon`, so the
+   * press names all three. */
   .hs-shell .hs-glassbtn:hover,
-  .hs-shell .hs-utilbtn:hover,
   .hs-shell .hs-hovbox:hover,
   .hs-shell .hs-hovbox-ink:hover,
   .hs-shell .hs-hovmut:hover,
@@ -706,12 +767,11 @@
   .hs-shell .hs-plugrow:hover {
     transform: var(--hov-lift);
   }
-  .hs-shell .hs-glassbtn:active :is(svg, .hs-mask),
-  .hs-shell .hs-utilbtn:active :is(svg, .hs-mask, .hs-gold-glyph),
-  .hs-shell .hs-hovbox:active :is(svg, .hs-mask),
-  .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask),
-  .hs-shell .hs-hovmut:active :is(svg, .hs-mask),
-  .hs-shell .hs-chip:active :is(svg, .hs-mask) {
+  .hs-shell .hs-glassbtn:active :is(svg, .hs-mask, .hs-icon),
+  .hs-shell .hs-hovbox:active :is(svg, .hs-mask, .hs-icon),
+  .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask, .hs-icon),
+  .hs-shell .hs-hovmut:active :is(svg, .hs-mask, .hs-icon),
+  .hs-shell .hs-chip:active :is(svg, .hs-mask, .hs-icon) {
     transform: var(--press);
     opacity: var(--press-fade);
   }
@@ -740,20 +800,13 @@
     background-color: var(--scroll);
     background-clip: content-box;
     border: 3px solid transparent;
-    border-radius: var(--r-scroll);
+    border-radius: var(--r-pill);
   }
   .hs-shell::-webkit-scrollbar-thumb:hover,
   .hs-shell ::-webkit-scrollbar-thumb:hover {
     background-color: var(--scrollhov);
   }
 
-  .hs-side {
-    width: 236px;
-    transition: width var(--dur) var(--ease);
-  }
-  .hs-shell-frame[data-collapsed='true'] .hs-side {
-    width: 60px;
-  }
   /* A settings row is one segment of a card: a run of adjacent rows shares
    * the card's border, the first of the run rounds its top corners and the
    * last its bottom ones. A row's own padding is the card's inset. */
@@ -763,7 +816,7 @@
     padding: var(--pad-row-y) var(--pad-row-x);
   }
   .hs-setrow {
-    background: color-mix(in srgb, var(--card) 60%, var(--win));
+    background: var(--plate);
     border-left: var(--bw) solid var(--line);
     border-right: var(--bw) solid var(--line);
   }
@@ -780,30 +833,34 @@
     border-bottom-left-radius: var(--r-card);
     border-bottom-right-radius: var(--r-card);
   }
+  /* A sidebar row stands a pixel short of its slot, so two rows keep a
+     hairline apart; a helper's row reaches a pixel past its slot. */
   .hs-sessrow {
-    height: 28px;
+    height: calc(var(--session-row-height) - 1px);
     border-radius: var(--r-ctl);
   }
+  .hs-subagent-slot > .hs-sessrow {
+    height: calc(var(--subagent-row-height) + 1px);
+  }
   .hs-projrow {
-    gap: 2px;
-    height: 30px;
+    gap: calc(var(--space) * 0.5);
+    height: calc(var(--project-row-height) - 1px);
     border-radius: var(--r-ctl);
   }
   .hs-plugrow {
-    gap: 10px;
-    height: 29px;
-    padding: 0 10px;
-    border-radius: var(--r-row);
+    gap: calc(var(--space) * 2.5);
+    height: var(--session-row-height);
+    padding: 0 calc(var(--space) * 2.5);
+    border-radius: var(--r-ctl);
   }
   .hs-chip {
-    padding: 7px 14px;
-    border-radius: var(--r-row);
+    padding: calc(var(--space) * 1.75) calc(var(--space) * 3.5);
+    border-radius: var(--r-ctl);
   }
   .hs-plugrow .hs-rowact,
   .hs-sessrow .hs-rowact,
   .hs-projrow .hs-rowact {
     opacity: 0;
-    transition: opacity var(--dur-fast);
   }
   .hs-plugrow:hover .hs-rowact,
   .hs-sessrow:hover .hs-rowact,
@@ -817,28 +874,31 @@
   .hs-stitle {
     -webkit-mask-image: linear-gradient(
       90deg,
-      #000 calc(100% - 62px),
-      transparent calc(100% - 13px)
+      #000 calc(100% - var(--space) * 15.5),
+      transparent calc(100% - var(--space) * 3.25)
     );
-    mask-image: linear-gradient(90deg, #000 calc(100% - 62px), transparent calc(100% - 13px));
+    mask-image: linear-gradient(
+      90deg,
+      #000 calc(100% - var(--space) * 15.5),
+      transparent calc(100% - var(--space) * 3.25)
+    );
   }
   .hs-sessrow:hover .hs-stitle,
   .hs-projrow:hover .hs-stitle {
     -webkit-mask-image: linear-gradient(
       90deg,
-      #000 calc(100% - var(--sidebar-rowact-w) - 24px),
+      #000 calc(100% - var(--sidebar-rowact-w) - var(--space) * 6),
       transparent calc(100% - var(--sidebar-rowact-w))
     );
     mask-image: linear-gradient(
       90deg,
-      #000 calc(100% - var(--sidebar-rowact-w) - 24px),
+      #000 calc(100% - var(--sidebar-rowact-w) - var(--space) * 6),
       transparent calc(100% - var(--sidebar-rowact-w))
     );
   }
   .hs-sess {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows var(--dur) var(--ease);
   }
   .hs-sess[data-open='false'] {
     grid-template-rows: 0fr;
@@ -847,41 +907,14 @@
     min-height: 0;
     overflow: hidden;
     opacity: 1;
-    transition: opacity var(--dur);
   }
   .hs-sess[data-open='false'] > div {
     opacity: 0;
   }
-  /* An app row dragged in the sidebar keeps its place: the list's paddings
-   * take the height the closing blocks give up, in step with them, the
-   * other blocks slide a slot aside as the row passes, and the lifted row
-   * follows the pointer, then settles into its slot. */
-  .hs-sidebar-scroll {
-    transition: padding var(--dur) var(--ease);
-  }
-  .hs-app-block[data-slide='true'] {
-    transition: transform var(--dur-fast) var(--ease);
-  }
-  .hs-app-block[data-lifted='true'] {
-    position: relative;
-    z-index: 1;
-  }
-  .hs-app-block[data-lifted='true'] > .hs-app-row {
-    background: var(--hov);
-    box-shadow: inset 0 1px 0 var(--glossline);
-  }
   /* A colourway's tile deepens under the pointer; its orbs grow a little
    * when hovered and a little more once picked. */
-  .hs-waytile {
-    transition: background var(--dur-fast);
-  }
   .hs-waytile:hover {
     background: color-mix(in srgb, var(--card) 90%, #000);
-  }
-  .hs-orb {
-    transition:
-      transform var(--dur) var(--ease),
-      box-shadow var(--dur) var(--ease);
   }
   .hs-orb:hover {
     transform: scale(1.05);
@@ -892,22 +925,9 @@
 
   .hs-turn .hs-abar {
     opacity: 0;
-    transition: opacity var(--dur);
   }
   .hs-turn:hover .hs-abar {
     opacity: 1;
-  }
-  @keyframes hsPop {
-    from {
-      opacity: 0;
-      transform: translateY(-5px);
-    }
-  }
-  @keyframes hsPopX {
-    from {
-      opacity: 0;
-      transform: translateX(-7px);
-    }
   }
   /* A live label's shine: the words stay in their own ink and a band of
    * bright ink crosses them, clipped to the letters. */
@@ -926,7 +946,7 @@
       0 0;
     -webkit-background-clip: text;
     background-clip: text;
-    animation: hsShine 2.2s steps(30) infinite;
+    animation: hsShine var(--dur-shine) steps(30) infinite;
   }
   .hs-status.hs-shine {
     --shine-ink: var(--status-ink);
@@ -945,7 +965,7 @@
   .hs-spin {
     transform-box: fill-box;
     transform-origin: center;
-    animation: hsSpin 0.9s linear infinite;
+    animation: hsSpin var(--dur-spin) linear infinite;
   }
   @keyframes hsSpin {
     to {
@@ -954,9 +974,10 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .hs-shell {
-      --dur-fast: 0.01s;
-      --dur: 0.01s;
-      --dur-slow: 0.01s;
+      --dur: 0s;
+      --dur-slow: 0s;
+      --dur-stagger: 0s;
+      --dur-scroll: 0s;
     }
     /* The looping marks have their own clocks, so they stop by name. */
     .hs-shell .hs-shine,
@@ -966,35 +987,23 @@
     }
   }
   .hs-menu {
-    opacity: 1;
-    transform: translateY(0);
     border-radius: var(--r-card);
     border: var(--bw) solid var(--tipline);
-    box-shadow:
-      inset 0 1px 0 var(--glossline),
-      var(--shadow-pop);
-    transition:
-      opacity var(--dur) var(--ease),
-      transform var(--dur) var(--ease);
-    animation: hsPop var(--dur) ease-out;
-  }
-  .hs-menu[data-closing='true'] {
-    opacity: 0;
-    transform: translateY(-5px);
+    box-shadow: var(--gloss-edge), var(--shadow-pop);
   }
   .hs-mitem {
-    gap: 9px;
-    padding: 7px 10px;
+    gap: calc(var(--space) * 2.25);
+    padding: calc(var(--space) * 1.75) calc(var(--space) * 2.5);
     border-radius: var(--r-ctl);
   }
   .hs-mitem[data-sel='true'] {
     background: var(--selection);
     color: var(--selection-ink);
-    box-shadow: inset 0 1px 0 var(--glossline);
+    box-shadow: var(--gloss-edge);
   }
   /* A settings row a search hit landed on. */
   .hs-flash {
-    animation: hsFlash 1.2s ease-out;
+    animation: hsFlash var(--dur-flash) var(--ease-out);
   }
   @keyframes hsFlash {
     0%,
@@ -1009,9 +1018,7 @@
     opacity: 0;
     border-radius: var(--r-card);
     border: var(--bw) solid var(--tipline);
-    box-shadow:
-      inset 0 1px 0 var(--glossline),
-      var(--shadow-pop);
+    box-shadow: var(--gloss-edge), var(--shadow-pop);
   }
   .hs-tipwrap:hover > .hs-tip {
     opacity: 1;
@@ -1024,40 +1031,26 @@
 
   .hs-ta {
     field-sizing: content;
-    min-height: 48px;
-    max-height: 136px;
+    min-height: calc(var(--space) * 12);
+    max-height: calc(var(--space) * 34);
     overflow-y: auto;
   }
 
-  .hs-rpanel {
-    transition: width var(--dur-slow) var(--ease);
-  }
-  .hs-shell-frame[data-rdrag='true'] .hs-rpanel,
-  .hs-shell-frame[data-vswitch='true'] .hs-rpanel {
-    transition: none;
-  }
-  /* A shell drag — a sidebar row or the panel edge — keeps the pointer
-     out of every guest page and framed view, which would otherwise
-     swallow it. */
-  .hs-shell-frame[data-rdrag='true'] :is(webview, iframe),
+  /* A shell drag — a sidebar row or a rail plate — keeps the pointer out
+     of every guest page and framed view, which would otherwise swallow
+     it. */
   .hs-shell-frame[data-sdrag='true'] :is(webview, iframe) {
     pointer-events: none;
-  }
-  /* The panel edge's drag holds its cursor over the whole frame and
-     selects no text on the way. */
-  .hs-shell-frame[data-rdrag='true'],
-  .hs-shell-frame[data-rdrag='true'] * {
-    cursor: ew-resize;
-    user-select: none;
   }
   /* The insertion line a sidebar drag shows between two rows. */
   .hs-sessrow[data-ins]::before {
     content: '';
     position: absolute;
-    left: 6px;
-    right: 6px;
+    left: calc(var(--space) * 1.5);
+    right: calc(var(--space) * 1.5);
+    /* stylelint-disable-next-line declaration-property-value-disallowed-list -- a stroke: the line's thickness */
     height: 2px;
-    border-radius: var(--r-xs);
+    border-radius: var(--r-pill);
     background: var(--text);
   }
   .hs-sessrow[data-ins='before']::before {
@@ -1066,51 +1059,44 @@
   .hs-sessrow[data-ins='after']::before {
     bottom: -1px;
   }
-  .hs-shell-frame[data-vswitch='true'] .hs-rview,
-  .hs-shell-frame[data-vswitch='true'] .hs-ptab {
-    animation: none;
-  }
-  .hs-rview {
-    animation: hsPop var(--dur) ease-out;
-  }
-  /* A panel tab is a menu item with a wider corner; the rule follows
-   * `.hs-mitem` so its radius wins at equal specificity. */
-  .hs-ptab {
-    border-radius: var(--r-row);
-    animation: hsPopX var(--dur) ease-out;
-  }
   .hs-shell .hs-tabscroll::-webkit-scrollbar-button {
     display: none;
     height: 0;
     width: 0;
   }
   .hs-tabscroll[data-fade='r'] {
-    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
-    mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--space) * 5.5), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - var(--space) * 5.5), transparent);
   }
   .hs-tabscroll[data-fade='l'] {
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px);
-    mask-image: linear-gradient(90deg, transparent, #000 12px);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(var(--space) * 3));
+    mask-image: linear-gradient(90deg, transparent, #000 calc(var(--space) * 3));
   }
   .hs-tabscroll[data-fade='lr'] {
     -webkit-mask-image: linear-gradient(
       90deg,
       transparent,
-      #000 12px,
-      #000 calc(100% - 22px),
+      #000 calc(var(--space) * 3),
+      #000 calc(100% - var(--space) * 5.5),
       transparent
     );
-    mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 calc(var(--space) * 3),
+      #000 calc(100% - var(--space) * 5.5),
+      transparent
+    );
   }
   .hs-shell .hs-tabscroll::-webkit-scrollbar {
-    height: 6px;
+    height: calc(var(--space) * 1.5);
   }
   .hs-shell .hs-tabscroll::-webkit-scrollbar-track {
     background: transparent;
   }
   .hs-shell .hs-tabscroll::-webkit-scrollbar-thumb {
     background: transparent;
-    border-radius: var(--r-row);
+    border-radius: var(--r-pill);
   }
   .hs-shell .hs-tabscroll:hover::-webkit-scrollbar-thumb {
     background: var(--scroll);
@@ -1122,6 +1108,7 @@
   /* The switch: a 40×23 track whose knob sits on a fixed offset inside the
    * border and only ever moves along the track. The gloss line across the
    * top is the same in both states; on, a ring and a glow join it. */
+  /* stylelint-disable declaration-property-value-disallowed-list -- the switch keeps its own geometry */
   .hs-tog {
     --tog-line: inset 0 1px 0 var(--switch-gloss);
     --tog-on:
@@ -1144,8 +1131,8 @@
     cursor: pointer;
     flex: none;
     transition:
-      background var(--dur),
-      border-color var(--dur);
+      background var(--dur) var(--ease-out),
+      border-color var(--dur) var(--ease-out);
   }
   .hs-tog:hover {
     background: var(--card);
@@ -1169,29 +1156,30 @@
     background: var(--switch-thumb);
     box-shadow: inset 0 1px 0 var(--switch-gloss);
     transition:
-      transform var(--dur),
-      background var(--dur);
+      transform var(--dur) var(--ease-out),
+      background var(--dur) var(--ease-out);
   }
   .hs-tog[data-on='true'] .hs-toggle-thumb {
     transform: translateX(17px);
     background: var(--switch-thumb-on);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   }
+  /* stylelint-enable declaration-property-value-disallowed-list */
 
   /* A settings slider on the shell token set. */
   .hs-range {
     -webkit-appearance: none;
     appearance: none;
-    width: 180px;
-    height: 4px;
-    border-radius: var(--r-xs);
+    width: calc(var(--space) * 45);
+    height: var(--space);
+    border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--mut) 45%, var(--win));
     outline: none;
   }
   .hs-range::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 14px;
-    height: 14px;
+    width: calc(var(--space) * 3.5);
+    height: calc(var(--space) * 3.5);
     border-radius: var(--r-round);
     background: var(--text);
     border: none;
@@ -1199,12 +1187,9 @@
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   }
   .hs-url {
-    border-radius: var(--r-row);
+    border-radius: var(--r-ctl);
     background: var(--hov);
-    box-shadow: inset 0 1px 0 var(--glossline);
-    transition:
-      background var(--dur-fast),
-      box-shadow var(--dur-fast);
+    box-shadow: var(--gloss-edge);
   }
   .hs-url:hover:not(:focus-within) {
     background: var(--btnhov);
@@ -1235,13 +1220,9 @@
     color: var(--mut);
     pointer-events: none;
     white-space: nowrap;
-    transition:
-      left var(--dur) var(--ease),
-      transform var(--dur) var(--ease),
-      opacity var(--dur-fast);
   }
   .hs-url:focus-within .hs-urlph {
-    left: 12px;
+    left: calc(var(--space) * 3);
     transform: translateY(-50%);
   }
   .hs-urlin:not(:placeholder-shown) ~ .hs-urlph {
@@ -1249,7 +1230,6 @@
   }
   .hs-urlgo {
     opacity: 0;
-    transition: opacity var(--dur-fast);
     pointer-events: none;
   }
   .hs-url:hover .hs-urlgo,
@@ -1257,7 +1237,7 @@
     opacity: 1;
   }
   .hs-url:focus-within .hs-ph-icon {
-    left: 29px;
+    left: calc(var(--space) * 7.25);
   }
 
   /* Where the keyboard is. `:focus-visible` and not `:focus`, so a pointer
@@ -1266,7 +1246,6 @@
    * its own `:focus-within` treatment, and `.hs-urlin` is the input inside it.
    * The composer's editor is absent because a text control matches
    * `:focus-visible` on a click as well, and its caret already shows focus. */
-  .hs-shell .hs-utilbtn:focus-visible,
   .hs-shell .hs-mitem:focus-visible,
   .hs-shell .hs-sessrow:focus-visible,
   .hs-shell .hs-projrow:focus-visible,
@@ -1279,15 +1258,13 @@
   .hs-shell .hs-in:not(.hs-urlin):focus-visible {
     outline: none;
     border-color: var(--tipline);
-    box-shadow: inset 0 1px 0 var(--glossline);
+    box-shadow: var(--gloss-edge);
   }
   .hs-shell .hs-glassbtn:focus-visible,
   .hs-shell .hs-boxsel:focus-visible,
   .hs-shell .hs-mitem[data-sel='true']:focus-visible {
     outline: none;
-    box-shadow:
-      var(--focus),
-      inset 0 1px 0 var(--glossline);
+    box-shadow: var(--focus), var(--gloss-edge);
   }
   .hs-shell .hs-tog:focus-visible {
     outline: none;
@@ -1300,14 +1277,9 @@
   .hs-jump {
     border-radius: var(--r-pill);
     border: var(--bw) solid var(--tipline);
-    opacity: 1;
-    transition:
-      opacity var(--dur) var(--ease),
-      transform var(--dur) var(--ease);
   }
   .hs-jump:disabled {
     opacity: 0;
-    transform: translateY(5px);
     pointer-events: none;
   }
 
@@ -1320,7 +1292,7 @@
     margin-bottom: 0;
   }
   .hs-md p {
-    margin: 0 0 10px;
+    margin: 0 0 calc(var(--space) * 2.5);
   }
   .hs-md h1,
   .hs-md h2,
@@ -1328,7 +1300,7 @@
   .hs-md h4,
   .hs-md h5,
   .hs-md h6 {
-    margin: 18px 0 8px;
+    margin: calc(var(--space) * 4.5) 0 calc(var(--space) * 2);
     font-weight: var(--fw-strong);
     line-height: 1.35;
   }
@@ -1348,8 +1320,8 @@
   }
   .hs-md ul,
   .hs-md ol {
-    margin: 8px 0 10px;
-    padding-left: 22px;
+    margin: calc(var(--space) * 2) 0 calc(var(--space) * 2.5);
+    padding-left: calc(var(--space) * 5.5);
   }
   .hs-md ul {
     list-style: disc;
@@ -1361,7 +1333,7 @@
     list-style: circle;
   }
   .hs-md li {
-    margin: 3px 0;
+    margin: calc(var(--space) * 0.75) 0;
   }
   .hs-md li > p {
     margin: 0;
@@ -1373,38 +1345,38 @@
     font-weight: var(--fw-strong);
   }
   .hs-md a {
-    color: var(--accent);
+    color: var(--link);
     text-decoration: none;
   }
   .hs-md a:hover {
     text-decoration: underline;
   }
   .hs-md code {
-    padding: 1px 5px;
-    border-radius: var(--r-ctl);
+    padding: 1px calc(var(--space) * 1.25);
+    border-radius: var(--r-sm);
     background: var(--hov);
     font-family: var(--font-mono);
     font-size: 0.8333em;
   }
   .hs-md blockquote {
-    margin: 10px 0;
-    padding: 2px 0 2px 12px;
+    margin: calc(var(--space) * 2.5) 0;
+    padding: calc(var(--space) * 0.5) 0 calc(var(--space) * 0.5) calc(var(--space) * 3);
     border-left: 2px solid var(--sline);
     color: var(--mut);
   }
   .hs-md hr {
-    margin: 16px 0;
+    margin: calc(var(--space) * 4) 0;
     border: none;
     border-top: var(--bw) solid var(--line);
   }
   .hs-md table {
-    margin: 10px 0;
+    margin: calc(var(--space) * 2.5) 0;
     border-collapse: collapse;
     font-size: 0.9em;
   }
   .hs-md th,
   .hs-md td {
-    padding: 6px 10px;
+    padding: calc(var(--space) * 1.5) calc(var(--space) * 2.5);
     border: var(--bw) solid var(--line);
     text-align: left;
   }
@@ -1414,7 +1386,7 @@
   }
   .hs-md img {
     max-width: 100%;
-    border-radius: var(--r-row);
+    border-radius: var(--r-card);
   }
 
   /* ---------------------------------------------------------------------------
@@ -1431,16 +1403,16 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 10px;
+    gap: calc(var(--space) * 2.5);
     box-sizing: border-box;
-    height: 38px;
-    padding: 0 10px 0 14px;
+    height: calc(var(--space) * 9.5);
+    padding: 0 calc(var(--space) * 2.5) 0 calc(var(--space) * 3.5);
     border-bottom: var(--bw) solid var(--tipline);
     color: var(--mut);
   }
   .hs-diff-act {
-    padding: 3px 8px;
-    border-radius: var(--r-ctl);
+    padding: calc(var(--space) * 0.75) calc(var(--space) * 2);
+    border-radius: var(--r-sm);
     cursor: pointer;
     user-select: none;
   }
@@ -1457,7 +1429,7 @@
   }
   .hs-diff-counts {
     display: flex;
-    gap: 6px;
+    gap: calc(var(--space) * 1.5);
     flex: none;
   }
   .hs-diff-file {
@@ -1466,10 +1438,10 @@
     z-index: 1;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: calc(var(--space) * 2);
     box-sizing: border-box;
-    height: 34px;
-    padding: 0 12px;
+    height: calc(var(--space) * 8.5);
+    padding: 0 calc(var(--space) * 3);
     border-bottom: var(--bw) solid var(--line);
     background: var(--card);
     cursor: pointer;
@@ -1483,8 +1455,8 @@
   .hs-diff-row {
     display: flex;
     box-sizing: border-box;
-    height: 20px;
-    line-height: 20px;
+    height: calc(var(--space) * 5);
+    line-height: calc(var(--space) * 5);
     white-space: pre;
   }
   .hs-diff-row[data-kind='add'] {
@@ -1500,7 +1472,7 @@
   }
   .hs-diff-no {
     flex: none;
-    padding-right: 8px;
+    padding-right: calc(var(--space) * 2);
     color: var(--dim);
     text-align: right;
     user-select: none;
@@ -1513,7 +1485,7 @@
   }
   .hs-diff-sign {
     flex: none;
-    width: 16px;
+    width: calc(var(--space) * 4);
     text-align: center;
     user-select: none;
   }
@@ -1527,14 +1499,14 @@
      keeps the longest line off the panel's edge. */
   .hs-diff-text {
     flex: none;
-    padding-right: 14px;
+    padding-right: calc(var(--space) * 3.5);
   }
   .hs-diff-gap {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: calc(var(--space) * 3);
     box-sizing: border-box;
-    height: 26px;
+    height: calc(var(--space) * 6.5);
     border-top: var(--bw) solid var(--line);
     border-bottom: var(--bw) solid var(--line);
     background: var(--hov);
@@ -1552,7 +1524,7 @@
     flex: 1;
     min-height: 0;
     margin: 0;
-    padding: 10px 14px;
+    padding: calc(var(--space) * 2.5) calc(var(--space) * 3.5);
     overflow: auto;
     white-space: pre;
   }

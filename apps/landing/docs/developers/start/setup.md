@@ -9,6 +9,7 @@ You build and test extensions against the development desktop: the Hearthscale d
 
 - **Git** and **Node.js 22.13** or later.
 - **pnpm 11**. Install it with `npm install -g pnpm@11`.
+- **Rust**, installed with [rustup](https://rustup.rs). The daemon is a Rust program that the development desktop compiles. On Windows, rustup also asks for the Visual Studio C++ build tools.
 - **A model.** Local models come from [Hearthscale Server](/docs/server/start/install), which must be running before you start the desktop. You can also add a provider under **Settings → Providers** once the desktop is open.
 
 ## Run the development desktop
@@ -39,7 +40,7 @@ Quit it from its tray icon; closing the window leaves it running. An installed H
 pnpm --filter @hearthscale/desktop dev
 ```
 
-The first start takes a minute: it downloads Electron and builds the design system and the daemon. The window opens when it is ready, and connects to the Server running on this computer. Leave the command running while you work.
+The first start takes a while: it downloads Electron, builds the design system and compiles the daemon, which takes several minutes the first time and seconds after that. The window opens when it is ready, and connects to the Server running on this computer. Leave the command running while you work.
 :::
 ::::
 
@@ -47,21 +48,21 @@ The first start takes a minute: it downloads Electron and builds the design syst
 The development desktop uses the same data folder as an installed Hearthscale, with your conversations, apps and settings. Set `HEARTHSCALE_DATA_ROOT` to a folder of your own before starting it to keep development apart from your own work. Set it also in every shell where you run `hearthscale`, which finds the daemon through that folder.
 :::
 
-To run the daemon without a window, for example on a machine you reach over SSH, run `pnpm --filter hearthp cli serve --dev` in the checkout instead. The desktop attaches to a daemon that is already running.
+To run the daemon without a window, for example on a machine you reach over SSH, build it with `cargo build --release` in `apps/platform` and run `apps/platform/target/release/hearthp serve --dev` in the checkout instead. The desktop attaches to a daemon that is already running.
 
 ## Add the hearthscale command
 
-The checkout runs the `hearthscale` command from its source. Make a shortcut to it in your shell profile, so that it works from any folder:
+The `hearthscale` command is the daemon's own program, which the development desktop builds in your checkout. Make a shortcut to it in your shell profile, so that it works from any folder:
 
 ```sh tab="macOS and Linux"
-alias hearthscale="node $HOME/Hearthscale/apps/hearthp/bin/hearthscale.mjs"
+alias hearthscale="$HOME/Hearthscale/apps/platform/target/release/hearthp"
 ```
 
 ```powershell tab="Windows"
-function hearthscale { node "$HOME\Hearthscale\apps\hearthp\bin\hearthscale.mjs" @args }
+function hearthscale { & "$HOME\Hearthscale\apps\platform\target\release\hearthp.exe" @args }
 ```
 
-Change the path if your checkout is somewhere else. An installed Hearthscale puts a `hearthscale` command of its own on your PATH, but that one cannot build apps; the shortcut takes its place in your shell.
+Change the path if your checkout is somewhere else. An installed Hearthscale puts a `hearthscale` command of its own on your PATH; the shortcut takes its place in your shell, so the command you run is the build of the daemon you develop against.
 
 ## Check it
 
@@ -75,7 +76,7 @@ It prints the daemon, the sandbox, the attached windows, the environment, every 
 
 ```text
 daemon http://127.0.0.1:63499: api 3, seq 3009, 0 running
-fence: enforced, keychain blocked, port blocked, Enforced through a sandbox account, file permissions and a network fence: a fenced command cannot read the keychain or reach the platform, and each one keeps the hosts it started with, and reaches the folders given to any of them until their app or conversation is removed. App backends run inside it.
+fence: enforced, keychain blocked, port blocked, Enforced through a sandbox account, file permissions and a network fence: a fenced command cannot read the keychain or reach the platform, and each one reaches the hosts it started with and those allowed while it runs, and the folders given to any of them until their app or conversation is removed. App backends run inside it.
 attachment 439347e4-3966-49b7-aac3-6d2bf43b2150: commands true
 environment process: files true, network true, children true, listen false
 ash@5.1.0: enabled, available
@@ -86,6 +87,6 @@ utility: automatic (Qwen3 4B)
 engine hearthd 0.1.0: llama.cpp prism-b10709-9a9394a running; log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
 
-`api 3` is the major of the session API the desktop and the CLI speak; apps are built against the app API, `4`.
+`api 3` is the major of the session API the desktop and the CLI speak; apps are built against the app API, `6`.
 
 If it says `no daemon is running`, the desktop is not running. You are ready to [build your first app](/docs/developers/start/first-app).

@@ -14,13 +14,13 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { appsService, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { linkApp, writeApp } from '../../lib/fixtures.ts';
+import { PAGE_SURFACE, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { DEVICE_GRANT, OAuthServer } from '../../lib/mcp.ts';
 import { keychainValue, localLog, textOf, until } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
 import { authorityMark, authoritySince } from '../../lib/attach.ts';
 import { ofType, turnsDone } from '../../lib/sessions.ts';
-import { isRefusal } from '../../lib/workspace.ts';
+import { hostView, isRefusal } from '../../lib/workspace.ts';
 import type { Ask, PermissionLevel } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -114,7 +114,8 @@ module.exports = {
         headers: { authorization: 'Bearer ' + token },
       });
       if (answer.status !== 200) return 'the service answered ' + answer.status;
-      return 'the service knows you as ' + JSON.parse(Buffer.from(answer.body, 'base64').toString('utf8')).sub;
+      const body = new TextDecoder().decode(Uint8Array.from(atob(answer.body), (c) => c.charCodeAt(0)));
+      return 'the service knows you as ' + JSON.parse(body).sub;
     },
     async signout({ issuer }) {
       return (await ctx.oauth.logout(issuer)) ?? 'signed out';
@@ -130,7 +131,8 @@ function manifest(id: string, name: string): Record<string, unknown> {
     name,
     version: '1.0.0',
     description: 'An app that signs in to a service of its own.',
-    uses: ['oauth'],
+    uses: ['oauth', 'sessions'],
+    surfaces: [PAGE_SURFACE],
     environment: {
       kind: 'process',
       network: [new URL(service.issuer).host, new URL(brief.issuer).host],
@@ -142,7 +144,6 @@ function manifest(id: string, name: string): Record<string, unknown> {
     },
     tools: TOOLS,
     capabilities: { tools: TOOLS.map((t) => t.name) },
-    contributes: { main: { kind: 'chat', title: name } },
   };
 }
 
@@ -159,7 +160,10 @@ before(async () => {
   ] as const) {
     await linkApp(
       daemon,
-      await writeApp(daemon, manifest(id, name), { 'backend.js': backend(clientId) }),
+      await writeApp(daemon, manifest(id, name), {
+        'backend.js': backend(clientId),
+        'views/page.js': 'export {};\n',
+      }),
     );
     await daemon.client.levels.set(id, 'skip');
   }
@@ -627,17 +631,17 @@ test('a token never reaches the session log, the authority log, the local log, a
     ],
   );
 
-  const realm = await daemon.client.tokens.realm('signer');
-  for (const path of ['/apps/signer', `/sessions/${session.id}/entries`]) {
-    const read = await daemon.raw('GET', path, undefined, realm);
+  const view = await hostView(daemon, 'signer');
+  for (const path of ['/sessions', `/sessions/${session.id}/entries`]) {
+    const read = await daemon.raw('GET', view.path(path));
     assert.equal(read.status, 200, path);
-    assert.equal(holds(read.text), false, `a page reads no token at ${path}`);
+    assert.equal(holds(read.text), false, `a view reads no token at ${path}`);
   }
   isRefusal(
-    await daemon.raw('GET', '/apps/signer/logins', undefined, realm),
-    403,
-    'scope',
-    'this route is not open to the realm scope',
+    await daemon.raw('GET', view.path('/apps/signer/logins')),
+    404,
+    'not-found',
+    'a view reaches no GET /apps/signer/logins',
   );
 
   assert.equal(

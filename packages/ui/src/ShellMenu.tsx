@@ -21,7 +21,6 @@ import { CheckGlyph, ChevronRightGlyph } from './shell-icons.js';
 export interface MenuAnchor {
   key: string;
   element: HTMLElement;
-  closing: boolean;
 }
 
 /** Popups share their dialog's stacking and focus scope without inheriting a scroll container. */
@@ -34,7 +33,6 @@ export function anchorFrom(key: string, e: ReactMouseEvent<HTMLElement>): MenuAn
   return {
     key,
     element: e.currentTarget,
-    closing: false,
   };
 }
 
@@ -72,7 +70,7 @@ export function MenuSurface({
 }) {
   const menu = useRef<HTMLDivElement>(null);
   // Taken when the menu opens: the anchor may leave the page while the
-  // menu closes.
+  // menu is open.
   const [root] = useState(() => popupRoot(anchor.element));
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
   const focused = useRef(false);
@@ -88,13 +86,16 @@ export function MenuSurface({
     focused.current = true;
   }, [keyboard, pos.visibility]);
   // A press outside closes the menu; so does the focus leaving the
-  // document, as a press into an embedded page does.
+  // document, as a press into an embedded page does. A press inside is
+  // one the menu's own element hears, which React carries up from a
+  // submenu too, though the submenu draws into the popup root.
+  const pressed = useRef<Event | null>(null);
   useEffect(() => {
     if (!keyboard) return;
     const outside = (event: PointerEvent) => {
       if (
+        pressed.current !== event &&
         event.target instanceof Node &&
-        !menu.current?.contains(event.target) &&
         !anchor.element.contains(event.target)
       )
         onDismiss();
@@ -188,6 +189,9 @@ export function MenuSurface({
     <div
       ref={menu}
       className="hs-menu-position"
+      onPointerDown={(event) => {
+        pressed.current = event.nativeEvent;
+      }}
       onMouseLeave={keyboard ? undefined : onDismiss}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(event) => {
@@ -228,8 +232,7 @@ export function MenuSurface({
       <div
         className="hs-menu hs-menu-surface"
         role={keyboard ? 'menu' : undefined}
-        data-closing={anchor.closing ? 'true' : 'false'}
-        style={{ minWidth: `min(${minWidth}px, calc(100vw - 16px))`, maxWidth }}
+        style={{ minWidth: `min(${minWidth}px, calc(100vw - var(--space) * 4))`, maxWidth }}
       >
         {children}
       </div>
@@ -390,16 +393,19 @@ export function Tip({
 }
 
 /** A tip floated over the shell from its mark: under it and from its left
- *  edge where there is room, or beside it on its right, else on the other
- *  side, and never cut by the box the mark sits in. */
+ *  edge where there is room, or beside it on its right, or over it, else
+ *  on the other side, and never cut by the box the mark sits in. */
 function FloatingTip({
   anchor,
   text,
+  chip,
   placement = 'bottom-start',
 }: {
   anchor: HTMLElement;
   text: string;
-  placement?: 'bottom-start' | 'right';
+  /** The keys bound to what the mark does. */
+  chip: string | undefined;
+  placement?: TipPlacement;
 }) {
   const floating = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
@@ -421,26 +427,34 @@ function FloatingTip({
   }, [anchor, placement]);
   return createPortal(
     <div ref={floating} className="hs-menu-position hs-floating-tip" style={pos}>
-      <Tip title={text} />
+      <Tip title={text} {...(chip && { chip })} />
     </div>,
     popupRoot(anchor),
   );
 }
 
+/** Where a floating tip sits against its mark. */
+type TipPlacement = 'bottom-start' | 'bottom' | 'top' | 'right';
+
 /** The hover wiring of a `FloatingTip` for the marks of one component,
- *  a list of them included. `tips(key, text)` names one mark: spread its
- *  `hover` on the mark and render its `tip` inside it, so the tip goes
+ *  a list of them included. `tips(key, text, chip)` names one mark: spread
+ *  its `hover` on the mark and render its `tip` inside it, so the tip goes
  *  with the mark. A mark with no text shows no tip. @category Overlays */
-export function useFloatingTips(placement?: 'bottom-start' | 'right') {
+export function useFloatingTips(placement?: TipPlacement) {
   const [shown, setShown] = useState<{ key: string; anchor: HTMLElement } | null>(null);
-  return (key: string, text: string | undefined) => ({
+  return (key: string, text: string | undefined, chip?: string) => ({
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
       onMouseLeave: () => setShown(null),
     },
     tip:
       text && shown?.key === key && shown.anchor.isConnected ? (
-        <FloatingTip anchor={shown.anchor} text={text} {...(placement && { placement })} />
+        <FloatingTip
+          anchor={shown.anchor}
+          text={text}
+          chip={chip}
+          {...(placement && { placement })}
+        />
       ) : null,
   });
 }

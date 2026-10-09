@@ -4,7 +4,19 @@ Express serves the site, Better Auth, device linking and the marketplace.
 `pnpm --filter @hearthscale/api dev` loads the root `.env`. Authentication
 requires `DATABASE_URL` and `BETTER_AUTH_SECRET`; email sign-in also requires
 `RESEND_API_KEY` and a verified `MAIL_FROM`. `PUBLIC_URL` must be the browser
-origin. Set `FRONTEND_DIST` to the built landing site to serve `/account`.
+origin. Set `FRONTEND_DIST` to the built landing site to serve the site,
+`/account`, `/openapi.json` and the Marketplace's pages, which are filled
+from the live catalogue on every request.
+
+`src/market/` is the Marketplace's registry: a five-minute poll of each
+publisher's GitHub releases (`GITHUB_TOKEN`), the scan that withholds a
+failing version, and build verification in `GITHUB_VERIFY_REPO` through
+the GitHub App (`GITHUB_APP_SLUG`, `GITHUB_VERIFY_TOKEN`). `/api/reports`
+stores the Servers' opt-in performance reports, one row per model.
+`/api/enterprise/request` mails an organisation's request to `MAIL_TO`, and
+`/api/docs/feedback` keeps a reader's vote on a page. The `/api/admin`
+routes list accounts and roles for `ADMIN_EMAILS`. Social sign-in reads the
+`GOOGLE_*`, `GITHUB_*` and `HUGGINGFACE_*` client ids and secrets.
 
 The public email routes are `/api/sign-in/code`, `/api/sign-in/verify` and
 `/api/sign-in/link` (link inspection only). Better Auth's raw email OTP and
@@ -25,7 +37,7 @@ by at least 500 ms; an idle worker polls every five seconds. The worker deletes
 delivered or expired payloads and retries every 30 seconds.
 Limits persist through restarts: 60-second email cooldown, 5/hour and 10/day
 per email, 10 send requests and 30 verification attempts per IP per 15 minutes,
-90 auth emails per UTC day and 2,700 per UTC month. Reservations are conservative:
+10 auth emails per IP per day, 90 auth emails per UTC day and 2,700 per UTC month. Reservations are conservative:
 a failed delivery still uses its allowance. Other Resend senders share the
 provider's free-plan allowance; this service does not change the Resend plan.
 Limited requests return 429 for new and existing email addresses alike. A
@@ -43,4 +55,4 @@ overwrite an existing approval.
 
 Verify through the real `/account` UI and a real mailbox. Never print codes,
 encrypted links, queue payloads, session cookies or provider credentials in
-logs. The frozen test suites are not extended for this rebuild.
+logs.

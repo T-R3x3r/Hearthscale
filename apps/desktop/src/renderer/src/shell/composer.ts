@@ -1,0 +1,147 @@
+/**
+ * What each chat on screen runs on and at: the model of each kind its app
+ * uses, the picker's choices for its conversation, the words of a model
+ * still loading, and the app's permission level with a change the
+ * platform refused.
+ */
+import { useEffect, useState } from 'react';
+import {
+  loadingWords,
+  type AppRecord,
+  type EffectiveModel,
+  type ModelKind,
+  type PermissionLevel,
+} from '@hearthscale/contract';
+import type { ModelPickerKind } from '@hearthscale/ui';
+import { client } from '../platform.ts';
+import { problemWords } from './words.ts';
+import type { MemoryState } from './memory.ts';
+import type { PlatformState } from './platform.ts';
+import type { SessionsState } from './sessions.tsx';
+
+/** What one chat's composer shows of its models: one picker entry per
+ *  kind, the pick, and the words of the model its next turn waits on. */
+export interface ChatModels {
+  kinds: ModelPickerKind[];
+  pick(kind: ModelKind, card: string | null): void;
+  waiting?: string;
+}
+
+export function useComposer({
+  platform,
+  sessions,
+  memory,
+}: {
+  platform: PlatformState;
+  sessions: SessionsState;
+  memory: MemoryState;
+}) {
+  const { levels, models, loads, refreshModels, sessions: rows } = platform;
+  const { selSession } = sessions;
+  const { memory: held, setMemory } = memory;
+  /** The words of a level change a composer asked for and the platform
+   *  refused, with the app, the conversation it was asked in and the
+   *  app's level in force then; they stand until the next pick or until
+   *  that level moves. */
+  const [levelRefused, setLevelRefused] = useState<{
+    app: string;
+    session: string | null;
+    from: PermissionLevel | null;
+    words: string;
+  } | null>(null);
+  /** Sets an app's level from the composer of a conversation, or from the
+   *  page of the conversation on screen. */
+  const setAppLevel = (
+    app: string,
+    next: PermissionLevel | null,
+    session: string | null = selSession,
+  ) => {
+    setLevelRefused(null);
+    const from = levels && (levels.apps[app] ?? levels.global);
+    void client.levels
+      .set(app, next)
+      .catch((e: unknown) => setLevelRefused({ app, session, from, words: problemWords(e) }));
+  };
+  useEffect(() => {
+    if (!levels) return;
+    setLevelRefused((r) => (r && (levels.apps[r.app] ?? levels.global) !== r.from ? null : r));
+  }, [levels]);
+
+  /** A refused level change of an app, shown only in the conversation it
+   *  was asked in. */
+  const refusedIn = (app: string, session: string | null) =>
+    levelRefused?.app === app && levelRefused.session === session ? levelRefused.words : undefined;
+
+  /** The models a chat of an app on one of its conversations runs, one
+   *  entry per kind: its agent's, and each kind its manifest names. The
+   *  agent's kind reads the conversation, or the new one's own pick kept
+   *  under `key`; every other kind reads the app's own. */
+  const modelsOf = (app: AppRecord, session: string | null, key: string): ChatModels => {
+    const agentKind = app.manifest.agent?.model.kind;
+    const row = session ? rows.find((s) => s.id === session) : undefined;
+    const draftCard = held[key]?.model;
+    // What the conversation runs on, as the daemon chose it: the session's
+    // own answer; for a new one, the card picked for it, else the app's.
+    const effective: EffectiveModel | undefined = row
+      ? row.effective
+      : draftCard
+        ? { card: draftCard, source: 'session' }
+        : agentKind
+          ? models?.appEffective[app.id]?.[agentKind]
+          : undefined;
+    const modelRow = models?.cards.find((m) => m.id === effective?.card);
+    const load = modelRow ? loads[modelRow.id] : undefined;
+    const waiting =
+      modelRow && load !== undefined
+        ? (load.waiting ?? loadingWords(modelRow.label, load.load))
+        : undefined;
+    const pick = (kind: ModelKind, card: string | null) => {
+      if (kind === agentKind && session) {
+        void client.sessions.patch(session, { model: card }).catch(() => {});
+      } else if (kind === agentKind) {
+        setMemory((m) => {
+          const { model: _drop, ...rest } = m[key] ?? {};
+          return { ...m, [key]: card ? { ...rest, model: card } : rest };
+        });
+      } else {
+        void client.models
+          .setAppCard(app.id, kind, card)
+          .then(() => refreshModels())
+          .catch(() => {});
+      }
+    };
+    if (app.state !== 'enabled' || !models) return { kinds: [], pick, ...(waiting && { waiting }) };
+    const kinds = new Set<ModelKind>(Object.keys(app.manifest.models ?? {}) as ModelKind[]);
+    if (agentKind) kinds.add(agentKind);
+    const cardOf = (id: string | null | undefined) =>
+      id ? (models.cards.find((c) => c.id === id) ?? null) : null;
+    return {
+      kinds: [...kinds].map((kind) => {
+        const own = models.appEffective[app.id]?.[kind];
+        const chosen: EffectiveModel | undefined = kind === agentKind ? effective : own;
+        const card = cardOf(chosen?.card);
+        return {
+          kind,
+          current: card
+            ? {
+                card,
+                automatic:
+                  chosen?.card !== null &&
+                  (chosen?.source === 'role' || chosen?.source === 'automatic'),
+              }
+            : {
+                card: null,
+                reason: chosen && chosen.card === null ? chosen.reason : 'No provider serves one',
+              },
+          automatic: cardOf(own?.automatic),
+          cards: (own?.candidates ?? []).flatMap((id) => cardOf(id) ?? []),
+        };
+      }),
+      pick,
+      ...(waiting && { waiting }),
+    };
+  };
+  return { setAppLevel, refusedIn, modelsOf };
+}
+
+export type ComposerState = ReturnType<typeof useComposer>;

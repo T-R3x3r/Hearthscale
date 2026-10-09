@@ -10,17 +10,13 @@
 //!                           the ambient denies (one UAC prompt)
 //!   status               — one JSON line: provisioned, wfp, ambient,
 //!                           proxyPortRange
-//!   wfp    verify        — behavioral egress probe (runs as the
-//!                           account)
-//!   keep                 — converge the kept grants of named holders
-//!                           (JSON on stdin)
 //!   forget --prefix P    — release the holders whose name starts with P
 //!   exec   -- <target> [args…]
 //!                        — spawn one process as the account
 //!
-//! `status` writes one line of JSON to stdout and exits 0. Mutating
-//! subcommands require elevation and write progress to stderr. `exec`
-//! propagates the child's exit code.
+//! `status` writes one line of JSON to stdout and exits 0. `install`
+//! and `uninstall` require elevation and write progress to stderr.
+//! `exec` propagates the child's exit code and prints only errors.
 //!
 //! Several arms call `std::process::exit` directly (exec's child
 //! propagation, install's structured exit codes, self-elevate's
@@ -64,24 +60,13 @@ enum Cmd {
     /// Idempotent — re-running rotates the password and converges.
     ///
     /// Exit codes:
-    ///   0  — installed (or already complete with the same
-    ///        port-range; no changes)
+    ///   0  — installed (or already complete; no changes)
     ///   10 — UAC prompt cancelled by the user
     ///   12 — WFP filter install failed
-    ///   13 — already installed with a DIFFERENT port-range; pass
-    ///        `--force` to replace
     ///   14 — account provisioning failed
     ///   17 — ambient write-deny stamps failed
     ///   1  — other error
-    Install {
-        /// Loopback port range (`LOW-HIGH`, default 60280-60299).
-        #[arg(long, value_name = "LOW-HIGH")]
-        proxy_port_range: Option<String>,
-        /// Replace an existing install whose port-range differs
-        /// (otherwise exits 13).
-        #[arg(long)]
-        force: bool,
-    },
+    Install,
     /// Release every kept grant, then remove the WFP filters, the
     /// ambient denies, the account and its profile, the group, and the
     /// registry key. Self-elevates via UAC if not already admin.
@@ -89,21 +74,6 @@ enum Cmd {
     /// Print one line of JSON: `{provisioned, wfp, ambient,
     /// proxyPortRange}`. Exit 0.
     Status,
-    /// Inspect the WFP fence.
-    Wfp {
-        #[command(subcommand)]
-        sub: WfpCmd,
-    },
-    /// Converge the kept grants of the holders named on stdin, as
-    /// `{"holders": [{"name", "read", "write", "create", "denyRead",
-    /// "denyWrite"}]}`: each holder ends up holding exactly the read,
-    /// write and add-entry grants and the denies it names, and keeps them until a
-    /// later `keep` of the same name or a `forget`. A holder that
-    /// already holds its request writes no ACL; a first grant on a
-    /// large tree walks every file below it.
-    ///
-    /// Exits **15** when the account is not provisioned.
-    Keep,
     /// Release every holder whose name starts with a given prefix,
     /// taking its grants back where no other holder keeps them.
     Forget {
@@ -125,10 +95,6 @@ enum Cmd {
         /// when building the child's env block. Repeatable.
         #[arg(long = "env", value_name = "KEY=VALUE")]
         env: Vec<String>,
-        /// Suppress informational stderr (progress lines). Actual
-        /// errors still print.
-        #[arg(long)]
-        quiet: bool,
         /// Target executable followed by its arguments. Use `--`
         /// to terminate srt-win's own option parsing.
         #[arg(
@@ -145,61 +111,19 @@ enum Cmd {
     Runner,
 }
 
-#[derive(Subcommand)]
-enum WfpCmd {
-    /// Behavioral egress-block probe — the non-elevated readiness
-    /// check for the WFP fence. Spawns the runner as the account,
-    /// which attempts a direct TCP connect to `target`.
-    ///
-    /// Prints `{"egress_probe":"blocked"|"connected"|"unreachable",
-    /// "target":…}` and exits **0** (blocked = fence active), **3**
-    /// (connected = fence MISSING), **2** (unreachable), or **15**
-    /// when the account is not provisioned.
-    Verify {
-        /// Probe target (`host:port`).
-        #[arg(long)]
-        target: String,
-    },
-}
-
-/// What `keep` reads from stdin.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct KeepInput {
-    holders: Vec<crate::keep::Request>,
-}
-
-/// Whether the install is complete: the marker at this version, the
-/// account in the group, and its credential readable.
-fn provisioned() -> bool {
-    use crate::{install, sam, sid, user};
-    let marker_ok = install::read_setup()
-        .ok()
-        .flatten()
-        .is_some_and(|s| s.marker_version == install::SETUP_VERSION);
-    let in_group = || match (
-        sid::lookup_account_sid(user::SANDBOX_ACCOUNT),
-        sid::lookup_account_sid(user::SANDBOX_GROUP),
-    ) {
-        (Ok(account), Ok(group)) => sam::is_member_of(&group, &account).unwrap_or(false),
-        _ => false,
-    };
-    marker_ok && in_group() && install::cred_present(user::SANDBOX_ACCOUNT)
-}
-
 /// The account's SID, or exit 15 when it is not provisioned.
-fn account_sid_or_exit(what: &str) -> String {
+fn account_sid_or_exit() -> String {
     use crate::{install, user};
     match install::account_sid(user::SANDBOX_ACCOUNT) {
         Ok(Some(sid)) => sid,
         Ok(None) => {
             eprintln!(
-                "srt-win: error: {what}: the account is not provisioned; run `srt-win install`"
+                "srt-win: error: exec: the account is not provisioned; run `srt-win install`"
             );
             std::process::exit(15);
         }
         Err(e) => {
-            eprintln!("srt-win: error: {what}: {e:#}");
+            eprintln!("srt-win: error: exec: {e:#}");
             std::process::exit(15);
         }
     }
@@ -231,48 +155,27 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
 
     match cli.cmd {
         // ─── install ───────────────────────────────────────────────
-        Cmd::Install {
-            proxy_port_range,
-            force,
-        } => {
+        Cmd::Install => {
             use crate::{install, user};
             if let Some(code) = maybe_self_elevate(args)? {
                 std::process::exit(code);
             }
-            let range = match &proxy_port_range {
-                Some(s) => wfp::parse_port_range(s)
-                    .with_context(|| format!("invalid --proxy-port-range '{s}'"))?,
-                None => wfp::DEFAULT_PROXY_PORT_RANGE,
-            };
+            let range = wfp::DEFAULT_PROXY_PORT_RANGE;
             let ambient_targets = crate::ambient::ambient_deny_targets()?;
             let existing = install::read_setup().ok().flatten();
 
-            // Idempotency / conflict pre-check.
-            if !force
-                && let Ok(st) = wfp::filter_status(&sl)
+            // Idempotency pre-check: filters on another range are
+            // replaced by the full install below.
+            if let Ok(st) = wfp::filter_status(&sl)
                 && st.state == "installed"
             {
-                let want = [range.0, range.1];
-                if st.port_range != Some(want) {
-                    let have = st
-                        .port_range
-                        .map(|[l, h]| format!("{l}-{h}"))
-                        .unwrap_or_else(|| "<unknown>".into());
-                    eprintln!(
-                        "srt-win: error: already installed with \
-                         port_range={have}; requested {}-{}. Pass \
-                         --force to replace, or run `srt-win uninstall` \
-                         first.",
-                        range.0, range.1,
-                    );
-                    std::process::exit(13);
-                }
                 let group_sid = existing.as_ref().map(|s| s.group_sid.clone());
                 let ambient_ok = group_sid
                     .as_deref()
                     .map(|g| install::ambient_complete(g, &ambient_targets))
                     .unwrap_or(false);
-                if provisioned()
+                if st.port_range == Some([range.0, range.1])
+                    && install::provisioned()
                     && ambient_ok
                     && let Some(g) = &group_sid
                 {
@@ -374,7 +277,12 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             }
             // The kept grants name the account's SID; take them back
             // while it still resolves.
-            match crate::keep::forget(&[String::new()]) {
+            let mut warnings = Vec::new();
+            let released = crate::keep::forget(&[String::new()], &mut warnings);
+            for line in &warnings {
+                eprintln!("{line}");
+            }
+            match released {
                 Ok(n) => eprintln!("srt-win: released {n} holder(s) of kept grants"),
                 Err(e) => eprintln!("srt-win: warning: releasing kept grants: {e:#}"),
             }
@@ -416,7 +324,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             println!(
                 "{}",
                 json!({
-                    "provisioned": provisioned(),
+                    "provisioned": crate::install::provisioned(),
                     "wfp": st,
                     "ambient": ambient_status_json()?,
                     "proxyPortRange": [lo, hi],
@@ -424,73 +332,14 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             );
         }
 
-        // ─── wfp verify ────────────────────────────────────────────
-        Cmd::Wfp {
-            sub: WfpCmd::Verify { target },
-        } => {
-            use crate::{install, logon, runner, user};
-            let sb_sid = account_sid_or_exit("wfp verify");
-            let cred = match install::read_cred(user::SANDBOX_ACCOUNT) {
-                Ok(c) => c,
-                Err(e) => {
-                    eprintln!("srt-win: error: wfp verify: {e:#}");
-                    std::process::exit(15);
-                }
-            };
-            let code = logon::spawn_runner(
-                &cred.user,
-                &cred.pw,
-                &sb_sid,
-                None,
-                &runner::RunnerCmd::ProbeEgress {
-                    target: target.clone(),
-                },
-                false,
-            )
-            .context("spawn runner for egress probe")?;
-            let probe = match code {
-                0 => "blocked",
-                3 => "connected",
-                2 => "unreachable",
-                _ => "error",
-            };
-            println!(
-                "{}",
-                json!({
-                    "egress_probe": probe,
-                    "target": target,
-                    "runner_exit": code,
-                })
-            );
-            let _ = std::io::Write::flush(&mut std::io::stdout());
-            std::process::exit(code as i32);
-        }
-
-        // ─── keep ──────────────────────────────────────────────────
-        Cmd::Keep => {
-            let sid = account_sid_or_exit("keep");
-            let input: KeepInput = serde_json::from_reader(std::io::stdin().lock())
-                .context("read the holders from stdin")?;
-            let mut failed = Vec::new();
-            for req in &input.holders {
-                match crate::keep::keep(req, &sid) {
-                    Ok(skipped) => {
-                        for line in skipped {
-                            eprintln!("srt-win: {line} (best-effort, skipped)");
-                        }
-                    }
-                    Err(e) => failed.push(format!("{}: {e:#}", req.name)),
-                }
-            }
-            if !failed.is_empty() {
-                return Err(anyhow!("{}", failed.join("\n")));
-            }
-        }
-
         // ─── forget ────────────────────────────────────────────────
         Cmd::Forget { prefix } => {
-            let n = crate::keep::forget(&prefix)?;
-            eprintln!("srt-win: released {n} holder(s)");
+            let mut warnings = Vec::new();
+            let released = crate::keep::forget(&prefix, &mut warnings);
+            for line in &warnings {
+                eprintln!("{line}");
+            }
+            eprintln!("srt-win: released {} holder(s)", released?);
         }
 
         // ─── runner ────────────────────────────────────────────────
@@ -500,10 +349,10 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
         }
 
         // ─── exec ──────────────────────────────────────────────────
-        Cmd::Exec { env, quiet, target } => {
+        Cmd::Exec { env, target } => {
             use crate::{install, logon, runner, user};
 
-            let sb_sid = account_sid_or_exit("exec");
+            let sb_sid = account_sid_or_exit();
             let cred = match install::read_cred(user::SANDBOX_ACCOUNT) {
                 Ok(c) => c,
                 Err(e) => {
@@ -516,18 +365,9 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             };
 
             // Share-lock current_exe() so a sandboxed child can't
-            // rename/overwrite the broker binary mid-exec.
-            // Warn-and-continue (defense-in-depth only).
-            let _exe_lock = crate::self_protect::share_lock_current_exe()
-                .inspect_err(|e| {
-                    if !quiet {
-                        eprintln!(
-                            "srt-win: WARNING: share-lock current_exe: \
-                             {e:#} (proceeding; defense-in-depth only)"
-                        )
-                    }
-                })
-                .ok();
+            // rename/overwrite the broker binary mid-exec. A lock that
+            // fails is passed over: it is defense-in-depth only.
+            let _exe_lock = crate::self_protect::share_lock_current_exe().ok();
 
             let cwd = std::env::current_dir()
                 .ok()
@@ -549,23 +389,15 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                         })
                 })
                 .collect::<anyhow::Result<_>>()?;
-            if !quiet {
-                eprintln!(
-                    "srt-win: launching runner as '{}' (overlay={} var(s))",
-                    cred.user,
-                    env_overlay.len(),
-                );
-            }
             let code = match logon::spawn_runner(
                 &cred.user,
                 &cred.pw,
                 &sb_sid,
                 cwd.as_deref(),
-                &runner::RunnerCmd::Exec(runner::RunnerSpec {
+                &runner::RunnerSpec {
                     argv: target,
                     env_overlay,
-                }),
-                quiet,
+                },
             ) {
                 Ok(c) => c,
                 Err(e) => {

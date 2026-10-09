@@ -27,7 +27,7 @@ export function AnApp() {
   return (
     <div className="hs-shell" style={stage}>
       <NavRow icon={<UiIcon name="app" size={14} />} name="Ash" selected={false} onClick={() => {}} />
-      <NavRow icon={<UiIcon name="plugin" size={14} />} name="Schedules" selected={false} onClick={() => {}} />
+      <NavRow icon={<UiIcon name="headless" size={14} />} name="Schedules" selected={false} onClick={() => {}} />
       <NavRow icon={<MarketGlyph size={14} />} name="Marketplace" selected={false} onClick={() => {}} />
     </div>
   );

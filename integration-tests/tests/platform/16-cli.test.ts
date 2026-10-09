@@ -21,6 +21,7 @@ import { MANIFEST_API, chatApp, writeApp } from '../../lib/fixtures.ts';
 import { requireFrom } from '../../lib/repo.ts';
 import { authorityFile, discoveryFile, exited } from '../../lib/attach.ts';
 import { runCli, startCli, type CliResult } from '../../lib/cli.ts';
+import { connectorApp } from '../../lib/mcp.ts';
 import { until } from '../../lib/sessions.ts';
 import {
   PLATFORM_API,
@@ -29,12 +30,12 @@ import {
   type ModelsAnswer,
 } from '../../../packages/contract/src/index.ts';
 
-const fflate = requireFrom('apps/hearthp')('fflate') as {
+const fflate = requireFrom('apps/desktop')('fflate') as {
   unzipSync(data: Uint8Array): Record<string, Uint8Array>;
 };
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | sandbox status|setup | fsck>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck>';
 
 const KINDS: (ModelKind | 'utility')[] = [
   'chat',
@@ -55,9 +56,20 @@ const outside: string[] = [];
 const cli = (args: string[], options: { input?: string; env?: Record<string, string> } = {}) =>
   runCli(args, { dataRoot: daemon.dataRoot, ...options });
 
-/** The acts appended since a sequence number. */
+/** The acts appended since a sequence number, but for the end of an
+ *  attachment registered before it. A command a test stops without a
+ *  detach, such as a follower it kills, ends on the daemon's clock: its
+ *  attachment ends as `closed` once the grace after its stream closed
+ *  runs out, which may fall inside a later command's acts. */
 function actsAfter(seq: number): AuthorityEntry[] {
-  return authorityFile(daemon.dataRoot).filter((e) => e.seq > seq);
+  const log = authorityFile(daemon.dataRoot);
+  const earlier = new Set(
+    log.flatMap((e) => (e.seq <= seq && e.type === 'surface.registered' ? [e.id] : [])),
+  );
+  return log.filter(
+    (e) =>
+      e.seq > seq && !(e.type === 'surface.detached' && e.reason === 'closed' && earlier.has(e.id)),
+  );
 }
 
 function lastSeq(): number {
@@ -499,7 +511,6 @@ test('dev builds a folder outside it, links it after the terminal yes, and rebui
       version: '1.0.0',
       description: 'An app linked by the dev command.',
       agent: { name: 'Dev agent', model: { kind: 'chat' }, prompt: ['prompt/system.md'] },
-      contributes: { main: { kind: 'chat', title: 'Dev app' } },
     },
     { 'prompt/system.md': 'The first prompt.', 'notes.txt': 'not part of the package' },
   );
@@ -611,17 +622,12 @@ test('dev stops at an invalid app.json with the reason, as the workflow page say
 });
 
 test('dev ends when the terminal answers no', async () => {
-  const source = await writeApp(
-    daemon,
-    {
-      id: 'devno',
-      name: 'Dev no',
-      version: '1.0.0',
-      description: 'An app the person does not link.',
-      contributes: { main: { kind: 'own', title: 'Dev no' } },
-    },
-    { 'ui.js': 'export {};' },
-  );
+  const source = await writeApp(daemon, {
+    id: 'devno',
+    name: 'Dev no',
+    version: '1.0.0',
+    description: 'An app the person does not link.',
+  });
   const refused = startCli(['dev', source], { dataRoot: daemon.dataRoot, input: 'n\n' });
   try {
     const asked = await refused.waitFor(/Link (.+) as an app on this daemon\? \[y\/N\] /);
@@ -649,14 +655,15 @@ test('logs prints the log, follows it, and narrows to one app', async () => {
       new RegExp(`INFO  \\[boot\\] listening on 127\\.0\\.0\\.1:${daemon.port} as ${instance}\\n`),
     );
     const bogus = randomBytes(32).toString('hex');
+    const hashed = createHash('sha256').update(bogus).digest('hex').slice(0, 8);
     await daemon.raw('GET', '/levels', undefined, bogus);
     await all.waitFor(
       new RegExp(
-        `WARN  \\[auth\\] unauthorized: token ${bogus.slice(0, 8)}… names no live attachment\\n`,
+        `WARN  \\[auth\\] unauthorized: a token with the hash ${hashed}… names no live attachment\\n`,
       ),
     );
     await daemon.client.apps.disable('clapp');
-    await daemon.client.apps.enable('clapp');
+    await daemon.client.apps.enable(await daemon.client.apps.get('clapp'));
     await one.waitFor(/INFO {2}\[app:clapp\] enabled\n/);
     await new Promise((r) => setTimeout(r, 1_500));
     const narrowed = one.stdout().split('\n').filter(Boolean);
@@ -675,7 +682,7 @@ test('logs prints the log, follows it, and narrows to one app', async () => {
   }
 });
 
-test('pack writes the release zip of an app with its tag, imports and facts', async () => {
+test('pack writes the release zip of an app with its tag and facts, its backend bundled into one module', async () => {
   const source = await writeApp(
     daemon,
     {
@@ -699,7 +706,8 @@ test('pack writes the release zip of an app with its tag, imports and facts', as
     },
     {
       'backend.js':
-        "const path = require('node:path');\nconst own = require('./own.js');\nmodule.exports = { tools: { greet: () => path.sep + own } };\n",
+        "const own = require('./own.js');\nmodule.exports = { tools: { greet: () => own } };\n",
+      'own.js': "module.exports = 'hello from a second file';\n",
       'README.md': 'Not in the zip.',
     },
   );
@@ -711,7 +719,6 @@ test('pack writes the release zip of an app with its tag, imports and facts', as
   assert.deepEqual(answer, {
     code: 0,
     stdout: [
-      'imports: node:path',
       `packed 2 files into ${zip}`,
       'release tag: 1.2.0',
       'facts the listing publishes:',
@@ -726,6 +733,9 @@ test('pack writes the release zip of an app with its tag, imports and facts', as
   });
   const files = fflate.unzipSync(readFileSync(zip));
   assert.deepEqual(Object.keys(files).sort(), ['app.json', 'backend.js']);
+  const bundle = Buffer.from(files['backend.js']!).toString('utf8');
+  assert.match(bundle, /export default /, 'the backend is one ES module');
+  assert.match(bundle, /hello from a second file/, 'what it requires is bundled into it');
   assert.equal(
     Buffer.from(files['app.json']!).toString('utf8'),
     readFileSync(join(source, 'app.json'), 'utf8'),
@@ -733,7 +743,7 @@ test('pack writes the release zip of an app with its tag, imports and facts', as
   assert.deepEqual(await builds(), buildsBefore, 'the build folder in the temp folder is gone');
   assert.deepEqual(
     (await readdir(source)).sort(),
-    ['README.md', 'app.json', 'backend.js'],
+    ['README.md', 'app.json', 'backend.js', 'own.js'],
     'nothing is built inside the project folder',
   );
 });
@@ -754,7 +764,6 @@ test('pack refuses what does not pack, in words', async () => {
       version,
       api: MANIFEST_API,
       description: `The ${id} app.`,
-      contributes: { main: { kind: 'own', title: id } },
       ...extra,
     });
 
@@ -762,7 +771,7 @@ test('pack refuses what does not pack, in words', async () => {
     (await readdir(tmpdir())).filter((n) => n.startsWith('hearthscale-pack-')).sort();
   const buildsBefore = await builds();
   // The build folders these packs may prepare, keyed by the project path.
-  for (const folder of ['old-api', 'iconless']) {
+  for (const folder of ['old-api', 'iconless', 'node-builtin']) {
     const key = createHash('sha256')
       .update(join(base, folder).toLowerCase())
       .digest('hex')
@@ -774,7 +783,7 @@ test('pack refuses what does not pack, in words', async () => {
   assert.deepEqual(await runCli(['pack', empty], { dataRoot: daemon.dataRoot }), {
     code: 1,
     stdout: '',
-    stderr: `${empty} holds no app.json, no manifest.json, no connector.json, and no folder with one\n`,
+    stderr: `${empty} holds no app.json, no manifest.json, and no folder with one\n`,
   });
 
   const oldApi = await write('old-api', { 'app.json': app('old-api', '1.0.0', { api: 2 }) });
@@ -795,11 +804,19 @@ test('pack refuses what does not pack, in words', async () => {
     new RegExp(`^${iconless.replace(/\\/g, '\\\\')} does not pack:\\n {2}.*icon\\.svg`),
   );
 
+  // A backend runs with no Node built-ins, so one it imports fails the
+  // build.
+  const builtin = await write('node-builtin', {
+    'app.json': app('node-builtin', '1.0.0', { environment: { kind: 'process' } }),
+    'backend.js': "const fs = require('node:fs');\nmodule.exports = { tools: {} };\n",
+  });
+  const noBuiltin = await runCli(['pack', builtin], { dataRoot: daemon.dataRoot });
+  assert.equal(noBuiltin.code, 1);
+  assert.match(noBuiltin.stderr, /Could not resolve "node:fs"/);
+
   const mixed = await write('mixed', {
     'one/app.json': app('one', '1.0.0'),
-    'one/ui.js': 'export {};',
     'plugins/two/app.json': app('two', '2.0.0'),
-    'plugins/two/ui.js': 'export {};',
   });
   assert.deepEqual(await runCli(['pack', mixed], { dataRoot: daemon.dataRoot }), {
     code: 1,
@@ -824,18 +841,20 @@ test('pack refuses what does not pack, in words', async () => {
   });
 
   const connector = await write('lost-entry', {
-    'connector.json': JSON.stringify({
-      id: 'lost-entry',
-      name: 'Lost',
-      description: 'Its entry is missing.',
-      version: '1.0.0',
-      entry: 'server.mjs',
-    }),
+    'app.json': JSON.stringify(
+      connectorApp({
+        id: 'lost-entry',
+        name: 'Lost',
+        description: 'Its entry is missing.',
+        version: '1.0.0',
+        entry: 'server.mjs',
+      }),
+    ),
   });
   assert.deepEqual(await runCli(['pack', connector], { dataRoot: daemon.dataRoot }), {
     code: 1,
     stdout: '',
-    stderr: `${connector} names the entry server.mjs, which is not there\n`,
+    stderr: `${connector} does not pack:\n  "mcp" names server.mjs, which is not in the package\n`,
   });
   const zips = (await readdir(base, { recursive: true })).filter((n) => String(n).endsWith('.zip'));
   assert.deepEqual(zips, [], 'a refused pack writes no zip');
@@ -871,14 +890,16 @@ test('pack packs a theme, a connector and a folder of packages under one tag', a
   );
 
   await put(
-    'repo/connectors/finder/connector.json',
-    JSON.stringify({
-      id: 'finder',
-      name: 'Finder',
-      description: 'Finds things.',
-      version: '3.0.0',
-      entry: 'server.mjs',
-    }),
+    'repo/connectors/finder/app.json',
+    JSON.stringify(
+      connectorApp({
+        id: 'finder',
+        name: 'Finder',
+        description: 'Finds things.',
+        version: '3.0.0',
+        entry: 'server.mjs',
+      }),
+    ),
   );
   await put('repo/connectors/finder/server.mjs', 'export {};\n');
   await put('repo/connectors/finder/node_modules/dep/index.js', 'module.exports = 1;\n');
@@ -890,10 +911,9 @@ test('pack packs a theme, a connector and a folder of packages under one tag', a
       version: '3.0.0',
       api: MANIFEST_API,
       description: 'Notes.',
-      contributes: { main: { kind: 'own', title: 'Notes' } },
     }),
   );
-  await put('repo/notes/ui.js', 'export {};\n');
+  await put('repo/notes/icon.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
   await put('repo/.hidden/app.json', '{}');
   const repo = join(base, 'repo');
   const many = await runCli(['pack', repo], { dataRoot: daemon.dataRoot });
@@ -903,7 +923,7 @@ test('pack packs a theme, a connector and a folder of packages under one tag', a
   assert.equal(many.stdout.match(/release tag: 3\.0\.0\n/g)?.length, 2);
   assert.deepEqual(
     Object.keys(fflate.unzipSync(readFileSync(join(repo, 'finder-3.0.0.zip')))).sort(),
-    ['connector.json', 'server.mjs'],
+    ['app.json', 'server.mjs'],
     'a connector zip leaves node_modules out',
   );
   assert.deepEqual(
@@ -925,17 +945,12 @@ test('publish refuses without the GitHub CLI, outside a repository, with changes
     .find((d) => d && existsSync(join(d, 'git.exe')));
   assert.ok(gitDir, 'git is on the PATH');
   const path = [bin, gitDir].join(delimiter);
-  const source = await writeApp(
-    daemon,
-    {
-      id: 'pubapp',
-      name: 'Pub app',
-      version: '1.0.0',
-      description: 'An app to publish.',
-      contributes: { main: { kind: 'own', title: 'Pub app' } },
-    },
-    { 'ui.js': 'export {};\n' },
-  );
+  const source = await writeApp(daemon, {
+    id: 'pubapp',
+    name: 'Pub app',
+    version: '1.0.0',
+    description: 'An app to publish.',
+  });
   const publish = (env: Record<string, string>) =>
     runCli(['publish', source], { dataRoot: daemon.dataRoot, env });
 
@@ -966,7 +981,7 @@ test('publish refuses without the GitHub CLI, outside a repository, with changes
   assert.deepEqual(dirty, {
     code: 1,
     stdout: '',
-    stderr: 'the repository has uncommitted changes; commit them first:\n?? app.json\n?? ui.js\n',
+    stderr: 'the repository has uncommitted changes; commit them first:\n?? app.json\n',
   });
 
   git('add', '.');

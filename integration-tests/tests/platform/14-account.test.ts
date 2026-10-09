@@ -12,7 +12,8 @@ import assert from 'node:assert/strict';
 import { hostname } from 'node:os';
 import { CLOSED_URL, startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { FakeAccount } from '../../lib/account.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { chatApp, withPage } from '../../lib/fixtures.ts';
+import { hostView } from '../../lib/workspace.ts';
 import { authoritySince } from '../../lib/attach.ts';
 import { keychainValue, localLog } from '../../lib/extensions.ts';
 import { refused } from '../../lib/sessions.ts';
@@ -122,9 +123,10 @@ describe('with the account service out of reach', () => {
     );
   });
 
-  test('a page reaches none of the account routes', async () => {
-    await chatApp(daemon, 'account-page');
-    const token = await daemon.client.tokens.realm('account-page');
+  test('a view reaches none of the account routes', async () => {
+    const page = withPage();
+    await chatApp(daemon, 'account-page', {}, page.fields, page.files);
+    const view = await hostView(daemon, 'account-page');
     for (const [method, path] of [
       ['GET', '/account'],
       ['POST', '/account/link'],
@@ -132,11 +134,11 @@ describe('with the account service out of reach', () => {
       ['POST', '/account/unlink'],
       ['GET', '/account/directory'],
     ] as const) {
-      const answer = await daemon.raw(method, path, undefined, token);
-      assert.equal(answer.status, 403, `${method} ${path}`);
+      const answer = await daemon.raw(method, view.path(path));
+      assert.equal(answer.status, 404, `${method} ${path}`);
       assert.deepEqual(answer.body, {
-        error: 'scope',
-        message: 'this route is not open to the realm scope',
+        error: 'not-found',
+        message: `a view reaches no ${method} ${path}`,
       });
     }
   });

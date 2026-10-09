@@ -12,7 +12,6 @@
 //! appears gets its deny before the next run starts.
 
 use anyhow::{Result, anyhow};
-use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::acl::{DenyMask, GrantMask, SbAce};
@@ -20,21 +19,15 @@ use crate::path_id::{self, CanonError};
 use crate::state_db::{self, Want};
 
 /// One holder's request: paths as the caller names them.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug)]
 pub struct Request {
     pub name: String,
-    #[serde(default)]
     pub read: Vec<String>,
-    #[serde(default)]
     pub write: Vec<String>,
     /// Folders the holder may add entries to, with no right on what
     /// they already hold.
-    #[serde(default)]
     pub create: Vec<String>,
-    #[serde(default)]
     pub deny_read: Vec<String>,
-    #[serde(default)]
     pub deny_write: Vec<String>,
 }
 
@@ -89,22 +82,42 @@ impl Canonical {
 
 /// Converge one holder to its request for the account `sid`. A holder
 /// that already holds it is answered without the lock. Returns one line
-/// per best-effort stamp that was skipped.
-pub fn keep(req: &Request, sid: &str) -> Result<Vec<String>> {
+/// per best-effort stamp that was skipped; what is left for a later run
+/// is added to `warnings`.
+pub fn keep(req: &Request, sid: &str, warnings: &mut Vec<String>) -> Result<Vec<String>> {
     if req.name.is_empty() {
         return Err(anyhow!("a holder needs a name"));
     }
     let canon = Canonical::of(req)?;
     let key = canon.key(sid);
-    if state_db::holder_current(&state_db::open_db()?, &req.name, &key)? {
+    if state_db::holder_current(&state_db::open_db(warnings)?, &req.name, &key)? {
         return Ok(Vec::new());
     }
-    state_db::with_lock(|db| {
+    state_db::with_lock(warnings, |db| {
         if state_db::holder_current(db.conn(), &req.name, &key)? {
             return Ok(Vec::new());
         }
         db.converge(&req.name, sid, &key, &wants(&canon))
     })
+}
+
+/// Converge every holder for the account `sid`. Fails with one line per
+/// holder that failed; otherwise returns the skipped best-effort stamps
+/// of them all. What is left for a later run is added to `warnings`.
+pub fn keep_all(reqs: &[Request], sid: &str, warnings: &mut Vec<String>) -> Result<Vec<String>> {
+    let mut skipped = Vec::new();
+    let mut failed = Vec::new();
+    for req in reqs {
+        match keep(req, sid, warnings) {
+            Ok(lines) => skipped.extend(lines),
+            Err(e) => failed.push(format!("{}: {e:#}", req.name)),
+        }
+    }
+    if failed.is_empty() {
+        Ok(skipped)
+    } else {
+        Err(anyhow!("{}", failed.join("\n")))
+    }
 }
 
 /// The rows a canonical request asks for. Write grants and denies are
@@ -160,8 +173,14 @@ fn wants(c: &Canonical) -> Vec<Want> {
         .collect()
 }
 
+/// The name of every holder that keeps grants. What the open of the DB
+/// met on the way is added to `warnings`.
+pub fn holders(warnings: &mut Vec<String>) -> Result<Vec<String>> {
+    state_db::holder_names(&state_db::open_db(warnings)?)
+}
+
 /// Release every holder whose name starts with one of `prefixes`; the
-/// number released.
-pub fn forget(prefixes: &[String]) -> Result<usize> {
-    state_db::with_lock(|db| db.forget(prefixes))
+/// number released. What is left for a later run is added to `warnings`.
+pub fn forget(prefixes: &[String], warnings: &mut Vec<String>) -> Result<usize> {
+    state_db::with_lock(warnings, |db| db.forget(prefixes))
 }

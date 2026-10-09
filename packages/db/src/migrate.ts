@@ -3,7 +3,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { Database } from './client.js';
 
 /** Committed SQL lives beside the built output, hence the `../drizzle` hop. */
-export const MIGRATIONS_DIR = fileURLToPath(new URL('../drizzle', import.meta.url));
+const MIGRATIONS_DIR = fileURLToPath(new URL('../drizzle', import.meta.url));
 
 /** One key for every process that migrates this schema. Arbitrary, but it must
  *  never change: two processes hashing different strings would not exclude

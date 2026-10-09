@@ -1,0 +1,287 @@
+//! The command line: the words each command takes, read with clap, and
+//! the command they run. A wrong word prints the usage line; a command
+//! that fails prints its reason on standard error and exits with 1.
+//!
+//!   hearthscale serve [--data-root <dir>] [--port <n>] [--dev]   run the daemon
+//!   hearthscale stop                                     drain and stop the daemon
+//!   hearthscale doctor                                   the daemon, its apps, providers and engine
+//!   hearthscale authority                                tail the authority log
+//!   hearthscale model role <kind> [card]                 read or set the card a kind runs on
+//!   hearthscale level [app] [level] [--confirm]          read or set an app's permission level
+//!   hearthscale account [link|unlink|cancel]             the account link and the account's computers
+//!   hearthscale connector login <id>                     sign an http connector in with no window
+//!   hearthscale chat <text>                              one completion on the chat role
+//!   hearthscale dev [dir]                                build and dev-link a project, rebuilding on change
+//!   hearthscale logs [app]                               follow the daemon's local log
+//!   hearthscale pack [dir]                               the release zips, the tag and the consent facts
+//!   hearthscale publish [dir]                            pack, tag, push and create the GitHub release
+//!   hearthscale import <dir>                             the app.json of an OpenAI app's folder
+//!   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
+//!   hearthscale fsck                                     check and repair a data root, alone
+
+mod account;
+mod attach;
+mod authority;
+mod bundle;
+mod chat;
+mod client;
+mod connector;
+mod dev;
+mod doctor;
+mod fsck;
+mod import;
+mod level;
+mod logs;
+mod model;
+mod pack;
+mod publish;
+mod sandbox;
+mod serve;
+mod terminal;
+mod theme;
+
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::error::{ContextKind, ContextValue, ErrorKind};
+use clap::{Args, Parser, Subcommand};
+use toolkit::paths::resolve;
+
+use crate::paths::platform_data_root;
+
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck>";
+
+#[derive(Parser)]
+#[command(
+    name = "hearthscale",
+    disable_help_flag = true,
+    disable_help_subcommand = true,
+    disable_version_flag = true
+)]
+struct Line {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    Serve(ServeArgs),
+    Stop,
+    Doctor,
+    Authority,
+    Model {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        words: Vec<String>,
+    },
+    Level(LevelArgs),
+    Account {
+        verb: Option<String>,
+    },
+    Connector {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        words: Vec<String>,
+    },
+    Chat {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        words: Vec<String>,
+    },
+    Dev {
+        dir: Option<PathBuf>,
+    },
+    Logs {
+        app: Option<String>,
+    },
+    Pack {
+        dir: Option<PathBuf>,
+    },
+    Publish {
+        dir: Option<PathBuf>,
+    },
+    Import {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        dirs: Vec<PathBuf>,
+    },
+    Sandbox {
+        verb: Option<String>,
+    },
+    Fsck,
+}
+
+#[derive(Args)]
+#[command(args_override_self = true)]
+pub struct ServeArgs {
+    #[arg(long = "data-root", value_name = "dir")]
+    data_root: Option<PathBuf>,
+    #[arg(long, value_name = "n", allow_negative_numbers = true)]
+    port: Option<String>,
+    #[arg(long)]
+    dev: bool,
+}
+
+#[derive(Args)]
+#[command(args_override_self = true)]
+struct LevelArgs {
+    app: Option<String>,
+    level: Option<String>,
+    #[arg(long)]
+    confirm: bool,
+}
+
+/// The names of the commands, so a word that names none prints the usage
+/// as an answer rather than as a refusal.
+const COMMANDS: [&str; 16] = [
+    "serve",
+    "stop",
+    "doctor",
+    "authority",
+    "model",
+    "level",
+    "account",
+    "connector",
+    "chat",
+    "dev",
+    "logs",
+    "pack",
+    "publish",
+    "import",
+    "sandbox",
+    "fsck",
+];
+
+/// What a command answers: its exit code, or the reason it failed.
+pub type Outcome = Result<ExitCode, String>;
+
+/// The words of a refused command line: an option missing its value is
+/// named, and any other wrong word prints the usage.
+fn refusal(error: &clap::Error) -> String {
+    let missing = matches!(error.kind(), ErrorKind::InvalidValue)
+        && matches!(error.get(ContextKind::InvalidValue), Some(ContextValue::String(v)) if v.is_empty());
+    match error.get(ContextKind::InvalidArg) {
+        Some(ContextValue::String(arg)) if missing => {
+            let flag = arg.split_whitespace().next().unwrap_or(arg);
+            format!("{flag} needs a value")
+        }
+        _ => USAGE.into(),
+    }
+}
+
+pub fn run(argv: Vec<String>) -> ExitCode {
+    // A chat's text may hold the word "help", so only the switches count
+    // among a command's words.
+    let first = argv.first().map(String::as_str);
+    if first.is_none_or(|word| word == "help") || argv.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    if !first.is_some_and(|word| COMMANDS.contains(&word)) {
+        println!("{USAGE}");
+        return ExitCode::FAILURE;
+    }
+    let line = match Line::try_parse_from(std::iter::once("hearthscale".to_string()).chain(argv)) {
+        Ok(line) => line,
+        Err(error) => return failed(refusal(&error)),
+    };
+    let outcome = match line.command {
+        Command::Serve(args) => serve::serve(args),
+        // A question a window answered first still waits for a line of
+        // standard input on a thread of its own; the command ends without
+        // waiting for it.
+        command => match runtime() {
+            Ok(runtime) => {
+                let outcome = runtime.block_on(dispatch(command));
+                runtime.shutdown_background();
+                outcome
+            }
+            Err(words) => Err(words),
+        },
+    };
+    match outcome {
+        Ok(code) => code,
+        Err(words) => failed(words),
+    }
+}
+
+fn failed(words: String) -> ExitCode {
+    eprintln!("{words}");
+    ExitCode::FAILURE
+}
+
+/// The runtime a command runs on: one thread, which the bundler's client
+/// needs, and plenty for a command's few requests.
+fn runtime() -> Result<tokio::runtime::Runtime, String> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// A folder a command names, absolute; the working folder when it names
+/// none.
+fn folder(dir: Option<PathBuf>) -> PathBuf {
+    resolve(dir.as_deref().unwrap_or(Path::new(".")))
+}
+
+/// Runs a client command after it reads the data root.
+async fn with_root<F, Fut>(run: F) -> Outcome
+where
+    F: FnOnce(PathBuf) -> Fut,
+    Fut: Future<Output = Outcome>,
+{
+    run(platform_data_root()?).await
+}
+
+async fn dispatch(command: Command) -> Outcome {
+    match command {
+        Command::Serve(_) => unreachable!("serve runs on its own runtime"),
+        Command::Stop => with_root(attach::stop).await,
+        Command::Doctor => with_root(doctor::doctor).await,
+        Command::Authority => with_root(authority::authority).await,
+        Command::Model { words } => {
+            let (Some("role"), Some(kind)) = (
+                words.first().map(String::as_str),
+                words.get(1).filter(|k| !k.is_empty()),
+            ) else {
+                return Err("usage: hearthscale model role <kind> [card]".into());
+            };
+            let card = words.get(2).cloned();
+            let kind = kind.clone();
+            with_root(|root| model::role(root, kind, card)).await
+        }
+        Command::Level(args) => {
+            with_root(|root| level::level(root, args.app, args.level, args.confirm)).await
+        }
+        Command::Account { verb } => with_root(|root| account::account(root, verb)).await,
+        Command::Connector { words } => {
+            let (Some("login"), Some(id)) = (
+                words.first().map(String::as_str),
+                words.get(1).filter(|id| !id.is_empty()),
+            ) else {
+                return Err("usage: hearthscale connector login <id>".into());
+            };
+            let id = id.clone();
+            with_root(|root| connector::login(root, id)).await
+        }
+        Command::Chat { words } => {
+            let text = words.join(" ");
+            with_root(|root| chat::chat(root, text)).await
+        }
+        Command::Dev { dir } => {
+            let source = folder(dir);
+            with_root(|root| dev::dev(root, source)).await
+        }
+        Command::Logs { app } => with_root(|root| logs::logs(root, app)).await,
+        Command::Pack { dir } => pack::pack_folder(&folder(dir))
+            .await
+            .map(|_| ExitCode::SUCCESS),
+        Command::Publish { dir } => publish::publish(&folder(dir)).await,
+        Command::Import { dirs } => {
+            let [dir] = dirs.as_slice() else {
+                return Err("usage: hearthscale import <dir>".into());
+            };
+            import::import(&resolve(dir)).await
+        }
+        Command::Sandbox { verb } => with_root(|root| sandbox::sandbox(root, verb)).await,
+        Command::Fsck => fsck::fsck(&platform_data_root()?),
+    }
+}

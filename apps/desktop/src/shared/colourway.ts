@@ -4,7 +4,10 @@
  * a fixed lightness with a saturation that is a fixed share of the accent's,
  * so a seed plus that ladder reproduces one. The output is the same three
  * files a hand-authored colourway holds — `manifest.json`, `light.css` and
- * `dark.css` — on the same selector and token set.
+ * `dark.css` — on the same selector and token set. A sheet sets colours
+ * only: the alphas, shadows, grain and gradient geometry are the theme's,
+ * which reads the tints of its blobs, gloss and shadows from the colour
+ * inputs set here.
  */
 
 export interface Hsl {
@@ -117,32 +120,67 @@ function rgba(c: Hsl, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** The blob stack behind the shell: the accent hue at six sizes, faint. */
-function blobs(seed: Hsl, scheme: 'light' | 'dark'): string {
+/** The least contrast body text keeps against the plate under it. */
+const BODY_CONTRAST = 4.5;
+
+/** WCAG's relative luminance of a colour, from 0 to 1. */
+function luminance(c: Hsl): number {
+  const [r, g, b] = rgb(c).map((n) => {
+    const v = n / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The contrast ratio of two colours, from 1 to 21, by WCAG's relative
+ *  luminance. */
+function contrast(a: Hsl, b: Hsl): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** The colour stops of the six blobs behind the shell, `--fade-1` to
+ *  `--fade-6`: the accent hue in three tints, faint. */
+function blobs(seed: Hsl, scheme: 'light' | 'dark'): string[] {
   const strong = scheme === 'light' ? 1 : 0.32;
-  const layer = (
-    size: string,
-    at: string,
-    tint: Hsl,
-    peak: number,
-    mid: number,
-  ) => `    radial-gradient(
-      ${size} at ${at},
-      ${rgba(tint, +(peak * strong).toFixed(3))} 0%,
-      ${rgba(tint, +(mid * strong).toFixed(3))} 40%,
-      ${rgba(tint, 0)} 85%
-    )`;
+  const stops = (tint: Hsl, peak: number, mid: number) =>
+    `${rgba(tint, +(peak * strong).toFixed(3))} 0%, ${rgba(tint, +(mid * strong).toFixed(3))} 40%, ${rgba(tint, 0)} 85%`;
   const light = { ...seed, l: scheme === 'light' ? 68 : 60, s: Math.min(100, seed.s + 15) };
   const warm = { ...seed, h: seed.h - 8, l: scheme === 'light' ? 60 : 54 };
   const pale = { ...seed, h: seed.h + 10, l: scheme === 'light' ? 72 : 62 };
   return [
-    layer('460px 360px', '2% 0%', light, 0.55, 0.3),
-    layer('480px 600px', '9% 50%', warm, 0.3, 0.16),
-    layer('560px 200px', '62% 0%', pale, 0.4, 0.2),
-    layer('420px 460px', '2% 102%', light, 0.3, 0.14),
-    layer('600px 230px', '45% -8%', warm, 0.32, 0.16),
-    layer('520px 210px', '88% -6%', light, 0.34, 0.18),
-  ].join(',\n');
+    stops(light, 0.55, 0.3),
+    stops(warm, 0.3, 0.16),
+    stops(pale, 0.4, 0.2),
+    stops(light, 0.3, 0.14),
+    stops(warm, 0.32, 0.16),
+    stops(light, 0.34, 0.18),
+  ];
+}
+
+/** The Marketplace front's banner: its four blobs, `--market-blob-1` to
+ *  `--market-blob-4`, in the accent hue and its neighbours, over a wash of
+ *  the ground from `--market-wash-top` to `--market-wash-foot`. The lead
+ *  line reads in `--mut` over the blobs, so in dark no blob is brighter
+ *  than a grey of its lightness: a yellow or a green blob is far brighter
+ *  than a blue one at the same lightness. */
+function marketHero(seed: Hsl, scheme: 'light' | 'dark'): string[] {
+  const light = scheme === 'light';
+  const s = light ? Math.min(100, seed.s + 10) : seed.s * 0.65;
+  const tint = (turn: number, l: number, alpha: number) => {
+    let c = { h: seed.h + turn, s, l };
+    while (!light && c.l > 0 && luminance(c) > luminance({ h: 0, s: 0, l }))
+      c = { ...c, l: c.l - 0.25 };
+    return rgba(c, alpha);
+  };
+  return [
+    `--market-blob-1: ${tint(0, light ? 74 : 40, light ? 0.68 : 0.6)};`,
+    `--market-blob-2: ${tint(-30, light ? 80 : 38, light ? 0.58 : 0.52)};`,
+    `--market-blob-3: ${tint(30, light ? 80 : 48, light ? 0.63 : 0.56)};`,
+    `--market-blob-4: ${tint(15, light ? 74 : 36, light ? 0.72 : 0.64)};`,
+    `--market-wash-top: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 93 : 10 })};`,
+    `--market-wash-foot: ${hex({ ...seed, h: seed.h - 15, s: seed.s * 0.35, l: light ? 95 : 7 })};`,
+  ];
 }
 
 const ACCENT_OFFSETS = ['0%', '22%', '48%', '72%', '100%'];
@@ -172,16 +210,8 @@ function accentGradient(seed: Hsl, muted: boolean): string {
   )`;
 }
 
-/** The accent's stops run around a ring, darkest first. */
-function accentConic(seed: Hsl): string {
-  const stops = [...accentStops(seed)].reverse().map((c) => hex(c));
-  return `conic-gradient(
-    from 30deg,
-    ${stops.join(',\n    ')}
-  )`;
-}
-
-function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
+function sheet(accentHex: string, scheme: 'light' | 'dark', name: string): string {
+  const seed = parseHex(accentHex);
   const step = LADDER[scheme];
   const at = (token: string): Hsl => ({
     h: seed.h,
@@ -194,21 +224,30 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
   const ink = light ? { ...seed, s: seed.s * 0.5, l: 16 } : { ...seed, s: seed.s * 0.45, l: 79 };
   const glass = light ? { ...seed, s: seed.s * 0.5, l: 96.5 } : { ...seed, s: seed.s * 0.45, l: 7 };
   const tip = light ? { ...seed, s: seed.s * 0.4, l: 98 } : { ...seed, s: seed.s * 0.5, l: 10 };
-  const accent = light
-    ? { ...seed, l: Math.min(seed.l, 52) }
-    : { ...seed, l: Math.max(seed.l, 58) };
   const white = { h: seed.h, s: 0, l: 100 };
   // The ink that sits on the accent fill: the accent's hue dropped almost to
-  // black, so a label on it reads in either scheme.
-  const accentInk = { ...seed, s: seed.s * 0.7, l: 8 };
+  // black, so a label on it reads in either scheme. Where a label on the
+  // plain accent would read below body text, the ink darkens towards black
+  // first, and then the accent lightens.
+  let accent = light ? { ...seed, l: Math.min(seed.l, 52) } : { ...seed, l: Math.max(seed.l, 58) };
+  let accentInk = { ...seed, s: seed.s * 0.7, l: 8 };
+  while (contrast(accentInk, accent) < BODY_CONTRAST && accentInk.l > 0)
+    accentInk = { ...accentInk, l: Math.max(0, accentInk.l - 0.25) };
+  while (contrast(accentInk, accent) < BODY_CONTRAST) accent = { ...accent, l: accent.l + 0.25 };
+  // A link's ink: the accent, moved away from the window's lightness where
+  // it would read below body text there. Every sheet names it, so a
+  // colourway never wears the built-in palette's link.
+  let link = accent;
+  while (contrast(link, at('win')) < BODY_CONTRAST)
+    link = { ...link, l: link.l + (light ? -0.25 : 0.25) };
   const status = STATUS[scheme];
 
   const lines = [
     `--bg: ${hex(at('bg'))};`,
-    `--fadeL:\n${blobs(seed, scheme)};`,
+    ...blobs(seed, scheme).map((stops, i) => `--fade-${i + 1}: ${stops};`),
     `--glassrgb: ${triplet(glass)};`,
-    `--glassa: ${light ? 0.42 : 0.44};`,
-    `--gloss: linear-gradient(\n    180deg,\n    ${rgba(light ? white : ink, light ? 0.55 : 0.08)},\n    ${rgba(light ? white : ink, light ? 0.2 : 0.02)} 140px,\n    ${rgba(light ? white : ink, 0)} 45%\n  );`,
+    `--gloss-hi: ${rgba(light ? white : ink, light ? 0.55 : 0.08)};`,
+    `--gloss-lo: ${rgba(light ? white : ink, light ? 0.2 : 0.02)};`,
     `--glossline: ${rgba(light ? white : ink, light ? 0.75 : 0.12)};`,
     `--text: ${hex(at('text'))};`,
     `--mut: ${hex(at('mut'))};`,
@@ -229,28 +268,26 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
     `--scroll: ${rgba(ink, light ? 0.18 : 0.16)};`,
     `--scrollhov: ${rgba(ink, 0.34)};`,
     `--accent: ${hex(accent)};`,
+    `--link: ${hex(link)};`,
     `--accent-grad: ${accentGradient(seed, false)};`,
     `--accent-grad-off: ${accentGradient(seed, true)};`,
-    `--accent-conic: ${accentConic(seed)};`,
-    `--accent-shadow:\n    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),\n    0 2px 8px ${rgba(accent, 0.35)};`,
     `--accent-ink: ${hex(accentInk)};`,
-    `--accent-glow: 0 12px 32px ${rgba(accent, 0.3)};`,
+    `--accent-glow-tint: ${rgba(accent, 0.3)};`,
+    `--accent-shadow-tint: ${rgba(accent, 0.35)};`,
     `--mark-hi: ${hex(accentStops(seed)[1]!)};`,
     `--mark-lo: ${hex(accentStops(seed)[3]!)};`,
     `--bubu: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 11 : 96 })};`,
     `--bubut: ${hex({ ...seed, s: seed.s * 0.4, l: light ? 97 : 7 })};`,
     `--tiprgb: ${triplet(tip)};`,
-    `--tipa: ${light ? 0.86 : 0.32};`,
     `--tipline: ${rgba(ink, light ? 0.12 : 0.16)};`,
-    `--grain: ${light ? '0.01' : '0.02'};`,
     `--glimmer: ${rgba(light ? white : ink, light ? 0.95 : 0.5)};`,
     `--barbg: ${rgba(light ? at('capt') : at('bg'), light ? 0.3 : 0.32)};`,
-    light
-      ? `--wshadow: 0 2px 8px ${rgba(ink, 0.08)}, -8px 10px 48px ${rgba(ink, 0.12)};`
-      : '--wshadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);',
+    `--wshadow-near: ${light ? rgba(ink, 0.08) : 'rgba(0, 0, 0, 0.4)'};`,
+    `--wshadow-far: ${light ? rgba(ink, 0.12) : 'rgba(0, 0, 0, 0.45)'};`,
+    ...marketHero(seed, scheme),
   ];
 
-  return `/* ${name}, ${scheme}: generated from one accent. Token values only. */
+  return `/* ${name}, ${scheme}: generated from ${accentHex}. Colours only. */
 .hs-shell {
 ${lines.map((l) => `  ${l}`).join('\n')}
 }
@@ -278,8 +315,8 @@ export function generateColourway(
   };
   return {
     manifest: `${JSON.stringify(manifest, null, 0)}\n`,
-    light: sheet(parseHex(lightAccent), 'light', name),
-    dark: sheet(parseHex(darkAccent), 'dark', name),
+    light: sheet(lightAccent, 'light', name),
+    dark: sheet(darkAccent, 'dark', name),
   };
 }
 

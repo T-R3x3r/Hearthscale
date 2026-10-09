@@ -5,7 +5,7 @@
  * creation and by a patch; the `project` root a filed session reaches and
  * the instructions and `AGENTS.md` the model reads in its system message;
  * what a delete does to the project's sessions and folder; the
- * `project.changed` events; a realm's reach; and a restart.
+ * `project.changed` events; a view's reach; and a restart.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,11 +15,11 @@ import { join } from 'node:path';
 import type { PlatformEvent, ProjectRecord } from '../../../packages/contract/src/index.ts';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, writeApp } from '../../lib/fixtures.ts';
+import { chatApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import {
   fencedBlocks,
+  hostView,
   isRefusal,
-  realmToken,
   runTurn,
   startSession,
   systemOf,
@@ -42,7 +42,8 @@ const projectEvents = (events: PlatformEvent[]) =>
 before(async () => {
   ({ daemon, model } = await startWithModel());
   const agent = { projects: true, tools: ['read', 'write'], roots: ['workspace'] };
-  await chatApp(daemon, 'atelier', agent);
+  const page = withPage(['sessions']);
+  await chatApp(daemon, 'atelier', agent, page.fields, page.files);
   await chatApp(daemon, 'studio', agent);
   await chatApp(daemon, 'plainapp', { tools: ['read'], roots: ['workspace'] });
   await chatApp(daemon, 'duo', agent, {
@@ -188,7 +189,6 @@ test('only the default agent may declare projects: such a manifest is refused at
       description: 'An app whose named agent declares projects.',
       agent: { name: 'Main', model: { kind: 'chat' } },
       agents: { side: { name: 'Side', model: { kind: 'chat' }, projects: true } },
-      contributes: { main: { kind: 'chat', title: 'Wrong' } },
     },
     {},
   );
@@ -669,36 +669,52 @@ test('deleting a project unfiles its sessions, keeps its folder and says so on t
   );
 });
 
-test('a realm reads its own app’s projects and changes none', async () => {
-  const token = await realmToken(daemon, 'atelier');
-  const listed = await daemon.raw('GET', '/projects?app=studio', undefined, token);
+test('a view reads and changes its own app’s projects and no other app’s', async () => {
+  const view = await hostView(daemon, 'atelier');
+  const listed = await daemon.raw('GET', view.path('/projects?app=studio'));
   assert.equal(listed.status, 200, listed.text);
   const projects = listed.body as ProjectRecord[];
   assert.ok(projects.length > 0);
   assert.ok(
     projects.every((p) => p.app === 'atelier'),
-    'a realm lists its own app only',
+    'a view lists its own app only',
   );
   const target = projects[0]!;
-  const scope = 'this route is not open to the realm scope';
+  const made = await daemon.raw('POST', view.path('/projects'), {
+    app: 'atelier',
+    name: 'By view',
+  });
+  assert.equal(made.status, 201, made.text);
+  const mine = made.body as ProjectRecord;
+  assert.equal(mine.app, 'atelier');
+  const patched = await daemon.raw('PATCH', view.path(`/projects/${mine.id}`), {
+    instructions: 'Written by the view.',
+  });
+  assert.equal(patched.status, 200, patched.text);
+  assert.equal((patched.body as ProjectRecord).instructions, 'Written by the view.');
+  const deleted = await daemon.raw('DELETE', view.path(`/projects/${mine.id}`));
+  assert.deepEqual(deleted.body, { deleted: true });
+
+  const theirs = await daemon.client.projects.create('studio', 'Not the view’s');
+  const scope = 'a view reaches its own app only';
   isRefusal(
-    await daemon.raw('POST', '/projects', { app: 'atelier', name: 'By realm' }, token),
+    await daemon.raw('POST', view.path('/projects'), { app: 'studio', name: 'By view' }),
     403,
     'scope',
     scope,
   );
   isRefusal(
-    await daemon.raw('PATCH', `/projects/${target.id}`, { instructions: 'x' }, token),
+    await daemon.raw('PATCH', view.path(`/projects/${theirs.id}`), { instructions: 'x' }),
     403,
     'scope',
     scope,
   );
-  isRefusal(
-    await daemon.raw('DELETE', `/projects/${target.id}`, undefined, token),
-    403,
-    'scope',
-    scope,
+  isRefusal(await daemon.raw('DELETE', view.path(`/projects/${theirs.id}`)), 403, 'scope', scope);
+  assert.deepEqual(
+    (await daemon.client.projects.list('studio')).find((p) => p.id === theirs.id),
+    theirs,
   );
+  await daemon.client.projects.delete(theirs.id);
   isRefusal(await daemon.raw('GET', '/projects', undefined, 'not-a-token'), 401, 'unauthorized');
   assert.deepEqual(
     (await daemon.client.projects.list('atelier')).find((p) => p.id === target.id),

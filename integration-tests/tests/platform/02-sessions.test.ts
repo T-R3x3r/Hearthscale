@@ -1019,10 +1019,13 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
       reserve: 4_915,
       fold: Math.floor(usable * 0.8),
     });
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((part) => String(part).padStart(2, '0'))
+      .join('-');
     assert.match(
       h.turnBlock,
-      /^\n\n<turn nonce="[0-9a-f]{12}">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)\.\n<\/turn>$/,
+      /^\n\n<turn nonce="[0-9a-f]{12}">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)(?: in the time zone [\w/+-]+)?\.\n<\/turn>$/,
     );
     assert.ok(h.turnBlock.includes(`Today is ${today} (`));
     assert.deepEqual(h.spent, { tokens: 0, rounds: 0 });

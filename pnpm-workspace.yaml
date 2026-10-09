@@ -1,15 +1,16 @@
 # Hearthscale monorepo. apps/* are the programs (desktop = the Electron
-# client, hearthp = the platform daemon and the `hearthscale` CLI, inference
-# = the Rust inference Server, installer = the Windows bootstrapper, api =
-# the cloud service, landing = the site); packages/* are the shared
-# libraries (ui = the design system, contract = the shared contracts,
-# client = the typed client of the session API, app = the types an app
-# imports, db = the Postgres layer).
+# client, inference = the Rust inference Server, installer = the Windows
+# bootstrapper, api = the cloud service, landing = the site); packages/* are
+# the shared libraries (ui = the design system, contract = the shared
+# contracts, client = the typed client of the session API, app = the types
+# an app imports, app-ui = the UI kit of an app's view, db = the Postgres
+# layer).
 #
-# `apps/inference` and `apps/installer` are separate Cargo workspaces; pnpm's
-# only business inside them is `shell/ui` and `ui`, the two Tauri programs'
-# webview frontends, which consume the design system and build with Vite like
-# every other UI.
+# `apps/platform` (the platform daemon and the `hearthscale` CLI),
+# `apps/inference`, `apps/installer` and `apps/srt-win` are separate Cargo
+# workspaces; pnpm's only business inside them is `shell/ui` and `ui`, the
+# two Tauri programs' webview frontends, which consume the design system and
+# build with Vite like every other UI.
 packages:
   - apps/*
   - apps/inference/shell/ui
@@ -31,14 +32,6 @@ allowBuilds:
   # Squirrel.Windows' binaries, reached through electron-builder. The
   # Windows target is NSIS.
   electron-winstaller: false
-  # node-pty's install script downloads the published N-API prebuild for the
-  # platform, and its post-install script sets the executable bit on
-  # spawn-helper outside Windows.
-  node-pty: true
-  # Only its wasm grammar is used; the native binding is never built.
-  tree-sitter-bash: false
   # koffi's install script places the N-API prebuild for the platform, which
   # the client's main process loads to ask Windows for a file type's app.
   koffi: true
-minimumReleaseAgeExclude:
-  - undici@8.11.2

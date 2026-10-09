@@ -1,6 +1,6 @@
 /**
  * The settings mode shows the daemon's state and writes through it: the
- * nav lists the fixed pages and every installed app and plugin under its
+ * nav lists the fixed pages and every installed app under its
  * group; Providers draws each provider the daemon holds with its status
  * and model count, the scripted provider's address and switches, the
  * Server supervision's own words for this device, and the role the chat
@@ -12,7 +12,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ENGINE_PORT, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { linkApp, railChatApp, writeApp } from '../../lib/fixtures.ts';
 import {
   composer,
   launchDesktop,
@@ -39,15 +39,15 @@ const STATUS_WORDS: Record<ProviderSummary['status'], string> = {
 
 before(async () => {
   ({ daemon, model, card } = await startWithModel());
-  await chatApp(daemon, 'journal');
-  await chatApp(daemon, 'atlas');
+  await railChatApp(daemon, 'journal');
+  await railChatApp(daemon, 'atlas');
   await linkApp(
     daemon,
     await writeApp(daemon, {
       id: 'helper-kit',
       name: 'Helper kit',
       version: '2.1.0',
-      description: 'A plugin that brings nothing but its name.',
+      description: 'A headless app that brings nothing but its name.',
     }),
   );
   scripted = (await daemon.client.providers.list()).find((p) => p.label === 'Scripted')!;
@@ -60,7 +60,7 @@ after(async () => {
   await daemon?.stop();
 });
 
-test('the nav lists the fixed pages, then the apps and the plugins', async () => {
+test('the nav lists the fixed pages, then every app under Apps', async () => {
   const page = desktop.page;
   await openSettings(page);
   const column = page.locator('.hs-nav-column');
@@ -69,15 +69,9 @@ test('the nav lists the fixed pages, then the apps and the plugins', async () =>
     'General',
     'Platform',
     'Apps',
-    'Plugins',
   ]);
-  const apps = await daemon.client.apps.list();
-  const named = (plugins: boolean) =>
-    apps
-      .filter((a) => (a.manifest.contributes?.main === undefined) === plugins)
-      .map((a) => a.manifest.name);
-  assert.deepEqual([...named(false)].sort(), ['Test atlas', 'Test journal']);
-  assert.deepEqual(named(true), ['Helper kit']);
+  const named = (await daemon.client.apps.list()).map((a) => a.manifest.name);
+  assert.deepEqual([...named].sort(), ['Helper kit', 'Test atlas', 'Test journal']);
   assert.deepEqual(await column.locator('.hs-navrow').allInnerTexts(), [
     'General',
     'Appearance',
@@ -88,8 +82,7 @@ test('the nav lists the fixed pages, then the apps and the plugins', async () =>
     'Memory',
     'Skills',
     'Privacy',
-    ...named(false),
-    ...named(true),
+    ...named,
   ]);
 });
 
@@ -182,14 +175,14 @@ test('a switch flipped on Providers changes the provider in the daemon', async (
 test('an app’s page shows its facts, and Disable and Enable reach the daemon', async () => {
   const page = desktop.page;
   await page.locator('.hs-nav-column .hs-navrow', { hasText: 'Test atlas' }).click();
-  const head = page.locator('.hs-sethead');
+  const head = page.locator('.hs-page .hs-sethead');
   await visible(page, head, 'the app’s page');
   assert.equal(await head.locator('.hs-settings-name').innerText(), 'Test atlas');
   assert.equal(await head.locator('.hs-settings-sub').innerText(), 'A test chat app named atlas.');
   const record = await daemon.client.apps.get('atlas');
   const facts = Object.fromEntries(
     await page
-      .locator('.hs-fact-row')
+      .locator('.hs-page .hs-fact-row')
       .evaluateAll((rows) =>
         rows.map((r) => [
           r.querySelector('.hs-fact-label')?.textContent ?? '',
@@ -207,7 +200,9 @@ test('an app’s page shows its facts, and Disable and Enable reach the daemon',
     (await daemon.client.apps.get('atlas')).state === 'disabled' ? true : null,
   );
   await until(page, 'the page to say it is switched off', async () =>
-    (await page.locator('.hs-fact-row', { hasText: 'State' }).innerText()).includes('Switched off')
+    (await page.locator('.hs-page .hs-fact-row', { hasText: 'State' }).innerText()).includes(
+      'Switched off',
+    )
       ? true
       : null,
   );
@@ -217,16 +212,16 @@ test('an app’s page shows its facts, and Disable and Enable reach the daemon',
   );
 });
 
-test('a plugin’s page names it a plugin', async () => {
+test('a headless app’s page names its kind', async () => {
   const page = desktop.page;
   await page.locator('.hs-nav-column .hs-navrow', { hasText: 'Helper kit' }).click();
-  await until(page, 'the plugin’s page', async () =>
-    (await page.locator('.hs-sethead .hs-settings-name').innerText()) === 'Helper kit'
+  await until(page, 'the headless app’s page', async () =>
+    (await page.locator('.hs-page .hs-sethead .hs-settings-name').innerText()) === 'Helper kit'
       ? true
       : null,
   );
-  const kind = page.locator('.hs-fact-row', { hasText: 'Kind' });
-  assert.equal((await kind.locator('.hs-fact-value').innerText()).trim(), 'Plugin');
-  const version = page.locator('.hs-fact-row', { hasText: 'Version' });
+  const kind = page.locator('.hs-page .hs-fact-row', { hasText: 'Kind' });
+  assert.equal((await kind.locator('.hs-fact-value').innerText()).trim(), 'Headless app');
+  const version = page.locator('.hs-page .hs-fact-row', { hasText: 'Version' });
   assert.equal((await version.locator('.hs-fact-value').innerText()).trim(), '2.1.0');
 });

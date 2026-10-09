@@ -1,0 +1,29 @@
+[package]
+name = "sessions"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+contract.workspace = true
+ports.workspace = true
+toolkit.workspace = true
+harness.workspace = true
+store.workspace = true
+authority.workspace = true
+apps.workspace = true
+models.workspace = true
+fence.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+jshost.workspace = true
+views.workspace = true
+serde.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.189"

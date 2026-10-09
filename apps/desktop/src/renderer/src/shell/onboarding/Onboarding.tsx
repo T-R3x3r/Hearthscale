@@ -23,7 +23,6 @@ import {
   CheckGlyph,
   EyeGlyph,
   InfoRow,
-  IntegrationsGlyph,
   LockClosedGlyph,
   Mark,
   MarketGlyph,
@@ -679,14 +678,9 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
         text: 'AI tools of every kind, running on your local models.',
       },
       {
-        icon: <IntegrationsGlyph size={24} />,
-        title: 'Plugins',
-        text: 'Add tools and abilities that any app can use.',
-      },
-      {
         icon: <PlugGlyph size={24} />,
         title: 'Connectors',
-        text: 'Give apps access to your files, browser and MCP servers.',
+        text: 'Give apps more tools through MCP servers.',
       },
     ],
   });

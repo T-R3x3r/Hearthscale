@@ -94,6 +94,9 @@ export interface CatalogModel {
   /** `<publisher>/<model>` on this device. */
   id: string;
   name: string;
+  /** The name the person sees the model under, in every list and in the
+   *  Server's own words. */
+  label: string;
   identity: ModelIdentity;
   role: CatalogRole;
   engine: string;
@@ -113,8 +116,9 @@ export interface CatalogModel {
   /** The provider id recorded on every turn that runs here. */
   provider: string;
   state: CatalogModelState;
-  /** On `failed` and `unavailable`: `engine_absent`, `checksum_mismatch`,
-   *  `disk_full`, … */
+  /** On `failed` and `absent`, why the last load or download failed; on
+   *  `unavailable`, in words, what the model needs to run here and where
+   *  the person gets it. */
   reason?: string;
   /** While `downloading`. */
   progress?: DownloadProgressBytes;
@@ -126,6 +130,37 @@ export interface CatalogModel {
   /** A Hub download outside the curated set that no plan names: nothing
    *  installed through a plan still counts on it. */
   unused: boolean;
+  /** Whether this computer holds the model and still leaves half of its
+   *  system memory to everything else, weighed from its total memory and
+   *  the model's files, never from what is free at the moment. Stated for
+   *  a present model of a language runtime. */
+  fits?: boolean;
+  /** What loading the model takes now, as the memory broker plans it:
+   *  stated for a present model of a language runtime that its build has
+   *  read, and not while it is resident; for a present media model, what a
+   *  job of it takes for the request the plan's words name. */
+  memory?: MemoryPlan;
+}
+
+/** The plan of a load or a media job against the memory as it stands, in
+ *  MiB. A loaded model's process holds the graphics and system memory, and
+ *  may fill the growth beside them as it keeps conversations ready; a
+ *  job's process holds them at most while it runs. */
+export interface MemoryPlan {
+  graphicsMib: number;
+  systemMib: number;
+  growthMib: number;
+  /** The graphics and system memory together, written as the words write
+   *  an amount of memory. */
+  takes: string;
+  /** The context a language model's load takes, shorter than its settings
+   *  ask where the memory free now holds no more; absent for a media job. */
+  contextTokens?: number;
+  /** Whether a load can start now. */
+  ready: boolean;
+  /** The plan in words, or why the load cannot start now and what the
+   *  person closes or chooses. */
+  words: string;
 }
 
 export interface DownloadProgressBytes {
@@ -149,27 +184,6 @@ export interface ModelCatalog {
    *  chat model, or null. */
   visionModel: string | null;
   models: CatalogModel[];
-}
-
-/** The name each row of a Server's library shows under: a curated row's
- *  own name; a hub download's repository name without a trailing segment
- *  that names its file format, words split on dashes and underscores, with
- *  its quantization beside it when the library holds the repository in
- *  more than one file. */
-export function catalogLabels(models: CatalogModel[]): (row: CatalogModel) => string {
-  const held = new Map<string, number>();
-  for (const row of models) {
-    if (!row.curated) held.set(row.name, (held.get(row.name) ?? 0) + 1);
-  }
-  return (row) => {
-    if (row.curated) return row.name;
-    const suffix = `-${row.format}`.toLowerCase();
-    const bare = row.name.toLowerCase().endsWith(suffix)
-      ? row.name.slice(0, -suffix.length)
-      : row.name;
-    const name = bare.replace(/[-_]+/g, ' ').trim();
-    return (held.get(row.name) ?? 0) > 1 && row.quantization ? `${name} ${row.quantization}` : name;
-  };
 }
 
 /** Every code an error body of the Server states. */
