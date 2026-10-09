@@ -239,10 +239,7 @@ pub fn wait_engines(
             sleep(Duration::from_millis(250));
             continue;
         }
-        if let Some(row) = chosen
-            .iter()
-            .find(|r| r["status"]["state"] != "compatible")
-        {
+        if let Some(row) = chosen.iter().find(|r| r["status"]["state"] != "compatible") {
             return Err(never(format!(
                 "The {} engine cannot run on this computer: {}.",
                 text(&row["gpu"]["framework"]),
