@@ -4,6 +4,7 @@
  * them. Every function is pure; the lengths come from the theme's tokens,
  * which the workspace measures.
  */
+import type { CSSProperties } from 'react';
 import type { Direction, LayoutNode, Rect, SplitNode, WorkspaceLayout } from './types.js';
 
 /** The theme's lengths the layout reads, in pixels. */
@@ -245,6 +246,15 @@ export function edgeOf(r: Rect, side: Direction): Rect {
     height: across(side) ? r.height : 0,
   };
 }
+
+/** A rectangle as the style of a box laid by `left`, `top`, `width` and
+ *  `height`. */
+export const boxStyle = (r: Rect): CSSProperties => ({
+  left: r.x,
+  top: r.y,
+  width: r.width,
+  height: r.height,
+});
 
 export const sameRect = (a: Rect, b: Rect) =>
   Math.abs(a.x - b.x) < 0.5 &&

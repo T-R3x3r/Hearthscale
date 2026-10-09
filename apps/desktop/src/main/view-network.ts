@@ -212,7 +212,7 @@ export class ViewNetwork {
     }
     const named = viewOf(request.url);
     const daemon = this.daemonOrigin();
-    const client = this.options.daemon.windowClient(this.options.window.webContents);
+    const client = this.options.daemon.windowClient();
     if (!named) return new Response('not here', { status: 404 });
     if (!daemon || !client) return new Response('the platform is not running', { status: 503 });
     const key = `${named.app}\n${named.view}`;

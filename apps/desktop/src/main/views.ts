@@ -28,7 +28,7 @@ async function pickRoot(
   if (mode !== 'read' && mode !== 'read-write') {
     throw new Error('"mode" is "read" or "read-write"');
   }
-  const client = daemon.windowClient(win.webContents);
+  const client = daemon.windowClient();
   if (!client) throw new Error('the platform is not running');
   const { name } = (await client.apps.get(appId)).manifest;
   // macOS shows `message` in its panel and never `title`.

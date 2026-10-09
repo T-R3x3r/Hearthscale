@@ -173,30 +173,26 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     return held ? activate(s, held) : null;
   };
 
+  /** Puts content in the focused tile: a launcher in front takes it, and
+   *  otherwise it opens as a new tab there; with `besideMax`, from a
+   *  maximized tile it opens as a new tile beside it. */
+  const intoFocused = (s: WorkspaceState, content: TabContent, besideMax = false) => {
+    const here = shownTiles(s).find((t) => t.id === s.focus)!;
+    const inFront = s.tabs[here.active];
+    if (inFront?.kind === 'launcher') {
+      return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
+    }
+    const tab = makeTab(content);
+    return besideMax && s.max
+      ? openBeside(s, rules(s), s.max.tile, splitSide(rules(s), s.max.tile), tab)
+      : addTab(s, here.id, tab);
+  };
+
   /** Opens an app in the focused tile: its tab comes forward where one is
    *  open, a launcher in front takes it, and otherwise it opens as a new
    *  tab; from a maximized tile it opens as a new tile beside it. */
   const openApp = (app: string) => {
-    setState((s) => {
-      const brought = bringApp(s, app);
-      if (brought) return brought;
-      const here = shownTiles(s).find((t) => t.id === s.focus)!;
-      const inFront = s.tabs[here.active];
-      if (inFront?.kind === 'launcher') {
-        return activate(setTab(s, tabOf(inFront.id, appContent(app))), inFront.id);
-      }
-      const tab = makeTab(appContent(app));
-      return s.max
-        ? openBeside(s, rules(s), s.max.tile, splitSide(rules(s), s.max.tile), tab)
-        : addTab(s, here.id, tab);
-    });
-  };
-
-  /** Opens an app beside the focused tile by the split rules. */
-  const openAppInNewTile = (app: string) => {
-    setState((s) =>
-      openBeside(s, rules(s), s.focus, splitSide(rules(s), s.focus), makeTab(appContent(app))),
-    );
+    setState((s) => bringApp(s, app) ?? intoFocused(s, appContent(app), true));
   };
 
   /** Shows a conversation: its tab comes forward where one shows it;
@@ -220,11 +216,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       if (held) {
         return activate(setTab(s, tabOf(held, { ...content, ...viewOf(s.tabs[held]) })), held);
       }
-      const inFront = s.tabs[here.active];
-      if (inFront?.kind === 'launcher') {
-        return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
-      }
-      return addTab(s, here.id, makeTab(content));
+      return intoFocused(s, content);
     });
   };
 
@@ -313,13 +305,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     setState((s) => {
       const open = pageTab(s, page.kind);
       if (open) return activate(setTab(s, { ...open, page }), open.id);
-      const content: TabContent = { kind: 'page', page, title: null };
-      const here = shownTiles(s).find((t) => t.id === s.focus)!;
-      const inFront = s.tabs[here.active];
-      if (inFront?.kind === 'launcher') {
-        return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
-      }
-      return addTab(s, s.focus, makeTab(content));
+      return intoFocused(s, { kind: 'page', page, title: null });
     });
 
   /** Moves a page tab to another place of its page. */
@@ -428,7 +414,6 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       report.current();
     },
     openApp,
-    openAppInNewTile,
     showConversation,
     showSession,
     forgetSession,
@@ -584,36 +569,25 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
         const moved = path === undefined ? s : setTab(s, withPath(s.tabs[open]!, path));
         return activate(moved, open, at.here === true);
       }
-      const tab = makeTab(content);
-      if (at.here) {
-        const here = shownTiles(s).find((t) => t.id === s.focus)!;
-        const inFront = s.tabs[here.active];
-        if (inFront?.kind === 'launcher') {
-          return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
-        }
-        return s.max
-          ? openBeside(s, rules(s), s.max.tile, splitSide(rules(s), s.max.tile), tab)
-          : addTab(s, here.id, tab);
-      }
+      if (at.here) return intoFocused(s, content, true);
       const showing = near
         ? shownTiles(s).find((t) => t.tabs.some((id) => sessionOf(s.tabs[id]) === near))
         : undefined;
       const asking = showing?.id ?? s.focus;
-      return openBeside(s, rules(s), asking, splitSide(rules(s), asking), tab, false);
+      return openBeside(s, rules(s), asking, splitSide(rules(s), asking), makeTab(content), false);
     });
     return null;
   };
   // An agent's workspace_open opens beside the conversation that asked.
-  useEffect(() => {
-    const off = subscribeTurn((event) => {
-      if (event.type === 'workspace.open') {
-        openSurface.current(event.open.app, event.open.surface, event.open.from);
-      }
-    });
-    return () => {
-      off();
-    };
-  }, [subscribeTurn]);
+  useEffect(
+    () =>
+      subscribeTurn((event) => {
+        if (event.type === 'workspace.open') {
+          openSurface.current(event.open.app, event.open.surface, event.open.from);
+        }
+      }),
+    [subscribeTurn],
+  );
 
   /** The tree on screen, one object while it does not change: a new
    *  object is what moves the tiles. */
@@ -624,9 +598,6 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     tree,
     renaming,
     current,
-    /** The app of the tab in front of the tile with focus; null for a tab
-     *  of the shell's own. */
-    activeApp: front?.kind === 'app' ? front.app : null,
     /** The page of the shell's own in front of the tile with focus. */
     frontPage: front?.kind === 'page' ? front.page : null,
     focus: state.focus,

@@ -12,7 +12,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { ViewAppearance } from '@hearthscale/contract';
 import { useScheme } from '@hearthscale/ui';
-import { fontFaces } from '../../shared/font-faces.ts';
+import { fontFaces } from './font-faces.ts';
 import { glassFactor } from '../../shared/palette.ts';
 
 type Prefs = Window['hearthscale']['appearance'];

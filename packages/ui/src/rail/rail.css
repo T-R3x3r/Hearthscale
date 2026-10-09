@@ -127,5 +127,5 @@
 }
 
 .hs-ladder-rung[data-pressed='true'] :is(svg, .hs-mask) {
-  opacity: 0.55;
+  opacity: var(--rung-pressed-alpha);
 }

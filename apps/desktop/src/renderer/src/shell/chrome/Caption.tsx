@@ -23,8 +23,13 @@ function CaptionSymbols() {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
-    window.hearthscale.onCaptionHover(setHovered);
-    window.hearthscale.onMaximized(setMaximized);
+    const stops = [
+      window.hearthscale.onCaptionHover(setHovered),
+      window.hearthscale.onMaximized(setMaximized),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
   }, []);
 
   const glyphs = [

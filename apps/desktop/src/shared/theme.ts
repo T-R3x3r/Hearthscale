@@ -117,9 +117,20 @@ export function themePath(dir: ThemeDir, folder: string): string | null {
   return readManifest(join(dir.folder, 'manifest.json'))?.id === folder ? dir.folder : null;
 }
 
-/** The theme folder of this id in one place, or null when the place holds
- *  no manifest naming it — which is what makes a directory a theme at all. */
-function themeIn(dir: ThemeDir, folder: string): ThemeData | null {
+/** A theme folder's manifest and sheets, with their lint failures. */
+interface ThemeSheets {
+  base: string;
+  manifest: ThemeManifest;
+  css: string | null;
+  light: string | null;
+  dark: string | null;
+  problems: string[];
+}
+
+/** The manifest and sheets of the theme folder of this id in one place, or
+ *  null when the place holds no manifest naming it — which is what makes a
+ *  directory a theme at all. */
+function sheetsIn(dir: ThemeDir, folder: string): ThemeSheets | null {
   const base = themePath(dir, folder);
   if (!base) return null;
   const manifest = readManifest(join(base, 'manifest.json'));
@@ -127,6 +138,15 @@ function themeIn(dir: ThemeDir, folder: string): ThemeData | null {
   const css = readText(base, 'theme.css');
   const light = readText(base, 'light.css');
   const dark = readText(base, 'dark.css');
+  return { base, manifest, css, light, dark, problems: sheetProblems(css, light, dark) };
+}
+
+/** The theme folder of this id in one place, or null when the place holds
+ *  no manifest naming it. */
+function themeIn(dir: ThemeDir, folder: string): ThemeData | null {
+  const sheets = sheetsIn(dir, folder);
+  if (!sheets) return null;
+  const { base, manifest, css, light, dark, problems } = sheets;
   return {
     folder,
     manifest,
@@ -137,17 +157,28 @@ function themeIn(dir: ThemeDir, folder: string): ThemeData | null {
     dark,
     icons: readIconSet([], [base], folder),
     font: readFontSet([], [base], folder),
-    problems: sheetProblems(css, light, dark),
+    problems,
     market: existsSync(join(base, MARKET_MARK)),
   };
 }
 
-export function readTheme(dirs: ThemeDir[], folder: string): ThemeData | null {
+/** What `read` finds in the first place that holds it. */
+function firstIn<T>(dirs: ThemeDir[], read: (dir: ThemeDir) => T | null): T | null {
   for (const dir of dirs) {
-    const theme = themeIn(dir, folder);
-    if (theme) return theme;
+    const found = read(dir);
+    if (found) return found;
   }
   return null;
+}
+
+export function readTheme(dirs: ThemeDir[], folder: string): ThemeData | null {
+  return firstIn(dirs, (dir) => themeIn(dir, folder));
+}
+
+/** The theme folder of this id as `readTheme` finds it, read no further
+ *  than its manifest and sheets. */
+export function readSheets(dirs: ThemeDir[], folder: string): ThemeSheets | null {
+  return firstIn(dirs, (dir) => sheetsIn(dir, folder));
 }
 
 /** The names of the folders in one directory, or the id a single theme
@@ -239,14 +270,10 @@ export function listThemeKinds(dirs: ThemeDir[]): ThemeKinds[] {
   for (const dir of dirs) {
     for (const folder of foldersIn(dir)) {
       if (found.has(folder)) continue;
-      const base = themePath(dir, folder);
-      if (!base) continue;
-      const manifest = readManifest(join(base, 'manifest.json'));
-      if (!manifest || manifest.id !== folder) continue;
-      const css = readText(base, 'theme.css');
-      const light = readText(base, 'light.css');
-      const dark = readText(base, 'dark.css');
-      const clean = sheetProblems(css, light, dark).length === 0;
+      const sheets = sheetsIn(dir, folder);
+      if (!sheets) continue;
+      const { base, manifest, css, light, dark } = sheets;
+      const clean = sheets.problems.length === 0;
       const sets = themeSets(base);
       found.set(folder, {
         folder,

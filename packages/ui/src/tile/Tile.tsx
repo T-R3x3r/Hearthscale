@@ -3,7 +3,7 @@
  * rounded panel as the inner window draws it. The panel is empty; the
  * surface the tile shows lies over it from the stable layer.
  */
-import type { CSSProperties } from 'react';
+import { boxStyle } from '../workspace/geometry.js';
 import type { Rect } from '../workspace/types.js';
 import { Lane, type LaneProps } from './Lane.js';
 
@@ -18,17 +18,11 @@ export function Tile({
   lane: LaneProps;
   onFocus: (tile: string) => void;
 }) {
-  const style: CSSProperties = {
-    left: rect.x,
-    top: rect.y,
-    width: rect.width,
-    height: rect.height,
-  };
   return (
     <div
       className="hs-workspace-tile"
       data-tile={id}
-      style={style}
+      style={boxStyle(rect)}
       onPointerDown={() => onFocus(id)}
     >
       <Lane {...lane} />

@@ -86,7 +86,7 @@
   width: var(--bw);
   height: var(--h-lane-rule);
   background: var(--tipline);
-  opacity: 0.22;
+  opacity: var(--lane-rule-alpha);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -119,7 +119,7 @@
   position: absolute;
   z-index: 3;
   box-sizing: border-box;
-  border: 2px dashed color-mix(in srgb, var(--mut) 50%, transparent);
+  border: var(--drop-border);
   border-radius: var(--r-tile);
   background: var(--scrim-soft);
   pointer-events: none;

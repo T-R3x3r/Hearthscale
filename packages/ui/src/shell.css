@@ -1554,10 +1554,6 @@
   background: var(--chip-folder);
 }
 
-.hs-shelf-chip[data-kind='comment'] {
-  background: var(--chip-comment);
-}
-
 .hs-shelf-chip[data-kind='terminal'] {
   background: var(--chip-terminal);
 }
@@ -1723,7 +1719,7 @@
   z-index: 20;
   display: grid;
   place-items: center;
-  border: 2px dashed color-mix(in srgb, var(--mut) 50%, transparent);
+  border: var(--drop-border);
   border-radius: var(--r-tile);
   background: var(--scrim-soft);
 }
@@ -4767,6 +4763,7 @@ html.hs-view .hs-tooltip {
 .hs-sidebar-drag {
   position: fixed;
   z-index: 90;
+  margin: calc(var(--space) * 3) 0 0 calc(var(--space) * 3);
   pointer-events: none;
   max-width: calc(var(--space) * 55);
   padding: calc(var(--space) * 1.25) calc(var(--space) * 2.5);
