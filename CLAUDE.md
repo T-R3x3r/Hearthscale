@@ -320,8 +320,10 @@ cd apps/srt-win && cargo check
 ```
 
 The contract pipeline, from the Rust types to JSON Schema and TypeScript,
-writes `packages/contract/src/platform.ts` and
-`apps/landing/public/app.schema.json`; `contract:check` finds a stale one:
+writes `packages/contract/src/platform.ts`,
+`apps/landing/public/app.schema.json` and
+`apps/api/src/routes/market.components.json`; `contract:check` finds a
+stale one:
 `cd apps/platform/scripts && npm install && npm run contract`.
 
 The integration tests run from their own folder, against those builds: see
