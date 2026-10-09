@@ -267,6 +267,42 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// How long an entry under the kept temp folder may sit untouched before
+/// a sweep removes it. A fenced run lasts far less than this, so an entry
+/// older than it belongs to no live run of any daemon of this user, and
+/// removing it cannot disturb a running command.
+const STALE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Removes the entries of `dir` whose last change is older than
+/// [`STALE_AFTER`]: the run folders of runs that ended without a release
+/// (a killed daemon), and the stale files Windows programs leave in the
+/// shared temp folder. A live run's folder is younger, so it is left; an
+/// entry a process still holds open does not remove, and the error is
+/// ignored. Missing or unreadable folders are nothing to sweep.
+fn sweep_stale(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let stale = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| now.duration_since(t).ok())
+            .is_some_and(|age| age > STALE_AFTER);
+        if !stale {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            let _ = std::fs::remove_dir_all(&path);
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
 /// The folder a new path is made in: the nearest folder above it that
 /// exists. A volume root is never given as a folder to make a path in.
 fn made_in(path: &Path) -> Option<PathBuf> {
@@ -319,6 +355,11 @@ impl Sandbox {
                 "the Windows sandbox is not set up; run the administrator step in Settings".into(),
             );
         }
+        let temp_dir = self.floor.temp_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            sweep_stale(&temp_dir.join("runs"));
+            sweep_stale(&temp_dir.join("tmp"));
+        });
         let (low, high) = status.proxy_port_range;
         Ok(Opened {
             ports: (low..=high).collect(),
