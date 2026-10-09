@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "The UI kit of a Hearthscale app's view: the design system's tokens, hs-* classes and React parts, and the whole Remix Icon set.",
   "license": "MIT",
+  "homepage": "https://hearthscale.com/docs/developers/views/kit",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,7 +13,8 @@
       "default": "./dist/index.js"
     },
     "./ui.css": "./dist/ui.css",
-    "./remixicon.css": "./dist/remixicon/remixicon.css"
+    "./remixicon.css": "./dist/remixicon/remixicon.css",
+    "./package.json": "./package.json"
   },
   "sideEffects": [
     "*.css"
@@ -34,16 +36,23 @@
     "prepublishOnly": "pnpm --filter @hearthscale/app-ui... build"
   },
   "peerDependencies": {
+    "@types/react": "^19.3.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  },
   "dependencies": {
-    "@floating-ui/dom": "1.8.0"
+    "@floating-ui/dom": "^1.8.0"
   },
   "devDependencies": {
     "@hearthscale/ui": "workspace:*",
     "@types/react": "^19.3.0",
     "esbuild": "^0.24.0",
+    "prettier": "^3.3.3",
     "remixicon": "4.8.0",
     "rollup": "^4.62.2",
     "rollup-plugin-dts": "^6.5.1",

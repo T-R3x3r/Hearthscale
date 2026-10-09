@@ -4,13 +4,15 @@
  * `openai/files/open`, which it calls through its MCP Apps `App`, each
  * answered only when its app names the method's entry in `uses`, the
  * notifications the host sends it, the keys the host adds to the host
- * context, and the `_meta` of the standard messages. The host lists what
+ * context, the `_meta` of the standard messages, and the tool input of a
+ * view that opens a file (`FileInput`). The host lists what
  * the view may call in `getHostCapabilities().experimental.hearthscale`.
  */
 import type { ViewExtensionMethod, ViewExtensionMethods } from '@hearthscale/contract';
 
 export type {
   ContentBlockMeta,
+  FileInput,
   HearthscaleHostCapability,
   MessageOptions,
   ModelContextAnswer,

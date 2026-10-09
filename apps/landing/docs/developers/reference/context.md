@@ -3,7 +3,7 @@ title: Backend API
 description: What backend.js exports, the globals it runs with, and everything ctx offers with the uses entry each part needs.
 ---
 
-`backend.js` runs the bodies of the tools your manifest declares. `activate(ctx)` receives the app's context, and every tool body runs with it. Every method of `ctx` is asynchronous, every value is JSON, files are paths inside mounts and blobs are asset ids. A part marked with an entry is present only when the manifest's `uses` names it. The types are exported by `@hearthscale/app`, from `packages/app/src/index.ts` in your checkout.
+`backend.js` runs the bodies of the tools your manifest declares. `activate(ctx)` receives the app's context, and every tool body runs with it. Every method of `ctx` is asynchronous, every value is JSON, files are paths inside mounts and blobs are asset ids. A part marked with an entry is present only when the manifest's `uses` names it. The types are exported by `@hearthscale/app`, which you install with `npm install --save-dev @hearthscale/app`.
 
 ```javascript title="backend.js"
 let ctx;

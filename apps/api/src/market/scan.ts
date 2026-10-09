@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 import { parse } from 'acorn';
-import { unzipSync } from 'fflate';
 import {
-  archiveFilter,
   checkThemeFiles,
   connectorServer,
   consentFacts,
+  lineReader,
   manifestKind,
   networkCovers,
   packageFilesOf,
@@ -27,6 +26,7 @@ import {
 } from '@hearthscale/contract';
 import type { ScanFinding } from '@hearthscale/db';
 import { folderAt, rawAddress, type GitHubRelease, type GitHubRepo } from './github.js';
+import { unzip } from './zip.js';
 
 /**
  * The scan: one zip of a release, read as the built code the machine will
@@ -83,36 +83,43 @@ interface ScanResult {
   entry: MarketEntry | null;
 }
 
+type Lines = ReturnType<typeof lineReader>;
+
+/** The most findings of one level that one section keeps; the rest are
+ *  counted in one more finding. */
+const KEPT_PER_SECTION = 50;
+
 class Findings {
-  readonly list: ScanFinding[] = [];
+  private readonly kept: ScanFinding[] = [];
+  private readonly counts = new Map<string, number>();
+  failed = false;
   error(section: ScanFinding['section'], message: string, file?: string, line?: number): void {
-    this.list.push({
-      section,
-      level: 'error',
-      message,
-      ...(file && { file }),
-      ...(line && { line }),
-    });
+    this.add({ section, level: 'error', message, ...(file && { file }), ...(line && { line }) });
   }
   warning(section: ScanFinding['section'], message: string, file?: string, line?: number): void {
-    this.list.push({
-      section,
-      level: 'warning',
-      message,
-      ...(file && { file }),
-      ...(line && { line }),
-    });
+    this.add({ section, level: 'warning', message, ...(file && { file }), ...(line && { line }) });
   }
   pass(section: ScanFinding['section'], message: string): void {
-    this.list.push({ section, level: 'pass', message });
+    this.add({ section, level: 'pass', message });
   }
-  get failed(): boolean {
-    return this.list.some((f) => f.level === 'error');
+  private add(finding: ScanFinding): void {
+    if (finding.level === 'error') this.failed = true;
+    const key = `${finding.section} ${finding.level}`;
+    const count = (this.counts.get(key) ?? 0) + 1;
+    this.counts.set(key, count);
+    if (count <= KEPT_PER_SECTION) this.kept.push(finding);
+  }
+  get list(): ScanFinding[] {
+    const more = [...this.counts].filter(([, count]) => count > KEPT_PER_SECTION);
+    return [
+      ...this.kept,
+      ...more.map(([key, count]) => {
+        const [section, level] = key.split(' ') as [ScanFinding['section'], ScanFinding['level']];
+        return { section, level, message: `and ${count - KEPT_PER_SECTION} more` };
+      }),
+    ];
   }
 }
-
-/** The 1-based line a character index falls on. */
-const lineAt = (text: string, index: number) => text.slice(0, index).split('\n').length;
 
 export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const f = new Findings();
@@ -143,7 +150,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(bytes, { filter: archiveFilter() });
+    files = unzip(bytes);
   } catch (e) {
     f.error('archive', e instanceof Error ? e.message : String(e));
     return { findings: f.list, passed: false, named: null, entry: null };
@@ -433,14 +440,32 @@ function takenNames(node: Syntax): string[] {
   return names;
 }
 
-/** Whether a callee is `eval`, by its name or as a member of a global
- *  object. */
-const callsEval = (callee: Syntax) =>
-  isName(callee, 'eval') ||
-  (callee.type === 'MemberExpression' &&
-    !callee.computed &&
-    isName(callee.property, 'eval') &&
-    ['globalThis', 'global', 'window', 'self'].some((name) => isName(callee.object, name)));
+/** Whether a node is `eval`: by its name, or as a member of a global object
+ *  by name or by a literal key. */
+const namesEval = (node: Syntax) =>
+  isName(node, 'eval') ||
+  (node.type === 'MemberExpression' &&
+    (node.computed ? literalText(node.property) === 'eval' : isName(node.property, 'eval')) &&
+    ['globalThis', 'global', 'window', 'self'].some((name) => isName(node.object, name)));
+
+/** Whether a node reads `.constructor`, by name or by a literal key. */
+const readsConstructor = (node: unknown) =>
+  isNode(node) &&
+  node.type === 'MemberExpression' &&
+  (node.computed
+    ? literalText(node.property) === 'constructor'
+    : isName(node.property, 'constructor'));
+
+/** Whether the child under `key` of a node holds a name rather than a
+ *  value: a property after a dot, an object or class member's key, an
+ *  import or export name, or a label. */
+const nameSlot = (parent: Syntax, key: string) =>
+  (key === 'property' && parent.type === 'MemberExpression' && !parent.computed) ||
+  (key === 'key' &&
+    !parent.computed &&
+    ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(parent.type)) ||
+  key === 'label' ||
+  parent.type.endsWith('Specifier');
 
 /** The facts of one bundle, or null with an error where it does not parse
  *  as a module or as a script. */
@@ -496,14 +521,23 @@ function readCode(f: Findings, code: string, file: string): CodeFacts | null {
             facts.dynamic.push({ what: 'requires the vm module', index: node.start });
           }
         }
-      } else if (node.type === 'CallExpression' && callsEval(callee)) {
+      } else if (node.type === 'CallExpression' && namesEval(callee)) {
         facts.dynamic.push({ what: 'calls eval', index: node.start });
       } else if (isName(callee, 'Function')) {
         facts.dynamic.push({ what: 'builds a function from a string', index: node.start });
       }
+    } else if (readsConstructor(node) && readsConstructor(node.object)) {
+      facts.dynamic.push({ what: 'reaches Function through .constructor', index: node.start });
     }
-    for (const child of Object.values(node)) {
-      if (typeof child === 'object' && child !== null) stack.push(child);
+    for (const [key, child] of Object.entries(node)) {
+      if (typeof child !== 'object' || child === null) continue;
+      stack.push(child);
+      if (nameSlot(node, key) || (node.type === 'CallExpression' && key === 'callee')) continue;
+      for (const item of Array.isArray(child) ? child : [child]) {
+        if (isNode(item) && namesEval(item)) {
+          facts.dynamic.push({ what: 'refers to eval', index: item.start });
+        }
+      }
     }
   }
   facts.imports.sort((a, b) => a.index - b.index);
@@ -513,14 +547,9 @@ function readCode(f: Findings, code: string, file: string): CodeFacts | null {
 
 /** An error for each piece of dynamic code, which an app's backend may
  *  not hold. */
-function refuseDynamic(f: Findings, code: string, file: string, facts: CodeFacts): void {
+function refuseDynamic(f: Findings, lineAt: Lines, file: string, facts: CodeFacts): void {
   for (const { what, index } of facts.dynamic) {
-    f.error(
-      'code',
-      `${what}; code that runs is the code that was scanned`,
-      file,
-      lineAt(code, index),
-    );
+    f.error('code', `${what}, which runs code the scan cannot read`, file, lineAt(index));
   }
 }
 
@@ -530,6 +559,7 @@ function refuseDynamic(f: Findings, code: string, file: string, facts: CodeFacts
  *  bundled in. */
 function checkBackend(f: Findings, code: string, network: string[]): Address[] {
   const file = 'backend.js';
+  const lineAt = lineReader(code);
   const facts = readCode(f, code, file);
   if (facts) {
     let outside = 0;
@@ -540,13 +570,13 @@ function checkBackend(f: Findings, code: string, network: string[]): Address[] {
         'imports',
         `${form === 'require' ? 'requires' : 'imports'} "${name}", which a backend cannot load: it has no Node built-ins, and hearthscale pack bundles what it imports`,
         file,
-        lineAt(code, index),
+        lineAt(index),
       );
     }
     if (outside === 0) f.pass('imports', 'backend.js imports only @hearthscale/app');
-    refuseDynamic(f, code, file, facts);
+    refuseDynamic(f, lineAt, file, facts);
   }
-  return checkCodeAgainst(f, code, file, network);
+  return checkCodeAgainst(f, code, lineAt, file, network);
 }
 
 /** A view's entry: one module the platform runs in a sandboxed frame,
@@ -555,6 +585,7 @@ function checkBackend(f: Findings, code: string, network: string[]): Address[] {
  *  policy allows no `'unsafe-eval'` and loads scripts only from the
  *  platform. */
 function checkView(f: Findings, code: string, file: string, network: string[]): Address[] {
+  const lineAt = lineReader(code);
   const facts = readCode(f, code, file);
   if (facts) {
     let outside = 0;
@@ -565,12 +596,12 @@ function checkView(f: Findings, code: string, file: string, network: string[]): 
         'imports',
         `imports "${name}"; a view is one module that bundles what it uses and imports only ${VIEW_SDK}`,
         file,
-        lineAt(code, index),
+        lineAt(index),
       );
     }
     if (outside === 0) f.pass('imports', `${file} imports only ${VIEW_SDK}`);
   }
-  return checkCodeAgainst(f, code, file, network);
+  return checkCodeAgainst(f, code, lineAt, file, network);
 }
 
 /** The Node modules a bundled MCP server gets, in words. */
@@ -592,6 +623,7 @@ function checkMcpServer(
 ): Address[] {
   const lent = (name: string) =>
     name.startsWith('@modelcontextprotocol/sdk') || name === 'zod' || name.startsWith('zod/');
+  const lineAt = lineReader(code);
   const facts = readCode(f, code, file);
   if (facts) {
     let outside = 0;
@@ -600,14 +632,14 @@ function checkMcpServer(
       if (builtin) {
         if (builtin.refusal !== null) {
           outside += 1;
-          f.error('imports', builtin.refusal, file, lineAt(code, index));
+          f.error('imports', builtin.refusal, file, lineAt(index));
           continue;
         }
         for (const taken of takes) {
           const refused = serverExportRefusal(name, taken);
           if (refused === null) continue;
           outside += 1;
-          f.error('imports', refused, file, lineAt(code, index));
+          f.error('imports', refused, file, lineAt(index));
         }
       } else if (lent(name) && !connector) {
         outside += 1;
@@ -615,7 +647,7 @@ function checkMcpServer(
           'imports',
           `imports "${name}", which an app's MCP server bundles: Hearthscale lends the MCP SDK and zod to a connector's server alone, so build ${file} with them inside`,
           file,
-          lineAt(code, index),
+          lineAt(index),
         );
       } else if (!lent(name)) {
         outside += 1;
@@ -625,7 +657,7 @@ function checkMcpServer(
             ? `imports "${name}"; a connector's MCP server is one file, and may import @modelcontextprotocol/sdk, zod and the Node modules ${SERVER_MODULE_WORDS}`
             : `imports "${name}"; an app's MCP server is one file, and may import the Node modules ${SERVER_MODULE_WORDS}`,
           file,
-          lineAt(code, index),
+          lineAt(index),
         );
       }
     }
@@ -638,7 +670,7 @@ function checkMcpServer(
       );
     }
   }
-  return checkCodeAgainst(f, code, file, network);
+  return checkCodeAgainst(f, code, lineAt, file, network);
 }
 
 /** One address a bundle or a web surface names: its host, its port, the
@@ -661,7 +693,13 @@ const DEFAULT_PORTS: Record<string, number> = {
 /** Concealment and the network, over one bundle: an address the bundle
  *  reaches must be one `environment.network` declares. Answers every
  *  address the bundle names, in code or in text. */
-function checkCodeAgainst(f: Findings, code: string, file: string, network: string[]): Address[] {
+function checkCodeAgainst(
+  f: Findings,
+  code: string,
+  lineAt: Lines,
+  file: string,
+  network: string[],
+): Address[] {
   const concealed: [RegExp, string][] = [
     [/\bString\.fromCharCode\s*\((?:\s*\d+\s*,){20,}/g, 'assembles text from character codes'],
     [/(?:\\x[0-9a-f]{2}){24,}/gi, 'hides text behind hexadecimal escapes'],
@@ -669,7 +707,7 @@ function checkCodeAgainst(f: Findings, code: string, file: string, network: stri
   ];
   for (const [find, what] of concealed) {
     for (const m of code.matchAll(find)) {
-      f.error('code', `${what}; minified is fine, concealed is not`, file, lineAt(code, m.index));
+      f.error('code', `${what}; minified is fine, concealed is not`, file, lineAt(m.index));
     }
   }
 
@@ -682,7 +720,7 @@ function checkCodeAgainst(f: Findings, code: string, file: string, network: stri
     const address = { host, port, shown: m[3] ? `${host}:${m[3]}` : host };
     named.set(address.shown, address);
     if (!reached.has(address.shown) && reaches(code, m.index)) {
-      reached.set(address.shown, { address, line: lineAt(code, m.index) });
+      reached.set(address.shown, { address, line: lineAt(m.index) });
     }
   }
   const undeclared = [...reached.values()].filter(({ address }) => !discloses(network, address));
