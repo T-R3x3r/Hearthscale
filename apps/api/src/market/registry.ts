@@ -16,7 +16,7 @@ import {
   type GitHubRelease,
   type GitHubRepo,
 } from './github.js';
-import { scanAsset } from './scan.js';
+import { scanApart } from './scan.js';
 import { dispatchVerify, readVerifications } from './verify.js';
 
 /**
@@ -154,7 +154,7 @@ async function listPackage(
 ): Promise<{ id: string | null; findings: ScanFinding[] }> {
   const db = getDb()!;
   const firstPublished = new Date().toISOString();
-  const scan = await scanAsset({ repo, release, asset, folder, firstPublished });
+  const scan = await scanApart({ repo, release, asset, folder, firstPublished });
   if (!scan.named) return { id: null, findings: scan.findings };
   const [claimed] = await db
     .select({ repo: marketEntry.repo })
@@ -242,7 +242,7 @@ async function scanAndRecord(
   folder: string,
 ): Promise<void> {
   const db = getDb()!;
-  const scan = await scanAsset({
+  const scan = await scanApart({
     repo,
     release,
     asset,

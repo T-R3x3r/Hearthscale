@@ -138,19 +138,22 @@ const BANNED: { find: RegExp; why: (match: string) => string }[] = [
   },
 ];
 
-/** A reader of the 1-based line a character index of `text` falls on. */
+/** A reader of the 1-based line a character index of `text` falls on. It
+ *  counts on from the index it read last, so indexes read in rising order
+ *  pass over the text once, and an earlier index counts from the start. */
 export function lineReader(text: string): (index: number) => number {
-  const starts = [0];
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  let at = 0;
+  let line = 1;
   return (index) => {
-    let low = 0;
-    let high = starts.length - 1;
-    while (low < high) {
-      const middle = (low + high + 1) >> 1;
-      if (starts[middle]! <= index) low = middle;
-      else high = middle - 1;
+    if (index < at) {
+      at = 0;
+      line = 1;
     }
-    return low + 1;
+    for (let i = text.indexOf('\n', at); i !== -1 && i < index; i = text.indexOf('\n', i + 1)) {
+      line += 1;
+    }
+    at = index;
+    return line;
   };
 }
 
