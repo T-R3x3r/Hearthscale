@@ -131,97 +131,33 @@ Respect these. Do not re-open them; do not invent the rest.
    Supporter plan at 5 USD a month; a licence for organisations at 20 USD per
    user a month or 200 USD per user a year. Cloud models and every other paid
    service are undecided, and nothing invents a price for them.
-
-Items 7 to 15 decide the shape of the product: apps in tiles, on a Rust
-platform. The code follows them.
-
-7. **One package type: the app.** Every package is an app. An app may hold
-   surfaces, tools, an agent, skills and MCP servers; one with no surface in
-   the rail or a tab is a headless app with no rail icon, and the views it
-   draws under its tool results do not change that. "Plugin" is not a word
-   of the product, the docs or the CLI. A connector, a package that holds
-   nothing but MCP servers, keeps its name and stays a separate listing
-   kind. A package's kind comes from what it contains; themes keep their own
-   files.
-8. **Apps own their UI**, as ChatGPT apps do. Hearthscale gives an app a
-   frame, a bridge (MCP Apps, with OpenAI's `openai/*` extension keys
+7. **Apps.** Every package is an app; one with no surface in the rail or a
+   tab is headless. "Plugin" is not a word of the product, and a connector,
+   a package of MCP servers alone, keeps its name. Apps own their UI: the
+   platform gives a frame, a bridge (MCP Apps, with OpenAI's `openai/*` keys
    wherever OpenAI has one and `hearthscale/*` keys only where it has none,
-   with no alias; `uses` gates the extensions that reach the platform, as
-   it gates a backend's namespaces) and a UI kit, and the app fills its
-   panel with its own views, or with web pages at origins it declares.
-   There is no privileged app page.
-   This repository holds no UI of a particular app: Ash's sessions and
-   projects sidebar and its toggle are authored in the Ash repository, and
-   Browser, Files, Diff, Terminal and Schedules ship their UI in their own
-   packages. The UI kit is part of the app SDK, not of the core, and gives
-   every app the whole Remix Icon set by remixicon.com names; the shell
-   keeps the two role tables of item 2 for its own icons.
-9. **The frame: a rail and one to four tiles.** A narrow rail of app icons
-   sits at the window's left edge, and the workspace beside it holds one to
-   four tiles, never a fifth. Each tile is a lane above a panel. The lane
-   holds only controls of the tile itself: its tabs, or a breadcrumb for a
-   lone tab, the plus, Maximize, Split and the tile menu. A control that
-   acts on what an app shows belongs to the app, inside its panel. The
-   shell sets no rule about an app's sidebar: it has no sidebar button,
-   toggle slot, shortcut or manifest field. Settings, Help and docs, the
-   Marketplace and Account open as tabs in a tile.
-10. **A view's network and context are declared and visible.** A view
-    reaches the network only at hosts its app's manifest declares, each a
-    consent fact on the enable card, and with none it is offline. What a
-    view adds to a model's context shows as a removable chip above the
-    composer, for on-device and remote models alike; a view adds no context
-    the person cannot see. A view's policy allows `'wasm-unsafe-eval'` and
-    `worker-src blob:`, never `'unsafe-eval'`.
-11. **The chat, the composer, the approval cards and the live terminal are
-    the shell's.** The shell draws them, and an app's page places them
-    through slots anchored by `insets`; there is no `chat` surface kind.
-    Every approval card draws above every app frame; no app draws or covers
-    one. A tool has no `destructive` flag: what needs a yes follows item 5.
-    The live terminal is the person's own shell: the Terminal app places a
-    `terminal` slot, and the person's keystrokes reach the shell without
-    passing through app code. This is the one part of the Terminal app's
-    UI that this repository holds.
-12. **The platform is Rust.** `hearthp` is a Rust program in its own
-    Cargo workspace, `apps/platform`. The agent harness is a standalone
-    crate that sees the platform only through port traits, and it is the
-    one path of every tool call, the consent check included. The Rust
-    types, with `serde` and `schemars`, are the source of the contract: one
-    command turns them into JSON Schema and then into TypeScript with
-    json-schema-to-typescript, and that output is the TypeScript of the
-    platform contract. App backends, bundled MCP servers and `exec`
-    programs run in V8 isolates (`deno_core`) inside one fenced worker
-    process, never in the daemon, and cannot use Node built-ins, except one
-    confined set the platform gives a bundled MCP server, so a server built
-    for ChatGPT runs unchanged: `process` stdio and env, `Buffer`, `path`,
-    `os.homedir`, hashes, and files only in its own package and data
-    folder. The desktop client stays Electron and TypeScript.
-13. **The current look stays, and themes act through tokens.** The rework
-    moves parts into the new frame and does not restyle them: two classes
-    merge only where they already look the same, and every search, filter
-    and address field uses the `SettingsSearch` recipe. Every rounded box
-    takes one corner radius from one token, which a theme may split by
-    role; circles and pills are shapes, and the switch keeps its own
-    design. Themes and colourways act only through tokens and the public
-    `hs-*` classes, so no component hardcodes a radius, colour, alpha,
-    blur, size or duration. What carries over unchanged is most of the
-    design: the window's caption controls (on Windows the system's overlay
-    with the symbols the page draws, so their custom colours, hover plates
-    and Snap Layouts hit testing stay; on macOS the traffic lights), the
-    glass frame and its background colours, the fonts, the logo and the
-    brand identity, the icons, the themes and colourways, and every
-    component of `packages/ui`. Only the layout of the parts changes, and
-    nothing that works is rewritten. The code as it stands is the reference
-    for how anything looks and behaves; a sketch of the new layout says only
-    where parts go, and where the two differ the code is right.
-14. **No subtexts in new UI.** New UI has no subtexts, eyebrow texts or
-    explanatory sentences under an action, a heading or a menu row: a label
-    names the action, and a reason, where one is needed, goes in a tooltip.
-    The ones that exist stay until a person decides on each.
-15. **The Browser's extensions are curated.** The Browser loads a curated
-    set of unpacked extensions again at each start and promises no
-    store-wide support and no password managers; it adds no
-    `electron-chrome-extensions`. There is no embedded second Chromium, and
-    Chrome import reads an export file.
+   no alias, gated by `uses`) and the UI kit. This repository holds no UI of
+   a particular app.
+8. **The frame** is a rail of app icons and one to four tiles. A tile's lane
+   holds only controls of the tile itself, and the shell sets no rule about
+   an app's sidebar.
+9. **The shell owns the chat, the composer, the approval cards and the live
+   terminal**; an app places them through slots. Every approval card draws
+   above every app frame, and no tool has a `destructive` flag.
+10. **A view** reaches only the hosts its app's manifest declares, shows what
+    it adds to a model's context as a removable chip, and never gets
+    `'unsafe-eval'`.
+11. **The platform is Rust** (`apps/platform`). The harness is the one path
+    of every tool call, the consent check included; the Rust types are the
+    source of the contract; app code runs in V8 isolates in one fenced
+    worker process, never in the daemon.
+12. **The look is the code's, and themes act only through tokens** and the
+    public `hs-*` classes: no component hardcodes a radius, colour, alpha,
+    blur, size or duration, and a change of look is a person's decision.
+    New UI has no subtexts: a label names the action, and a reason goes in a
+    tooltip.
+13. **The Browser loads a curated set of unpacked extensions**, with no
+    store-wide support, no password managers and no second Chromium.
 
 **Everything else is open and must not be assumed.** If a task needs a choice
 in an open area, surface it for a human decision instead of guessing.
