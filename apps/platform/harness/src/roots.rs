@@ -11,12 +11,12 @@ use ports::contract::app::{AgentDefinition, AgentRoot};
 use ports::contract::authority::{Grant, Right};
 use ports::contract::session::{MountMode, RootKind, SessionRoot};
 use ports::policy::Target;
-use toolkit::paths::{in_one_file, is_inside, is_one_file, resolve, same_path};
+use toolkit::paths::{in_one_file, is_inside, is_one_file, real, resolve, same_path};
 
 use crate::prompt::sha256;
 
-/// A path in Node's absolute form: on Windows a drive with a separator, or
-/// a leading separator alone.
+/// Whether a path a model names is absolute: on Windows a drive with a
+/// separator, or a leading separator alone.
 pub fn is_absolute(path: &str) -> bool {
     if cfg!(windows) {
         let bytes = path.as_bytes();
@@ -35,8 +35,8 @@ pub fn resolved(path: &Path) -> String {
     resolve(path).to_string_lossy().into_owned()
 }
 
-/// `join(base, rest)` as Node joins: a leading separator of `rest` joins
-/// beneath `base`.
+/// `rest` joined beneath `base` and resolved; a leading separator of
+/// `rest` still joins beneath `base`.
 pub fn joined(base: &Path, rest: &str) -> PathBuf {
     resolve(&base.join(rest.trim_start_matches(['/', '\\'])))
 }
@@ -171,12 +171,55 @@ impl Roots {
     }
 }
 
+/// Whether a root reaches a real path by its own real path.
+fn root_reaches(root: &SessionRoot, landing: &Path) -> bool {
+    let held = real(Path::new(&root.path));
+    if root.kind == RootKind::File {
+        same_path(landing, &held)
+    } else {
+        is_inside(landing, &held)
+    }
+}
+
+/// The deepest of the roots; the first of equal depth.
+fn deepest<'a>(roots: impl Iterator<Item = &'a SessionRoot>) -> Option<&'a SessionRoot> {
+    roots.fold(None, |best, r| match best {
+        Some(b) if toolkit::js::length(&b.path) >= toolkit::js::length(&r.path) => Some(b),
+        _ => Some(r),
+    })
+}
+
+/// A path in the root that holds it as written, while its real path lies
+/// in that root too. A link or a short name that leads elsewhere places
+/// the real path: in the deepest root that reaches it, or outside every
+/// root.
+fn placed(roots: &[SessionRoot], written: Option<&SessionRoot>, target: &Path) -> Target {
+    let landing = real(target);
+    if let Some(root) = written
+        && root_reaches(root, &landing)
+    {
+        return Target::Inside {
+            root: root.clone(),
+            path: target.to_string_lossy().into_owned(),
+        };
+    }
+    let path = landing.to_string_lossy().into_owned();
+    match deepest(roots.iter().filter(|r| root_reaches(r, &landing))) {
+        Some(root) => Target::Inside {
+            root: root.clone(),
+            path,
+        },
+        None => Target::Outside(path),
+    }
+}
+
 /// The absolute path a root handle and a path name, confined to the root,
 /// or the reason in words it cannot be resolved. An absolute path is taken
 /// as it is: inside a root it resolves there, outside every root it is
 /// answered as outside, for the policy to decide. A relative path that
 /// climbs out of its root is refused before any file is touched. A file
-/// root holds its one file, named by its base name, "." or "".
+/// root holds its one file, named by its base name, "." or "". A path
+/// whose real path leaves the root it names is placed by its real path.
 pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
     let expanded = match path.strip_prefix('~') {
         Some(rest) => joined(&home(), rest).to_string_lossy().into_owned(),
@@ -184,22 +227,8 @@ pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
     };
     if is_absolute(&expanded) {
         let target = resolve(Path::new(&expanded));
-        // The deepest root that holds it; the first of equal depth.
-        let within = roots.iter().filter(|r| root_holds(r, &target)).fold(
-            None::<&SessionRoot>,
-            |best, r| match best {
-                Some(b) if toolkit::js::length(&b.path) >= toolkit::js::length(&r.path) => Some(b),
-                _ => Some(r),
-            },
-        );
-        let target = target.to_string_lossy().into_owned();
-        return match within {
-            Some(root) => Target::Inside {
-                root: root.clone(),
-                path: target,
-            },
-            None => Target::Outside(target),
-        };
+        let within = deepest(roots.iter().filter(|r| root_holds(r, &target)));
+        return placed(roots, within, &target);
     }
     let Some(root) = roots.iter().find(|r| r.handle == handle) else {
         let known = roots
@@ -223,10 +252,7 @@ pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         return match in_one_file(file, path) {
-            Some(file) => Target::Inside {
-                root: root.clone(),
-                path: file.to_string_lossy().into_owned(),
-            },
+            Some(file) => placed(roots, Some(root), &file),
             None => Target::Refused(format!(
                 "the root \"{handle}\" is the one file {name}; name it by the path \"{name}\""
             )),
@@ -248,10 +274,7 @@ pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
     if !is_inside(&target, Path::new(&root.path)) {
         return Target::Refused(format!("\"{path}\" leaves the root \"{handle}\""));
     }
-    Target::Inside {
-        root: root.clone(),
-        path: target.to_string_lossy().into_owned(),
-    }
+    placed(roots, Some(root), &target)
 }
 
 /// A body's words for a path that names nothing. A relative path was taken
