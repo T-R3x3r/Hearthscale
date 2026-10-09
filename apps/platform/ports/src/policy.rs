@@ -10,6 +10,7 @@ use contract::session::{
 };
 use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
+use toolkit::addresses::address_words;
 
 /// The durable allowance an "always" answer mints for a deferred tool,
 /// pinned to the tool as it was described: `capability` or `connector`.
@@ -102,6 +103,23 @@ pub struct Kept {
     /// The command still runs, and the fence holds its connection to the
     /// hosts until the decision.
     pub running: bool,
+}
+
+impl Kept {
+    /// What the fence kept the command from, in words.
+    pub fn words(&self) -> String {
+        let paths = self
+            .paths
+            .iter()
+            .flatten()
+            .map(|p| format!("writing to {p}"));
+        let hosts = self
+            .hosts
+            .iter()
+            .flatten()
+            .map(|h| format!("reaching {}", address_words(h)));
+        paths.chain(hosts).collect::<Vec<_>>().join(", ")
+    }
 }
 
 /// A call let through.

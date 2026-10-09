@@ -195,10 +195,12 @@ impl Sessions {
                     .and_then(|a| self.catalogue.record(a))
                     .is_some_and(|r| r.manifest.mentions.is_some());
                 if !declares {
-                    let named = app.map_or_else(|| "undefined".into(), js::string_of);
                     return Err(no(
                         ErrorCode::Invalid,
-                        format!("\"{named}\" is no installed app with mentions"),
+                        match app.and_then(Value::as_str) {
+                            Some(named) => format!("\"{named}\" is no installed app with mentions"),
+                            None => "a mention names no app".to_string(),
+                        },
                     ));
                 }
                 let Some(item) = mention_item_of(part.get("item")) else {

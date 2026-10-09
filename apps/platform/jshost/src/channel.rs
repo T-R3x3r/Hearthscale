@@ -905,14 +905,15 @@ impl Hosts {
             Some(_) => return Err("params is an object".into()),
         };
         let harness = self.harness()?;
-        let token = CancellationToken::new();
         let invocation = match call {
             Some(call) => harness
-                .nested(&call.call_id, app, Origin::App, &token)
+                .nested(&call.call_id, app, Origin::App)
                 .ok_or_else(|| "the call this request was made in has ended".to_string())?,
-            None => harness.root(app, Origin::App, token.clone()),
+            None => harness.root(app, Origin::App, CancellationToken::new()),
         };
-        running.capability_calls().insert(id.clone(), token);
+        running
+            .capability_calls()
+            .insert(id.clone(), invocation.signal.clone());
         let settling = harness.call_named(&invocation, &name, input);
         let settled = match call {
             Some(call) => call.deadline.hold(settling).await,

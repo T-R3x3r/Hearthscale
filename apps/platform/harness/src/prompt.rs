@@ -1,12 +1,13 @@
-//! Prompt composition. The system string and the tool schemas are stable
-//! between definition changes: built when a session adopts a definition or
-//! a change of the agent's revision, its card, its window or its roots, so
-//! a runtime's prefix cache holds across ordinary turns. Everything that
-//! changes per turn goes into one turn block fenced on the newest user
-//! message. Layers come in a fixed order, most stable first, each under a
-//! ceiling measured by the shared estimator and cut with a visible marker
-//! when over it; every derived or untrusted block is fenced with a
-//! per-block nonce, and the core rules say what a fence means.
+//! Prompt composition. The system string and the tool schemas are the same
+//! bytes while what they are built from is the same: built for each turn,
+//! and again within it on a change of the agent's revision, its card, its
+//! window or its roots, so a runtime's prefix cache holds across ordinary
+//! turns. Everything that changes per turn goes into one turn block fenced
+//! on the newest user message. Layers come in a fixed order, most stable
+//! first, each under a ceiling measured by the shared estimator and cut
+//! with a visible marker when over it; every derived or untrusted block is
+//! fenced with a per-block nonce, and the core rules say what a fence
+//! means.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -43,13 +44,12 @@ const PERSON_CEILING: f64 = 0.05;
 const PROJECT_CEILING: f64 = 0.1;
 const MEMORY_CEILING: f64 = 0.05;
 
-/// The composed prefix: what every request of the session sends until the
-/// definition changes.
+/// The composed prefix: what every request of the turn sends while the
+/// definition holds. The tool schemas it was built from stay with the
+/// tools.
 #[derive(Debug, Clone)]
 pub struct Prefix {
     pub layers: Vec<PromptLayer>,
-    pub system: String,
-    pub tools: Vec<ToolDefinition>,
     pub tool_costs: Vec<ToolCost>,
     /// SHA-256 over the system string and the tool schemas, so two turns
     /// can be seen to send one prefix.
@@ -62,6 +62,19 @@ impl Prefix {
         self.layers.iter().map(|l| l.tokens).sum::<u64>()
             + self.tool_costs.iter().map(|t| t.tokens).sum::<u64>()
     }
+
+    /// The system string: the layers in their order.
+    pub fn system(&self) -> String {
+        system_of(&self.layers)
+    }
+}
+
+fn system_of(layers: &[PromptLayer]) -> String {
+    layers
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 fn floor(window: u64, share: f64) -> u64 {
@@ -141,7 +154,7 @@ pub struct PrefixInput<'a> {
     /// The person's prompt folder, `<data>/prompt`.
     pub person_dir: &'a Path,
     pub context_tokens: u64,
-    pub tools: Vec<ToolDefinition>,
+    pub tools: Vec<&'a ToolDefinition>,
     /// The roots layer; empty with no tools.
     pub roots: String,
     /// The skills index; empty with no skills.
@@ -179,7 +192,7 @@ fn definition_json(definition: &ToolDefinition) -> String {
 }
 
 /// Builds the prefix for one definition; a prompt file that cannot be read
-/// fails it in Node's words.
+/// fails it with the file's path and the reason.
 pub fn build_prefix(input: PrefixInput) -> Result<Prefix, String> {
     let mut core = vec![CORE_RULES];
     if !input.tools.is_empty() {
@@ -243,11 +256,7 @@ pub fn build_prefix(input: PrefixInput) -> Result<Prefix, String> {
             cut: index != input.memory,
         });
     }
-    let system = layers
-        .iter()
-        .map(|l| l.text.as_str())
-        .collect::<Vec<_>>()
-        .join("\n\n");
+    let system = system_of(&layers);
     let tools_json = js::stringify(&serde_json::to_value(&input.tools).expect("tools are JSON"));
     let hash = hex(&Sha256::digest(
         format!("{system}\0{tools_json}").as_bytes(),
@@ -262,8 +271,6 @@ pub fn build_prefix(input: PrefixInput) -> Result<Prefix, String> {
         .collect();
     Ok(Prefix {
         layers,
-        system,
-        tools: input.tools,
         tool_costs,
         hash,
     })
