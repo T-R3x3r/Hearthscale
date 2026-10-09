@@ -11,7 +11,6 @@ import type { LightboxItem } from '../Lightbox.js';
 import { SystemIcon } from '../fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import {
-  AppsGlyph,
   SkillGlyph,
   TerminalLinesGlyph,
   FolderGlyph,
@@ -28,7 +27,7 @@ import {
 } from '../shell-icons.js';
 import { Markdown, type MarkdownLinks } from './markdown.js';
 import { useAssetUrl } from './Media.js';
-import { chipText } from './editor.js';
+import { chipText, MentionLabel } from './editor.js';
 import { useChat, type Described } from './source.js';
 import { baseName } from './tool-words.js';
 
@@ -275,10 +274,7 @@ function piecesOf(
           </span>
         ) : part.kind === 'mention' ? (
           <span className="hs-inline-chip" data-kind="mention">
-            <span className="hs-inline-chip-mark">
-              <AppsGlyph size={12} />
-            </span>
-            {part.item.title ?? part.item.name}
+            <MentionLabel app={part.app} item={part.item} />
           </span>
         ) : null,
     });

@@ -25,8 +25,10 @@ import {
 } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import type { MentionItem, UserPart } from '@hearthscale/contract';
+import { AppIcon } from '../AppIcon.js';
 import { SystemIcon, type FileIconSource } from '../fileIcons.js';
-import { AppsGlyph, DocGlyph, FolderGlyph, SkillGlyph } from '../shell-icons.js';
+import { DocGlyph, FolderGlyph, SkillGlyph } from '../shell-icons.js';
+import { useAppIcon } from './ActivityRows.js';
 import { baseName } from './tool-words.js';
 
 /** What one chip names: a file or a folder, a skill, or an item of an
@@ -144,6 +146,20 @@ function nodeAttrs(chip: ChipAttrs): Record<string, unknown> {
     : { kind: 'file', root: chip.root, path: chip.path, dir: chip.dir };
 }
 
+/** The inside of an app item's chip, in the composer and in a sent
+ *  prompt alike: its app's own icon, as the `@` list shows it, and its
+ *  name. */
+export function MentionLabel({ app, item }: { app: string; item: MentionItem }) {
+  return (
+    <>
+      <span className="hs-inline-chip-mark">
+        <AppIcon src={useAppIcon(app)} size={12} />
+      </span>
+      {item.title ?? item.name}
+    </>
+  );
+}
+
 function ChipView({ node }: NodeViewProps) {
   const source = useContext(IconSource);
   const chip = attrsOf(node);
@@ -155,10 +171,7 @@ function ChipView({ node }: NodeViewProps) {
         data-kind="mention"
         title={chip.item.name}
       >
-        <span className="hs-inline-chip-mark">
-          <AppsGlyph size={12} />
-        </span>
-        {chip.item.title ?? chip.item.name}
+        <MentionLabel app={chip.app} item={chip.item} />
       </NodeViewWrapper>
     );
   }
