@@ -240,6 +240,19 @@ there is one, comes before the rest.
 
 ### Platform and apps
 
+- **Opens that hold the folder they checked.** Every root, mount and floor
+  check reads a path's real place at the time of the call, and the file is
+  then opened by its path; a fenced program that puts a link in place of a
+  folder between the check and the open is not caught. Opens relative to a
+  handle of the checked folder would close that window.
+- **The daemon's last growth over scheduled runs.** About 3.5 KB a
+  scheduled run stays in `hearthp` that no crate's own records explain
+  (2.3 KB more is SQLite's page cache, which stops at 2 MB); a run with a
+  counting allocator would name it.
+- **A fenced command that runs longer than a day.** Each fence start
+  removes the entries of the shared temp folder and of the run folders that
+  are older than a day; a command still running then loses the temp files
+  it does not hold open.
 - **The Windows sandbox without a helper executable.** The fence starts
   every fenced command through `srt-win.exe`; the platform calls the system
   itself in its place.
@@ -395,6 +408,9 @@ there is one, comes before the rest.
 
 ### Client
 
+- **A view's shared worker on the network.** A request with no frame is
+  admitted only as the window's own navigation, so a view's shared worker
+  reaches none of its app's declared hosts; a dedicated worker does.
 - **Group-header marks in the settings navigation.** Headers are words only.
 - **Voice dictation in the client**, over the transcription the Server
   already serves; hands-free conversation needs a turn detector on top.
@@ -444,6 +460,11 @@ there is one, comes before the rest.
 
 ### Site, documentation and marketplace
 
+- **CSS escapes in the theme lint.** Neither copy of the lint (the api's
+  scan and `hearthscale pack`) reads CSS escapes, so `u\72l(` passes as a
+  remote source.
+- **The keyboard picture of the docs.** `keybindings-light.jpg` shows the
+  old "Toggle sidebar Ctrl+B" row; the page's text is current.
 - **`llms-full.txt`.**
 - **The install page's platform lines.**
   `apps/landing/docs/app/start/install.md` names neither the versioned NSIS
