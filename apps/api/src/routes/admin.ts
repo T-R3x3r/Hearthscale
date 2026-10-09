@@ -8,9 +8,7 @@ export const adminRouter: Router = Router();
 
 /**
  * The operator surface behind `/admin`: accounts and roles, nothing else.
- * Whether a zero-knowledge product should have an operator console at all is
- * an open decision; until it is made, this reports
- * on accounts, never on activity or content.
+ * It reports on accounts, never on activity or content.
  *
  * **Every route is gated server-side.** `requireAdmin` is the control, and it
  * re-reads the role from Postgres on every request.
@@ -96,9 +94,7 @@ adminRouter.patch('/admin/users/:id', requireAdmin, async (req, res) => {
   const db = getDb()!;
   const actor = actorOf(req);
   const role = (req.body as { role?: unknown } | undefined)?.role;
-  // Mounting behind `requireAdmin` costs Express's path-param inference, so
-  // this reads as optional even though a matched route always has it.
-  const targetId = req.params.id ?? '';
+  const targetId = String(req.params.id);
 
   if (role !== 'admin' && role !== 'user') {
     return res.status(400).json({ ok: false, error: "Role must be 'admin' or 'user'" });

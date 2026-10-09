@@ -37,7 +37,7 @@ by at least 500 ms; an idle worker polls every five seconds. The worker deletes
 delivered or expired payloads and retries every 30 seconds.
 Limits persist through restarts: 60-second email cooldown, 5/hour and 10/day
 per email, 10 send requests and 30 verification attempts per IP per 15 minutes,
-90 auth emails per UTC day and 2,700 per UTC month. Reservations are conservative:
+10 auth emails per IP per day, 90 auth emails per UTC day and 2,700 per UTC month. Reservations are conservative:
 a failed delivery still uses its allowance. Other Resend senders share the
 provider's free-plan allowance; this service does not change the Resend plan.
 Limited requests return 429 for new and existing email addresses alike. A

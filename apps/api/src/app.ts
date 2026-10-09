@@ -39,7 +39,7 @@ export function createApp(): Express {
   // the client stuck in a permanent pending state.
   if (auth) {
     app.all(
-      '/api/auth/*',
+      '/api/auth/*splat',
       (req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
         const route = req.path.slice('/api/auth'.length);
@@ -67,7 +67,6 @@ export function createApp(): Express {
   app.use('/api', docsFeedbackRouter);
   app.use('/api', reportsRouter);
   app.use('/api', marketRouter);
-  // …more routers mount here as the API grows…
 
   // Unknown /api routes → JSON 404.
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'Not found' }));

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { ORIGIN } from './site.js';
 
 /**
- * The public api as an OpenAPI document at `/openapi.json`: the two
+ * The public api as an OpenAPI document at `/openapi.json`: the three
  * catalogue reads, which need no account and which every origin may
  * call. Nothing else the api serves is public.
  */
@@ -88,14 +88,13 @@ const ENTRY = {
             },
           },
         },
-        views: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: { id: { type: 'string' }, title: { type: 'string' } },
-          },
-        },
       },
+    },
+    examples: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'The sample prompts of the manifest’s `examples`, which the listing’s page shows. Absent on a theme.',
     },
     theme: {
       type: 'object',
@@ -128,7 +127,7 @@ const ENTRY = {
     },
     publishedAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
-    featured: { type: 'boolean' },
+    featured: { const: true, description: 'Drawn large above the grid; written by an admin.' },
   },
 };
 
@@ -169,6 +168,41 @@ const DOCUMENT = {
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         responses: {
           '200': { description: 'The entry.', content: { 'application/json': { schema: ENTRY } } },
+          '404': { description: 'No listed entry has this id.' },
+        },
+      },
+    },
+    '/api/market/{id}/versions': {
+      get: {
+        summary: 'The versions of one entry',
+        description:
+          'Every version of a listed entry that passed the scan, newest first, each with the time it was listed.',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': {
+            description: 'The versions.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['versions'],
+                  properties: {
+                    versions: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['version', 'at'],
+                        properties: {
+                          version: { type: 'string' },
+                          at: { type: 'string', format: 'date-time' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
           '404': { description: 'No listed entry has this id.' },
         },
       },

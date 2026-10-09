@@ -1,4 +1,3 @@
-export * as schema from './schema.js';
 export {
   account,
   docsFeedback,

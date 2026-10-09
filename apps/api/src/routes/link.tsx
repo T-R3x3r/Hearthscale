@@ -7,7 +7,6 @@ import {
 } from 'node:crypto';
 import type { ReactNode } from 'react';
 import { Router } from 'express';
-import { eq } from 'drizzle-orm';
 import {
   Button,
   Card,
@@ -197,32 +196,17 @@ linkRouter.post('/link/complete', async (req, res) => {
   pending.delete(linkId);
 
   const deviceToken = randomBytes(32).toString('base64url');
-  const [existing] = await db
-    .select({ id: linkedDevice.id })
-    .from(linkedDevice)
-    .where(eq(linkedDevice.endpointId, link.endpointId));
-  if (existing) {
-    // Re-linking rotates the token and moves the device to the approver.
-    await db
-      .update(linkedDevice)
-      .set({
-        userId: link.approvedBy,
-        kind: link.kind,
-        name: link.name,
-        tokenHash: sha256(deviceToken),
-        revokedAt: null,
-      })
-      .where(eq(linkedDevice.id, existing.id));
-  } else {
-    await db.insert(linkedDevice).values({
-      id: randomBytes(12).toString('base64url'),
-      userId: link.approvedBy,
-      endpointId: link.endpointId,
-      kind: link.kind,
-      name: link.name,
-      tokenHash: sha256(deviceToken),
-    });
-  }
+  const device = {
+    userId: link.approvedBy,
+    kind: link.kind,
+    name: link.name,
+    tokenHash: sha256(deviceToken),
+  };
+  // Re-linking rotates the token and moves the device to the approver.
+  await db
+    .insert(linkedDevice)
+    .values({ id: randomBytes(12).toString('base64url'), endpointId: link.endpointId, ...device })
+    .onConflictDoUpdate({ target: linkedDevice.endpointId, set: { ...device, revokedAt: null } });
   return res.json({ ok: true, status: 'linked', deviceToken });
 });
 

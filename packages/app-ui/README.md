@@ -79,9 +79,11 @@ editor completes the names. Draw no icon by hand.
 
 ## Tokens and classes
 
-[`dist/TOKENS.md`](dist/TOKENS.md) lists every token with its dark and light
-value, and [`dist/CLASSES.md`](dist/CLASSES.md) every public `hs-*` class. A
-view may use every class there. Give your own rules tokens for every colour,
+`dist/TOKENS.md` lists every token with its dark and light value, and
+`dist/CLASSES.md` every public `hs-*` class, as do the
+[tokens](https://hearthscale.com/docs/developers/themes/tokens) and
+[classes](https://hearthscale.com/docs/developers/themes/classes) pages of
+the documentation. A view may use every class there. Give your own rules tokens for every colour,
 corner, size and duration, such as `color: var(--mut)` or
 `border-radius: var(--r-card)`, so a theme and a colourway reach your view as
 they reach the shell.
@@ -130,7 +132,7 @@ The code is MIT. Inter and JetBrains Mono are under the SIL Open Font License
 1.1 (`dist/fonts/OFL.txt`). The Remix Icon font, from `remixicon` 4.8.0, is
 under the Apache License 2.0 (`dist/remixicon/License`).
 
-## Building
+## Building, in the Hearthscale repository
 
 `pnpm --filter @hearthscale/app-ui build` writes `dist/` from the design
 system's build and the `remixicon` package, and writes `src/icon-names.ts`

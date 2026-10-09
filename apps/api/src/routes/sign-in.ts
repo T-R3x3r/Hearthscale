@@ -125,6 +125,7 @@ signInRouter.post('/sign-in/code', async (req, res) => {
           minute: sql<number>`count(*) filter (where ${signInRequest.emailHash} = ${emailHash} and ${signInRequest.createdAt} >= ${new Date(now - MINUTE)})::int`,
           hour: sql<number>`count(*) filter (where ${signInRequest.emailHash} = ${emailHash} and ${signInRequest.createdAt} >= ${new Date(now - 60 * MINUTE)})::int`,
           day: sql<number>`count(*) filter (where ${signInRequest.emailHash} = ${emailHash} and ${signInRequest.createdAt} >= ${new Date(now - DAY)})::int`,
+          ipDay: sql<number>`count(*) filter (where ${signInRequest.ipHash} = ${ipHash} and ${signInRequest.createdAt} >= ${new Date(now - DAY)})::int`,
           daily: sql<number>`count(*) filter (where ${signInRequest.createdAt} >= ${today})::int`,
           monthly: sql<number>`count(*) filter (where ${signInRequest.createdAt} >= ${month})::int`,
         })
@@ -139,6 +140,7 @@ signInRouter.post('/sign-in/code', async (req, res) => {
         totals!.minute < 1 &&
         totals!.hour < 5 &&
         totals!.day < 10 &&
+        totals!.ipDay < 10 &&
         totals!.daily < 90 &&
         totals!.monthly < 2700;
       await db
