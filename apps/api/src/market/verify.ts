@@ -38,8 +38,10 @@ async function verifyApi(path: string, init?: RequestInit): Promise<Response> {
   });
 }
 
-/** The path of the outcome file a run leaves for one version. */
-const outcomePath = (id: string, tag: string) => `/contents/results/${id}-${tag}.json`;
+/** The path of the outcome file a run leaves for one version: a folder
+ *  for each package and a file for each tag. */
+const outcomePath = (id: string, tag: string) =>
+  `/contents/results/${encodeURIComponent(id)}/${encodeURIComponent(tag)}.json`;
 
 /** Starts a run for the row's listed version, where a source is linked
  *  and no run is in flight for that version. An outcome an earlier run
@@ -83,23 +85,19 @@ export async function dispatchVerify(row: MarketRow): Promise<void> {
 }
 
 interface Outcome {
-  id: string;
   verified: boolean;
   reason: string;
   at: string;
 }
 
 /** The outcome file a run left for a version, or null while there is
- *  none yet. The file names its package: one path can hold the outcome
- *  of another id and tag, as `foo` at `bar-1.0.0` and `foo-bar` at
- *  `1.0.0`, which is no outcome of this one. */
+ *  none yet. */
 async function outcomeOf(id: string, tag: string): Promise<Outcome | null> {
   const response = await verifyApi(outcomePath(id, tag), {
     headers: { accept: 'application/vnd.github.raw+json' },
   });
   if (response.status !== 200) return null;
-  const outcome = (await response.json()) as Outcome;
-  return outcome.id === id ? outcome : null;
+  return (await response.json()) as Outcome;
 }
 
 /** The row's entry as it stands, with its verified mark taken off: a
