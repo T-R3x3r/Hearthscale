@@ -136,12 +136,6 @@ fn data_root_refusal(path: &str) -> String {
     format!("{path} is inside the Hearthscale data root")
 }
 
-/// Whether a level allows everything below the floor with no card and no
-/// review: Full access and Bypass all permissions.
-pub fn at_full_access(level: PermissionLevel) -> bool {
-    matches!(level, PermissionLevel::Skip | PermissionLevel::Bypass)
-}
-
 fn arguments(text: &str) -> String {
     js::slice(text, 0, ARGUMENT_CHARS)
 }
@@ -170,21 +164,6 @@ pub fn kept_floor(paths: Option<&[String]>, deny_read: &[PathBuf]) -> Option<Str
         .iter()
         .find(|p| inside_any(p, deny_read))
         .map(|p| deny_read_refusal(p))
-}
-
-/// What the fence kept a run from, in words.
-pub fn kept_from(kept: &Kept) -> String {
-    let paths = kept
-        .paths
-        .iter()
-        .flatten()
-        .map(|p| format!("writing to {p}"));
-    let hosts = kept
-        .hosts
-        .iter()
-        .flatten()
-        .map(|h| format!("reaching {}", address_words(h)));
-    paths.chain(hosts).collect::<Vec<_>>().join(", ")
 }
 
 /// Where a host lands, in words: the host, and each address of it on this
@@ -770,13 +749,13 @@ impl Policy for Ladder {
             let action = if shown.running {
                 format!(
                     "Access for this running shell command and the later commands of the conversation, which the sandbox holds it from: {}\nThe command:\n{}",
-                    kept_from(&shown),
+                    shown.words(),
                     shown.command
                 )
             } else {
                 format!(
                     "Access for the later commands of the conversation, which the sandbox kept this shell command from: {}\nThe command:\n{}",
-                    kept_from(&shown),
+                    shown.words(),
                     shown.command
                 )
             };
@@ -884,7 +863,7 @@ impl Policy for Ladder {
             );
         }
         let level = self.level(&input.app);
-        if at_full_access(level) {
+        if level.at_full_access() {
             return run(DecisionBy::Level);
         }
         if level == PermissionLevel::Auto {
@@ -930,7 +909,7 @@ impl Policy for Ladder {
                 facts,
                 options,
                 deadline: None,
-                signal: CancellationToken::new(),
+                signal: input.signal.clone(),
             })
             .await;
         if !resolution.allow {

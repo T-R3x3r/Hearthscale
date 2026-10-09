@@ -7,7 +7,6 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use consent::levels::label;
 use contract::app::AppRecord;
 use contract::authority::PermissionLevel;
 use contract::consent::LevelState;
@@ -39,8 +38,8 @@ fn bypass_warning(app: &str) -> (String, String) {
 /// An app's level in words: its own, or the global one it follows.
 fn held_words(state: &LevelState, app: &str) -> String {
     match state.apps.get(app) {
-        Some(held) => label(*held).to_string(),
-        None => format!("{} (the global level)", label(state.global)),
+        Some(held) => held.label().to_string(),
+        None => format!("{} (the global level)", state.global.label()),
     }
 }
 
@@ -67,9 +66,9 @@ pub async fn level(
     with_daemon(&data_root, |client, _| async move {
         let Some(app) = app else {
             let state: LevelState = client.call(Method::GET, "/levels", None).await?;
-            println!("global: {}", label(state.global));
+            println!("global: {}", state.global.label());
             for (id, held) in &state.apps {
-                println!("{id}: {}", label(*held));
+                println!("{id}: {}", held.label());
             }
             if let Some(reason) = state.auto_unavailable.as_deref().filter(|r| !r.is_empty()) {
                 println!("Auto is unavailable: {reason}");
