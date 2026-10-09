@@ -149,7 +149,7 @@ before(async () => {
   await until('the installed folder to be found', async () =>
     (await daemon.client.apps.list()).find((a) => a.id === 'packaged' && a.state === 'found'),
   );
-  const enabled = await daemon.client.apps.enable('packaged');
+  const enabled = await daemon.client.apps.enable(await daemon.client.apps.get('packaged'));
   assert.equal(enabled.state, 'enabled');
   assert.equal(enabled.dev, false);
 });
@@ -804,7 +804,7 @@ test('the skills index carries every enabled app’s skills and the person’s o
   const without = await daemon.client.skills.list();
   assert.deepEqual(without.skills, [MEETING(), PACKED(), MY_PDF()], 'a disabled app’s skills go');
   assert.deepEqual(without.collisions, []);
-  await daemon.client.apps.enable('skilled');
+  await daemon.client.apps.enable(await daemon.client.apps.get('skilled'));
   assert.deepEqual((await daemon.client.skills.list()).skills, [
     MEETING(),
     TIDY(),

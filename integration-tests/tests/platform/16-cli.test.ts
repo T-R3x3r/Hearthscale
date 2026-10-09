@@ -663,7 +663,7 @@ test('logs prints the log, follows it, and narrows to one app', async () => {
       ),
     );
     await daemon.client.apps.disable('clapp');
-    await daemon.client.apps.enable('clapp');
+    await daemon.client.apps.enable(await daemon.client.apps.get('clapp'));
     await one.waitFor(/INFO {2}\[app:clapp\] enabled\n/);
     await new Promise((r) => setTimeout(r, 1_500));
     const narrowed = one.stdout().split('\n').filter(Boolean);

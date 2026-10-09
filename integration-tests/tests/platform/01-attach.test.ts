@@ -492,7 +492,7 @@ test('a view a window hosts ends when its app is disabled', async () => {
       error: 'not-found',
       message: 'this window hosts no such view',
     });
-    await daemon.client.apps.enable('beta');
+    await daemon.client.apps.enable(await daemon.client.apps.get('beta'));
     const again = await daemon.raw('GET', view.path('/sessions'), undefined, window.token);
     assert.equal(again.status, 404, 'an ended view stays ended when its app comes back');
   } finally {

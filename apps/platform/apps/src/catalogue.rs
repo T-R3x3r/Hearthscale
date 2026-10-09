@@ -75,6 +75,8 @@ struct Held {
     /// Whether the manifest makes a headless app, read at the scan.
     headless: bool,
     facts: Option<Vec<String>>,
+    /// The consent facts the folder held at the last scan.
+    offered: Option<Vec<String>>,
     enabled: bool,
     /// The facts an update added that the person has not accepted.
     review: Option<Vec<String>>,
@@ -361,6 +363,7 @@ impl Catalogue {
             manifest: held.manifest.clone(),
             facts: held.facts.clone(),
             review: held.review.clone(),
+            offered: held.offered.clone(),
             state: state_of(held),
             available: held.error.is_none() && unavailable.is_none(),
             reason,
@@ -512,10 +515,15 @@ impl Catalogue {
     }
 
     /// An install put a folder in place: it is read at once, and enabled
-    /// when the store showed every fact before the press and nothing on it
-    /// needs a review. An install accepted from a suggestion showed no
-    /// facts, so it is not enabled here.
-    pub async fn adopt(&self, id: &str, by: PrincipalRef, enable: bool) -> Result<(), String> {
+    /// when the store showed every fact before the press (`shown`) and
+    /// nothing on it needs a review. An install accepted from a suggestion
+    /// showed no facts, so it is not enabled here.
+    pub async fn adopt(
+        &self,
+        id: &str,
+        by: PrincipalRef,
+        shown: Option<&[String]>,
+    ) -> Result<(), String> {
         let dir = self.options.apps_dir.join(id);
         self.scan_one(id, &dir, None).await;
         let ready = self
@@ -523,19 +531,25 @@ impl Catalogue {
             .held
             .get(id)
             .is_some_and(|h| h.error.is_none() && h.review.is_none() && !h.enabled);
-        if enable && ready {
-            self.enable(id, by).await?;
+        if let (Some(shown), true) = (shown, ready) {
+            self.enable(id, by, Some(shown)).await?;
             return Ok(());
         }
         self.emit_changed(&self.inner(), id);
         Ok(())
     }
 
-    /// Enabling accepts the consent facts as the card showed them;
+    /// Enabling accepts the consent facts as the card showed them
+    /// (`shown`), and is refused when the folder holds others now;
     /// accepting a review is the same act over the additions. A
     /// quarantined app's enable clears the quarantine. `uses:
     /// sessions.create` mints the one grant on every app.
-    pub async fn enable(&self, id: &str, by: PrincipalRef) -> Result<AppRecord, String> {
+    pub async fn enable(
+        &self,
+        id: &str,
+        by: PrincipalRef,
+        shown: Option<&[String]>,
+    ) -> Result<AppRecord, String> {
         let manifest = {
             let mut inner = self.inner();
             let held = inner
@@ -546,6 +560,12 @@ impl Catalogue {
                 return Err(error.clone());
             }
             let facts = consent_facts(&held.manifest, &folder_files(&held.dir)?)?;
+            if shown != Some(facts.as_slice()) {
+                return Err(format!(
+                    "{} changed since its card was shown. Check what it would allow, and enable it again.",
+                    held.manifest.name
+                ));
+            }
             let manifest = held.manifest.clone();
             let held = inner.held.get_mut(id).expect("the app is held");
             held.enabled = true;
@@ -1077,6 +1097,7 @@ impl Catalogue {
                         headless: is_headless(&manifest),
                         manifest,
                         facts,
+                        offered: None,
                         enabled: false,
                         review: None,
                         error: Some(error.clone()),
@@ -1121,6 +1142,7 @@ impl Catalogue {
             headless,
             manifest,
             facts: persisted.as_ref().map(|p| p.facts.clone()),
+            offered: facts.as_ref().ok().cloned(),
             enabled: persisted.as_ref().is_some_and(|p| p.enabled),
             review: None,
             error: None,

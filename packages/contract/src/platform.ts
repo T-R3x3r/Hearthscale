@@ -2310,6 +2310,12 @@ export interface AppRecord {
    * The facts an update added that the person has not accepted.
    */
   review?: string[];
+  /**
+   * The consent facts the folder holds now, which its card shows: an
+   * enable names them, and is refused when the folder holds others.
+   * Null when they do not read.
+   */
+  offered: string[] | null;
   state: AppState;
   /**
    * Whether this machine can run the app as its manifest needs.

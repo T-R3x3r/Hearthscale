@@ -466,7 +466,9 @@ impl Market {
                 || (self.options.stop_for_update)(stopping),
             )
             .await?;
-            catalogue.adopt(&id, by, enable).await
+            catalogue
+                .adopt(&id, by, enable.then_some(package.facts.as_slice()))
+                .await
         })
         .await
     }

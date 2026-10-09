@@ -364,7 +364,9 @@ export interface Client {
   apps: {
     list(): Promise<AppRecord[]>;
     get(id: string): Promise<AppRecord>;
-    enable(id: string): Promise<AppRecord>;
+    /** Enables an app with the consent facts its record offered, which its
+     *  card showed; the platform refuses when the folder holds others. */
+    enable(app: Pick<AppRecord, 'id' | 'offered'>): Promise<AppRecord>;
     disable(id: string): Promise<AppRecord>;
     /** Attaches a headless app to an app with an agent, or detaches it:
      *  its tools and its skills follow. */
@@ -772,7 +774,7 @@ export function connect(
     apps: {
       list: () => call('GET', '/apps'),
       get: (id) => call('GET', `/apps/${id}`),
-      enable: (id) => call('POST', `/apps/${id}/enable`),
+      enable: (app) => call('POST', `/apps/${app.id}/enable`, { facts: app.offered }),
       disable: (id) => call('POST', `/apps/${id}/disable`),
       attach: (id, app, attached) => call('PATCH', `/apps/${id}/attach`, { app, attached }),
       revoke: (id) => act('POST', `/apps/${id}/revoke`),

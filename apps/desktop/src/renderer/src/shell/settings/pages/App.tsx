@@ -261,7 +261,7 @@ export function AppPage({
               variant="primary"
               icon={<PowerGlyph size={13} />}
               disabled={busy}
-              onClick={() => void act(() => client.apps.enable(id))}
+              onClick={() => void act(() => client.apps.enable(app))}
             >
               Enable
             </Button>
@@ -283,7 +283,7 @@ export function AppPage({
             <Button
               variant="primary"
               disabled={busy}
-              onClick={() => void act(() => client.apps.enable(id))}
+              onClick={() => void act(() => client.apps.enable(app))}
             >
               Accept and enable
             </Button>
@@ -297,7 +297,7 @@ export function AppPage({
             <Button
               variant="primary"
               disabled={busy}
-              onClick={() => void act(() => client.apps.enable(id))}
+              onClick={() => void act(() => client.apps.enable(app))}
             >
               Enable
             </Button>
@@ -345,7 +345,7 @@ export function AppPage({
             <Button
               variant="primary"
               disabled={busy}
-              onClick={() => void act(() => client.apps.enable(id))}
+              onClick={() => void act(() => client.apps.enable(app))}
             >
               Enable {manifest.name}
             </Button>

@@ -265,15 +265,33 @@ async fn environment(
     Json(answer).into_response()
 }
 
+/// The refusal of an enable whose body names no facts.
+const FACTS_WORDS: &str = "facts is the list of consent facts the card showed, or null";
+
+/// The body names the consent facts the enable card showed, the record's
+/// `offered`.
 async fn enable(
     State(apps): State<Shared>,
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
+    body: Bytes,
 ) -> Response {
     if apps.catalogue.record(&id).is_none() {
         return not_found(&id);
     }
-    match apps.catalogue.enable(&id, caller.principal).await {
+    let shown: Option<Vec<String>> = match body_of(&body).get("facts") {
+        Some(Value::Null) => None,
+        Some(facts) => match serde_json::from_value(facts.clone()) {
+            Ok(facts) => Some(facts),
+            Err(_) => return refused(ErrorCode::Invalid, FACTS_WORDS),
+        },
+        None => return refused(ErrorCode::Invalid, FACTS_WORDS),
+    };
+    match apps
+        .catalogue
+        .enable(&id, caller.principal, shown.as_deref())
+        .await
+    {
         Ok(record) => Json(record).into_response(),
         Err(e) => refused(ErrorCode::Refused, e),
     }

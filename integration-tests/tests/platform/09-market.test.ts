@@ -527,7 +527,7 @@ test('an install accepted from a suggestion lands on the enable card', async () 
     'refused',
     'Paused app is not enabled yet',
   );
-  const enabled = await daemon.client.apps.enable('paused');
+  const enabled = await daemon.client.apps.enable(await daemon.client.apps.get('paused'));
   assert.equal(enabled.state, 'enabled');
   assert.deepEqual(enabled.facts, packed.get('paused')!.facts);
 });

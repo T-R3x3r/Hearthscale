@@ -1247,7 +1247,7 @@ test("a view instance ends with its app's disable", async () => {
     );
     assert.deepEqual([ended.status, ended.message], [404, 'this window hosts no such view']);
   } finally {
-    await daemon.client.apps.enable('viewer');
+    await daemon.client.apps.enable(await daemon.client.apps.get('viewer'));
   }
 });
 
@@ -1438,7 +1438,7 @@ module.exports = {
     [],
     "a disabled app's claims are not listed",
   );
-  await daemon.client.apps.enable('notes-reader');
+  await daemon.client.apps.enable(await daemon.client.apps.get('notes-reader'));
 });
 
 // ---- The host's lifetime ---------------------------------------------------------------
