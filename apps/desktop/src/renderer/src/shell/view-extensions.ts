@@ -47,7 +47,7 @@ interface ExtensionWindow {
 const sessionApps = new Map<string, Promise<string | null>>();
 
 /** The app a conversation belongs to; null for one that is gone. */
-function appOfSession(id: string): Promise<string | null> {
+export function appOfSession(id: string): Promise<string | null> {
   const held = sessionApps.get(id);
   if (held) return held;
   const asked = client.sessions.get(id).then(

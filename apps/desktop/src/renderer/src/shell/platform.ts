@@ -195,7 +195,9 @@ export function usePlatform() {
   }, []);
   const subscribeTurn = useCallback((fn: (event: PlatformEvent) => void) => {
     listeners.current.add(fn);
-    return () => listeners.current.delete(fn);
+    return () => {
+      listeners.current.delete(fn);
+    };
   }, []);
 
   // The daemon's state, for the notice a crash raises.

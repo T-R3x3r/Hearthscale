@@ -42,9 +42,8 @@ src/
       windows/ macos/ linux/
   preload/              what the renderer may reach
   renderer/             the product UI (React, @hearthscale/ui components)
-  shared/               appearance, themes, keybindings, commands and the
-                        relayed transport, used by main, the preloads and
-                        the renderer
+  shared/               appearance, themes, keybindings and commands, used
+                        by main, the preloads and the renderer
 ```
 
 ## The shell
@@ -371,4 +370,4 @@ appearance in place, without a reload. A packaged build ignores it. The
 theme guide in the developer documentation describes the loop.
 
 `shared/worn-appearance.ts` resolves the independent appearance axes;
-`shared/font-faces.ts` renders a font set's faces.
+`renderer/src/font-faces.ts` renders a font set's faces.

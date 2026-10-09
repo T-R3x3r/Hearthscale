@@ -9,11 +9,14 @@ import type { WidgetStateHost } from '@hearthscale/ui';
 
 const PREFIX = 'shell:widget:';
 
-/** The kept state of one place, and the keeping of a new one. */
+/** The kept state of one place, read when a view asks for it, and the
+ *  keeping of a new one. */
 export function widgetStateOf(key: string): WidgetStateHost {
-  const text = localStorage.getItem(PREFIX + key);
   return {
-    value: text === null ? null : (JSON.parse(text) as unknown),
+    get value() {
+      const text = localStorage.getItem(PREFIX + key);
+      return text === null ? null : (JSON.parse(text) as unknown);
+    },
     save: (state) => localStorage.setItem(PREFIX + key, JSON.stringify(state)),
   };
 }

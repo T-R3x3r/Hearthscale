@@ -7,13 +7,11 @@
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { tokenMs } from '../motion/motion.js';
+import { pointerDrag } from '../pointerDrag.js';
 import { MarketGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { Ladder } from './Ladder.js';
 import type { RailProps } from './types.js';
-
-/** How far a press must move before it lifts its plate. */
-const ARM_PX = 4;
 
 interface Lift {
   id: string;
@@ -46,64 +44,53 @@ export function Rail(props: RailProps) {
     if (e.button !== 0 || lift) return;
     const plate = e.currentTarget;
     const start = e.clientY;
-    const startX = e.clientX;
-    plate.setPointerCapture(e.pointerId);
     let held: Lift | null = null;
-    const move = (ev: globalThis.PointerEvent) => {
-      if (!held) {
-        if (Math.hypot(ev.clientX - startX, ev.clientY - start) < ARM_PX) return;
+    pointerDrag(e, {
+      arming: true,
+      onArm: () => {
         const gap = parseFloat(getComputedStyle(plate.parentElement!).rowGap) || 0;
         held = { id, index, step: plate.offsetHeight + gap, dy: 0, target: index, settling: false };
         latest.current.onDragging(true);
-      }
-      const last = latest.current.apps.length - 1;
-      const dy = Math.min(
-        (last - index) * held.step,
-        Math.max(-index * held.step, ev.clientY - start),
-      );
-      held = { ...held, dy, target: index + Math.round(dy / held.step) };
-      setLift(held);
-    };
-    const finish = (drop: boolean) => {
-      plate.removeEventListener('pointermove', move);
-      plate.removeEventListener('pointerup', up);
-      plate.removeEventListener('lostpointercapture', lost);
-      window.removeEventListener('keydown', key, true);
-      if (plate.hasPointerCapture(e.pointerId)) plate.releasePointerCapture(e.pointerId);
-      if (!held) return;
-      const lifted = held;
-      held = null;
-      dropped.current = true;
-      setTimeout(() => (dropped.current = false));
-      latest.current.onDragging(false);
-      const slot = drop ? lifted.target : lifted.index;
-      setLift({ ...lifted, settling: true, target: slot, dy: (slot - lifted.index) * lifted.step });
-      settleTimer.current = setTimeout(
-        () => {
-          settleTimer.current = null;
-          if (slot !== lifted.index) {
-            const ids = latest.current.apps.map((a) => a.id);
-            ids.splice(lifted.index, 1);
-            ids.splice(slot, 0, lifted.id);
-            latest.current.onReorder(ids);
-          }
-          setLift(null);
-        },
-        tokenMs(plate, '--dur'),
-      );
-    };
-    const up = () => finish(true);
-    const lost = () => finish(false);
-    const key = (ev: KeyboardEvent) => {
-      if (ev.key !== 'Escape' || !held) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      finish(false);
-    };
-    plate.addEventListener('pointermove', move);
-    plate.addEventListener('pointerup', up);
-    plate.addEventListener('lostpointercapture', lost);
-    window.addEventListener('keydown', key, true);
+      },
+      onMove: (ev) => {
+        const lifted = held!;
+        const last = latest.current.apps.length - 1;
+        const dy = Math.min(
+          (last - index) * lifted.step,
+          Math.max(-index * lifted.step, ev.clientY - start),
+        );
+        held = { ...lifted, dy, target: index + Math.round(dy / lifted.step) };
+        setLift(held);
+      },
+      onEnd: (drop) => {
+        if (!held) return;
+        const lifted: Lift = held;
+        held = null;
+        dropped.current = true;
+        setTimeout(() => (dropped.current = false));
+        latest.current.onDragging(false);
+        const slot = drop ? lifted.target : lifted.index;
+        setLift({
+          ...lifted,
+          settling: true,
+          target: slot,
+          dy: (slot - lifted.index) * lifted.step,
+        });
+        settleTimer.current = setTimeout(
+          () => {
+            settleTimer.current = null;
+            if (slot !== lifted.index) {
+              const ids = latest.current.apps.map((a) => a.id);
+              ids.splice(lifted.index, 1);
+              ids.splice(slot, 0, lifted.id);
+              latest.current.onReorder(ids);
+            }
+            setLift(null);
+          },
+          tokenMs(plate, '--dur'),
+        );
+      },
+    });
   };
 
   const shift = (i: number) => {

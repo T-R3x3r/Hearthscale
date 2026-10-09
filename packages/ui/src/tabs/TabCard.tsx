@@ -43,7 +43,8 @@ export function TabCard({
     }
     el.style.transform = to;
     if (before !== id) {
-      el.animate([{ opacity: 1 }, { opacity: 0.82 }, { opacity: 1 }], {
+      const dip = Number(getComputedStyle(el).getPropertyValue('--tabcard-dip'));
+      el.animate([{ opacity: 1 }, { opacity: dip }, { opacity: 1 }], {
         duration: tokenMs(el, '--dur'),
         easing: easeOut(el),
       });
