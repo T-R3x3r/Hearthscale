@@ -5,8 +5,9 @@
 //! what it was opened with, end it in words, and compute what touches
 //! neither a file nor the network; a server's isolate also loads its
 //! modules through the daemon (`modules`). Its heap is capped when it is
-//! made, and its array buffers, which live outside the heap, have a cap of
-//! the same size, its `Cap`; past either cap it ends.
+//! made, and the array buffers its code makes, which live outside the
+//! heap, have a cap of the same size, its `Cap`: an op writes the bytes the
+//! code keeps into such a buffer. Past either cap it ends.
 //! The daemon ends the code it runs at a moment through `interrupt`, which
 //! reaches only code that runs then, never a later run.
 
@@ -122,6 +123,8 @@ impl Link {
 struct Opened {
     link: Link,
     guard: Arc<Guard>,
+    /// A backend's source, which its prelude takes once to run it as a
+    /// script; empty for every other kind.
     source: String,
     tools: String,
     /// The requests waiting for their answers, by id.
@@ -197,12 +200,14 @@ extension!(
         op_hs_print,
         op_hs_source,
         op_hs_tools,
+        compute::op_hs_utf8_length,
+        compute::op_hs_utf8_write,
         compute::op_hs_base64_encode,
         compute::op_hs_base64_decode,
         compute::op_hs_atob,
         compute::op_hs_btoa,
         compute::op_hs_hash,
-        compute::op_hs_random,
+        compute::op_hs_random_fill,
         compute::op_hs_url_parse,
         compute::op_hs_url_set,
         compute::op_hs_form_parse,
@@ -582,6 +587,11 @@ pub fn open(id: String, open: Open, out: Sender<String>) -> Isolate {
 }
 
 fn runtime_for(link: Link, open: Open, cap: Cap, guard: &Arc<Guard>) -> JsRuntime {
+    let script = if open.kind == Kind::Backend {
+        open.source.clone()
+    } else {
+        String::new()
+    };
     let modules = (open.kind == Kind::Server).then(|| modules::Modules::new(link.clone()));
     let loader: Rc<dyn ModuleLoader> = match (&modules, open.kind) {
         (Some(modules), _) => Rc::new(modules::Loader(modules.clone())),
@@ -593,7 +603,7 @@ fn runtime_for(link: Link, open: Open, cap: Cap, guard: &Arc<Guard>) -> JsRuntim
             })
             .expect("a fixed specifier parses"),
             backend: kind == Kind::Backend,
-            source: RefCell::new(Some(open.source.clone())),
+            source: RefCell::new(Some(open.source)),
         }),
     };
     JsRuntime::new(RuntimeOptions {
@@ -601,7 +611,7 @@ fn runtime_for(link: Link, open: Open, cap: Cap, guard: &Arc<Guard>) -> JsRuntim
             Opened {
                 link,
                 guard: guard.clone(),
-                source: open.source,
+                source: script,
                 tools: serde_json::to_string(&open.tools).unwrap_or_else(|_| "[]".into()),
                 answers: HashMap::new(),
             },

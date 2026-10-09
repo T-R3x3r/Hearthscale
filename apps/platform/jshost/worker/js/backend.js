@@ -32,7 +32,7 @@ const runningTools = new Map();
 /** The live readers, by format id. */
 const readers = new Map();
 
-const asBytes = (value) => (typeof value === 'string' ? core.encode(value) : new Uint8Array(value));
+const asBytes = (value) => (typeof value === 'string' ? encodeUtf8(value) : new Uint8Array(value));
 
 /** A relayed connection as the app drives it. */
 function connectionOf(id, state) {

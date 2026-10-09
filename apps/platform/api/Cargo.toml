@@ -17,3 +17,4 @@ hmac.workspace = true
 tokio.workspace = true
 axum.workspace = true
 futures-util.workspace = true
+url.workspace = true

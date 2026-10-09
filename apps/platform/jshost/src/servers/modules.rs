@@ -206,9 +206,20 @@ impl Modules {
         let (path, format) = resolution.resolve(specifier, base)?;
         let mut answer = json!({ "path": path, "format": format.name() });
         if format != Format::Builtin && locked(&self.sent).insert(path.clone()) {
-            let real = folders.locate(&path, Reach::Read, true, "open")?;
-            let source = std::fs::read(&real)
-                .map_err(|e| toolkit::files::node_words(&e, "open", std::path::Path::new(&path)))?;
+            let read = folders
+                .locate(&path, Reach::Read, true, "open")
+                .and_then(|real| {
+                    std::fs::read(&real).map_err(|e| {
+                        toolkit::files::node_words(&e, "open", std::path::Path::new(&path))
+                    })
+                });
+            let source = match read {
+                Ok(source) => source,
+                Err(words) => {
+                    locked(&self.sent).remove(&path);
+                    return Err(words);
+                }
+            };
             let source = String::from_utf8_lossy(&source);
             answer["source"] = Value::String(source.trim_start_matches('\u{feff}').to_string());
         }

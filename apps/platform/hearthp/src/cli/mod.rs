@@ -209,12 +209,6 @@ fn runtime() -> Result<tokio::runtime::Runtime, String> {
         .map_err(|e| e.to_string())
 }
 
-/// The data root every command reads: `HEARTHSCALE_DATA_ROOT`, else the
-/// platform's own.
-fn data_root() -> Result<PathBuf, String> {
-    platform_data_root()
-}
-
 /// A folder a command names, absolute; the working folder when it names
 /// none.
 fn folder(dir: Option<PathBuf>) -> PathBuf {
@@ -227,7 +221,7 @@ where
     F: FnOnce(PathBuf) -> Fut,
     Fut: Future<Output = Outcome>,
 {
-    run(data_root()?).await
+    run(platform_data_root()?).await
 }
 
 async fn dispatch(command: Command) -> Outcome {
@@ -281,6 +275,6 @@ async fn dispatch(command: Command) -> Outcome {
             import::import(&resolve(dir)).await
         }
         Command::Sandbox { verb } => with_root(|root| sandbox::sandbox(root, verb)).await,
-        Command::Fsck => fsck::fsck(&data_root()?),
+        Command::Fsck => fsck::fsck(&platform_data_root()?),
     }
 }

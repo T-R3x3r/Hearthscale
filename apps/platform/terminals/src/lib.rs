@@ -13,10 +13,9 @@
 
 mod shells;
 
-use std::collections::HashMap;
 use std::convert::Infallible;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use apps::catalogue::Catalogue;
@@ -24,9 +23,10 @@ use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::principals::{Caller, Refusal};
-use axum::body::{Body, Bytes};
+use axum::body::Bytes;
 use axum::extract::{Path as RouteParams, State};
-use axum::http::{StatusCode, header};
+use axum::http::StatusCode;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
@@ -39,7 +39,6 @@ use contract::surface::ErrorCode;
 use ports::policy::{OutsideCard, Policy};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use toolkit::paths::resolve;
 
@@ -62,18 +61,9 @@ pub struct Shells {
     pub levels: Arc<LevelStore>,
     pub ladder: Arc<Ladder>,
     pub authority: Arc<AuthorityLog>,
-    /// Per terminal, a view's input past its last line end.
-    held: Mutex<HashMap<String, String>>,
-    /// Per terminal, a view's writes in order: a line waits for the one
-    /// before it to be decided.
-    queues: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 type Shared = Arc<Shells>;
-
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// The routes under `/terminals`.
 pub fn routes(
@@ -91,8 +81,6 @@ pub fn routes(
         levels,
         ladder,
         authority,
-        held: Mutex::new(HashMap::new()),
-        queues: Mutex::new(HashMap::new()),
     });
     Router::new()
         .route("/terminals", post(open))
@@ -189,11 +177,6 @@ impl Shells {
             return Err(no(ErrorCode::TerminalBound, BOUND_WORDS));
         }
         Ok(snapshot.cwd)
-    }
-
-    fn forget(&self, id: &str) {
-        locked(&self.held).remove(id);
-        locked(&self.queues).remove(id);
     }
 
     /// A view asks for a shell in a folder: none to open it, or the
@@ -314,9 +297,9 @@ impl Shells {
         cwd: &str,
         data: &str,
     ) -> Option<String> {
-        let queue = locked(&self.queues).entry(id.into()).or_default().clone();
-        let _turn = queue.lock().await;
-        let mut rest = locked(&self.held).remove(id).unwrap_or_default() + data;
+        let typing = self.terminals.typing(id)?;
+        let mut held = typing.lock().await;
+        let mut rest = std::mem::take(&mut *held) + data;
         while let Some(end) = rest.find(['\r', '\n']) {
             let cut = if rest[end..].starts_with("\r\n") {
                 end + 2
@@ -343,7 +326,6 @@ impl Shells {
                 );
             }
             if refusal.is_some() {
-                locked(&self.held).insert(id.into(), String::new());
                 return refusal;
             }
             match self.terminals.write(id, &typed) {
@@ -352,7 +334,7 @@ impl Shells {
                 Err(words) => return Some(words),
             }
         }
-        locked(&self.held).insert(id.into(), rest);
+        *held = rest;
         None
     }
 }
@@ -423,11 +405,6 @@ async fn open(
     let Opened::Snapshot(snapshot) = opened else {
         return Err(no(ErrorCode::TerminalBound, BOUND_WORDS));
     };
-    // A new shell under an id takes none of the input a view left for the
-    // shell that id named before.
-    if existing.is_none() {
-        s.forget(id);
-    }
     ok(serde_json::to_value(snapshot).unwrap_or_default())
 }
 
@@ -444,9 +421,8 @@ impl Drop for Attached {
     }
 }
 
-fn frame(event: &TerminalFrame) -> Bytes {
-    let data = serde_json::to_string(event).unwrap_or_default();
-    Bytes::from(format!("data: {data}\n\n"))
+fn frame(event: &TerminalFrame) -> Event {
+    Event::default().data(serde_json::to_string(event).unwrap_or_default())
 }
 
 async fn stream(
@@ -464,30 +440,17 @@ async fn stream(
         id,
         stream,
     };
-    let mut ping = tokio::time::interval_at(Instant::now() + PING, PING);
-    ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let first = Some(TerminalFrame::Snapshot { snapshot: opening });
-    let body = futures_util::stream::unfold(
-        (attached, ping, first),
-        |(attached, mut ping, first)| async move {
-            if let Some(first) = first {
-                return Some((Ok::<_, Infallible>(frame(&first)), (attached, ping, None)));
-            }
-            tokio::select! {
-                next = attached.stream.next() => {
-                    let next = next?;
-                    Some((Ok(frame(&next)), (attached, ping, None)))
-                }
-                _ = ping.tick() => Some((Ok(Bytes::from_static(b": ping\n\n")), (attached, ping, None))),
-            }
-        },
-    );
-    Response::builder()
-        .header(header::CONTENT_TYPE, "text/event-stream")
-        .header(header::CACHE_CONTROL, "no-cache")
-        .header(header::CONNECTION, "keep-alive")
-        .body(Body::from_stream(body))
-        .map_err(|e| No::Failed(e.to_string()))
+    let frames = futures_util::stream::unfold((attached, first), |(attached, first)| async move {
+        let next = match first {
+            Some(first) => first,
+            None => attached.stream.next().await?,
+        };
+        Some((Ok::<_, Infallible>(frame(&next)), (attached, None)))
+    });
+    Ok(Sse::new(frames)
+        .keep_alive(KeepAlive::new().interval(PING).text("ping"))
+        .into_response())
 }
 
 async fn write(
@@ -538,6 +501,5 @@ async fn close(
 ) -> Answer {
     s.bound(&caller, &id)?;
     s.terminals.close(&id);
-    s.forget(&id);
     ok(json!({ "closed": true }))
 }

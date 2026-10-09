@@ -82,9 +82,8 @@ async fn write(
         Err(no) => return refusal(no),
     };
     let value = body_of(&body).get("value").cloned().unwrap_or(Value::Null);
-    let stored = jshost::channel::read_store(&data).and_then(|mut values| {
+    let stored = jshost::channel::change_store(&data, |values| {
         values.insert(keyed.key.clone(), value);
-        jshost::channel::write_store(&data, &values)
     });
     match stored {
         Ok(()) => Json(json!({ "stored": true })).into_response(),
@@ -101,9 +100,8 @@ async fn remove(
         Ok(data) => data,
         Err(no) => return refusal(no),
     };
-    let removed = jshost::channel::read_store(&data).and_then(|mut values| {
+    let removed = jshost::channel::change_store(&data, |values| {
         values.shift_remove(&keyed.key);
-        jshost::channel::write_store(&data, &values)
     });
     match removed {
         Ok(()) => Json(json!({ "deleted": true })).into_response(),

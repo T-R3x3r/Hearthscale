@@ -263,12 +263,7 @@ fn check(data_root: &Path) -> Outcome {
     if assets_dir.exists() {
         let shards = fs::read_dir(&assets_dir).map_err(|e| e.to_string())?;
         for shard in shards.flatten() {
-            let name = shard.file_name().to_string_lossy().into_owned();
-            let is_shard = name.len() == 2
-                && name
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-            if !is_shard {
+            if !store::assets::is_shard(&shard.file_name().to_string_lossy()) {
                 continue;
             }
             let held = fs::read_dir(shard.path()).map_err(|e| e.to_string())?;

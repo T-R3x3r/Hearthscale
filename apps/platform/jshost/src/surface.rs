@@ -3,8 +3,9 @@
 //! the turn's newest user message, else the first such attachment that
 //! read the session's entries; the binding lives in memory. Each command
 //! goes to that attachment only, once, and only its answer counts. A
-//! command with no executor waits; a dispatched command whose executor
-//! ended settles the tool call as unknown. Nothing here names an app.
+//! command with no executor waits for one until its call is cancelled or
+//! runs out of time; a dispatched command whose executor ended settles
+//! the tool call as unknown. Nothing here names an app.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -261,20 +262,20 @@ impl Surface {
                 );
             }
         }
-        tokio::select! {
-            answer = answered => answer.unwrap_or(Err(Unanswered::Failed("the call was cancelled".into()))),
-            () = call.signal.cancelled() => {
-                if let Some(pending) = self.held().pending.remove(&id) {
-                    if let Some(timer) = pending.timer {
-                        timer.abort();
-                    }
-                    if pending.executor.is_none() {
-                        self.store.release_call(&session, &call.call_id);
-                    }
-                }
-                Err(Unanswered::Failed("the call was cancelled".into()))
+        let words = tokio::select! {
+            answer = answered => return answer.unwrap_or(Err(Unanswered::Failed("the call was cancelled".into()))),
+            () = call.signal.cancelled() => "the call was cancelled",
+            () = call.deadline.expired() => "the call ran out of time",
+        };
+        if let Some(pending) = self.held().pending.remove(&id) {
+            if let Some(timer) = pending.timer {
+                timer.abort();
+            }
+            if pending.executor.is_none() {
+                self.store.release_call(&session, &call.call_id);
             }
         }
+        Err(Unanswered::Failed(words.into()))
     }
 
     /// The executor's answer; false when no such command is open. Only the

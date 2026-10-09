@@ -21,8 +21,11 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::Instant;
 
-/// The scrollback a re-attach is given, in lines.
+/// The scrollback a re-attach is given, in lines, and at most in bytes: a
+/// program that redraws in place writes few line ends.
 const HISTORY_LINES: usize = 5000;
+const HISTORY_BYTES: usize = 2 * 1024 * 1024;
+const HISTORY_SEEK: usize = 4096;
 
 /// Output accrues for this long, then one frame carries all of it. A
 /// pseudo-terminal writes in far smaller pieces than a screen can show.
@@ -155,6 +158,9 @@ struct Shell {
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     /// Set once the shell's process has exited.
     ended: watch::Sender<bool>,
+    /// A view's input past its last line end, held while each line it
+    /// ends is decided, so the lines reach the shell in order.
+    typing: Arc<tokio::sync::Mutex<String>>,
 }
 
 impl Shell {
@@ -228,8 +234,10 @@ impl Shell {
     }
 }
 
-/// The ring: the last `HISTORY_LINES` lines of everything written, kept
-/// whole so a re-attach replays the escape sequences as they came.
+/// The ring: the last `HISTORY_LINES` lines of everything written, and no
+/// more than `HISTORY_BYTES`, kept whole so a re-attach replays the escape
+/// sequences as they came. A cut by bytes starts the ring at a line or an
+/// escape sequence when one begins within `HISTORY_SEEK` bytes of it.
 fn remember(state: &mut State, data: &str) {
     state.history.push_str(data);
     state.history_lines += data.matches('\n').count();
@@ -240,6 +248,24 @@ fn remember(state: &mut State, data: &str) {
         state.history.drain(..=cut);
         state.history_lines -= 1;
     }
+    let over = state.history.len().saturating_sub(HISTORY_BYTES);
+    if over == 0 {
+        return;
+    }
+    let boundary = |at: usize| {
+        (at.min(state.history.len())..=state.history.len())
+            .find(|i| state.history.is_char_boundary(*i))
+            .unwrap_or(state.history.len())
+    };
+    let from = boundary(over);
+    let seek = &state.history[from..boundary(from + HISTORY_SEEK)];
+    let cut = match seek.find(['\n', '\x1b']) {
+        Some(at) if seek.as_bytes()[at] == b'\n' => from + at + 1,
+        Some(at) => from + at,
+        None => from,
+    };
+    let dropped = state.history.drain(..cut);
+    state.history_lines -= dropped.as_str().matches('\n').count();
 }
 
 /// The text of the bytes read so far, keeping the bytes of a character a
@@ -376,6 +402,7 @@ impl Terminals {
             input: Mutex::new(Some(input)),
             killer: Mutex::new(child.clone_killer()),
             ended: watch::channel(false).0,
+            typing: Arc::default(),
         });
         let (chunks, read) = mpsc::unbounded_channel();
         std::thread::spawn(move || read_all(reader, chunks));
@@ -398,6 +425,12 @@ impl Terminals {
     /// The attachment that holds a terminal, or none.
     pub fn holder_of(&self, id: &str) -> Option<String> {
         self.get(id).map(|shell| shell.surface.clone())
+    }
+
+    /// A view's input to a terminal past its last line end; it goes with
+    /// the terminal.
+    pub fn typing(&self, id: &str) -> Option<Arc<tokio::sync::Mutex<String>>> {
+        self.get(id).map(|shell| shell.typing.clone())
     }
 
     /// Streams one terminal: its snapshot, then every frame the stream is

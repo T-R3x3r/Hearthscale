@@ -655,10 +655,11 @@ test('logs prints the log, follows it, and narrows to one app', async () => {
       new RegExp(`INFO  \\[boot\\] listening on 127\\.0\\.0\\.1:${daemon.port} as ${instance}\\n`),
     );
     const bogus = randomBytes(32).toString('hex');
+    const hashed = createHash('sha256').update(bogus).digest('hex').slice(0, 8);
     await daemon.raw('GET', '/levels', undefined, bogus);
     await all.waitFor(
       new RegExp(
-        `WARN  \\[auth\\] unauthorized: token ${bogus.slice(0, 8)}… names no live attachment\\n`,
+        `WARN  \\[auth\\] unauthorized: a token with the hash ${hashed}… names no live attachment\\n`,
       ),
     );
     await daemon.client.apps.disable('clapp');

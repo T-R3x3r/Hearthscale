@@ -1,13 +1,42 @@
 //! The ops that are pure computation and touch neither a file nor the
-//! network: base64, hashes, random bytes, and WHATWG URL parsing over the
-//! `url` crate.
+//! network: UTF-8, base64, hashes, random bytes, and WHATWG URL parsing
+//! over the `url` crate. An op that makes bytes the code keeps writes them
+//! into a buffer the code made, so the isolate's cap on array buffers
+//! counts them.
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use deno_core::op2;
+use deno_core::{op2, v8};
 use deno_error::JsErrorBox;
 use sha2::Digest;
 use url::{Url, form_urlencoded, quirks};
+
+fn string_of<'s>(text: v8::Local<'s, v8::Value>) -> Result<v8::Local<'s, v8::String>, JsErrorBox> {
+    v8::Local::<v8::String>::try_from(text).map_err(|_| JsErrorBox::type_error("Invalid argument"))
+}
+
+/// The bytes a string takes as UTF-8, a lone surrogate as U+FFFD.
+#[op2(fast)]
+pub fn op_hs_utf8_length<'s, 'i>(
+    scope: &mut v8::PinScope<'s, 'i>,
+    text: v8::Local<'s, v8::Value>,
+) -> Result<u32, JsErrorBox> {
+    let length = string_of(text)?.utf8_length(scope);
+    u32::try_from(length).map_err(|_| JsErrorBox::range_error("the string is too long"))
+}
+
+/// Writes a string as UTF-8 into `out`, a lone surrogate as U+FFFD;
+/// answers the bytes written.
+#[op2(fast)]
+pub fn op_hs_utf8_write<'s, 'i>(
+    scope: &mut v8::PinScope<'s, 'i>,
+    text: v8::Local<'s, v8::Value>,
+    #[buffer] out: &mut [u8],
+) -> Result<u32, JsErrorBox> {
+    let written =
+        string_of(text)?.write_utf8_v2(scope, out, v8::WriteFlags::kReplaceInvalidUtf8, None);
+    u32::try_from(written).map_err(|_| JsErrorBox::range_error("the string is too long"))
+}
 
 #[op2]
 #[string]
@@ -32,9 +61,9 @@ fn digit(c: u8) -> Option<u32> {
 }
 
 /// Base64 of either alphabet as bytes, as Node decodes it: other
-/// characters are skipped, and the first `=` ends the value.
-fn decode(text: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+/// characters are skipped, and the first `=` ends the value. Each byte
+/// goes to `put`.
+fn decode(text: &[u8], mut put: impl FnMut(u8)) {
     let mut value = 0u32;
     let mut bits = 0;
     for &c in text.iter().take_while(|c| **c != b'=') {
@@ -43,17 +72,24 @@ fn decode(text: &[u8]) -> Vec<u8> {
         bits += 6;
         if bits >= 8 {
             bits -= 8;
-            out.push((value >> bits) as u8);
+            put((value >> bits) as u8);
             value &= (1 << bits) - 1;
         }
     }
-    out
 }
 
-#[op2]
-#[buffer]
-pub fn op_hs_base64_decode(#[string] text: &str) -> Vec<u8> {
-    decode(text.as_bytes())
+/// Writes base64 as bytes into `out`, which holds at least three bytes for
+/// each four characters before the first `=`; answers the bytes written.
+#[op2(fast)]
+pub fn op_hs_base64_decode(#[string] text: &str, #[buffer] out: &mut [u8]) -> u32 {
+    let mut written = 0;
+    decode(text.as_bytes(), |byte| {
+        if let Some(slot) = out.get_mut(written) {
+            *slot = byte;
+            written += 1;
+        }
+    });
+    u32::try_from(written).unwrap_or(u32::MAX)
 }
 
 /// `atob`: forgiving base64 as a string of one character per byte; none
@@ -79,7 +115,9 @@ pub fn op_hs_atob(#[string] text: &str) -> Option<String> {
     {
         return None;
     }
-    Some(decode(&clean).into_iter().map(char::from).collect())
+    let mut decoded = String::with_capacity(clean.len() * 3 / 4);
+    decode(&clean, |byte| decoded.push(char::from(byte)));
+    Some(decoded)
 }
 
 /// `btoa`: a string of characters up to U+00FF as base64; none when one
@@ -110,12 +148,10 @@ pub fn op_hs_hash(
     })
 }
 
-#[op2]
-#[buffer]
-pub fn op_hs_random(#[smi] length: u32) -> Result<Vec<u8>, JsErrorBox> {
-    let mut bytes = vec![0; length as usize];
-    getrandom::fill(&mut bytes).map_err(|e| JsErrorBox::generic(e.to_string()))?;
-    Ok(bytes)
+/// Fills `out` with random bytes.
+#[op2(fast)]
+pub fn op_hs_random_fill(#[buffer] out: &mut [u8]) -> Result<(), JsErrorBox> {
+    getrandom::fill(out).map_err(|e| JsErrorBox::generic(e.to_string()))
 }
 
 /// A URL's parts in the order `URL_PARTS` of the server prelude names

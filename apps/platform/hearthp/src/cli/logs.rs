@@ -3,22 +3,17 @@
 //! It reads the files and needs no running daemon.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use store::clock::now_iso;
 
 use super::Outcome;
+use crate::log::day_file;
 
 /// How often the log is read again.
 const TICK: Duration = Duration::from_secs(1);
-
-/// The file of the day a moment falls on, as the local log names it.
-fn day_file(root: &Path) -> PathBuf {
-    let now = now_iso();
-    root.join(&now[..7]).join(format!("{}.log", &now[..10]))
-}
 
 struct Tail {
     root: PathBuf,
@@ -63,7 +58,7 @@ impl Tail {
     /// day's file with its first line.
     fn drain(&mut self) {
         self.read();
-        let today = day_file(&self.root);
+        let today = day_file(&self.root, &now_iso());
         if today == self.file {
             return;
         }
@@ -76,7 +71,7 @@ impl Tail {
 pub async fn logs(data_root: PathBuf, id: Option<String>) -> Outcome {
     let root = data_root.join("logs");
     let mut tail = Tail {
-        file: day_file(&root),
+        file: day_file(&root, &now_iso()),
         root,
         id: id.filter(|id| !id.is_empty()),
         offset: 0,

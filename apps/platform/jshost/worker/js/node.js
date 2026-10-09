@@ -101,10 +101,10 @@ function encode(text, encoding) {
   const s = String(text);
   switch (encodingOf(encoding)) {
     case 'utf8':
-      return core.encode(s);
+      return encodeUtf8(s);
     case 'base64':
     case 'base64url':
-      return op_hs_base64_decode(s);
+      return fromBase64(s);
     case 'hex': {
       const out = new Uint8Array(s.length >> 1);
       let at = 0;
