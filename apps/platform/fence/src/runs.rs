@@ -184,8 +184,12 @@ pub async fn run(
     let (mut out_open, mut err_open) = (true, true);
     let mut out_buf = [0u8; 8192];
     let mut err_buf = [0u8; 8192];
-    while out_open || err_open {
+    // A process can close its output and run on, so the wall and the stop
+    // hold until it has exited, not only while its output is open.
+    let status = loop {
+        let open = out_open || err_open;
         tokio::select! {
+            status = child.wait(), if !open => break status?,
             read = out.read(&mut out_buf), if out_open => match read {
                 Ok(0) | Err(_) => out_open = false,
                 Ok(n) => combined.push(&out_buf[..n]),
@@ -209,21 +213,20 @@ pub async fn run(
                     kill_tree(pid);
                 }
             }
-            () = &mut snapshot, if snapshot_armed => {
+            () = &mut snapshot, if snapshot_armed && open => {
                 snapshot_armed = false;
                 if let Some(on_update) = watch.on_update {
                     on_update(toolkit::files::clip_tail(&combined.text(), max_bytes).0);
                 }
             }
         }
-        if watch.on_update.is_some() && !snapshot_armed && combined.size > 0 {
+        if watch.on_update.is_some() && !snapshot_armed && combined.size > 0 && open {
             snapshot_armed = true;
             snapshot
                 .as_mut()
                 .reset(tokio::time::Instant::now() + SNAPSHOT);
         }
-    }
-    let status = child.wait().await?;
+    };
     Ok(RunOutcome {
         output: toolkit::files::clip_tail(&combined.text(), max_bytes).0,
         stderr: errors.text(),

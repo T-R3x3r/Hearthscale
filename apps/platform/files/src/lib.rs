@@ -42,6 +42,8 @@ pub struct Files {
     pub store: Arc<SessionStore>,
     pub agents: Arc<dyn Agents>,
     pub roots: Roots,
+    /// The fence `git` reads an index or files inside.
+    pub fence: Arc<fence::Fence>,
 }
 
 type Shared = Arc<Files>;

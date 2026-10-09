@@ -9,6 +9,15 @@
 //! boundary so the parser always sees a valid prefix; stderr is kept apart
 //! under its own cap and supplies the error sentence; and nothing is
 //! written anywhere.
+//!
+//! A repository's own config can name programs that `git` runs as it reads
+//! the index or the contents of files: an fsmonitor hook, a clean filter,
+//! a textconv, a diff driver. A command inside the fence can write that
+//! config, so where the fence is enforced, `diff` and `show` run inside it
+//! with a read of the repository alone, under the owner of the app that
+//! asked, and what they start writes nothing outside the fence. Finding
+//! the repository and its branches reads no index and no file, and runs
+//! no such program.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -16,9 +25,11 @@ use std::time::Duration;
 
 use contract::files::{VcsDiff, VcsFile, VcsRefs, VcsRepo, VcsScope};
 use contract::schema::JsNumber;
+use fence::runs::shell_quote;
+use fence::{Fence, Folders, RunPolicy, WrapOptions, app_owner};
 use tokio::io::AsyncReadExt;
-use tokio::process::Command;
-use toolkit::paths::{is_inside, resolve};
+use tokio::process::{Child, Command};
+use toolkit::paths::{is_inside, is_inside_any, resolve};
 
 /// The most patch or file text one read answers with.
 const PATCH_BYTES: usize = 4_000_000;
@@ -42,18 +53,130 @@ struct Outcome {
     timed_out: bool,
 }
 
+/// The fence a read of an index or of files runs in, and the app that
+/// asked for it.
+pub struct Reader<'a> {
+    pub fence: &'a Fence,
+    pub app: &'a str,
+}
+
+/// The refusal of a folder that is not there.
+fn missing(cwd: &Path) -> Result<(), String> {
+    if cwd.exists() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} is not a folder on this computer.",
+            cwd.display()
+        ))
+    }
+}
+
 /// One `git` run in `cwd`; it fails in words where the folder or `git`
 /// is missing.
 async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
-    if !cwd.exists() {
-        return Err(format!(
-            "{} is not a folder on this computer.",
-            cwd.display()
-        ));
+    missing(cwd)?;
+    let child = command_in("git", cwd).args(args).spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "git is not on this computer\u{2019}s PATH. Install git to read a repository.".into()
+        } else {
+            e.to_string()
+        }
+    })?;
+    capture(child).await
+}
+
+/// The folders a `git` run in `cwd` reads: the top of its repository, its
+/// git folder and the git folder its worktrees share. Where the fence does
+/// not reach the home folder, a folder that is the home folder or holds it
+/// is left out.
+async fn repository_of(cwd: &Path, fence: &Fence) -> Result<Vec<PathBuf>, String> {
+    let named = git(
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--show-toplevel",
+            "--git-dir",
+            "--git-common-dir",
+        ],
+        cwd,
+    )
+    .await?;
+    let home = std::env::home_dir().unwrap_or_default();
+    let mut folders: Vec<PathBuf> = Vec::new();
+    for line in answered(named, "read this repository\u{2019}s changes")?.lines() {
+        let folder = resolve(Path::new(toolkit::js::trim(line)));
+        if !is_inside_any(&folder, &folders) && (fence.reaches_home() || !is_inside(&home, &folder))
+        {
+            folders.push(folder);
+        }
     }
-    let mut command = Command::new("git");
+    Ok(folders)
+}
+
+/// One `git` run in `cwd` that reads the index or the contents of files:
+/// inside the fence where it is enforced, given a read of the repository
+/// alone and no host.
+async fn git_reading(args: &[&str], cwd: &Path, reader: &Reader<'_>) -> Result<Outcome, String> {
+    if !reader.fence.enforced() {
+        return git(args, cwd).await;
+    }
+    missing(cwd)?;
+    let read = repository_of(cwd, reader.fence).await?;
+    let label = format!(
+        "vcs {}",
+        read.first()
+            .map_or_else(|| cwd.to_path_buf(), PathBuf::clone)
+            .display()
+    );
+    let line = std::iter::once("git")
+        .chain(args.iter().copied())
+        .map(shell_quote)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let fenced = reader
+        .fence
+        .wrap(
+            &line,
+            WrapOptions {
+                cwd,
+                policy: RunPolicy {
+                    folders: vec![Folders {
+                        owner: app_owner(reader.app),
+                        read,
+                        ..Folders::default()
+                    }],
+                    hosts: Vec::new(),
+                    every_host: None,
+                },
+                label: &label,
+                on_wait: None,
+                ask_host: None,
+                env: vec![("GIT_OPTIONAL_LOCKS".into(), "0".into())],
+            },
+        )
+        .await?;
+    let (program, rest) = fenced
+        .argv
+        .split_first()
+        .ok_or("the fence gave no command")?;
+    let outcome = match command_in(program, cwd)
+        .args(rest)
+        .env_clear()
+        .envs(fenced.env.iter().map(|(k, v)| (k, v)))
+        .spawn()
+    {
+        Ok(child) => capture(child).await,
+        Err(e) => Err(e.to_string()),
+    };
+    fenced.release().await;
+    outcome
+}
+
+/// A command in `cwd` with its output piped, in a process tree of its own.
+fn command_in(program: impl AsRef<std::ffi::OsStr>, cwd: &Path) -> Command {
+    let mut command = Command::new(program);
     command
-        .args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -63,13 +186,13 @@ async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
     command.creation_flags(CREATE_NO_WINDOW);
     #[cfg(unix)]
     command.process_group(0);
-    let mut child = command.spawn().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            "git is not on this computer\u{2019}s PATH. Install git to read a repository.".into()
-        } else {
-            e.to_string()
-        }
-    })?;
+    command
+}
+
+/// A started command to its end, its stdout capped and its stderr kept
+/// apart. The wall holds until the process has exited, also after it
+/// closed its output.
+async fn capture(mut child: Child) -> Result<Outcome, String> {
     let pid = child.id();
     let kill = || {
         if let Some(pid) = pid {
@@ -88,8 +211,11 @@ async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
     let mut err_buf = [0u8; 8192];
     let wall = tokio::time::sleep(DEADLINE);
     tokio::pin!(wall);
-    while out_open || err_open {
+    let status = loop {
         tokio::select! {
+            status = child.wait(), if !out_open && !err_open => {
+                break status.map_err(|e| e.to_string())?;
+            }
             read = out.read(&mut out_buf), if out_open => match read {
                 Ok(0) | Err(_) => out_open = false,
                 Ok(n) => {
@@ -116,9 +242,8 @@ async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
                 kill();
             }
         }
-    }
+    };
     drop(out);
-    let status = child.wait().await.map_err(|e| e.to_string())?;
     stdout.truncate(PATCH_BYTES);
     Ok(Outcome {
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
@@ -258,6 +383,7 @@ pub async fn diff_of(
     base: Option<&str>,
     paths: &[String],
     hidden: &[PathBuf],
+    reader: &Reader<'_>,
 ) -> Result<VcsDiff, String> {
     let range = base.map(|base| format!("{base}...HEAD"));
     let scoped: Vec<&str> = match scope {
@@ -275,7 +401,7 @@ pub async fn diff_of(
             args.push("--");
             args.extend(pathspecs.iter().map(String::as_str));
             let names = answered(
-                git(&args, root).await?,
+                git_reading(&args, root, reader).await?,
                 "read this repository\u{2019}s changes",
             )?;
             Ok::<usize, String>(names.split('\0').filter(|n| !n.is_empty()).count())
@@ -286,7 +412,7 @@ pub async fn diff_of(
     args.push("--");
     args.extend(literal.iter().map(String::as_str));
     args.extend(exclusions.iter().map(String::as_str));
-    let outcome = git(&args, root).await?;
+    let outcome = git_reading(&args, root, reader).await?;
     let truncated = outcome.truncated;
     let patch = if truncated {
         whole_prefix(&outcome.stdout)
@@ -325,7 +451,12 @@ pub enum FileFailure {
 
 /// One file whole, as the scope's new side holds it: the working tree's
 /// copy, the index's, or `HEAD`'s.
-pub async fn file_of(root: &Path, scope: VcsScope, path: &str) -> Result<VcsFile, FileFailure> {
+pub async fn file_of(
+    root: &Path,
+    scope: VcsScope,
+    path: &str,
+    reader: &Reader<'_>,
+) -> Result<VcsFile, FileFailure> {
     if scope == VcsScope::Working {
         let full = root.join(path);
         let info = tokio::fs::metadata(&full).await.map_err(FileFailure::Io)?;
@@ -344,7 +475,7 @@ pub async fn file_of(root: &Path, scope: VcsScope, path: &str) -> Result<VcsFile
         "HEAD"
     };
     let named = format!("{at}:{path}");
-    let outcome = git(&["--no-pager", "show", &named], root)
+    let outcome = git_reading(&["--no-pager", "show", &named], root, reader)
         .await
         .map_err(FileFailure::Words)?;
     if outcome.truncated {
