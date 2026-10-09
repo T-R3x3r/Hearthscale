@@ -1,10 +1,10 @@
 //! The one HTTP client every provider is reached through: HTTP/1.1 with
 //! keep-alive, TLS on the platform's own verifier, no proxy, no redirect.
-//! Connections open as Node's fetch opens them: a name resolves to every
-//! address, tried in turn, and on Windows a connect to a loopback address
-//! fails at the first refusal instead of retrying for two seconds. A
-//! failure reads in Node's words, which a provider row's message and the
-//! integration suite's assertions carry.
+//! A name resolves to every address, each tried in turn, and on Windows a
+//! connect to a loopback address fails at the first refusal instead of
+//! retrying for two seconds. A failure reads as one short line, such as
+//! `connect ECONNREFUSED 127.0.0.1:7283`, which a provider row's message
+//! shows.
 
 use std::error::Error;
 use std::fmt;

@@ -1694,7 +1694,7 @@ impl Registry {
                 let asset = part
                     .get("asset")
                     .and_then(Value::as_str)
-                    .unwrap_or("undefined")
+                    .ok_or("an image names no asset")?
                     .to_string();
                 let held = self
                     .options

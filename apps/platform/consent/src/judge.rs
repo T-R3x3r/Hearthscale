@@ -136,6 +136,8 @@ static RULES: &[Rule] = &[
             "cat {..,x}/secret",
             "cat .git/config",
             "cat sub/.git/config",
+            "cat .\\./.\\./secret",
+            "cat .gi\\t/config",
         ],
         ..RULE
     },
@@ -731,6 +733,7 @@ static RULES: &[Rule] = &[
             "cd -P && cat .aws/credentials",
             "cd -- && ls",
             "cd .git && cat config",
+            "cd .\\. && cat .ssh/id_rsa",
         ],
         ..RULE
     },
@@ -1434,12 +1437,12 @@ fn text_of<'s>(node: Node, source: &'s [u8]) -> &'s str {
 }
 
 /// The text of a fully literal word. A word the text does not resolve —
-/// an expansion, an unquoted glob, or an unquoted brace that bash may
-/// expand — has none.
+/// an expansion, an unquoted glob, an unquoted brace that bash may expand,
+/// or an unquoted backslash, which bash removes — has none.
 fn literal(node: Node, source: &[u8]) -> Option<String> {
     let text = text_of(node, source);
     match node.kind() {
-        "word" => (!text.contains(['*', '?', '[', '{'])).then(|| text.to_string()),
+        "word" => (!text.contains(['*', '?', '[', '{', '\\'])).then(|| text.to_string()),
         "number" => Some(text.to_string()),
         "raw_string" => Some(js::slice(text, 1, js::length(text).saturating_sub(1))),
         "string" => {

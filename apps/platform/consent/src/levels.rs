@@ -35,16 +35,6 @@ pub struct Levels {
     auto_unavailable: Mutex<Option<String>>,
 }
 
-/// The words a level is named by.
-pub fn label(level: PermissionLevel) -> &'static str {
-    match level {
-        PermissionLevel::Manual => "Supervised",
-        PermissionLevel::Auto => "Auto",
-        PermissionLevel::Skip => "Full access",
-        PermissionLevel::Bypass => "Bypass all permissions",
-    }
-}
-
 impl Levels {
     pub fn new(options: LevelsOptions) -> Arc<Levels> {
         let auto_unavailable = Mutex::new((options.utility)());
@@ -107,7 +97,9 @@ impl Levels {
                 AuthorityAct::LevelSet {
                     app: app.map(String::from),
                     level,
-                    label: level.map_or("Follow the global level", label).into(),
+                    label: level
+                        .map_or("Follow the global level", PermissionLevel::label)
+                        .into(),
                 },
             )
             .map_err(|e| authority::Error::Failed(e.to_string()))?;

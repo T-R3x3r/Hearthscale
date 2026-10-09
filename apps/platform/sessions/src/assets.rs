@@ -149,7 +149,8 @@ async fn bytes(
 }
 
 /// The one range a `Range` header names, as first and last byte, or the
-/// whole file when it names none; `None` for a range past the end.
+/// whole file when it names none; `None` for a range that starts past the
+/// end. A last byte past the end is the file's last.
 fn range_of(header: Option<&str>, size: u64) -> Option<(u64, u64, bool)> {
     let whole = Some((0, size - 1, false));
     let Some(spec) = header.and_then(|h| h.strip_prefix("bytes=")) else {
@@ -166,15 +167,15 @@ fn range_of(header: Option<&str>, size: u64) -> Option<(u64, u64, bool)> {
     let (start, end) = match (from.is_empty(), to.is_empty()) {
         (true, false) => (size.saturating_sub(number(to)), size - 1),
         (false, true) => (number(from), size - 1),
-        (false, false) => (number(from), number(to)),
+        (false, false) => (number(from), number(to).min(size - 1)),
         (true, true) => (0, size - 1),
     };
     (start <= end && end < size).then_some((start, end, true))
 }
 
 /// The whole file, or the one range a `Range` header names, as the
-/// answer's body; the caller sets the type. A range past the end answers
-/// 416 with the size.
+/// answer's body; the caller sets the type. A range that starts past the
+/// end answers 416 with the size.
 pub async fn ranged_body(path: &Path, size: u64, range: Option<&str>) -> std::io::Result<Response> {
     let builder = Response::builder().header(header::ACCEPT_RANGES, "bytes");
     let failed = std::io::Error::other;
