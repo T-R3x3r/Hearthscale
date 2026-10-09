@@ -184,8 +184,15 @@ pub fn run(argv: Vec<String>) -> ExitCode {
     };
     let outcome = match line.command {
         Command::Serve(args) => serve::serve(args),
+        // A question a window answered first still waits for a line of
+        // standard input on a thread of its own; the command ends without
+        // waiting for it.
         command => match runtime() {
-            Ok(runtime) => runtime.block_on(dispatch(command)),
+            Ok(runtime) => {
+                let outcome = runtime.block_on(dispatch(command));
+                runtime.shutdown_background();
+                outcome
+            }
             Err(words) => Err(words),
         },
     };

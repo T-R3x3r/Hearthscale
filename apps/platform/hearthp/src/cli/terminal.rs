@@ -1,5 +1,6 @@
-//! A yes-or-no question a command asks the person in the terminal, for a
-//! card no window answered first.
+//! What a command shows and asks in the person's terminal: a line of text
+//! others wrote, with its control characters escaped, and a yes-or-no
+//! question for a card no window answered first.
 
 use std::io::Write;
 
@@ -8,6 +9,20 @@ use hyper::Method;
 use serde_json::{Value, json};
 
 use super::client::Client;
+
+/// A line with each control character escaped, so an escape sequence that
+/// an app or a view wrote into it does not act on the terminal.
+pub fn printable(line: &str) -> String {
+    line.chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
 
 /// Prints the question and reads one line; answers whether it says yes.
 pub async fn confirm(question: String) -> bool {
