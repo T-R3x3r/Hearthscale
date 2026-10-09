@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Worker } from 'node:worker_threads';
 import { parse } from 'acorn';
 import {
   checkThemeFiles,
@@ -62,7 +63,7 @@ const KIND_WORDS: Record<ManifestKind, string> = {
   connector: 'a connector: it holds MCP servers and nothing else',
 };
 
-interface ScanInput {
+export interface ScanInput {
   repo: GitHubRepo;
   release: GitHubRelease;
   /** The one zip of the release this scan reads. */
@@ -81,6 +82,64 @@ interface ScanResult {
   named: { id: string; kind: MarketEntry['kind'] } | null;
   /** The entry as the catalogue would list it, when the scan passed. */
   entry: MarketEntry | null;
+}
+
+/** The heap one scan may use: its syntax trees take tens of times the
+ *  size of the code they read. */
+const SCAN_HEAP_MB = 128;
+
+/** The scan of one asset, run in a worker thread with `SCAN_HEAP_MB` of
+ *  heap, one scan at a time, so a package whose code is too large to read
+ *  is refused and the api keeps its memory. What the scan throws, the
+ *  promise rejects with. */
+export function scanApart(input: ScanInput): Promise<ScanResult> {
+  const run = scans.then(
+    () => scanInWorker(input),
+    () => scanInWorker(input),
+  );
+  scans = run.catch(() => undefined);
+  return run;
+}
+
+let scans: Promise<unknown> = Promise.resolve();
+
+/** The worker of one scan. Built, the worker module is a file Node runs.
+ *  As TypeScript source under tsx, whose loader a worker does not
+ *  inherit, it is loaded through tsx's `tsImport`. */
+function startWorker(input: ScanInput): Worker {
+  const options = { workerData: input, resourceLimits: { maxOldGenerationSizeMb: SCAN_HEAP_MB } };
+  if (import.meta.url.endsWith('.js')) {
+    return new Worker(new URL('./scan-worker.js', import.meta.url), options);
+  }
+  const entry = JSON.stringify(new URL('./scan-worker.ts', import.meta.url).href);
+  const tsx = JSON.stringify(import.meta.resolve('tsx/esm/api'));
+  return new Worker(`import(${tsx}).then(({ tsImport }) => tsImport(${entry}, ${entry}));`, {
+    ...options,
+    eval: true,
+  });
+}
+
+function scanInWorker(input: ScanInput): Promise<ScanResult> {
+  return new Promise((resolve, reject) => {
+    const worker = startWorker(input);
+    worker.once('message', resolve);
+    worker.once('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ERR_WORKER_OUT_OF_MEMORY') return reject(error);
+      resolve({
+        findings: [
+          {
+            section: 'code',
+            level: 'error',
+            message: `reading the code of ${input.asset.name} takes more than the ${SCAN_HEAP_MB} MB the scan may use; make its bundles smaller`,
+          },
+        ],
+        passed: false,
+        named: null,
+        entry: null,
+      });
+    });
+    worker.once('exit', (code) => reject(new Error(`the scan stopped with code ${code}`)));
+  });
 }
 
 type Lines = ReturnType<typeof lineReader>;
