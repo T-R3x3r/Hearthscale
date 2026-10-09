@@ -11,6 +11,8 @@ fn home() -> PathBuf {
     env::home_dir().unwrap_or_default()
 }
 
+/// The data root the daemon and every command read:
+/// `HEARTHSCALE_DATA_ROOT`, else the platform's own.
 pub fn platform_data_root() -> Result<PathBuf, String> {
     if let Some(root) = env::var_os("HEARTHSCALE_DATA_ROOT").filter(|r| !r.is_empty()) {
         return Ok(resolve(Path::new(&root)));

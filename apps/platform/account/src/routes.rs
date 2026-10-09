@@ -61,6 +61,10 @@ async fn link(State(account): State<Shared>) -> Response {
         Err(LinkError::AlreadyLinked) => {
             refused(ErrorCode::Busy, "this computer is already linked")
         }
+        Err(LinkError::LinkedElsewhere(api)) => refused(
+            ErrorCode::Busy,
+            format!("this computer is linked to the account service at {api}; unlink it first"),
+        ),
         Err(LinkError::StartFailed(detail)) => refused(
             ErrorCode::Unavailable,
             format!("the account service did not answer: {detail}"),

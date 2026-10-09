@@ -2,9 +2,11 @@
 //! words the theme parser of `packages/contract` gives, and the lint every
 //! sheet passes before it ships.
 
+use std::sync::OnceLock;
+
 use contract::catalogue::ThemeManifest;
+use regex::Regex;
 use serde_json::Value;
-use toolkit::js;
 
 /// The sheets a theme folder may hold, each worn on its own axis.
 pub const THEME_SHEETS: [&str; 3] = ["theme.css", "light.css", "dark.css"];
@@ -106,29 +108,45 @@ fn line_at(css: &str, index: usize) -> usize {
     css[..index].matches('\n').count() + 1
 }
 
+/// The forms the lint refuses, matched without case as CSS reads names:
+/// an `@import`; a `url()` or a quoted string that starts with `http:`,
+/// `https:` or `//`; and `!important`, spaces and comments allowed after
+/// the `!`. The TypeScript lint of `packages/contract` holds the same
+/// three patterns.
+const IMPORT: &str = r"(?i)@import";
+const REMOTE: &str = r#"(?i)(?:url\(\s*['"]?|['"])\s*(?:https?:|//)"#;
+const IMPORTANT: &str = r"(?i)!(?:\s|/\*[\s\S]*?\*/)*important";
+
 /// Every place a sheet reaches off the machine or outranks the layer
-/// above it, with why: each `@import`, then each remote `url()`, then
+/// above it, with why: each `@import`, then each remote source, then
 /// each `!important`.
 fn banned(css: &str) -> Vec<(usize, &'static str)> {
-    let mut found: Vec<(usize, &'static str)> = css
-        .match_indices("@import")
-        .map(|(at, _)| (at, "@import — a theme reads nothing off the network"))
+    static PATTERNS: OnceLock<[Regex; 3]> = OnceLock::new();
+    let [import, remote, important] = PATTERNS.get_or_init(|| {
+        [IMPORT, REMOTE, IMPORTANT].map(|p| Regex::new(p).expect("a fixed pattern parses"))
+    });
+    let mut found: Vec<(usize, &'static str)> = import
+        .find_iter(css)
+        .map(|m| (m.start(), "@import — a theme reads nothing off the network"))
         .collect();
-    for (at, _) in css.match_indices("url(") {
-        let rest = css[at + 4..].trim_start_matches(js::is_space);
-        let rest = rest.strip_prefix(['\'', '"']).unwrap_or(rest);
-        let rest = rest
-            .strip_prefix("https:")
-            .or_else(|| rest.strip_prefix("http:"))
-            .unwrap_or(rest);
-        if rest.starts_with("//") {
-            found.push((at, "a remote url() — a theme reads nothing off the network"));
-        }
-    }
-    found.extend(
-        css.match_indices("!important")
-            .map(|(at, _)| (at, "!important — it would outrank the colourway above it")),
-    );
+    found.extend(remote.find_iter(css).map(|m| {
+        let in_url = m
+            .as_str()
+            .get(..4)
+            .is_some_and(|start| start.eq_ignore_ascii_case("url("));
+        let why = if in_url {
+            "a remote url() — a theme reads nothing off the network"
+        } else {
+            "a remote address — a theme reads nothing off the network"
+        };
+        (m.start(), why)
+    }));
+    found.extend(important.find_iter(css).map(|m| {
+        (
+            m.start(),
+            "!important — it would outrank the colourway above it",
+        )
+    }));
     found
 }
 

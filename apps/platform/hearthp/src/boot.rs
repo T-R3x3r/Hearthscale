@@ -605,8 +605,6 @@ async fn boot(
     let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
         worker: worker.clone(),
-        catalogue: catalogue.clone(),
-        grants: grants.clone(),
         app_data_dir: data_root.join("app-data"),
         log: log.clone(),
         deps: Deps {

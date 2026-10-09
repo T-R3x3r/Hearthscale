@@ -6,7 +6,7 @@
 //! assets are ids the app holds, and the relay carries every byte out.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use apps::capabilities::Capabilities;
 use apps::catalogue::Catalogue;
@@ -145,11 +145,23 @@ fn app_holds(deps: &Deps, app: &str, id: &str) -> bool {
     store::assets::app_holds(&deps.assets, &deps.store, app, id)
 }
 
+/// Held while a store is read, changed and written, so two changes of one
+/// store never lose one another.
+static STORE_CHANGES: Mutex<()> = Mutex::new(());
+
 /// The app's key-value store, `app-data/<id>/store.json`: empty while the
 /// file does not exist, and refused with its path when it does not parse,
-/// rather than read as empty and overwritten.
+/// rather than read as empty and overwritten. The app's own programs can
+/// write the data folder, so a link there that leads out of it is
+/// refused.
 pub fn read_store(data: &Path) -> Result<Map<String, Value>, String> {
     let file = data.join("store.json");
+    if !is_within(&file, data) {
+        return Err(format!(
+            "{} leads outside the app's data folder",
+            file.display()
+        ));
+    }
     let text = match std::fs::read_to_string(&file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
@@ -158,9 +170,16 @@ pub fn read_store(data: &Path) -> Result<Map<String, Value>, String> {
     serde_json::from_str(&text).map_err(|e| format!("{} does not parse ({e})", file.display()))
 }
 
-pub fn write_store(data: &Path, values: &Map<String, Value>) -> Result<(), String> {
+/// Reads the app's store, changes it and writes it whole, as one change.
+pub fn change_store(
+    data: &Path,
+    change: impl FnOnce(&mut Map<String, Value>),
+) -> Result<(), String> {
+    let _held = STORE_CHANGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut values = read_store(data)?;
+    change(&mut values);
     std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
-    let text = js::stringify_pretty(&Value::Object(values.clone())) + "\n";
+    let text = js::stringify_pretty(&Value::Object(values)) + "\n";
     let file = data.join("store.json");
     atomic_write(&file, text.as_bytes()).map_err(|e| node_words(&e, "open", &file))
 }
@@ -209,8 +228,8 @@ impl Hosts {
         if !params.is_object() {
             return Err("params is an object".into());
         }
-        let call = running.call_of(call);
-        let call = call.as_deref();
+        let held = running.call_of(call);
+        let call = held.as_deref();
         let app = running.app.as_str();
         let manifest = &running.manifest;
         let deps = &self.options.deps;
@@ -235,20 +254,18 @@ impl Hosts {
             "store.set" => {
                 needs(manifest, Uses::Store)?;
                 let key = str_of(&params, "key")?;
-                let mut values = read_store(&data)?;
-                values.insert(
-                    key.to_string(),
-                    params.get("value").cloned().unwrap_or(Value::Null),
-                );
-                write_store(&data, &values)?;
+                let value = params.get("value").cloned().unwrap_or(Value::Null);
+                change_store(&data, |values| {
+                    values.insert(key.to_string(), value);
+                })?;
                 Ok(Value::Null)
             }
             "store.delete" => {
                 needs(manifest, Uses::Store)?;
                 let key = str_of(&params, "key")?;
-                let mut values = read_store(&data)?;
-                values.shift_remove(key);
-                write_store(&data, &values)?;
+                change_store(&data, |values| {
+                    values.shift_remove(key);
+                })?;
                 Ok(Value::Null)
             }
             "assets.get" => {
@@ -332,7 +349,7 @@ impl Hosts {
                     .relay
                     .connect(
                         app,
-                        &running.isolate.instance(),
+                        &running.isolate.relay_owner(),
                         &running.network,
                         (host, port, tls),
                         Arc::new(move |event| {
@@ -350,7 +367,7 @@ impl Hosts {
                 outbound(call)?;
                 let conn = deps
                     .relay
-                    .start_tls(str_of(&params, "conn")?, &running.isolate.instance())
+                    .start_tls(str_of(&params, "conn")?, &running.isolate.relay_owner())
                     .await?;
                 serde_json::to_value(conn).map_err(|e| e.to_string())
             }
@@ -362,7 +379,7 @@ impl Hosts {
                 deps.relay
                     .write(
                         str_of(&params, "conn")?,
-                        &running.isolate.instance(),
+                        &running.isolate.relay_owner(),
                         &bytes,
                     )
                     .await?;
@@ -372,14 +389,14 @@ impl Hosts {
                 let bytes = params.get("bytes").and_then(Value::as_u64).unwrap_or(0);
                 deps.relay.drained(
                     str_of(&params, "conn")?,
-                    &running.isolate.instance(),
+                    &running.isolate.relay_owner(),
                     bytes as usize,
                 );
                 Ok(Value::Null)
             }
             "net.close" => {
                 deps.relay
-                    .close(str_of(&params, "conn")?, &running.isolate.instance())
+                    .close(str_of(&params, "conn")?, &running.isolate.relay_owner())
                     .await;
                 Ok(Value::Null)
             }
@@ -548,7 +565,6 @@ impl Hosts {
                 needs(manifest, Uses::Exec)?;
                 mutating(call)?;
                 let cwd = in_mount(running, params.get("cwd").unwrap_or(&Value::Null), false)?;
-                let held = running.call_of(call.map(|c| c.call_id.as_str()));
                 self.exec_run(running, &params, held.as_ref(), cwd)
             }
             "exec.wait" => self.exec_wait(running, str_of(&params, "run")?).await,
@@ -571,7 +587,6 @@ impl Hosts {
                 .map_err(|refusal| refusal.message),
             "projects.list" => {
                 let target = self.creatable_in(manifest, app, params.get("app"))?;
-                let target = target.as_str().unwrap_or(app).to_string();
                 listed(
                     deps.catalogue
                         .projects()
@@ -611,7 +626,7 @@ impl Hosts {
             "models.for" => {
                 needs(manifest, Uses::Models)?;
                 let target = self.creatable_in(manifest, app, params.get("app"))?;
-                let target = target.as_str().unwrap_or(app);
+                let target = target.as_str();
                 let agent = deps.catalogue.record(target).and_then(|r| r.manifest.agent);
                 if agent.is_none() {
                     return Err(format!("{target} has no agent"));
@@ -631,7 +646,7 @@ impl Hosts {
             "models.effective" => {
                 needs(manifest, Uses::Models)?;
                 let target = self.creatable_in(manifest, app, params.get("app"))?;
-                let target = target.as_str().unwrap_or(app);
+                let target = target.as_str();
                 let kind = str_of(&params, "kind")?;
                 let Some(kind) = contract::models::model_kind(kind) else {
                     return Err(
@@ -961,13 +976,18 @@ impl Hosts {
     /// app only under this one's `sessions.create` grant: every app, or the
     /// ones the person named. An app that holds no conversations is
     /// refused with the choices.
-    fn creatable_in(&self, manifest: &Manifest, app: &str, named: Option<&Value>) -> Answer {
+    fn creatable_in(
+        &self,
+        manifest: &Manifest,
+        app: &str,
+        named: Option<&Value>,
+    ) -> Result<String, String> {
         let target = named
             .and_then(Value::as_str)
             .filter(|n| !n.is_empty())
             .unwrap_or(app);
         if target == app {
-            return Ok(Value::String(target.to_string()));
+            return Ok(target.to_string());
         }
         needs(manifest, Uses::SessionsCreate)?;
         let deps = &self.options.deps;
@@ -1020,7 +1040,7 @@ impl Hosts {
                 manifest.name
             )));
         }
-        Ok(Value::String(target.to_string()))
+        Ok(target.to_string())
     }
 
     fn sessions_create(
@@ -1034,7 +1054,7 @@ impl Hosts {
         needs(manifest, Uses::Sessions)?;
         mutating(call)?;
         let target = self.creatable_in(manifest, app, params.get("app"))?;
-        let target = target.as_str().unwrap_or(app);
+        let target = target.as_str();
         let agent_name = params
             .get("agent")
             .and_then(Value::as_str)

@@ -44,6 +44,22 @@ pub fn proof(bootstrap: &str, nonce: &str) -> String {
         .collect()
 }
 
+/// Whether a token is the bootstrap token. The two are compared as MACs
+/// of a fixed key, in a time that does not depend on where they differ.
+fn is_bootstrap(bootstrap: &str, token: Option<&str>) -> bool {
+    let mac_of = |value: &str| {
+        let mut mac = Hmac::<Sha256>::new_from_slice(b"hearthscale bootstrap")
+            .expect("an HMAC takes a key of any length");
+        mac.update(value.as_bytes());
+        mac
+    };
+    token.is_some_and(|token| {
+        mac_of(token)
+            .verify_slice(&mac_of(bootstrap).finalize().into_bytes())
+            .is_ok()
+    })
+}
+
 /// `/hello` answers before any token, with the proof of the daemon's
 /// identity when the client sent a nonce; with an attachment token it adds
 /// what an attached client reads at boot.
@@ -86,7 +102,7 @@ pub async fn register(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Failure> {
-    if bearer(&headers).as_deref() != Some(platform.bootstrap.as_str()) {
+    if !is_bootstrap(&platform.bootstrap, bearer(&headers).as_deref()) {
         return Err(refused(
             ErrorCode::Unauthorized,
             "registering an attachment needs the bootstrap token",

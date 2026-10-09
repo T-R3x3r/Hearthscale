@@ -3,8 +3,8 @@
 //! - the kit every view loads, as `ui/`: the sheets and fonts of the app
 //!   UI kit's build, `packages/app-ui/dist`, the same files the package
 //!   publishes, and the MCP Apps SDK's browser build as `ui/mcp-apps.js`.
-//!   The kit is built by the workspace's `pnpm build`; a checkout without
-//!   that build stages no kit, says so, and the daemon then serves none;
+//!   The kit is built by the workspace's `pnpm build`, which runs first: a
+//!   checkout without that build fails here;
 //! - esbuild, which `pack` and `dev` run to bundle an app's own sources:
 //!   the program esbuild publishes on npm for the build's target, of the
 //!   one version the CLI speaks, checked against the digest npm records
@@ -84,24 +84,19 @@ fn stage_kit(profile: &Path) {
     let kit = profile.join("ui");
     let _ = fs::remove_dir_all(&kit);
     if !built.is_dir() {
-        println!(
-            "cargo:warning=the app UI kit is not built ({} is missing); views get no kit",
+        panic!(
+            "the app UI kit is not built ({} is missing): run `pnpm build` first",
             built.display()
         );
-        return;
     }
     if let Err(e) = copy_kit(&built, &built, &kit) {
-        println!("cargo:warning=the kit was not staged: {e}");
-        return;
+        panic!("the kit was not staged: {e}");
     }
-    match sdk_entry(&sdk_package) {
-        Ok(entry) => {
-            println!("cargo:rerun-if-changed={}", entry.display());
-            if let Err(e) = fs::copy(&entry, kit.join("mcp-apps.js")) {
-                println!("cargo:warning=the MCP Apps SDK was not staged: {e}");
-            }
-        }
-        Err(e) => println!("cargo:warning=the MCP Apps SDK was not staged: {e}"),
+    let entry =
+        sdk_entry(&sdk_package).unwrap_or_else(|e| panic!("the MCP Apps SDK was not staged: {e}"));
+    println!("cargo:rerun-if-changed={}", entry.display());
+    if let Err(e) = fs::copy(&entry, kit.join("mcp-apps.js")) {
+        panic!("the MCP Apps SDK was not staged: {e}");
     }
 }
 

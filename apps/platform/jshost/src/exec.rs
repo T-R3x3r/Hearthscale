@@ -146,6 +146,7 @@ impl Hosts {
         );
         let mut read: Vec<PathBuf> = self
             .options
+            .deps
             .catalogue
             .dir_of(&start.app)
             .into_iter()

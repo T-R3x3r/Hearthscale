@@ -241,7 +241,7 @@ struct Plugin {
 /// How this command reaches one server once.
 enum Reach {
     Remote(String),
-    Bundled { entry: String, env: Vec<String> },
+    Bundled { entry: String },
 }
 
 /// One MCP server of the plugin as the app declares it.
@@ -429,9 +429,9 @@ fn base_name(command: &str) -> &str {
 
 /// The app's declaration of one server, or none with the reason noted. A
 /// local server maps when it is Node running one JavaScript file in the
-/// folder, and starts here with the values its `env` names taken from
-/// this command's environment; a remote one maps when it speaks
-/// Streamable HTTP.
+/// folder, and starts here with none of the variables its `env` names, as
+/// the person has entered no secret of the app yet; a remote one maps when
+/// it speaks Streamable HTTP.
 fn map_server(name: &str, spec: &Json, notes: &mut Notes) -> Option<Spec> {
     let key = format!("mcpServers.{name}");
     if let Some(url) = text_of(spec.get("url")) {
@@ -519,7 +519,7 @@ fn map_server(name: &str, spec: &Json, notes: &mut Notes) -> Option<Spec> {
     Some(Spec {
         name: name.to_string(),
         declaration,
-        reach: Reach::Bundled { entry, env },
+        reach: Reach::Bundled { entry },
     })
 }
 
@@ -631,16 +631,12 @@ async fn read_server(
     let reading = async {
         let opened = match &spec.reach {
             Reach::Remote(url) => open_remote(url)?,
-            Reach::Bundled { entry, env } => {
+            Reach::Bundled { entry } => {
                 let servers = servers.ok_or("the JS host is not running")?;
-                let mut values = vec![
+                let values = vec![
                     ("HOME".to_string(), "/home".to_string()),
                     ("USERPROFILE".to_string(), "/home".to_string()),
                 ];
-                values.extend(
-                    env.iter()
-                        .filter_map(|name| std::env::var(name).ok().map(|v| (name.clone(), v))),
-                );
                 open_bundled(
                     servers,
                     ServerSpec {

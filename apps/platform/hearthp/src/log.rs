@@ -1,7 +1,7 @@
 //! The daemon's local log under `<data>/logs`, one line per event, grouped
-//! by month and day. Prompts, tool arguments and file paths never enter it;
-//! `hearthscale logs` follows it. There is no telemetry and no crash
-//! reporter.
+//! by month and day: the daemon's own events, and the lines an app's
+//! backend, its programs and its servers write. `hearthscale logs` follows
+//! it. There is no telemetry and no crash reporter.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -26,15 +26,18 @@ impl LocalLog {
     }
 }
 
+/// The file of the day a moment of `now_iso` falls on, under the log's
+/// root.
+pub fn day_file(root: &Path, now: &str) -> PathBuf {
+    root.join(&now[..7]).join(format!("{}.log", &now[..10]))
+}
+
 impl Log for LocalLog {
     /// Appends one line; a write that fails is dropped, because the log is
     /// never a reason to stop the daemon.
     fn write(&self, source: &str, level: LogLevel, message: &str) {
         let now = now_iso();
-        let file = self
-            .root
-            .join(&now[..7])
-            .join(format!("{}.log", &now[..10]));
+        let file = day_file(&self.root, &now);
         let level = match level {
             LogLevel::Info => "INFO",
             LogLevel::Warn => "WARN",

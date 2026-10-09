@@ -305,8 +305,7 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   and the MCP Apps SDK's browser build) is served from `ui/` beside the
   binary. `hearthp`'s build script copies it there from
   `packages/app-ui/dist` and the SDK's package, so the workspace's
-  `pnpm build` runs before `cargo build`; a build without it warns and
-  serves no kit.
+  `pnpm build` runs before `cargo build`; a build without it fails.
 - A route a view reaches answers under `/view/<instance>` too, where axum
   nests the view's own parameter beside the route's: a handler reads its
   path parameters by name, never as one tuple. A path no route under the

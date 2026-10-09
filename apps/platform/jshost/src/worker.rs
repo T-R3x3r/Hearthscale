@@ -16,7 +16,6 @@ use fence::runs::{kill_tree, shell_quote};
 use fence::{Fence, Folders, RunPolicy, WrapOptions};
 use ports::{Log, LogLevel};
 use serde_json::{Value, json};
-use store::clock::now_iso;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -53,10 +52,9 @@ struct Channel {
 }
 
 impl Channel {
+    /// Marks the channel ended, then fails every request that waits: a
+    /// request made after the mark sees it and waits for nothing.
     fn end(&self, why: &str) {
-        for (_, waiter) in locked(&self.pending).drain() {
-            let _ = waiter.send(Err(why.to_string()));
-        }
         self.ended.send_if_modified(|ended| {
             if ended.is_some() {
                 return false;
@@ -64,6 +62,9 @@ impl Channel {
             *ended = Some(why.to_string());
             true
         });
+        for (_, waiter) in locked(&self.pending).drain() {
+            let _ = waiter.send(Err(why.to_string()));
+        }
     }
 }
 
@@ -193,12 +194,12 @@ pub struct Isolate {
     id: String,
     process: Arc<Process>,
     channel: Arc<Channel>,
-    pub since: String,
 }
 
 impl Isolate {
-    /// The instance a call to the isolate binds to.
-    pub fn instance(&self) -> String {
+    /// The owner the relay holds the isolate's connections under: unique
+    /// for the daemon's life, so no later isolate reaches them.
+    pub fn relay_owner(&self) -> String {
         format!("{}:{}", self.process.pid, self.id)
     }
 
@@ -207,13 +208,21 @@ impl Isolate {
     }
 
     /// One request to the isolate's code; it fails in words when the
-    /// isolate ends first.
+    /// isolate ends first. The end is read under the lock of the waiting
+    /// requests, so an end either comes first and is seen, or comes after
+    /// and fails this request too.
     pub fn request(&self, method: &str, params: Value) -> impl Future<Output = Answer> + use<> {
         let id = self.channel.next.fetch_add(1, Ordering::Relaxed);
         let (sender, answer) = oneshot::channel();
-        let ended = self.channel.ended.borrow().clone();
+        let ended = {
+            let mut pending = locked(&self.channel.pending);
+            let ended = self.channel.ended.borrow().clone();
+            if ended.is_none() {
+                pending.insert(id, sender);
+            }
+            ended
+        };
         if ended.is_none() {
-            locked(&self.channel.pending).insert(id, sender);
             let message = json!({ "hs": "req", "id": id, "method": method, "params": params });
             self.process
                 .send(wire::message(&self.id, &message.to_string()));
@@ -316,7 +325,6 @@ impl Worker {
             id,
             process,
             channel,
-            since: now_iso(),
         })
     }
 
