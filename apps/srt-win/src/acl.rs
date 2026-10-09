@@ -523,19 +523,7 @@ pub fn stamp_dir_inheriting(canonical_path: &str, deny_sid: Option<&str>) -> Res
 /// The `D:P` prefix in `sddl` is informational; `PROTECTED` is set
 /// here regardless via `PROTECTED_DACL_SECURITY_INFORMATION`.
 pub fn set_path_dacl_from_sddl(path: &str, sddl: &str, label: &str) -> Result<()> {
-    use windows::Win32::Security::GetSecurityDescriptorDacl;
-    let sd = crate::util::OwnedSd::from_sddl(sddl)
-        .with_context(|| format!("{label}: build SD from SDDL"))?;
-    let mut present = windows::core::BOOL::from(false);
-    let mut dacl: *mut ACL = std::ptr::null_mut();
-    let mut defaulted = windows::core::BOOL::from(false);
-    unsafe {
-        GetSecurityDescriptorDacl(sd.ptr, &mut present, &mut dacl, &mut defaulted)
-            .with_context(|| format!("{label}: GetSecurityDescriptorDacl"))?;
-    }
-    if !present.as_bool() || dacl.is_null() {
-        bail!("{label}: SDDL '{sddl}' yielded no DACL");
-    }
+    let (_sd, dacl) = crate::util::dacl_from_sddl(sddl, label)?;
     write_file_dacl(path, dacl, Protection::Protected).context(label.to_owned())
 }
 
@@ -615,19 +603,7 @@ pub fn set_handle_dacl_from_sddl(
     label: &str,
 ) -> Result<()> {
     use windows::Win32::Security::Authorization::{SE_FILE_OBJECT, SetSecurityInfo};
-    use windows::Win32::Security::GetSecurityDescriptorDacl;
-    let sd = crate::util::OwnedSd::from_sddl(sddl)
-        .with_context(|| format!("{label}: build SD from SDDL"))?;
-    let mut present = windows::core::BOOL::from(false);
-    let mut dacl: *mut ACL = std::ptr::null_mut();
-    let mut defaulted = windows::core::BOOL::from(false);
-    unsafe {
-        GetSecurityDescriptorDacl(sd.ptr, &mut present, &mut dacl, &mut defaulted)
-            .with_context(|| format!("{label}: GetSecurityDescriptorDacl"))?;
-    }
-    if !present.as_bool() || dacl.is_null() {
-        bail!("{label}: SDDL '{sddl}' yielded no DACL");
-    }
+    let (_sd, dacl) = crate::util::dacl_from_sddl(sddl, label)?;
     let r = unsafe {
         SetSecurityInfo(
             h.0,
@@ -939,11 +915,15 @@ pub fn sandbox_deny_present(canonical_path: &str, sandbox_sid: &str) -> Result<b
     let (_sd, dacl) = read_file_dacl(canonical_path)?;
     let denies = filter_aces(dacl, |hdr, body| {
         // ACCESS_DENIED_ACE layout: header (4) then Mask (u32 LE).
-        let mask = u32::from_le_bytes([body[4], body[5], body[6], body[7]]);
+        let mask = || {
+            body.get(4..8)
+                .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+                .map(u32::from_le_bytes)
+        };
         u32::from(hdr.AceType) == ACCESS_DENIED_ACE_TYPE
             && hdr.AceFlags & INHERITED_ACE == 0
             && hdr.AceFlags & want_flags == want_flags
-            && mask & want_mask == want_mask
+            && mask().is_some_and(|mask| mask & want_mask == want_mask)
             && ace_sid_is(body, sid_bytes)
     })?;
     Ok(!denies.0.is_empty())

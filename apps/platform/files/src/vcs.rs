@@ -16,7 +16,7 @@ use contract::files::VcsScope;
 use contract::surface::ErrorCode;
 use toolkit::paths::{is_inside, is_within, resolve};
 
-use crate::git::{FileFailure, diff_of, file_of, refs_of, repo_at, top_of};
+use crate::git::{FileFailure, Reader, diff_of, file_of, refs_of, repo_at, top_of};
 use crate::{Answer, Kind, No, Query, Shared, no, ok, read_refusal, refuse_denied};
 
 /// The refusal of a repository a view reads that reaches past its app's
@@ -121,7 +121,11 @@ async fn diff(
     for path in &paths {
         refuse_denied(&resolve(&root.join(path)), &hidden)?;
     }
-    let patch = diff_of(&root, scope, query.given("base"), &paths, &hidden)
+    let reader = Reader {
+        fence: &files.fence,
+        app: &app,
+    };
+    let patch = diff_of(&root, scope, query.given("base"), &paths, &hidden, &reader)
         .await
         .map_err(invalid)?;
     ok(patch)
@@ -149,7 +153,11 @@ async fn file(
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect::<Vec<_>>()
         .join("/");
-    match file_of(&root, scope, &relative).await {
+    let reader = Reader {
+        fence: &files.fence,
+        app: &app,
+    };
+    match file_of(&root, scope, &relative, &reader).await {
         Ok(text) => ok(text),
         Err(FileFailure::Io(e)) => Err(read_refusal(&e, Kind::File, "open", &full)),
         Err(FileFailure::Words(words)) => Err(invalid(words)),

@@ -38,7 +38,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::runs::{RunOutcome, find_bash};
-use crate::{Floor, Opened, RunPolicy, Wrapped};
+use crate::{FENCE_OWNER, Floor, Opened, RunPolicy, Wrapped, dirname};
 
 /// How long giving the folders may take before the process says so.
 const SLOW_KEEP: Duration = Duration::from_secs(2);
@@ -267,6 +267,52 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// How long an entry under the kept temp folder may sit untouched before
+/// a sweep removes it. A fenced run lasts far less than this, so an entry
+/// older than it belongs to no live run of any daemon of this user, and
+/// removing it cannot disturb a running command.
+const STALE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Removes the entries of `dir` whose last change is older than
+/// [`STALE_AFTER`]: the run folders of runs that ended without a release
+/// (a killed daemon), and the stale files Windows programs leave in the
+/// shared temp folder. A live run's folder is younger, so it is left; an
+/// entry a process still holds open does not remove, and the error is
+/// ignored. Missing or unreadable folders are nothing to sweep.
+fn sweep_stale(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let stale = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| now.duration_since(t).ok())
+            .is_some_and(|age| age > STALE_AFTER);
+        if !stale {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            let _ = std::fs::remove_dir_all(&path);
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+/// The folder a new path is made in: the nearest folder above it that
+/// exists. A volume root is never given as a folder to make a path in.
+fn made_in(path: &Path) -> Option<PathBuf> {
+    let mut above = dirname(path);
+    while !above.exists() && dirname(&above) != above {
+        above = dirname(&above);
+    }
+    (dirname(&above) != above).then_some(above)
+}
+
 pub struct Sandbox {
     floor: Floor,
     helper: std::sync::OnceLock<Placed>,
@@ -309,17 +355,25 @@ impl Sandbox {
                 "the Windows sandbox is not set up; run the administrator step in Settings".into(),
             );
         }
+        let temp_dir = self.floor.temp_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            sweep_stale(&temp_dir.join("runs"));
+            sweep_stale(&temp_dir.join("tmp"));
+        });
         let (low, high) = status.proxy_port_range;
         Ok(Opened {
             ports: (low..=high).collect(),
             enforced_through: "a sandbox account, file permissions and a network fence",
-            keeps: "each one keeps the hosts it started with, and reaches the folders given to any of them until their app or conversation is removed",
+            keeps: "each one reaches the hosts it started with and those allowed while it runs, and the folders given to any of them until their app or conversation is removed",
         })
     }
 
     /// The holders one process's folders are kept under: one per owner,
-    /// named by the owner and the process's label, each with the floor's
-    /// denies inside what it reaches. The data root is denied as a whole
+    /// named by the owner and the process's label, except the fence's own
+    /// folders, whose holder has one name of this data root's lifetime so
+    /// that it is shared by every command and is not left behind, per app,
+    /// when an app is removed. Each holder carries the floor's denies
+    /// inside what it reaches. The data root is denied as a whole
     /// rather than by its entries: a file the platform saves by a rename is
     /// a new file that inherits its folder's deny and would lose one of its
     /// own, and the folders a process is given inside the root carry grants
@@ -340,7 +394,8 @@ impl Sandbox {
             let held = by_owner.entry(folders.owner.as_str()).or_default();
             held.0.extend(folders.write.iter().cloned());
             held.1.extend(folders.read.iter().cloned());
-            held.2.extend(folders.create.iter().cloned());
+            held.2
+                .extend(folders.create.iter().filter_map(|p| made_in(p)));
         }
         by_owner
             .into_iter()
@@ -355,8 +410,13 @@ impl Sandbox {
                     .filter(|p| !is_inside_any(p, &write))
                     .collect();
                 let reach: Vec<PathBuf> = write.iter().chain(&read).cloned().collect();
+                let name = if owner == FENCE_OWNER {
+                    format!("{}{owner}", self.held)
+                } else {
+                    format!("{}{owner} {label}", self.held)
+                };
                 srt_win::Request {
-                    name: format!("{}{owner} {label}", self.held),
+                    name,
                     read: read.iter().map(|p| text(p)).collect(),
                     write: write.iter().map(|p| text(p)).collect(),
                     create: create.iter().map(|p| text(p)).collect(),
@@ -420,10 +480,19 @@ impl Sandbox {
             }
         }
         // A folder of the run's own, inside the kept temp folder, holds its
-        // home and its temp, so nothing one run leaves in the account's
-        // profile reaches the next.
+        // home, so nothing one run leaves in the account's profile reaches
+        // the next; it and the run's own temp inside it go at release.
         let own = self.floor.temp_dir.join("runs").join(random_hex(8));
-        let temp = own.join("tmp");
+        let run_temp = own.join("tmp");
+        std::fs::create_dir_all(&run_temp).map_err(|e| format!("{}: {e}", run_temp.display()))?;
+        // Git Bash's MSYS runtime fixes /tmp from TEMP once per account and
+        // holds it while any process of the account lives, so TEMP must name
+        // a folder that outlives one run; a run's own folder, which release
+        // deletes, would leave a later run's /tmp on a folder that is gone.
+        // So TEMP and TMP name one folder of the account's lifetime, under
+        // the kept temp folder, and TMPDIR, which bash and mktemp read first,
+        // gives each run its own temp that goes with it.
+        let temp = self.floor.temp_dir.join("tmp");
         std::fs::create_dir_all(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
         // Schannel checks a certificate's revocation over a connection of its
         // own, which ignores the proxy and meets the firewall: curl, which
@@ -440,6 +509,7 @@ impl Sandbox {
             ("USERPROFILE", text(&own)),
             ("TEMP", text(&temp)),
             ("TMP", text(&temp)),
+            ("TMPDIR", text(&run_temp)),
             ("HTTP_PROXY", http.into()),
             ("HTTPS_PROXY", http.into()),
             ("http_proxy", http.into()),

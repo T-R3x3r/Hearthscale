@@ -257,7 +257,21 @@ impl Sandbox {
     ) -> Result<Wrapped, String> {
         let found = self.found.get().ok_or("the sandbox is not open")?;
         let own = posix::run_folder(&self.floor.temp_dir)?;
-        let reach = posix::reach(&self.floor, policy);
+        let mut reach = posix::reach(&self.floor, policy);
+        // Bubblewrap binds only what exists, so a new path the process may
+        // make is made here as an empty file and given alone.
+        let made: Vec<PathBuf> = reach
+            .create
+            .drain(..)
+            .filter(|path| {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path)
+                    .is_ok()
+            })
+            .collect();
+        reach.write.extend(made);
         let text = |p: &Path| p.to_string_lossy().into_owned();
         let ports = pass.ports();
         let mut argv: Vec<String> = [
@@ -364,13 +378,14 @@ async fn take_handovers(
     loop {
         tokio::select! {
             () = proxy.closed() => break,
-            accepted = listener.accept() => {
-                if let Ok((stream, _)) = accepted {
+            accepted = listener.accept() => match accepted {
+                Ok((stream, _)) => {
                     let proxy = proxy.clone();
                     tokio::spawn(async move {
                         let _ = take_handover(stream, &proxy).await;
                     });
                 }
+                Err(_) => tokio::time::sleep(crate::proxy::ACCEPT_REST).await,
             }
         }
     }
