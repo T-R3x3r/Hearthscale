@@ -208,7 +208,7 @@ pub fn conversation_owner(app: &str, session: &str) -> String {
 
 /// The owner of the temp folder and the working folder of a process whose
 /// policy names no owner, which is never forgotten.
-const FENCE_OWNER: &str = "fence";
+pub(crate) const FENCE_OWNER: &str = "fence";
 
 /// The app or the conversation an owner's name names; none for the
 /// platform's own owners.

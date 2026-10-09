@@ -38,7 +38,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::runs::{RunOutcome, find_bash};
-use crate::{Floor, Opened, RunPolicy, Wrapped, dirname};
+use crate::{FENCE_OWNER, Floor, Opened, RunPolicy, Wrapped, dirname};
 
 /// How long giving the folders may take before the process says so.
 const SLOW_KEEP: Duration = Duration::from_secs(2);
@@ -369,8 +369,11 @@ impl Sandbox {
     }
 
     /// The holders one process's folders are kept under: one per owner,
-    /// named by the owner and the process's label, each with the floor's
-    /// denies inside what it reaches. The data root is denied as a whole
+    /// named by the owner and the process's label, except the fence's own
+    /// folders, whose holder has one name of this data root's lifetime so
+    /// that it is shared by every command and is not left behind, per app,
+    /// when an app is removed. Each holder carries the floor's denies
+    /// inside what it reaches. The data root is denied as a whole
     /// rather than by its entries: a file the platform saves by a rename is
     /// a new file that inherits its folder's deny and would lose one of its
     /// own, and the folders a process is given inside the root carry grants
@@ -407,8 +410,13 @@ impl Sandbox {
                     .filter(|p| !is_inside_any(p, &write))
                     .collect();
                 let reach: Vec<PathBuf> = write.iter().chain(&read).cloned().collect();
+                let name = if owner == FENCE_OWNER {
+                    format!("{}{owner}", self.held)
+                } else {
+                    format!("{}{owner} {label}", self.held)
+                };
                 srt_win::Request {
-                    name: format!("{}{owner} {label}", self.held),
+                    name,
                     read: read.iter().map(|p| text(p)).collect(),
                     write: write.iter().map(|p| text(p)).collect(),
                     create: create.iter().map(|p| text(p)).collect(),
