@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use toolkit::paths::is_inside;
+
 /// The folder every path a server names starts in.
 pub(super) const HOME: &str = "/home";
 
@@ -118,7 +120,17 @@ impl Folders {
         if let Some(last) = last {
             real.push(last);
         }
+        // A write follows the whole path, so a link on the way, dangling
+        // or not, is refused unless the place it leads to lies in the data
+        // folder; `real_prefix` leaves a dangling last link unfollowed, so
+        // its text is followed here. A write that does not follow acts on
+        // the link itself, and a read's containment is already by the real
+        // path of the part that exists.
         let inside = match reach {
+            Reach::Write if follow => {
+                let landing = toolkit::paths::real(&joined_lexical(base, &parts));
+                is_inside(&landing, &self.data)
+            }
             Reach::Write => real.starts_with(&self.data),
             Reach::Read => [&self.package, &self.data]
                 .into_iter()
@@ -137,6 +149,13 @@ impl Folders {
     pub fn is_data(&self, real: &Path) -> bool {
         real == self.data
     }
+}
+
+/// `base` with each part appended by its text, no link followed.
+fn joined_lexical(base: &Path, parts: &[&str]) -> PathBuf {
+    let mut path = base.to_path_buf();
+    path.extend(parts);
+    path
 }
 
 /// `base` joined with `parts`, with the longest part of it that exists

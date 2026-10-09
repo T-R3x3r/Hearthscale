@@ -312,7 +312,7 @@ export const TERMINAL_SLOT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The least size the shell draws a slot at, in CSS pixels: a `chat` or
  *  `terminal` slot this wide and high, a `composer` or `cards` slot this
- *  wide. */
+ *  wide with this much of the view above its bottom edge. */
 export const SLOT_MIN_WIDTH = 280;
 export const SLOT_MIN_HEIGHT = 200;
 

@@ -6,14 +6,14 @@
  * admits, because Electron keeps one request listener per event; the
  * engine's page preload and header listener hide ad elements as the
  * library itself attaches them. The engine is kept on disk as it
- * serializes itself, and built again from the list once the list's own
- * `Expires` time has passed. The person turns it on or off;
+ * serializes itself, and a start after the list's own `Expires` time has
+ * passed builds it again from the list. The person turns it on or off;
  * `ad-blocking.json` of the client's shared folder keeps the choice.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { ipcMain, net, type Session } from 'electron';
+import { ipcMain, session, type Session } from 'electron';
 import { ElectronBlocker, fetchLists } from '@ghostery/adblocker-electron';
 import { readSetting, writeSetting } from './setting-file.ts';
 
@@ -103,9 +103,12 @@ export class AdBlocking {
   /** Builds the engine from the list and keeps it. The list comes through
    *  Chromium's network stack: Node's fetch, reading a body this large on
    *  a busy machine, can fail an assertion of its own on the socket's end,
-   *  an exception no caller can catch. */
+   *  an exception no caller can catch. It comes on a session of its own,
+   *  outside the window's, whose request filter admits no request of no
+   *  frame. */
   private async build(): Promise<void> {
-    const [list] = await fetchLists((url) => net.fetch(url), [LIST]);
+    const fetcher = session.fromPartition('ad-blocking-list');
+    const [list] = await fetchLists((url) => fetcher.fetch(url), [LIST]);
     if (list === undefined) throw new Error(`${LIST} answered nothing`);
     const engine = ElectronBlocker.parse(list, {
       loadNetworkFilters: true,

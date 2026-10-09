@@ -27,7 +27,7 @@ use ports::agents::Agents;
 use serde_json::json;
 use store::sessions::SessionStore;
 use toolkit::files::{Kind, NOT_A_FILE, read_words};
-use toolkit::paths::{is_inside_any, resolve};
+use toolkit::paths::{is_within_any, reaches_any, resolve};
 
 /// The folders and files the person gave an app, by its id.
 pub type MountsOf = dyn Fn(&str) -> Vec<PathBuf> + Send + Sync;
@@ -147,9 +147,10 @@ impl Files {
     }
 
     /// Whether a view reads past its app's mounts at `path`; a window
-    /// never does.
+    /// never does. A link, a junction or a short name that leads out of
+    /// the mounts is past them, so the real path is compared too.
     fn outside_mounts(&self, caller: &Caller, path: &Path, app: &str) -> bool {
-        caller.view.is_some() && !is_inside_any(path, &(self.mounts_of)(app))
+        caller.view.is_some() && !is_within_any(path, &(self.mounts_of)(app))
     }
 
     /// The path a panel read names in the query parameter `name`, resolved,
@@ -180,9 +181,11 @@ impl Files {
     }
 }
 
-/// Refuses a path inside the deny-read set a panel reads under.
+/// Refuses a path inside the deny-read set a panel reads under, as written
+/// or by its real path, so a link, a junction or a short name reaches
+/// nothing the written path does not.
 fn refuse_denied(path: &Path, denied: &[PathBuf]) -> Result<(), No> {
-    if is_inside_any(path, denied) {
+    if reaches_any(path, denied) {
         return Err(no(ErrorCode::Refused, DENY_READ_WORDS));
     }
     Ok(())

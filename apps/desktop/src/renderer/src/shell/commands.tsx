@@ -81,7 +81,7 @@ export function useCommands({
       case 'settings.open':
         openSettings();
         return true;
-      case 'sidebar.toggle':
+      case 'settings.navigation':
         setCollapsed((c) => !c);
         return true;
       case 'tab.new': {

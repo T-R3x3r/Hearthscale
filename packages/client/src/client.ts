@@ -707,7 +707,10 @@ export function connect(
     },
     capabilities: {
       list: (app) => call('GET', `/capabilities${query({ app })}`),
-      call: (app, name, input) => call('POST', `/capabilities/${app}/${name}/call`, { input }),
+      call: (app, name, input) =>
+        call('POST', `/capabilities/${encodeURIComponent(app)}/${encodeURIComponent(name)}/call`, {
+          input,
+        }),
     },
     market: {
       list: () => call('GET', '/market'),
@@ -963,6 +966,10 @@ async function* follow(
     let told = false;
     try {
       const body = await transport.stream('GET', `/events?after=${cursor}`, undefined, signal);
+      if (signal.aborted) {
+        void body.cancel().catch(() => {});
+        return;
+      }
       if (dropped) {
         dropped = false;
         yield { type: 'resync' };
@@ -985,15 +992,13 @@ async function* follow(
     const wait =
       Math.min(RECONNECT_MAX_MS, 500 * 2 ** Math.min(attempt, 6)) * (0.5 + Math.random());
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, wait);
-      signal.addEventListener(
-        'abort',
-        () => {
-          clearTimeout(timer);
-          resolve();
-        },
-        { once: true },
-      );
+      const done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, wait);
+      signal.addEventListener('abort', done, { once: true });
     });
   }
 }

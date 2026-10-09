@@ -6,16 +6,17 @@
  * its removal, and goes once the platform holds neither, as when the
  * person deletes what the app left behind. The client keeps the apps
  * whose views or pages ran here. The window clears a view origin from
- * inside, with `hs-view://view.<app>/forget.html`, because that storage
+ * inside, with `hs-view://<app>.view/forget.html`, because that storage
  * lies in the window's partition, where no session call clears one
  * origin; then this clears the rest and forgets the app.
  */
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ipcMain, type BrowserWindow } from 'electron';
+import type { BrowserWindow } from 'electron';
 import { APP_ID_PATTERN } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
+import { answer } from './window-channels.ts';
 
 export class AppStorage {
   /** The apps whose views or web pages ran in this client. */
@@ -35,14 +36,10 @@ export class AppStorage {
   ) {
     this.file = join(options.dataDir, 'app-storage.json');
     this.apps = new Set(this.read());
-    ipcMain.handle('hs:app-storage:apps', (event) =>
-      event.sender === options.window.webContents ? [...this.apps] : [],
-    );
-    ipcMain.handle('hs:app-storage:gone', (event) =>
-      event.sender === options.window.webContents ? this.gone() : [],
-    );
-    ipcMain.handle('hs:app-storage:forget', async (event, app: unknown) => {
-      if (event.sender !== options.window.webContents || typeof app !== 'string') return;
+    answer('hs:app-storage:apps', () => [...this.apps]);
+    answer('hs:app-storage:gone', () => this.gone());
+    answer('hs:app-storage:forget', async (_event, app: unknown) => {
+      if (typeof app !== 'string') return;
       if (!this.apps.has(app)) return;
       await options.clearWeb(app);
       this.apps.delete(app);

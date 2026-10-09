@@ -4,7 +4,8 @@
  * `web` surface declares for the page's origin before the page's own
  * scripts run. It offers the shell the password the person sends with a
  * sign-in form, and fills a sign-in form with a saved password when the
- * person reaches for one of its fields. The main process keeps the
+ * person presses one of its fields or moves into one with Tab; a focus
+ * the page's own code moves fills nothing. The main process keeps the
  * passwords in the system's keychain and answers each frame only for its
  * own origin.
  */
@@ -55,6 +56,27 @@ function write(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+/** Fills an empty sign-in form that a field belongs to with the password
+ *  the keychain keeps for this origin and the account the form names, or
+ *  with the first one while it names none. */
+function fill(field: HTMLInputElement): void {
+  const password = passwordNear(field);
+  if (!password || password.value) return;
+  void (
+    ipcRenderer.invoke('hs:web-fill') as Promise<{ username: string; password: string }[]>
+  ).then((saved) => {
+    if (password.value) return;
+    const account = accountOf(password);
+    const chosen = account?.value ? saved.find((s) => s.username === account.value) : saved[0];
+    if (!chosen) return;
+    if (account && !account.value) write(account, chosen.username);
+    write(password, chosen.password);
+  });
+}
+
+/** Whether the person's own Tab press is moving the focus now. */
+let tabbing = false;
+
 // A form is sent by its submit, by Enter in one of its fields, or by a
 // press of one of its buttons, whichever the page listens for.
 addEventListener(
@@ -70,6 +92,11 @@ addEventListener(
   'keydown',
   (e) => {
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement) offer(passwordNear(e.target));
+    // The focus moves within the Tab press's own task.
+    if (e.key === 'Tab' && e.isTrusted) {
+      tabbing = true;
+      setTimeout(() => (tabbing = false));
+    }
   },
   true,
 );
@@ -83,25 +110,20 @@ addEventListener(
   true,
 );
 
-// The person's reach for an empty sign-in field fills the form with the
-// password the keychain keeps for this origin and the account the form
-// names, or with the first one while it names none.
+// The person's press on a sign-in field, or a Tab press that moves the
+// focus into one, fills its form. A press or a key the page's own code
+// dispatches is not trusted.
+addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.isTrusted && e.target instanceof HTMLInputElement) fill(e.target);
+  },
+  true,
+);
 addEventListener(
   'focusin',
   (e) => {
-    if (!(e.target instanceof HTMLInputElement)) return;
-    const password = passwordNear(e.target);
-    if (!password || password.value) return;
-    void (
-      ipcRenderer.invoke('hs:web-fill') as Promise<{ username: string; password: string }[]>
-    ).then((saved) => {
-      if (password.value) return;
-      const account = accountOf(password);
-      const chosen = account?.value ? saved.find((s) => s.username === account.value) : saved[0];
-      if (!chosen) return;
-      if (account && !account.value) write(account, chosen.username);
-      write(password, chosen.password);
-    });
+    if (tabbing && e.target instanceof HTMLInputElement) fill(e.target);
   },
   true,
 );

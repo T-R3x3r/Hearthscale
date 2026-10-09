@@ -107,7 +107,7 @@ A view acts as its app. What it reads and changes is its app's own, and the plat
 
 A request that sends the person's words, deletes what cannot come back, opens something on the person's screen or reaches out runs only on a click inside the view: right after the person's own click or key press in it. Without one, it is refused in words, such as `hearthscale/sessions/send runs only on a click inside the view`. Hearthscale reads the click from the browser engine itself, so a view cannot claim one.
 
-These need a click: a tool that changes something or reaches out, `ui/message`, `ui/download-file`, a `hearthscale:` link, `hearthscale/ui/focus-slot`, `open-modal` and `select-files`, the extensions `sessions/create` with a message, `sessions/send`, `sessions/delete`, `sessions/projects/delete`, `roots/request`, `surfaces/open`, `openai/files/open`, `peers/create` and `peers/join`, and the `hearthscale/web/*` methods that print, open a tab, clear, change a password, a download or a browser setting. Everything else answers without one.
+These need a click: a tool that changes something or reaches out, `ui/message`, `ui/download-file`, `ui/open-link`, `hearthscale/ui/focus-slot`, `open-modal` and `select-files`, the extensions `sessions/create` with a message, `sessions/send`, `sessions/delete`, `sessions/projects/delete`, `roots/request`, `surfaces/open`, `openai/files/open`, `peers/create` and `peers/join`, and the `hearthscale/web/*` methods that print, open a tab, clear, change a password, a download or a browser setting. Everything else answers without one.
 
 ## Call a tool {#tools}
 
@@ -146,7 +146,7 @@ A tool's [structured result](/docs/developers/apps/tools#answer-a-useful-result)
 
 ## Links
 
-`ui/open-link`, the library's `openLink`, opens an `https:` address in the person's browser, with no click needed: in a tab of the browser app the person picked, else in the system's browser. A `hearthscale:` link, such as `hearthscale://open?app=<id>&surface=<id>&path=<address>`, needs a click; see [Deep links](/docs/developers/apps/files#links). Any other scheme is refused.
+`ui/open-link`, the library's `openLink`, opens an `https:` address in the person's browser on a click inside the view: in a tab of the browser app the person picked, else in the system's browser. A `hearthscale:` link, such as `hearthscale://open?app=<id>&surface=<id>&path=<address>`, opens what it names on a click too; see [Deep links](/docs/developers/apps/files#links). Any other scheme is refused.
 
 ## What a view cannot do
 

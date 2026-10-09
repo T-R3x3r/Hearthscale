@@ -154,7 +154,6 @@ function FieldControl({
             aria-label={field.title}
             variant={(field.format && INPUT_VARIANT[field.format]) ?? 'text'}
             value={value as string}
-            {...(field.maxLength !== undefined && { maxLength: field.maxLength })}
             onChange={(e) => set(e.target.value)}
             onKeyDown={submitOnEnter}
           />

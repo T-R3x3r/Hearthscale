@@ -1,5 +1,7 @@
-//! What a value is to the JavaScript side that reads and writes the same
-//! files and answers: an object lists its integer-like keys first, in
+//! String, number, object and collation rules that match a JavaScript
+//! runtime, so a value the platform writes, measures, cuts or orders reads
+//! the same way to the app backends that run in V8 and to a model trained
+//! on JavaScript output: an object lists its integer-like keys first, in
 //! ascending order, then the rest in the order they came; a whole number
 //! has no fraction; strings sort by their UTF-16 code units, measure and
 //! cut in them, and compare by locale as ICU's root collation does; a

@@ -6,14 +6,13 @@ description: Work with tiles and tabs from the keyboard, and change the bindings
 Open **Settings → Keybindings** to see or change the bindings on this computer.
 
 :::figure{caption="Select a binding in Settings → Keybindings to change it."}
-![The Keybindings page in a Settings tab, with the shortcuts for the sidebar, a new browser tab, Settings, Split right, Maximize or restore tile and Close tab, and the composer's keys below them.](/docs/images/keybindings-light.jpg)
+![The Keybindings page in a Settings tab, with the commands to fold the Settings navigation, open a new browser tab, Settings, Split right, Maximize or restore tile and Close tab, and the composer's keys below them.](/docs/images/keybindings-light.jpg)
 :::
 
 ## Default shortcuts
 
 | Action                   | Windows and Linux | macOS |
 | ------------------------ | ----------------- | ----- |
-| Toggle sidebar           | Ctrl+B            | ⌃B    |
 | New browser tab          | Ctrl+T            | ⌃T    |
 | Open settings            | Ctrl+,            | ⌃,    |
 | Split right              | Ctrl+\            | ⌃\    |
@@ -22,10 +21,11 @@ Open **Settings → Keybindings** to see or change the bindings on this computer
 
 On macOS, **⌃ means Control**, not Command. These are the defaults; a binding you changed in Settings takes their place.
 
-- **Toggle sidebar** folds the navigation of the Settings tab to its icons, and opens it again. An app's own sidebar, such as Ash's, has a button of its own.
 - **New browser tab** opens a page of your [browser app](/docs/app/use/browser) as a tab in the tile you work in. It does nothing while web links open in your system's browser.
 - **Open settings** opens Settings as a tab, or brings its tab to the front.
 - **Split right**, **Maximize or restore tile** and **Close tab** act on the tile you work in ([Tiles, tabs and the rail](/docs/app/use/workspace)).
+
+**Toggle settings navigation** folds the navigation of the Settings tab to its icons, and opens it again. It has no shortcut until you give it one. An app's own sidebar, such as Ash's, has a button of its own.
 
 ## Change a binding
 

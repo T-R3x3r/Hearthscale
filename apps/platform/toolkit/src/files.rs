@@ -55,9 +55,10 @@ pub fn read_words(error: &io::Error, kind: Kind, syscall: &str, path: &Path) -> 
     }
 }
 
-/// A failed file operation in the words Node gives it, such as
-/// `ENOENT: no such file or directory, open 'C:\notes\a.md'`, which the
-/// answers of both daemons carry.
+/// A failed file operation as one line with the error code first, such as
+/// `ENOENT: no such file or directory, open 'C:\notes\a.md'`. A model and
+/// an app's backend read these lines, so the shape stays the same for
+/// every file tool.
 pub fn node_words(error: &io::Error, syscall: &str, path: &Path) -> String {
     use io::ErrorKind::*;
     let (code, words) = match error.kind() {

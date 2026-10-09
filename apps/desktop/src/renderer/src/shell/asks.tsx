@@ -6,7 +6,7 @@
  * the tile of that app, which alone dims; else floating over the
  * workspace. Beside them dock the catalogue entries an agent proposed.
  */
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { extensionsFor, type Ask, type AskAnswer } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
@@ -98,6 +98,12 @@ export function useAsks({
         ? held
         : { ...held, [tab]: docks };
     });
+  // The press guard's clock of a request that is answered goes with it.
+  useEffect(() => {
+    for (const key of shownAt.keys()) {
+      if (!asks.some((ask) => key.startsWith(`${ask.id}:`))) shownAt.delete(key);
+    }
+  }, [asks]);
 
   /** Accepting a proposal installs the entry; an installed app the rail
    *  shows opens on its surface, any other on its settings page. */

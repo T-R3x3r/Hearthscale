@@ -52,7 +52,7 @@ use toolkit::edit_match::{
 };
 use toolkit::files::{atomic_write, node_words};
 use toolkit::js;
-use toolkit::paths::{in_one_file, is_inside, is_one_file, resolve, same_path};
+use toolkit::paths::{in_one_file, is_inside, is_one_file, is_within, resolve, same_path};
 
 use crate::hosts::{Hosts, Running, RunningCall};
 use crate::logins::{LoginAsk, LoginCaller, Logins};
@@ -190,7 +190,7 @@ fn in_mount(running: &Running, params: &Value, write: bool) -> Result<PathBuf, S
         return in_one_file(base, path).ok_or_else(|| format!("\"{root}\" is the one file {name}"));
     }
     let target = resolve(&base.join(if path.is_empty() { "." } else { path }));
-    if !is_inside(&target, base) {
+    if !is_inside(&target, base) || !is_within(&target, base) {
         return Err(format!("\"{path}\" leaves the mount"));
     }
     Ok(target)
@@ -716,12 +716,17 @@ impl Hosts {
             "fs.read" => {
                 needs(manifest, Uses::Roots)?;
                 let target = in_mount(running, &params, false)?;
-                let bytes = std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
-                if bytes.contains(&0) {
+                use std::io::Read;
+                let file =
+                    std::fs::File::open(&target).map_err(|e| node_words(&e, "open", &target))?;
+                let mut head = Vec::new();
+                file.take(READ_MAX_BYTES as u64)
+                    .read_to_end(&mut head)
+                    .map_err(|e| node_words(&e, "read", &target))?;
+                if head.contains(&0) {
                     return Err(format!("{} is a binary file", str_of(&params, "path")?));
                 }
-                let head = &bytes[..bytes.len().min(READ_MAX_BYTES)];
-                let text = String::from_utf8_lossy(head);
+                let text = String::from_utf8_lossy(&head);
                 let lines: Vec<&str> = text
                     .split('\n')
                     .map(|l| l.strip_suffix('\r').unwrap_or(l))

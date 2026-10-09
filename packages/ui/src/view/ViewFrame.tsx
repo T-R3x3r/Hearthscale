@@ -749,7 +749,10 @@ export function ViewFrame({
         params.uri,
         extra._meta as Record<string, unknown> | undefined,
       );
-    // The file resources of a view's app: a watch, its end, and a write.
+    // Every request the SDK has no handler of its own for: the slots, the
+    // focus and the name of the tab, modals, picked and uploaded files,
+    // saved state, the watches and writes of resources, the tab's web page
+    // and the `hearthscale/*` extensions.
     protocolOf(bridge).fallbackRequestHandler = async (request) => {
       const params = (request.params ?? {}) as Record<string, unknown>;
       const { source: live } = latest.current;
@@ -897,14 +900,12 @@ export function ViewFrame({
       }
       return { isError: false };
     };
-    // An `https:` page opens in the person's browser; a `hearthscale:` link
-    // opens what it names in the window, on a click inside the view.
+    // On a click inside the view, an `https:` page opens in the person's
+    // browser and a `hearthscale:` link opens what it names in the window.
     bridge.onopenlink = async (params, extra) => {
-      const own = /^hearthscale:/i.test(params.url);
-      if (!own && !/^https:\/\//i.test(params.url))
+      if (!/^(hearthscale:|https:\/\/)/i.test(params.url))
         throw new Error('only an https: or a hearthscale: link opens');
-      if (own && !clicked(extra._meta))
-        throw new Error('a hearthscale: link opens on a click inside the view');
+      if (!clicked(extra._meta)) throw new Error('a link opens on a click inside the view');
       latest.current.source.openLink(params.url, target.app);
       return { isError: false };
     };

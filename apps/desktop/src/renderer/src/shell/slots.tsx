@@ -49,12 +49,14 @@ import type { TabHistory } from './workspace/history.ts';
 import { widgetStateOf } from './workspace/widgetState.ts';
 
 /** Whether a slot has the least size the shell draws it at, in a box of
- *  this size. */
+ *  this size: a chat or a terminal fills a slot at least this high, and a
+ *  composer or the cards, which grow upward from the slot's bottom edge,
+ *  have at least this height of the box above that edge. */
 function fits(slot: HostSlot, box: { width: number; height: number }): boolean {
   const width = box.width - slot.insets.left - slot.insets.right;
-  const height = box.height - slot.insets.top - slot.insets.bottom;
   const tall = slot.kind === 'chat' || slot.kind === 'terminal';
-  return width >= SLOT_MIN_WIDTH && (!tall || height >= SLOT_MIN_HEIGHT);
+  const height = box.height - slot.insets.bottom - (tall ? slot.insets.top : 0);
+  return width >= SLOT_MIN_WIDTH && height >= SLOT_MIN_HEIGHT;
 }
 
 /** The folders and files the person gave an app, read again as its grants
