@@ -191,22 +191,32 @@ fn reason(row: &Value) -> String {
 /// surveys one row before it starts the next.
 const IDLE_POLLS: u32 = 20;
 
-/// Waits for the Server's first-boot fetch of this machine's default
-/// engines, reporting the row in flight, and ends once every default row is
-/// on disk and the text engine runs. A default row the survey finds
-/// unusable ends the set-up: this machine has no engine.
+/// Waits for the Server to fetch the engine it selected for each kind,
+/// reporting the row in flight, and ends once every selected row is on
+/// disk and the text engine runs. A first boot selects this machine's
+/// default rows; a Server data root kept from an earlier install keeps the
+/// person's own selection, and only that is fetched. A selected row the
+/// survey finds unusable ends the set-up: this machine has no engine.
 pub fn wait_engines(
     d: &Daemon,
     mut report: impl FnMut(Option<EngineProgress>),
 ) -> Result<(), Fail> {
     let mut idle = 0u32;
     loop {
-        let all = rows(&d.get("/local/engines")?);
-        let defaults: Vec<&Value> = all
+        let doc = d.get("/local/engines")?;
+        let selected: Vec<&str> = doc["selected"]
+            .as_object()
+            .map(|kinds| kinds.values().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let all = rows(&doc);
+        let chosen: Vec<&Value> = all
             .iter()
-            .filter(|r| r["default"] == true && r["cpu"]["arch"] == arch())
+            .filter(|r| {
+                let name = format!("{}@{}", text(&r["name"]), text(&r["build"]));
+                selected.contains(&name.as_str())
+            })
             .collect();
-        if let Some(row) = defaults.iter().find(|r| r["installing"].is_object()) {
+        if let Some(row) = chosen.iter().find(|r| r["installing"].is_object()) {
             idle = 0;
             report(Some(EngineProgress {
                 name: text(&row["gpu"]["framework"]),
@@ -216,7 +226,7 @@ pub fn wait_engines(
             sleep(Duration::from_millis(250));
             continue;
         }
-        if let Some(row) = defaults.iter().find(|r| r["installed"] != true) {
+        if let Some(row) = chosen.iter().find(|r| r["installed"] != true) {
             idle += 1;
             if idle > IDLE_POLLS {
                 return Err(again(format!(
@@ -229,10 +239,7 @@ pub fn wait_engines(
             sleep(Duration::from_millis(250));
             continue;
         }
-        if let Some(row) = defaults
-            .iter()
-            .find(|r| r["status"]["state"] != "compatible")
-        {
+        if let Some(row) = chosen.iter().find(|r| r["status"]["state"] != "compatible") {
             return Err(never(format!(
                 "The {} engine cannot run on this computer: {}.",
                 text(&row["gpu"]["framework"]),
@@ -339,15 +346,30 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     let memory_mib = host["memoryMib"].as_u64().unwrap_or(0);
     let tier = text(&host["tier"]);
 
-    let pack = rows(&d.get("/local/engines")?).into_iter().find_map(|row| {
+    // A graphics make one of the surveyed devices carries.
+    let carried = |make: &str| {
+        devices
+            .iter()
+            .any(|dv| dv.name.to_uppercase().contains(&make.to_uppercase()))
+    };
+    let engines = d.get("/local/engines")?;
+    // A text engine the Server already runs on this machine's graphics,
+    // which a Server data root kept from an earlier install holds, is the
+    // person's choice: no pack replaces it.
+    let held = engines["selected"]["llama.cpp"].as_str();
+    let accelerated = rows(&engines).iter().any(|row| {
+        held == Some(format!("{}@{}", text(&row["name"]), text(&row["build"])).as_str())
+            && row["installed"] == true
+            && row["gpu"]["make"].as_str().is_some_and(carried)
+    });
+    let pack = rows(&engines).into_iter().find_map(|row| {
         let make = row["gpu"]["make"].as_str()?.to_owned();
-        let fits = row["default"] == false
+        let fits = !accelerated
+            && row["default"] == false
             && row["engine"] == "llama.cpp"
             && row["cpu"]["arch"] == arch()
             && row["installed"] != true
-            && devices
-                .iter()
-                .any(|dv| dv.name.to_uppercase().contains(&make.to_uppercase()));
+            && carried(&make);
         fits.then(|| Pack {
             name: text(&row["name"]),
             selection: format!("{}@{}", text(&row["name"]), text(&row["build"])),

@@ -21,9 +21,11 @@ const CARGO = [
 ];
 const TAURI = ['apps/inference/shell/tauri.conf.json', 'apps/installer/tauri.conf.json'];
 
+// A semantic version with an optional pre-release, such as 0.2.0-test.1,
+// which every one of the three toolchains takes.
 const version = JSON.parse(read(SOURCE)).version;
-if (!/^\d+\.\d+\.\d+$/.test(version)) {
-  throw new Error(`${SOURCE}: "${version}" is not an x.y.z version`);
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/.test(version)) {
+  throw new Error(`${SOURCE}: "${version}" is not an x.y.z or x.y.z-pre version`);
 }
 
 // The `version` key of the `[package]` table, or of the `[workspace.package]`
