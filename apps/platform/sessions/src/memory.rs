@@ -3,6 +3,8 @@
 
 use std::collections::HashMap;
 
+use authority::Error;
+use authority::http::body_of;
 use authority::principals::Caller;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -14,7 +16,7 @@ use contract::surface::ErrorCode;
 use serde_json::{Value, json};
 use toolkit::js;
 
-use crate::{Answer, Shared, body_of, no, ok};
+use crate::{Answer, Shared, ok};
 
 pub fn routes() -> Router<Shared> {
     Router::new()
@@ -24,11 +26,11 @@ pub fn routes() -> Router<Shared> {
 }
 
 /// A note's name, as a route names it.
-fn named(value: Option<&str>) -> Result<String, crate::No> {
+fn named(value: Option<&str>) -> Result<String, crate::Error> {
     value
         .filter(|v| !js::trim(v).is_empty())
         .map(String::from)
-        .ok_or_else(|| no(ErrorCode::Invalid, "name is required"))
+        .ok_or_else(|| Error::refused(ErrorCode::Invalid, "name is required"))
 }
 
 async fn state(State(s): State<Shared>) -> Answer {
@@ -47,7 +49,7 @@ async fn set(State(s): State<Shared>, Extension(caller): Extension<Caller>, body
     let by = caller.principal;
     if let Some(enabled) = body.get("enabled") {
         let Some(enabled) = enabled.as_bool() else {
-            return Err(no(ErrorCode::Invalid, "enabled is a boolean"));
+            return Err(Error::refused(ErrorCode::Invalid, "enabled is a boolean"));
         };
         memory
             .set_enabled(enabled)
@@ -60,11 +62,14 @@ async fn set(State(s): State<Shared>, Extension(caller): Extension<Caller>, body
         let app = user_wide.get("app").and_then(Value::as_str);
         let on = user_wide.get("on").and_then(Value::as_bool);
         let (Some(app), Some(on)) = (app, on) else {
-            return Err(no(ErrorCode::Invalid, "userWide is { app, on }"));
+            return Err(Error::refused(
+                ErrorCode::Invalid,
+                "userWide is { app, on }",
+            ));
         };
         memory
             .set_user_wide(app, on)
-            .map_err(|e| no(ErrorCode::Invalid, e))?;
+            .map_err(|e| Error::refused(ErrorCode::Invalid, e))?;
         s.authority
             .append(
                 by,
@@ -88,7 +93,7 @@ async fn read(
         .harness
         .memory()
         .read(&app, &scope, &name)
-        .map_err(|e| no(ErrorCode::Invalid, e))?;
+        .map_err(|e| Error::refused(ErrorCode::Invalid, e))?;
     ok(json!({ "text": text }))
 }
 
@@ -99,13 +104,13 @@ async fn write(
 ) -> Answer {
     let body = body_of(&body);
     let Some(text) = body.get("text").and_then(Value::as_str) else {
-        return Err(no(ErrorCode::Invalid, "text is a string"));
+        return Err(Error::refused(ErrorCode::Invalid, "text is a string"));
     };
     let name = named(body.get("name").and_then(Value::as_str))?;
     s.harness
         .memory()
         .write(&app, &scope, &name, text)
-        .map_err(|e| no(ErrorCode::Invalid, e))?;
+        .map_err(|e| Error::refused(ErrorCode::Invalid, e))?;
     ok(json!({ "written": true }))
 }
 
@@ -118,7 +123,7 @@ async fn delete(
     s.harness
         .memory()
         .delete(&app, &scope, &name)
-        .map_err(|e| no(ErrorCode::Invalid, e))?;
+        .map_err(|e| Error::refused(ErrorCode::Invalid, e))?;
     ok(json!({ "deleted": true }))
 }
 
@@ -132,6 +137,6 @@ async fn undo(
     s.harness
         .memory()
         .undo(&app, &scope, &name)
-        .map_err(|e| no(ErrorCode::Invalid, e))?;
+        .map_err(|e| Error::refused(ErrorCode::Invalid, e))?;
     ok(json!({ "restored": true }))
 }

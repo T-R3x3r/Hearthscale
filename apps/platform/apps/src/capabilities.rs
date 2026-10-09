@@ -24,6 +24,7 @@ use ports::capabilities::{Callable, CapabilityIndex, Search};
 use ports::tools::RemoteTool;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use toolkit::ids::hex;
 use toolkit::js;
 use toolkit::schema_text::{declaration_of, sample_arguments, signature_of, type_of};
 
@@ -60,10 +61,7 @@ fn pin_of(tool: &ToolDeclaration) -> String {
         "mutating": tool.mutating,
         "outbound": tool.outbound,
     });
-    Sha256::digest(js::stringify(&declared).as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&Sha256::digest(js::stringify(&declared).as_bytes()))
 }
 
 fn first_sentence(text: &str) -> String {

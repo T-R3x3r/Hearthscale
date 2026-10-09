@@ -11,11 +11,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use authority::principals::{Caller, Refusal};
+use authority::http::{body_of, refused};
+use authority::principals::Caller;
 use authority::tokens::Attachments;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
@@ -310,13 +310,6 @@ impl Surface {
     }
 }
 
-fn refused(code: ErrorCode, message: impl Into<String>) -> Response {
-    let refusal = Refusal::new(code, message);
-    let status =
-        StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    (status, Json(refusal.body())).into_response()
-}
-
 /// The executor's answer to a command; only the attachment the command
 /// went to is heard, and a command nobody holds open is named.
 async fn answer(
@@ -325,7 +318,7 @@ async fn answer(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = body_of(&body);
     let mut result = Map::new();
     result.insert("id".into(), Value::String(id.clone()));
     for key in ["url", "title", "asset", "error"] {

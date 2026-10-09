@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use authority::Error;
 use authority::principals::Caller;
 use axum::extract::{RawQuery, State};
 use axum::routing::get;
@@ -17,7 +18,7 @@ use contract::surface::ErrorCode;
 use toolkit::paths::{is_inside, is_within, resolve};
 
 use crate::git::{FileFailure, Reader, diff_of, file_of, refs_of, repo_at, top_of};
-use crate::{Answer, Kind, No, Query, Shared, no, ok, read_refusal, refuse_denied};
+use crate::{Answer, Kind, Query, Shared, ok, read_refusal, refuse_denied};
 
 /// The refusal of a repository a view reads that reaches past its app's
 /// mounts.
@@ -32,8 +33,8 @@ pub fn routes() -> Router<Shared> {
         .route("/file", get(file))
 }
 
-fn invalid(words: String) -> No {
-    no(ErrorCode::Invalid, words)
+fn invalid(words: String) -> Error {
+    Error::refused(ErrorCode::Invalid, words)
 }
 
 /// A ref name as `git check-ref-format` allows it, without the flags a
@@ -46,12 +47,15 @@ fn is_ref_name(base: &str) -> bool {
             .any(|c| toolkit::js::is_space(c) || "~^:?*[\\".contains(c))
 }
 
-fn scope_of(query: &Query) -> Result<VcsScope, No> {
+fn scope_of(query: &Query) -> Result<VcsScope, Error> {
     match query.get("scope") {
         Some("working") => Ok(VcsScope::Working),
         Some("staged") => Ok(VcsScope::Staged),
         Some("branch") => Ok(VcsScope::Branch),
-        _ => Err(no(ErrorCode::Invalid, "scope is working, staged or branch")),
+        _ => Err(Error::refused(
+            ErrorCode::Invalid,
+            "scope is working, staged or branch",
+        )),
     }
 }
 
@@ -62,13 +66,13 @@ async fn repository(
     files: &Shared,
     caller: &Caller,
     query: &Query,
-) -> Result<(PathBuf, String), No> {
+) -> Result<(PathBuf, String), Error> {
     let (root, app) = files.panel_path(caller, query, "root")?;
     if caller.view.is_some()
         && let Some(top) = top_of(&root).await.map_err(invalid)?
         && files.outside_mounts(caller, Path::new(&top), &app)
     {
-        return Err(no(ErrorCode::Refused, PAST_MOUNTS_WORDS));
+        return Err(Error::refused(ErrorCode::Refused, PAST_MOUNTS_WORDS));
     }
     Ok((root, app))
 }
@@ -83,7 +87,7 @@ async fn repo(
     if let Some(found) = &repo
         && files.outside_mounts(&caller, Path::new(&found.root), &app)
     {
-        return Err(no(ErrorCode::Refused, PAST_MOUNTS_WORDS));
+        return Err(Error::refused(ErrorCode::Refused, PAST_MOUNTS_WORDS));
     }
     ok(repo)
 }
@@ -106,10 +110,10 @@ async fn diff(
     let (root, app) = repository(&files, &caller, &query).await?;
     let scope = scope_of(&query)?;
     if scope == VcsScope::Branch && query.given("base").is_none() {
-        return Err(no(ErrorCode::Invalid, "base is required"));
+        return Err(Error::refused(ErrorCode::Invalid, "base is required"));
     }
     if query.get("base").is_some_and(|base| !is_ref_name(base)) {
-        return Err(no(ErrorCode::Invalid, "base is not a ref name"));
+        return Err(Error::refused(ErrorCode::Invalid, "base is not a ref name"));
     }
     let hidden = files.denied_for(&app).to_vec();
     let paths: Vec<String> = query
@@ -141,10 +145,13 @@ async fn file(
     let scope = scope_of(&query)?;
     let raw = query
         .given("path")
-        .ok_or_else(|| no(ErrorCode::Invalid, "path is required"))?;
+        .ok_or_else(|| Error::refused(ErrorCode::Invalid, "path is required"))?;
     let full = resolve(&root.join(raw));
     if full == root || !is_inside(&full, &root) || !is_within(&full, &root) {
-        return Err(no(ErrorCode::Invalid, "path is not inside the repository"));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "path is not inside the repository",
+        ));
     }
     refuse_denied(&full, files.denied_for(&app))?;
     let relative = full

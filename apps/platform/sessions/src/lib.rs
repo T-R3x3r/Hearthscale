@@ -15,21 +15,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use apps::catalogue::Catalogue;
+use authority::Error;
 use authority::grants::GrantStore;
 use authority::log::AuthorityLog;
-use authority::principals::Refusal;
 use axum::Json;
 use axum::Router;
-use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use contract::events::PlatformEvent;
-use contract::surface::ErrorCode;
 use fence::Fence;
 use harness::Harness;
 use models::Models;
 use ports::{Log, LogLevel};
-use serde_json::{Value, json};
+use serde_json::Value;
 use store::assets::AssetStore;
 use store::sessions::SessionStore;
 
@@ -71,58 +68,20 @@ pub fn routes(sessions: Sessions) -> Router {
         .with_state(shared)
 }
 
-/// A route's refusal, or a fault answered in words and logged.
-enum No {
-    Refused(Refusal),
-    Failed(String),
-}
-
-fn no(code: ErrorCode, message: impl Into<String>) -> No {
-    No::Refused(Refusal::new(code, message))
-}
-
-impl From<Refusal> for No {
-    fn from(refusal: Refusal) -> No {
-        No::Refused(refusal)
-    }
-}
-
-impl IntoResponse for No {
-    fn into_response(self) -> Response {
-        match self {
-            No::Refused(refusal) => {
-                let status = StatusCode::from_u16(refusal.status())
-                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-                (status, Json(refusal.body())).into_response()
-            }
-            No::Failed(message) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "error": "refused", "message": message })),
-            )
-                .into_response(),
-        }
-    }
-}
-
-type Answer = Result<Response, No>;
+type Answer = Result<Response, Error>;
 
 impl Sessions {
     /// A fault of a store or a file, logged with the route it failed.
-    fn fault(&self, route: &str, e: impl std::fmt::Display) -> No {
+    fn fault(&self, route: &str, e: impl std::fmt::Display) -> Error {
         let message = e.to_string();
         self.log
             .write("http", LogLevel::Error, &format!("{route}: {message}"));
-        No::Failed(message)
+        Error::Failed(message)
     }
 
     fn emit(&self, event: PlatformEvent) {
         (self.emit)(event);
     }
-}
-
-/// The body of a request as JSON, or an empty object when it is none.
-fn body_of(bytes: &Bytes) -> Value {
-    serde_json::from_slice(bytes).unwrap_or_else(|_| json!({}))
 }
 
 fn ok(value: Value) -> Answer {

@@ -18,7 +18,6 @@
 //! the program it starts, and it cannot read the user's profile, so the
 //! helper built beside this program is placed in ProgramData first.
 
-use std::fmt::Write as _;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write as _};
 use std::os::windows::fs::OpenOptionsExt;
@@ -30,7 +29,7 @@ use contract::events::FenceTry;
 use indexmap::{IndexMap, IndexSet};
 use ports::{Log, LogLevel};
 use sha2::{Digest, Sha256};
-use toolkit::ids::random_hex;
+use toolkit::ids::{hex, random_hex};
 use toolkit::paths::is_inside_any;
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
@@ -209,10 +208,7 @@ fn place_helper() -> Result<Placed, String> {
     let bytes = std::fs::read(&source)
         .map_err(|_| "the sandbox helper is not in this build of Hearthscale".to_string())?;
     let digest = Sha256::digest(&bytes);
-    let name = digest[..8].iter().fold(PLACED.to_string(), |mut name, b| {
-        let _ = write!(name, "{b:02x}");
-        name
-    });
+    let name = format!("{PLACED}{}", hex(&digest[..8]));
     let dir = helper_dir();
     let path = dir.join(format!("{name}.exe"));
     let held = match hold(&path, &digest) {

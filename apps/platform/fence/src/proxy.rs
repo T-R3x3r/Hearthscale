@@ -18,7 +18,7 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine;
@@ -39,6 +39,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use toolkit::ids::random_hex;
+use toolkit::locked;
 
 use crate::hosts::{
     Served, allows, bare, host_port, lookup_host, on_this_computer, platform_port, private_refusal,
@@ -83,10 +84,6 @@ struct Pass {
 }
 
 type Passes = Arc<Mutex<HashMap<String, Arc<Pass>>>>;
-
-fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 impl Pass {
     fn covers(&self, host: &str, port: u16) -> bool {

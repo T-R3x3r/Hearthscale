@@ -25,7 +25,7 @@ use serde_json::{Map, Value, json};
 use store::sessions::SessionStore;
 use toolkit::js;
 
-use crate::{Emit, Shared, refusal};
+use crate::{Emit, Shared};
 
 /// A window holds one to four tiles.
 const MAX_TILES: usize = 4;
@@ -368,6 +368,6 @@ pub(crate) async fn report(
         .report(&caller.attachment.id, body.as_ref())
     {
         Ok(()) => Json(json!({ "reported": true })).into_response(),
-        Err(refused) => refusal(refused),
+        Err(refused) => refused.into_response(),
     }
 }

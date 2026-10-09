@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use fence::runs::{kill_tree, shell_quote};
 use fence::{Fence, Folders, RunPolicy, WrapOptions};
@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot, watch};
+use toolkit::locked;
 
 use crate::wire::{self, Line, What};
 
@@ -35,10 +36,6 @@ pub type Pending = Pin<Box<dyn Future<Output = Answer> + Send>>;
 pub type Handler = Arc<dyn Fn(String, Value, Option<String>) -> Pending + Send + Sync>;
 /// What hears an isolate's events.
 pub type Hook = Arc<dyn Fn(String, Value) + Send + Sync>;
-
-fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// The daemon's half of one isolate's channel.
 struct Channel {

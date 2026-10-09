@@ -9,6 +9,7 @@ use std::time::UNIX_EPOCH;
 
 use contract::app::{Manifest, ModelRequirement, Schemed, SurfaceDeclaration, ToolDeclaration};
 use sha2::{Digest, Sha256};
+use toolkit::ids::hex;
 use toolkit::paths::{is_inside, resolve};
 
 use crate::manifest::{CORE_TOOL_NAMES, agent_blocks, is_ui_resource, read_error};
@@ -228,7 +229,7 @@ fn skills_hash(files: &PackageFiles, folders: &[String]) -> Result<String, Strin
         hash.update([0]);
         hash.update(files.read(path)?);
     }
-    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hex(&hash.finalize()))
 }
 
 /// The flags of a model requirement, comma-separated, present only when
@@ -476,10 +477,8 @@ pub fn folder_signatures(dir: &Path, named: &[String]) -> io::Result<Signature> 
     for folder in TEXT_FOLDERS {
         stamp_folder(&mut text, dir, &dir.join(folder));
     }
-    let hex =
-        |hash: Sha256| -> String { hash.finalize().iter().map(|b| format!("{b:02x}")).collect() };
     Ok(Signature {
-        code: hex(code),
-        text: hex(text),
+        code: hex(&code.finalize()),
+        text: hex(&text.finalize()),
     })
 }

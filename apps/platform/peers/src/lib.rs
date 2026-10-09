@@ -24,7 +24,7 @@ mod wire;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use contract::events::PlatformEvent;
@@ -35,6 +35,7 @@ use iroh::{Endpoint, SecretKey};
 use ports::{Log, LogLevel};
 use serde_json::Value;
 use toolkit::ids::random_hex;
+use toolkit::locked;
 
 pub use routes::routes;
 
@@ -67,10 +68,6 @@ const NOT_A_FRAME: &str = "this is not a frame of a room";
 const OUT_OF_REACH: &str = "the room is out of reach until the platform joins it again";
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
-
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 fn too_long() -> String {
     format!("a message is at most {PEER_MESSAGE_BYTES} bytes as JSON")

@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use authority::http::refused;
 use authority::principals::Caller;
 use authority::tokens::{Attachments, ViewInstance};
 use axum::Extension;
@@ -28,7 +29,7 @@ use store::assets::AssetStore;
 use toolkit::ids::short_id;
 use toolkit::js;
 
-use crate::{Emit, Shared, refusal, refused};
+use crate::{Emit, Shared};
 
 /// The most one update of a view's context, or one message, may carry, in
 /// characters of its JSON.
@@ -479,7 +480,7 @@ pub(crate) async fn update(
     };
     let view = match views.instance_of(&caller, body.get("instance")) {
         Ok(view) => view,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let content = match body.get("content") {
         None => Vec::new(),

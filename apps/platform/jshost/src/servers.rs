@@ -13,13 +13,14 @@ mod modules;
 
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use contract::relay::FetchParams;
 use fence::relay::Relay;
 use ports::{Log, LogLevel};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
+use toolkit::locked;
 
 use crate::wire::{Kind, Open};
 use crate::worker::{Answer, Isolate, Worker};
@@ -30,10 +31,6 @@ pub use modules::{builtin, exports, unexported};
 
 /// The words a server closed by the daemon ends with.
 const CLOSED: &str = "the server was closed";
-
-fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 pub struct ServerSpec {
     /// The log source: `connector:<id>` or `app:<id>`.

@@ -12,7 +12,8 @@ pub mod reviewer;
 use std::sync::Arc;
 
 use authority::grants::GrantStore;
-use authority::principals::{Caller, Refusal};
+use authority::http::{body_of, fault, refused};
+use authority::principals::Caller;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -68,14 +69,8 @@ async fn sandbox_setup(State(consent): State<Shared>) -> Response {
 
 type Shared = Arc<Consent>;
 
-fn refused(refusal: Refusal) -> Response {
-    let status =
-        StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    (status, Json(refusal.body())).into_response()
-}
-
 fn invalid(message: impl Into<String>) -> Response {
-    refused(Refusal::new(ErrorCode::Invalid, message))
+    refused(ErrorCode::Invalid, message)
 }
 
 /// A fault no refusal foresaw: logged with the route, answered 500.
@@ -83,23 +78,14 @@ fn failed(consent: &Consent, route: &str, message: String) -> Response {
     consent
         .log
         .write("http", LogLevel::Error, &format!("{route}: {message}"));
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": "refused", "message": message })),
-    )
-        .into_response()
+    fault(message)
 }
 
 fn authority_failure(consent: &Consent, route: &str, e: authority::Error) -> Response {
     match e {
-        authority::Error::Refused(refusal) => refused(refusal),
+        authority::Error::Refused(refusal) => refusal.into_response(),
         authority::Error::Failed(message) => failed(consent, route, message),
     }
-}
-
-/// A request's JSON body; one that does not parse reads as `{}`.
-fn body_of(body: &Bytes) -> Value {
-    serde_json::from_slice(body).unwrap_or_else(|_| json!({}))
 }
 
 async fn list(State(consent): State<Shared>) -> Response {
@@ -149,11 +135,8 @@ async fn answer(
     };
     match consent.asks.answer(&id, answer, caller.principal) {
         Ok(true) => Json(json!({ "answered": true })).into_response(),
-        Ok(false) => refused(Refusal::new(
-            ErrorCode::NotFound,
-            "no open ask with this id and option",
-        )),
-        Err(AnswerError::Refused(refusal)) => refused(refusal),
+        Ok(false) => refused(ErrorCode::NotFound, "no open ask with this id and option"),
+        Err(AnswerError::Refused(refusal)) => refusal.into_response(),
         Err(AnswerError::Failed(message)) => failed(&consent, &format!("POST /asks/{id}"), message),
     }
 }
@@ -189,7 +172,7 @@ async fn add_grant(
     if matches!(right, Right::FsRead | Right::FsWrite)
         && let Some(refusal) = consent.grants.file_refusal(&subject)
     {
-        return refused(Refusal::new(ErrorCode::Refused, refusal));
+        return refused(ErrorCode::Refused, refusal);
     }
     let named = body
         .get("label")

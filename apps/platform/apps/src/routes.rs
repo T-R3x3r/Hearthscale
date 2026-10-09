@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use authority::http::{body_of, fault, refused};
 use authority::principals::{Caller, Refusal};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -33,6 +34,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use store::index::SpawnedBy;
 use store::sessions::SessionStore;
+use toolkit::ids::hex;
 
 use crate::backends::Backends;
 use crate::calls::AppCalls;
@@ -123,34 +125,10 @@ pub fn open_routes(catalogue: Arc<Catalogue>, kit: PathBuf) -> Router {
         )
 }
 
-fn refused(code: ErrorCode, message: impl Into<String>) -> Response {
-    refusal(Refusal::new(code, message))
-}
-
-fn refusal(refusal: Refusal) -> Response {
-    let status =
-        StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    (status, Json(refusal.body())).into_response()
-}
-
-/// A fault no refusal foresaw: 500 in words.
-fn fault(message: impl Into<String>) -> Response {
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": "refused", "message": message.into() })),
-    )
-        .into_response()
-}
-
-/// A request body as JSON; a body that does not parse reads as `{}`.
-fn body_of(bytes: &Bytes) -> Value {
-    serde_json::from_slice(bytes).unwrap_or_else(|_| Value::Object(Map::new()))
-}
-
 fn answer<T: serde::Serialize>(outcome: Result<T, Refusal>) -> Response {
     match outcome {
         Ok(value) => Json(value).into_response(),
-        Err(e) => refusal(e),
+        Err(e) => e.into_response(),
     }
 }
 
@@ -222,7 +200,7 @@ async fn dev(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = body_of(&body);
     let path = match body.get("path") {
         Some(Value::String(path)) if !blank(path) => path.clone(),
         _ => return refused(ErrorCode::Invalid, "path is required"),
@@ -266,7 +244,7 @@ async fn environment(
     Path(Named { id }): Path<Named>,
 ) -> Response {
     if let Err(no) = caller.own_app(&id) {
-        return refusal(no);
+        return no.into_response();
     }
     let Some(record) = apps.catalogue.record(&id) else {
         return not_found(&id);
@@ -371,7 +349,7 @@ async fn settings(State(apps): State<Shared>, Path(id): Path<String>) -> Respons
 }
 
 async fn set_settings(State(apps): State<Shared>, Path(id): Path<String>, body: Bytes) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = body_of(&body);
     answer(apps.settings.set(&id, &body))
 }
 
@@ -440,7 +418,7 @@ async fn create_project(
         _ => return refused(ErrorCode::Invalid, "name is required"),
     };
     if let Err(no) = caller.own_app(&app) {
-        return refusal(no);
+        return no.into_response();
     }
     let manifest = apps.catalogue.manifest(&app);
     let files = manifest
@@ -474,7 +452,7 @@ async fn patch_project(
         return refused(ErrorCode::NotFound, "no such project");
     };
     if let Err(no) = caller.own_app(&project.app) {
-        return refusal(no);
+        return no.into_response();
     }
     let body = body_of(&body);
     let name = match body.get("name") {
@@ -522,7 +500,7 @@ async fn delete_project(
         return refused(ErrorCode::NotFound, "no such project");
     };
     if let Err(no) = caller.own_app(&project.app) {
-        return refusal(no);
+        return no.into_response();
     }
     let members = match apps
         .store
@@ -596,7 +574,7 @@ async fn promote(
 ) -> Response {
     let (app, extension) = match claim(&body) {
         Ok(claim) => claim,
-        Err(e) => return refusal(e),
+        Err(e) => return e.into_response(),
     };
     match apps.readers.promote(&app, &extension, caller.principal) {
         Ok(()) => Json(json!({ "promoted": true })).into_response(),
@@ -611,7 +589,7 @@ async fn demote(
 ) -> Response {
     let (app, extension) = match claim(&body) {
         Ok(claim) => claim,
-        Err(e) => return refusal(e),
+        Err(e) => return e.into_response(),
     };
     match apps.readers.demote(&app, &extension, caller.principal) {
         Ok(()) => Json(json!({ "promoted": false })).into_response(),
@@ -673,37 +651,25 @@ async fn mentions(State(apps): State<Shared>, Query(query): Query<MentionQuery>)
 }
 
 async fn open(State(apps): State<Shared>, body: Bytes) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = body_of(&body);
     answer(apps.opens.open(&body))
 }
 
 async fn link(State(apps): State<Shared>, body: Bytes) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = body_of(&body);
     answer(apps.opens.link(&body))
 }
 
 async fn picked(State(apps): State<Shared>, body: Bytes) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = body_of(&body);
     answer(apps.opens.picked(&body))
-}
-
-/// A file no open route serves, in words.
-fn missing(message: &str) -> Response {
-    (
-        StatusCode::NOT_FOUND,
-        Json(json!({ "error": "not-found", "message": message })),
-    )
-        .into_response()
 }
 
 /// A file's bytes with its type and a tag of its content; a request that
 /// already holds the tag is answered 304. A file of the kit is checked
 /// again on every use.
 fn tagged(bytes: Vec<u8>, name: &str, asked: &HeaderMap, kit: bool) -> Response {
-    let digest: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let digest = hex(&Sha256::digest(&bytes));
     let etag = format!("\"{}\"", &digest[..32]);
     if asked
         .get(header::IF_NONE_MATCH)
@@ -737,12 +703,12 @@ async fn file(
         .then(|| catalogue.dir_of(&id))
         .flatten();
     let Some(dir) = dir else {
-        return missing("no such app");
+        return refused(ErrorCode::NotFound, "no such app");
     };
     let allowed = name == "icon.svg" || name == "icon.png" || name.starts_with("assets/");
     let bytes = allowed.then(|| file_under(&dir, &name)).flatten();
     let Some(bytes) = bytes else {
-        return missing("no such file");
+        return refused(ErrorCode::NotFound, "no such file");
     };
     tagged(bytes, &name, &headers, false)
 }
@@ -757,7 +723,7 @@ async fn kit_file(
     let served = name.ends_with(".css") || name.ends_with(".woff2") || name == "mcp-apps.js";
     let bytes = served.then(|| file_under(&kit, &name)).flatten();
     let Some(bytes) = bytes else {
-        return missing("no such file");
+        return refused(ErrorCode::NotFound, "no such file");
     };
     tagged(bytes, &name, &headers, true)
 }

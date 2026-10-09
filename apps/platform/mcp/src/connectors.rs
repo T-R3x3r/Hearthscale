@@ -24,7 +24,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use apps::read_manifest;
 use authority::levels::LevelStore;
@@ -59,8 +59,10 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 use toolkit::files::atomic_write;
+use toolkit::ids::hex;
 use toolkit::js;
 use toolkit::kinds::media_type_of;
+use toolkit::locked;
 
 use crate::names::model_names;
 use crate::oauth::relay::{OAuthRelay, OAuthRelayOptions};
@@ -69,10 +71,6 @@ use crate::server::{LiveTool, McpCallResult, McpServer, McpServerOptions, McpVie
 use crate::transport::{HttpClient, Opened, Refused, open_bundled};
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
-
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// Whether the catalogue lists another version, the second argument being
 /// the version held, of the package a connector was installed from.
@@ -220,10 +218,9 @@ pub fn tool_pin(tool: &LiveTool) -> String {
             .clone()
             .map_or(Value::Null, Value::Object),
     );
-    Sha256::digest(js::stringify(&Value::Object(pinned)).as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&Sha256::digest(
+        js::stringify(&Value::Object(pinned)).as_bytes(),
+    ))
 }
 
 fn read_json(file: &Path) -> Result<Option<Value>, String> {

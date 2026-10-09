@@ -2,6 +2,7 @@
 //! through the dispatcher's one path with its consent. A tool that changes
 //! something or reaches out runs only on a click inside the view.
 
+use authority::http::{body_of, fault, refused};
 use authority::principals::Caller;
 use axum::Extension;
 use axum::Json;
@@ -19,7 +20,7 @@ use serde_json::{Map, Value};
 use toolkit::ids::short_id;
 use toolkit::js;
 
-use crate::{Shared, body_of, failed, refusal, refused};
+use crate::Shared;
 
 /// The longest label of a click kept.
 const LABEL_CHARS: usize = 200;
@@ -47,7 +48,7 @@ pub(crate) async fn call(
     let body = body_of(&body);
     let view = match views.instance_of(&caller, body.get("instance")) {
         Ok(view) => view,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let Some(name) = body
         .get("name")
@@ -141,7 +142,7 @@ pub(crate) async fn call(
     };
     let (summary, entries) = match (views.store.summary(session), views.store.entries(session)) {
         (Ok(summary), Ok(entries)) => (summary, entries.unwrap_or_default()),
-        (Err(e), _) | (_, Err(e)) => return failed(e),
+        (Err(e), _) | (_, Err(e)) => return fault(e),
     };
     let rendered = entries.iter().find_map(|e| match &e.body {
         EntryBody::ToolResult { call_id, turn, .. } if call_id.as_str() == call.as_str() => {

@@ -8,6 +8,7 @@
 //! resource's text.
 
 use apps::opens::FILE_SCHEME;
+use authority::http::{body_of, refused};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
@@ -19,7 +20,7 @@ use contract::surface::ErrorCode;
 use serde_json::{Map, Value};
 use toolkit::js;
 
-use crate::{Shared, refusal, refused};
+use crate::Shared;
 
 /// What a form names as the preview of one resource of one field.
 enum Preview {
@@ -98,7 +99,7 @@ pub(crate) async fn preview(
     let Some(ask) = ask else {
         return refused(ErrorCode::NotFound, "no open form with this id");
     };
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = body_of(&body);
     let (Some(field), Some(uri)) = (
         body.get("field").and_then(Value::as_str),
         body.get("uri").and_then(Value::as_str),
@@ -120,7 +121,7 @@ pub(crate) async fn preview(
                 .await
             {
                 Ok(answer) => Json(answer).into_response(),
-                Err(no) => refusal(no),
+                Err(no) => no.into_response(),
             };
         }
         Preview::Resource(resource) => resource,
@@ -136,7 +137,7 @@ pub(crate) async fn preview(
     };
     let read = match read {
         Ok(read) => read,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let text = read
         .get("contents")

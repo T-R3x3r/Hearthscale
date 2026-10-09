@@ -12,9 +12,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use toolkit::locked;
 
 use super::folders::{Folders, HOME, Reach, dirname, join, normalize};
-use super::locked;
 use crate::worker::Answer;
 
 /// The built-in modules the prelude gives a server, each with the names

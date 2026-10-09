@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use contract::app::{AppState, Lifetime, Manifest};
@@ -21,6 +21,7 @@ use ports::{CancellationToken, Log, LogLevel};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use toolkit::locked;
 
 use crate::channel::Deps;
 use crate::deadline::Deadline;
@@ -33,10 +34,6 @@ const TOOL_MS: u64 = 120_000;
 const CANCEL_MS: u64 = 5_000;
 /// How long a backend with no call stays up.
 const IDLE_MS: u64 = 60_000;
-
-fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// The flags a body's requests are held to.
 #[derive(Debug, Clone, Copy)]

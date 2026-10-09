@@ -6,7 +6,8 @@
 use std::sync::Arc;
 
 use apps::catalogue::Catalogue;
-use authority::principals::{Caller, Refusal};
+use authority::http::{body_of, refused};
+use authority::principals::Caller;
 use axum::body::Bytes;
 use axum::extract::{Path as RouteParams, State};
 use axum::http::StatusCode;
@@ -46,18 +47,11 @@ struct InRoom {
     room: String,
 }
 
-fn refused(code: ErrorCode, message: impl Into<String>) -> Response {
-    let refusal = Refusal::new(code, message);
-    let status =
-        StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    (status, Json(refusal.body())).into_response()
-}
-
 impl Shared {
     /// A refusal when the caller may not act for the app in a room.
     fn refusal(&self, caller: &Caller, app: &str) -> Option<Response> {
         if let Err(refusal) = caller.own_app(app) {
-            return Some(refused(refusal.code, refusal.message));
+            return Some(refusal.into_response());
         }
         if let Some(words) = self.catalogue.runnable(app) {
             return Some(refused(ErrorCode::Refused, words));
@@ -97,7 +91,7 @@ async fn enter(
     if let Some(no) = s.refusal(&caller, &id) {
         return no;
     }
-    let body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({}));
+    let body = body_of(&body);
     let entered = match body.get("ticket") {
         None | Some(Value::Null) => s.peers.open(&id).await,
         Some(Value::String(ticket)) => s.peers.join(&id, ticket).await,
@@ -118,7 +112,7 @@ async fn send(
     if let Some(no) = s.refusal(&caller, &id) {
         return no;
     }
-    let body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({}));
+    let body = body_of(&body);
     let Some(data) = body.get("data") else {
         return refused(ErrorCode::Invalid, "data is the message");
     };

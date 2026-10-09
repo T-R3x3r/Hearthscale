@@ -23,6 +23,7 @@ use contract::catalogue::ManifestKind;
 use indexmap::IndexSet;
 use jshost::servers::{builtin, unexported};
 use sha2::{Digest, Sha256};
+use toolkit::ids::hex;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -144,7 +145,7 @@ pub async fn build_package(source: &Path, out: &Path) -> Result<(), String> {
 /// A build folder under the OS temp path, keyed by the project path.
 pub fn build_folder(source: &Path, purpose: &str) -> PathBuf {
     let digest = Sha256::digest(source.to_string_lossy().to_lowercase().as_bytes());
-    let key: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
+    let key = hex(&digest[..4]);
     temp_dir().join(format!("hearthscale-{purpose}-{key}"))
 }
 

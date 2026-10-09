@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use apps::opens::{FILE_SCHEME, Opens};
+use authority::http::{body_of, fault, refused};
 use authority::principals::{Caller, Refusal};
 use authority::tokens::{Attachments, ViewInstance};
 use axum::Extension;
@@ -40,7 +41,7 @@ use toolkit::files::Kind;
 
 use crate::contexts::BASE64;
 use crate::messages::owner_of;
-use crate::{Emit, Shared, body_of, failed, refusal, refused};
+use crate::{Emit, Shared};
 
 /// The scheme of an asset's address in a view's `resources/read`.
 const ASSET_SCHEME: &str = "hearthscale-asset://";
@@ -396,7 +397,7 @@ pub(crate) async fn read(
     let body = body_of(&body);
     let view = match views.instance_of(&caller, body.get("instance")) {
         Ok(view) => view,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let Some(uri) = body.get("uri").and_then(Value::as_str) else {
         return refused(ErrorCode::Invalid, "uri names the resource");
@@ -410,7 +411,7 @@ pub(crate) async fn read(
         if uri.starts_with(FILE_SCHEME) {
             return match views.opened.read(&view.app, uri, meta.as_ref()) {
                 Ok(read) => Json(read).into_response(),
-                Err(no) => refusal(no),
+                Err(no) => no.into_response(),
             };
         }
         return match views.mcp.read(&view.app, uri, meta).await {
@@ -421,7 +422,7 @@ pub(crate) async fn read(
     let owner = owner_of(&view);
     let held = match (views.assets.get(id), views.assets.held(id, &owner)) {
         (Ok(asset), Ok(held)) => asset.filter(|_| held),
-        (Err(e), _) | (_, Err(e)) => return failed(e),
+        (Err(e), _) | (_, Err(e)) => return fault(e),
     };
     let Some(asset) = held else {
         let words = match view.session {
@@ -432,7 +433,7 @@ pub(crate) async fn read(
     };
     let bytes = match std::fs::read(views.assets.path(id)) {
         Ok(bytes) => bytes,
-        Err(e) => return failed(e),
+        Err(e) => return fault(e),
     };
     Json(json!({
         "contents": [{ "uri": uri, "mimeType": asset.media_type, "blob": STANDARD.encode(bytes) }]
@@ -450,7 +451,7 @@ pub(crate) async fn write(
     let body = body_of(&body);
     let view = match views.instance_of(&caller, body.get("instance")) {
         Ok(view) => view,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let Some(uri) = body.get("uri").and_then(Value::as_str) else {
         return refused(ErrorCode::Invalid, "uri names the file");
@@ -467,7 +468,7 @@ pub(crate) async fn write(
         (Some(text), None) => text.as_bytes().to_vec(),
         (None, Some(blob)) => match BASE64.decode(blob) {
             Ok(bytes) => bytes,
-            Err(e) => return failed(e),
+            Err(e) => return fault(e),
         },
         _ => return refused(ErrorCode::Invalid, "the bytes are one of text and blob"),
     };
@@ -479,7 +480,7 @@ pub(crate) async fn write(
     }
     match views.opened.write(&view, uri, if_match, bytes) {
         Ok(written) => Json(written).into_response(),
-        Err(no) => refusal(no),
+        Err(no) => no.into_response(),
     }
 }
 
@@ -494,7 +495,7 @@ pub(crate) async fn subscribe(
     let body = body_of(&body);
     let view = match views.instance_of(&caller, body.get("instance")) {
         Ok(view) => view,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let Some(uri) = body.get("uri").and_then(Value::as_str) else {
         return refused(ErrorCode::Invalid, "uri names the file");
@@ -507,7 +508,7 @@ pub(crate) async fn subscribe(
     }
     match views.opened.subscribe(&view, uri) {
         Ok(()) => Json(json!({})).into_response(),
-        Err(no) => refusal(no),
+        Err(no) => no.into_response(),
     }
 }
 
@@ -520,7 +521,7 @@ pub(crate) async fn unsubscribe(
     let body = body_of(&body);
     let view = match views.instance_of(&caller, body.get("instance")) {
         Ok(view) => view,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let Some(uri) = body.get("uri").and_then(Value::as_str) else {
         return refused(ErrorCode::Invalid, "uri names the file");

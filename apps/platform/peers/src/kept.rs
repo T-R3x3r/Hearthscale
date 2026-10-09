@@ -13,8 +13,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::SecretKey;
 use serde::{Deserialize, Serialize};
 use toolkit::files::atomic_write;
-
-use crate::locked;
+use toolkit::locked;
 
 /// One room this platform is a member of.
 #[derive(Clone, Serialize, Deserialize)]

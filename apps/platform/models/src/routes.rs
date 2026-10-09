@@ -7,7 +7,8 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use authority::principals::{Caller, Refusal};
+use authority::http::{body_of, fault, refused};
+use authority::principals::Caller;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
@@ -71,14 +72,6 @@ pub fn routes(models: Shared) -> Router {
         .with_state(models)
 }
 
-/// One error body, the same shape on every route.
-fn refuse(code: ErrorCode, message: impl Into<String>) -> Response {
-    let refusal = Refusal::new(code, message);
-    let status =
-        StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    (status, Json(refusal.body())).into_response()
-}
-
 /// A fault no route foresaw, answered in words and logged.
 fn failed(models: &Models, method: &Method, uri: &Uri, message: String) -> Response {
     models.log.write(
@@ -86,24 +79,15 @@ fn failed(models: &Models, method: &Method, uri: &Uri, message: String) -> Respo
         LogLevel::Error,
         &format!("{method} {}: {message}", uri.path()),
     );
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": "refused", "message": message })),
-    )
-        .into_response()
+    fault(message)
 }
 
 /// A registry change that did not happen, as its route answers it.
-fn refused(models: &Models, method: &Method, uri: &Uri, error: Error) -> Response {
+fn unchanged(models: &Models, method: &Method, uri: &Uri, error: Error) -> Response {
     match error {
-        Error::Refused(words) => refuse(ErrorCode::Invalid, words),
+        Error::Refused(words) => refused(ErrorCode::Invalid, words),
         Error::Failed(words) => failed(models, method, uri, words),
     }
-}
-
-/// The body of a request as JSON, or an empty object when it is none.
-fn body_of(bytes: &Bytes) -> Value {
-    serde_json::from_slice(bytes).unwrap_or_else(|_| json!({}))
 }
 
 /// A string field that is set.
@@ -136,7 +120,7 @@ fn relayed(res: Answer) -> Response {
 
 /// What a request to this computer's Server answers when it does not.
 fn unanswered() -> Response {
-    refuse(
+    refused(
         ErrorCode::Unavailable,
         "the Server on this computer does not answer",
     )
@@ -173,7 +157,7 @@ async fn reports(State(models): State<Shared>, method: Method, uri: Uri) -> Resp
 
 async fn sharing(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
     let Some(on) = body_of(&body).get("on").and_then(Value::as_bool) else {
-        return refuse(ErrorCode::Invalid, "on is true or false");
+        return refused(ErrorCode::Invalid, "on is true or false");
     };
     let body = json!({ "on": on });
     from_server(
@@ -193,15 +177,15 @@ async fn set_role(
     body: Bytes,
 ) -> Response {
     if !is_role(&kind) {
-        return refuse(ErrorCode::Invalid, format!("no role \"{kind}\""));
+        return refused(ErrorCode::Invalid, format!("no role \"{kind}\""));
     }
     let body = body_of(&body);
     let Some(card) = card_of(&body) else {
-        return refuse(ErrorCode::Invalid, "card is an id or null");
+        return refused(ErrorCode::Invalid, "card is an id or null");
     };
     match models.registry.set_role(&kind, card) {
         Ok(roles) => Json(roles).into_response(),
-        Err(error) => refused(&models, &method, &uri, error),
+        Err(error) => unchanged(&models, &method, &uri, error),
     }
 }
 
@@ -213,15 +197,15 @@ async fn set_app_card(
     body: Bytes,
 ) -> Response {
     let Some(model) = model_kind(&kind) else {
-        return refuse(ErrorCode::Invalid, format!("no kind \"{kind}\""));
+        return refused(ErrorCode::Invalid, format!("no kind \"{kind}\""));
     };
     let body = body_of(&body);
     let Some(card) = card_of(&body) else {
-        return refuse(ErrorCode::Invalid, "card is an id or null");
+        return refused(ErrorCode::Invalid, "card is an id or null");
     };
     match models.registry.set_app_card(&app, model, card) {
         Ok(apps) => Json(apps).into_response(),
-        Err(error) => refused(&models, &method, &uri, error),
+        Err(error) => unchanged(&models, &method, &uri, error),
     }
 }
 
@@ -230,11 +214,11 @@ async fn set_app_card(
 async fn pull(State(models): State<Shared>, body: Bytes) -> Response {
     let body = body_of(&body);
     let Some(card) = named(&body, "card") else {
-        return refuse(ErrorCode::Invalid, "card is required");
+        return refused(ErrorCode::Invalid, "card is required");
     };
     match models.registry.pull(card).await {
         Err(_) => unanswered(),
-        Ok(Err(words)) => refuse(ErrorCode::Refused, words),
+        Ok(Err(words)) => refused(ErrorCode::Refused, words),
         Ok(Ok(res)) => relayed(res),
     }
 }
@@ -249,7 +233,7 @@ async fn warm(State(models): State<Shared>, method: Method, uri: Uri, body: Byte
         None => None,
         Some(session) => match models.store.summary(session) {
             Ok(Some(summary)) => Some(summary),
-            Ok(None) => return refuse(ErrorCode::NotFound, "no such session"),
+            Ok(None) => return refused(ErrorCode::NotFound, "no such session"),
             Err(e) => return failed(&models, &method, &uri, e.to_string()),
         },
     };
@@ -259,12 +243,12 @@ async fn warm(State(models): State<Shared>, method: Method, uri: Uri, body: Byte
         .or_else(|| body.get("app").and_then(Value::as_str).map(String::from))
         .filter(|app| !app.is_empty());
     let Some(app) = app else {
-        return refuse(ErrorCode::Invalid, "session, or app, is required");
+        return refused(ErrorCode::Invalid, "session, or app, is required");
     };
     let key = summary.as_ref().map_or("agent", |s| s.agent.as_str());
     let agent = match models.apps.agent_of(&app, key) {
         Ok(agent) => agent,
-        Err(words) => return refuse(ErrorCode::Refused, words),
+        Err(words) => return refused(ErrorCode::Refused, words),
     };
     let session_model = summary.as_ref().and_then(|s| s.model.as_deref());
     if let Ok(card) = models.registry.resolve(&app, &agent, session_model) {
@@ -313,7 +297,7 @@ async fn complete(
     let body = body_of(&body);
     let request = match completion_of(&body) {
         Ok(request) => request,
-        Err(words) => return refuse(ErrorCode::Invalid, words),
+        Err(words) => return refused(ErrorCode::Invalid, words),
     };
     let named_card = body
         .get("model")
@@ -330,7 +314,7 @@ async fn complete(
     };
     let card = match card {
         Ok(card) => card,
-        Err(words) => return refuse(ErrorCode::Unavailable, words),
+        Err(words) => return refused(ErrorCode::Unavailable, words),
     };
     let (tx, rx) = mpsc::channel::<CompletionDelta>(64);
     let cancel = CancellationToken::new();
@@ -387,7 +371,7 @@ async fn create(State(models): State<Shared>, method: Method, uri: Uri, body: By
             };
             (status, Json(made)).into_response()
         }
-        Err(error) => refused(&models, &method, &uri, error),
+        Err(error) => unchanged(&models, &method, &uri, error),
     }
 }
 
@@ -400,7 +384,7 @@ async fn update(
 ) -> Response {
     match models.registry.update(&id, &body_of(&body)).await {
         Ok(edited) => Json(edited).into_response(),
-        Err(error) => refused(&models, &method, &uri, error),
+        Err(error) => unchanged(&models, &method, &uri, error),
     }
 }
 
@@ -412,14 +396,14 @@ async fn remove(
 ) -> Response {
     match models.registry.remove(&id).await {
         Ok(()) => Json(json!({ "removed": id })).into_response(),
-        Err(error) => refused(&models, &method, &uri, error),
+        Err(error) => unchanged(&models, &method, &uri, error),
     }
 }
 
 async fn check(State(models): State<Shared>, Path(id): Path<String>) -> Response {
     match models.registry.check(&id).await {
         Some(found) => Json(found).into_response(),
-        None => refuse(ErrorCode::NotFound, format!("no provider \"{id}\"")),
+        None => refused(ErrorCode::NotFound, format!("no provider \"{id}\"")),
     }
 }
 
@@ -436,17 +420,17 @@ async fn submit(
         .and_then(Value::as_str)
         .and_then(JobKind::parse)
     else {
-        return refuse(
+        return refused(
             ErrorCode::Invalid,
             "kind is one of embedding, image, music, speech, transcription",
         );
     };
     let input = body.get("input").filter(|i| i.is_object() || i.is_array());
     let Some(input) = input else {
-        return refuse(ErrorCode::Invalid, "input is an object");
+        return refused(ErrorCode::Invalid, "input is an object");
     };
     let Some(app) = app_of(&caller, &body) else {
-        return refuse(ErrorCode::Invalid, "app is required");
+        return refused(ErrorCode::Invalid, "app is required");
     };
     // A view reads only what its app or the app's sessions hold.
     let audio = (kind == JobKind::Transcription)
@@ -455,23 +439,23 @@ async fn submit(
     if caller.view.is_some()
         && audio.is_some_and(|id| !store::assets::app_holds(&models.assets, &models.store, app, id))
     {
-        return refuse(ErrorCode::NotFound, "no such asset");
+        return refused(ErrorCode::NotFound, "no such asset");
     }
     let session = named(&body, "session");
     if let Some(session) = session {
         match models.store.summary(session) {
             Ok(Some(summary)) => {
                 if let Err(refusal) = caller.own_app(&summary.app) {
-                    return refuse(refusal.code, refusal.message);
+                    return refused(refusal.code, refusal.message);
                 }
             }
-            Ok(None) => return refuse(ErrorCode::NotFound, "no such session"),
+            Ok(None) => return refused(ErrorCode::NotFound, "no such session"),
             Err(e) => return failed(&models, &method, &uri, e.to_string()),
         }
     }
     let card = match models.registry.card_for(Some(app), kind.model_kind()) {
         Ok(card) => card,
-        Err(words) => return refuse(ErrorCode::Unavailable, words),
+        Err(words) => return refused(ErrorCode::Unavailable, words),
     };
     let job = models
         .jobs
@@ -485,11 +469,11 @@ async fn job(
     Path(Named { id }): Path<Named>,
 ) -> Response {
     let Some(job) = models.jobs.get(&id) else {
-        return refuse(ErrorCode::NotFound, "no such job");
+        return refused(ErrorCode::NotFound, "no such job");
     };
     match caller.own_app(&job.app) {
         Ok(()) => Json(job).into_response(),
-        Err(refusal) => refuse(refusal.code, refusal.message),
+        Err(refusal) => refused(refusal.code, refusal.message),
     }
 }
 
@@ -499,13 +483,13 @@ async fn cancel(
     Path(Named { id }): Path<Named>,
 ) -> Response {
     let Some(job) = models.jobs.get(&id) else {
-        return refuse(ErrorCode::NotFound, "no such job");
+        return refused(ErrorCode::NotFound, "no such job");
     };
     if let Err(refusal) = caller.own_app(&job.app) {
-        return refuse(refusal.code, refusal.message);
+        return refused(refusal.code, refusal.message);
     }
     match models.jobs.cancel(&id) {
         Some(job) => Json(job).into_response(),
-        None => refuse(ErrorCode::NotFound, "no such job"),
+        None => refused(ErrorCode::NotFound, "no such job"),
     }
 }

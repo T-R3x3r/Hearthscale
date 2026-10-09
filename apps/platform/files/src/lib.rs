@@ -14,17 +14,16 @@ mod vcs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use authority::Error;
 use authority::levels::LevelStore;
-use authority::principals::{Caller, Refusal};
+use authority::principals::Caller;
 use axum::Json;
 use axum::Router;
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use contract::authority::PermissionLevel;
 use contract::surface::ErrorCode;
 use harness::Roots;
 use ports::agents::Agents;
-use serde_json::json;
 use store::sessions::SessionStore;
 use toolkit::files::{Kind, NOT_A_FILE, read_words};
 use toolkit::paths::{is_within_any, reaches_any, resolve};
@@ -63,40 +62,7 @@ const DENY_READ_WORDS: &str =
 /// The refusal of a path a view names outside its app's mounts.
 const OUTSIDE_WORDS: &str = "This path is outside the folders and files the person gave this app.";
 
-/// A route's refusal, or a fault answered in words.
-enum No {
-    Refused(Refusal),
-    Failed(String),
-}
-
-fn no(code: ErrorCode, message: impl Into<String>) -> No {
-    No::Refused(Refusal::new(code, message))
-}
-
-impl From<Refusal> for No {
-    fn from(refusal: Refusal) -> No {
-        No::Refused(refusal)
-    }
-}
-
-impl IntoResponse for No {
-    fn into_response(self) -> Response {
-        match self {
-            No::Refused(refusal) => {
-                let status = StatusCode::from_u16(refusal.status())
-                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-                (status, Json(refusal.body())).into_response()
-            }
-            No::Failed(message) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "error": "refused", "message": message })),
-            )
-                .into_response(),
-        }
-    }
-}
-
-type Answer = Result<Response, No>;
+type Answer = Result<Response, Error>;
 
 fn ok(value: impl serde::Serialize) -> Answer {
     Ok(Json(value).into_response())
@@ -164,19 +130,19 @@ impl Files {
         caller: &Caller,
         query: &Query,
         name: &str,
-    ) -> Result<(PathBuf, String), No> {
+    ) -> Result<(PathBuf, String), Error> {
         let raw = query
             .given(name)
-            .ok_or_else(|| no(ErrorCode::Invalid, format!("{name} is required")))?;
+            .ok_or_else(|| Error::refused(ErrorCode::Invalid, format!("{name} is required")))?;
         let app = query
             .given("app")
-            .ok_or_else(|| no(ErrorCode::Invalid, "app is required"))?;
+            .ok_or_else(|| Error::refused(ErrorCode::Invalid, "app is required"))?;
         caller.own_app(app)?;
         // Resolved, because a client that walks up from `C:\Users` arrives
         // at `C:`, which names the drive's working directory, not its root.
         let path = resolve(Path::new(raw));
         if self.outside_mounts(caller, &path, app) {
-            return Err(no(ErrorCode::Refused, OUTSIDE_WORDS));
+            return Err(Error::refused(ErrorCode::Refused, OUTSIDE_WORDS));
         }
         refuse_denied(&path, self.denied_for(app))?;
         Ok((path, app.to_string()))
@@ -186,14 +152,14 @@ impl Files {
 /// Refuses a path inside the deny-read set a panel reads under, as written
 /// or by its real path, so a link, a junction or a short name reaches
 /// nothing the written path does not.
-fn refuse_denied(path: &Path, denied: &[PathBuf]) -> Result<(), No> {
+fn refuse_denied(path: &Path, denied: &[PathBuf]) -> Result<(), Error> {
     if reaches_any(path, denied) {
-        return Err(no(ErrorCode::Refused, DENY_READ_WORDS));
+        return Err(Error::refused(ErrorCode::Refused, DENY_READ_WORDS));
     }
     Ok(())
 }
 
 /// A failed read of a folder or a file, refused in the panel's words.
-fn read_refusal(e: &std::io::Error, kind: Kind, syscall: &str, path: &Path) -> No {
-    no(ErrorCode::Invalid, read_words(e, kind, syscall, path))
+fn read_refusal(e: &std::io::Error, kind: Kind, syscall: &str, path: &Path) -> Error {
+    Error::refused(ErrorCode::Invalid, read_words(e, kind, syscall, path))
 }

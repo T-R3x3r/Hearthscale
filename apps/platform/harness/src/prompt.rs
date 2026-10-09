@@ -18,6 +18,7 @@ use ports::contract::app::AgentDefinition;
 use ports::contract::harness::{PromptLayer, ToolCost, ToolDefinition};
 use sha2::{Digest, Sha256};
 use toolkit::files::node_words;
+use toolkit::ids::hex;
 use toolkit::js;
 
 use crate::estimate::tokens_of;
@@ -128,10 +129,6 @@ fn nonce(block: &[&str]) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(&*FENCE_KEY).expect("a key of any length");
     mac.update(block.join("\0").as_bytes());
     hex(&mac.finalize().into_bytes())[..12].to_string()
-}
-
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// SHA-256 of a text, as lowercase hex.

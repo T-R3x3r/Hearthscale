@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use authority::secrets::KeychainStore;
@@ -28,6 +28,7 @@ use ports::{Log, LogLevel};
 use serde_json::{Map, Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
+use toolkit::locked;
 use url::Url;
 use uuid::Uuid;
 
@@ -48,10 +49,6 @@ const SIGN_IN_DECLINED: &str = "the sign-in card was declined or closed";
 
 fn token_account(connector: &str) -> String {
     format!("connector:{connector}/oauth")
-}
-
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct OpenLogin {

@@ -19,13 +19,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use apps::catalogue::Catalogue;
+use authority::Error;
 use authority::grants::GrantStore;
+use authority::http::body_of;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
-use authority::principals::{Caller, Refusal};
+use authority::principals::Caller;
 use axum::body::Bytes;
 use axum::extract::{Path as RouteParams, State};
-use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -91,48 +92,10 @@ pub fn routes(
         .with_state(shells)
 }
 
-/// A route's refusal, or a fault answered in words.
-enum No {
-    Refused(Refusal),
-    Failed(String),
-}
-
-fn no(code: ErrorCode, message: impl Into<String>) -> No {
-    No::Refused(Refusal::new(code, message))
-}
-
-impl From<Refusal> for No {
-    fn from(refusal: Refusal) -> No {
-        No::Refused(refusal)
-    }
-}
-
-impl IntoResponse for No {
-    fn into_response(self) -> Response {
-        match self {
-            No::Refused(refusal) => {
-                let status = StatusCode::from_u16(refusal.status())
-                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-                (status, Json(refusal.body())).into_response()
-            }
-            No::Failed(message) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "error": "refused", "message": message })),
-            )
-                .into_response(),
-        }
-    }
-}
-
-type Answer = Result<Response, No>;
+type Answer = Result<Response, Error>;
 
 fn ok(value: Value) -> Answer {
     Ok(Json(value).into_response())
-}
-
-/// The body of a request as JSON, or an empty object when it is none.
-fn body_of(bytes: &Bytes) -> Value {
-    serde_json::from_slice(bytes).unwrap_or_else(|_| json!({}))
 }
 
 /// A body's whole number, as `Number.isInteger` accepts it.
@@ -143,12 +106,18 @@ fn integer(value: Option<&Value>) -> Option<f64> {
 }
 
 /// The size a body names: two whole numbers, each at least one.
-fn size_of(body: &Value) -> Result<(u16, u16), No> {
+fn size_of(body: &Value) -> Result<(u16, u16), Error> {
     let (Some(cols), Some(rows)) = (integer(body.get("cols")), integer(body.get("rows"))) else {
-        return Err(no(ErrorCode::Invalid, "cols and rows are required"));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "cols and rows are required",
+        ));
     };
     if cols < 1.0 || rows < 1.0 {
-        return Err(no(ErrorCode::Invalid, "cols and rows must be positive"));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "cols and rows must be positive",
+        ));
     }
     Ok((
         cols.min(f64::from(u16::MAX)) as u16,
@@ -167,14 +136,14 @@ impl Shells {
     /// A terminal the caller holds: refused when there is none, when it
     /// belongs to another app than a view's own, or when another window
     /// holds it.
-    fn bound(&self, caller: &Caller, id: &str) -> Result<String, No> {
+    fn bound(&self, caller: &Caller, id: &str) -> Result<String, Error> {
         let snapshot = self
             .terminals
             .snapshot(id)
-            .ok_or_else(|| no(ErrorCode::NotFound, "no such terminal"))?;
+            .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such terminal"))?;
         caller.own_app(&snapshot.app)?;
         if self.terminals.holder_of(id).as_deref() != Some(caller.attachment.id.as_str()) {
-            return Err(no(ErrorCode::TerminalBound, BOUND_WORDS));
+            return Err(Error::refused(ErrorCode::TerminalBound, BOUND_WORDS));
         }
         Ok(snapshot.cwd)
     }
@@ -359,37 +328,40 @@ async fn open(
             .and_then(Value::as_str)
             .filter(|t| !t.is_empty())
     };
-    let id = text("id").ok_or_else(|| no(ErrorCode::Invalid, "id is required"))?;
-    let app = text("app").ok_or_else(|| no(ErrorCode::Invalid, "app is required"))?;
+    let id = text("id").ok_or_else(|| Error::refused(ErrorCode::Invalid, "id is required"))?;
+    let app = text("app").ok_or_else(|| Error::refused(ErrorCode::Invalid, "app is required"))?;
     caller.own_app(app)?;
-    let cwd = text("cwd").ok_or_else(|| no(ErrorCode::Invalid, "cwd is required"))?;
+    let cwd = text("cwd").ok_or_else(|| Error::refused(ErrorCode::Invalid, "cwd is required"))?;
     let (cols, rows) = size_of(&body)?;
     let cwd = resolve(Path::new(cwd)).to_string_lossy().into_owned();
     let existing = s.terminals.snapshot(id);
     if let Some(existing) = &existing {
         caller.own_app(&existing.app)?;
         if existing.app != app {
-            return Err(no(
+            return Err(Error::refused(
                 ErrorCode::Invalid,
                 "this terminal belongs to another app",
             ));
         }
     } else if !Path::new(&cwd).is_dir() {
-        return Err(no(ErrorCode::Invalid, format!("{cwd} is not a folder")));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            format!("{cwd} is not a folder"),
+        ));
     }
-    let shell = shell_path().map_err(|words| no(ErrorCode::Unavailable, words))?;
+    let shell = shell_path().map_err(|words| Error::refused(ErrorCode::Unavailable, words))?;
     let holding = s.terminals.holder_of(id);
     if holding
         .as_deref()
         .is_some_and(|holder| holder != caller.attachment.id)
     {
-        return Err(no(ErrorCode::TerminalBound, BOUND_WORDS));
+        return Err(Error::refused(ErrorCode::TerminalBound, BOUND_WORDS));
     }
     if caller.view.is_some()
         && holding.is_none()
         && let Some(refusal) = s.view_opens(app, &cwd, &shell.to_string_lossy()).await
     {
-        return Err(no(ErrorCode::Refused, refusal));
+        return Err(Error::refused(ErrorCode::Refused, refusal));
     }
     let opened = s
         .terminals
@@ -401,9 +373,9 @@ async fn open(
             rows,
             surface: &caller.attachment.id,
         })
-        .map_err(No::Failed)?;
+        .map_err(Error::Failed)?;
     let Opened::Snapshot(snapshot) = opened else {
-        return Err(no(ErrorCode::TerminalBound, BOUND_WORDS));
+        return Err(Error::refused(ErrorCode::TerminalBound, BOUND_WORDS));
     };
     ok(serde_json::to_value(snapshot).unwrap_or_default())
 }
@@ -434,7 +406,7 @@ async fn stream(
     let (opening, stream) = s
         .terminals
         .attach(&id)
-        .ok_or_else(|| no(ErrorCode::NotFound, "no such terminal"))?;
+        .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such terminal"))?;
     let attached = Attached {
         terminals: s.terminals.clone(),
         id,
@@ -462,20 +434,23 @@ async fn write(
     let cwd = s.bound(&caller, &id)?;
     let body = body_of(&body);
     let Some(data) = body.get("data").and_then(Value::as_str) else {
-        return Err(no(ErrorCode::Invalid, "data is required"));
+        return Err(Error::refused(ErrorCode::Invalid, "data is required"));
     };
     if data.len() > WRITE_BYTES {
-        return Err(no(ErrorCode::Invalid, "one write carries at most 64 KiB"));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "one write carries at most 64 KiB",
+        ));
     }
     let refusal = match &caller.view {
-        None => match s.terminals.write(&id, data).map_err(No::Failed)? {
+        None => match s.terminals.write(&id, data).map_err(Error::Failed)? {
             Reach::Exited => Some("the shell has ended".to_string()),
             _ => None,
         },
         Some(view) => s.view_writes(&caller, &view.app, &id, &cwd, data).await,
     };
     match refusal {
-        Some(words) => Err(no(ErrorCode::Refused, words)),
+        Some(words) => Err(Error::refused(ErrorCode::Refused, words)),
         None => ok(json!({ "ok": true })),
     }
 }
@@ -488,8 +463,8 @@ async fn resize(
 ) -> Answer {
     s.bound(&caller, &id)?;
     let (cols, rows) = size_of(&body_of(&body))?;
-    match s.terminals.resize(&id, cols, rows).map_err(No::Failed)? {
-        Reach::Exited => Err(no(ErrorCode::Refused, "the shell has ended")),
+    match s.terminals.resize(&id, cols, rows).map_err(Error::Failed)? {
+        Reach::Exited => Err(Error::refused(ErrorCode::Refused, "the shell has ended")),
         _ => ok(json!({ "ok": true })),
     }
 }

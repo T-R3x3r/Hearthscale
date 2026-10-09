@@ -16,9 +16,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use apps::mcp::ServedView;
+use authority::http::refused;
 use authority::principals::Refusal;
 
-use crate::{Shared, Views, refusal, refused};
+use crate::{Shared, Views};
 
 /// The kind of every document a host frames.
 const DOCUMENT_TYPE: &str = "text/html;profile=mcp-app";
@@ -392,17 +393,17 @@ pub(crate) async fn document(
     if view.starts_with("ui://") {
         return match served(&views, &app, &view).await {
             Ok(served) => document_answer(served.html),
-            Err(no) => refusal(no),
+            Err(no) => no.into_response(),
         };
     }
     let declared = match declared(&views, &app, &view) {
         Ok(declared) => declared,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     if declared.entry.starts_with("ui://") {
         return match served(&views, &app, &declared.entry).await {
             Ok(served) => document_answer(served.html),
-            Err(no) => refusal(no),
+            Err(no) => no.into_response(),
         };
     }
     let entry = views
@@ -434,6 +435,6 @@ pub(crate) async fn policy(
 ) -> Response {
     match framing(&views, &app, &view).await {
         Ok(framed) => Json(framed.policy).into_response(),
-        Err(no) => refusal(no),
+        Err(no) => no.into_response(),
     }
 }
