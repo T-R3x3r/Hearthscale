@@ -1,6 +1,7 @@
 # @hearthscale/app
 
-The types an app imports: what `backend.js` exports (`Backend`), what its
+The types an app imports: its manifest, `app.json` (`Manifest`), what
+`backend.js` exports (`Backend`), what its
 tool bodies receive (`AppContext`, `ToolRun`), and the slots a view
 reserves for the shell's chat, composer, cards, live terminal and the
 tab's web page (`HostSlot`). The package carries no runtime: the app host serves `require('@hearthscale/app')` from
