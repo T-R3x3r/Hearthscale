@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { account, marketEntry, marketScan, user, type ScanFinding } from '@hearthscale/db';
 import { MANIFEST_API, type MarketEntry } from '@hearthscale/contract';
 import { hasMail } from '../config.js';
@@ -261,17 +261,18 @@ async function scanAndRecord(
   const passed = scan.passed && sameId;
   await recordScan(row.id, release.tag_name, scan.findings, passed);
   if (passed && scan.entry) {
-    const entry = row.featured ? { ...scan.entry, featured: true as const } : scan.entry;
+    // The state and the featured mark are the row's as it stands: the
+    // publisher or an admin may change them while the scan runs.
     await db
       .update(marketEntry)
       .set({
-        entry,
-        kind: entry.kind,
-        state: row.state === 'withheld' ? 'listed' : row.state,
+        entry: sql`${JSON.stringify(scan.entry)}::jsonb || case when ${marketEntry.featured} then '{"featured": true}'::jsonb else '{}'::jsonb end`,
+        kind: scan.entry.kind,
+        state: sql`case ${marketEntry.state} when 'withheld' then 'listed' else ${marketEntry.state} end`,
         updatedAt: new Date(),
       })
       .where(eq(marketEntry.id, row.id));
-    await dispatchVerify({ ...row, entry, verifyTag: null });
+    await dispatchVerify({ ...row, entry: scan.entry, verifyTag: null });
   } else {
     await tell(row.ownerUserId, row.id, release.tag_name, scan.findings);
   }

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type ScanFinding } from '@hearthscale/db';
 import type { MarketEntry } from '@hearthscale/contract';
 import { config } from '../config.js';
@@ -98,19 +98,16 @@ async function outcomeOf(id: string, tag: string): Promise<Outcome | null> {
   return (await response.json()) as Outcome;
 }
 
-/** The entry with its verified mark taken off: a build that did not
- *  match, or a source no longer linked, leaves the release scanned only. */
-export function unverified(entry: MarketEntry | null): MarketEntry | null {
-  if (!entry?.source.verified) return entry;
-  const { verified: _verified, ...source } = entry.source;
-  return { ...entry, source };
-}
+/** The row's entry as it stands, with its verified mark taken off: a
+ *  build that did not match, or a source no longer linked, leaves the
+ *  release scanned only. */
+export const unmarked = () => sql`${marketEntry.entry} #- '{source,verified}'`;
 
-/** Reads the outcome of every run in flight: a match becomes the entry's
- *  verified mark, with the source named where it is public; a mismatch
- *  becomes a warning on the version's scan and takes any mark off. The
- *  entry is written only where a mark comes off: any other write could
- *  put back a version replaced since the read. */
+/** Reads the outcome of every run in flight: a match becomes the verified
+ *  mark of the entry while it still lists that version, with the source
+ *  named where it is public; any other outcome becomes a finding on the
+ *  version's scan and takes that version's mark off. Every write changes
+ *  the row as it stands, so a version listed since the read stays. */
 export async function readVerifications(): Promise<void> {
   const db = getDb();
   if (!db || !canVerify()) return;
@@ -121,21 +118,23 @@ export async function readVerifications(): Promise<void> {
   for (const row of rows) {
     const tag = row.verifyTag!;
     const source = row.sourceRepo!;
+    const listsTag = sql`${marketEntry.entry}->>'version' = ${tag}`;
     try {
       const outcome = await outcomeOf(row.id, tag);
       if (!outcome) continue;
-      const entry = row.entry as MarketEntry | null;
-      if (outcome.verified && entry) {
-        if (entry.version === tag) {
-          const found = await repository(source);
-          const isPublic = found.status === 200 && found.body?.private === false;
-          const verified = { at: outcome.at, ...(isPublic && { repo: source }) };
-          await db
-            .update(marketEntry)
-            .set({ entry: { ...entry, source: { ...entry.source, verified } }, verifyTag: null })
-            .where(eq(marketEntry.id, row.id));
-          continue;
-        }
+      if (outcome.verified && (row.entry as MarketEntry | null)?.version === tag) {
+        const found = await repository(source);
+        const isPublic = found.status === 200 && found.body?.private === false;
+        const verified = { at: outcome.at, ...(isPublic && { repo: source }) };
+        const marked = await db
+          .update(marketEntry)
+          .set({
+            entry: sql`jsonb_set(${marketEntry.entry}, '{source,verified}', ${JSON.stringify(verified)}::jsonb)`,
+            verifyTag: null,
+          })
+          .where(and(eq(marketEntry.id, row.id), listsTag))
+          .returning({ id: marketEntry.id });
+        if (marked.length > 0) continue;
       }
       const finding: ScanFinding = {
         section: 'source',
@@ -145,11 +144,13 @@ export async function readVerifications(): Promise<void> {
           : `the build could not be verified from ${source}: ${outcome.reason}`,
       };
       await noteOnScan(row.id, tag, finding);
-      const cleared = unverified(entry);
       await db
         .update(marketEntry)
-        .set({ ...(cleared !== entry && { entry: cleared }), verifyTag: null })
-        .where(eq(marketEntry.id, row.id));
+        .set({
+          entry: sql`case when ${listsTag} then ${unmarked()} else ${marketEntry.entry} end`,
+          verifyTag: null,
+        })
+        .where(and(eq(marketEntry.id, row.id), eq(marketEntry.verifyTag, tag)));
     } catch (e) {
       console.error(`[market] reading the verification of ${row.id}:`, e);
     }

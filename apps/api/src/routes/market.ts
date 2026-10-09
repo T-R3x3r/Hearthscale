@@ -20,7 +20,7 @@ import {
   canVerify,
   dispatchVerify,
   readVerifications,
-  unverified,
+  unmarked,
 } from '../market/verify.js';
 import { repoName } from '../market/github.js';
 
@@ -206,7 +206,7 @@ marketRouter.post('/market/:id/source', async (req, res) => {
     .update(marketEntry)
     .set({
       sourceRepo: source,
-      ...(!source && { entry: unverified(row.entry as MarketEntry | null) }),
+      ...(!source && { entry: unmarked() }),
       verifyTag: null,
       updatedAt: new Date(),
     })
@@ -271,21 +271,18 @@ marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) =>
   if (typeof featured !== 'boolean') {
     return res.status(400).json({ ok: false, error: '"featured" must be a boolean' });
   }
-  const [row] = await db
-    .select({ entry: marketEntry.entry })
-    .from(marketEntry)
-    .where(eq(marketEntry.id, id))
-    .limit(1);
-  if (!row) return res.status(404).json({ ok: false, error: 'No such entry' });
-  const entry = row.entry as Record<string, unknown> | null;
-  await db
+  const changed = await db
     .update(marketEntry)
     .set({
       featured,
-      ...(entry && { entry: featured ? { ...entry, featured: true } : omitFeatured(entry) }),
+      entry: featured
+        ? sql`jsonb_set(${marketEntry.entry}, '{featured}', 'true')`
+        : sql`${marketEntry.entry} - 'featured'`,
       updatedAt: new Date(),
     })
-    .where(eq(marketEntry.id, id));
+    .where(eq(marketEntry.id, id))
+    .returning({ id: marketEntry.id });
+  if (changed.length === 0) return res.status(404).json({ ok: false, error: 'No such entry' });
   return res.json({ ok: true });
 });
 
@@ -301,8 +298,3 @@ marketRouter.delete('/admin/market/:id', requireAdmin, async (req, res) => {
   if (changed.length === 0) return res.status(404).json({ ok: false, error: 'No such entry' });
   return res.json({ ok: true });
 });
-
-function omitFeatured(entry: Record<string, unknown>): Record<string, unknown> {
-  const { featured: _featured, ...rest } = entry;
-  return rest;
-}
