@@ -17,7 +17,7 @@ Links you click in a reply or in an app's screen open in a new Browser tab besid
 
 ## The toolbar {#toolbar}
 
-The buttons before the address go back, forward and reload; the back and forward buttons of your mouse work too. The address rests as the site's name. Point at it for the site button on its left, which says whether the connection is encrypted, and, on an `https` page, the arrow on its right, which opens the page in your own browser. Click the address to see and edit it whole; **Escape** puts it back.
+The buttons before the address go back, forward and reload; the back and forward buttons of your mouse work too. The address rests as the site's name. Point at it for the site button on its left, which says whether the connection is encrypted, and the arrow on its right, which opens an `https` page in your own browser. Click the address to see and edit it whole; **Escape** puts it back.
 
 The **⋯** menu holds:
 

@@ -97,7 +97,7 @@ The gap between two tiles is the handle: point at it until the pointer turns int
 
 Settings, Help and docs, the Marketplace and Account open as tabs in the tile you work in, and each has one tab at most: opening it again brings its tab to the front. In a narrow tile, the column of Settings pages folds to their icons, and the documentation shows the page alone. Close the tab, or press **Ctrl+W**, when you are done.
 
-**Help and docs** opens this documentation in a tab named **Docs**, at the page about what is in front: the page of the Settings page you have open, or the Marketplace's page when the Marketplace is in front, and otherwise the start page. At the top right of a page, **Ask in** and an app's name, such as **Ask in Ash**, starts a new conversation in that app with the page ready in the composer, so you can ask about it. With more than one app that has an agent, **Ask in…** lists them.
+**Help and docs** opens this documentation in a tab named after the page it shows, at the page about what is in front: the page of the Settings page you have open, or the Marketplace's page when the Marketplace is in front, and otherwise the start page. At the top right of a page, **Ask in** and an app's name, such as **Ask in Ash**, starts a new conversation in that app with the page ready in the composer, so you can ask about it. With more than one app that has an agent, **Ask in…** lists them.
 
 ## What Hearthscale keeps {#restart}
 
