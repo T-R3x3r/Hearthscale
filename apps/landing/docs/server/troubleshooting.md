@@ -31,7 +31,7 @@ A model needs more memory than its file size. See [how the Server plans a load](
 :::
 
 :::accordion{title="A model loaded with a shorter context"}
-The memory free did not hold the context you set, so the Server loaded the model with the longest context that fit. **Memory decisions** says which. Free memory and load it again, or set a shorter context.
+The memory free, or the limits in Model defaults, did not hold the context you set, so the Server loaded the model with the longest context that fit. **Memory decisions** says which context it got and which of the two held it back. Free memory or raise the limits and load it again, or set a shorter context.
 :::
 
 :::accordion{title="A picture, a transcription or speech is refused"}

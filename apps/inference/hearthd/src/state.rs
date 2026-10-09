@@ -1470,6 +1470,7 @@ impl AppState {
             &inputs(&snapshot, config.context_length),
             &label,
         );
+        let limited = planned.limited;
         // The fit tool reads the planned context again where the plan
         // weighed another length, so the load follows exact sizes.
         for _ in 0..3 {
@@ -1534,9 +1535,14 @@ impl AppState {
             .filter(|asked| *asked > planned.context)
         {
             self.journal.note(format!(
-                "Loaded {label} with {} of the {asked} tokens of context it is set to: the \
-                 computer has too little memory free for more.",
-                planned.context
+                "Loaded {label} with {} of the {} tokens of context it is set to: {}.",
+                crate::memory::grouped(planned.context.into()),
+                crate::memory::grouped(asked.into()),
+                if limited {
+                    "the limits in Model defaults allow no more"
+                } else {
+                    "the computer has too little memory free for more"
+                }
             ));
         }
         let buffers: std::collections::BTreeMap<String, u64> = budget
