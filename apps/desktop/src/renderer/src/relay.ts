@@ -5,7 +5,7 @@
  * renderer builds over its way to main.
  */
 import { ClientError, type Answer, type ErrorCode, type Transport } from '@hearthscale/client';
-import type { StreamFrame, StreamOpened } from '../main/daemon.ts';
+import type { StreamFrame, StreamOpened } from '../../main/daemon.ts';
 
 /** How one page reaches the relay. */
 interface Relay {

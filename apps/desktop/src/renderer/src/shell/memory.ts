@@ -119,13 +119,10 @@ export function useMemory({
   return {
     memory,
     setMemory,
-    memKey,
     keepComposer,
-    setDraft,
     setDraftOf,
     patchShelfOf,
     addToShelf,
-    addToShelfOf,
     draftRef,
     heldOf,
     createSession,

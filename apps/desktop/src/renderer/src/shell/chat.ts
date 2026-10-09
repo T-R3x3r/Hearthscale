@@ -211,12 +211,9 @@ export function useChat({
   );
   useEffect(() => {
     readChips();
-    const off = subscribeTurn((event) => {
+    return subscribeTurn((event) => {
       if (event.type === 'view.context' || event.type === 'resync') readChips();
     });
-    return () => {
-      off();
-    };
   }, [subscribeTurn, readChips]);
   const context = useMemo<ChatContext>(
     () => ({

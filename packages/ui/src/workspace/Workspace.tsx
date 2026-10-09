@@ -7,21 +7,15 @@
  * motion tokens while the tile it split from gives way; every other change
  * of the tree is a cut, and a divider drag resizes the tiles live.
  */
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent,
-} from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { easeOut, tokenMs } from '../motion/motion.js';
+import { pointerDrag } from '../pointerDrag.js';
 import { Tile } from '../tile/Tile.js';
 import { TabCard } from '../tabs/TabCard.js';
 import { Divider } from './Divider.js';
 import {
   atTop,
+  boxStyle,
   edgeOf,
   halfOf,
   hasRoom,
@@ -38,9 +32,6 @@ import {
 } from './geometry.js';
 import { SurfaceLayer } from './SurfaceLayer.js';
 import type { Direction, LayoutNode, Rect, TabDrop, TileNode, WorkspaceProps } from './types.js';
-
-/** How far a press must move before it drags its tab. */
-const ARM_PX = 4;
 
 const NO_RATIOS: ReadonlyMap<string, number> = new Map();
 
@@ -83,13 +74,6 @@ function tilesOf(node: LayoutNode, out = new Map<string, TileNode>()) {
   }
   return out;
 }
-
-const boxStyle = (r: Rect): CSSProperties => ({
-  left: r.x,
-  top: r.y,
-  width: r.width,
-  height: r.height,
-});
 
 /** A rectangle as the keyframe of a box laid by `left`, `top`, `width`
  *  and `height`. */
@@ -305,48 +289,26 @@ export function Workspace(props: WorkspaceProps) {
    *  reach the guest under it before the drag arms, and keep the gesture. */
   const pressTab = (tile: string, tab: string, e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
-    const el = e.currentTarget;
-    const start = { x: e.clientX, y: e.clientY };
-    el.setPointerCapture(e.pointerId);
-    setPressing(true);
     const origin = root.current!.getBoundingClientRect();
-    let armed = false;
     let target: TabDrag['target'] = null;
-    const move = (ev: globalThis.PointerEvent) => {
-      if (!armed) {
-        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < ARM_PX) return;
-        armed = true;
-        setHover(null);
-      }
-      target = targetAt(tab, tile, ev.clientX - origin.left, ev.clientY - origin.top, ev.clientX);
-      setDrag({ tab, title: tabs[tab]?.title ?? '', x: ev.clientX, y: ev.clientY, target });
-    };
-    const finish = (drop: boolean) => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('lostpointercapture', lost);
-      window.removeEventListener('keydown', key, true);
-      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-      setDrag(null);
-      setPressing(false);
-      if (!armed) {
-        if (drop && nodes.get(tile)?.active !== tab) latest.current.onActivate(tile, tab);
-      } else if (drop && target) {
-        latest.current.onDrop(target.drop);
-      }
-    };
-    const up = () => finish(true);
-    const lost = () => finish(false);
-    const key = (ev: KeyboardEvent) => {
-      if (ev.key !== 'Escape' || !armed) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      finish(false);
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('lostpointercapture', lost);
-    window.addEventListener('keydown', key, true);
+    pointerDrag(e, {
+      arming: true,
+      onArm: () => setHover(null),
+      onMove: (ev) => {
+        target = targetAt(tab, tile, ev.clientX - origin.left, ev.clientY - origin.top, ev.clientX);
+        setDrag({ tab, title: tabs[tab]?.title ?? '', x: ev.clientX, y: ev.clientY, target });
+      },
+      onEnd: (drop, armed) => {
+        setDrag(null);
+        setPressing(false);
+        if (!armed) {
+          if (drop && nodes.get(tile)?.active !== tab) latest.current.onActivate(tile, tab);
+        } else if (drop && target) {
+          latest.current.onDrop(target.drop);
+        }
+      },
+    });
+    setPressing(true);
   };
 
   const card = (() => {
@@ -444,7 +406,7 @@ export function Workspace(props: WorkspaceProps) {
       {drag?.target && <div className="hs-tile-drop" style={boxStyle(drag.target.box)} />}
       <TabCard shown={card} />
       {drag && (
-        <div className="hs-sidebar-drag" style={{ left: drag.x + 12, top: drag.y + 12 }}>
+        <div className="hs-sidebar-drag" style={{ left: drag.x, top: drag.y }}>
           {drag.title}
         </div>
       )}

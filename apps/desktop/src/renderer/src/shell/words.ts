@@ -6,7 +6,7 @@
  */
 import { manifestKind, type AppEnvironment, type Manifest } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
-import { remoteMessage } from '../../../shared/remote-error.ts';
+import { remoteMessage } from './remote-error.ts';
 
 /** Items as a sentence reads them: "a", "a and b", "a, b and c". */
 export function listed(items: string[]): string {

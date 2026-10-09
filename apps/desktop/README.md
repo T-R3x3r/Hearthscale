@@ -5,7 +5,7 @@ running platform daemon through the discovery file (`hearthp.json` plus an
 `instanceId` check on `GET /hello`), otherwise spawns `hearthp serve` (the
 release build of `apps/platform` in a development run, `resources/hearthp`
 once installed) and supervises it (`src/main/daemon.ts`): a crash shows a bar in
-every window, and only a person's Restart starts the child again. Each window holds one
+the window, and only a person's Restart starts the child again. The window holds one
 attachment, registered by main with the bootstrap token from the keychain;
 the renderer is a client of the session API over an IPC transport, so the
 attachment token and the window's one event stream never reach a renderer.
@@ -42,9 +42,8 @@ src/
       windows/ macos/ linux/
   preload/              what the renderer may reach
   renderer/             the product UI (React, @hearthscale/ui components)
-  shared/               appearance, themes, keybindings, commands and the
-                        relayed transport, used by main, the preloads and
-                        the renderer
+  shared/               appearance, themes, keybindings and commands, used
+                        by main, the preloads and the renderer
 ```
 
 ## The shell
@@ -371,4 +370,4 @@ appearance in place, without a reload. A packaged build ignores it. The
 theme guide in the developer documentation describes the loop.
 
 `shared/worn-appearance.ts` resolves the independent appearance axes;
-`shared/font-faces.ts` renders a font set's faces.
+`renderer/src/font-faces.ts` renders a font set's faces.

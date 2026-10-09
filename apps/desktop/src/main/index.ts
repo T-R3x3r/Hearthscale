@@ -27,12 +27,13 @@ import {
   webContents,
   type WebContents,
 } from 'electron';
+import { APP_ID_PATTERN } from '@hearthscale/contract';
 import { comboOf, commandIn } from '../shared/commands.ts';
 import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
-import { manifestOf, readTheme, type ThemeDir } from '../shared/theme.ts';
+import { manifestOf, readSheets, type ThemeDir } from '../shared/theme.ts';
 import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
 import { isViewProxy, ViewNetwork } from './view-network.ts';
@@ -258,7 +259,7 @@ async function start(): Promise<void> {
           : 'light'
         : appearance.scheme;
     const folder = appearance[scheme];
-    const colourway = folder ? readTheme(themeDirs, folder) : null;
+    const colourway = folder ? readSheets(themeDirs, folder) : null;
     const css = colourway && colourway.problems.length === 0 ? colourway[scheme] : null;
     return {
       bg: (css && themeColor(css, 'bg')) ?? BUILT_IN[scheme].bg,
@@ -308,6 +309,11 @@ async function start(): Promise<void> {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   setShellPage(win.webContents);
+  /** Shows the window and gives it the focus. */
+  const bringUp = () => {
+    win.show();
+    win.focus();
+  };
 
   // Set once the quit begins; from then on nothing in this process starts
   // work of its own or touches the window it is about to destroy.
@@ -327,7 +333,7 @@ async function start(): Promise<void> {
     if (!quitting && !win.isDestroyed()) win.webContents.send('hs:server:changed', state);
   });
 
-  await daemon.addWindow(win.webContents);
+  await daemon.setWindow(win.webContents);
   const browser = new BrowserChoice({ sharedDir });
   await browser.start();
   const fileDefaults = new FileDefaults({ sharedDir });
@@ -347,7 +353,6 @@ async function start(): Promise<void> {
   const credentials = new WebCredentials({ window: win, profile: app.getPath('userData') });
   const appStorage = new AppStorage({
     daemon,
-    window: win,
     dataDir,
     clearWeb: async (id) => {
       await webSurfaces.clear(id, { cookies: true, cache: true });
@@ -466,8 +471,7 @@ async function start(): Promise<void> {
       notification.on('click', () => {
         if (quitting) return;
         console.log(`notify: clicked, opening ${session}`);
-        win.show();
-        win.focus();
+        bringUp();
         win.webContents.send('hs:open-session', session);
       });
     }
@@ -554,6 +558,9 @@ async function start(): Promise<void> {
     loopbacks.get(redirectUri)?.close();
   });
 
+  /** An app's id as the window names it; null for anything else. */
+  const appId = (value: unknown): string | null =>
+    typeof value === 'string' && APP_ID_PATTERN.test(value) ? value : null;
   /** An app's web page by its id: a guest of this window on an app's web
    *  partition. */
   const browserPage = (id: unknown): WebContents | null => {
@@ -617,7 +624,7 @@ async function start(): Promise<void> {
   // partition keeps cleared, for a page of this window.
   answer('hs:web-device', (_event, id: unknown, device: unknown) => {
     const contents = browserPage(id);
-    if (!contents || !webSurfaces.holds(contents.session)) return;
+    if (!contents) return;
     const d = device as Record<string, unknown> | null;
     const sized = d && ['width', 'height', 'scale', 'fit'].every((k) => Number(d[k]) > 0);
     webSurfaces.device(
@@ -633,10 +640,11 @@ async function start(): Promise<void> {
         : null,
     );
   });
-  answer('hs:web-clear', async (_event, app: unknown, what: unknown) => {
-    if (typeof app !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(app)) return;
+  answer('hs:web-clear', async (_event, owner: unknown, what: unknown) => {
+    const id = appId(owner);
+    if (!id) return;
     const w = (what ?? {}) as Record<string, unknown>;
-    await webSurfaces.clear(app, { cookies: w.cookies === true, cache: w.cache === true });
+    await webSurfaces.clear(id, { cookies: w.cookies === true, cache: w.cache === true });
   });
   // A page's sign-in form sends its password, and a frame of a page asks
   // for the passwords of its own origin: each told by the frame the
@@ -674,9 +682,6 @@ async function start(): Promise<void> {
         ? webSurfaces.storage(owner, event.senderFrame?.origin ?? '')
         : {};
   });
-  /** An app's id as the window names it; null for anything else. */
-  const appId = (value: unknown): string | null =>
-    typeof value === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(value) ? value : null;
   // The icon of an app's page, for its tab.
   answer('hs:web-icon', (_event, owner: unknown, url: unknown) => {
     const id = appId(owner);
@@ -759,18 +764,18 @@ async function start(): Promise<void> {
   });
   // Where an app's downloads go, and a download opened, shown or
   // cancelled; only a download of that app's pages.
-  answer('hs:web-downloads', (_event, app: unknown, ask: unknown) => {
-    if (typeof app === 'string') {
-      webSurfaces.setAsking(app, ask === true);
-    }
+  answer('hs:web-downloads', (_event, owner: unknown, ask: unknown) => {
+    const id = appId(owner);
+    if (id) webSurfaces.setAsking(id, ask === true);
   });
-  answer('hs:web-download', (_event, app: unknown, id: unknown, action: unknown) => {
+  answer('hs:web-download', (_event, owner: unknown, download: unknown, action: unknown) => {
+    const id = appId(owner);
     if (
-      typeof app === 'string' &&
-      typeof id === 'string' &&
+      id &&
+      typeof download === 'string' &&
       (action === 'open' || action === 'show' || action === 'cancel')
     ) {
-      webSurfaces.act(app, id, action);
+      webSurfaces.act(id, download, action);
     }
   });
   // A page an agent's turn drives runs at full speed and draws while out
@@ -929,10 +934,7 @@ async function start(): Promise<void> {
     Menu.buildFromTemplate([
       {
         label: 'Open Hearthscale',
-        click: () => {
-          win.show();
-          win.focus();
-        },
+        click: bringUp,
       },
       { label: 'Quit Hearthscale', click: () => quit(true) },
     ]),
@@ -994,16 +996,13 @@ async function start(): Promise<void> {
   // macOS opens a running app again, or answers its Dock icon, with
   // `activate` in place of a second instance.
   app.on('activate', () => {
-    if (quitting) return;
-    win.show();
-    win.focus();
+    if (!quitting) bringUp();
   });
   // A link that arrives before the shell listens waits for it.
   let pendingLink: string | null = null;
   let shellListening = false;
   const openLink = (url: string) => {
-    win.show();
-    win.focus();
+    bringUp();
     if (shellListening) win.webContents.send('hs:open-url', url);
     else pendingLink = url;
   };
@@ -1019,9 +1018,8 @@ async function start(): Promise<void> {
   if (launchLink) openLink(launchLink);
   handOff = (link) => {
     if (quitting) return;
-    win.show();
-    win.focus();
     if (link) openLink(link);
+    else bringUp();
   };
   for (const link of handedOff.splice(0)) handOff(link);
 
@@ -1058,16 +1056,16 @@ async function start(): Promise<void> {
     // surface to capture; the frames it paints regardless keep the file
     // current.
     win.webContents.setBackgroundThrottling(false);
-    const capture = async (target: BrowserWindow, file: string) => {
+    const capture = async () => {
       try {
-        const image = await target.capturePage();
-        await writeFile(file, image.toPNG());
+        const image = await win.capturePage();
+        await writeFile(shot, image.toPNG());
       } catch {
         return;
       }
     };
     const shots = setInterval(() => {
-      void capture(win, shot);
+      void capture();
     }, 2500);
     halts.push(() => clearInterval(shots));
   }

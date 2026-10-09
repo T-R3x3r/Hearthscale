@@ -44,6 +44,7 @@ import { useShell } from './context.ts';
 import { keyOf } from './memory.ts';
 import { holds } from './paths.ts';
 import { slotShell } from './slotShells.ts';
+import { appOfSession } from './view-extensions.ts';
 import { useTabPage } from './web.tsx';
 import type { TabHistory } from './workspace/history.ts';
 import { widgetStateOf } from './workspace/widgetState.ts';
@@ -65,14 +66,13 @@ function useGiven(app: string): string[] | null {
   const { subscribeTurn } = useShell().platform;
   const [given, setGiven] = useState<string[] | null>(null);
   const [asked, setAsked] = useState(0);
-  useEffect(() => {
-    const off = subscribeTurn((event) => {
-      if (event.type === 'grant.changed') setAsked((n) => n + 1);
-    });
-    return () => {
-      off();
-    };
-  }, [subscribeTurn]);
+  useEffect(
+    () =>
+      subscribeTurn((event) => {
+        if (event.type === 'grant.changed') setAsked((n) => n + 1);
+      }),
+    [subscribeTurn],
+  );
   useEffect(() => {
     let live = true;
     void client.apps.environment(app).then(
@@ -114,15 +114,10 @@ function SlotTerminal({ tab, app, slot }: { tab: string; app: string; slot: Host
 function useSessionApps(named: string[]): (session: string) => string | null {
   const { sessions: rows } = useShell().platform;
   const [read, setRead] = useState<Record<string, string | null>>({});
-  const asked = useRef(new Set<string>());
-  const unknown = named.filter((s) => !rows.some((r) => r.id === s) && !asked.current.has(s));
+  const unknown = named.filter((s) => !rows.some((r) => r.id === s) && !(s in read));
   useEffect(() => {
     for (const session of unknown) {
-      asked.current.add(session);
-      void client.sessions.get(session).then(
-        (summary) => setRead((m) => ({ ...m, [session]: summary.app })),
-        () => setRead((m) => ({ ...m, [session]: null })),
-      );
+      void appOfSession(session).then((app) => setRead((m) => ({ ...m, [session]: app })));
     }
   }, [unknown.join(' ')]);
   return (session) => rows.find((s) => s.id === session)?.app ?? read[session] ?? null;

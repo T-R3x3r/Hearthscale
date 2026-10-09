@@ -1,12 +1,12 @@
 /**
  * The platform daemon as the client sees it: attached through the
  * discovery file when one answers, otherwise started as a child of this
- * process from the platform's program, and supervised. A crash is reported to every window as a state, and only a
- * person's Restart starts the child again. Each window holds one
- * attachment, registered here with the bootstrap token from the keychain
- * at every start and again when a call is answered `unauthorized`. The
- * window's requests and its one event stream go through this process, so
- * the token never reaches a renderer.
+ * process from the platform's program, and supervised. A crash is reported
+ * to the window as a state, and only a person's Restart starts the child
+ * again. The window holds one attachment, registered here with the
+ * bootstrap token from the keychain at every start and again when a call
+ * is answered `unauthorized`. The window's requests and its streams go
+ * through this process, so the token never reaches a renderer.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
@@ -56,15 +56,15 @@ export type StreamOpened =
 /** One frame of a streamed answer relayed from the main process. */
 export type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
 
-/** One window's attachment, on the daemon at `url`. */
+/** The window's attachment, on the daemon at `url`. */
 interface WindowAttachment {
   url: string;
   surfaceId: string;
   token: string;
 }
 
-/** A window this process serves: its attachment, and the registration in
- *  flight that gives it its next one. */
+/** The window this process serves: its page, its attachment, and the
+ *  registration in flight that gives it its next one. */
 interface HeldWindow {
   contents: WebContents;
   attachment: WindowAttachment | null;
@@ -109,25 +109,28 @@ async function answerOf(call: Promise<Response>): Promise<Answer> {
     throw e;
   }
   const text = await res.text();
-  let parsed: unknown = null;
+  return { status: res.status, body: jsonOf(text), text };
+}
+
+/** A body's JSON; null for an empty body or one that does not parse. */
+function jsonOf(text: string): unknown {
   try {
-    parsed = text ? JSON.parse(text) : null;
+    return text ? JSON.parse(text) : null;
   } catch {
-    parsed = null;
+    return null;
   }
-  return { status: res.status, body: parsed, text };
 }
 
 export class Daemon {
   private state: DaemonState = { kind: 'starting' };
   private child: ChildProcess | null = null;
   private quitting = false;
-  /** Set once the quit detaches the windows from a daemon another process
-   *  started; no window registers after it, since an attachment made then
-   *  would outlive this process. */
+  /** Set once the quit detaches the window from a daemon another process
+   *  started; the window registers no more after it, since an attachment
+   *  made then would outlive this process. */
   private detaching = false;
-  private readonly windows = new Map<number, HeldWindow>();
-  /** The open streams by the sending page and the id it gave. */
+  private window: HeldWindow | null = null;
+  /** The window page's open streams by the id it gave. */
   private readonly streams = new Map<string, AbortController>();
 
   constructor(
@@ -140,22 +143,20 @@ export class Daemon {
   ) {
     answer('hs:daemon:state', () => this.state);
     answer('hs:daemon:restart', () => this.restart());
-    answer('hs:platform:request', (event, method: string, path: string, body?: unknown) =>
-      this.request(event.sender, method, path, body),
+    answer('hs:platform:request', (_event, method: string, path: string, body?: unknown) =>
+      answerOf(this.authorized(method, path, body)),
     );
     answer(
       'hs:platform:stream-open',
       (event, id: string, method: string, path: string, body?: unknown) =>
         this.openStream(event.sender, id, method, path, body),
     );
-    hear('hs:platform:stream-abort', (event, id: string) =>
-      this.streams.get(`${event.sender.id}:${id}`)?.abort(),
+    hear('hs:platform:stream-abort', (_event, id: string) => this.streams.get(id)?.abort());
+    answer('hs:platform:upload', (_event, path: string, bytes: Uint8Array, mediaType: string) =>
+      this.upload(path, bytes, mediaType),
     );
-    answer('hs:platform:upload', (event, path: string, bytes: Uint8Array, mediaType: string) =>
-      this.upload(event.sender, path, bytes, mediaType),
-    );
-    answer('hs:platform:upload-file', (event, path: string, session: string) =>
-      this.uploadFile(event.sender, path, session),
+    answer('hs:platform:upload-file', (_event, path: string, session: string) =>
+      this.uploadFile(path, session),
     );
   }
 
@@ -168,7 +169,7 @@ export class Daemon {
     return new Entry(`hearthscale-platform (${platformDataRoot()})`, 'bootstrap').getPassword();
   }
 
-  /** Attaches to a live daemon or starts one, then registers every window. */
+  /** Attaches to a live daemon or starts one, then registers the window. */
   async start(): Promise<void> {
     this.setState({ kind: 'starting' });
     const dataRoot = platformDataRoot();
@@ -214,7 +215,7 @@ export class Daemon {
       if (this.child !== child) return;
       this.child = null;
       // An attachment lives for one boot of the daemon.
-      for (const held of this.windows.values()) held.attachment = null;
+      if (this.window) this.window.attachment = null;
       if (this.quitting) return;
       // Windows reports the exit status as an unsigned 32-bit value.
       const how = code === null ? `on signal ${signal}` : `with exit code ${code | 0}`;
@@ -252,11 +253,12 @@ export class Daemon {
     }
   }
 
-  /** Registers every window, then announces the daemon running: an
+  /** Registers the window, then announces the daemon running: an
    *  attachment lives for one boot of the daemon, so one held from before
    *  a restart is gone, and no call goes out on it meanwhile. */
   private async becomeRunning(url: string, instanceId: string, owned: boolean): Promise<void> {
-    for (const held of this.windows.values()) {
+    const held = this.window;
+    if (held) {
       held.attachment = null;
       await this.attach(held, url).catch((e: unknown) => {
         console.log(`registering a window failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -276,14 +278,13 @@ export class Daemon {
     return this.state;
   }
 
-  /** Records a state and tells every window, except during the quit, when
-   *  a window shows the quit and nothing else. */
+  /** Records a state and tells the window, except during the quit, when
+   *  the window shows the quit and nothing else. */
   private setState(state: DaemonState): void {
     this.state = state;
     if (this.quitting) return;
-    for (const held of this.windows.values()) {
-      if (!held.contents.isDestroyed()) held.contents.send('hs:daemon:changed', state);
-    }
+    const contents = this.window?.contents;
+    if (contents && !contents.isDestroyed()) contents.send('hs:daemon:changed', state);
   }
 
   private async registerWindow(url: string): Promise<WindowAttachment> {
@@ -315,50 +316,49 @@ export class Daemon {
     return held.registering;
   }
 
-  /** Adds a window: it gets an attachment now, and again after every
+  /** Takes the window: it gets an attachment now, and again after every
    *  restart, for as long as it lives. The quit detaches it. The streams
-   *  a page of the window opened end with that page: when its renderer is
-   *  gone, and when the window loads a new document. */
-  async addWindow(contents: WebContents): Promise<void> {
+   *  its page opened end with that page: when its renderer is gone, and
+   *  when the window loads a new document. */
+  async setWindow(contents: WebContents): Promise<void> {
     const held: HeldWindow = { contents, attachment: null, registering: null };
-    this.windows.set(contents.id, held);
+    this.window = held;
     if (this.state.kind === 'running') {
       await this.attach(held, this.state.url).catch(() => null);
     }
     const endStreams = () => {
-      for (const [key, controller] of this.streams) {
-        if (key.startsWith(`${contents.id}:`)) controller.abort();
-      }
+      for (const controller of this.streams.values()) controller.abort();
     };
     contents.on('render-process-gone', endStreams);
     contents.on('did-start-navigation', (details) => {
       if (details.isMainFrame && !details.isSameDocument) endStreams();
     });
-    contents.once('destroyed', () => this.windows.delete(contents.id));
+    contents.once('destroyed', () => {
+      this.window = null;
+    });
   }
 
-  /** A client on one window's attachment, for the calls made outside its
+  /** A client on the window's attachment, for the calls made outside its
    *  renderer: the folder picker a view asked for, the web surfaces, the
    *  views' network and the storage of the apps' views. */
-  windowClient(contents: WebContents): Client | null {
-    const held = this.windows.get(contents.id);
-    if (this.state.kind !== 'running' || !held?.attachment) return null;
-    return connect({ url: this.state.url, token: held.attachment.token });
+  windowClient(): Client | null {
+    const attachment = this.window?.attachment;
+    if (this.state.kind !== 'running' || !attachment) return null;
+    return connect({ url: this.state.url, token: attachment.token });
   }
 
-  /** One call on a window's attachment. An `unauthorized` answer means the
-   *  daemon restarted behind this process, the attachment's grace ran out
-   *  or the quit detached it: the window registers again and the call is
-   *  made once more, unless the quit is detaching the windows. */
+  /** One call on the window's attachment. An `unauthorized` answer means
+   *  the daemon restarted behind this process, the attachment's grace ran
+   *  out or the quit detached it: the window registers again and the call
+   *  is made once more, unless the quit is detaching the window. */
   private async authorized(
-    sender: WebContents,
     method: string,
     path: string,
     body: unknown,
     signal?: AbortSignal,
     raw?: { bytes: Uint8Array; mediaType: string },
   ): Promise<Response> {
-    const held = this.windows.get(sender.id);
+    const held = this.window;
     const token = held?.attachment?.token ?? null;
     if (!held || this.state.kind !== 'running' || token === null) {
       throw new ClientError(
@@ -404,22 +404,15 @@ export class Daemon {
     return call((await this.attach(held, url)).token);
   }
 
-  /** One upload on a window's attachment: the bytes are the body. */
-  private upload(
-    sender: WebContents,
-    path: string,
-    bytes: Uint8Array,
-    mediaType: string,
-  ): Promise<Answer> {
-    return answerOf(
-      this.authorized(sender, 'POST', path, undefined, undefined, { bytes, mediaType }),
-    );
+  /** One upload on the window's attachment: the bytes are the body. */
+  private upload(path: string, bytes: Uint8Array, mediaType: string): Promise<Answer> {
+    return answerOf(this.authorized('POST', path, undefined, undefined, { bytes, mediaType }));
   }
 
   /** A picture or a sound the person picked, read here and uploaded into
    *  a session on the window's attachment, so its bytes never pass through
    *  a renderer. Any other file goes to a session as a path. */
-  private async uploadFile(sender: WebContents, path: string, session: string) {
+  private async uploadFile(path: string, session: string) {
     const name = basename(path);
     const type = mediaTypeOf(name);
     if (!type.startsWith('image/') && !type.startsWith('audio/')) {
@@ -431,34 +424,20 @@ export class Daemon {
     }
     const bytes = new Uint8Array(await readFile(path));
     const target = `/assets?session=${encodeURIComponent(session)}&name=${encodeURIComponent(name)}`;
-    return this.upload(sender, target, bytes, type);
+    return this.upload(target, bytes, type);
   }
 
-  /** The bytes of an asset, fetched on any window's attachment for the
-   *  `hs-asset://` scheme a renderer draws pictures from. */
-  assetResponse(id: string, range: string | null): Promise<Response> {
-    return this.rawOnWindow(`/assets/${encodeURIComponent(id)}`, range);
-  }
-
-  /** One read answered as the daemon sent it, on the first window that
-   *  holds an attachment, for a scheme this process serves. */
-  private async rawOnWindow(path: string, range: string | null): Promise<Response> {
-    const held = [...this.windows.values()].find((h) => h.attachment);
-    if (this.state.kind !== 'running' || !held?.attachment) {
+  /** The bytes of an asset as the daemon sent them, read on the window's
+   *  attachment for the `hs-asset://` scheme a renderer draws pictures
+   *  from. */
+  async assetResponse(id: string, range: string | null): Promise<Response> {
+    const attachment = this.window?.attachment;
+    if (this.state.kind !== 'running' || !attachment) {
       return new Response(null, { status: 503 });
     }
-    return fetch(`${this.state.url}${path}`, {
-      headers: { authorization: `Bearer ${held.attachment.token}`, ...(range && { range }) },
+    return fetch(`${this.state.url}/assets/${encodeURIComponent(id)}`, {
+      headers: { authorization: `Bearer ${attachment.token}`, ...(range && { range }) },
     });
-  }
-
-  private request(
-    sender: WebContents,
-    method: string,
-    path: string,
-    body?: unknown,
-  ): Promise<Answer> {
-    return answerOf(this.authorized(sender, method, path, body));
   }
 
   /** Opens one streamed answer for a window and relays its bytes as IPC
@@ -474,27 +453,21 @@ export class Daemon {
     path: string,
     body?: unknown,
   ): Promise<StreamOpened> {
-    const key = `${sender.id}:${id}`;
     const controller = new AbortController();
-    this.streams.set(key, controller);
+    this.streams.set(id, controller);
     let res: Response;
     try {
-      res = await this.authorized(sender, method, path, body, controller.signal);
+      res = await this.authorized(method, path, body, controller.signal);
     } catch (e) {
-      this.streams.delete(key);
+      this.streams.delete(id);
       if (e instanceof ClientError)
         return { refused: { code: e.code, message: e.message, status: e.status } };
       throw e;
     }
     if (!res.ok) {
-      this.streams.delete(key);
+      this.streams.delete(id);
       const text = await res.text().catch(() => '');
-      let parsed: { error?: string; message?: string } = {};
-      try {
-        parsed = text ? (JSON.parse(text) as typeof parsed) : {};
-      } catch {
-        parsed = {};
-      }
+      const parsed = (jsonOf(text) ?? {}) as { error?: string; message?: string };
       return {
         refused: {
           code: parsed.error ?? 'refused',
@@ -524,24 +497,17 @@ export class Daemon {
       } catch (e) {
         send({ error: e instanceof Error ? e.message : String(e) });
       } finally {
-        this.streams.delete(key);
+        this.streams.delete(id);
       }
     })();
     return { ...(mediaType && { mediaType }) };
   }
 
-  /** One call of this process's own on the first window's attachment,
-   *  bounded; null when no window holds one or no answer came in time. */
+  /** One call of this process's own on the window's attachment, bounded;
+   *  null when the window holds none or no answer came in time. */
   private async call(method: string, path: string): Promise<Response | null> {
-    const held = [...this.windows.values()].find((h) => h.attachment);
-    if (!held) return null;
-    return this.authorized(
-      held.contents,
-      method,
-      path,
-      undefined,
-      AbortSignal.timeout(CALL_MS),
-    ).catch(() => null);
+    if (!this.window?.attachment) return null;
+    return this.authorized(method, path, undefined, AbortSignal.timeout(CALL_MS)).catch(() => null);
   }
 
   /** `GET /hello` on a window's attachment: the attached answer, or the
@@ -566,7 +532,7 @@ export class Daemon {
    * exits. When the daemon does not take the request, or `SHUTDOWN_MS`
    * passes first, its process tree is killed. Once it has ended, its
    * discovery file is gone either way. A daemon another process
-   * started keeps serving, and this process's attachments detach from it,
+   * started keeps serving, and the window's attachment detaches from it,
    * one still being registered included.
    */
   async stop(onDraining: (running: number) => void): Promise<void> {
@@ -609,24 +575,20 @@ export class Daemon {
       return;
     }
     this.detaching = true;
-    // A registration under way still gives its window an attachment, so
+    // A registration under way still gives the window an attachment, so
     // the detach waits for it, within the bound of one call.
-    const lapse = sleep(CALL_MS, false, { ref: false });
-    const answered = await Promise.all(
-      [...this.windows.values()].map(({ registering }) =>
-        registering ? Promise.race([registering.catch(() => null).then(() => true), lapse]) : true,
-      ),
-    );
-    if (answered.includes(false)) {
-      console.log(
-        `a window's registration did not answer within ${CALL_MS / 1000} s; an attachment it makes ends with the daemon's grace`,
-      );
+    const registering = this.window?.registering;
+    if (registering) {
+      const lapse = sleep(CALL_MS, false, { ref: false });
+      const answered = await Promise.race([registering.catch(() => null).then(() => true), lapse]);
+      if (!answered) {
+        console.log(
+          `a window's registration did not answer within ${CALL_MS / 1000} s; an attachment it makes ends with the daemon's grace`,
+        );
+      }
     }
-    await Promise.all(
-      [...this.windows.values()].flatMap(({ attachment }) =>
-        attachment ? [this.detach(attachment)] : [],
-      ),
-    );
+    const attachment = this.window?.attachment;
+    if (attachment) await this.detach(attachment);
   }
 
   /** Ends one attachment on its daemon. A detach that fails is logged: the

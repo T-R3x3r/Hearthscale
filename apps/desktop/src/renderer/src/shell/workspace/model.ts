@@ -587,27 +587,15 @@ function isTab(value: unknown, id: string): value is Tab {
       )
     );
   }
-  if (value.kind === 'view') {
+  if (value.kind === 'view' || value.kind === 'result') {
     const target = value.target;
     return (
       typeof value.app === 'string' &&
       isObject(target) &&
       target.app === value.app &&
       typeof target.view === 'string' &&
-      typeof target.session === 'string' &&
-      typeof target.call === 'string' &&
-      isObject(target.arguments) &&
-      isObject(target.result) &&
-      [value.title, value.icon].every((field) => field === undefined || typeof field === 'string')
-    );
-  }
-  if (value.kind === 'result') {
-    const target = value.target;
-    return (
-      typeof value.app === 'string' &&
-      isObject(target) &&
-      target.app === value.app &&
-      typeof target.view === 'string' &&
+      (value.kind === 'result' ||
+        (typeof target.session === 'string' && typeof target.call === 'string')) &&
       isObject(target.arguments) &&
       isObject(target.result) &&
       [value.title, value.icon].every((field) => field === undefined || typeof field === 'string')

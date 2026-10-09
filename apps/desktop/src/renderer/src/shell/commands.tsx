@@ -32,7 +32,7 @@ export function useKeyChips() {
     const combo = bindingOf(command, keyOverrides);
     return combo ? displayCombo(combo) : undefined;
   };
-  return { keyOverrides, keyChip };
+  return { keyChip };
 }
 
 export type KeyChips = ReturnType<typeof useKeyChips>;
