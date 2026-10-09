@@ -8,6 +8,7 @@ publish.workspace = true
 contract.workspace = true
 ports.workspace = true
 toolkit.workspace = true
+dunce.workspace = true
 store.workspace = true
 authority.workspace = true
 apps.workspace = true

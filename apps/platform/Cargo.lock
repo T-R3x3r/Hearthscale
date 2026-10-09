@@ -3059,6 +3059,7 @@ dependencies = [
  "base64 0.22.1",
  "consent",
  "contract",
+ "dunce",
  "fence",
  "futures-util",
  "harness",
