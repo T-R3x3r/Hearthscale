@@ -77,10 +77,11 @@ Two packages on npm help you write an app. Your first app needs neither, since H
 | `@hearthscale/app`    | The types of the manifest, the backend's `ctx`, the view bridge and the slots. It holds types only, and the build turns an import of it into nothing.        |
 | `@hearthscale/app-ui` | The [UI kit](/docs/developers/views/kit): React parts that draw the `hs-*` classes, the tokens and the Remix Icon font. You bundle the parts into your view. |
 
-Install them in your app's folder when you need them:
+Install them in your app's folder when you need them; [Draw with React](/docs/developers/views/kit#draw-with-react) shows the rest of a React view's setup:
 
 ```sh
-npm install --save-dev @hearthscale/app @hearthscale/app-ui
+npm install --save-dev @hearthscale/app
+npm install @hearthscale/app-ui
 ```
 
 ## Check it
