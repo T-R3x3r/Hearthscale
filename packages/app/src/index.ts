@@ -1,5 +1,6 @@
 /**
- * `@hearthscale/app`: the types an app's backend and its views import. The
+ * `@hearthscale/app`: the types an app's backend and its views import,
+ * and the type of its manifest, `app.json` (`Manifest`). The
  * running implementation lives in the app host, which serves this import
  * from itself, so an app bundles nothing of the platform. Everything here
  * is wire-shaped: every method is asynchronous, every value is JSON, files
@@ -28,6 +29,7 @@ import type {
   JobInput,
   JobInputs,
   JobKind,
+  Manifest,
   ModelKind,
   ModelListing,
   ModelSource,
@@ -87,6 +89,7 @@ export type {
   JobInput,
   JobInputs,
   JobKind,
+  Manifest,
   ModelKind,
   ModelListing,
   ModelSource,
