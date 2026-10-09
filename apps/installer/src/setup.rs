@@ -349,15 +349,30 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     let memory_mib = host["memoryMib"].as_u64().unwrap_or(0);
     let tier = text(&host["tier"]);
 
-    let pack = rows(&d.get("/local/engines")?).into_iter().find_map(|row| {
+    // A graphics make one of the surveyed devices carries.
+    let carried = |make: &str| {
+        devices
+            .iter()
+            .any(|dv| dv.name.to_uppercase().contains(&make.to_uppercase()))
+    };
+    let engines = d.get("/local/engines")?;
+    // A text engine the Server already runs on this machine's graphics,
+    // which a Server data root kept from an earlier install holds, is the
+    // person's choice: no pack replaces it.
+    let held = engines["selected"]["llama.cpp"].as_str();
+    let accelerated = rows(&engines).iter().any(|row| {
+        held == Some(format!("{}@{}", text(&row["name"]), text(&row["build"])).as_str())
+            && row["installed"] == true
+            && row["gpu"]["make"].as_str().is_some_and(carried)
+    });
+    let pack = rows(&engines).into_iter().find_map(|row| {
         let make = row["gpu"]["make"].as_str()?.to_owned();
-        let fits = row["default"] == false
+        let fits = !accelerated
+            && row["default"] == false
             && row["engine"] == "llama.cpp"
             && row["cpu"]["arch"] == arch()
             && row["installed"] != true
-            && devices
-                .iter()
-                .any(|dv| dv.name.to_uppercase().contains(&make.to_uppercase()));
+            && carried(&make);
         fits.then(|| Pack {
             name: text(&row["name"]),
             selection: format!("{}@{}", text(&row["name"]), text(&row["build"])),
