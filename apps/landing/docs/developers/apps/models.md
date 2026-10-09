@@ -34,38 +34,51 @@ For a kind of the app, Hearthscale takes the first of these that is set:
 1. For the agent's conversations, the model the person picked for the conversation in the composer.
 2. The model the person chose for the app: on its settings page, or in the composer for a kind other than the agent's.
 3. The default model the person set for the kind under **Settings → Providers**.
-4. For the agent's kind, a model the manifest's `agent.model.recommend` names that meets the agent's need.
-5. The first model on the computer that meets the need.
+4. For the agent's kind, the first model the manifest's `agent.model.recommend` names that meets the agent's need.
+5. The first model in the catalogue that meets the need.
 
-A model the person chose is never replaced: when it is not available, the request fails with the reason. When nothing runs a kind, the request fails with the reason in words. The picker shows a choice from the last three steps as **Automatic** with the model's name.
+Steps 4 and 5 pass over a model that its Hearthscale Server says this computer cannot hold with room left for the person's other programs, so Hearthscale's own pick never crowds the computer. A model the person chose is never replaced: when it is not available, the request fails with the reason. When nothing runs a kind, the request fails with the reason in words, such as that no model on this computer leaves room for its other programs. The picker shows a choice from the last three steps as **Automatic** with the model's name.
 
 `ctx.models.effective(kind)` answers the effective choice without running anything:
 
 ```javascript
 const chosen = await ctx.models.effective('chat');
-if (chosen.card === null) console.log(chosen.reason);
+if ('reason' in chosen) console.log(chosen.reason);
 else console.log(chosen.card, chosen.source);
 ```
 
-The answer is `{ card, source }`, where `source` is `session`, `app`, `role` for the person's default, or `automatic` for Hearthscale's own pick; or `{ card: null, reason }` when nothing can run the kind. For the `chat` kind of an app with an agent, a form can show it as "Automatic" with the model's name from `ctx.models.for()`; that list holds chat models only, and it throws for an app with no agent.
+The answer is `{ card, source }`, where `source` is `session`, `app`, `role` for the person's default, or `automatic` for Hearthscale's own pick; or `{ card: null, reason }` when nothing can run the kind. For the `chat` kind of an app with an agent, a form can show it as "Automatic" with the model's name from `ctx.models.for()`; that list holds chat models only, and it rejects for an app with no agent.
 
 ## Complete on the chat model
 
-`ctx.models.complete(request)` streams one completion on the chat model the person chose for the app; with none chosen, on the default chat model under **Settings → Providers**, and else on the first chat model on the computer. It does not use the model picked for a conversation, nor what the agent's `model` block needs, so for an app whose agent runs on `chat` it can run on another model than `models.effective('chat')` names.
+`ctx.models.complete(request)` streams one completion on the chat model the person chose for the app; with none chosen, on the default chat model under **Settings → Providers**, and else on Hearthscale's own pick, the first chat model that leaves room for the computer's other programs. It does not use the model picked for a conversation, nor what the agent's `model` block needs, so for an app whose agent runs on `chat` it can run on another model than `models.effective('chat')` names.
 
 ```javascript
 let text = '';
 for await (const delta of ctx.models.complete({
   messages: [{ role: 'user', content: 'One sentence about the sea.' }],
 })) {
-  if (delta.text && !delta.reasoning) text += delta.text;
-  if (delta.stop === 'error') throw new Error(delta.error);
+  if ('text' in delta) {
+    if (!delta.reasoning) text += delta.text;
+  } else if (delta.stop === 'error') {
+    throw new Error(delta.error);
+  }
 }
 ```
 
-A delta with `reasoning: true` carries the model's thinking. The stream ends with one last delta, `{ done: true, stop, usage?, toolCalls?, error? }`, where `stop` is `end_turn`, `tool_calls`, `length`, `cancelled` or `error`. The call never rejects: when no model can run the request, or the model fails, the last delta has `stop: 'error'` and the reason in `error`.
+A delta is `{ text, reasoning? }`, and one with `reasoning: true` carries the model's thinking. The stream ends with one last delta, `{ done: true, stop, usage?, toolCalls?, error? }`, where `stop` is `end_turn`, `tool_calls`, `length`, `cancelled` or `error`. The call never rejects: when no model can run the request, or the model fails, the last delta has `stop: 'error'` and the reason in `error`. Pass an `AbortSignal` as the second argument to cancel the stream; it then ends with `stop: 'cancelled'`.
 
-A request takes `messages`, `tools`, `sampling`, `reasoning` and `format`, which asks for JSON against a schema. A call from inside a tool body counts against the budget of the turn that made the call.
+A request takes these fields:
+
+| Field       | Value                                                                                                                                                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `messages`  | `{ role, content, toolCalls?, toolCallId? }`, where `role` is `system`, `user`, `assistant` or `tool`, and `content` is text or a list of parts: `{ type: 'text', text }`, and `{ type: 'image', asset, mediaType }` for a picture the app holds. Required. |
+| `tools`     | `{ name, description, parameters }` for each tool the model may call; its calls come back in the last delta's `toolCalls`.                                                                                                                                  |
+| `sampling`  | `{ temperature?, topP?, maxTokens? }`.                                                                                                                                                                                                                      |
+| `reasoning` | `none`, `auto` or `high`.                                                                                                                                                                                                                                   |
+| `format`    | `{ name?, schema }`: asks for JSON against the schema. A runtime that cannot do it refuses in its own words.                                                                                                                                                |
+
+A call from inside a tool body counts against the budget of the turn that made the call.
 
 ## Run a job
 
@@ -73,33 +86,33 @@ A request takes `messages`, `tools`, `sampling`, `reasoning` and `format`, which
 
 ```javascript
 const job = await ctx.jobs.submit('embedding', { texts: ['Hello, Hearthscale'] });
-const ended = (j) => j.status !== 'queued' && j.status !== 'running';
-let stop;
 const done = await new Promise((resolve) => {
-  stop = ctx.jobs.on('progress', (update) => {
-    if (update.id === job.id && ended(update)) resolve(update);
-  });
-  ctx.jobs.get(job.id).then((now) => ended(now) && resolve(now));
+  const settle = (now) => {
+    if (now.id !== job.id || now.status === 'queued' || now.status === 'running') return;
+    stop();
+    resolve(now);
+  };
+  const stop = ctx.jobs.on('progress', settle);
+  ctx.jobs.get(job.id).then(settle);
 });
-stop();
 if (done.status !== 'completed') throw new Error(done.error ?? done.status);
-const [asset] = done.result;
-const vectors = JSON.parse(new TextDecoder().decode((await ctx.assets.get(asset)).bytes));
+const { bytes } = await ctx.assets.get(done.result[0]);
+const vectors = JSON.parse(new TextDecoder().decode(bytes));
 ```
 
-A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place. A job that a tool body submits in another app's conversation, as an offered tool does, belongs to that conversation, and `ctx.assets.get` refuses its assets.
+A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place. A job that a tool body submits in another app's conversation, as an offered tool does, belongs to that conversation, and your app holds its assets too, until it releases them with `ctx.assets.release`.
 
-| Kind            | Input                            | Result                     |
-| --------------- | -------------------------------- | -------------------------- |
-| `image`         | `{ prompt, size? }`              | One picture asset.         |
-| `music`         | `{ prompt, seconds, lyrics? }`   | One WAV asset.             |
-| `speech`        | `{ text, voice? }`               | One WAV asset.             |
-| `transcription` | `{ audio, language? }`, an asset | One text asset.            |
-| `embedding`     | `{ texts }`                      | One JSON asset of vectors. |
+| Kind            | Input                                                   | Result                     |
+| --------------- | ------------------------------------------------------- | -------------------------- |
+| `image`         | `{ prompt, size? }`, such as `size: '1024x1024'`        | One picture asset.         |
+| `music`         | `{ prompt, seconds, lyrics? }`, `seconds` from 1 to 300 | One WAV asset.             |
+| `speech`        | `{ text, voice? }`                                      | One WAV asset.             |
+| `transcription` | `{ audio, language? }`, an asset                        | One text asset.            |
+| `embedding`     | `{ texts }`                                             | One JSON asset of vectors. |
 
 A job's `result` lists the assets it made; `ctx.jobs.get(id)` reads it later and `ctx.jobs.cancel(id)` stops it. See [Jobs](/docs/developers/apps/jobs).
 
-An agent makes pictures, music, speech and transcriptions itself with the core `generate` tool, on the person's models; the app needs neither a `models` block nor an entry in `uses` for that.
+An agent whose `tools` name the core `generate` tool makes pictures, music, speech and transcriptions itself, on the person's models; the app needs neither a `models` block nor an entry in `uses` for that.
 
 ## Models for a conversation
 
