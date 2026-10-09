@@ -431,10 +431,19 @@ impl Sandbox {
             }
         }
         // A folder of the run's own, inside the kept temp folder, holds its
-        // home and its temp, so nothing one run leaves in the account's
-        // profile reaches the next.
+        // home, so nothing one run leaves in the account's profile reaches
+        // the next; it and the run's own temp inside it go at release.
         let own = self.floor.temp_dir.join("runs").join(random_hex(8));
-        let temp = own.join("tmp");
+        let run_temp = own.join("tmp");
+        std::fs::create_dir_all(&run_temp).map_err(|e| format!("{}: {e}", run_temp.display()))?;
+        // Git Bash's MSYS runtime fixes /tmp from TEMP once per account and
+        // holds it while any process of the account lives, so TEMP must name
+        // a folder that outlives one run; a run's own folder, which release
+        // deletes, would leave a later run's /tmp on a folder that is gone.
+        // So TEMP and TMP name one folder of the account's lifetime, under
+        // the kept temp folder, and TMPDIR, which bash and mktemp read first,
+        // gives each run its own temp that goes with it.
+        let temp = self.floor.temp_dir.join("tmp");
         std::fs::create_dir_all(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
         // Schannel checks a certificate's revocation over a connection of its
         // own, which ignores the proxy and meets the firewall: curl, which
@@ -451,6 +460,7 @@ impl Sandbox {
             ("USERPROFILE", text(&own)),
             ("TEMP", text(&temp)),
             ("TMP", text(&temp)),
+            ("TMPDIR", text(&run_temp)),
             ("HTTP_PROXY", http.into()),
             ("HTTPS_PROXY", http.into()),
             ("http_proxy", http.into()),

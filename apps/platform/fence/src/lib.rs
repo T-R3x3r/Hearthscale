@@ -704,16 +704,15 @@ impl Fence {
         })
     }
 
-    /// A policy with the temp folder every fenced process writes, and a
-    /// working folder outside every folder read, both given by the first
-    /// owner, so they are taken back with it.
+    /// A policy with the temp folder every fenced process writes, given by
+    /// the fence, which is never forgotten, so the grant on it is made once
+    /// and nothing takes it back; and a working folder outside every folder
+    /// read, given by the most specific owner, a conversation before its
+    /// app, so two conversations with different such folders do not share a
+    /// holder.
     fn whole(&self, policy: RunPolicy, cwd: Option<&Path>) -> RunPolicy {
-        let owner = policy
-            .folders
-            .first()
-            .map_or_else(|| FENCE_OWNER.to_string(), |f| f.owner.clone());
         let mut folders = vec![Folders {
-            owner,
+            owner: FENCE_OWNER.into(),
             write: vec![self.temp_dir.clone()],
             ..Folders::default()
         }];
@@ -725,7 +724,15 @@ impl Fence {
         if let Some(cwd) = cwd
             && !is_inside_any(cwd, &reach)
         {
-            folders[0].read.push(cwd.to_path_buf());
+            let owner = folders
+                .last()
+                .map_or(FENCE_OWNER, |f| f.owner.as_str())
+                .to_string();
+            folders.push(Folders {
+                owner,
+                read: vec![cwd.to_path_buf()],
+                ..Folders::default()
+            });
         }
         RunPolicy {
             folders,
