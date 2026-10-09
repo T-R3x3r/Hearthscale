@@ -3,9 +3,9 @@ title: Find and download models
 description: Search Hugging Face in Explore and download a file that fits your computer.
 ---
 
-Open **Explore** to see what trends on Hugging Face. Search by name, or paste a repository link such as `Qwen/Qwen3-0.6B-GGUF`.
+Open **Explore** to see what trends on Hugging Face. Search by name, or paste a repository as `owner/name` or as its Hugging Face link to open it directly.
 
-The first menu filters by task: **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speech synthesis**, **Music generation**, **Speech packs** or **Draft weights**. The second menu sorts the results. Icons on a result show what the model can do, such as see pictures, use tools or reason.
+The first menu filters by task: **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speech synthesis**, **Music generation**, **Speech packs** or **Draft weights**. The second menu sorts the results by trend, downloads, likes or the latest update. Icons on a result show what the model can do, such as see pictures, use tools or reason.
 
 :::figure{caption="Explore with a model open: its downloads, likes, download options and details."}
 ![Explore with Qwen3 0.6B selected, showing Download options with one GGUF file and Full GPU offload possible.](/docs/images/server-explore.jpg)
@@ -17,8 +17,10 @@ Under **Download options**:
 
 1. Keep **Original repository**, or choose a converted version under **Download source**.
 2. Choose a file. A smaller quantization needs less memory and disk, and gives slightly lower quality.
-3. Read the fit: green for **Full GPU offload possible**, blue for partial offload, red when it likely does not fit.
+3. Read the mark below the file. Green **Full GPU offload possible** means the file fits your graphics card whole, and blue means part of it runs on the graphics card and the rest in system memory. Red means it likely does not fit this computer. Point at the mark to see the sizes it weighed.
 4. Choose **Download**.
+
+The mark is a quick estimate from the file's size. Once the model is downloaded, [My models](/docs/server/models/library) shows how much memory it takes as the Server plans its load.
 
 Files the model needs, such as its vision projector, come with it. Where several projectors are offered, choose one first. Follow the download in [My models](/docs/server/models/library#downloads).
 
@@ -26,11 +28,11 @@ Files the model needs, such as its vision projector, come with it. Where several
 
 ## When a runtime is missing {#runtime}
 
-If this computer has no runtime for the model, the button reads **Install runtime and download**. The review shows the runtime build, the files, the download size and the free space. Nothing is written until you choose **Install and download**.
+If this computer has no runtime build for the model, the button reads **Install runtime and download**. A review shows the runtime build, the files, the download size and the free space. A model can also need a build that is installed but not in use; the review then says that this build becomes the one every model of its runtime runs on. Nothing is written until you choose **Install and download**.
 
 ## Gated repositories {#token}
 
-Some repositories need a Hugging Face account that has access. Enter a token under **Hugging Face access token** and choose **Save token**. Server keeps it in your system's keychain on Windows and macOS, and in a file only your account can read on Linux. It never shows the token again.
+Some repositories need a Hugging Face account that has access. Choose **Hugging Face access token** below the results, enter your token and choose **Save token**. Server keeps it in your system's keychain on Windows and macOS, and in a file only your account can read on Linux. It never shows the token again.
 
 ## If no download is offered
 

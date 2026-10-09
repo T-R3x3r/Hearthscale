@@ -3,7 +3,7 @@ title: Server troubleshooting
 description: Fix downloads, models that will not load, and connection problems.
 ---
 
-Read the reason Server shows in **My models**, **Runtime** or the application's answer first. A model needs a complete download, a compatible runtime and enough memory.
+Read the reason Server shows first: on the model's row in **My models**, in the details of its memory mark, in **Memory decisions** on the **Loaded** page, on the **Runtime** page, or in the application's answer. A model needs a complete download, a runtime build that can read it, and enough memory.
 
 ## Models {#models}
 
@@ -13,15 +13,29 @@ Check the network connection, the free disk space and, for a gated repository, t
 **Finishing…** means Server still checks or unpacks the files. Large models can stay there for a while.
 :::
 
+:::accordion{title="A model shows unavailable"}
+The runtime build in use cannot read the model's file. Choose **Choose a build** on its row and switch to the build its reason names. If no installed build can read it, [add a fork](/docs/server/runtime/forks) that can. See [A model that needs another build](/docs/server/models/library#build).
+:::
+
 :::accordion{title="A model will not load"}
+The Server refuses a load before it starts when the memory does not hold it, and the words say what to do:
 
-1. In **Runtime**, check that the runtime shows as compatible.
-2. Check that the download is complete.
-3. Unload models you do not need.
-4. In the model's settings, lower **Context length** or **GPU layers**.
-5. Choose a smaller file of the same model.
+- "Close other programs to free …": other programs hold the memory the model needs. Close some of them, or choose a smaller model.
+- "more than the … limit in Model defaults allows": a limit you set in [Model defaults](/docs/server/runtime/defaults) stops it. Raise the limit, or choose a smaller model.
+- "more than this computer can give models": the model is too large for this computer. Choose a smaller file of the same model, or a smaller model.
+- "Models kept loaded hold the memory it needs": let one of them unload in **Loaded**, then try again.
 
-A model needs more memory than its file size.
+A shorter **Context length** in the model's settings also needs less memory. If a load still fails after it started, check in **Runtime** that the runtime shows as compatible, and read the reason on the model's row.
+
+A model needs more memory than its file size. See [how the Server plans a load](/docs/server/models/memory#plan).
+:::
+
+:::accordion{title="A model loaded with a shorter context"}
+The memory free did not hold the context you set, so the Server loaded the model with the longest context that fit. **Memory decisions** says which. Free memory and load it again, or set a shorter context.
+:::
+
+:::accordion{title="A picture, a transcription or speech is refused"}
+Each media job is planned before it starts, and refused when it does not fit, in the same words as a refused load. Close other programs, ask for a smaller picture or a shorter piece, or choose a smaller model. See [media and chat together](/docs/server/models/memory#media).
 :::
 
 :::accordion{title="A model keeps unloading"}
@@ -45,7 +59,7 @@ Check that the Server is running and allows the computer, in **API & access → 
 :::accordion{title="The window waits for the Server"}
 Give the Server a moment to start, then read its log. Another program on port 7283, a runtime that fails to start, or an unavailable keychain can stop it. Do not start a second Server to work around a busy port.
 
-If the window reports an incompatible Server, update both to the same version, quit the older Server and choose **Retry connection**.
+If the window says the dashboard and server are incompatible, update both to the same version, quit the older Server and choose **Retry connection**.
 :::
 
 ## Data and logs {#data}
