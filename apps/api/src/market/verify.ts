@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type ScanFinding } from '@hearthscale/db';
 import type { MarketEntry } from '@hearthscale/contract';
 import { config } from '../config.js';
@@ -83,19 +83,23 @@ export async function dispatchVerify(row: MarketRow): Promise<void> {
 }
 
 interface Outcome {
+  id: string;
   verified: boolean;
   reason: string;
   at: string;
 }
 
 /** The outcome file a run left for a version, or null while there is
- *  none yet. */
+ *  none yet. The file names its package: one path can hold the outcome
+ *  of another id and tag, as `foo` at `bar-1.0.0` and `foo-bar` at
+ *  `1.0.0`, which is no outcome of this one. */
 async function outcomeOf(id: string, tag: string): Promise<Outcome | null> {
   const response = await verifyApi(outcomePath(id, tag), {
     headers: { accept: 'application/vnd.github.raw+json' },
   });
   if (response.status !== 200) return null;
-  return (await response.json()) as Outcome;
+  const outcome = (await response.json()) as Outcome;
+  return outcome.id === id ? outcome : null;
 }
 
 /** The row's entry as it stands, with its verified mark taken off: a
@@ -155,17 +159,51 @@ export async function readVerifications(): Promise<void> {
       console.error(`[market] reading the verification of ${row.id}:`, e);
     }
   }
+  await startMissedRuns();
 }
 
-/** Appends a finding to the latest scan of a version. */
-async function noteOnScan(id: string, version: string, finding: ScanFinding): Promise<void> {
-  const db = getDb()!;
-  const [scan] = await db
+/** Starts a run for every listed version that has none: a source is
+ *  linked, no run is in flight, and the version carries neither a mark
+ *  nor an outcome on its scan, as after a dispatch that failed. */
+async function startMissedRuns(): Promise<void> {
+  const rows = await getDb()!
+    .select()
+    .from(marketEntry)
+    .where(
+      and(
+        eq(marketEntry.state, 'listed'),
+        isNotNull(marketEntry.sourceRepo),
+        isNull(marketEntry.verifyTag),
+      ),
+    );
+  for (const row of rows) {
+    const entry = row.entry as MarketEntry | null;
+    if (!entry || entry.source.verified) continue;
+    const scan = await scanOf(row.id, entry.version);
+    if (scan?.findings.some((f) => f.section === 'source')) continue;
+    try {
+      await dispatchVerify(row);
+    } catch (e) {
+      console.error(`[market] starting the verification of ${row.id}:`, e);
+    }
+  }
+}
+
+/** The latest scan of one version of an entry. */
+async function scanOf(id: string, version: string) {
+  const [scan] = await getDb()!
     .select()
     .from(marketScan)
     .where(and(eq(marketScan.entryId, id), eq(marketScan.version, version)))
     .orderBy(desc(marketScan.createdAt))
     .limit(1);
+  return scan ?? null;
+}
+
+/** Appends a finding to the latest scan of a version. */
+async function noteOnScan(id: string, version: string, finding: ScanFinding): Promise<void> {
+  const db = getDb()!;
+  const scan = await scanOf(id, version);
   if (!scan) return;
   await db
     .update(marketScan)

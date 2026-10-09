@@ -198,7 +198,7 @@ async function recordScan(
 }
 
 /** The latest scan of an entry. */
-export async function latestScan(id: string) {
+async function latestScan(id: string) {
   const [row] = await getDb()!
     .select()
     .from(marketScan)
@@ -284,12 +284,23 @@ function listedVersion(row: MarketRow): string | null {
 }
 
 /** Whether a row's listed version already is this release's, with the
- *  same asset behind it: a replaced file is read again, so the catalogue's
- *  hash follows the bytes GitHub serves. */
-function current(row: MarketRow, release: GitHubRelease, asset: Asset | undefined): boolean {
+ *  asset behind it that its last scan read: a file replaced since, by its
+ *  size or by its upload time, is read again, so the catalogue's hash
+ *  follows the bytes GitHub serves. */
+function current(
+  row: MarketRow,
+  release: GitHubRelease,
+  asset: Asset | undefined,
+  last: Awaited<ReturnType<typeof latestScan>>,
+): boolean {
   const listed = row.entry as MarketEntry | null;
   if (!listed || listed.version !== release.tag_name) return false;
-  return asset === undefined || asset.size === listed.bytes;
+  return (
+    asset === undefined ||
+    (asset.size === listed.bytes &&
+      last !== null &&
+      Date.parse(asset.updated_at) <= last.createdAt.getTime())
+  );
 }
 
 /**
@@ -317,17 +328,18 @@ function checkRepository(rows: EntryRow[]): Promise<Outcome> {
       return 'unchanged';
     };
     const zips = zipsOf(release);
+    const scannedBefore = await Promise.all(rows.map((row) => latestScan(row.id)));
     const stale = rows.filter(
-      (row) => !current(row, release, zips.find((z) => z.id === row.id)?.asset),
+      (row, i) =>
+        !current(row, release, zips.find((z) => z.id === row.id)?.asset, scannedBefore[i] ?? null),
     );
     const fresh = zips.filter((z) => !rows.some((row) => row.id === z.id));
     if (stale.length === 0 && fresh.length === 0) return keep();
-    const scannedBefore = await Promise.all(stale.map((row) => latestScan(row.id)));
     // A tag scanned once is read again only while it is the listed one,
-    // which `current` refused for its asset's size; a tag that failed
-    // stays withheld until the next release.
-    const due = stale.filter((row, i) => {
-      const last = scannedBefore[i];
+    // which `current` refused for its asset; a tag that failed stays
+    // withheld until the next release.
+    const due = stale.filter((row) => {
+      const last = scannedBefore[rows.indexOf(row)];
       if (!last || last.version !== release.tag_name) return true;
       return listedVersion(row) === release.tag_name;
     });

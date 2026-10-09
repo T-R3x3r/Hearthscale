@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Router, type Response } from 'express';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type MarketState } from '@hearthscale/db';
 import type { MarketEntry } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
@@ -8,7 +8,6 @@ import { requireAdmin } from '../auth/admin.js';
 import { resolveUserId } from '../auth/session.js';
 import {
   checkRelease,
-  latestScan,
   publisherLogin,
   rescan,
   submit,
@@ -107,14 +106,30 @@ marketRouter.get('/market/mine', async (req, res) => {
     .from(marketEntry)
     .where(eq(marketEntry.ownerUserId, userId))
     .orderBy(asc(marketEntry.createdAt));
-  const entries = [];
-  for (const row of rows) {
-    const scan = await latestScan(row.id);
-    const [count] = await db
-      .select({ value: sql<number>`count(*)::int` })
-      .from(marketScan)
-      .where(eq(marketScan.entryId, row.id));
-    entries.push({
+  // Each entry's latest scan, with the number of scans it has.
+  const scans =
+    rows.length === 0
+      ? []
+      : await db
+          .selectDistinctOn([marketScan.entryId], {
+            entryId: marketScan.entryId,
+            version: marketScan.version,
+            passed: marketScan.passed,
+            findings: marketScan.findings,
+            at: marketScan.createdAt,
+            releases: sql<number>`count(*) over (partition by ${marketScan.entryId})::int`,
+          })
+          .from(marketScan)
+          .where(
+            inArray(
+              marketScan.entryId,
+              rows.map((row) => row.id),
+            ),
+          )
+          .orderBy(marketScan.entryId, desc(marketScan.createdAt));
+  const entries = rows.map((row) => {
+    const scan = scans.find((s) => s.entryId === row.id);
+    return {
       id: row.id,
       kind: row.kind,
       repo: row.repo,
@@ -124,15 +139,12 @@ marketRouter.get('/market/mine', async (req, res) => {
       entry: row.entry,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
-      releases: count?.value ?? 0,
-      scan: scan && {
-        version: scan.version,
-        passed: scan.passed,
-        findings: scan.findings,
-        at: scan.createdAt,
-      },
-    });
-  }
+      releases: scan?.releases ?? 0,
+      scan: scan
+        ? { version: scan.version, passed: scan.passed, findings: scan.findings, at: scan.at }
+        : null,
+    };
+  });
   return res.json({
     ok: true,
     login: await publisherLogin(userId),

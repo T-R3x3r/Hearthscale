@@ -32,7 +32,8 @@ import { ORIGIN, markdownLink, prefersMarkdown } from './site.js';
 const SLOT = '<div id="market-slot"></div>';
 
 /** A README, kept for ten minutes so a page paints without a read per
- *  request. */
+ *  request. One that takes longer than ten seconds or weighs more than a
+ *  megabyte is left out of the page. */
 const readmes = new Map<string, { text: string; at: number }>();
 const README_TTL = 10 * 60 * 1000;
 const README_BYTES = 1024 * 1024;
@@ -42,13 +43,27 @@ async function readme(url: string): Promise<string> {
   const held = readmes.get(url);
   if (held && now - held.at < README_TTL) return held.text;
   for (const [key, value] of readmes) if (now - value.at >= README_TTL) readmes.delete(key);
-  const response = await fetch(url).catch(() => null);
-  const text =
-    response?.ok && Number(response.headers.get('content-length')) <= README_BYTES
-      ? await response.text()
-      : '';
+  const text = await readCapped(url).catch(() => '');
   readmes.set(url, { text, at: now });
   return text;
+}
+
+/** The text at an address, or `` when it does not answer, answers an
+ *  error or passes `README_BYTES`. */
+async function readCapped(url: string): Promise<string> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok || !response.body) return '';
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for await (const chunk of response.body) {
+    length += chunk.length;
+    if (length > README_BYTES) {
+      await response.body.cancel();
+      return '';
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 const escapeHtml = (s: string) =>
@@ -246,7 +261,7 @@ export function marketSiteRouter(dist: string): Router {
       .join('\n');
     res.type('text/plain');
     res.send(
-      `${llms.trimEnd()}\n\n## API\n\n- [OpenAPI description](${ORIGIN}/openapi.json): the public catalogue routes, \`GET /api/market\` and \`GET /api/market/{id}\`.\n\n## Marketplace\n\nEvery page below is also plain Markdown at its address with \`.md\` appended.\n\n- [Marketplace - Hearthscale](${ORIGIN}/marketplace): Apps, connectors and themes for Hearthscale.\n${kinds}\n\n### Entries\n\n${rows}\n`,
+      `${llms.trimEnd()}\n\n## API\n\n- [OpenAPI description](${ORIGIN}/openapi.json): the public catalogue routes, \`GET /api/market\`, \`GET /api/market/{id}\` and \`GET /api/market/{id}/versions\`.\n\n## Marketplace\n\nEvery page below is also plain Markdown at its address with \`.md\` appended.\n\n- [Marketplace - Hearthscale](${ORIGIN}/marketplace): Apps, connectors and themes for Hearthscale.\n${kinds}\n\n### Entries\n\n${rows}\n`,
     );
   });
 

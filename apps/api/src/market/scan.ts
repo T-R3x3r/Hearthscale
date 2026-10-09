@@ -440,14 +440,32 @@ function takenNames(node: Syntax): string[] {
   return names;
 }
 
-/** Whether a callee is `eval`, by its name or as a member of a global
- *  object. */
-const callsEval = (callee: Syntax) =>
-  isName(callee, 'eval') ||
-  (callee.type === 'MemberExpression' &&
-    !callee.computed &&
-    isName(callee.property, 'eval') &&
-    ['globalThis', 'global', 'window', 'self'].some((name) => isName(callee.object, name)));
+/** Whether a node is `eval`: by its name, or as a member of a global object
+ *  by name or by a literal key. */
+const namesEval = (node: Syntax) =>
+  isName(node, 'eval') ||
+  (node.type === 'MemberExpression' &&
+    (node.computed ? literalText(node.property) === 'eval' : isName(node.property, 'eval')) &&
+    ['globalThis', 'global', 'window', 'self'].some((name) => isName(node.object, name)));
+
+/** Whether a node reads `.constructor`, by name or by a literal key. */
+const readsConstructor = (node: unknown) =>
+  isNode(node) &&
+  node.type === 'MemberExpression' &&
+  (node.computed
+    ? literalText(node.property) === 'constructor'
+    : isName(node.property, 'constructor'));
+
+/** Whether the child under `key` of a node holds a name rather than a
+ *  value: a property after a dot, an object or class member's key, an
+ *  import or export name, or a label. */
+const nameSlot = (parent: Syntax, key: string) =>
+  (key === 'property' && parent.type === 'MemberExpression' && !parent.computed) ||
+  (key === 'key' &&
+    !parent.computed &&
+    ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(parent.type)) ||
+  key === 'label' ||
+  parent.type.endsWith('Specifier');
 
 /** The facts of one bundle, or null with an error where it does not parse
  *  as a module or as a script. */
@@ -503,14 +521,23 @@ function readCode(f: Findings, code: string, file: string): CodeFacts | null {
             facts.dynamic.push({ what: 'requires the vm module', index: node.start });
           }
         }
-      } else if (node.type === 'CallExpression' && callsEval(callee)) {
+      } else if (node.type === 'CallExpression' && namesEval(callee)) {
         facts.dynamic.push({ what: 'calls eval', index: node.start });
       } else if (isName(callee, 'Function')) {
         facts.dynamic.push({ what: 'builds a function from a string', index: node.start });
       }
+    } else if (readsConstructor(node) && readsConstructor(node.object)) {
+      facts.dynamic.push({ what: 'reaches Function through .constructor', index: node.start });
     }
-    for (const child of Object.values(node)) {
-      if (typeof child === 'object' && child !== null) stack.push(child);
+    for (const [key, child] of Object.entries(node)) {
+      if (typeof child !== 'object' || child === null) continue;
+      stack.push(child);
+      if (nameSlot(node, key) || (node.type === 'CallExpression' && key === 'callee')) continue;
+      for (const item of Array.isArray(child) ? child : [child]) {
+        if (isNode(item) && namesEval(item)) {
+          facts.dynamic.push({ what: 'refers to eval', index: item.start });
+        }
+      }
     }
   }
   facts.imports.sort((a, b) => a.index - b.index);
@@ -522,7 +549,7 @@ function readCode(f: Findings, code: string, file: string): CodeFacts | null {
  *  not hold. */
 function refuseDynamic(f: Findings, lineAt: Lines, file: string, facts: CodeFacts): void {
   for (const { what, index } of facts.dynamic) {
-    f.error('code', `${what}; code that runs is the code that was scanned`, file, lineAt(index));
+    f.error('code', `${what}, which runs code the scan cannot read`, file, lineAt(index));
   }
 }
 
