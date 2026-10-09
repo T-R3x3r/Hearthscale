@@ -158,18 +158,26 @@ impl ActiveTurn {
     }
 }
 
-/// One session's prefix, kept while its definition and roots hold.
-pub struct HeldPrefix {
-    revision: String,
-    model: String,
-    context_tokens: u64,
-    roots_key: String,
+/// What a turn's prefix carried that the next turn of its session tells
+/// the model about when it changed.
+#[derive(Clone)]
+struct Seen {
     /// A hash of the memory index the prefix carries.
     memory_key: String,
     /// A hash of the deferred listing the prefix carries.
     listing_key: String,
     /// The bridge tools the app could call when the prefix was built.
-    bridge: Vec<Callable>,
+    bridge: Arc<[Callable]>,
+}
+
+/// One session's prefix while its turn runs, kept while its definition
+/// and roots hold.
+pub struct HeldPrefix {
+    revision: String,
+    model: String,
+    context_tokens: u64,
+    roots_key: String,
+    seen: Seen,
     prefix: Prefix,
     tools: Vec<Arc<Tool>>,
     roots: Vec<SessionRoot>,
@@ -189,6 +197,11 @@ type Waiter = oneshot::Sender<Result<TurnOutcome, String>>;
 pub struct Turns {
     active: HashMap<String, Arc<ActiveTurn>>,
     prefixes: HashMap<String, Arc<HeldPrefix>>,
+    /// What the newest turn of each session saw, from its end on.
+    seen: HashMap<String, Seen>,
+    /// The bridge tools each app could call when a prefix was last built,
+    /// which the sessions that saw the same tools share.
+    bridges: HashMap<String, Arc<[Callable]>>,
     waiters: HashMap<String, Vec<Waiter>>,
     /// The newest turn of a session that failed where its loop does not
     /// catch it, until the session's next turn starts.
@@ -600,19 +613,33 @@ impl Harness {
             if let Err(e) = ran {
                 self.failed(&session, turn.id(), &e);
             }
+            // The turn ends under one guard, so a message posted or a wait
+            // begun meanwhile reaches this turn's queue and waiters or
+            // finds the following turn or none. Of the prefix, only what
+            // the next turn's facts compare stays.
+            let (late, mut queued, following) = {
+                let mut turns = self.turns();
+                if let Some(held) = turns.prefixes.remove(&session) {
+                    turns.seen.insert(session.clone(), held.seen.clone());
+                }
+                let late = turns.waiters.remove(&session);
+                let queued: Vec<StartMessage> = turn.queue().drain(..).collect();
+                let following =
+                    (!queued.is_empty() && self.accepting() && turn.stop_with().is_none())
+                        .then(ActiveTurn::new);
+                match &following {
+                    Some(following) => turns.active.insert(session.clone(), following.clone()),
+                    None => turns.active.remove(&session),
+                };
+                (late, queued, following)
+            };
             // Whoever began to wait after the turn wrote its end hears the
             // end it wrote.
-            let late = self.turns().waiters.remove(&session);
             for waiter in late.into_iter().flatten() {
                 let _ = waiter.send(self.last_end(&session));
             }
-            let mut queued: Vec<StartMessage> = turn.queue().drain(..).collect();
-            if !queued.is_empty() && self.accepting() && turn.stop_with().is_none() {
+            if let Some(following) = following {
                 let message = queued.remove(0);
-                let following = ActiveTurn::new();
-                self.turns()
-                    .active
-                    .insert(session.clone(), following.clone());
                 self.ports.outlet.emit(PlatformEvent::SessionChanged {
                     session: session.clone(),
                 });
@@ -624,13 +651,13 @@ impl Harness {
                 };
                 continue;
             }
-            self.turns().active.remove(&session);
             for message in &queued {
                 if let Err(e) = self.append_message(&session, message, message.origin) {
                     self.failed(&session, None, &e);
                     break;
                 }
             }
+            self.release_tree_lock(&session);
             self.ports.outlet.emit(PlatformEvent::SessionChanged {
                 session: session.clone(),
             });
@@ -826,13 +853,15 @@ impl Harness {
         }
     }
 
-    /// Drops what the harness holds for a deleted session: its prefix, its
-    /// tree lock, its measured history, its turn's budget and its commands.
+    /// Drops what the harness holds for a deleted session: what its turns
+    /// saw, its tree lock, its measured history, its turn's budget and its
+    /// commands.
     pub async fn forget(&self, session: &str) {
         {
             let mut turns = self.turns();
             turns.failures.remove(session);
             turns.prefixes.remove(session);
+            turns.seen.remove(session);
         }
         self.tree
             .lock()
@@ -1279,9 +1308,9 @@ impl Harness {
     }
 
     /// The prefix for a definition, rebuilt when the revision, the card,
-    /// its window or the roots differ from the one held. A turn keeps what
-    /// it builds, so the next turn compares against what it sent; a look at
-    /// the prefix from outside a turn does not.
+    /// its window or the roots differ from the one the running turn holds.
+    /// A turn keeps what it builds until it ends; a look at the prefix from
+    /// outside a turn does not.
     fn hold(
         &self,
         session: &str,
@@ -1324,11 +1353,14 @@ impl Harness {
         } else {
             String::new()
         };
-        let bridge = if bridged {
-            self.ports.capabilities.callable(app)
-        } else {
-            Vec::new()
-        };
+        let bridge = self.shared_bridge(
+            app,
+            if bridged {
+                self.ports.capabilities.callable(app)
+            } else {
+                Vec::new()
+            },
+        );
         let listing_key = sha256(&listing);
         let agents = self
             .ports
@@ -1387,7 +1419,7 @@ impl Harness {
             app_dir: &app_dir,
             person_dir: &self.config.data_root.join("prompt"),
             context_tokens: card.context_tokens,
-            tools: tools.iter().map(|t| t.definition.clone()).collect(),
+            tools: tools.iter().map(|t| &t.definition).collect(),
             roots: roots_text,
             skills: skills_index(&skills, (card.context_tokens as f64 * 0.05).floor() as u64),
             deferred: listing,
@@ -1399,9 +1431,11 @@ impl Harness {
             model: card.id.clone(),
             context_tokens: card.context_tokens,
             roots_key,
-            memory_key,
-            listing_key,
-            bridge,
+            seen: Seen {
+                memory_key,
+                listing_key,
+                bridge,
+            },
             prefix,
             tools,
             roots,
@@ -1413,6 +1447,20 @@ impl Harness {
                 .insert(session.to_string(), fresh.clone());
         }
         Ok(fresh)
+    }
+
+    /// The bridge tools an app can call, as one list that every session
+    /// which saw the same tools holds.
+    fn shared_bridge(&self, app: &str, now: Vec<Callable>) -> Arc<[Callable]> {
+        let mut turns = self.turns();
+        if let Some(held) = turns.bridges.get(app)
+            && **held == *now
+        {
+            return held.clone();
+        }
+        let shared: Arc<[Callable]> = now.into();
+        turns.bridges.insert(app.to_string(), shared.clone());
+        shared
     }
 
     /// What the window that shows the conversation holds as the turn
@@ -1505,7 +1553,7 @@ impl Harness {
             }),
         );
 
-        let held_before = self.turns().prefixes.get(session).cloned();
+        let before = self.turns().seen.get(session).cloned();
         let mut held = match self.readable(session, &state, &agent, &card, true) {
             Ok(held) => held,
             Err(words) => return self.refuse(session, &turn_id, origin, &words),
@@ -1513,11 +1561,11 @@ impl Harness {
         let mut facts = turn_facts(&state);
         facts.extend(self.helper_ends(session, &state));
         facts.extend(self.workspace_facts(session));
-        if let Some(before) = &held_before {
-            if before.memory_key != held.memory_key {
+        if let Some(before) = &before {
+            if before.memory_key != held.seen.memory_key {
                 facts.push("Your memory index changed since your previous turn.".into());
             }
-            if before.listing_key != held.listing_key {
+            if before.listing_key != held.seen.listing_key {
                 let waiting = |name: &str| {
                     self.ports
                         .capabilities
@@ -1526,7 +1574,7 @@ impl Harness {
                             e.state == ports::contract::harness::CapabilityState::Pending
                         })
                 };
-                facts.extend(bridge_changes(&before.bridge, &held.bridge, waiting));
+                facts.extend(bridge_changes(&before.bridge, &held.seen.bridge, waiting));
             }
         }
         let mut batch: Option<Vec<Pending>> = None;
@@ -1685,14 +1733,15 @@ impl Harness {
                 };
                 let mut all = vec![ChatMessage {
                     role: ChatRole::System,
-                    content: ChatContent::Text(held.prefix.system.clone()),
+                    content: ChatContent::Text(held.prefix.system()),
                     tool_calls: None,
                     tool_call_id: None,
                 }];
                 all.extend(messages);
                 let request = CompletionRequest {
                     messages: all,
-                    tools: (!held.prefix.tools.is_empty()).then(|| held.prefix.tools.clone()),
+                    tools: (!held.tools.is_empty())
+                        .then(|| held.tools.iter().map(|t| t.definition.clone()).collect()),
                     format: None,
                     sampling,
                     reasoning: agent.agent.model.reasoning,

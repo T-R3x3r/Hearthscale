@@ -75,6 +75,9 @@ type Settling = Shared<BoxFuture<'static, ()>>;
 #[derive(Default)]
 struct CellState {
     pieces: Vec<Piece>,
+    /// The end of the text pieces joined by lines, `TAIL_CHARS` at most;
+    /// none before the first.
+    tail: Option<String>,
     size: usize,
     /// How many pieces an answer has carried.
     read: usize,
@@ -474,8 +477,19 @@ impl Harness {
                 return;
             }
             state.size += size;
+            if let Piece::Text(text) = &piece {
+                let joined = match state.tail.take() {
+                    Some(tail) => format!("{tail}\n{text}"),
+                    None => text.clone(),
+                };
+                state.tail = Some(if js::length(&joined) > TAIL_CHARS {
+                    js::slice_last(&joined, TAIL_CHARS)
+                } else {
+                    joined
+                });
+            }
             state.pieces.push(piece);
-            tail_of(&state.pieces)
+            state.tail.clone().unwrap_or_default()
         };
         self.ports.outlet.emit(PlatformEvent::RunOutput {
             session: cell.session.clone(),
@@ -610,7 +624,11 @@ impl Harness {
             {
                 state.error = Some(error);
             }
-            (outcome, state.error.clone(), tail_of(&state.pieces))
+            (
+                outcome,
+                state.error.clone(),
+                state.tail.clone().unwrap_or_default(),
+            )
         };
         if let Some(wall) = cell.wall.lock().unwrap_or_else(|e| e.into_inner()).take() {
             wall.abort();
@@ -769,8 +787,20 @@ impl Harness {
             Piece::Text(_) => None,
         }));
         let read = state.pieces.len();
+        let ended = state.outcome.is_some();
         drop(state);
         cell.state().read = read;
+        // An answer that reports the end lets go of the cell; a later
+        // question reads its end from the log.
+        if ended {
+            let mut sessions = self.programs.sessions();
+            if let Some(cells) = sessions.get_mut(&cell.session) {
+                cells.remove(&cell.id);
+                if cells.is_empty() {
+                    sessions.remove(&cell.session);
+                }
+            }
+        }
         content
     }
 
@@ -880,22 +910,5 @@ impl Harness {
             }
         }
         Ok(())
-    }
-}
-
-/// The end of a program's text output.
-fn tail_of(pieces: &[Piece]) -> String {
-    let text = pieces
-        .iter()
-        .filter_map(|p| match p {
-            Piece::Text(text) => Some(text.as_str()),
-            Piece::Asset { .. } => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    if js::length(&text) > TAIL_CHARS {
-        js::slice_last(&text, TAIL_CHARS)
-    } else {
-        text
     }
 }
