@@ -323,13 +323,14 @@ export function AskPanel({
     const held = latest.current.values;
     setChecked(true);
     if (form.some((field) => fieldProblem(field, held[field.name] ?? field.initial))) return;
+    const content = formContent(form, held);
     setSending(true);
     setRefusal(null);
     void Promise.resolve(
       latest.current.onAnswer({
         allow: true,
         ...(first && { option: first.id }),
-        content: formContent(form, held),
+        content,
       }),
     ).then((words) => {
       if (!words) return;

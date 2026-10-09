@@ -41,13 +41,13 @@ desktop fills from the client.
 A tool result that names a view renders through the MCP Apps SDK
 (`@modelcontextprotocol/ext-apps`, pinned). `ViewFrame` is the trusted
 host: a sandboxed proxy iframe (`src/view/sandbox.html`, served by the
-desktop on `hs-view://proxy.view.<app>`) around the view's document, with
+desktop on `hs-view://proxy.<app>.view`) around the view's document, with
 the host's answers coming from a `ViewSource`. The host's end of that
 channel is `FrameTransport` (`src/view/frameTransport.ts`), not the SDK's
 `PostMessageTransport`, which hands every message to `console.debug`:
 Chromium keeps every console argument for as long as the window lives, and
 the message that loads a view carries its whole document. Every view runs on its
-app's origin, `hs-view://view.<app>`, starting from `src/view/view.html`,
+app's origin, `hs-view://<app>.view`, starting from `src/view/view.html`,
 which takes the view's document from the proxy at each load. The app's
 views share that origin's browser storage, which the desktop clears with
 `src/view/forget.html`, a page on that origin, once the platform holds

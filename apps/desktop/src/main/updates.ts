@@ -18,8 +18,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, ipcMain, powerMonitor, type BrowserWindow } from 'electron';
+import { app, powerMonitor, type BrowserWindow } from 'electron';
 import type { UpdateInfo } from 'electron-updater';
+import { answer } from './window-channels.ts';
 
 // `electron-updater` is CommonJS, stays outside the main bundle, and
 // publishes `autoUpdater` as a lazy `Object.defineProperty` getter that
@@ -323,11 +324,11 @@ export class Updates {
   /** Wires the IPC, the updater's events and the polls to the window. */
   attach(host: UpdateHost): void {
     this.host = host;
-    ipcMain.handle('hs:update:state', () => this.state);
-    ipcMain.handle('hs:update:check', () => this.check());
-    ipcMain.handle('hs:update:download', () => this.download());
-    ipcMain.handle('hs:update:install', () => this.install());
-    ipcMain.handle('hs:update:auto', (_event, on: boolean) => this.setAuto(Boolean(on)));
+    answer('hs:update:state', () => this.state);
+    answer('hs:update:check', () => this.check());
+    answer('hs:update:download', () => this.download());
+    answer('hs:update:install', () => this.install());
+    answer('hs:update:auto', (_event, on: boolean) => this.setAuto(Boolean(on)));
     if (this.state.status === 'disabled') return;
 
     autoUpdater.on('update-available', (info) =>

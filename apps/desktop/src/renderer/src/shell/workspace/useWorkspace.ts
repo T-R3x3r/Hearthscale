@@ -49,6 +49,28 @@ import {
 
 const KEPT = 'shell:workspace';
 
+/** Keeps the workspace for the next start. The tool results of the view
+ *  and result tabs are what can make it larger than the window's storage
+ *  takes; then it is kept without those tabs, which end with the window. */
+function keep(state: WorkspaceState): void {
+  const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  try {
+    localStorage.setItem(KEPT, JSON.stringify(state));
+    return;
+  } catch (e) {
+    console.error(`the workspace is kept without its view and result tabs: ${words(e)}`);
+  }
+  const light = Object.values(state.tabs).reduce(
+    (s, tab) => (tab.kind === 'view' || tab.kind === 'result' ? closeTab(s, tab.id) : s),
+    state,
+  );
+  try {
+    localStorage.setItem(KEPT, JSON.stringify(light));
+  } catch (e) {
+    console.error(`the workspace is not kept: ${words(e)}`);
+  }
+}
+
 /** What the platform is told of a tab: an app's own tab as its rail
  *  surface, a surface's tab as the surface of that id the app places in a
  *  tab; every other tab is the shell's own and is not told. */
@@ -102,9 +124,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     [],
   );
 
-  useEffect(() => {
-    localStorage.setItem(KEPT, JSON.stringify(state));
-  }, [state]);
+  useEffect(() => keep(state), [state]);
 
   const tiles = shownTiles(state);
   const focused = tiles.find((t) => t.id === state.focus) ?? tiles[0]!;
@@ -456,6 +476,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       }
       return;
     }
+    for (const tab of goneTabs(stateRef.current, catalogue)) endTerminals(tab);
     setState((s) => prune(s, catalogue));
     for (const tab of Object.values(stateRef.current.tabs)) {
       const session = sessionOf(tab);
@@ -474,6 +495,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   // a launcher in front of the focused tile.
   useEffect(() => {
     if (!booted.current) return;
+    for (const tab of goneTabs(stateRef.current, apps)) endTerminals(tab);
     setState((s) => {
       const next = prune(s, apps);
       const anyApp = Object.values(next.tabs).some((t) => t.kind === 'app');
@@ -521,7 +543,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       app: string,
       surface: string,
       near: string | null,
-      at?: { session?: string; path?: string; file?: OpenedFile; here?: boolean },
+      at?: { path?: string; file?: OpenedFile; here?: boolean },
     ) => string | null
   >(() => null);
   openSurface.current = (app, surface, near, at = {}) => {
@@ -532,7 +554,6 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     if (!record || !declared) {
       return `${record?.manifest.name ?? app} places no surface "${surface}" in the rail or a tab`;
     }
-    if (at.session !== undefined) return `"${declared.title}" shows no conversation`;
     const { path, file } = at;
     if (path !== undefined && declared.kind !== 'view') {
       return `"${declared.title}" is a web page, which opens on no address`;
@@ -620,15 +641,16 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   };
 }
 
+/** The tabs of apps the catalogue no longer holds. */
+function goneTabs(state: WorkspaceState, catalogue: AppRecord[]): string[] {
+  return Object.values(state.tabs).flatMap((tab) =>
+    'app' in tab && !catalogue.some((a) => a.id === tab.app) ? [tab.id] : [],
+  );
+}
+
 /** The workspace without the tabs of apps the catalogue no longer holds. */
 function prune(state: WorkspaceState, catalogue: AppRecord[]): WorkspaceState {
-  return Object.values(state.tabs).reduce(
-    (s, tab) =>
-      (tab.kind === 'app' || tab.kind === 'surface') && !catalogue.some((a) => a.id === tab.app)
-        ? closeTab(s, tab.id)
-        : s,
-    state,
-  );
+  return goneTabs(state, catalogue).reduce(closeTab, state);
 }
 
 export type WorkspaceHook = ReturnType<typeof useWorkspace>;

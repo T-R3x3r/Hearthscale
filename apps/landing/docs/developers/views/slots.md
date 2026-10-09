@@ -31,7 +31,7 @@ A slot's `insets` are the distances, in the view's CSS pixels, from each edge of
 
 Each slot has an `id` of your choosing, unique among the view's slots. A view reserves at most one `web` slot.
 
-Hearthscale draws a slot only when it is large enough: at least 280 pixels wide, and a `chat` or `terminal` slot also at least 200 pixels high. A slot that shrinks below that goes, and comes back when there is room again. Every new document of your view starts with no slots, so reserve them each time the view starts, as the [first app](/docs/developers/start/first-app) does.
+Hearthscale draws a slot only when it is large enough: at least 280 pixels wide, a `chat` or `terminal` slot also at least 200 pixels high, and a `composer` or `cards` slot with at least 200 pixels of the view above its bottom edge, the room they grow into. A slot that shrinks below that goes, and comes back when there is room again. Every new document of your view starts with no slots, so reserve them each time the view starts, as the [first app](/docs/developers/start/first-app) does.
 
 Only a view that fills a tab reserves slots: a view in its app's rail tab or in a tab of its own. A view under a tool result, in a modal or in a quick action's tab is refused.
 

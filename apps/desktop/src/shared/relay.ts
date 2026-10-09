@@ -46,22 +46,26 @@ export function relayTransport(relay: Relay): RelayTransport {
     signal: AbortSignal,
   ): Promise<Opened> => {
     const id = crypto.randomUUID();
+    const abort = () => void readable.cancel().catch(() => {});
     const readable = new ReadableStream<Uint8Array>({
       start(controller) {
         streams.set(id, {
           push: (chunk) => controller.enqueue(chunk),
           end: () => {
             streams.delete(id);
+            signal.removeEventListener('abort', abort);
             controller.close();
           },
           fail: (reason) => {
             streams.delete(id);
+            signal.removeEventListener('abort', abort);
             controller.error(new Error(reason));
           },
         });
       },
       cancel() {
         streams.delete(id);
+        signal.removeEventListener('abort', abort);
         relay.streamAbort(id);
       },
     });
@@ -75,7 +79,9 @@ export function relayTransport(relay: Relay): RelayTransport {
         {},
       );
     }
-    signal.addEventListener('abort', () => void readable.cancel().catch(() => {}), { once: true });
+    // The signal may have aborted while the stream opened.
+    if (signal.aborted) abort();
+    else signal.addEventListener('abort', abort, { once: true });
     return { mediaType: opened.mediaType, body: readable };
   };
 

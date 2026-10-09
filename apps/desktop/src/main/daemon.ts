@@ -13,7 +13,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Entry } from '@napi-rs/keyring';
-import { ipcMain, type WebContents } from 'electron';
+import type { WebContents } from 'electron';
 import {
   PLATFORM_API,
   SHUTDOWN_MS,
@@ -32,6 +32,7 @@ import {
 } from '@hearthscale/client';
 import { platformDataRoot } from './data-root.ts';
 import { LEADS_GROUP, killTree } from './kill-tree.ts';
+import { answer, hear } from './window-channels.ts';
 
 /** How long a started child has to write its discovery file. */
 const START_MS = 30_000;
@@ -137,25 +138,23 @@ export class Daemon {
       dev: boolean;
     },
   ) {
-    ipcMain.handle('hs:daemon:state', () => this.state);
-    ipcMain.handle('hs:daemon:restart', () => this.restart());
-    ipcMain.handle('hs:platform:request', (event, method: string, path: string, body?: unknown) =>
+    answer('hs:daemon:state', () => this.state);
+    answer('hs:daemon:restart', () => this.restart());
+    answer('hs:platform:request', (event, method: string, path: string, body?: unknown) =>
       this.request(event.sender, method, path, body),
     );
-    ipcMain.handle(
+    answer(
       'hs:platform:stream-open',
       (event, id: string, method: string, path: string, body?: unknown) =>
         this.openStream(event.sender, id, method, path, body),
     );
-    ipcMain.on('hs:platform:stream-abort', (event, id: string) =>
+    hear('hs:platform:stream-abort', (event, id: string) =>
       this.streams.get(`${event.sender.id}:${id}`)?.abort(),
     );
-    ipcMain.handle(
-      'hs:platform:upload',
-      (event, path: string, bytes: Uint8Array, mediaType: string) =>
-        this.upload(event.sender, path, bytes, mediaType),
+    answer('hs:platform:upload', (event, path: string, bytes: Uint8Array, mediaType: string) =>
+      this.upload(event.sender, path, bytes, mediaType),
     );
-    ipcMain.handle('hs:platform:upload-file', (event, path: string, session: string) =>
+    answer('hs:platform:upload-file', (event, path: string, session: string) =>
       this.uploadFile(event.sender, path, session),
     );
   }
@@ -246,7 +245,7 @@ export class Daemon {
         }
       }
       if (Date.now() - startedAt > START_MS) {
-        child.kill();
+        await killTree(child);
         throw new Error('The platform did not start within 30 seconds.');
       }
       await sleep(200);
@@ -317,18 +316,30 @@ export class Daemon {
   }
 
   /** Adds a window: it gets an attachment now, and again after every
-   *  restart, for as long as it lives. The quit detaches it. */
+   *  restart, for as long as it lives. The quit detaches it. The streams
+   *  a page of the window opened end with that page: when its renderer is
+   *  gone, and when the window loads a new document. */
   async addWindow(contents: WebContents): Promise<void> {
     const held: HeldWindow = { contents, attachment: null, registering: null };
     this.windows.set(contents.id, held);
     if (this.state.kind === 'running') {
       await this.attach(held, this.state.url).catch(() => null);
     }
+    const endStreams = () => {
+      for (const [key, controller] of this.streams) {
+        if (key.startsWith(`${contents.id}:`)) controller.abort();
+      }
+    };
+    contents.on('render-process-gone', endStreams);
+    contents.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) endStreams();
+    });
     contents.once('destroyed', () => this.windows.delete(contents.id));
   }
 
   /** A client on one window's attachment, for the calls made outside its
-   *  renderer: the folder picker a view asked for, and the web surfaces. */
+   *  renderer: the folder picker a view asked for, the web surfaces, the
+   *  views' network and the storage of the apps' views. */
   windowClient(contents: WebContents): Client | null {
     const held = this.windows.get(contents.id);
     if (this.state.kind !== 'running' || !held?.attachment) return null;

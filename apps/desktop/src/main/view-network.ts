@@ -1,29 +1,31 @@
 /**
  * The network and the storage of views. Every view runs on its app's
- * origin, `hs-view://view.<app>`: its sandbox proxy loads as
- * `hs-view://proxy.view.<app>/sandbox.html?view=<id>` and frames the
- * view's first document, `hs-view://view.<app>/view.html?view=<id>`; no
- * app id holds a dot, so no app takes either host. The proxy's host lies
- * under the view's, so Chromium counts both one site and keeps an app's
- * proxy and view in one process, while the two origins differ and the
- * view does not reach into its proxy. Both answers carry the view's content
+ * origin, `hs-view://<app>.view`: its sandbox proxy loads as
+ * `hs-view://proxy.<app>.view/sandbox.html?view=<id>` and frames the
+ * view's first document, `hs-view://<app>.view/view.html?view=<id>`; no
+ * app id holds a dot, so no app takes another's host, and the last label
+ * is never a number, which the URL parser would read as an address. The
+ * proxy's host lies under the view's, so Chromium counts both one site and
+ * keeps an app's proxy and view in one process, while the two origins
+ * differ and the view does not reach into its proxy. Both answers carry
+ * the view's content
  * security policy as a header: the daemon's origin for scripts, styles,
  * pictures, fonts and media, WebAssembly, workers from `blob:`, and the
  * hosts its app declares; the proxy frames only its view's origin. A
  * request filter on every session that frames views is the enforcement
  * that holds whatever policy a document carries: a request from inside a
  * view reaches the pages of its own app, the daemon's origin for those
- * resources and the hosts the view's app declares, and nothing else. The
+ * resources and the hosts the view's app declares, and nothing else; a
+ * request of no frame goes only as the window's own navigation. The
  * offline switch, a preference of this client, takes every declared host
  * away from every view at once. The views of one app share the browser
- * storage of its origin; `hs-view://view.<app>/forget.html` clears it from
+ * storage of its origin; `hs-view://<app>.view/forget.html` clears it from
  * inside, when `AppStorage` says the app is gone.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  ipcMain,
   type BrowserWindow,
   type OnBeforeRequestListenerDetails,
   type Session,
@@ -32,6 +34,7 @@ import {
 import { APP_ID_PATTERN, policyCovers, type ViewPolicy } from '@hearthscale/contract';
 import type { AppStorage } from './app-storage.ts';
 import type { Daemon } from './daemon.ts';
+import { answer } from './window-channels.ts';
 
 const SCHEME = 'hs-view';
 
@@ -46,16 +49,27 @@ const NOTHING: ViewPolicy = {
 /** The request types a view loads from the daemon's origin. */
 const FROM_DAEMON = new Set(['script', 'stylesheet', 'image', 'font', 'media']);
 
+/** The daemon's routes that answer with no token, the only ones a view
+ *  loads: the kit every view loads, and the pictures of each app's
+ *  package. */
+const OPEN_ROUTES = /^\/(ui|apps\/[^/]+\/ui)\//;
+
 /** The pages of a view: its sandbox proxy, and its first document. */
 type ViewPage = 'sandbox.html' | 'view.html';
 
-/** The start of the host of an app's views, and of their proxies. */
-const VIEWS = 'view.';
-const PROXIES = 'proxy.view.';
-
 /** The origin an app's views run on. */
 function originOf(app: string): string {
-  return `${SCHEME}://${VIEWS}${app}`;
+  return `${SCHEME}://${app}.view`;
+}
+
+/** The app whose views a host serves, and whether it is their proxy's:
+ *  `<app>.view` or `proxy.<app>.view`; null for any other host. */
+function hostOf(host: string): { app: string; proxy: boolean } | null {
+  const labels = host.split('.');
+  const proxy = labels.length === 3 && labels[0] === 'proxy';
+  if (labels.at(-1) !== 'view' || (labels.length !== 2 && !proxy)) return null;
+  const app = labels.at(-2)!;
+  return APP_ID_PATTERN.test(app) ? { app, proxy } : null;
 }
 
 /** The app whose views' storage an address clears, or null for any other
@@ -63,9 +77,8 @@ function originOf(app: string): string {
 function forgetOf(url: string): string | null {
   if (!url.startsWith(`${SCHEME}://`)) return null;
   const parsed = new URL(url);
-  const app = parsed.hostname.slice(VIEWS.length);
-  const named = parsed.hostname.startsWith(VIEWS) && parsed.pathname === '/forget.html';
-  return named && APP_ID_PATTERN.test(app) ? app : null;
+  const host = hostOf(parsed.hostname);
+  return host && !host.proxy && parsed.pathname === '/forget.html' ? host.app : null;
 }
 
 /** The view and its page an address names, or null for any other
@@ -74,14 +87,11 @@ function viewOf(url: string): { app: string; view: string; page: ViewPage } | nu
   if (!url.startsWith(`${SCHEME}://`)) return null;
   const parsed = new URL(url);
   const view = parsed.searchParams.get('view');
-  if (!view) return null;
-  const host = parsed.hostname;
-  const proxy = host.startsWith(PROXIES);
-  if (!proxy && !host.startsWith(VIEWS)) return null;
-  const app = host.slice(proxy ? PROXIES.length : VIEWS.length);
-  const page = proxy ? 'sandbox.html' : 'view.html';
-  if (!APP_ID_PATTERN.test(app) || parsed.pathname !== `/${page}`) return null;
-  return { app, view, page };
+  const host = hostOf(parsed.hostname);
+  if (!view || !host) return null;
+  const page = host.proxy ? 'sandbox.html' : 'view.html';
+  if (parsed.pathname !== `/${page}`) return null;
+  return { app: host.app, view, page };
 }
 
 /** Whether an address is a view's sandbox proxy. */
@@ -146,9 +156,9 @@ export class ViewNetwork {
   ) {
     this.file = join(options.dataDir, 'views.json');
     this.offline = this.readOffline();
-    ipcMain.handle('hs:views:offline', () => this.offline);
-    ipcMain.handle('hs:views:set-offline', async (event, on: unknown) => {
-      if (event.sender !== options.window.webContents || typeof on !== 'boolean') return;
+    answer('hs:views:offline', () => this.offline);
+    answer('hs:views:set-offline', async (_event, on: unknown) => {
+      if (typeof on !== 'boolean') return;
       this.offline = on;
       await writeFile(this.file, JSON.stringify({ offline: on }));
     });
@@ -229,16 +239,25 @@ export class ViewNetwork {
     });
   }
 
-  /** Whether a request may go: anything outside a view, and from inside
-   *  one the pages of its own app, the daemon's resources and the declared
-   *  hosts. */
+  /** Whether a request may go: anything of a frame outside a view, and
+   *  from inside one the pages of its own app, the daemon's resources and
+   *  the declared hosts. A request of no frame, such as one of a worker a
+   *  view shares, goes only as the window's own navigation. */
   private admits(details: OnBeforeRequestListenerDetails): boolean {
+    if (!details.frame) {
+      return (
+        details.resourceType === 'mainFrame' &&
+        details.webContentsId === this.options.window.webContents.id
+      );
+    }
     const view = viewAbove(details.frame);
     if (!view) return true;
     const url = new URL(details.url);
     if (url.protocol === `${SCHEME}:`) return viewOf(details.url)?.app === view.app;
     if (url.protocol === 'data:' || url.protocol === 'blob:') return true;
-    if (url.origin === this.daemonOrigin()) return FROM_DAEMON.has(details.resourceType);
+    if (url.origin === this.daemonOrigin()) {
+      return FROM_DAEMON.has(details.resourceType) && OPEN_ROUTES.test(url.pathname);
+    }
     const sources = sourcesFor(this.reach(view.app, view.view), details.resourceType);
     return sources.some((source) => policyCovers(source, url.origin));
   }

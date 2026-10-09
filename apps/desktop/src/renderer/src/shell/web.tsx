@@ -80,6 +80,7 @@ export function createWebPages(): WebPages {
         waiting.set(tab, held);
         const done = (came: BrowserPage | null) => {
           held.delete(done);
+          if (held.size === 0 && waiting.get(tab) === held) waiting.delete(tab);
           clearTimeout(timer);
           resolve(came);
         };
@@ -170,6 +171,9 @@ export function keepPageAddress(tab: string, url: string): void {
   widgetStateOf(pageKey(tab)).save({ url });
 }
 
+/** How many addresses a page keeps the icon of, for its history. */
+const ICONS_KEPT = 100;
+
 /** The state of a tab that has loaded no page. */
 const NO_PAGE: WebPageState = {
   url: null,
@@ -246,7 +250,7 @@ function TabPage({
     };
     // A new document names its own icon, or none; a document the page
     // shows again from its history names none again, so it keeps the one
-    // it named before.
+    // it named before, for the last `ICONS_KEPT` addresses.
     const icons = new Map<string, string>();
     const onDocument = () => {
       icon = icons.get(page.getURL());
@@ -260,7 +264,12 @@ function TabPage({
     };
     const onIcon = (e: Event) => {
       icon = (e as unknown as { favicons?: string[] }).favicons?.[0];
-      if (icon) icons.set(page.getURL(), icon);
+      if (icon) {
+        const url = page.getURL();
+        icons.delete(url);
+        icons.set(url, icon);
+        if (icons.size > ICONS_KEPT) icons.delete(icons.keys().next().value!);
+      }
       latest.current.onIcon(icon ?? null);
       onTitle();
     };

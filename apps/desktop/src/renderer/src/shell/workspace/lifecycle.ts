@@ -28,7 +28,8 @@ async function warmMost(warm: number): Promise<number> {
 }
 
 /** The tabs among `reloadable` whose surfaces are discarded, given the
- *  tabs in front of their tiles. */
+ *  tabs that stay loaded: the ones in front of their tiles and the ones a
+ *  running turn drives. */
 export function useDiscarded(
   fronts: ReadonlySet<string>,
   reloadable: readonly string[],
@@ -73,8 +74,8 @@ export function useDiscarded(
     };
   }, [frontWords, reloadWords, due]);
 
-  // A discarded tab that comes to the front loads at once, before the
-  // lifecycle hears of it.
+  // A discarded tab that comes to the front, or that a turn drives, loads
+  // at once, before the lifecycle hears of it.
   return useMemo(
     () => new Set([...discarded].filter((id) => !fronts.has(id))),
     [discarded, frontWords],
