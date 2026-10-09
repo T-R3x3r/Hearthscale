@@ -432,10 +432,14 @@ fn ended(why: Ended, provider: &str) -> ModelError {
 }
 
 /// The JSON payloads of a server-sent event stream: split on blank lines,
-/// each `data:` line one payload, ending at `[DONE]`.
+/// each `data:` line one payload, ending at `[DONE]`. A line ends with
+/// CRLF, LF or CR.
 #[derive(Default)]
 pub struct SseFrames {
+    /// The stream so far, each line end as LF.
     buffer: Vec<u8>,
+    /// Whether the last byte was a CR, whose LF may come next.
+    after_cr: bool,
     done: bool,
 }
 
@@ -443,7 +447,14 @@ impl SseFrames {
     /// Adds bytes and answers every payload they complete; `done` is set
     /// once `[DONE]` arrives.
     pub fn feed(&mut self, chunk: &[u8]) -> Result<Vec<Value>, String> {
-        self.buffer.extend_from_slice(chunk);
+        for &byte in chunk {
+            match byte {
+                b'\n' if self.after_cr => {}
+                b'\r' => self.buffer.push(b'\n'),
+                _ => self.buffer.push(byte),
+            }
+            self.after_cr = byte == b'\r';
+        }
         let mut out = Vec::new();
         while !self.done {
             let Some(cut) = self.buffer.windows(2).position(|w| w == b"\n\n") else {

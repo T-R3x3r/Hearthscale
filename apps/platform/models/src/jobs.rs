@@ -349,7 +349,7 @@ impl Jobs {
                 let audio = input
                     .get("audio")
                     .and_then(Value::as_str)
-                    .unwrap_or("undefined");
+                    .ok_or("a transcription names no audio asset")?;
                 if !matches!(self.assets.get(audio), Ok(Some(_))) {
                     return Err(format!("no asset {audio}"));
                 }

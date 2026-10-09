@@ -72,11 +72,12 @@ fn is_quote(c: char) -> bool {
 /// word to its length.
 fn clean(raw: &str) -> String {
     let mut text = raw.to_string();
-    let lower = text.to_lowercase();
     for label in ["title", "name"] {
-        if let Some(rest) = lower.strip_prefix(label) {
-            let rest_at = text.len() - rest.len();
-            let after = js::trim_start(&text[rest_at..]);
+        if text
+            .get(..label.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(label))
+        {
+            let after = js::trim_start(&text[label.len()..]);
             if let Some(value) = after.strip_prefix(':') {
                 text = js::trim_start(value).to_string();
             }

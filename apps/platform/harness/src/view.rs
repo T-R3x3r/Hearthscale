@@ -126,9 +126,12 @@ fn described_words(name: &str, described: Option<&Described>) -> String {
         ..
     }) = described
     {
+        let by = model
+            .as_deref()
+            .map(|model| format!(" by {model}"))
+            .unwrap_or_default();
         return format!(
-            "[picture \"{name}\", described by {}]\n{}",
-            model.as_deref().unwrap_or("null"),
+            "[picture \"{name}\", described{by}]\n{}",
             fenced(&format!("picture {name}"), text)
         );
     }
