@@ -255,8 +255,8 @@ export function Publishing() {
                 <p className="site-note">
                   Install the <a href={appInstall}>Hearthscale App</a> on the repository that holds
                   this package's source, public or private, then name it here. Every release is then
-                  built from it on GitHub's runner and compared with the asset; a match puts "Build
-                  verified" on the listing.
+                  built from it on GitHub's runner and compared with the asset; a match marks the
+                  listing Verified.
                 </p>
                 <TextField
                   label="Source repository"
@@ -296,7 +296,8 @@ export function Publishing() {
     <section className="site-wrap site-publishing">
       <h1 className="site-h2">Publishing</h1>
       <p className="site-tier-lead">
-        A public GitHub repository you own becomes an entry. After that, every release whose tag is
+        A public GitHub repository you own, or one of an organisation you are a public member of,
+        becomes an entry for each package its releases hold. After that, every release whose tag is
         the manifest's version is a new version, and nothing else is needed.
       </p>
       {login === null ? (

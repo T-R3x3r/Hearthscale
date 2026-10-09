@@ -27,13 +27,13 @@ Open **Diff** from the rail, or split the tile and pick it under **More tools** 
 - Each file shows its changes with the lines around them. Click **unmodified lines** to see more of the file, and a file's name to fold it. **Collapse all** and **Expand all** fold every file.
 - The reload button reads the changes again.
 
-To comment on a change, click a changed line, **Shift-click** another to select the lines between, and choose **Comment**. The lines wait above the composer as a chip with the file's name and line numbers. Type what you want in the composer and send it: the agent gets your words with the lines you selected.
+To comment on a change, click a line of a change, **Shift-click** another line of the same file to select the lines between, and choose **Comment**. The lines wait above the composer as a chip with the file's name and line numbers. Type what you want in the composer and send it: the agent gets your words with the lines you selected.
 
 Diff reads with Git, which must be installed on your computer. A new file that Git does not track yet does not show under **Working tree**; look for it in [Files](/docs/app/use/files#files-app). Changes inside a folder that holds credentials are left out, and Diff says how many.
 
 ## Use the terminal {#terminal}
 
-Open **Terminal** from the rail to run your own commands beside the conversation. The first time, choose **Choose a folder**: your shell starts there. It is your own shell, PowerShell on Windows and your login shell on macOS and Linux, and it runs with your own access.
+Open **Terminal** from the rail to run your own commands beside the conversation. The first time, choose **Choose a folder**: your shell starts there. It is your own shell, Windows PowerShell on Windows and your login shell on macOS and Linux, and it runs with your own access. Each Terminal tab starts its own shell, in the last folder you chose.
 
 :::figure{caption="Terminal beside Ash: your own shell in the repository's folder."}
 ![Hearthscale with an Ash conversation in the left tile and the Terminal app in the right tile, showing PowerShell in the weather-widget folder with the output of git log and git diff.](/docs/images/terminal-light.jpg)
@@ -45,12 +45,12 @@ Commands you type here run with your own access, outside the agent's sandbox. Th
 
 - **Ctrl+C** stops the running command. Copy with **Ctrl+Shift+C** and paste with **Ctrl+V**, or **⌘C** and **⌘V** on macOS.
 - Right-click for **Copy**, **Paste** and **Send selection to the composer**, which puts the selected lines above the composer as a chip. Use it to ask the agent about an error.
-- A web address the shell prints is a link.
-- When the shell exits, the tab says so and offers **Restart**, which starts a new shell in the same folder. Closing the tab ends its shell.
+- A web address the shell prints is a link that opens in your system's browser.
+- When the shell exits, the tab says so, for example "This shell exited (code 1).", and offers **Restart**, which starts a new shell in the same folder. Closing the tab ends its shell.
 
-The agent's own commands run in Bash: on Windows, the Bash that comes with Git for Windows, so Git must be installed there.
+The agent's own commands run in Bash: on Windows, the Bash that comes with Git for Windows, or another `bash.exe` on your `PATH`, so install Git for Windows if you have neither.
 
-A long command of the agent's, such as a test run or a development server, keeps running in the background after a few seconds. The transcript shows it as **Running in the background**, the agent reads its output while it works, and **Stop** on its row ends it with everything it started. See [Work that goes on beside the reply](/docs/app/use/composer#helpers).
+A long command of the agent's, such as a test run or a development server, keeps running in the background after about ten seconds. The transcript shows it as **Running in the background**, the agent reads its output while it works, and **Stop** on its row ends it with everything it started. See [Work that goes on beside the reply](/docs/app/use/composer#helpers).
 
 ## Keep the scope clear
 

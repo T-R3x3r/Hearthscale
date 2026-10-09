@@ -7,7 +7,7 @@ Open the Marketplace with **Marketplace**, the last button on the rail. It opens
 
 ## Find an app, a connector or a theme {#catalogue}
 
-Choose a kind at the top of the Marketplace:
+Choose a kind at the top of the Marketplace, or **All** to see every kind:
 
 | Kind       | What it holds                                                                                                                                    |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -29,15 +29,17 @@ The listing also names its repository and licence. Every package downloads from 
 
 Choose **Install** in Hearthscale. On the website, choose **Open in Hearthscale** first.
 
-For an app or a connector, Hearthscale asks first: the confirmation lists what the package may do, and **Install** there installs it and enables it. Hearthscale downloads and checks the package before it installs it. An app with a screen gets its own button on the rail. A headless app gets no button: it is attached to every app with an agent, and you can switch it off for one app on that app's settings page ([Apps](/docs/app/use/apps)).
+For an app or a connector, Hearthscale asks first: the confirmation lists what the package may do, and **Install** there installs it and enables it. Hearthscale downloads and checks the package before it installs it, and the button shows each step, such as **Downloading…** and **Checking…**, then **Installed**. On an installed listing, **Installed** opens the package's settings page. An app with a screen gets its own button on the rail. A headless app gets no button: it is attached to every app with an agent, and you can switch it off for one app on that app's settings page ([Apps](/docs/app/use/apps)).
 
 A connector is not attached to any app when you install it: choose the apps that may use it on its page in **Settings → Connectors**. If it needs a sign-in, that page shows **Sign in** ([Connectors](/docs/app/extend/connectors#sign-in)).
 
-For a theme, choose **Apply** to use what it supplies. Installed themes also appear in **Settings → Appearance**. A theme of your own is never replaced: when its folder has the name of a theme in the catalogue, the Marketplace asks you to rename your folder first.
+For a theme, choose **Install**, then **Apply** to use what it supplies. Installed themes also appear in **Settings → Appearance**. A theme of your own is never replaced: when its folder has the name of a theme in the catalogue, the Marketplace asks you to rename your folder first.
 
-When an app installs other apps or connectors with it, the confirmation has a switch for each one, on by default, with what each one may do. A package you already have is reused, and a connector that comes with the app is attached to it.
+When an app installs other apps or connectors with it, the confirmation has a switch for each one, on by default, with what each one may do, and its button counts them, such as **Install 2**. A package you already have is reused, and a connector that comes with the app is attached to it.
 
 An agent may suggest a listed app it could use. A bar above the composer says that the app is not installed, with **Install** and **Not now**. **Install** installs the app without enabling it and opens its settings page, so you see what it may do before you enable it.
+
+A package made for another version of Hearthscale cannot be installed, and its button says why: **Needs a newer Hearthscale** or **Built for an older Hearthscale**.
 
 You need an internet connection to browse and to install. Offline, the Marketplace shows the catalogue it last fetched, or asks you to connect if it has never fetched one.
 
@@ -45,7 +47,7 @@ You need an internet connection to browse and to install. Offline, the Marketpla
 
 Opening the Marketplace refreshes the catalogue. While you have packages installed from it, Hearthscale also checks it when it starts and every six hours after that.
 
-Updates of apps install automatically. If an update asks for more access, the app stops, and its settings page lists what the app asks for, with **Accept and enable**. Theme updates apply without a question. When a listed connector changes, its page in **Settings → Connectors** says so and offers **Re-install**.
+Updates of apps install automatically, and a listing whose newer version you do not have offers **Update to** and the version. If an update asks for more access, the app stops, and its settings page says "This app asks for more than you approved:", lists what it asks for, and offers **Accept and enable**. Theme updates apply without a question. When a listed connector changes, its page in **Settings → Connectors** says so and offers **Re-install**.
 
 If a publisher archives a listing or Hearthscale removes it, your installed copy keeps working. Its settings page shows **No longer listed in the Marketplace**.
 
@@ -53,7 +55,7 @@ If a publisher archives a listing or Hearthscale removes it, your installed copy
 
 Each published package is scanned before it is listed. The installer checks that its download matches the scanned package's hash.
 
-Under **Build of** and a date, a listing shows **Scanned** when the automated scan checked the built package, and **Verified** when a separate build from the linked source matched the release. Neither label is a security endorsement.
+A listing shows **Scanned** when the automated scan checked the built package, and **Verified** when a separate build from the linked source matched the release, with **Build of** and the date under it; point at the **?** for what each means. Neither label is a security endorsement.
 
 Read the requested access and the publisher's information before installing. See [the publishing guide](/docs/developers/publish#scan) for what the scan checks.
 

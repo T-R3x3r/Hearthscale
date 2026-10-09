@@ -374,14 +374,16 @@ function Rows() {
   return (
     <section className="site-wrap site-rows">
       <Row title="Apps, not a chat box.">
-        Install apps from the Marketplace. Each one brings its own tools, and asks before it acts.
+        Install apps from the Marketplace. Each one brings its own screens and tools, and reaches
+        only what you allow.
       </Row>
       <Row flip title="The model in the next room.">
         Put Hearthscale Server on the machine with the graphics card. Use it from every computer you
         own.
       </Row>
       <Row title="It asks first.">
-        Every app runs in a sandbox, at the level you set. Reads are silent. Writes are consented.
+        Every app runs in a sandbox, at the level you set. Supervised asks before anything outside
+        the folders you gave it.
       </Row>
       <Row flip title="Make it yours.">
         Glass over colour, light or dark. Colourways, themes, and type set the way you read.
@@ -530,7 +532,7 @@ export const FAQ: { question: string; answer: string }[] = [
   {
     question: 'Do you store, access or process my data?',
     answer:
-      'No. Hearthscale runs on your computer and your data stays there: no account, and nothing leaves unless you send it. If you turn on performance reports, your Server sends a weekly summary of your hardware and how fast models ran on it, never your conversations or files. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
+      'No. Hearthscale runs on your computer and your data stays there: no account, and nothing leaves unless you send it. If you turn on performance reports, your Server sends a weekly summary of your hardware, the models you used and how fast they ran on it, never your conversations or files. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
   },
 ];
 
@@ -856,9 +858,9 @@ function About() {
     <article className="site-wrap site-legal site-plain">
       <h1 className="site-tier-title">About Hearthscale</h1>
       <p className="site-legal-lead">
-        Hearthscale is a desktop app for Windows, macOS and Linux that runs AI models on your own
-        computer, and the platform for the apps and agents that use them. It is free and needs no
-        account. Apps come from the Marketplace, each runs in a sandbox and asks before it acts, and
+        Hearthscale is a desktop app for Windows and Linux that runs AI models on your own computer,
+        and the platform for the apps and agents that use them. It is free and needs no account.
+        Apps come from the Marketplace, each runs in a sandbox at the permission level you set, and
         Hearthscale Server runs a model on one machine so every computer you own can use it.
         Hearthscale is made by {OPERATOR}.
       </p>

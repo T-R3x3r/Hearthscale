@@ -28,9 +28,9 @@ type MarketSort = 'name' | 'newest' | 'updated';
  *  carries and the hue its banner wears. */
 export const MARKET_KINDS: { id: MarketKindFilter; label: string; lead: string; hue: number }[] = [
   { id: 'all', label: 'All', lead: '', hue: 0 },
-  { id: 'app', label: 'Apps', lead: 'Agents that work on your own computer.', hue: 30 },
+  { id: 'app', label: 'Apps', lead: 'Apps that work on your own computer.', hue: 30 },
   { id: 'connector', label: 'Connectors', lead: 'The services an app can reach.', hue: 165 },
-  { id: 'theme', label: 'Themes', lead: 'Colours and shapes for the shell.', hue: 290 },
+  { id: 'theme', label: 'Themes', lead: 'Colours, shapes, icons and fonts.', hue: 290 },
 ];
 
 const MARKET_SORTS: { id: MarketSort; label: string }[] = [

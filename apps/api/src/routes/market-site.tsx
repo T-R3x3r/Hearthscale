@@ -421,7 +421,7 @@ function structured(entry: MarketEntry): unknown {
     url: `${ORIGIN}${entryHref(entry)}`,
     softwareVersion: entry.version,
     applicationCategory: 'UtilitiesApplication',
-    operatingSystem: 'Windows, macOS, Linux',
+    operatingSystem: 'Windows, Linux',
     image: icon.startsWith('https:') ? icon : undefined,
     screenshot: entry.screenshots,
     datePublished: entry.publishedAt,
