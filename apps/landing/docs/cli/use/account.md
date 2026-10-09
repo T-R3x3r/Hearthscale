@@ -11,7 +11,7 @@ hearthd account link
 hearthd account unlink
 ```
 
-`account link` shows an address. Open it in a browser on any device and approve this computer. Once linked, your other devices find this Server without its endpoint id.
+`account link` shows an address. Open it in a browser on any device and approve this computer. The command waits until you do, then prints **Linked**. Once linked, your other devices find this Server without its endpoint id.
 
 ## Hugging Face token {#token}
 

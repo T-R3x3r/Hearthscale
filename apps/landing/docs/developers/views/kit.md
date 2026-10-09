@@ -15,7 +15,7 @@ Hearthscale loads the kit into every view it builds from your package: the style
 </button>
 ```
 
-`packages/app-ui/dist/CLASSES.md` of your checkout lists every public class, and `TOKENS.md` beside it every token with its dark and light value. A view may use every class there. Give your own rules tokens for every colour, corner, size and duration, such as `color: var(--mut)` or `border-radius: var(--r-card)`, so a theme and a colourway reach your view as they reach the rest of the window.
+`CLASSES.md` in the package's `dist/` folder, `node_modules/@hearthscale/app-ui/dist/` once you install it, lists every public class, and `TOKENS.md` beside it every token with its dark and light value, as the [classes](/docs/developers/themes/classes) and [tokens](/docs/developers/themes/tokens) pages do. A view may use every class there. Give your own rules tokens for every colour, corner, size and duration, such as `color: var(--mut)` or `border-radius: var(--r-card)`, so a theme and a colourway reach your view as they reach the rest of the window.
 
 A `ui://` view that an MCP server serves gets no kit: it keeps the MCP Apps style variables of the host context instead. See [Wear the host's look](/docs/developers/views#look).
 
@@ -35,7 +35,7 @@ In a React view, install the kit and import its parts:
 
 ```sh
 npm install @hearthscale/app-ui react react-dom
-npm install --save-dev @modelcontextprotocol/ext-apps@1.7.5 esbuild
+npm install --save-dev @modelcontextprotocol/ext-apps@1.7.5 esbuild typescript @types/react @types/react-dom
 ```
 
 ```tsx title="src/notes.tsx"
@@ -76,6 +76,23 @@ await build({
 ```
 
 Run `node build.mjs` before `hearthscale dev`, or with each change; `hearthscale dev` copies `views/` as it is. Keep `node_modules` and your sources out of `views/`.
+
+esbuild builds the view and checks no types. TypeScript and the React types let your editor and `npx tsc` check the parts and the icon names, with this `tsconfig.json`:
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "lib": ["es2022", "dom", "dom.iterable"]
+  },
+  "include": ["src"]
+}
+```
 
 | Kind           | Parts                                                                                      |
 | -------------- | ------------------------------------------------------------------------------------------ |

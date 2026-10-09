@@ -22,7 +22,7 @@ await call('hearthscale/ui/set-tab', {
 });
 ```
 
-`title` takes up to 200 characters, and `icon` a picture as a `data:` address of up to 64 KiB. A field you leave out stays as it is, and `null` gives back the tab's own. The tab keeps its name through a restart.
+`title` takes up to 200 characters, and `icon` a picture as a `data:image/…` address of up to 64 KiB. A field you leave out stays as it is, and `null` gives back the tab's own. The tab keeps its name through a restart. A result's view names the tab it moves into.
 
 ## Views under a result {#result}
 
@@ -49,8 +49,14 @@ import { App, PostMessageTransport } from '@modelcontextprotocol/ext-apps';
 const app = new App({ name: 'Messages', version: '1.0.0' }, {});
 
 app.ontoolresult = (result) => {
-  const hits = result.structuredContent?.hits ?? [];
-  document.body.innerHTML = hits.map((hit) => `<div class="hs-setrow">${hit}</div>`).join('');
+  const hits = result.structuredContent?.hits;
+  const rows = (Array.isArray(hits) ? hits : []).map((hit) => {
+    const row = document.createElement('div');
+    row.className = 'hs-setrow';
+    row.textContent = String(hit);
+    return row;
+  });
+  document.body.replaceChildren(...rows);
 };
 
 await app.connect(new PostMessageTransport(window.parent, window.parent));
@@ -66,7 +72,7 @@ The view can ask for the same moves with `ui/request-display-mode`, the library'
 
 ## Modals {#modal}
 
-A view that fills a tab can open another view of its app in a modal over its tile, for a sheet, a form or a confirmation. Place that view surface in `modal`:
+A view in a tab or under a result can open another view of its app in a modal over its tile, for a sheet, a form or a confirmation. Place that view surface in `modal`:
 
 ```json title="app.json"
 "surfaces": [

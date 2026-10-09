@@ -20,7 +20,7 @@ An agent names its roots in the manifest:
 | `memory`    | In a project, the project's notes; outside one, the app's notes when the person gives it the user-wide notes. Kept with `memory`.            |
 | `project`   | The conversation's project folder, when the conversation is in a project; an agent gets it on its own.                                       |
 
-The core file tools, `read`, `write`, `edit`, `find` and `grep`, work inside these roots and inside the folders and files the person attached to the conversation. `bash` runs in the conversation's working folder. A read inside a root runs without asking, and so does a write inside a root the agent may write. A path outside every root, and a write into a read-only root such as `home`, go by the permission level: Supervised asks, Auto sends it to the review and refuses what fails it, and Full access allows it.
+The core file tools, `read`, `write`, `edit`, `find` and `grep`, work inside these roots and inside the folders and files the person attached to the conversation. `bash` runs in the app's workspace folder. A read inside a root runs without asking, and so does a write inside a root the agent may write. A path outside every root, and a write into a read-only root such as `home`, go by the permission level: Supervised asks, Auto sends it to the review and refuses what fails it, and Full access allows it. A path counts where it really lies: one that leads through a link, a junction or a short name belongs to the root that holds the place it leads to, or lies outside every root.
 
 With a memory store, an agent that names `memory` also gets the `memory` tool, the one way to keep or forget a note: it writes each note as a file with its front matter and a line in the folder's `index.md`, which the agent reads at the start of every conversation. The file tools read the notes and never write them. In a project the store is the project's; outside one, it is the app's store for its conversations outside projects, when the person switches the app on under **Your user-wide notes** in **Settings → Memory**. See [Compose the agent](/docs/developers/apps/agent#memory).
 
@@ -39,12 +39,12 @@ for (const mount of ctx.mounts) {
 }
 ```
 
-A path is `{ root: handle, path }`, forward slashes, never leaving the mount. `ctx.fs.read` answers the text of the file's first 256 KiB; for a slice, `offset` is the line to start at, counted from 1, and `limit` the number of lines. A file that holds a NUL byte is refused as binary. `write` and `edit` need a read-write mount.
+A path is `{ root: handle, path }`, relative, with forward slashes, and never leaves the mount, through `..` or through a link. `ctx.fs.read` answers the text of the file's first 256 KiB; for a slice, `offset` is the line to start at, counted from 1, and `limit` the number of lines. A file that holds a NUL byte is refused as binary. `write` and `edit` need a read-write mount and, inside a tool body, a tool declared `mutating`.
 
-| Mount          | What it is                                                                                                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data`         | The app's own folder in Hearthscale's data root, read-write, in every backend. The backend runs in it, and the programs it runs may write it. See [the app's own folder](/docs/developers/apps/storage#data). |
-| Any other name | A folder or a file the person granted the app, `read` or `read-write`.                                                                                                                                        |
+| Mount          | What it is                                                                                                                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data`         | The app's own folder in Hearthscale's data root, read-write, in every backend. The programs the backend runs may write it too. See [the app's own folder](/docs/developers/apps/storage#data). |
+| Any other name | A folder or a file the person granted the app, `read` or `read-write`.                                                                                                                         |
 
 The `data` folder also holds `store.json`, where Hearthscale keeps `ctx.store`. Leave that file to Hearthscale and keep values with `ctx.store`: a `store.json` that does not parse makes every store call fail.
 
@@ -74,8 +74,8 @@ button.onclick = async () => {
 
 The system's picker opens with your purpose as its title and the access on its button, such as **Let Photo Sorter read and change**. It opens only right after the person's own click or key press in your view: any other call is refused. The pick becomes a grant and a mount, with the `mode` you asked for, `read` or `read-write`. The app needs `roots` in `uses`. As with a backend's request, the backend restarts with the new mount once its calls and folder requests in flight have ended, and `mount` is `null` when the person closed the picker.
 
-With `roots`, a view also lists the app's mounts with `hearthscale/roots/list`, and reads, never writes, inside them: `hearthscale/fs/list`, `read`, `raw` and `icon` read folders and files by their absolute paths, and `hearthscale/vcs/*` reads the git repository a folder belongs to. A path outside the folders the person gave the app, or in a folder that holds credentials, is refused in words. See [the view bridge](/docs/developers/reference/bridge#roots).
+With `roots`, a view also lists the app's mounts with `hearthscale/roots/list`, and reads, never writes, inside them: `hearthscale/fs/list`, `read`, `raw` and `icon` read folders and files by their absolute paths, and `hearthscale/vcs/*` reads the git repository a folder belongs to. A path outside the folders the person gave the app is refused with `This path is outside the folders and files the person gave this app.`, and a path in a folder that holds credentials is refused in words too. See [the view bridge](/docs/developers/reference/bridge#roots).
 
 ## What the person sees
 
-Every grant shows under **Settings → Permissions**, by app, and the person can revoke it there; the mount goes with it. A path a prompt mentions is not a grant.
+Every grant shows under **Settings → Permissions**, by app, and on the app's settings page, and the person can revoke it there. The mount goes with it, and a backend that holds the mount stops at once. A path a prompt mentions is not a grant.

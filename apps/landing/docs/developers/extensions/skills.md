@@ -39,17 +39,21 @@ Use "not specified" when an owner or date is missing.
 Read references/example.md for an example of the output format.
 ```
 
-The front matter is one `key: value` per line: `name`, which defaults to the folder name, and `description`. The agent's prompt carries only the first sentence of the description, so say there when the skill is useful. The rest can give its inputs, the expected result and any important limits; Settings shows the whole description. A skill cannot give the agent tools or permissions the app does not have.
+The front matter is one `key: value` per line: `name`, which defaults to the folder name, and `description`; other keys are ignored. The agent's prompt carries only the first sentence of the description, so say there when the skill is useful. The rest can give its inputs, the expected result and any important limits; Settings shows the whole description. A skill cannot give the agent tools or permissions the app does not have.
 
 ## Bundle it with an app
 
 Put skill folders under `skills/` in the app's folder, and name that folder in the agent's `skills`:
 
-```json
-"agent": { "skills": ["skills"] }
+```json title="app.json"
+"agent": {
+  "name": "Notes",
+  "model": { "kind": "chat" },
+  "skills": ["skills"]
+}
 ```
 
-`hearthscale dev` and `hearthscale pack` copy `skills/` into the build and leave other folders out, so a skill folder elsewhere does not reach the package. Each agent carries the skills of the folders its own `skills` names. Hearthscale reads those folders at every turn: after you add a skill to a linked app, send a message, and the next turn carries it.
+`hearthscale dev` and `hearthscale pack` copy `skills/` into the build and leave other folders out, so name `skills` or a folder inside it: a manifest that names another folder fails with words such as `"agent.skills" names notes, which holds no SKILL.md`. Each agent carries the skills of the folders its own `skills` names. Hearthscale reads those folders at every turn: after you add a skill to a linked app, or change a skill's description, send a message, and the next turn carries it, in a conversation already open too.
 
 To let other apps' agents read the same skills, name the folder under `capabilities.skills` as well. Every agent of another enabled app then carries them after its own and the person's, read-only, where no skill of the same name comes first; a headless app's skills reach only the apps it is attached to.
 

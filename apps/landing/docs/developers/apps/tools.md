@@ -26,7 +26,7 @@ The names `read`, `write`, `edit`, `find`, `grep`, `bash`, `bash_wait`, `exec`, 
 }
 ```
 
-The model sees the schema, and Hearthscale checks every call against it before the body runs. A call that does not fit is refused with what is wrong and the tool's definition as it is now, so the model can fix the call; the body only receives input that fits. Describe each field, since the description is what the model reads. Keep string fields required, or put an optional string last: the local runtime's tool-call sampling mishandles an optional string followed by other fields.
+The model sees the schema, and Hearthscale checks every call against it before the body runs. A call that does not fit is refused with what is wrong and the tool's definition as it is now, so the model can fix the call; the body only receives input that fits. Describe each field, since the description is what the model reads.
 
 `output` is the object schema of the tool's structured result:
 
@@ -42,7 +42,7 @@ A tool that declares it answers one object that matches it, and an answer that d
 
 ## Declare effects honestly
 
-`mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the person agrees to them when the app is enabled; the body cannot lower them. A body that reaches out through `ctx.net`, `ctx.oauth.login` or the browser must belong to a tool declared `outbound`, and a body that calls `ctx.fs.write`, `edit` or `export`, `ctx.exec.run`, or `ctx.sessions.create` or `send` must belong to a tool declared `mutating`.
+`mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the person agrees to them when the app is enabled; the body cannot lower them. A body that reaches out through `ctx.net`, `ctx.oauth.login`, `ctx.peers.send` or a `ctx.surface.command` other than `show` must belong to a tool declared `outbound`, and a body that calls `ctx.fs.write`, `edit` or `export`, `ctx.exec.run`, or `ctx.sessions.create` or `send` must belong to a tool declared `mutating`; any other is refused with words that name the missing flag.
 
 The flags declare what a body does, for the permission level and for the person; they are not a fence around your backend: `activate`, timers and a body's requests after its call has ended run with no flag, and `ctx.oauth.token` and `ctx.oauth.logout` may reach the service from any body, for a refresh and for a revocation.
 
@@ -76,12 +76,12 @@ export default {
 
 `ctx` is what `activate(ctx)` received; keep it in a module variable. A body that needs no context, like the first app's, can leave `activate` out. See [the backend API](/docs/developers/reference/context) for everything `ctx` offers.
 
-| Property             | What it is                                                                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `run.callId`         | This call's id.                                                                                                                    |
-| `run.context`        | Who is calling and from where: the principal, its chain, the session and turn.                                                     |
-| `run.signal`         | Aborts when the person stops the turn. A call that times out fails for the model, and the signal does not abort: the body runs on. |
-| `run.progress(text)` | Shows a line of progress on the tool call in the transcript; each call replaces the line before.                                   |
+| Property             | What it is                                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run.callId`         | This call's id.                                                                                                                                      |
+| `run.context`        | Who is calling and from where: the principal, the origin, its chain, the session, the turn and the call.                                             |
+| `run.signal`         | Aborts when the person stops the turn. A call that times out fails for the model without it: a body that awaits something runs on, outside the call. |
+| `run.progress(text)` | Shows a line of progress on the tool call in the transcript; each call replaces the line before.                                                     |
 
 Check the signal before slow work and pass it to APIs that take one. Report real stages, not simulated progress. A [job](/docs/developers/apps/jobs) the body submits shows how far it got on the same call. A call may run for 120 seconds unless the manifest sets `timeoutMs`; the time a card it raised waits for the person does not count.
 
@@ -102,7 +102,7 @@ Throw an error when the operation failed, rather than reporting success because 
 
 ## Tools for your views {#visibility}
 
-`visibility`, as MCP Apps names it, says who may call a tool: `model`, the agents, and `app`, your app's own views. Without it, both may: your agent names the tool in `agent.tools`, and a view calls it with `tools/call`. `["app"]` makes it a tool for your views alone: no agent sees it, and no other app can be offered it. This is how a view asks the backend for anything it computes for the view alone. `["model"]` keeps a tool from your views.
+`visibility`, as MCP Apps names it, says who may call a tool: `model`, the agents, and `app`, your app's own views. Without it, both may: your agent names the tool in `agent.tools`, and a view calls it with `tools/call`. `["app"]` makes it a tool for your views alone: no agent sees it, and no other app can be offered it. This is how a view asks the backend for anything it computes for the view alone. `["model"]` keeps a tool from your views, so a quick action, a settings button or `mentions` cannot name it either.
 
 ```json
 {

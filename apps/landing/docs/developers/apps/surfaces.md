@@ -29,13 +29,13 @@ A surface is a screen your app shows: a [view](/docs/developers/views) of your o
 | `inline`  | A view only: under the result of each of the app's tools whose `view` names it, which at least one tool does. With `rail`, `tab` or `modal` beside it, the view may also move into a tab or over the chat. See [Views under a result](/docs/developers/views/display#result). |
 | `modal`   | A view only: another view of the app opens it over its tile with `hearthscale/ui/open-modal`. See [Modals](/docs/developers/views/display#modal).                                                                                                                             |
 
-The rail shows a button for every enabled app with a surface placed in the `rail`: the app's icon, with the rail surface's title in a tooltip. The person drags the buttons into the order they like. A press opens the app's tab in the focused tile, or brings it forward where it shows already. The launcher lists the surfaces placed in a `tab` of every enabled app under **More tools**, those of the app on screen first, then the others under **From other apps**.
+The rail shows a button for every enabled app with a surface placed in the `rail`: the app's icon, with the rail surface's title in a tooltip. The person drags the buttons into the order they like. A press opens the app's tab in the focused tile, or brings it forward where it shows already. The launcher lists the surfaces placed in a `tab` of every enabled app that can run on this computer under **More tools**, those of the app on screen first, then the others under **From other apps**.
 
 ## Kinds
 
-A `view` surface is a document of yours, in a sandboxed frame: its `entry` is a module of the package, such as `views/notes.js`, or a `ui://` address one of the app's [MCP servers](/docs/developers/apps/mcp) serves. A `web` surface is a web page, its `entry` an `https:` address whose host `environment.network` covers; it takes the `rail` and `tab` placements. See [Build a view](/docs/developers/views) and [Web pages](/docs/developers/views/web).
+A `view` surface is a document of yours, in a sandboxed frame: its `entry` is a module of the package, such as `views/notes.js`, or a `ui://` address one of the app's [MCP servers](/docs/developers/apps/mcp) serves. A `web` surface is a web page, its `entry` an `https:` address, or an `http:` address on this computer, whose host `environment.network` covers; it takes the `rail` and `tab` placements. See [Build a view](/docs/developers/views) and [Web pages](/docs/developers/views/web).
 
-A view surface may name a `tool`, which Hearthscale calls when the view opens, with the view's tool input: its result is the view's first tool result. And it may list the file extensions it `opens`, in a tab of its own for each file; see [Open files and links](/docs/developers/apps/files#opens). With `shows`, it shows a file a turn changed, or the change, on an address; see [Changed files](/docs/developers/apps/files#changed).
+A view surface may name a `tool`, which Hearthscale calls when the view opens, with `{}`, or with the file when the view opens one: its result is the view's first tool result. The tool is one the app's views may call. And it may list the file extensions it `opens`, in a tab of its own for each file; see [Open files and links](/docs/developers/apps/files#opens). With `shows`, it shows a file a turn changed, or the change, on an address; see [Changed files](/docs/developers/apps/files#changed).
 
 ## Quick actions {#quick-actions}
 
@@ -45,7 +45,7 @@ A view surface may name a `tool`, which Hearthscale calls when the view opens, w
 "quickActions": [{ "title": "Part reference", "tool": "cad.reference", "args": { "view": "table" } }]
 ```
 
-A result that names a view opens that view as a new tab of the focused tile. A text answer shows nothing, and a failure shows its words in a notification. The tool may be one only your views may call, or a tool of your MCP server, which may ask the person with a form; see [Forms](/docs/developers/apps/permissions#forms).
+A result that names a view opens that view as a new tab of the focused tile. A text answer shows nothing, and a failure shows its words in a notification. The tool may be one only your views may call, or a tool of your MCP server, which may ask the person with a form, but never one only agents may call; see [Forms](/docs/developers/apps/permissions#forms).
 
 A quick action is the person's own act, decided at the app's [permission level](/docs/developers/apps/permissions#levels): a tool that only reads runs at once; one that changes something or reaches out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the person allowed it always.
 

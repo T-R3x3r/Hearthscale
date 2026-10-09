@@ -9,13 +9,13 @@ description: How the development link works, where errors show, and how to read 
 
 The command copies your app into a build folder in your temp directory, never into your project, and links that copy. It builds these files and nothing else:
 
-| In your folder                            | In the build                                                                                                                                                                    |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.json`                                | Checked, then copied. A broken manifest stops the build.                                                                                                                        |
-| `backend.ts`, or `backend.js`             | Bundled with esbuild, with everything it imports, into one ES module, `backend.js`.                                                                                             |
-| `views/`, `prompt/`, `skills/`, `assets/` | Copied with everything inside, as they are.                                                                                                                                     |
-| `icon.svg`, `icon.png`                    | Copied.                                                                                                                                                                         |
-| The files `app.json` names                | Its icons and view entries are copied. A bundled MCP server's entry is copied with the folder that holds it, such as `dist/`, when that folder is not your app's folder itself. |
+| In your folder                            | In the build                                                                                                                                                                                                                                                                |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.json`                                | Checked, then copied. A broken manifest stops the build.                                                                                                                                                                                                                    |
+| `backend.ts`, or `backend.js`             | Bundled with esbuild, with everything it imports, into one ES module, `backend.js`.                                                                                                                                                                                         |
+| `views/`, `prompt/`, `skills/`, `assets/` | Copied with everything inside, as they are.                                                                                                                                                                                                                                 |
+| `icon.svg`, `icon.png`                    | Copied.                                                                                                                                                                                                                                                                     |
+| The files `app.json` names                | Its icons and view entries are copied. A bundled MCP server's entry is copied with the folder that holds it, such as `dist/`, when that folder is not your app's folder itself, and with the `package.json` nearest above it, whose `type` decides how a `.js` entry loads. |
 
 The backend runs in Hearthscale's own JavaScript engine, not in Node, so its bundle must hold everything it runs: import npm packages written in plain JavaScript, and esbuild bundles them. `@hearthscale/app` holds types only, and the build turns it into an empty module. An import of a Node built-in, such as `node:fs`, fails the build with esbuild's words, `Could not resolve "node:fs"`. To run a program, declare `exec` in `uses` and call [`ctx.exec.run`](/docs/developers/apps/environment#running-programs).
 
@@ -51,9 +51,12 @@ hearthscale logs hello-hearthscale
 ```
 
 ```text
-2026-09-25T01:38:08.244Z INFO  [app:hello-hearthscale] enabled
-2026-09-25T01:40:12.246Z ERROR [app:hello-hearthscale] activation failed: the manifest declares the tool "greet" and backend.js exports no body for it
+2026-10-09T21:30:20.316Z INFO  [app:hello-hearthscale] host started (pid 43528)
+2026-10-09T21:30:22.997Z INFO  [app:hello-hearthscale] host stopped: update
+2026-10-09T21:32:50.885Z ERROR [app:hello-hearthscale] activation failed: the manifest declares the tool "greet" and backend.js exports no body for it
 ```
+
+It shows the whole day so far, then follows the file until you press Ctrl-C.
 
 Write your own lines with `ctx.log(level, message)`, where the level is `debug`, `info`, `warn` or `error`. Keep secrets and personal data out of the log.
 
@@ -94,6 +97,6 @@ The platform keeps its data in one folder:
 | macOS   | `~/Library/Application Support/Hearthscale/platform` |
 | Linux   | `~/.local/share/hearthscale/platform`                |
 
-Inside it, `apps/<id>` holds installed apps, `skills/` your own skills, and `logs/` one log file a day. `HEARTHSCALE_DATA_ROOT` names another folder for a daemon of your own. Set it also in every shell where you run `hearthscale`, which finds the daemon through that folder.
+Inside it, `apps/<id>` holds installed apps, `skills/` your own skills, and `logs/` one log file a day, in a folder for each month. `HEARTHSCALE_DATA_ROOT` names another folder for a daemon of your own. Set it also in every shell where you run `hearthscale`, which finds the daemon through that folder.
 
 Next: [how apps work](/docs/developers/apps), [the manifest](/docs/developers/apps/manifest), or [the command reference](/docs/developers/reference/cli).

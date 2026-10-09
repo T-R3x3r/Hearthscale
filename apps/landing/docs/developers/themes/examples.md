@@ -3,7 +3,7 @@ title: 'Examples: Compact and Cupertino'
 description: Two themes, one that sets a few tokens and one that changes the whole look, read line by line.
 ---
 
-Two themes show the range. Compact makes Hearthscale denser with a few tokens and no class rules. Cupertino gives it the look of macOS with tokens, rules on the public classes, two colourways, an icon set and a font. Clone either one and start the [development desktop](/docs/developers/themes#develop) on its folder to change it and watch each save.
+Two themes show the range. Compact makes Hearthscale denser with a few tokens and no class rules. Cupertino gives it the look of macOS with tokens, rules on the public classes, a colourway for each scheme, an icon set and a font. Clone either one and start the [development desktop](/docs/developers/themes#develop) on its folder to change it and watch each save.
 
 ## Compact {#compact}
 
@@ -61,13 +61,13 @@ cupertino/
   theme.css      shape, type, glass, depth and motion, and rules on public classes
   light.css      the light colourway: colours only
   dark.css       the dark colourway: colours only
-  icons/         a line icon for every interface role, and the transcript's in chat/
+  icons/         line icons for the interface roles it restyles, and the transcript's in chat/
   fonts/         a font stack, with no font files
 ```
 
 ### Tokens first
 
-`theme.css` starts with tokens. It splits the corner into its roles, enlarges the type, sets the rows of a conversation list, makes the glass more solid and turns the blobs, the gloss, the accent's sheen and the grain off, and gives the moves a longer, springier curve:
+`theme.css` starts with tokens. It splits the corner into its roles, sets its own type sizes, sets the rows of a conversation list, makes the glass more solid and turns the blobs, the gloss, the accent's sheen and the grain off, and gives the moves a longer, springier curve:
 
 ```css title="theme.css"
 .hs-shell {
@@ -128,7 +128,7 @@ Every box takes the continuous corner of macOS, except the frame of an app's vie
 
 ### Rules on public classes
 
-Where no token reaches, Cupertino selects public classes, and reads tokens inside each rule. A menu item under the pointer takes the selection fill, and its description follows the item's ink:
+Where no token reaches, Cupertino selects public classes, and the rules below read their colours through tokens. A menu item under the pointer takes the selection fill, and its description follows the item's ink:
 
 ```css title="theme.css"
 .hs-menu .hs-mitem:not([data-disabled='true']):hover {

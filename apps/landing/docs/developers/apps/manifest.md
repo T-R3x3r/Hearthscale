@@ -40,13 +40,13 @@ The fields a manifest holds decide what the package is:
 
 ## Environment
 
-`environment` declares where the app's code runs. A package with a backend, views, a web surface or a bundled MCP server needs one; a package with none of them must not have one.
+`environment` declares where the app's code runs. A package with a backend, a view in the package, a web surface or a bundled MCP server needs one; a package with none of them must not have one, and a package with `tools` needs one for the backend that implements them.
 
-| Field      | Value                                                                                                                                                                             |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`     | `process`: an environment of its own on this computer. `vm` names a later kind that no release runs yet.                                                                          |
-| `network`  | The hosts the app reaches: its backend, its views, its web pages and its bundled MCP servers. `api.example.com`, `*.example.com`, `example.com:8443`, or `*` alone. Absent, none. |
-| `lifetime` | `service`: the backend keeps running with no view and no call. Absent, it stops after a minute idle.                                                                              |
+| Field      | Value                                                                                                                                                                                                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`     | `process`: an environment of its own on this computer. The schema also takes `vm`, which Hearthscale does not run: an app that names it is unavailable.                                                                                                                                         |
+| `network`  | The hosts the app reaches: its backend, its views, its web pages and its bundled MCP servers. `api.example.com` on any port, `*.example.com` for the hosts under `example.com` but not `example.com` itself, `example.com:8443` for that port alone, or `*` alone for every host. Absent, none. |
+| `lifetime` | `service`: the backend keeps running with no view and no call. Absent, it stops after a minute idle.                                                                                                                                                                                            |
 
 See [Environments](/docs/developers/apps/environment) and [the network of a view](/docs/developers/views/context).
 
@@ -61,19 +61,19 @@ See [Environments](/docs/developers/apps/environment) and [the network of a view
 ]
 ```
 
-| Field          | Value                                                                                                                                                                                                                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`           | Lowercase letters, digits and dashes; unique in the app.                                                                                                                                                             |
-| `kind`         | `view`: a document of yours in a sandboxed frame. `web`: a web page on the app's own browser storage.                                                                                                                |
-| `title`        | The surface's name in its tab and in the launcher. The rail surface's title also names the app's rail button.                                                                                                        |
-| `icon`         | The mark of its tab and launcher row, as `icon` above; absent, the app's icon.                                                                                                                                       |
-| `entry`        | For a view, a module in the package, such as `views/inbox.js`, or a `ui://` address one of the app's MCP servers serves. For a web page, an `https:` address that `environment.network` covers.                      |
-| `placements`   | Where it shows: `rail`, `tab`, `inline`, `modal`. One surface of an app at most takes the rail.                                                                                                                      |
-| `tool`         | A view only: the tool Hearthscale calls when the view opens, whose result is the view's first tool result.                                                                                                           |
-| `opens`        | A view only: the file extensions it opens in place of the system's own app, such as `[".stl"]`, and `https:` and `http:` for a browser. Needs the `tab` placement.                                                   |
-| `shows`        | A view only: `file`, `change` or both, what the view shows at an address when the person opens a file a turn changed. Needs the `rail` or `tab` placement. See [Changed files](/docs/developers/apps/files#changed). |
-| `quickActions` | `[{ title, tool, args? }]`: entries of the rail button's menu. Needs the `rail` placement.                                                                                                                           |
-| `storage`      | A web page only: `{ key: value }`, local storage the page finds set on the origin of `entry` each time it loads. See [Web pages](/docs/developers/views/web#storage).                                                |
+| Field          | Value                                                                                                                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | Lowercase letters, digits and dashes; unique in the app.                                                                                                                                                                            |
+| `kind`         | `view`: a document of yours in a sandboxed frame. `web`: a web page on the app's own browser storage.                                                                                                                               |
+| `title`        | The surface's name in its tab and in the launcher. The rail surface's title also names the app's rail button.                                                                                                                       |
+| `icon`         | The mark of its tab and launcher row, as `icon` above; absent, the app's icon.                                                                                                                                                      |
+| `entry`        | For a view, a module in the package, such as `views/inbox.js`, or a `ui://` address one of the app's MCP servers serves. For a web page, an `https:` address, or `http:` on this computer, whose host `environment.network` covers. |
+| `placements`   | Where it shows: `rail`, `tab`, `inline`, `modal`; a web page takes only `rail` and `tab`. One surface of an app at most takes the rail.                                                                                             |
+| `tool`         | A view only: the tool Hearthscale calls when the view opens, with `{}` or the file it opens, whose result is the view's first tool result; a tool the app's views may call.                                                         |
+| `opens`        | A view only: the file extensions it opens in place of the system's own app, such as `[".stl"]`, and `https:` and `http:` for a browser. Needs the `tab` placement.                                                                  |
+| `shows`        | A view only: `file`, `change` or both, what the view shows at an address when the person opens a file a turn changed. Needs the `rail` or `tab` placement. See [Changed files](/docs/developers/apps/files#changed).                |
+| `quickActions` | `[{ title, tool, args? }]`: entries of the rail button's menu. Needs the `rail` placement, and a tool the app's views may call.                                                                                                     |
+| `storage`      | A web page only: `{ key: value }`, local storage the page finds set on the origin of `entry` each time it loads. See [Web pages](/docs/developers/views/web#storage).                                                               |
 
 See [Surfaces](/docs/developers/apps/surfaces).
 
@@ -99,7 +99,7 @@ Each agent block:
 | `tools`       | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name. It never names `finish` or `memory`, which come with `result` and `roots`. |
 | `roots`       | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool with a memory store. See [Roots](/docs/developers/apps/roots).          |
 | `budget`      | `{ tokens?, rounds? }`: the most one turn and its helpers may spend together; the next message starts with the full budget. See [Budget](/docs/developers/apps/agent#budget).              |
-| `projects`    | `true` to let people file the default agent's conversations into projects.                                                                                                                 |
+| `projects`    | `true` to let people file the default agent's conversations into projects. Only the default agent takes it.                                                                                |
 | `result`      | An object schema: the typed answer a conversation of this agent gives through `finish` when a helper's parent or an app started it. See [Result](/docs/developers/apps/agent#result).      |
 
 ## Models the app runs itself
@@ -140,10 +140,10 @@ A package with `tools` needs a `backend.js` and an `environment`. See [Build use
 "mcp": [{ "entry": "dist/server.mjs", "env": ["API_KEY"] }, { "url": "https://mcp.example.com/mcp" }]
 ```
 
-| Entry             | Value                                                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `{ entry, env? }` | A JavaScript file of the package, run in the app's environment. `env` names the environment variables it reads, each a secret the person enters. |
-| `{ url }`         | A remote server over Streamable HTTP: an `https:` address, or `http:` on this computer. The address is a consent fact.                           |
+| Entry             | Value                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ entry, env? }` | A `.js`, `.cjs` or `.mjs` file of the package, run in the app's environment. `env` names the environment variables it reads, in upper case, each a secret of the app. |
+| `{ url }`         | A remote server over Streamable HTTP: an `https:` address, or `http:` on this computer. The address is a consent fact.                                                |
 
 See [MCP servers](/docs/developers/apps/mcp).
 
@@ -181,15 +181,15 @@ See [MCP servers](/docs/developers/apps/mcp).
 | `catalogue`       | `ctx.capabilities`: the capability bus.                               |                                                       |
 | `surface`         | `ctx.surface`: commands to the app's web page.                        |                                                       |
 
-An agent's core tools need no entry. See [permissions](/docs/developers/apps/permissions#declare-namespaces).
+An agent's core tools need no entry, and `ctx.net` comes with `environment.network`, not with `uses`. See [permissions](/docs/developers/apps/permissions#declare-namespaces).
 
 ## Settings, the @ list and examples
 
-| Field      | Value                                                                                                                                              |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings` | `{ schema, layout? }`: the settings Hearthscale stores for the app and shows on its settings page. See [Settings](/docs/developers/apps/settings). |
-| `mentions` | `{ tool }`: the tool that answers the composer's `@` list with the app's items. See [Mentions](/docs/developers/apps/settings#mentions).           |
-| `examples` | Sample prompts, as OpenAI's `defaultPrompt`, which `hearthscale import` carries over. The app's Marketplace page shows them under **Try asking**.  |
+| Field      | Value                                                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings` | `{ schema, layout? }`: the settings Hearthscale stores for the app and shows on its settings page. See [Settings](/docs/developers/apps/settings).                     |
+| `mentions` | `{ tool }`: the tool that answers the composer's `@` list with the app's items, one the app's views may call. See [Mentions](/docs/developers/apps/settings#mentions). |
+| `examples` | Sample prompts, as OpenAI's `defaultPrompt`, which `hearthscale import` carries over. The app's Marketplace page shows them under **Try asking**.                      |
 
 ## Devices, asks and formats
 

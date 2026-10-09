@@ -39,7 +39,7 @@ The entry is one JavaScript module. Hearthscale builds the view's document aroun
 </html>
 ```
 
-So your view starts with the [UI kit](/docs/developers/views/kit) loaded, in the person's colour scheme, theme, colourway and fonts, and follows each change they make. `@modelcontextprotocol/ext-apps` resolves to Hearthscale's copy of the library, version 1.7.5, and is the one import that resolves. The module has no address of its own, so it cannot import a second file of your package: bundle your other modules, your styles and your small pictures into it, with esbuild or any bundler, and leave `@modelcontextprotocol/ext-apps` out of the bundle. See [Draw with React](/docs/developers/views/kit#draw-with-react) for a build script.
+So your view starts with the [UI kit](/docs/developers/views/kit) loaded, in the person's colour scheme, theme, colourway and fonts, and follows each change they make. The document runs in a sandboxed frame on your app's own origin, `hs-view://<app id>.view`, inside a proxy frame of Hearthscale's on `hs-view://proxy.<app id>.view`. `@modelcontextprotocol/ext-apps` resolves to Hearthscale's copy of the library, version 1.7.5, and is the one import that resolves. The module has no address of its own, so it cannot import a second file of your package: bundle your other modules, your styles and your small pictures into it, with esbuild or any bundler, and leave `@modelcontextprotocol/ext-apps` out of the bundle. See [Draw with React](/docs/developers/views/kit#draw-with-react) for a build script.
 
 `hearthscale dev` and `hearthscale pack` copy the `views/` folder and every entry the manifest names as they are. Build your bundle into `views/` before you link.
 
@@ -105,7 +105,7 @@ A view acts as its app. What it reads and changes is its app's own, and the plat
 
 ## The click rule {#clicks}
 
-A request that sends the person's words, deletes what cannot come back, opens something on the person's screen or reaches out runs only on a click inside the view: right after the person's own click or key press in it. Without one, it is refused in words, such as `hearthscale/sessions/send runs only on a click inside the view`. Hearthscale reads the click from the browser engine itself, so a view cannot claim one.
+A request that sends the person's words, deletes what cannot come back, opens something on the person's screen or reaches out runs only on a click inside the view: right after the person's own click or key press in it, while the browser engine still counts it, about five seconds. Without one, it is refused in words, such as `hearthscale/sessions/send runs only on a click inside the view`. Hearthscale reads the click from the browser engine itself, so a view cannot claim one.
 
 These need a click: a tool that changes something or reaches out, `ui/message`, `ui/download-file`, `ui/open-link`, `hearthscale/ui/focus-slot`, `open-modal` and `select-files`, the extensions `sessions/create` with a message, `sessions/send`, `sessions/delete`, `sessions/projects/delete`, `roots/request`, `surfaces/open`, `openai/files/open`, `peers/create` and `peers/join`, and the `hearthscale/web/*` methods that print, open a tab, clear, change a password, a download or a browser setting. Everything else answers without one.
 
@@ -126,9 +126,9 @@ A tool that neither changes anything nor reaches out runs at once, also with no 
 - A tool only its views may call runs at every level, inside the consent fact the person accepted for it, and so does a tool of the app's bundled MCP server.
 - Any other tool is decided at the app's [permission level](/docs/developers/apps/permissions#levels): **Full access** runs it, **Auto** runs it on the click, and **Supervised** asks the person with a card. An app with no agent runs only what the person granted it.
 
-For a view under a result, the tool runs in that conversation at the level of the conversation's app, and while the turn that drew the view still runs, the click counts for nothing: the call is decided like any call of the turn.
+For a view under a result, the tool runs in that conversation, and it is decided like any call of the conversation, at the level of the conversation's app: the click is still needed, but **Auto** sends the call to the review, and **Supervised** asks with the conversation's own card.
 
-The card names the act by the tool's `title` and quotes the label your view sends in `_meta["hearthscale/label"]`, up to 200 characters: "The button said: Send thanks". The label is your view's own words, so the card never shows it as the act itself. Name the control the person pressed.
+For a view that fills a tab, the card names the act by the tool's `title` and quotes the label your view sends in `_meta["hearthscale/label"]`, up to 200 characters: "The button said: Send thanks". The label is your view's own words, so the card never shows it as the act itself. Name the control the person pressed.
 
 :::figure{caption="A click in a view under Supervised: the card names the tool and quotes the label the view sent."}
 ![The Board view with its sidebar of buttons, and a card docked on the composer of its chat slot: Remember?, The button said: Remember, the argument text Water the tomatoes, and More, Not now and Allow once.](/docs/images/dev-view-card.jpg)

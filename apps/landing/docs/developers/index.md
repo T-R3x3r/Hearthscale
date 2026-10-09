@@ -41,7 +41,7 @@ Release it from GitHub and list it.
 
 Hearthscale reads the manifest first and shows the person what the app asks for. None of the app's code runs before the person enables it.
 
-An app's screens are **views**: documents that run in sandboxed frames and speak the [MCP Apps](https://modelcontextprotocol.io/) standard. A view reaches the platform only through the bridge, where Hearthscale answers OpenAI's `openai/*` keys and its own `hearthscale/*` extensions, each one only when the manifest names it. The view draws with the [UI kit](/docs/developers/views/kit), so it wears the person's theme. Where a view needs a conversation, it leaves a rectangle for the chat, and Hearthscale draws the transcript, the composer and the approval cards there itself. A view never reads what the person types into that chat, and no app can draw over an approval card.
+An app's screens are **views**: documents that run in sandboxed frames and speak the [MCP Apps](https://modelcontextprotocol.io/) standard. A view reaches the platform only through the bridge, where Hearthscale answers OpenAI's `openai/*` keys and its own `hearthscale/*` extensions, and each extension that reaches the platform answers only when the manifest's `uses` names it. The view draws with the [UI kit](/docs/developers/views/kit), so it wears the person's theme. Where a view needs a conversation, it leaves a rectangle for the chat, and Hearthscale draws the transcript, the composer and the approval cards there itself. A view never reads what the person types into that chat, and no app can draw over an approval card.
 
 An app's **backend**, `backend.js`, runs its tools in an isolated JavaScript engine with no Node built-ins, reaching the person's folders, the network and the platform only through the `ctx` it receives. An app can also bring **MCP servers**, bundled in the package or remote, whose tools and `ui://` views become the app's own.
 
@@ -49,7 +49,7 @@ Every app runs on the models the person has. An app says what kind of model it n
 
 ## Before you start
 
-These guides work from a Hearthscale source checkout. It holds the packages your code imports and the `hearthscale` command that links, packs and publishes your work. Start with [Set up your environment](/docs/developers/start/setup).
+These guides work from a Hearthscale source checkout, which runs the development desktop and builds the `hearthscale` command that links, packs and publishes your work. The types and the UI kit your code imports come from npm, as `@hearthscale/app` and `@hearthscale/app-ui`. Start with [Set up your environment](/docs/developers/start/setup).
 
 :::callout{type="idea" title="For coding agents"}
 Every page is also available as Markdown: add `.md` to its address, for example `/docs/developers/start/first-app.md`.

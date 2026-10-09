@@ -23,10 +23,10 @@ A colourway sets colours only: the tokens whose **Colourway** column says yes in
 
 Hearthscale does not refuse a token that is not a colour in a colourway, but it would override the shape of every theme worn with it: keep to colours.
 
-A token you leave out keeps the value the worn theme gives it, or else the built-in value of that scheme. Start from a whole palette when you change the background and the text together, so that no built-in colour is left on a background it was not chosen for. Set `--link` whenever you set `--accent`: a colourway that leaves it out shows its links in the built-in palette's colour.
+A token you leave out keeps the value the worn theme gives it, or else the built-in value of that scheme. Start from a whole palette when you change the background and the text together, so that no built-in colour is left on a background it was not chosen for. Set `--link` whenever you set `--accent`: in light mode the built-in `--link` is a fixed dark orange, so a colourway that leaves it out shows its links in that colour.
 
 :::callout{type="warn" title="Two colours must be plain"}
-Write `--bg` and `--capt` as plain colours: in hex, with three to eight digits, or as `rgb()` or `rgba()`; never as `var()`, `color-mix()`, `hsl()`, `oklch()` or a colour name. The window's frame paints `--bg` before any style sheet applies, and the window's caption buttons draw their symbols in `--capt`. The frame reads the two only from the worn colourway, so set them there and not in `theme.css`. Hearthscale refuses a colourway that writes either one any other way, and names the file and the line.
+Write `--bg` and `--capt` as plain colours: in hex, with three to eight digits, or as `rgb()` or `rgba()`; never as `var()`, `color-mix()`, `hsl()`, `oklch()` or a colour name. The window's frame paints `--bg` before any style sheet applies, and the window's caption buttons draw their symbols in `--capt`. The frame reads the two only from the worn colourway, so set them there and not in `theme.css`. Hearthscale refuses a colourway that writes either one any other way: its tile in Appearance names the file and the line.
 :::
 
 ### The colours whose names say little {#names}
@@ -50,7 +50,7 @@ Each `--fade-1` to `--fade-6` is the colour stops of one blob, from its centre o
 
 ### Start from a palette {#start}
 
-You do not have to write sixty colours by hand. In **Settings → Appearance**, the empty tile in the colourway row makes one from an accent per scheme: name it, choose the two accents, and choose **Save colourway**. Hearthscale writes a folder with a manifest, `light.css` and `dark.css` into the themes folder, with every colour token derived from the accents. Copy the two sheets into your folder and change what you want. The colourways that ship with Hearthscale are in your checkout under `apps/desktop/resources/themes`.
+You do not have to write every colour by hand. In **Settings → Appearance**, the **New colourway** tile at the end of the **Colourways** row makes one from an accent per scheme: choose its light orb and its dark orb, pick an accent for each, name it, and choose **Save colourway**. Hearthscale writes a folder with a manifest, `light.css` and `dark.css` into the themes folder, with a whole palette derived from the accents, and wears it in both schemes. Copy the two sheets into your folder and change what you want. The colourways that ship with Hearthscale are in your checkout under `apps/desktop/resources/themes`.
 
 ## Light and dark in a theme {#schemes}
 
@@ -68,7 +68,7 @@ A token that your `theme.css` sets on `.hs-shell` holds in both schemes, and win
 
 `data-theme` is always `light` or `dark`: the scheme in effect, also when the person follows the system. The root of the window and the root of every app's view carry it, so the same rule reaches both. To see the other scheme, choose **Light** or **Dark** in **Settings → Appearance**.
 
-A theme may also set colour tokens, as defaults: a colourway the person wears sets them again, in a later layer, and wins. Cupertino sets `--selection: var(--accent)`, so a selected row takes the accent of whatever colourway is worn.
+A theme may also set colour tokens, as defaults: a colourway that sets the same token wins, because its layer comes later, and a token the colourway leaves out keeps your theme's value. Cupertino sets `--selection: var(--accent)`, and the colourways that ship with Hearthscale leave `--selection` out, so a selected row takes the accent of whichever of them is worn.
 
 ## Keep a theme readable in any colourway {#any}
 

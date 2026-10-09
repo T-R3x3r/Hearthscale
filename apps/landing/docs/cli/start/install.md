@@ -3,7 +3,7 @@ title: Install hearthd
 description: Install Hearthscale Server and its command on Linux or Windows.
 ---
 
-One command installs Hearthscale Server and `hearthd` for your user account. It needs no root or administrator rights. Run it again at any time to update.
+One command installs Hearthscale Server and `hearthd` for your user account. It needs no root or administrator rights, and runs on 64-bit x86 (x64) computers. Run it again at any time to update.
 
 ::::tabs
 :::tab{title="Linux"}
@@ -12,7 +12,9 @@ One command installs Hearthscale Server and `hearthd` for your user account. It 
 curl -fsSL https://hearthscale.com/install-hearthd.sh | sh
 ```
 
-`hearthd` goes into `~/.local/share/hearthscale/bin`, with a link in `~/.local/bin`. If the command asks you to, add `~/.local/bin` to your `PATH`.
+The command needs `curl`, `tar`, and `sha256sum` or `shasum`. `hearthd` goes into `~/.local/share/hearthscale/bin` (under `XDG_DATA_HOME` when you set it), with a link in `~/.local/bin`. If the command asks you to, add `~/.local/bin` to your `PATH`.
+
+A Server that runs during an update keeps the old version until it starts again. With the service installed, run `systemctl --user restart hearthd`.
 :::
 :::tab{title="Windows"}
 
@@ -20,7 +22,9 @@ curl -fsSL https://hearthscale.com/install-hearthd.sh | sh
 irm https://hearthscale.com/install-hearthd.ps1 | iex
 ```
 
-`hearthd` goes into `%LOCALAPPDATA%\Hearthscale\bin`, which the command adds to your `PATH`. Open a new terminal to use it.
+`hearthd` goes into `%LOCALAPPDATA%\Hearthscale\bin`, which the command adds to your user `PATH`. You can use it at once in the same window, and in every terminal you open later.
+
+Windows cannot replace a program while it runs, so an update stops the running Server first. Start it again afterwards.
 :::
 ::::
 
@@ -39,7 +43,7 @@ Type `hearthd`. With no Server running yet, the dashboard starts one. The first 
 
 ### Keep it serving
 
-The Server stops when you quit the dashboard. To start it each time you sign in, run `hearthd service install`. On Linux it also starts at once.
+The Server stops when you quit the dashboard. To start it each time you sign in, run `hearthd service install`. On Linux it also starts at once; on Windows it starts at your next sign-in.
 :::
 :::step
 
@@ -59,4 +63,4 @@ Run `loginctl enable-linger $USER` once. Without it, the Server stops when your 
 
 ## Remove it
 
-Run `hearthd service uninstall`, then delete the `bin` folder named above. Your models and settings stay in the Server's [data folder](/docs/server/troubleshooting#data).
+Run `hearthd service uninstall`, then delete the `bin` folder named above. On Linux, delete the link `~/.local/bin/hearthd` too; on Windows, remove the folder from your user `PATH`. Your models and settings stay in the Server's [data folder](/docs/server/troubleshooting#data).

@@ -27,6 +27,7 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 | `tools/call`              | Runs a tool of the view's app. See [Call a tool](/docs/developers/views#tools).                                                 |
 | `resources/read`          | Reads an asset, an opened file or a resource of the app's MCP servers. See [Read a resource](/docs/developers/views#resources). |
 | `resources/subscribe`     | Watches an opened file; the view hears `notifications/resources/updated` when it changes on disk.                               |
+| `resources/unsubscribe`   | Stops watching an opened file.                                                                                                  |
 | `ui/update-model-context` | Chips above the composer. See [Context for a model](/docs/developers/views/context#chips).                                      |
 | `ui/message`              | A message as the person. Click to send. See [Messages](/docs/developers/views/context#messages).                                |
 | `ui/open-link`            | Opens an `https:` address or a `hearthscale:` link. Click.                                                                      |
@@ -34,6 +35,8 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 | `ui/download-file`        | Saves the bytes the view hands over. Click.                                                                                     |
 | `sampling/createMessage`  | A text completion on the app's chat model, with `models` in `uses`.                                                             |
 | `openai/resources/write`  | Replaces an opened file's bytes, with `ifMatch` against its `etag`. See [Open files and links](/docs/developers/apps/files).    |
+
+Under `experimental`, the host's capabilities hold `openai/modelContext`, `openai/message` and `openai/resource`, `openai/files` when the app names `files.open` in `uses`, and `hearthscale`, the extensions the view may call. `sampling` is offered when the app names `models`.
 
 Of the standard keys of the host context, `containerDimensions` is the size of the view's frame: `width` and `height` in a tab or a modal, and `width` and `maxHeight`, 720 pixels, under a result, where the view asks for its height. Hearthscale adds these keys to the host context: `hearthscale/appearance`, the look as one style sheet; `hearthscale/settings`, the app's settings, when it declares any; `openai/modelContext`, what is left of the view's chips; `hearthscale/widgetState`, the state the view saved; and `openai/deepLink`, `{ url }`, the address a link opened the view on. It sends `ui/notifications/host-context-changed` with what changed.
 
@@ -131,7 +134,7 @@ Notification: `hearthscale/events/event` (`{ name, session?, data }`), each even
 | `hearthscale/vcs/diff`      | One scope of a comparison                                                      | The scope's patch                                                             |
 | `hearthscale/vcs/file`      | One file of a scope                                                            | The file whole, as the scope's new side holds it                              |
 
-Every path of `fs/*` and `vcs/*` is absolute on the computer that runs the platform and lies inside a folder or file the person gave the app. A path outside, or in a folder that holds credentials, is refused in words, and so is a repository that reaches past what the person gave the app. Each reads and never writes.
+Every path of `fs/*` and `vcs/*` is absolute on the computer that runs the platform and lies inside a folder or file the person gave the app. A path outside, or in a folder that holds credentials, is refused in words, and so is a repository that reaches past what the person gave the app. Each reads and never writes; `fs/icon` of a file reads only the file's name.
 
 ## Models: `models` {#models}
 
@@ -170,7 +173,7 @@ The person's own shell, in a folder the person gave the app, which the view driv
 | `openai/files/open`         | `files.open`    | `{ path }`. Click.                            | `{}`   |
 | `hearthscale/surfaces/open` | `surfaces.open` | `{ app?, surface?, session?, path? }`. Click. | `{}`   |
 
-`openai/files/open` opens a file by its absolute path, inside a folder or a file the person gave the app, its data folder or a project's folder, as a file the person opens: in the person's default for its extension, else in its one place, else after a menu over the view asks where, among the surfaces that open its extension and the system's own app when the system shows its kind without running it; a folder of the app's own, one the person gave it, its data folder or a project's folder, shows in the system's file manager. `hearthscale/surfaces/open` opens a surface of this app, or of `app`, placed in the rail or a tab, beside the view's tile: with `path`, a view opens on that address. With `session` and no `surface`, the conversation opens in its own app; a surface opens on no conversation. See [Open files and links](/docs/developers/apps/files).
+`openai/files/open` opens a file by its absolute path, inside a folder or a file the person gave the app, its data folder or a project's folder, as a file the person opens: in the person's default for its extension, else in its one place, else after a menu over the view asks where, among the surfaces that open its extension and the system's own app when the system shows its kind without running it; a folder of the app's own, one the person gave it, its data folder or a project's folder, shows in the system's file manager. `hearthscale/surfaces/open` opens a surface of this app, or of `app`, placed in the rail or a tab, beside the view's tile: with `path`, an address that starts with `/`, a view opens on that address and reads it as `openai/deepLink`. With `session` and no `surface`, the conversation opens in its own app; a surface opens on no conversation. See [Open files and links](/docs/developers/apps/files).
 
 ## Rooms: `peers` {#peers}
 

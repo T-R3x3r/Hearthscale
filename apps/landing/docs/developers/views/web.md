@@ -45,7 +45,7 @@ Every page sees the window's scheme as the system's, through `prefers-color-sche
 A view that fills a tab has a web page of its tab. The page loads its first address when your view asks for one, and lies over your view's `web` slot:
 
 ```javascript
-app.fallbackNotificationHandler = ({ method, params }) => {
+app.fallbackNotificationHandler = async ({ method, params }) => {
   if (method === 'hearthscale/web/page') showAddress(params.url, params.title, params.loading);
 };
 await app.connect(new PostMessageTransport(window.parent, window.parent));
@@ -62,27 +62,27 @@ await call('hearthscale/ui/slots', {
 
 While your view shows a menu or a mark over the slot, lay the page under the view with `hearthscale/web/cover` (`{ covered: true }`): the page shows through where your view draws nothing, and takes no pointer, until you uncover it.
 
-| Method                                                                              | What it does                                                                                                    |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `hearthscale/web/navigate`                                                          | Loads an `https:` or `http:` address. A host the app does not declare is refused before it leaves the computer. |
-| `hearthscale/web/go`                                                                | `{ to }`: `back`, `forward`, `reload` or `stop`.                                                                |
-| `hearthscale/web/find`                                                              | Finds text in the page; the matches arrive as `hearthscale/web/found`. Empty text ends the find.                |
-| `hearthscale/web/zoom`                                                              | Sets the zoom factor, from 0.25 to 5.                                                                           |
-| `hearthscale/web/capture`                                                           | A picture of the page as it shows, a PNG in base64.                                                             |
-| `hearthscale/web/cover`                                                             | Lays the page under the view, or back over its slot.                                                            |
-| `hearthscale/web/device`                                                            | Draws the page as a phone's or a tablet's screen draws it, or at the slot's own size with `null`.               |
-| `hearthscale/web/inspect`                                                           | The element of the page at a point of the slot.                                                                 |
-| `hearthscale/web/open-tab`                                                          | Opens a new tab of your view's surface, with its page on `url`, its view starting from `state`. Needs a click.  |
-| `hearthscale/web/print`                                                             | The system's print dialog for the page. Needs a click.                                                          |
-| `hearthscale/web/clear`                                                             | Clears the cookies, site storage or cached files of the app's pages. Needs a click.                             |
-| `hearthscale/web/downloads`, `hearthscale/web/download`                             | Whether a download asks where to save it; opens, shows or cancels one. The second needs a click.                |
-| `hearthscale/web/passwords`, `password-save`, `password-remove`, `passwords-import` | The passwords the system's keychain keeps for the app's pages. All but the first need a click.                  |
+| Method                                                                              | What it does                                                                                                                                                        |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hearthscale/web/navigate`                                                          | Loads an `https:` or `http:` address. A host the app does not declare is refused before it leaves the computer.                                                     |
+| `hearthscale/web/go`                                                                | `{ to }`: `back`, `forward`, `reload` or `stop`.                                                                                                                    |
+| `hearthscale/web/find`                                                              | Finds text in the page, the next match with `next: true`, backwards with `forward: false`; the matches arrive as `hearthscale/web/found`. Empty text ends the find. |
+| `hearthscale/web/zoom`                                                              | Sets the zoom factor, from 0.25 to 5.                                                                                                                               |
+| `hearthscale/web/capture`                                                           | A picture of the page as it shows, a PNG in base64.                                                                                                                 |
+| `hearthscale/web/cover`                                                             | Lays the page under the view, or back over its slot.                                                                                                                |
+| `hearthscale/web/device`                                                            | Draws the page as a phone's or a tablet's screen draws it, or at the slot's own size with `null`.                                                                   |
+| `hearthscale/web/inspect`                                                           | The element of the page at a point of the slot.                                                                                                                     |
+| `hearthscale/web/open-tab`                                                          | Opens a new tab of your view's surface, with its page on `url`, its view starting from `state`. Needs a click.                                                      |
+| `hearthscale/web/print`                                                             | The system's print dialog for the page. Needs a click.                                                                                                              |
+| `hearthscale/web/clear`                                                             | Clears the cookies, site storage or cached files of the app's pages. Needs a click.                                                                                 |
+| `hearthscale/web/downloads`, `hearthscale/web/download`                             | Whether a download asks where to save it; opens, shows or cancels one. The second needs a click.                                                                    |
+| `hearthscale/web/passwords`, `password-save`, `password-remove`, `passwords-import` | The passwords the system's keychain keeps for the app's pages. All but the first need a click.                                                                      |
 
-The page loads only after your view asks for an address; until then, a call that needs the page fails with the words that the tab has loaded no page. A view under a tool result or in a modal has no page. See [the view bridge](/docs/developers/reference/bridge#web) for each method's parameters.
+The page loads only after your view, or a [surface command](/docs/developers/reference/surface) of your app's tools, asks for an address; until then, a call that needs the page fails with the words that the tab has loaded no page. A view under a tool result, in a modal or in a quick action's tab has no page. See [the view bridge](/docs/developers/reference/bridge#web) for each method's parameters.
 
-A link the page opens in a new window opens a new tab of the same surface, on the link's address. A download goes to the system's downloads folder, or asks where to save it while your view has asked for that, and every view tab of the app hears `hearthscale/web/download`.
+A link the page opens in a new window opens a new tab of the same surface, on the link's address, when the surface is placed in a `tab` and the app declares the link's host. A download goes to the system's downloads folder, or asks where to save it while your view has asked for that, and every view tab of the app hears `hearthscale/web/download`.
 
-No view, backend or agent reads a password. When a page sends a password with a sign-in form, your view hears `hearthscale/web/password` and may offer to keep it, which `password-save` does, on a click. Hearthscale fills a sign-in form with a kept password only for the page's own origin.
+No view, backend or agent reads a password. When a page sends a password with a sign-in form, your view hears `hearthscale/web/password` and may offer to keep it, which `password-save` does, on a click. Hearthscale fills a sign-in form with a kept password only for the page's own origin, and only when the person clicks one of the form's fields or moves into one with Tab.
 
 ## The network and the devices
 
@@ -90,7 +90,7 @@ Every request of an app's page is checked, the top document included: the page r
 
 ## Build a browser {#browser}
 
-An app whose view surface is placed in a tab and opens `https:` and `http:` is a browser the person may pick:
+An app whose view surface is placed in a tab and opens `https:` or `http:`, one of them or both, is a browser the person may pick:
 
 ```json title="app.json"
 "environment": { "kind": "process", "network": ["*"] },
@@ -106,7 +106,7 @@ An app whose view surface is placed in a tab and opens `https:` and `http:` is a
 ]
 ```
 
-The person picks it under **Settings → General**, in **Open web links in**; with one such app and no pick, that app is the browser. Web links from replies and from views then open in a new tab of it, each as the address of the tab's page. Only the person's browser may read and set the two browser settings Hearthscale keeps for its pages: ad blocking, with `hearthscale/web/ad-blocking` and `set-ad-blocking`, and dark pages, with `hearthscale/web/dark-pages` and `set-dark-pages`. For any other app they answer `null`.
+The person picks it under **Settings → General**, in **Open web links in**; with one such app and no pick, that app is the browser. Web links from replies and from views then open in a new tab of it, each as the address of the tab's page. Only the person's browser may read and set the two browser settings Hearthscale keeps for its pages: ad blocking, with `hearthscale/web/ad-blocking` and `set-ad-blocking`, and dark pages, with `hearthscale/web/dark-pages` and `set-dark-pages`. For any other app the two readers answer `null`, and the two setters change nothing.
 
 ## What lasts
 

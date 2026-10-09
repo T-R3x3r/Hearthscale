@@ -16,9 +16,9 @@ The manifest says what the agent needs of a model, not which model to use:
 }
 ```
 
-The person can pick a model for one conversation in the composer's model picker, or for the app on its settings page. When neither is set, the conversation runs on the default model the person set for the kind under **Settings → Providers**. With no default either, Hearthscale takes a model the app recommends that meets the requirement, else the first model on the computer that does, and the picker shows **Automatic** with its name. `recommend` names models the app is known to run well on, as a catalogue spells them; a name that matches nothing costs nothing.
+The person can pick a model for one conversation in the composer's model picker, or for the app on its settings page. When neither is set, the conversation runs on the default model the person set for the kind under **Settings → Providers**. With no default either, Hearthscale takes the first model the app recommends that meets the requirement, else the first available model that does, and the picker shows **Automatic** with its name. Either way it passes over a model that this computer cannot hold with room left for its other programs. `recommend` names models the app is known to run well on, as a catalogue spells them; a name that matches nothing costs nothing. A model the person picked is never replaced: when it cannot run, the turn is refused in words that say why.
 
-`vision: true` says the agent works with pictures, and the enable card tells the person so. People can send pictures in every conversation either way; a model that cannot read them gets a description from this computer's picture model instead, when there is one.
+`vision: true` says the agent works with pictures, and the enable card tells the person so. People can send pictures in every conversation either way; a model that cannot read them gets a description from this computer's vision model instead, when there is one.
 
 `sampling` sets `temperature`, `topP` and `maxTokens`; `reasoning` asks a model that can think to think `none`, `auto` or `high`.
 
@@ -32,7 +32,9 @@ The agent's instructions are files under `prompt/`, named in order:
 }
 ```
 
-Hearthscale builds the prompt in layers: its own rules, then your files, then the skills list, then what belongs to one conversation, such as the project's instructions and an `AGENTS.md` at the project folder's root, and last what changes every turn, such as the apps the window shows in each tile and which one has the focus, with their ids for `workspace_open`. Text that stays the same keeps the start of the prompt identical from turn to turn, which lets the model reuse its work.
+Hearthscale builds the prompt in layers: its own rules, then your files, then the roots the agent reaches, the skills list and, for an agent that names `tool_search`, the tools it can reach on the [capability bus](/docs/developers/apps/capabilities), then the person's own instructions, then what belongs to one conversation, such as the project's instructions, the `AGENTS.md` at the root of the project's folder, or of the workspace outside a project, and the memory index. Last, on the newest message, comes what changes from turn to turn, such as the date and the apps the window shows in each tile and which one has the focus, with their ids for `workspace_open`. Text that stays the same keeps the start of the prompt identical from turn to turn, which lets the model reuse its work.
+
+Hearthscale reads your prompt files and the skills list again for each turn, so an edit to them reaches the next turn of every conversation, an open one too.
 
 `compaction.focus` says what a summary must keep when a long conversation is folded to fit the model's window.
 
@@ -48,16 +50,16 @@ Hearthscale builds the prompt in layers: its own rules, then your files, then th
 
 The core tools Hearthscale implements:
 
-| Tool                                                        | What it does                                                                                                                                                        |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read`, `write`, `edit`, `find`, `grep`                     | Work with files inside the agent's [roots](/docs/developers/apps/roots).                                                                                            |
-| `bash`, `bash_wait`                                         | Run a command in the sandbox. A command still running after `yield_s` seconds keeps running in the background; `bash_wait` reads it, answers its input or stops it. |
-| `exec`, `exec_wait`                                         | Run a [program](#programs) that calls the agent's tools; `exec_wait` collects one that still runs.                                                                  |
-| `generate`                                                  | Make a picture, music, speech, a transcription or embeddings on the person's models.                                                                                |
-| `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Start and steer [helpers](#helpers).                                                                                                                                |
-| `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                 |
-| `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.                                   |
-| `workspace_open`                                            | Open a surface of an installed app beside the conversation, in a new tile, or as a tab when the window already holds four tiles. It runs at every level.            |
+| Tool                                                        | What it does                                                                                                                                                                   |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `read`, `write`, `edit`, `find`, `grep`                     | Work with files inside the agent's [roots](/docs/developers/apps/roots).                                                                                                       |
+| `bash`, `bash_wait`                                         | Run a command in the sandbox. A command still running after `yield_s` seconds keeps running in the background; `bash_wait` reads it, answers its input or stops it.            |
+| `exec`, `exec_wait`                                         | Run a [program](#programs) that calls the agent's tools; `exec_wait` collects one that still runs.                                                                             |
+| `generate`                                                  | Make a picture, music, speech, a transcription or embeddings on the person's models.                                                                                           |
+| `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Start and steer [helpers](#helpers).                                                                                                                                           |
+| `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                            |
+| `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools, the tools of their MCP servers and the tools of the connectors the person attached. |
+| `workspace_open`                                            | Open a surface of an installed app beside the conversation, in a new tile, or as a tab when the window already holds four tiles. It runs at every level.                       |
 
 Two more core tools come another way, and `tools` refuses their names: `finish`, which an agent gets by declaring a [result](#result), and `memory`, which it gets with a memory store by naming `memory` in its [roots](#memory).
 
@@ -67,7 +69,7 @@ The app's own tools are the names declared under `tools`. See [Build useful tool
 
 ## Programs {#programs}
 
-With `exec`, the model can write one JavaScript program where it would otherwise make a chain of calls: read twenty files and keep a line of each, or call a search and then call a tool on each hit. The program runs in a bare JavaScript engine, with no Node, no files and no network of its own. It reaches everything through the global `tools`, one async function per tool the agent may call except `exec`, `exec_wait`, `ask`, `finish`, `tool_search` and `tool_call`, and answers only what it writes with `text()`:
+With `exec`, the model can write one JavaScript program where it would otherwise make a chain of calls: read twenty files and keep a line of each, or call a search and then call a tool on each hit. The program runs in a bare JavaScript engine, with no Node, no files and no network of its own. It reaches everything through the global `tools`, one async function per tool the agent may call except `exec`, `exec_wait`, `ask`, `finish`, `tool_search` and `tool_call`, and per tool the app can call on the [capability bus](/docs/developers/apps/capabilities), as `tools["<its name>"]`. It answers only what it writes with `text()`:
 
 ```javascript
 const found = await tools.find({ root: 'workspace', query: '*.md' });
@@ -99,7 +101,7 @@ Outside a project, the `memory` root is the app's store for all its conversation
 
 ## Skills
 
-`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and first sentences in the prompt, and the agent reads a skill's `SKILL.md` with the `read` tool when it needs it, so an agent with skills names `read` in its `tools`.
+`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and the first sentences of their descriptions in the prompt, beside the person's own skills and the skills other apps offer this app, and the agent reads a skill's `SKILL.md` with the `read` tool when it needs it, so an agent with skills names `read` in its `tools`. Where two skills share a name, the app's own one wins.
 
 People pick a skill themselves with `/` in the composer. The menu lists the composer's own commands first, **compact** to fold the conversation now and **fork** to continue from the last answer in a new conversation, then the skills this agent carries. A picked skill reaches the agent at the end of the message, as an instruction to read that skill's `SKILL.md` first. A skill the person switched off under **Settings → Skills** is neither in the prompt nor in the menu. See [Build a skill](/docs/developers/extensions/skills).
 
@@ -117,6 +119,7 @@ Hearthscale reads the budget from your manifest when each turn starts, so a conv
 "agents": {
   "researcher": {
     "name": "Researcher",
+    "model": { "kind": "chat", "tools": true },
     "result": {
       "type": "object",
       "properties": {

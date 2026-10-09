@@ -3,7 +3,7 @@ title: The hearthscale command
 description: Every command of the CLI, and what each one prints.
 ---
 
-`hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which need none: `logs` and `fsck` read the data root themselves, and `pack`, `publish` and `import` work on your folder. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout.
+`hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which need none: `logs` and `fsck` read the data root themselves, and `pack`, `publish` and `import` work on your folder. Run the build of your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command). The bundler travels beside the program, so the `hearthscale` command of an installed Hearthscale packs, publishes and imports as well; `dev` needs a daemon started with `--dev`.
 
 | Command                                                      | What it does                                                                                                                                          |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -25,6 +25,8 @@ description: Every command of the CLI, and what each one prints.
 | `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs it. **Alone.**                                                                                    |
 
 `folder` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root every command uses. A command that needs the daemon and finds none prints `no daemon is running on …`.
+
+`hearthscale` alone, `hearthscale help` and `--help` after any command print the usage line, which lists every command. A command that fails prints its reason and exits with status 1; so does a word that names no command, after the usage line.
 
 ## dev
 
@@ -81,7 +83,7 @@ The Marketplace reads the releases of the repositories submitted to it, every fi
 
 ## logs
 
-Lines look like `2026-09-25T01:38:08.244Z INFO  [app:hello-hearthscale] enabled`. The source in brackets is `app:<id>` for an app, `connector:<id>` for a connector, and a part's name for the daemon's own parts. It follows the file across midnight UTC.
+Lines look like `2026-10-09T21:30:20.316Z INFO  [app:hello-hearthscale] host started (pid 43528)`. The source in brackets is `app:<id>` for an app, `connector:<id>` for a connector, and a part's name for the daemon's own parts. It prints the day's lines so far, then follows the file, also across midnight UTC. A control character in a line, which an app or a page may have written, prints escaped, so it cannot act on your terminal; `authority` prints its lines the same way.
 
 ## doctor
 
@@ -101,7 +103,7 @@ engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 
 An app that is not available shows the reason at the end of its line. A kind the daemon picks a model for on its own reads `automatic` with the model's name; a kind you set a role for names its model; a kind nothing can run gives the reason.
 
-Each check waits at most ten seconds for the daemon or the engine to answer. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s)`, and a daemon that does not answer ends the command with a line that says what did not answer.
+Each check waits at most ten seconds for the daemon or the engine to answer. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s)`, and a daemon that does not answer ends the command with a line that says what did not answer. A data root whose path names Dropbox, OneDrive, Google Drive or iCloud adds a last line, `PROBLEM the data root … sits inside a synced folder`, and the command exits with status 1.
 
 ## model role
 
@@ -126,4 +128,11 @@ ash: Auto
 
 ## chat
 
-While the Server loads the model, `chat` prints `Loading Qwen3 4B into memory, 40 %` on one line, then the answer as it streams.
+While the Server loads the model, `chat` prints `Loading Qwen3 4B into memory, 40 %` on one line, then the answer as it streams, and last the tokens it used and why it stopped:
+
+```text
+Two plus two is four.
+(100 in, 10 out, end_turn)
+```
+
+A chat role that nothing can run ends the command with the reason, as `doctor` gives it.
