@@ -172,6 +172,7 @@ jobs:
                   GITHUB_CLIENT_SECRET: $github_client_secret,
                   GITHUB_TOKEN: $github_token,
                   GITHUB_VERIFY_TOKEN: $github_verify_token,
+                  GITHUB_VERIFY_REPO: "T-R3x3r/hearthscale-verify",
                   HUGGINGFACE_CLIENT_ID: $huggingface_client_id,
                   HUGGINGFACE_CLIENT_SECRET: $huggingface_client_secret,
                   RESEND_API_KEY: $resend_api_key,

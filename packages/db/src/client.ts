@@ -1,10 +1,11 @@
+import type tls from 'node:tls';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import * as schema from './schema.js';
 
 interface ConnectOptions {
   connectionString: string;
-  /** Pool ceiling. The broker holds long-lived sockets, not long-lived queries. */
+  /** Pool ceiling. */
   max?: number;
 }
 
@@ -18,15 +19,20 @@ interface ConnectOptions {
  * - PlanetScale's connection strings carry `sslmode`/`sslcert` parameters that
  *   `pg` does not understand, so they are stripped and TLS is configured
  *   through the client option instead.
+ *
+ * An idle connection that the server ends is logged and dropped; the next
+ * query opens a new one.
  */
 export function createPool(options: ConnectOptions): pg.Pool {
   const { url, ssl } = normalizeConnectionString(options.connectionString);
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: url,
-    ...(ssl ? { ssl: { rejectUnauthorized: false } } : {}),
+    ...(ssl && { ssl }),
     ...(options.max !== undefined ? { max: options.max } : {}),
     options: '-c search_path=hearthscale',
   });
+  pool.on('error', (error) => console.error('[db] an idle connection failed:', error.message));
+  return pool;
 }
 
 export function createDatabase(pool: pg.Pool) {
@@ -37,10 +43,13 @@ export function createDatabase(pool: pg.Pool) {
  *  `$client` pool it wraps, which the migrator uses for its advisory lock. */
 export type Database = ReturnType<typeof createDatabase>;
 
-/** Strip libpq-style TLS parameters `pg` rejects, and report whether TLS is on. */
+/** Strip libpq-style TLS parameters `pg` rejects, and give the TLS options
+ *  that `sslmode` names: `verify-full` checks the certificate and the host
+ *  name, `verify-ca` the certificate alone, and any other mode but
+ *  `disable` encrypts without a check. */
 function normalizeConnectionString(connectionString: string): {
   url: string;
-  ssl: boolean;
+  ssl: tls.ConnectionOptions | null;
 } {
   let parsed: URL;
   try {
@@ -48,13 +57,20 @@ function normalizeConnectionString(connectionString: string): {
   } catch {
     // Not a URL we can reason about — hand it back untouched rather than
     // corrupting something that might still work.
-    return { url: connectionString, ssl: false };
+    return { url: connectionString, ssl: null };
   }
 
   const sslMode = parsed.searchParams.get('sslmode');
-  const ssl = sslMode !== null && sslMode !== 'disable';
   for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert']) {
     parsed.searchParams.delete(key);
   }
+  const ssl =
+    sslMode === null || sslMode === 'disable'
+      ? null
+      : sslMode === 'verify-full'
+        ? { rejectUnauthorized: true }
+        : sslMode === 'verify-ca'
+          ? { rejectUnauthorized: true, checkServerIdentity: () => undefined }
+          : { rejectUnauthorized: false };
   return { url: parsed.toString(), ssl };
 }

@@ -27,7 +27,11 @@ import { dispatchVerify, readVerifications } from './verify.js';
 
 const POLL_MS = 5 * 60 * 1000;
 
-export type EntryRow = typeof marketEntry.$inferSelect;
+export type MarketRow = typeof marketEntry.$inferSelect;
+
+/** A row with its publisher: every row but a removed one, as the check
+ *  `market_entry_owner_kept` holds. */
+export type EntryRow = MarketRow & { ownerUserId: string };
 
 type Asset = GitHubRelease['assets'][number];
 
@@ -274,14 +278,14 @@ async function scanAndRecord(
 }
 
 /** The version a row lists, or null. */
-function listedVersion(row: EntryRow): string | null {
+function listedVersion(row: MarketRow): string | null {
   return (row.entry as MarketEntry | null)?.version ?? null;
 }
 
 /** Whether a row's listed version already is this release's, with the
  *  same asset behind it: a replaced file is read again, so the catalogue's
  *  hash follows the bytes GitHub serves. */
-function current(row: EntryRow, release: GitHubRelease, asset: Asset | undefined): boolean {
+function current(row: MarketRow, release: GitHubRelease, asset: Asset | undefined): boolean {
   const listed = row.entry as MarketEntry | null;
   if (!listed || listed.version !== release.tag_name) return false;
   return asset === undefined || asset.size === listed.bytes;
@@ -351,12 +355,18 @@ function checkRepository(rows: EntryRow[]): Promise<Outcome> {
   });
 }
 
-/** Every listed and withheld row of one repository. */
-async function rowsOf(repoName: string): Promise<EntryRow[]> {
-  return getDb()!
+/** Every listed and withheld row, of one repository where one is named. */
+async function rowsOf(repoName?: string): Promise<EntryRow[]> {
+  const rows = await getDb()!
     .select()
     .from(marketEntry)
-    .where(and(eq(marketEntry.repo, repoName), inArray(marketEntry.state, ['listed', 'withheld'])));
+    .where(
+      and(
+        repoName === undefined ? undefined : eq(marketEntry.repo, repoName),
+        inArray(marketEntry.state, ['listed', 'withheld']),
+      ),
+    );
+  return rows as EntryRow[];
 }
 
 /** The dashboard's read of one row's repository, now. */
@@ -385,13 +395,9 @@ export function rescan(row: EntryRow): Promise<boolean> {
 /** Every repository with a listed or withheld row, checked in turn, then
  *  the outcome of every verify run in flight. */
 async function pollAll(): Promise<void> {
-  const db = getDb();
-  if (!db) return;
+  if (!getDb()) return;
   await readVerifications().catch((e: unknown) => console.error('[market] verifications:', e));
-  const rows = await db
-    .select()
-    .from(marketEntry)
-    .where(inArray(marketEntry.state, ['listed', 'withheld']));
+  const rows = await rowsOf();
   const byRepo = new Map<string, EntryRow[]>();
   for (const row of rows) byRepo.set(row.repo, [...(byRepo.get(row.repo) ?? []), row]);
   for (const [name, group] of byRepo) {
@@ -403,10 +409,20 @@ async function pollAll(): Promise<void> {
   }
 }
 
+/** Removes every entry of a publisher whose account is deleted and takes
+ *  the account off it; the rows stay, so nobody else takes their ids or
+ *  repositories. */
+export async function removePublisher(userId: string): Promise<void> {
+  await getDb()!
+    .update(marketEntry)
+    .set({ state: 'removed', ownerUserId: null, updatedAt: new Date() })
+    .where(eq(marketEntry.ownerUserId, userId));
+}
+
 /** Withholds a package with an `app.json` built for an older manifest
  *  major, with a notice, and answers whether it did: the installer
  *  compares facts byte for byte, and facts of another major never match. */
-export async function withheldForOlderMajor(row: EntryRow): Promise<boolean> {
+export async function withheldForOlderMajor(row: MarketRow): Promise<boolean> {
   const entry = row.entry as MarketEntry | null;
   if (!entry || entry.kind === 'theme' || entry.api === MANIFEST_API) return false;
   await getDb()!
@@ -454,8 +470,10 @@ export function startWatch(): void {
   let running: Promise<void> | null = null;
   setInterval(() => {
     if (running) return;
-    running = pollAll().finally(() => {
-      running = null;
-    });
+    running = pollAll()
+      .catch((e: unknown) => console.error('[market] poll:', e instanceof Error ? e.message : e))
+      .finally(() => {
+        running = null;
+      });
   }, POLL_MS).unref();
 }

@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hearthscale/contract": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "pg": "^8.13.0"
   },
@@ -28,7 +29,6 @@
     "@types/node": "^22.10.0",
     "@types/pg": "^8.11.0",
     "drizzle-kit": "^0.30.0",
-    "kysely": "^0.29.4",
     "typescript": "^5.6.0"
   }
 }

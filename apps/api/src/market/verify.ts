@@ -4,7 +4,7 @@ import type { MarketEntry } from '@hearthscale/contract';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import { repository } from './github.js';
-import type { EntryRow } from './registry.js';
+import type { MarketRow } from './registry.js';
 
 /**
  * Build verification: a publisher links a source repository, public or
@@ -25,6 +25,7 @@ export const appInstallUrl = (): string =>
   `https://github.com/apps/${config.github.appSlug}/installations/new`;
 
 async function verifyApi(path: string, init?: RequestInit): Promise<Response> {
+  if (!config.github.verifyRepo) throw new Error('GITHUB_VERIFY_REPO is not set');
   return fetch(`https://api.github.com/repos/${config.github.verifyRepo}${path}`, {
     ...init,
     headers: {
@@ -44,7 +45,7 @@ const outcomePath = (id: string, tag: string) => `/contents/results/${id}-${tag}
  *  and no run is in flight for that version. An outcome an earlier run
  *  left for the version is deleted first, so the read that follows sees
  *  this run's. */
-export async function dispatchVerify(row: EntryRow): Promise<void> {
+export async function dispatchVerify(row: MarketRow): Promise<void> {
   if (!canVerify() || !row.sourceRepo) return;
   const entry = row.entry as MarketEntry | null;
   if (!entry || row.verifyTag === entry.version) return;

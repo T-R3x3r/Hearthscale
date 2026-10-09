@@ -11,7 +11,6 @@ const siteDomain = (process.env.SITE_DOMAIN ?? '').replace(/^\./, '').trim();
 export const config = {
   port,
   nodeEnv,
-  production: nodeEnv === 'production',
 
   /** The built site (`apps/landing/dist`) the api serves at every path it
    *  does not own; unset, the api serves no site. */
@@ -56,12 +55,12 @@ export const config = {
   /** The token the registry reads GitHub with: a release, a folder at a
    *  tag, a user. Unset, the reads run unauthenticated under GitHub's
    *  sixty-an-hour limit. The verify token starts a build-verification run
-   *  in the verify repository and reads its outcome; unset, no listing is
-   *  offered the verified mark. */
+   *  in the verify repository, `owner/name`, and reads its outcome; unset,
+   *  no listing is offered the verified mark. */
   github: {
     token: (process.env.GITHUB_TOKEN ?? '').trim(),
     verifyToken: (process.env.GITHUB_VERIFY_TOKEN ?? '').trim(),
-    verifyRepo: (process.env.GITHUB_VERIFY_REPO ?? 'T-R3x3r/hearthscale-verify').trim(),
+    verifyRepo: (process.env.GITHUB_VERIFY_REPO ?? '').trim(),
     /** The App a publisher installs on a source repository. */
     appSlug: (process.env.GITHUB_APP_SLUG ?? 'hearthscale').trim(),
   },

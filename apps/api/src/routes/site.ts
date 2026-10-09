@@ -64,11 +64,11 @@ export function siteRouter(dist: string): Router {
   }
 
   // The documentation: `/docs/<page>` is a file under `docs/` in the
-  // build, with its Markdown beside it; `/docs` leads to the first page,
-  // and a trailing slash or an `.html` redirects to the page's one
-  // address. The pages are public, and the desktop client reads the
-  // manifest and the Markdown from its own origin, so every reader may
-  // fetch them.
+  // build, with its Markdown beside it, and a page's name is lowercase
+  // words joined by slashes; `/docs` leads to the first page, and a
+  // trailing slash or an `.html` redirects to the page's one address. The
+  // pages are public, and the desktop client reads the manifest and the
+  // Markdown from its own origin, so every reader may fetch them.
   router.use((req, res, next) => {
     if (req.path.startsWith('/docs/')) res.setHeader('Access-Control-Allow-Origin', '*');
     next();
@@ -77,7 +77,7 @@ export function siteRouter(dist: string): Router {
   router.get(/^\/docs\/(.+?)(\/|\.html)$/, (req, res) =>
     res.redirect(301, `/docs/${req.params[0]}`),
   );
-  router.get(/^\/docs\/(.+)$/, (req, res, next) => {
+  router.get(/^\/docs\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)$/, (req, res, next) => {
     const file = join(dist, 'docs', `${req.params[0]}.html`);
     if (!existsSync(file)) return next();
     res.setHeader('Vary', 'Accept');

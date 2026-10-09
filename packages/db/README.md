@@ -32,9 +32,10 @@ shipped migration. `migrateToLatest()` is idempotent and runs on startup in
 pnpm --filter @hearthscale/db db:generate
 ```
 
-A local Postgres for development is not provided by this repository; point
-`DATABASE_URL` at one. Port 5432 is often taken by another project's Postgres,
-and silently talking to the wrong database is worse than failing to connect.
+`docker compose up -d postgres` starts a disposable local Postgres on port
+5433, the address `.env.example` gives `DATABASE_URL`. Port 5432 is often taken
+by another project's Postgres, and silently talking to the wrong database is
+worse than failing to connect.
 
 One deliberate exception to "never edit": migration `0000`'s `CREATE SCHEMA` is
 hand-edited to `IF NOT EXISTS`, because Drizzle's migrator creates that schema

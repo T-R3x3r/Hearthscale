@@ -13,6 +13,7 @@ import {
   rescan,
   submit,
   withheldForOlderMajor,
+  type EntryRow,
 } from '../market/registry.js';
 import {
   appInstallUrl,
@@ -166,7 +167,8 @@ async function ownRow(req: Parameters<typeof resolveUserId>[0], id: string) {
   if (!userId) return { status: 401, error: 'Not signed in', row: null };
   const [row] = await db.select().from(marketEntry).where(eq(marketEntry.id, id)).limit(1);
   if (!row || row.ownerUserId !== userId) return { status: 404, error: 'No such entry', row: null };
-  return { status: 200, error: null, row };
+  const owned: EntryRow = { ...row, ownerUserId: userId };
+  return { status: 200, error: null, row: owned };
 }
 
 /** Reads the repository's latest release now, without waiting for the poll. */
