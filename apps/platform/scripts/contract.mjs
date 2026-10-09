@@ -2,8 +2,9 @@
 // documents into target/contract/; this script turns them into the files
 // the repository commits: the TypeScript of the platform's types, each
 // definition of the contract's document one exported type of the same
-// name, formatted by the repository's own prettier, and the manifest's
-// schema the site publishes. With --check it writes nothing, names each
+// name, formatted by the repository's own prettier; the manifest's schema
+// the site publishes; and the Marketplace entry's schemas the api's
+// OpenAPI document serves. With --check it writes nothing, names each
 // committed file that differs from what it would write, and exits 1.
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -16,6 +17,7 @@ const repository = new URL('../../../', import.meta.url);
 const emitted = new URL('../target/contract/', import.meta.url);
 const typesFile = new URL('packages/contract/src/platform.ts', repository);
 const manifestFile = new URL('apps/landing/public/app.schema.json', repository);
+const marketFile = new URL('apps/api/src/routes/market.components.json', repository);
 
 execFileSync(
   'cargo',
@@ -100,6 +102,7 @@ const config = await prettier.resolveConfig(fileURLToPath(typesFile));
 const outputs = [
   [typesFile, await prettier.format(types, { ...config, filepath: fileURLToPath(typesFile) })],
   [manifestFile, await readFile(new URL('app.schema.json', emitted), 'utf8')],
+  [marketFile, await readFile(new URL('market.components.json', emitted), 'utf8')],
 ];
 
 const stale = [];

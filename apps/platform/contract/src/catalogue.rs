@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
-use crate::app::{APP_ID, Category, Enforcement, EnvironmentKind, PaymentKind, Schemed};
+use crate::app::{APP_ID, Category, Enforcement, EnvironmentKind, PaymentKind};
 use crate::schema::{JsNumber, True};
 use crate::session::{Content, MentionItem, MountMode, Structured, ViewRef};
 
@@ -104,6 +104,7 @@ pub struct VerifiedBuild {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ListingSource {
+    /// `owner/name` on GitHub.
     pub repo: String,
     pub publisher: String,
     pub first_published: String,
@@ -137,6 +138,22 @@ pub struct ThemeAxes {
     pub font: bool,
 }
 
+/// The addresses of a listing's icon at the release tag: one picture for
+/// both colour schemes, or one per scheme.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ListedIcon {
+    One(String),
+    PerScheme(ListedIconPair),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListedIconPair {
+    pub light: String,
+    pub dark: String,
+}
+
 /// What every listed artifact carries: one release on the publisher's own
 /// repository, and the pictures and text that live beside it at the
 /// release tag.
@@ -157,8 +174,11 @@ pub struct MarketArtifact {
     pub url: String,
     pub sha256: String,
     pub bytes: u64,
-    pub icon: Schemed,
+    pub icon: ListedIcon,
+    /// The addresses of the pictures under `screenshots/` at the release
+    /// tag, at most ten.
     pub screenshots: Vec<String>,
+    /// The address of the README at the release tag.
     pub readme: String,
     pub source: ListingSource,
     pub published_at: String,
@@ -177,6 +197,7 @@ pub struct MarketPackageEntry {
     #[serde(flatten)]
     pub artifact: MarketArtifact,
     pub kind: ManifestKind,
+    /// The major of the app manifest format the package is built for.
     pub api: u32,
     pub categories: Vec<Category>,
     pub facts: Vec<String>,

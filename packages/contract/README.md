@@ -32,9 +32,12 @@ file with the repository's own prettier and its configuration, so
 `pnpm format` leaves it as it is. The same command writes
 `apps/landing/public/app.schema.json`, the manifest's schema the site
 publishes for an editor's completion: the schema the platform checks every
-manifest against, with its `$id` and title.
+manifest against, with its `$id` and title; and
+`apps/api/src/routes/market.components.json`, `MarketEntry` and every type
+it references as the api's `/openapi.json` serves them, under
+`components.schemas`.
 
-`npm run contract:check` generates both files in memory and exits 1,
+`npm run contract:check` generates the files in memory and exits 1,
 naming each committed file that differs. Run it after a change to a type
 of the `contract` crate, and commit what `npm run contract` writes with
 the change.
