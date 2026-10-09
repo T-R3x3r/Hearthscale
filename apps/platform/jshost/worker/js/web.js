@@ -132,12 +132,22 @@ class DOMException extends Error {
   }
 }
 
+const { op_hs_utf8_length, op_hs_utf8_write } = core.ops;
+
+/** A string as UTF-8 bytes, in a buffer the isolate's cap counts. */
+const encodeUtf8 = (text) => {
+  const s = String(text);
+  const bytes = new Uint8Array(op_hs_utf8_length(s));
+  op_hs_utf8_write(s, bytes);
+  return bytes;
+};
+
 class TextEncoder {
   get encoding() {
     return 'utf-8';
   }
   encode(text = '') {
-    return core.encode(String(text));
+    return encodeUtf8(text);
   }
 }
 
@@ -159,8 +169,16 @@ const { op_hs_base64_encode, op_hs_base64_decode, op_hs_atob, op_hs_btoa } = cor
 /** Bytes as base64. */
 const toBase64 = (bytes) => op_hs_base64_encode(bytes, false);
 
-/** Base64 as bytes. */
-const fromBase64 = (text) => op_hs_base64_decode(String(text));
+/** Base64 as bytes, in a buffer the isolate's cap counts: three bytes for
+ *  each four characters before the first `=`, cut to what the characters
+ *  that are base64 make. */
+const fromBase64 = (text) => {
+  const s = String(text);
+  const end = s.indexOf('=');
+  const bytes = new Uint8Array(Math.floor(((end < 0 ? s.length : end) * 3) / 4));
+  const written = op_hs_base64_decode(s, bytes);
+  return written === bytes.length ? bytes : bytes.slice(0, written);
+};
 
 globalThis.btoa = (text) => {
   const encoded = op_hs_btoa(String(text));

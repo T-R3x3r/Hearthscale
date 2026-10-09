@@ -80,6 +80,9 @@ struct Started {
 
 pub enum LinkError {
     AlreadyLinked,
+    /// A token of another account service is kept: a new link would write
+    /// over the only token that can remove this device from that account.
+    LinkedElsewhere(String),
     /// The keychain holds no iroh secret and cannot keep one.
     NoKeychain,
     /// The service did not start the link: its own words, or the words of
@@ -153,9 +156,10 @@ impl Account {
         if let Some(url) = joined {
             return Ok(url);
         }
-        let record = self.record().map_err(LinkError::Failed)?;
-        if record.is_some_and(|r| r.api == self.origin) {
-            return Err(LinkError::AlreadyLinked);
+        match self.record().map_err(LinkError::Failed)? {
+            Some(record) if record.api == self.origin => return Err(LinkError::AlreadyLinked),
+            Some(record) => return Err(LinkError::LinkedElsewhere(record.api)),
+            None => {}
         }
         let secret = iroh_secret(&self.secrets).map_err(|_| LinkError::NoKeychain)?;
         let started = self.start(&secret).await.map_err(LinkError::StartFailed)?;

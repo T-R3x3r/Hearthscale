@@ -26,10 +26,9 @@ impl AuthorityLog {
     /// Opens the log and reads the last sequence number so new lines
     /// continue it.
     pub fn open(file: &Path, appended: impl Fn(u64) + Send + Sync + 'static) -> AuthorityLog {
-        let last = read(file)
+        let last = entries(&fs::read_to_string(file).unwrap_or_default())
             .last()
-            .and_then(|entry| entry.get("seq"))
-            .and_then(Value::as_u64)
+            .and_then(|entry| entry.get("seq").and_then(Value::as_u64))
             .unwrap_or(0);
         AuthorityLog {
             file: file.to_path_buf(),
@@ -60,10 +59,9 @@ impl AuthorityLog {
     }
 
     /// The entries after a sequence number, at most `limit`, as the file
-    /// holds them.
+    /// holds them; the lines past the last one answered are not parsed.
     pub fn after(&self, seq: u64, limit: usize) -> Vec<Value> {
-        read(&self.file)
-            .into_iter()
+        entries(&fs::read_to_string(&self.file).unwrap_or_default())
             .filter(|entry| {
                 entry
                     .get("seq")
@@ -75,13 +73,10 @@ impl AuthorityLog {
     }
 }
 
-fn read(file: &Path) -> Vec<Value> {
-    let Ok(text) = fs::read_to_string(file) else {
-        return Vec::new();
-    };
+/// The acts of the log's text, each parsed when it is reached.
+fn entries(text: &str) -> impl Iterator<Item = Value> + '_ {
     // A torn last line from a crash is not an act.
     text.split('\n')
         .filter(|line| !line.is_empty())
         .filter_map(|line| serde_json::from_str(line).ok())
-        .collect()
 }

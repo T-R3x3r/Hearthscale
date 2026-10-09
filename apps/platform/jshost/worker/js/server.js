@@ -13,7 +13,7 @@ const {
   op_hs_url_set,
   op_hs_form_parse,
   op_hs_form_serialize,
-  op_hs_random,
+  op_hs_random_fill,
   op_hs_resolve,
   op_hs_module,
 } = core.ops;
@@ -217,14 +217,13 @@ function getRandomValues(array) {
       'QuotaExceededError',
     );
   }
-  new Uint8Array(array.buffer, array.byteOffset, array.byteLength).set(
-    op_hs_random(array.byteLength),
-  );
+  op_hs_random_fill(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
   return array;
 }
 
 function randomUUID() {
-  const bytes = op_hs_random(16);
+  const bytes = new Uint8Array(16);
+  op_hs_random_fill(bytes);
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -291,9 +290,9 @@ class Headers {
 /** A body as bytes, and the content type it implies. */
 function bodyOf(body) {
   if (body === undefined || body === null) return [null, null];
-  if (typeof body === 'string') return [core.encode(body), 'text/plain;charset=UTF-8'];
+  if (typeof body === 'string') return [encodeUtf8(body), 'text/plain;charset=UTF-8'];
   if (body instanceof URLSearchParams) {
-    return [core.encode(body.toString()), 'application/x-www-form-urlencoded;charset=UTF-8'];
+    return [encodeUtf8(body.toString()), 'application/x-www-form-urlencoded;charset=UTF-8'];
   }
   return [bytesOf(body), null];
 }

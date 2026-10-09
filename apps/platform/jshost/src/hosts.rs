@@ -12,8 +12,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use apps::catalogue::Catalogue;
-use authority::grants::GrantStore;
 use contract::app::{AppState, Lifetime, Manifest};
 use contract::authority::Right;
 use contract::catalogue::{Mount, RunningHost};
@@ -65,6 +63,28 @@ pub struct RunningCall {
     pub usage: Mutex<Option<Usage>>,
 }
 
+impl RunningCall {
+    /// A call under its context's call id, with `ms` to run.
+    fn new(
+        context: CallContext,
+        flags: Flags,
+        signal: CancellationToken,
+        progress: mpsc::UnboundedSender<String>,
+        ms: u64,
+    ) -> Arc<RunningCall> {
+        Arc::new(RunningCall {
+            call_id: context.call.clone().unwrap_or_default(),
+            context,
+            flags,
+            signal,
+            progress,
+            deadline: Arc::new(Deadline::new(ms)),
+            lost: AtomicBool::new(false),
+            usage: Mutex::new(None),
+        })
+    }
+}
+
 /// One running backend.
 pub struct Running {
     pub app: String,
@@ -97,6 +117,13 @@ pub struct Running {
 }
 
 impl Running {
+    /// The executor instance a call to the backend binds to: the worker's
+    /// pid and when the backend started, as `GET /apps/:id/environment`
+    /// names its host.
+    pub fn instance(&self) -> String {
+        format!("{}:{}", self.isolate.pid(), self.since)
+    }
+
     pub(crate) fn streams_of(
         &self,
     ) -> std::sync::MutexGuard<'_, HashMap<String, CancellationToken>> {
@@ -203,8 +230,6 @@ pub enum Failure {
 
 pub struct HostsOptions {
     pub worker: Arc<Worker>,
-    pub catalogue: Arc<Catalogue>,
-    pub grants: Arc<GrantStore>,
     pub app_data_dir: PathBuf,
     pub log: Arc<dyn Log>,
     pub deps: Deps,
@@ -272,7 +297,7 @@ impl Hosts {
         }];
         let mut seen: indexmap::IndexMap<String, Mount> = indexmap::IndexMap::new();
         let principal = PrincipalRef::App { id: app.into() };
-        for grant in self.options.grants.for_principal(&principal, None) {
+        for grant in self.options.deps.grants.for_principal(&principal, None) {
             let mode = match grant.right {
                 Right::FsRead => MountMode::Read,
                 Right::FsWrite => MountMode::ReadWrite,
@@ -300,8 +325,8 @@ impl Hosts {
     /// The hosts an app reaches now: the ones its manifest names and the
     /// ones the person granted it.
     pub fn network_of(&self, app: &str) -> Vec<String> {
-        let mut hosts: Vec<String> = self
-            .options
+        let deps = &self.options.deps;
+        let mut hosts: Vec<String> = deps
             .catalogue
             .manifest(app)
             .and_then(|m| m.environment)
@@ -312,8 +337,7 @@ impl Hosts {
             .collect();
         let principal = PrincipalRef::App { id: app.into() };
         hosts.extend(
-            self.options
-                .grants
+            deps.grants
                 .for_principal(&principal, None)
                 .into_iter()
                 .filter(|g| g.right == Right::NetHost)
@@ -338,7 +362,7 @@ impl Hosts {
     }
 
     async fn start(&self, app: &str) -> Result<Arc<Running>, String> {
-        let catalogue = &self.options.catalogue;
+        let catalogue = &self.options.deps.catalogue;
         if let Some(refused) = catalogue.runnable(app) {
             return Err(refused);
         }
@@ -421,13 +445,15 @@ impl Hosts {
                 idle.abort();
             }
             watch.end_requests();
+            let relay = &hosts.options.deps.relay;
+            relay.close_all(&watch.isolate.relay_owner()).await;
             if !watch.stopping.load(Ordering::SeqCst) {
                 hosts.log(
                     &watch.app,
                     LogLevel::Error,
                     &format!("the host ended: {why}"),
                 );
-                hosts.options.catalogue.crashed(&watch.app);
+                hosts.options.deps.catalogue.crashed(&watch.app);
             }
         });
 
@@ -471,9 +497,13 @@ impl Hosts {
     }
 
     /// A backend that is not a service stops after a while with no call.
+    /// The timer stays held while the calls are counted, so a call that
+    /// starts meanwhile finds the timer and ends it. The stop runs as a
+    /// task of its own, because the stop ends the timer's task.
     fn arm_idle(&self, running: &Arc<Running>) {
-        if let Some(idle) = locked(&running.idle).take() {
-            idle.abort();
+        let mut idle = locked(&running.idle);
+        if let Some(timer) = idle.take() {
+            timer.abort();
         }
         let service = running
             .manifest
@@ -485,10 +515,10 @@ impl Hosts {
         }
         let hosts = self.me.clone();
         let app = running.app.clone();
-        *locked(&running.idle) = Some(tokio::spawn(async move {
+        *idle = Some(tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(IDLE_MS)).await;
             if let Some(hosts) = hosts.upgrade() {
-                hosts.stop(&app, "idle").await;
+                tokio::spawn(async move { hosts.stop(&app, "idle").await });
             }
         }));
     }
@@ -512,11 +542,9 @@ impl Hosts {
     }
 
     /// The executor instance a call to an app binds to, starting its
-    /// backend: the worker's pid and when the backend started, as
-    /// `GET /apps/:id/environment` names its host.
+    /// backend.
     pub async fn instance_of(&self, app: &str) -> Result<String, String> {
-        let running = self.ensure(app).await?;
-        Ok(format!("{}:{}", running.isolate.pid(), running.since))
+        Ok(self.ensure(app).await?.instance())
     }
 
     /// One tool body in the app's backend. The call's time limit covers
@@ -536,16 +564,8 @@ impl Hosts {
         let running = self.ensure(&app).await.map_err(Failure::Refused)?;
         let call_id = context.call.clone().unwrap_or_default();
         let params = json!({ "callId": call_id, "name": tool, "input": input, "context": context });
-        let call = Arc::new(RunningCall {
-            call_id,
-            context,
-            flags,
-            signal,
-            progress,
-            deadline: Arc::new(Deadline::new(timeout_ms.unwrap_or(TOOL_MS))),
-            lost: AtomicBool::new(false),
-            usage: Mutex::new(None),
-        });
+        let ms = timeout_ms.unwrap_or(TOOL_MS);
+        let call = RunningCall::new(context, flags, signal, progress, ms);
         let answer = self.bound(&running, &call, "tool.execute", params).await?;
         Ok((answer, locked(&call.usage).take()))
     }
@@ -560,23 +580,14 @@ impl Hosts {
         signal: CancellationToken,
     ) -> Result<Value, Failure> {
         let running = self.ensure(app).await.map_err(Failure::Refused)?;
-        let call_id = context.call.clone().unwrap_or_default();
         let (progress, _) = mpsc::unbounded_channel();
+        let flags = Flags {
+            mutating: false,
+            outbound: false,
+        };
+        let call = RunningCall::new(context, flags, signal, progress, TOOL_MS);
         let mut params = params;
-        params["callId"] = Value::String(call_id.clone());
-        let call = Arc::new(RunningCall {
-            call_id,
-            context,
-            flags: Flags {
-                mutating: false,
-                outbound: false,
-            },
-            signal,
-            progress,
-            deadline: Arc::new(Deadline::new(TOOL_MS)),
-            lost: AtomicBool::new(false),
-            usage: Mutex::new(None),
-        });
+        params["callId"] = Value::String(call.call_id.clone());
         self.bound(&running, &call, "reader.invoke", params).await
     }
 
@@ -646,7 +657,7 @@ impl Hosts {
                 pid: u64::from(running.isolate.pid()),
                 since: running.since.clone(),
             },
-            running.isolate.instance(),
+            running.instance(),
         ))
     }
 
@@ -654,7 +665,7 @@ impl Hosts {
     /// with no call; a service that fails to start is logged and tried
     /// again at the next change.
     pub async fn ensure_services(&self) {
-        for record in self.options.catalogue.records() {
+        for record in self.options.deps.catalogue.records() {
             if record.state != AppState::Enabled || !record.available {
                 continue;
             }
@@ -704,7 +715,7 @@ impl Hosts {
                 self.arm_idle(&running);
                 return;
             }
-            let catalogue = &self.options.catalogue;
+            let catalogue = &self.options.deps.catalogue;
             let backend = catalogue
                 .dir_of(app)
                 .is_some_and(|dir| dir.join("backend.js").is_file());
@@ -760,6 +771,8 @@ impl Hosts {
         .await;
         running.end_requests();
         running.isolate.close("the app host ended");
+        let relay = &self.options.deps.relay;
+        relay.close_all(&running.isolate.relay_owner()).await;
         let current = locked(&self.running)
             .get(app)
             .is_some_and(|r| Arc::ptr_eq(r, &running));

@@ -29,8 +29,16 @@ use super::terminal::{answer, confirm, open_card};
 /// How long the browser may take to come back.
 const CALLBACK_WAIT: Duration = Duration::from_secs(10 * 60);
 
-/// Hands an https address to the desktop's browser, with no shell that
-/// could read a character of the address as its own. The address is also
+/// Whether an address is a web page's, `https:` or `http:`: the system
+/// hands an address of any other scheme to whatever program claims it.
+fn is_web_address(url: &str) -> bool {
+    url.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")
+    })
+}
+
+/// Hands a web address to the desktop's browser, with no shell that could
+/// read a character of the address as its own. The address is also
 /// printed, so a shell with no desktop can be followed by hand.
 fn open_in_browser(url: &str) {
     let (program, args): (&str, Vec<&str>) = if cfg!(windows) {
@@ -154,6 +162,11 @@ async fn sign_in(
             login_id,
             authorization_url,
         } => {
+            if !is_web_address(&authorization_url) {
+                return Err(format!(
+                    "refused: the sign-in address {authorization_url} is not a web address"
+                ));
+            }
             println!("sign in at {authorization_url}");
             open_in_browser(&authorization_url);
             let params = tokio::time::timeout(CALLBACK_WAIT, callbacks.recv())

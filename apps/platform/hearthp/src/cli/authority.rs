@@ -162,6 +162,21 @@ fn words(entry: &AuthorityEntry) -> String {
     }
 }
 
+/// A line with each control character escaped: a view types the lines a
+/// terminal act holds, and an escape sequence in one would act on the
+/// person's terminal.
+fn printable(line: &str) -> String {
+    line.chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
 /// Prints every act after the last one printed, a page at a time, until a
 /// page comes back empty; answers the last one printed.
 async fn print(client: &Client, mut after: u64) -> Result<u64, Failure> {
@@ -173,7 +188,7 @@ async fn print(client: &Client, mut after: u64) -> Result<u64, Failure> {
             return Ok(after);
         }
         for entry in &page {
-            println!("{:>4} {}", entry.seq, words(entry));
+            println!("{:>4} {}", entry.seq, printable(&words(entry)));
             after = entry.seq;
         }
     }

@@ -185,17 +185,20 @@ impl SessionStore {
             }
             let id = node.file_name().to_string_lossy().into_owned();
             let row = known.remove(&id);
+            // A transcript read here is not kept: it is read again when a
+            // window or a turn opens it.
             let checked = fs::metadata(session_file_path(&self.dir(&id)))
                 .map_err(Error::from)
                 .and_then(|meta| {
                     if row.is_none_or(|r| r.bytes != meta.len()) {
-                        self.reindex(&mut inner, &id)
-                    } else {
-                        Ok(())
+                        self.reindex(&mut inner, &id)?;
+                        inner.loaded.remove(&id);
                     }
+                    Ok(())
                 });
             if let Err(e) = checked {
-                eprintln!("session {id}: {e}");
+                self.log
+                    .write("sessions", LogLevel::Warn, &format!("session {id}: {e}"));
             }
         }
         // Rows whose folder is gone describe nothing.
@@ -455,22 +458,25 @@ impl SessionStore {
             .unwrap_or(false))
     }
 
-    /// Delete removes the index row first, renames the folder, then removes
-    /// it; an interrupted delete resumes at the next start.
+    /// Delete renames the folder first, so a rename that fails leaves the
+    /// session whole; then it removes the index row and the folder. An
+    /// interrupted delete resumes at the next start.
     pub fn delete(&self, id: &str) -> Result<()> {
         let mut inner = self.lock();
+        let dir = self.dir(id);
+        let mut doomed = dir.as_os_str().to_owned();
+        doomed.push(".deleting");
+        let present = dir.exists();
+        if present {
+            fs::rename(&dir, &doomed)?;
+        }
         inner.index()?.delete(id)?;
         inner.loaded.remove(id);
         inner.frozen.remove(id);
         inner.last_opened.remove(id);
-        let dir = self.dir(id);
-        if !dir.exists() {
-            return Ok(());
+        if present {
+            fs::remove_dir_all(&doomed)?;
         }
-        let mut doomed = dir.as_os_str().to_owned();
-        doomed.push(".deleting");
-        fs::rename(&dir, &doomed)?;
-        fs::remove_dir_all(&doomed)?;
         Ok(())
     }
 

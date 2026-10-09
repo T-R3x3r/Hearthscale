@@ -36,6 +36,7 @@ use axum::{Json, Router};
 use contract::surface::ErrorCode;
 use ports::{Log, LogLevel};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use store::sessions::SessionStore;
 use tokio::sync::{mpsc, watch};
 
@@ -132,35 +133,44 @@ impl From<store::Error> for Failure {
     }
 }
 
-/// Who may pass: the live attachments, and the tokens refused so far, so
-/// each is logged once.
+/// The most refused tokens the gate remembers; past it, it starts again.
+const REFUSED_KEPT: usize = 1024;
+
+/// Who may pass: the live attachments, and the hashes of the tokens
+/// refused so far, so each is logged once.
 struct Gate {
     attachments: Arc<Attachments>,
     log: Arc<dyn Log>,
-    refused: Mutex<HashSet<String>>,
+    refused: Mutex<HashSet<[u8; 32]>>,
 }
 
 impl Gate {
     /// The caller a request's token names. A surface whose attachment
     /// ended retries with the same token from every call it has in flight,
-    /// so a refused token is one log line.
+    /// so a refused token is one log line, which names the start of the
+    /// token's SHA-256 and no part of the token.
     fn admit(&self, headers: &HeaderMap) -> Result<Caller, Failure> {
         let token = bearer(headers);
         if let Some(attachment) = token.as_deref().and_then(|t| self.attachments.resolve(t)) {
             return Ok(Caller::of(attachment));
         }
         if let Some(token) = token {
-            let first = self
-                .refused
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(token.clone());
+            let hash: [u8; 32] = Sha256::digest(token.as_bytes()).into();
+            let first = {
+                let mut refused = self.refused.lock().unwrap_or_else(|e| e.into_inner());
+                if refused.len() >= REFUSED_KEPT {
+                    refused.clear();
+                }
+                refused.insert(hash)
+            };
             if first {
-                let shown: String = token.chars().take(8).collect();
+                let shown: String = hash[..4].iter().map(|b| format!("{b:02x}")).collect();
                 self.log.write(
                     "auth",
                     LogLevel::Warn,
-                    &format!("unauthorized: token {shown}… names no live attachment"),
+                    &format!(
+                        "unauthorized: a token with the hash {shown}… names no live attachment"
+                    ),
                 );
             }
         }
