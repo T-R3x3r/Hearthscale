@@ -27,17 +27,17 @@ await call('hearthscale/ui/slots', {
 });
 ```
 
-A slot's `insets` are the distances, in the view's CSS pixels, from each edge of the view to the same edge of the slot: the slot above starts 280 pixels from the view's left edge, to leave room for a sidebar, and reaches the other three edges. Hearthscale anchors the slot by these distances, so it follows the tile in the same frame when the person resizes it, with no new report from your view. Report again when your own layout changes, such as when your sidebar folds.
+A slot's `insets` are the distances, in the view's CSS pixels, from each edge of the view to the same edge of the slot: the slot above starts 280 pixels from the view's left edge, to leave room for a sidebar, and reaches the other three edges. A distance below zero counts as zero. Hearthscale anchors the slot by these distances, so it follows the tile in the same frame when the person resizes it, with no new report from your view. Report again when your own layout changes, such as when your sidebar folds.
 
 Each slot has an `id` of your choosing, unique among the view's slots. A view reserves at most one `web` slot.
 
-Hearthscale draws a slot only when it is large enough: at least 280 pixels wide, a `chat` or `terminal` slot also at least 200 pixels high, and a `composer` or `cards` slot with at least 200 pixels of the view above its bottom edge, the room they grow into. A slot that shrinks below that goes, and comes back when there is room again. Every new document of your view starts with no slots, so reserve them each time the view starts, as the [first app](/docs/developers/start/first-app) does.
+Hearthscale draws a `chat`, `composer`, `cards` or `terminal` slot only when it is large enough: at least 280 pixels wide, a `chat` or `terminal` slot also at least 200 pixels high, and a `composer` or `cards` slot with at least 200 pixels of the view above its bottom edge, the room they grow into. A slot that shrinks below that goes, and comes back when there is room again. A `web` slot takes the page at any size. Every new document of your view starts with no slots, so reserve them each time the view starts, as the [first app](/docs/developers/start/first-app) does.
 
 Only a view that fills a tab reserves slots: a view in its app's rail tab or in a tab of its own. A view under a tool result, in a modal or in a quick action's tab is refused.
 
 ## The chat {#chat}
 
-A `chat` slot shows a conversation of the app's own agent: the transcript, and the composer with the model picker, the permission level, the person's attachments, the context chips of the window's views, and the approval cards that belong there. An app with no `agent` gets no chat.
+A `chat` slot shows a conversation of the app's own agent: the transcript, and the composer with the model picker, the permission level, the person's attachments, the context chips of the window's views, and the approval cards that belong there. A conversation needs the app's `agent`: in an app with none, the first message is refused.
 
 ```javascript
 let session = null;
@@ -58,9 +58,9 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 };
 ```
 
-`session` names the conversation to show, by its id. With `session` set to `null` the slot shows a new conversation, and the person's first message creates it, in `project` when you name one of the app's projects. Hearthscale then sends `hearthscale/ui/slot-session` with the slot's `id` and the new conversation's id, and shows that conversation at once. Report the slot again with the new id, as above, so your next report does not take the slot back to a new conversation. The same notification comes when the person opens a helper or a fork of the conversation in the slot, and when your view's message starts a new conversation.
+`session` names the conversation to show, by its id; a slot that names a conversation of another app stays empty. With `session` set to `null` the slot shows a new conversation, and the person's first message creates it, in `project` when you name one of the app's projects. Hearthscale then sends `hearthscale/ui/slot-session` with the slot's `id` and the new conversation's id, and shows that conversation at once. Report the slot again with the new id, as above, so your next report does not take the slot back to a new conversation. The same notification comes when the person opens a helper or a fork of the conversation in the slot, and when your view's message starts a new conversation.
 
-A view in the app's rail tab keeps that tab's conversation in its first `chat` slot: when the person comes back to the tab, Hearthscale moves the slot to the tab's conversation and tells your view with `slot-session`.
+A view in the app's rail tab keeps that tab's conversation in its first `chat` slot: when the slot is first drawn, and each time the window opens another conversation of the app in that tab, Hearthscale moves the slot to it and tells your view with `slot-session`. When the person moves the slot to another conversation, the tab follows.
 
 Your view never receives what the person types into the slot. To list the app's conversations, to read their entries or to start one, name `sessions` in `uses` and call the [`hearthscale/sessions/*` extensions](/docs/developers/reference/bridge#sessions). To put words into the slot's composer, send a message with `send: false`; see [Messages](/docs/developers/views/context#messages).
 
