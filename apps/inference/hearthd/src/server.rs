@@ -454,15 +454,13 @@ async fn local_models_pin(
 #[derive(serde::Deserialize)]
 struct UnloadRequest {
     id: String,
-    #[serde(default)]
-    force: bool,
 }
 
 async fn local_models_unload(
     State(state): State<SharedState>,
     Json(req): Json<UnloadRequest>,
 ) -> Response {
-    match state.unload(&req.id, req.force).await {
+    match state.unload(&req.id).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => refuse(e),
     }

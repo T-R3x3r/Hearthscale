@@ -2382,24 +2382,22 @@ impl AppState {
     }
 
     /// Explicitly unloads a model, pinned or not; refused while a request
-    /// streams through it unless forced.
-    pub async fn unload(&self, id: &str, force: bool) -> Result<()> {
+    /// streams through it or it loads.
+    pub async fn unload(&self, id: &str) -> Result<()> {
         let _plan = self.residency.lock().await;
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
+        let label = self.label(&model);
         let active = self.active(id);
-        if active > 0 && !force {
-            return Err(fail(
-                "no_capacity",
-                format!("{id} is answering {active} request(s); it unloads when they end"),
-            ));
+        if active > 0 {
+            return Err(fail("no_capacity", busy(&label, active, "Unload it")));
         }
         if let Some(router) = self.routers.lock().await.get(&model.engine) {
             if router.status(id).map(|m| m.status) == Some(RouterStatus::Loading) {
                 return Err(fail(
                     "no_capacity",
-                    format!("{id} is loading; it can be unloaded once it is loaded"),
+                    format!("{label} is loading. Unload it once it has loaded."),
                 ));
             }
             router.unload(id).await?;
@@ -3041,16 +3039,14 @@ impl AppState {
                 entry.is_some_and(|r| r.downloading.is_some()),
             )
         };
+        let label = self.label(&model);
         if active > 0 {
-            return Err(fail(
-                "no_capacity",
-                format!("{id} is answering {active} request(s); it can be deleted when they end"),
-            ));
+            return Err(fail("no_capacity", busy(&label, active, "Delete it")));
         }
         if downloading {
             return Err(fail(
                 "no_capacity",
-                format!("{id} is downloading; cancel the download first"),
+                format!("{label} is downloading. Cancel the download first."),
             ));
         }
         if let Some(router) = self.routers.lock().await.get(&model.engine) {
@@ -3159,4 +3155,15 @@ impl AppState {
         self.renders.shutdown().await;
         self.router_stop_all().await;
     }
+}
+
+/// The refusal of an action on a model that answers requests, and when to
+/// take the action instead.
+fn busy(label: &str, active: u32, action: &str) -> String {
+    let (requests, end) = if active == 1 {
+        ("request", "it ends")
+    } else {
+        ("requests", "they end")
+    };
+    format!("{label} is answering {active} {requests}. {action} once {end}.")
 }
