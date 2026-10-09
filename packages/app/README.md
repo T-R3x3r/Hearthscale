@@ -7,9 +7,15 @@ tab's web page (`HostSlot`). The package carries no runtime: the app host serves
 itself, so a bundle with the package marked external ships nothing of the
 platform.
 
-`npm run contract` in `apps/platform/scripts` writes
-`apps/landing/public/app.schema.json` from the schema the platform checks
-every manifest against; the schema is never edited by hand.
+```sh
+npm install --save-dev @hearthscale/app
+```
+
+Type-check a backend with `"lib": ["ES2022", "DOM"]`: `AppContext.signal`
+is an `AbortSignal` and `models.complete` answers an `AsyncIterable`. That
+library also declares `fetch` and `URL`, which the backend's engine does not
+have; a backend reaches the network with `ctx.net`. The manifest's schema is
+`https://hearthscale.com/app.schema.json`.
 
 A view draws with the UI kit, `@hearthscale/app-ui` beside this package:
 the tokens, the `hs-*` classes, React parts and the Remix Icon font the host
