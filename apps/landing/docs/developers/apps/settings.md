@@ -26,20 +26,20 @@ Declare each setting as a property of a JSON Schema object, with the value it ha
 }
 ```
 
-A setting is a `boolean`, a `string`, a `number` or an `integer`, with a `title`, a `default`, and an optional `description`, which shows in a tooltip of its row. A string may take `enum`, `minLength`, `maxLength` and `pattern`; a number `minimum`, `maximum` and `multipleOf`. A setting's name starts with a letter and holds letters, digits and `_`.
+A setting is a `boolean`, a `string`, a `number` or an `integer`, with a `title`, a `default`, and an optional `description`, which shows in a tooltip of its row. A string may take `enum`, `minLength`, `maxLength` and `pattern`; a number `minimum`, `maximum` and `multipleOf`. A setting's name starts with a letter and holds letters, digits and `_`. Each default must fit its own setting, or the manifest is refused.
 
-The person finds them on the app's page in **Settings**, which the **App settings** entry of the rail button's menu opens too. The page draws each one with Hearthscale's own controls, in the groups of `layout`, where every setting sits in exactly one group: a switch for a boolean, a picker for a string with `enum`, and a field for any other. Without `layout`, the settings show in one group, in the order the schema declares them. Each change is stored at once. A value the schema refuses is not stored: the page says why, such as `The value of "limit" must be <= 50.`, and the field goes back to the value before. Hearthscale stores the values on this computer, and keeps them when the app is removed, until the person deletes what it left behind.
+The person finds them on the app's page in **Settings**, which the **App settings** entry of the rail button's menu opens too. The page draws each one with Hearthscale's own controls, in the groups of `layout`, where every setting sits in exactly one group: a switch for a boolean, a picker for a string with `enum`, and a field for any other. Without `layout`, the settings show in one group, in the order the schema declares them. Each change is stored as the person makes it: a switch or a pick at once, a field when it loses the focus or on Enter. A value the schema refuses is not stored: the page says why, such as `The value of "limit" must be <= 50.`, and the field goes back to the value before. Hearthscale stores the values on this computer, and keeps them when the app is removed, until the person deletes what it left behind.
 
-A `tool` item of a group is a button that calls one of the app's tools with `{}`: one its views may call, or a tool of its MCP server. A tool whose result names a view opens that view in a modal over the settings; any other shows its text, or the words of its failure, in a tooltip of the button. A tool for the app's views alone, `"visibility": ["app"]`, is the usual choice. A press is the person's own act, as a [quick action](/docs/developers/apps/surfaces#quick-actions) is.
+A `tool` item of a group is a button that calls one of the app's tools with `{}`: one its views may call, or a tool of its MCP server. A tool whose result names a view opens that view in a modal over the settings; any other shows its text, or the words of its failure, in a tooltip of the button. A tool for the app's views alone, `"visibility": ["app"]`, is the usual choice. A press is the person's own act, as a [quick action](/docs/developers/apps/surfaces#quick-actions) is: a tool that changes something or sends data out runs with no card at Auto and above, and Supervised asks once, with a card that names the button.
 
 ### Read them
 
 The backend reads every value with `ctx.settings.get()` and hears each change with `ctx.settings.on('changed', fn)`, which needs no entry in `uses`:
 
 ```javascript
-const { units, limit } = await ctx.settings.get();
+let { units, limit } = await ctx.settings.get();
 ctx.settings.on('changed', (values) => {
-  limit = values.limit;
+  ({ units, limit } = values);
 });
 ```
 
@@ -56,7 +56,7 @@ app.onhostcontextchanged = (changed) => {
 
 ## Mentions {#mentions}
 
-When the person types `@` in the composer, the list shows the items of every enabled app that declares `mentions`: a note, a part, a contact. A picked item rides the message, and the model reads the app, the item's name and its address, and reaches it through the app's tools.
+When the person types `@` in the composer, the list shows the items of every enabled app that declares `mentions`: a note, a part, a contact. A picked item rides the message, and the model reads the app, the item's name, its title and media type when you give them, and its address, and reaches it through the app's tools.
 
 ```json title="app.json"
 "mentions": { "tool": "search_mentions" }
@@ -73,4 +73,4 @@ tools: {
 },
 ```
 
-The tool may be a tool of the app's MCP server, as OpenAI's `mentions/search` extension declares it. Declare it with `"visibility": ["app"]` when no agent needs it. The `@` list is a consent fact: once the person enables the app, it runs as they type, at every permission level, so keep the tool to reading.
+The tool may be a tool of the app's MCP server; `hearthscale import` turns the tool that OpenAI's `mentions/search` extension marks into this field. Declare it with `"visibility": ["app"]` when no agent needs it. The `@` list is a consent fact: once the person enables the app, it runs as they type, at every permission level, so keep the tool to reading. An app whose search fails, or answers no `{ items }`, shows no items, and your app's log says why.

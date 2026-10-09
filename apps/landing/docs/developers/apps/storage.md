@@ -29,17 +29,17 @@ const format = (await ctx.store.get('preferredFormat')) ?? 'plain';
 await ctx.store.delete('preferredFormat');
 ```
 
-A key that was never set comes back as `null`. Avoid keeping a second copy of state the platform already owns, such as conversations.
+A key that was never set comes back as `null`. Hearthscale writes the changes one after another, so changes the backend and the views make at the same time are all kept. Avoid keeping a second copy of state the platform already owns, such as conversations.
 
 The app's views read and write the same values with `hearthscale/store/get`, `set` and `delete`, which `store` in `uses` gives them too. A view reaches only keys of 1 to 128 letters, digits, `_`, `.`, `:` and `-`, so give such keys to the values both sides share. A view also has [browser storage](/docs/developers/views/display#storage), which your app's views share on this computer only; keep a view's own place, such as its scroll or its open item, with [widget state](/docs/developers/views/display#state).
 
 ## Store secrets
 
-Declare `secrets` and use `ctx.secrets.set(name, value)`, `ctx.secrets.get(name)` and `ctx.secrets.delete(name)`, for example when the person signs out. Values live in the operating system's keychain, and a name that was never set comes back as `null`. When the person removes your app, its secrets stay with its data, in case they install it again, until they delete what it left behind. Keep secret values out of the manifest, the store, events, tool results and the log. To sign the person in to a service with OAuth, use `ctx.oauth` instead, which keeps and refreshes the tokens for you; see [Sign in to a service](/docs/developers/apps/sign-in).
+Declare `secrets` and use `ctx.secrets.set(name, value)`, `ctx.secrets.get(name)` and `ctx.secrets.delete(name)`, for example when the person signs out. Values live in the operating system's keychain, and a name that was never set comes back as `null`. When the person removes your app, its secrets stay with its data, in case they install it again, until they delete what it left behind under **Left behind** on the Permissions page of Settings. Keep secret values out of the manifest, the store, events, tool results and the log. To sign the person in to a service with OAuth, use `ctx.oauth` instead, which keeps and refreshes the tokens for you; see [Sign in to a service](/docs/developers/apps/sign-in).
 
 ## Keep blobs as assets
 
-`ctx.assets.put(bytes, mediaType, name?)` stores bytes and answers an id; `ctx.assets.get(id)` reads them back; `ctx.assets.import(path, mediaType)` copies a file out of a mount; `ctx.fs.export(asset, path)` writes one into a read-write mount. Both need `roots` in `uses`. An asset answered in a tool result belongs to that conversation and shows in the transcript. A file the app makes for the person goes into a mount they granted.
+`ctx.assets.put(bytes, mediaType, name?)` stores bytes and answers an id; `ctx.assets.get(id)` reads them back; `ctx.assets.import(path, mediaType)` copies a file out of a mount; `ctx.fs.export(asset, path)` writes one into a read-write mount, and inside a tool body only from a tool declared `mutating`. Both need `roots` in `uses`. An asset answered in a tool result belongs to that conversation and shows in the transcript. A file the app makes for the person goes into a mount they granted.
 
 ## The app's own folder {#data}
 
@@ -47,7 +47,7 @@ Every backend has a read-write mount `data` on the app's own folder in Hearthsca
 
 ## Files the person granted
 
-With `roots`, `ctx.fs.read`, `list`, `write` and `edit` work on paths inside a mount, `{ root: mount.handle, path }`. See [Roots](/docs/developers/apps/roots).
+With `roots`, `ctx.fs.read`, `list`, `write` and `edit` work on paths inside a mount, `{ root: mount.handle, path }`; `write` and `edit` need a read-write mount and, inside a tool body, a tool declared `mutating`. See [Roots](/docs/developers/apps/roots).
 
 ## Talk to the views
 
@@ -63,8 +63,9 @@ let ctx;
 module.exports = {
   async activate(context) {
     ctx = context;
-    const index = (await ctx.store.get('index')) ?? [];
-    await ctx.log('info', 'Loaded ' + index.length + ' entries');
+    const index = await ctx.store.get('index');
+    const entries = Array.isArray(index) ? index : [];
+    await ctx.log('info', 'Loaded ' + entries.length + ' entries');
   },
   tools: {/* … */},
 };
@@ -74,6 +75,6 @@ The backend starts the first time the app is needed, stops after a minute with n
 
 ## Stop cleanly
 
-Every time Hearthscale stops the backend, `ctx.signal` aborts, and then `deactivate()` runs if the app exports one: when the app is disabled, updated or removed, when a grant changes its mounts, when it has been idle for a minute, when it fails to activate, and when Hearthscale quits. Stop timers, close connections and end network requests there.
+Every time Hearthscale stops the backend, `ctx.signal` aborts, and then `deactivate()` runs if the app exports one: when the app is disabled, updated or removed, when a grant changes its mounts, when it has been idle for a minute, when it fails to activate, and when Hearthscale quits. Stop timers, close connections and end network requests there; `deactivate()` has two seconds before the backend ends.
 
 A tool call has its own `run.signal`, which aborts when that call is stopped.
