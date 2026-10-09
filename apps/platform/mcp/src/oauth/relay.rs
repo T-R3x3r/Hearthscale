@@ -42,6 +42,10 @@ use crate::transport::{parse_challenge, tls};
 
 const REFRESH_SWEEP: Duration = Duration::from_secs(5 * 60);
 
+/// The refusal of a sign-in whose card was declined or closed; the
+/// desktop's Connectors page shows no notice for it.
+const SIGN_IN_DECLINED: &str = "the sign-in card was declined or closed";
+
 fn token_account(connector: &str) -> String {
     format!("connector:{connector}/oauth")
 }
@@ -268,7 +272,7 @@ impl OAuthRelay {
     /// Starts one login: discovery, the grant choice, a client identity,
     /// the card, and the address or the code. Fails with
     /// `needs_client_registration` when a server that offers registration
-    /// issues no client, and `consent.refused` when the card is refused or
+    /// issues no client, and "the sign-in card was declined or closed" when the card is refused or
     /// a sign-out, a removal or a new sign-in closes it.
     pub async fn start_login(
         &self,
@@ -350,7 +354,7 @@ impl OAuthRelay {
             .await;
         self.release(&config.id, wait.0);
         if !answer.allow {
-            return Err("consent.refused".into());
+            return Err(SIGN_IN_DECLINED.into());
         }
         let codes = pkce();
         let login_id = Uuid::new_v4().to_string();
