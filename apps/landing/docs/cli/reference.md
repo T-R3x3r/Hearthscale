@@ -20,14 +20,17 @@ description: Every hearthd command, and how scripts use them.
 | `hearthd huggingface`, or with `set` or `clear`                  | The [Hugging Face token](/docs/cli/use/account#token).             |
 | `hearthd reports`, or with `on`, `off` or `sent`                 | [Performance reports](/docs/app/settings/privacy#share-reports).   |
 | `hearthd id`                                                     | This Server's endpoint id.                                         |
-| `hearthd hello`, `hearthd chat`                                  | Check that the Server answers; send one chat prompt.               |
+| `hearthd hello`, `hearthd chat --model <id> <prompt>`            | Check that the Server answers; send one chat prompt.               |
 
-`hearthd <command> --help` explains a command and its options.
+`hearthd <command> --help` explains a command and its options, and `hearthd --version` prints the version.
+
+`hello` and `chat` reach the Server on this computer. With `--node <endpoint id>`, they reach a Server on another computer instead, which must allow this one: `hearthd id --client` prints the id to allow.
 
 ## In scripts {#scripts}
 
-- `hearthd status`, `hearthd access`, `models list`, `models search`, `runtime list` and `requests list` take `--json` and print the Server's own data.
-- `models install`, `models delete` and `runtime remove` ask first. In a script, add `--yes`. `runtime install` does not ask.
-- A command that picks from a list in a terminal needs the name in a script, such as `hearthd models load hearthscale/qwen3-4b`.
+- `hearthd status`, `hearthd access`, `models list`, `models search`, `runtime list` and `requests list` take `--json` and print the Server's own data. `reports sent` always prints JSON.
+- `models install`, `models delete` and `runtime remove` ask first. In a script, add `--yes` (or `-y`): without it, the command stops with an error, because no one can answer. `runtime install` does not ask.
+- A command that picks from a list in a terminal needs the name in a script, such as `hearthd models load hearthscale/qwen3-4b`. A computer in `access` and a request in `requests` can be named by the first characters of their id, as long as only one matches.
+- `hearthd` with no command needs a terminal. In a script, use the commands.
 - Output to a file or a pipe has no colour and keeps every column whole. `NO_COLOR` turns colour off in a terminal too.
 - A command that fails prints the reason and exits with status 1. A command with a wrong option or argument exits with status 2.
