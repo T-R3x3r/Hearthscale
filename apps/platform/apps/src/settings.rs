@@ -63,10 +63,6 @@ fn setting_value(value: &Value) -> SettingValue {
     }
 }
 
-fn refused(code: ErrorCode, message: impl Into<String>) -> Refusal {
-    Refusal::new(code, message)
-}
-
 impl AppSettings {
     /// Reads the file; one that does not parse, or holds anything but
     /// values by app, stops the boot with its path.
@@ -115,9 +111,9 @@ impl AppSettings {
         let manifest = self
             .catalogue
             .manifest(app)
-            .ok_or_else(|| refused(ErrorCode::NotFound, format!("no app \"{app}\"")))?;
+            .ok_or_else(|| Refusal::new(ErrorCode::NotFound, format!("no app \"{app}\"")))?;
         let settings = manifest.settings.ok_or_else(|| {
-            refused(
+            Refusal::new(
                 ErrorCode::NotFound,
                 format!("{} declares no settings", manifest.name),
             )
@@ -138,7 +134,7 @@ impl AppSettings {
     pub fn set(&self, app: &str, body: &Value) -> Result<Map<String, Value>, Refusal> {
         let (name, settings) = self.declared(app)?;
         let Some(Value::Object(set)) = body.as_object().and_then(|b| b.get("set")) else {
-            return Err(refused(
+            return Err(Refusal::new(
                 ErrorCode::Invalid,
                 "the body is { set: { <setting>: <value> } }",
             ));
@@ -146,7 +142,7 @@ impl AppSettings {
         let properties = &settings.schema.properties;
         for (key, value) in set {
             let Some(property) = properties.get(key) else {
-                return Err(refused(
+                return Err(Refusal::new(
                     ErrorCode::Invalid,
                     format!("{name} declares no setting \"{key}\""),
                 ));
@@ -156,7 +152,7 @@ impl AppSettings {
                 value,
                 &format!("the value of \"{key}\""),
             ) {
-                return Err(refused(ErrorCode::Invalid, problem));
+                return Err(Refusal::new(ErrorCode::Invalid, problem));
             }
         }
         let mut kept = self.kept();
@@ -175,7 +171,7 @@ impl AppSettings {
         let mut next = kept.clone();
         next.insert(app.to_string(), next_values);
         self.save(&next)
-            .map_err(|e| refused(ErrorCode::Refused, e))?;
+            .map_err(|e| Refusal::new(ErrorCode::Refused, e))?;
         *kept = next;
         let values = current(kept.get(app), &settings);
         drop(kept);

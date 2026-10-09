@@ -13,7 +13,7 @@
 //! forgets them either way.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
 use authority::log::AuthorityLog;
 use authority::principals::Refusal;
@@ -39,6 +39,7 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
+use toolkit::locked;
 use url::Url;
 use uuid::Uuid;
 
@@ -61,10 +62,6 @@ const PROTOCOL_PARAMS: [&str; 8] = [
     "scope",
     "resource",
 ];
-
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// What a backend's `oauth.login` asks for, checked field by field.
 #[derive(Debug, Clone)]

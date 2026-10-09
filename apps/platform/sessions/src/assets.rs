@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use std::io::SeekFrom;
 use std::path::Path;
 
+use authority::Error;
+use authority::http::body_of;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Path as RouteId, Query, State};
@@ -19,7 +21,7 @@ use ports::CancellationToken;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
-use crate::{Answer, No, Shared, body_of, no, ok};
+use crate::{Answer, Shared, ok};
 
 /// The most one upload may carry.
 const UPLOAD_MAX: usize = 256 * 1024 * 1024;
@@ -41,7 +43,7 @@ async fn upload(
     body: Bytes,
 ) -> Answer {
     let Some(session) = query.get("session").filter(|s| !s.is_empty()).cloned() else {
-        return Err(no(ErrorCode::Invalid, "session is required"));
+        return Err(Error::refused(ErrorCode::Invalid, "session is required"));
     };
     s.own(&session)?;
     let owner = AssetOwner {
@@ -62,15 +64,18 @@ async fn upload(
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(0);
     if length > UPLOAD_MAX as u64 {
-        return Err(no(ErrorCode::Invalid, "an upload carries at most 256 MB"));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "an upload carries at most 256 MB",
+        ));
     }
     if body.is_empty() {
-        return Err(no(ErrorCode::Invalid, "the upload is empty"));
+        return Err(Error::refused(ErrorCode::Invalid, "the upload is empty"));
     }
     let asset = s
         .assets
         .publish(&body, media_type, &owner, name)
-        .map_err(|e| no(ErrorCode::StorageFull, e.to_string()))?;
+        .map_err(|e| Error::refused(ErrorCode::StorageFull, e.to_string()))?;
     Ok((
         StatusCode::CREATED,
         axum::Json(serde_json::to_value(asset).unwrap_or_default()),
@@ -85,7 +90,7 @@ async fn describe(State(s): State<Shared>, RouteId(id): RouteId<String>, body: B
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     else {
-        return Err(no(ErrorCode::Invalid, "session is required"));
+        return Err(Error::refused(ErrorCode::Invalid, "session is required"));
     };
     s.own(session)?;
     let owner = AssetOwner {
@@ -97,7 +102,10 @@ async fn describe(State(s): State<Shared>, RouteId(id): RouteId<String>, body: B
         .held(&id, &owner)
         .map_err(|e| s.fault("POST /assets/describe", e))?
     {
-        return Err(no(ErrorCode::NotFound, "this session holds no such asset"));
+        return Err(Error::refused(
+            ErrorCode::NotFound,
+            "this session holds no such asset",
+        ));
     }
     let signal = CancellationToken::new();
     let _hung_up = signal.clone().drop_guard();
@@ -107,7 +115,7 @@ async fn describe(State(s): State<Shared>, RouteId(id): RouteId<String>, body: B
         } else {
             ErrorCode::Refused
         };
-        return Err(no(code, message));
+        return Err(Error::refused(code, message));
     }
     ok(json!({ "described": true }))
 }
@@ -122,10 +130,10 @@ async fn bytes(
         .get(&id)
         .map_err(|e| s.fault("GET /assets", e))?
         .filter(|a| !a.references.is_empty())
-        .ok_or_else(|| no(ErrorCode::NotFound, "no such asset"))?;
+        .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such asset"))?;
     let path = s.assets.path(&id);
     let Ok(size) = tokio::fs::metadata(&path).await.map(|m| m.len()) else {
-        return Err(no(
+        return Err(Error::refused(
             ErrorCode::Unavailable,
             "the asset\u{2019}s bytes are missing",
         ));
@@ -136,7 +144,7 @@ async fn bytes(
         .map(String::from);
     let mut answer = ranged_body(&path, size, range.as_deref())
         .await
-        .map_err(|e| No::Failed(e.to_string()))?;
+        .map_err(|e| Error::Failed(e.to_string()))?;
     let out = answer.headers_mut();
     if let Ok(value) = asset.media_type.parse() {
         out.insert(header::CONTENT_TYPE, value);

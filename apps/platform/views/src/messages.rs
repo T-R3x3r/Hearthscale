@@ -1,6 +1,7 @@
 //! What a hosted view sends: a message to a conversation of its app, as
 //! the view's words, and the bytes it uploads.
 
+use authority::http::{body_of, fault, refused};
 use authority::principals::Caller;
 use axum::Extension;
 use axum::Json;
@@ -19,8 +20,8 @@ use ports::sessions::CreateOptions;
 use serde_json::{Value, json};
 use toolkit::js;
 
+use crate::Shared;
 use crate::contexts::{BASE64, CONTEXT_CHARS, checked_block, title_of};
-use crate::{Shared, body_of, failed, refusal, refused};
 
 /// The largest upload a view makes, in bytes.
 const UPLOAD_BYTES: usize = 64 * 1024 * 1024;
@@ -54,7 +55,7 @@ pub(crate) async fn message(
     };
     let view = match views.instance_of(&caller, body.get("instance")) {
         Ok(view) => view,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let Some(Value::Array(content)) = body.get("content") else {
         return refused(ErrorCode::Invalid, "content is a list of content blocks");
@@ -136,7 +137,7 @@ pub(crate) async fn message(
                 "the conversation this view belongs to is gone",
             );
         }
-        Err(e) => return failed(e),
+        Err(e) => return fault(e),
     };
     if view.session.is_none() && shown.app != view.app {
         return refused(
@@ -165,7 +166,7 @@ pub(crate) async fn message(
             origin: Origin::View,
         }) {
             Ok(session) => session,
-            Err(e) => return failed(e),
+            Err(e) => return fault(e),
         }
     } else {
         home
@@ -191,7 +192,7 @@ pub(crate) async fn message(
         let name = format!("picture {}", at + 1);
         let bytes = match BASE64.decode(data) {
             Ok(bytes) => bytes,
-            Err(e) => return failed(e),
+            Err(e) => return fault(e),
         };
         let asset = match views.assets.publish(
             &bytes,
@@ -203,7 +204,7 @@ pub(crate) async fn message(
             Some(&name),
         ) {
             Ok(asset) => asset,
-            Err(e) => return failed(e),
+            Err(e) => return fault(e),
         };
         parts.push(UserPart::Asset {
             asset: asset.id,
@@ -213,7 +214,7 @@ pub(crate) async fn message(
     }
     match views.contexts.take(&caller.attachment.id, &session) {
         Ok(context) => parts.extend(context),
-        Err(words) => return failed(words),
+        Err(words) => return fault(words),
     }
     if parts.is_empty() {
         return refused(ErrorCode::Invalid, "the message has nothing to send");
@@ -226,7 +227,7 @@ pub(crate) async fn message(
             origin: Origin::View,
         },
     ) {
-        return failed(words);
+        return fault(words);
     }
     views.surface.note_message(&session, &caller.attachment);
     (views.emit)(PlatformEvent::SessionChanged {
@@ -246,7 +247,7 @@ pub(crate) async fn upload(
     let body = body_of(&body);
     let view = match views.instance_of(&caller, body.get("instance")) {
         Ok(view) => view,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let text = |key: &str| body.get(key).and_then(Value::as_str);
     let (Some(name), Some(media_type), Some(blob)) =
@@ -259,7 +260,7 @@ pub(crate) async fn upload(
     };
     let bytes = match BASE64.decode(blob) {
         Ok(bytes) => bytes,
-        Err(e) => return failed(e),
+        Err(e) => return fault(e),
     };
     if bytes.len() > UPLOAD_BYTES {
         return refused(
@@ -272,7 +273,7 @@ pub(crate) async fn upload(
         .publish(&bytes, media_type, &owner_of(&view), Some(name))
     {
         Ok(asset) => (StatusCode::CREATED, Json(json!({ "asset": asset.id }))).into_response(),
-        Err(e) => failed(e),
+        Err(e) => fault(e),
     }
 }
 

@@ -2,6 +2,8 @@
 //! token for an attachment, the detach, the authority log and the
 //! shutdown.
 
+use authority::Error;
+use authority::http::body_of;
 use authority::principals::Caller;
 use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
@@ -18,11 +20,11 @@ use contract::surface::{ErrorCode, Hello};
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
 use sha2::Sha256;
-
+use toolkit::ids::hex;
 use toolkit::js;
 
-use crate::request::{body_of, query_value};
-use crate::{Failure, Shared, bearer, refused};
+use crate::request::query_value;
+use crate::{Shared, bearer};
 
 pub fn routes() -> Router<Shared> {
     Router::new()
@@ -37,11 +39,7 @@ pub fn proof(bootstrap: &str, nonce: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(bootstrap.as_bytes())
         .expect("an HMAC takes a key of any length");
     mac.update(nonce.as_bytes());
-    mac.finalize()
-        .into_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&mac.finalize().into_bytes())
 }
 
 /// Whether a token is the bootstrap token. The two are compared as MACs
@@ -101,26 +99,32 @@ pub async fn register(
     State(platform): State<Shared>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<Response, Failure> {
+) -> Result<Response, Error> {
     if !is_bootstrap(&platform.bootstrap, bearer(&headers).as_deref()) {
-        return Err(refused(
+        return Err(Error::refused(
             ErrorCode::Unauthorized,
             "registering an attachment needs the bootstrap token",
         ));
     }
     let Some(commands) = body_of(&body).get("commands").and_then(Value::as_bool) else {
-        return Err(refused(ErrorCode::Invalid, "commands is true or false"));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "commands is true or false",
+        ));
     };
     let (surface, token) = platform.attachments.register(commands);
-    platform.authority.append(
-        PrincipalRef::Surface {
-            id: surface.id.clone(),
-        },
-        AuthorityAct::SurfaceRegistered {
-            id: surface.id.clone(),
-            commands,
-        },
-    )?;
+    platform
+        .authority
+        .append(
+            PrincipalRef::Surface {
+                id: surface.id.clone(),
+            },
+            AuthorityAct::SurfaceRegistered {
+                id: surface.id.clone(),
+                commands,
+            },
+        )
+        .map_err(|e| platform.logged("POST /surfaces", Error::Failed(e.to_string())))?;
     Ok((
         StatusCode::CREATED,
         Json(json!({ "surface": surface, "token": token })),
@@ -132,9 +136,9 @@ async fn detach(
     State(platform): State<Shared>,
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
-) -> Result<Json<Value>, Failure> {
+) -> Result<Json<Value>, Error> {
     if caller.attachment.id != id {
-        return Err(refused(
+        return Err(Error::refused(
             ErrorCode::Scope,
             "an attachment detaches only itself",
         ));

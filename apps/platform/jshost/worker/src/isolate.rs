@@ -18,7 +18,7 @@ use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::task::Poll;
 
 use deno_core::{
@@ -33,6 +33,7 @@ use serde::de::DeserializeOwned;
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
+use toolkit::locked;
 
 use crate::{compute, modules};
 
@@ -46,10 +47,6 @@ const SERVER: &str = include_str!("../js/server.js");
 /// The ids of the requests an op blocks on start here, above every id
 /// the prelude's own requests reach.
 const BLOCKING: u32 = 1 << 31;
-
-fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// The requests an op blocks the isolate's thread on: the worker's reader
 /// hands each answer straight to its waiter, because the isolate cannot

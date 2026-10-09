@@ -6,6 +6,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use authority::Error;
+use authority::http::body_of;
 use authority::principals::Caller;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path as RouteId, Query, State};
@@ -35,7 +37,7 @@ use toolkit::js;
 use toolkit::paths::resolve;
 
 use crate::storage::{STORAGE_FLOOR_BYTES, free_bytes};
-use crate::{Answer, No, Sessions, Shared, body_of, no, ok};
+use crate::{Answer, Sessions, Shared, ok};
 
 pub fn routes() -> Router<Shared> {
     Router::new()
@@ -61,7 +63,7 @@ struct Named {
 }
 
 /// A session id is a UUID; anything else names no session.
-fn checked(id: &str) -> Result<(), No> {
+fn checked(id: &str) -> Result<(), Error> {
     let shaped = id.len() == 36
         && id.char_indices().all(|(i, c)| match i {
             8 | 13 | 18 | 23 => c == '-',
@@ -70,7 +72,7 @@ fn checked(id: &str) -> Result<(), No> {
     if shaped {
         Ok(())
     } else {
-        Err(no(ErrorCode::NotFound, "no such session"))
+        Err(Error::refused(ErrorCode::NotFound, "no such session"))
     }
 }
 
@@ -141,27 +143,27 @@ impl Sessions {
         .unwrap_or_default()
     }
 
-    fn present_id(&self, id: &str) -> Result<Value, No> {
+    fn present_id(&self, id: &str) -> Result<Value, Error> {
         let record = self
             .store
             .summary(id)
             .map_err(|e| self.fault("GET /sessions", e))?
-            .ok_or_else(|| no(ErrorCode::NotFound, "no such session"))?;
+            .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such session"))?;
         Ok(self.present(record))
     }
 
     /// The session a route names.
-    pub(crate) fn own(&self, id: &str) -> Result<SessionRecord, No> {
+    pub(crate) fn own(&self, id: &str) -> Result<SessionRecord, Error> {
         checked(id)?;
         self.store
             .summary(id)
             .map_err(|e| self.fault("/sessions", e))?
-            .ok_or_else(|| no(ErrorCode::NotFound, "no such session"))
+            .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such session"))
     }
 
     /// The session a route names, which a view reaches only for its own
     /// app.
-    fn own_for(&self, caller: &Caller, id: &str) -> Result<SessionRecord, No> {
+    fn own_for(&self, caller: &Caller, id: &str) -> Result<SessionRecord, Error> {
         let summary = self.own(id)?;
         caller.own_app(&summary.app)?;
         Ok(summary)
@@ -169,20 +171,20 @@ impl Sessions {
 
     /// The chips the calling window holds, as parts of the message it
     /// sends to a session; they ride that message.
-    fn chips_for(&self, caller: &Caller, session: &str) -> Result<Vec<UserPart>, No> {
+    fn chips_for(&self, caller: &Caller, session: &str) -> Result<Vec<UserPart>, Error> {
         self.contexts
             .take(&caller.attachment.id, session)
-            .map_err(No::Failed)
+            .map_err(Error::Failed)
     }
 
     /// The parts of a posted message, checked: text, attachments the
     /// session holds a reference to, the files and skills it names, and
     /// the items it mentions from installed apps that declare `mentions`.
-    fn check_parts(&self, value: Option<&Value>, session: &str) -> Result<Vec<UserPart>, No> {
+    fn check_parts(&self, value: Option<&Value>, session: &str) -> Result<Vec<UserPart>, Error> {
         let Some(Value::Array(items)) =
             value.filter(|v| v.as_array().is_some_and(|a| !a.is_empty()))
         else {
-            return Err(no(ErrorCode::Invalid, "parts is required"));
+            return Err(Error::refused(ErrorCode::Invalid, "parts is required"));
         };
         let mut parts = Vec::new();
         for part in items {
@@ -195,7 +197,7 @@ impl Sessions {
                     .and_then(|a| self.catalogue.record(a))
                     .is_some_and(|r| r.manifest.mentions.is_some());
                 if !declares {
-                    return Err(no(
+                    return Err(Error::refused(
                         ErrorCode::Invalid,
                         match app.and_then(Value::as_str) {
                             Some(named) => format!("\"{named}\" is no installed app with mentions"),
@@ -204,7 +206,7 @@ impl Sessions {
                     ));
                 }
                 let Some(item) = mention_item_of(part.get("item")) else {
-                    return Err(no(
+                    return Err(Error::refused(
                         ErrorCode::Invalid,
                         "a mentioned item is { uri, name, title?, mimeType? }",
                     ));
@@ -234,7 +236,7 @@ impl Sessions {
                 let held = self.assets.get(asset).ok().flatten();
                 let ours = self.assets.held(asset, &owner).unwrap_or(false);
                 let Some(held) = held.filter(|_| ours) else {
-                    return Err(no(
+                    return Err(Error::refused(
                         ErrorCode::Invalid,
                         format!("this session holds no attachment {asset}"),
                     ));
@@ -263,7 +265,7 @@ impl Sessions {
                 });
                 continue;
             }
-            return Err(no(
+            return Err(Error::refused(
                 ErrorCode::Invalid,
                 "a part is { kind: \"text\", text }, { kind: \"asset\", asset, name }, { kind: \"file\", root, path }, { kind: \"skill\", name } or { kind: \"mention\", app, item }",
             ));
@@ -272,7 +274,7 @@ impl Sessions {
             .iter()
             .any(|p| !matches!(p, UserPart::Text { text } if js::trim(text).is_empty()));
         if !something {
-            return Err(no(
+            return Err(Error::refused(
                 ErrorCode::Invalid,
                 "the message has no text, no attachment, no file and no skill",
             ));
@@ -283,7 +285,7 @@ impl Sessions {
     /// The files and skills a message names, checked against what the
     /// session reaches now: a file or a folder that exists inside one of its
     /// roots, by a path relative to the root, and a skill its agent carries.
-    fn check_named(&self, id: &str, parts: &[UserPart]) -> Result<(), No> {
+    fn check_named(&self, id: &str, parts: &[UserPart]) -> Result<(), Error> {
         if !parts
             .iter()
             .any(|p| matches!(p, UserPart::File { .. } | UserPart::Skill { .. }))
@@ -293,12 +295,12 @@ impl Sessions {
         let (roots, skills) = self
             .harness
             .reach_of(id)
-            .map_err(|words| no(ErrorCode::Refused, words))?;
+            .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
         for part in parts {
             if let UserPart::Skill { name } = part
                 && !skills.iter().any(|s| &s.name == name)
             {
-                return Err(no(
+                return Err(Error::refused(
                     ErrorCode::Invalid,
                     format!("this conversation's agent carries no skill \"{name}\""),
                 ));
@@ -307,16 +309,16 @@ impl Sessions {
                 continue;
             };
             if is_absolute(path) || path.starts_with('~') {
-                return Err(no(
+                return Err(Error::refused(
                     ErrorCode::Invalid,
                     format!("the path of a file is relative to its root: {path}"),
                 ));
             }
             match resolve_in(&roots, root, path) {
-                Target::Refused(words) => return Err(no(ErrorCode::Invalid, words)),
+                Target::Refused(words) => return Err(Error::refused(ErrorCode::Invalid, words)),
                 Target::Inside { path: found, .. } if std::fs::metadata(&found).is_ok() => {}
                 _ => {
-                    return Err(no(
+                    return Err(Error::refused(
                         ErrorCode::Invalid,
                         format!("nothing is at {path} in the root {root}"),
                     ));
@@ -335,7 +337,7 @@ impl Sessions {
         attached: &[SessionRoot],
         root: SessionRoot,
         by: &PrincipalRef,
-    ) -> Result<(), No> {
+    ) -> Result<(), Error> {
         let mut roots: Vec<SessionRoot> = attached
             .iter()
             .filter(|r| r.handle != root.handle)
@@ -371,9 +373,14 @@ impl Sessions {
     }
 
     /// A project a session of this app's agent is filed in, checked.
-    fn check_project(&self, project: Option<&Value>, app: &str, agent: &str) -> Result<String, No> {
+    fn check_project(
+        &self,
+        project: Option<&Value>,
+        app: &str,
+        agent: &str,
+    ) -> Result<String, Error> {
         let Some(project) = project.and_then(Value::as_str).filter(|p| !p.is_empty()) else {
-            return Err(no(
+            return Err(Error::refused(
                 ErrorCode::Invalid,
                 "project names one of the app’s projects",
             ));
@@ -382,15 +389,15 @@ impl Sessions {
         match projects.file_refusal(project, app, agent) {
             None => Ok(project.to_string()),
             Some(words) if projects.get(project).is_some_and(|p| p.app == app) => {
-                Err(no(ErrorCode::Invalid, words))
+                Err(Error::refused(ErrorCode::Invalid, words))
             }
-            Some(words) => Err(no(ErrorCode::NotFound, words)),
+            Some(words) => Err(Error::refused(ErrorCode::NotFound, words)),
         }
     }
 
     /// Deletes a session, the helpers it started, the grants its tree held
     /// and the folders the fence kept for it.
-    async fn remove_session(&self, id: &str, by: &PrincipalRef) -> Result<(), No> {
+    async fn remove_session(&self, id: &str, by: &PrincipalRef) -> Result<(), Error> {
         let route = "DELETE /sessions";
         let app = self
             .store
@@ -482,14 +489,14 @@ async fn create(
         .and_then(Value::as_str)
         .filter(|a| !a.is_empty())
     else {
-        return Err(no(ErrorCode::Invalid, "app is required"));
+        return Err(Error::refused(ErrorCode::Invalid, "app is required"));
     };
     caller.own_app(app)?;
     let agent_key = match body.get("agent") {
         None => "agent".to_string(),
         Some(Value::String(a)) if !a.is_empty() => a.clone(),
         Some(_) => {
-            return Err(no(
+            return Err(Error::refused(
                 ErrorCode::Invalid,
                 "agent names one of the app’s agents",
             ));
@@ -502,7 +509,7 @@ async fn create(
     let agent = s
         .catalogue
         .agent_of(app, &agent_key)
-        .map_err(|words| no(ErrorCode::Refused, words))?;
+        .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
     let by = caller.principal.clone();
     let origin = caller.origin();
     let id = s
@@ -561,7 +568,7 @@ async fn create(
         parts.extend(s.chips_for(&caller, &id)?);
         s.harness
             .post(&id, StartMessage { parts, by, origin })
-            .map_err(No::Failed)?;
+            .map_err(Error::Failed)?;
     }
     status(StatusCode::CREATED, s.present_id(&id)?)
 }
@@ -598,7 +605,7 @@ async fn delete_all(
     Query(query): Query<HashMap<String, String>>,
 ) -> Answer {
     let Some(app) = query.get("app").filter(|a| !a.is_empty()) else {
-        return Err(no(ErrorCode::Invalid, "app is required"));
+        return Err(Error::refused(ErrorCode::Invalid, "app is required"));
     };
     let doomed = s
         .store
@@ -635,7 +642,7 @@ async fn entries(
         s.store
             .entries(&id)
             .map_err(|e| s.fault("GET /sessions/entries", e))?
-            .ok_or_else(|| no(ErrorCode::NotFound, "no such session"))?
+            .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such session"))?
     };
     let mut lines = String::new();
     for entry in entries {
@@ -658,7 +665,7 @@ async fn stop_cell(
     let stopped =
         number >= 0.0 && number.fract() == 0.0 && s.harness.stop_program_row(&id, number as u64);
     if !stopped {
-        return Err(no(
+        return Err(Error::refused(
             ErrorCode::NotFound,
             "no such program runs in this conversation",
         ));
@@ -676,7 +683,7 @@ async fn stop_process(
         && number.fract() == 0.0
         && s.harness.stop_command_row(&id, number as u64).await;
     if !stopped {
-        return Err(no(
+        return Err(Error::refused(
             ErrorCode::NotFound,
             "no such command runs in this conversation",
         ));
@@ -710,7 +717,7 @@ async fn events(
             // A turn that failed with its end unwritten ends here as well.
             let turn = interrupted
                 || s.harness.end_failed(&id).map_err(|e| {
-                    no(
+                    Error::refused(
                         ErrorCode::Unavailable,
                         format!(
                             "The failed reply could not be ended: this conversation could not be saved ({e}). Press Stop again once Hearthscale can save to its data folder."
@@ -718,7 +725,7 @@ async fn events(
                     )
                 })?;
             if !turn && helpers == 0 && programs == 0 {
-                return Err(no(ErrorCode::Invalid, "nothing is running"));
+                return Err(Error::refused(ErrorCode::Invalid, "nothing is running"));
             }
             ok(json!({ "interrupted": true }))
         }
@@ -727,9 +734,9 @@ async fn events(
             s.check_named(&id, &parts)?;
             s.catalogue
                 .agent_of(&summary.app, &summary.agent)
-                .map_err(|words| no(ErrorCode::Refused, words))?;
+                .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
             if free_bytes(&s.data_root) < STORAGE_FLOOR_BYTES {
-                return Err(no(
+                return Err(Error::refused(
                     ErrorCode::StorageFull,
                     "the disk is below the 500 MB free-space floor",
                 ));
@@ -755,7 +762,7 @@ async fn events(
             let posted = s
                 .harness
                 .post(&id, StartMessage { parts, by, origin })
-                .map_err(No::Failed)?;
+                .map_err(Error::Failed)?;
             s.surface.note_message(&id, &caller.attachment);
             s.emit(PlatformEvent::SessionChanged {
                 session: id.clone(),
@@ -767,7 +774,7 @@ async fn events(
             };
             status(StatusCode::ACCEPTED, json!({ outcome: true }))
         }
-        _ => Err(no(
+        _ => Err(Error::refused(
             ErrorCode::Invalid,
             "the event is user.message or user.interrupt",
         )),
@@ -783,7 +790,7 @@ async fn compact(State(s): State<Shared>, RouteId(id): RouteId<String>, body: By
     let focus = match body.get("focus") {
         None => None,
         Some(Value::String(focus)) => Some(js::slice(focus, 0, 500)),
-        Some(_) => return Err(no(ErrorCode::Invalid, "focus is text")),
+        Some(_) => return Err(Error::refused(ErrorCode::Invalid, "focus is text")),
     };
     let signal = CancellationToken::new();
     let _hung_up = signal.clone().drop_guard();
@@ -792,7 +799,7 @@ async fn compact(State(s): State<Shared>, RouteId(id): RouteId<String>, body: By
         .compact(&id, focus.as_deref(), &signal)
         .await
         .map_err(|e| s.fault("POST /sessions/compact", e))?
-        .ok_or_else(|| no(ErrorCode::TurnRunning, "a turn is running"))?;
+        .ok_or_else(|| Error::refused(ErrorCode::TurnRunning, "a turn is running"))?;
     if result.folded() {
         s.emit(PlatformEvent::SessionChanged {
             session: id.clone(),
@@ -809,7 +816,7 @@ async fn harness_view(State(s): State<Shared>, RouteId(id): RouteId<String>) -> 
         .harness
         .harness_view(&id)
         .await
-        .map_err(|words| no(ErrorCode::Refused, words))?;
+        .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
     ok(serde_json::to_value(view).unwrap_or_default())
 }
 
@@ -826,10 +833,10 @@ async fn fork(
     let leaf = match body.get("leaf") {
         None => None,
         Some(Value::String(leaf)) if !leaf.is_empty() => Some(leaf.clone()),
-        Some(_) => return Err(no(ErrorCode::Invalid, "leaf names an entry")),
+        Some(_) => return Err(Error::refused(ErrorCode::Invalid, "leaf names an entry")),
     };
     let forked = crate::fork::fork_session(&s, &id, leaf.as_deref(), &caller.principal)
-        .map_err(|words| no(ErrorCode::Invalid, words))?;
+        .map_err(|words| Error::refused(ErrorCode::Invalid, words))?;
     let attached = s
         .store
         .summary(&forked)
@@ -867,26 +874,34 @@ async fn roots(
         .store
         .with_session(&id, |state| state.roots.clone())
         .map_err(|e| s.fault("POST /sessions/roots", e))?
-        .ok_or_else(|| no(ErrorCode::NotFound, "no such session"))?;
+        .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such session"))?;
     let body = body_of(&body);
     let Some(raw) = body
         .get("path")
         .and_then(Value::as_str)
         .filter(|p| !js::trim(p).is_empty())
     else {
-        return Err(no(ErrorCode::Invalid, "path is required"));
+        return Err(Error::refused(ErrorCode::Invalid, "path is required"));
     };
     let mode = match body.get("mode").and_then(Value::as_str) {
         Some("read") => MountMode::Read,
         Some("read-write") => MountMode::ReadWrite,
-        _ => return Err(no(ErrorCode::Invalid, "mode is read or read-write")),
+        _ => {
+            return Err(Error::refused(
+                ErrorCode::Invalid,
+                "mode is read or read-write",
+            ));
+        }
     };
     let path = resolve(Path::new(raw)).to_string_lossy().into_owned();
     if !std::fs::metadata(&path).is_ok_and(|m| m.is_dir()) {
-        return Err(no(ErrorCode::Invalid, format!("{path} is not a folder")));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            format!("{path} is not a folder"),
+        ));
     }
     if let Some(refusal) = s.grants.file_refusal(&path) {
-        return Err(no(ErrorCode::Refused, refusal));
+        return Err(Error::refused(ErrorCode::Refused, refusal));
     }
     s.attach(
         &id,
@@ -918,14 +933,14 @@ async fn files(
         .store
         .with_session(&id, |state| state.roots.clone())
         .map_err(|e| s.fault("POST /sessions/files", e))?
-        .ok_or_else(|| no(ErrorCode::NotFound, "no such session"))?;
+        .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such session"))?;
     let body = body_of(&body);
     let Some(raw) = body
         .get("path")
         .and_then(Value::as_str)
         .filter(|p| is_absolute(p))
     else {
-        return Err(no(
+        return Err(Error::refused(
             ErrorCode::Invalid,
             "path is the absolute path of a file",
         ));
@@ -933,10 +948,13 @@ async fn files(
     let resolved = resolve(Path::new(raw));
     let path = resolved.to_string_lossy().into_owned();
     let Ok(info) = std::fs::metadata(&resolved) else {
-        return Err(no(ErrorCode::Invalid, format!("{path} does not exist")));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            format!("{path} does not exist"),
+        ));
     };
     if info.is_dir() {
-        return Err(no(
+        return Err(Error::refused(
             ErrorCode::Invalid,
             format!("{path} is a folder; a folder is attached to the conversation as a root"),
         ));
@@ -944,7 +962,7 @@ async fn files(
     let (reach, _) = s
         .harness
         .reach_of(&id)
-        .map_err(|words| no(ErrorCode::Refused, words))?;
+        .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
     let within = reach
         .iter()
         .filter(|r| r.mode == MountMode::ReadWrite && root_holds(r, &resolved))
@@ -966,7 +984,7 @@ async fn files(
         Some(root) => (root.handle.clone(), name_of(&root.path)),
         None => {
             if let Some(refusal) = s.grants.file_refusal(&path) {
-                return Err(no(ErrorCode::Refused, refusal));
+                return Err(Error::refused(ErrorCode::Refused, refusal));
             }
             let root = SessionRoot {
                 handle: file_handle(&path),
@@ -990,13 +1008,18 @@ async fn leaf(
 ) -> Answer {
     s.own(&id)?;
     if s.harness.is_running(&id) {
-        return Err(no(ErrorCode::TurnRunning, "a turn is running"));
+        return Err(Error::refused(ErrorCode::TurnRunning, "a turn is running"));
     }
     let body = body_of(&body);
     let to = match body.get("to") {
         Some(Value::Null) => None,
         Some(Value::String(to)) => Some(to.clone()),
-        _ => return Err(no(ErrorCode::Invalid, "to is an entry id or null")),
+        _ => {
+            return Err(Error::refused(
+                ErrorCode::Invalid,
+                "to is an entry id or null",
+            ));
+        }
     };
     let current = s
         .store
@@ -1017,7 +1040,7 @@ async fn leaf(
             .entry_exists(&id, to)
             .map_err(|e| s.fault("POST /sessions/leaf", e))?
     {
-        return Err(no(ErrorCode::NotFound, "no such entry"));
+        return Err(Error::refused(ErrorCode::NotFound, "no such entry"));
     }
     let entry = s
         .store
@@ -1048,7 +1071,7 @@ async fn patch(
     let summary = s.own_for(&caller, &id)?;
     let body = body_of(&body);
     if body.get("model").is_some() && caller.view.is_some() {
-        return Err(no(
+        return Err(Error::refused(
             ErrorCode::Scope,
             "a surface alone sets the model of a conversation",
         ));
@@ -1059,21 +1082,26 @@ async fn patch(
     let title = body.get("title");
     let model = body.get("model");
     if title.is_none() && model.is_none() && !filing {
-        return Err(no(ErrorCode::Invalid, "nothing to change"));
+        return Err(Error::refused(ErrorCode::Invalid, "nothing to change"));
     }
     // Every field is checked before any is written, so a refused patch
     // changes nothing.
     let title = match title {
         None => None,
         Some(Value::String(t)) if !js::trim(t).is_empty() => Some(js::slice(js::trim(t), 0, 200)),
-        Some(_) => return Err(no(ErrorCode::Invalid, "title is a non-empty string")),
+        Some(_) => {
+            return Err(Error::refused(
+                ErrorCode::Invalid,
+                "title is a non-empty string",
+            ));
+        }
     };
     let model = match model {
         None => None,
         Some(Value::Null) => Some(None),
         Some(Value::String(m)) if s.models.lists(m) => Some(Some(m.clone())),
         Some(other) => {
-            return Err(no(
+            return Err(Error::refused(
                 ErrorCode::Invalid,
                 format!("no model \"{}\" in the catalogue", js::string_of(other)),
             ));
@@ -1112,7 +1140,7 @@ async fn patch(
             rank.as_f64().filter(|r| r.is_finite()),
         );
         let (Some(project), Some(pinned), Some(archived), Some(rank)) = typed else {
-            return Err(no(
+            return Err(Error::refused(
                 ErrorCode::Invalid,
                 "project, pinned, archived or rank has the wrong type",
             ));

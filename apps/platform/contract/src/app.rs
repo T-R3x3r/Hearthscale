@@ -953,6 +953,11 @@ pub struct AppRecord {
     pub facts: Option<Vec<String>>,
     /// The facts an update added that the person has not accepted.
     pub review: Option<Vec<String>>,
+    /// The consent facts the folder holds now, which its card shows: an
+    /// enable names them, and is refused when the folder holds others.
+    /// Null when they do not read.
+    #[serialize_always]
+    pub offered: Option<Vec<String>>,
     pub state: AppState,
     /// Whether this machine can run the app as its manifest needs.
     pub available: bool,

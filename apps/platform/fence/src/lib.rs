@@ -46,7 +46,7 @@ mod windows;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use authority::secrets::KeychainStore;
@@ -57,6 +57,7 @@ use ports::sandbox::{Approved, Owner, Violations};
 use ports::{Log, LogLevel};
 use regex::Regex;
 use tokio::sync::OnceCell;
+use toolkit::locked;
 use toolkit::paths::{is_inside_any, resolve};
 
 #[cfg(target_os = "linux")]
@@ -260,10 +261,6 @@ pub struct FenceOptions {
     pub daemon_port: u16,
     pub host: Vec<String>,
     pub log: Arc<dyn Log>,
-}
-
-fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn text(path: &Path) -> String {

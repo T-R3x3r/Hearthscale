@@ -12,7 +12,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use contract::files::{TerminalFrame, TerminalSnapshot, TerminalStatus};
@@ -20,6 +20,7 @@ use contract::schema::JsNumber;
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::Instant;
+use toolkit::locked;
 
 /// The scrollback a re-attach is given, in lines, and at most in bytes: a
 /// program that redraws in place writes few line ends.
@@ -45,10 +46,6 @@ const QUEUE_MAX: usize = 2000;
 const CURSOR_QUERY: &[u8] = b"\x1b[6n";
 #[cfg(windows)]
 const CURSOR_AT_START: &[u8] = b"\x1b[1;1R";
-
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// The shell a terminal starts, as an absolute path. Windows resolves
 /// PowerShell from `SystemRoot`; everywhere else it is the person's own

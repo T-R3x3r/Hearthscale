@@ -1,0 +1,418 @@
+{
+  "MarketEntry": {
+    "description": "One row of the Marketplace's catalogue. Ids are global across the\nkinds.",
+    "anyOf": [
+      {
+        "$ref": "#/components/schemas/MarketPackageEntry"
+      },
+      {
+        "$ref": "#/components/schemas/MarketThemeEntry"
+      }
+    ]
+  },
+  "MarketPackageEntry": {
+    "description": "A package with an `app.json`: its artifact, the kind its manifest\nmakes, which decides how it installs, its manifest major, and every\nconsent fact the enable card asks for, so the listing cannot promise\nless than the installer enables.",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "version": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "payment": {
+        "$ref": "#/components/schemas/PaymentKind"
+      },
+      "author": {
+        "type": "string"
+      },
+      "homepage": {
+        "type": "string"
+      },
+      "license": {
+        "description": "GitHub's SPDX id for the repository's licence, or \"Other\".",
+        "type": "string"
+      },
+      "url": {
+        "description": "The asset on the publisher's release.",
+        "type": "string"
+      },
+      "sha256": {
+        "type": "string"
+      },
+      "bytes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "icon": {
+        "$ref": "#/components/schemas/ListedIcon"
+      },
+      "screenshots": {
+        "description": "The addresses of the pictures under `screenshots/` at the release\ntag, at most ten.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "readme": {
+        "description": "The address of the README at the release tag.",
+        "type": "string"
+      },
+      "source": {
+        "$ref": "#/components/schemas/ListingSource"
+      },
+      "publishedAt": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "type": "string"
+      },
+      "featured": {
+        "description": "Drawn large above the grid; written by an admin.",
+        "const": true
+      },
+      "kind": {
+        "$ref": "#/components/schemas/ManifestKind"
+      },
+      "api": {
+        "description": "The major of the app manifest format the package is built for.",
+        "type": "integer",
+        "minimum": 0
+      },
+      "categories": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Category"
+        }
+      },
+      "facts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "capabilities": {
+        "$ref": "#/components/schemas/MarketCapabilities"
+      },
+      "examples": {
+        "description": "The sample prompts of the manifest's `examples`, which the listing's\npage shows.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "version",
+      "description",
+      "payment",
+      "author",
+      "homepage",
+      "license",
+      "url",
+      "sha256",
+      "bytes",
+      "icon",
+      "screenshots",
+      "readme",
+      "source",
+      "publishedAt",
+      "updatedAt",
+      "kind",
+      "api",
+      "categories",
+      "facts"
+    ]
+  },
+  "PaymentKind": {
+    "description": "What a listing discloses about money, never a price: nothing is paid,\nsomething behind it is, or the whole of it is.",
+    "type": "string",
+    "enum": [
+      "free",
+      "optional",
+      "paid"
+    ]
+  },
+  "ListedIcon": {
+    "description": "The addresses of a listing's icon at the release tag: one picture for\nboth colour schemes, or one per scheme.",
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "$ref": "#/components/schemas/ListedIconPair"
+      }
+    ]
+  },
+  "ListedIconPair": {
+    "type": "object",
+    "properties": {
+      "light": {
+        "type": "string"
+      },
+      "dark": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "light",
+      "dark"
+    ]
+  },
+  "ListingSource": {
+    "description": "Where a listing comes from.",
+    "type": "object",
+    "properties": {
+      "repo": {
+        "description": "`owner/name` on GitHub.",
+        "type": "string"
+      },
+      "publisher": {
+        "type": "string"
+      },
+      "firstPublished": {
+        "type": "string"
+      },
+      "verified": {
+        "$ref": "#/components/schemas/VerifiedBuild"
+      }
+    },
+    "required": [
+      "repo",
+      "publisher",
+      "firstPublished"
+    ]
+  },
+  "VerifiedBuild": {
+    "description": "A build on GitHub's runner that matched the asset.",
+    "type": "object",
+    "properties": {
+      "repo": {
+        "description": "The source repository, where it is public.",
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "at"
+    ]
+  },
+  "ManifestKind": {
+    "description": "What a package holds, which decides how it installs: an app has a\nsurface, a connector holds nothing but one MCP server and the fields\nthat name and list it, and anything else is a headless app.",
+    "type": "string",
+    "enum": [
+      "app",
+      "headless",
+      "connector"
+    ]
+  },
+  "Category": {
+    "description": "What an app is for: one to three per listing, from this list and no\nother.",
+    "type": "string",
+    "enum": [
+      "chat",
+      "writing",
+      "coding",
+      "research",
+      "notes",
+      "productivity",
+      "communication",
+      "data",
+      "finance",
+      "design",
+      "audio",
+      "video",
+      "games",
+      "education",
+      "health",
+      "lifestyle",
+      "automation",
+      "utilities"
+    ]
+  },
+  "MarketCapabilities": {
+    "description": "What a listing offers other apps: enough to index and suggest, never a\nschema.",
+    "type": "object",
+    "properties": {
+      "tools": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ListedTool"
+        }
+      }
+    },
+    "required": [
+      "tools"
+    ]
+  },
+  "ListedTool": {
+    "description": "One tool a listing offers other apps, as the scan summarised it.",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      },
+      "mutating": {
+        "type": "boolean"
+      },
+      "outbound": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "name",
+      "title",
+      "summary",
+      "mutating",
+      "outbound"
+    ]
+  },
+  "MarketThemeEntry": {
+    "description": "A theme: a folder of sheets the client installs into its own themes\ndirectory, with no facts and no api major.",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "version": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "payment": {
+        "$ref": "#/components/schemas/PaymentKind"
+      },
+      "author": {
+        "type": "string"
+      },
+      "homepage": {
+        "type": "string"
+      },
+      "license": {
+        "description": "GitHub's SPDX id for the repository's licence, or \"Other\".",
+        "type": "string"
+      },
+      "url": {
+        "description": "The asset on the publisher's release.",
+        "type": "string"
+      },
+      "sha256": {
+        "type": "string"
+      },
+      "bytes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "icon": {
+        "$ref": "#/components/schemas/ListedIcon"
+      },
+      "screenshots": {
+        "description": "The addresses of the pictures under `screenshots/` at the release\ntag, at most ten.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "readme": {
+        "description": "The address of the README at the release tag.",
+        "type": "string"
+      },
+      "source": {
+        "$ref": "#/components/schemas/ListingSource"
+      },
+      "publishedAt": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "type": "string"
+      },
+      "featured": {
+        "description": "Drawn large above the grid; written by an admin.",
+        "const": true
+      },
+      "kind": {
+        "$ref": "#/components/schemas/ThemeKind"
+      },
+      "theme": {
+        "$ref": "#/components/schemas/ThemeAxes"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "version",
+      "description",
+      "payment",
+      "author",
+      "homepage",
+      "license",
+      "url",
+      "sha256",
+      "bytes",
+      "icon",
+      "screenshots",
+      "readme",
+      "source",
+      "publishedAt",
+      "updatedAt",
+      "kind",
+      "theme"
+    ]
+  },
+  "ThemeKind": {
+    "description": "The kind of a theme's listing.",
+    "type": "string",
+    "enum": [
+      "theme"
+    ]
+  },
+  "ThemeAxes": {
+    "description": "The axes a theme's folder supplies.",
+    "type": "object",
+    "properties": {
+      "shape": {
+        "type": "boolean"
+      },
+      "light": {
+        "type": "boolean"
+      },
+      "dark": {
+        "type": "boolean"
+      },
+      "icons": {
+        "type": "boolean"
+      },
+      "font": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "shape",
+      "light",
+      "dark",
+      "icons",
+      "font"
+    ]
+  }
+}

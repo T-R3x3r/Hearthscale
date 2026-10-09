@@ -4,6 +4,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use authority::Error;
 use authority::principals::Caller;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, HeaderValue, header};
@@ -19,7 +20,7 @@ use toolkit::js::{locale_compare_base, number};
 use toolkit::paths::{is_inside, resolve, same_path};
 use toolkit::walk::{best_first, matches, walk_root};
 
-use crate::{Answer, Kind, NOT_A_FILE, No, Query, Shared, no, ok, read_refusal, refuse_denied};
+use crate::{Answer, Kind, NOT_A_FILE, Query, Shared, ok, read_refusal, refuse_denied};
 
 /// Only the head of a file is ever shown, so only the head is read.
 const HEAD_BYTES: usize = 256 * 1024;
@@ -92,7 +93,7 @@ async fn list(
         }
     })
     .await
-    .map_err(|e| No::Failed(e.to_string()))?;
+    .map_err(|e| Error::Failed(e.to_string()))?;
     let (mut dirs, mut names) =
         listed.map_err(|e| read_refusal(&e, Kind::Folder, "scandir", &path))?;
     dirs.sort_by(|a, b| locale_compare_base(a, b));
@@ -107,12 +108,12 @@ async fn list(
 
 /// The size of a file a read names, refused in words where it is missing
 /// or a folder.
-async fn file_size(path: &Path) -> Result<u64, No> {
+async fn file_size(path: &Path) -> Result<u64, Error> {
     let info = tokio::fs::metadata(path)
         .await
         .map_err(|e| read_refusal(&e, Kind::File, "stat", path))?;
     if !info.is_file() {
-        return Err(no(ErrorCode::Invalid, NOT_A_FILE));
+        return Err(Error::refused(ErrorCode::Invalid, NOT_A_FILE));
     }
     Ok(info.len())
 }
@@ -136,7 +137,7 @@ async fn read(
         }
     })
     .await
-    .map_err(|e| No::Failed(e.to_string()))?
+    .map_err(|e| Error::Failed(e.to_string()))?
     .map_err(|e| read_refusal(&e, Kind::File, "open", &path))?;
     let binary = head[..head.len().min(SNIFF_BYTES)].contains(&0);
     ok(FsRead {
@@ -158,7 +159,7 @@ async fn raw(
     let (path, _) = files.panel_path(&caller, &Query::of(query.as_deref()), "path")?;
     let size = file_size(&path).await?;
     if caller.view.is_some() && size > VIEW_RAW_BYTES {
-        return Err(no(
+        return Err(Error::refused(
             ErrorCode::Refused,
             "This file is too large to read whole here.",
         ));
@@ -166,7 +167,7 @@ async fn raw(
     let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
     let mut answer = sessions::ranged_body(&path, size, range)
         .await
-        .map_err(|e| No::Failed(e.to_string()))?;
+        .map_err(|e| Error::Failed(e.to_string()))?;
     let kind = toolkit::kinds::media_type_of(&path.to_string_lossy());
     answer
         .headers_mut()
@@ -230,14 +231,17 @@ async fn find(State(files): State<Shared>, RawQuery(query): RawQuery) -> Answer 
     }
     let roots = kept;
     if roots.is_empty() {
-        return Err(no(
+        return Err(Error::refused(
             ErrorCode::Refused,
             "this agent has no workspace, project or folder to search",
         ));
     }
     let limit = query.get("limit").map_or(FIND_LIMIT, number);
     if limit.fract() != 0.0 || !limit.is_finite() || limit < 1.0 {
-        return Err(no(ErrorCode::Invalid, "limit is a positive integer"));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "limit is a positive integer",
+        ));
     }
     let q = query.get("q").unwrap_or("").to_string();
     let deny = files.deny_read.clone();
@@ -283,7 +287,7 @@ async fn find(State(files): State<Shared>, RawQuery(query): RawQuery) -> Answer 
         }
     })
     .await
-    .map_err(|e| No::Failed(e.to_string()))?;
+    .map_err(|e| Error::Failed(e.to_string()))?;
     ok(found)
 }
 
@@ -294,17 +298,17 @@ async fn find(State(files): State<Shared>, RawQuery(query): RawQuery) -> Answer 
 fn target_of(
     files: &Shared,
     query: &Query,
-) -> Result<(String, AgentDefinition, Option<String>, Vec<SessionRoot>), No> {
+) -> Result<(String, AgentDefinition, Option<String>, Vec<SessionRoot>), Error> {
     if let Some(session) = query.given("session") {
         let summary = files
             .store
             .summary(session)
-            .map_err(|e| No::Failed(e.to_string()))?
-            .ok_or_else(|| no(ErrorCode::NotFound, "no such session"))?;
+            .map_err(|e| Error::Failed(e.to_string()))?
+            .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such session"))?;
         let agent = files
             .agents
             .agent_of(&summary.app, &summary.agent)
-            .map_err(|words| no(ErrorCode::Refused, words))?;
+            .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
         let folder = summary
             .project
             .and_then(|id| files.agents.project(&id))
@@ -312,7 +316,7 @@ fn target_of(
         return Ok((summary.app, agent.agent, folder, summary.roots));
     }
     let app = query.given("app").ok_or_else(|| {
-        no(
+        Error::refused(
             ErrorCode::Invalid,
             "session, or app with an optional project, is required",
         )
@@ -320,14 +324,14 @@ fn target_of(
     let agent = files
         .agents
         .agent_of(app, "agent")
-        .map_err(|words| no(ErrorCode::Refused, words))?;
+        .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
     let folder = match query.given("project") {
         Some(id) => Some(
             files
                 .agents
                 .project(id)
                 .filter(|p| p.app == app)
-                .ok_or_else(|| no(ErrorCode::NotFound, "no such project in this app"))?
+                .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such project in this app"))?
                 .folder,
         ),
         None => None,

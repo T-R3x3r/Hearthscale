@@ -42,7 +42,7 @@ export function EnableCard({
   const enable = () => {
     setProblem(null);
     void client.apps
-      .enable(app.id)
+      .enable(app)
       .then(onEnabled)
       .catch((e: unknown) => setProblem(problemWords(e)));
   };

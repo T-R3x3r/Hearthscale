@@ -16,9 +16,9 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use toolkit::files::node_words;
+use toolkit::locked;
 
 use super::folders::{Folders, Reach};
-use super::locked;
 use crate::worker::Answer;
 
 /// The most bytes one read of an open file answers.

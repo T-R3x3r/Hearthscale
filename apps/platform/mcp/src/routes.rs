@@ -9,7 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use authority::principals::{Caller, Refusal};
+use authority::http::{body_of, refused};
+use authority::principals::Caller;
 use axum::body::Bytes;
 use axum::extract::{Path as Param, State};
 use axum::http::StatusCode;
@@ -46,21 +47,6 @@ impl std::ops::Deref for Routes {
 
 type Shared = Arc<Routes>;
 
-fn refused(refusal: Refusal) -> Response {
-    let status =
-        StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    (status, Json(refusal.body())).into_response()
-}
-
-fn refusal(code: ErrorCode, message: impl Into<String>) -> Response {
-    refused(Refusal::new(code, message))
-}
-
-/// A request's JSON body; one that does not parse reads as `{}`.
-fn body_of(body: &Bytes) -> Value {
-    serde_json::from_slice(body).unwrap_or_else(|_| json!({}))
-}
-
 fn is_app_id(id: &str) -> bool {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN
@@ -90,7 +76,7 @@ pub fn routes(mcp: Arc<Mcp>, hosts: Arc<Hosts>) -> Router {
 }
 
 fn unknown(mcp: &Mcp, id: &str) -> Option<Response> {
-    (!mcp.connectors.has(id)).then(|| refusal(ErrorCode::NotFound, format!("no connector {id}")))
+    (!mcp.connectors.has(id)).then(|| refused(ErrorCode::NotFound, format!("no connector {id}")))
 }
 
 fn created(mcp: &Mcp, id: &str) -> Response {
@@ -111,17 +97,17 @@ async fn configure(
     let config = body.get("config").filter(|c| c.is_object());
     let id = config.and_then(|c| c.get("id")).and_then(Value::as_str);
     if !id.is_some_and(is_app_id) {
-        return refusal(ErrorCode::Invalid, "config.id is a lower-case id");
+        return refused(ErrorCode::Invalid, "config.id is a lower-case id");
     }
     let Some(mut config) = config.cloned() else {
-        return refusal(ErrorCode::Invalid, "config.id is a lower-case id");
+        return refused(ErrorCode::Invalid, "config.id is a lower-case id");
     };
     let named = config
         .get("name")
         .and_then(Value::as_str)
         .is_some_and(|n| !n.trim().is_empty());
     if !named {
-        return refusal(ErrorCode::Invalid, "config.name is the name people see");
+        return refused(ErrorCode::Invalid, "config.name is the name people see");
     }
     let transport = config.get("transport");
     let url = transport
@@ -129,18 +115,18 @@ async fn configure(
         .and_then(|t| t.get("url"))
         .and_then(Value::as_str);
     let Some(url) = url else {
-        return refusal(
+        return refused(
             ErrorCode::Invalid,
             "a connector installed by configuration is an http server by url",
         );
     };
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return refusal(ErrorCode::Invalid, "the url is http or https");
+        return refused(ErrorCode::Invalid, "the url is http or https");
     }
     config["enabled"] = Value::Bool(true);
     let config: ConnectorConfig = match serde_json::from_value(config) {
         Ok(config) => config,
-        Err(e) => return refusal(ErrorCode::Invalid, e.to_string()),
+        Err(e) => return refused(ErrorCode::Invalid, e.to_string()),
     };
     let secrets: Vec<(String, String)> = body
         .get("secrets")
@@ -156,7 +142,7 @@ async fn configure(
         .await
     {
         Ok(()) => created(&mcp, &id),
-        Err(e) => refusal(ErrorCode::Invalid, e),
+        Err(e) => refused(ErrorCode::Invalid, e),
     }
 }
 
@@ -189,21 +175,21 @@ async fn folder(
         .and_then(Value::as_str)
         .filter(|p| !p.trim().is_empty())
     else {
-        return refusal(ErrorCode::Invalid, "path is required");
+        return refused(ErrorCode::Invalid, "path is required");
     };
     let source: PathBuf = std::path::absolute(path).unwrap_or_else(|_| PathBuf::from(path));
     if !source.is_dir() {
-        return refusal(
+        return refused(
             ErrorCode::Invalid,
             format!("{} is not a folder", source.display()),
         );
     }
     let manifest = match apps::read_manifest(&source) {
         Ok(manifest) => manifest,
-        Err(e) => return refusal(ErrorCode::Invalid, e),
+        Err(e) => return refused(ErrorCode::Invalid, e),
     };
     if apps::manifest_kind(&manifest) != ManifestKind::Connector {
-        return refusal(
+        return refused(
             ErrorCode::Invalid,
             format!(
                 "{} is not a connector: its app.json holds more than MCP servers",
@@ -213,7 +199,7 @@ async fn folder(
     }
     let config = match connector_config(&manifest) {
         Ok(config) => config,
-        Err(e) => return refusal(ErrorCode::Invalid, e),
+        Err(e) => return refused(ErrorCode::Invalid, e),
     };
     let env: Vec<String> = config
         .env_secrets
@@ -228,7 +214,7 @@ async fn folder(
         .flatten()
     {
         if !env.contains(name) {
-            return refusal(
+            return refused(
                 ErrorCode::Invalid,
                 if env.is_empty() {
                     format!("{} asks for no secret", manifest.name)
@@ -242,7 +228,7 @@ async fn folder(
             );
         }
         let Some(value) = value.as_str() else {
-            return refusal(ErrorCode::Invalid, format!("the secret {name} is text"));
+            return refused(ErrorCode::Invalid, format!("the secret {name} is text"));
         };
         secrets.push((
             format!("connector:{}/{name}", manifest.id),
@@ -252,7 +238,7 @@ async fn folder(
     let target = mcp.connectors.folder_of(&manifest.id);
     let same = dunce::canonicalize(&target).ok() == dunce::canonicalize(&source).ok();
     if !same && let Err(e) = copy_folder(&source, &target) {
-        return refusal(ErrorCode::Invalid, e.to_string());
+        return refused(ErrorCode::Invalid, e.to_string());
     }
     match mcp
         .connectors
@@ -260,7 +246,7 @@ async fn folder(
         .await
     {
         Ok(()) => created(&mcp, &manifest.id),
-        Err(e) => refusal(ErrorCode::Invalid, e),
+        Err(e) => refused(ErrorCode::Invalid, e),
     }
 }
 
@@ -290,7 +276,7 @@ async fn attached(mcp: Shared, caller: Caller, id: String, body: Bytes, attach: 
         .and_then(Value::as_str)
         .filter(|app| mcp.catalogue.record(app).is_some())
     else {
-        return refusal(ErrorCode::Invalid, "app names an installed app");
+        return refused(ErrorCode::Invalid, "app names an installed app");
     };
     mcp.connectors
         .set_attached(app, &id, attach, caller.principal);
@@ -327,13 +313,13 @@ async fn switch(State(mcp): State<Shared>, Param(id): Param<String>, body: Bytes
         .and_then(Value::as_str)
         .filter(|a| !a.is_empty())
     else {
-        return refusal(ErrorCode::Invalid, "app is required");
+        return refused(ErrorCode::Invalid, "app is required");
     };
     let Some(disabled) = body.get("disabled").and_then(Value::as_bool) else {
-        return refusal(ErrorCode::Invalid, "disabled is a boolean");
+        return refused(ErrorCode::Invalid, "disabled is a boolean");
     };
     if !mcp.connectors.set_disabled(app, &id, disabled) {
-        return refusal(
+        return refused(
             ErrorCode::NotFound,
             format!("the connector {id} is not attached to {app}"),
         );
@@ -351,10 +337,10 @@ async fn tool_switch(
         return refused;
     }
     let Some(on) = body_of(&body).get("on").and_then(Value::as_bool) else {
-        return refusal(ErrorCode::Invalid, "on is a boolean");
+        return refused(ErrorCode::Invalid, "on is a boolean");
     };
     if !mcp.connectors.set_tool_on(&id, &name, on, caller.principal) {
-        return refusal(ErrorCode::NotFound, "the connector serves no such tool");
+        return refused(ErrorCode::NotFound, "the connector serves no such tool");
     }
     Json(json!({ "on": on })).into_response()
 }
@@ -420,7 +406,7 @@ async fn login(
     let body = body_of(&body);
     let redirect = body.get("redirectUri").and_then(Value::as_str);
     let Some(config) = mcp.connectors.config_of(&id) else {
-        return refusal(ErrorCode::NotFound, format!("no connector {id}"));
+        return refused(ErrorCode::NotFound, format!("no connector {id}"));
     };
     match mcp
         .connectors
@@ -433,7 +419,7 @@ async fn login(
             if message == "needs_client_registration" {
                 mcp.connectors.mark_needs_client_registration(&id);
             }
-            refusal(ErrorCode::Refused, message)
+            refused(ErrorCode::Refused, message)
         }
     }
 }
@@ -446,7 +432,7 @@ async fn login_callback(
     let callback = Callback::of(&body_of(&body));
     match mcp.connectors.oauth.finish_login(&login, &callback).await {
         Ok(connector) => Json(json!({ "connector": connector })).into_response(),
-        Err(message) => refusal(ErrorCode::Invalid, message),
+        Err(message) => refused(ErrorCode::Invalid, message),
     }
 }
 
@@ -461,11 +447,11 @@ async fn app_login_start(
 ) -> Response {
     let body = body_of(&body);
     let Some(redirect) = body.get("redirectUri").and_then(Value::as_str) else {
-        return refusal(ErrorCode::Invalid, "redirectUri is required");
+        return refused(ErrorCode::Invalid, "redirectUri is required");
     };
     match mcp.logins.start(&login, redirect, caller.principal).await {
         Ok(address) => Json(json!({ "authorizationUrl": address })).into_response(),
-        Err(refusal) => refused(refusal),
+        Err(refusal) => refusal.into_response(),
     }
 }
 
@@ -478,13 +464,13 @@ async fn app_login_callback(
     let callback = Callback::of(&body_of(&body));
     match mcp.logins.finish(&login, &callback).await {
         Ok(()) => Json(json!({ "signedIn": true })).into_response(),
-        Err(refusal) => refused(refusal),
+        Err(refusal) => refusal.into_response(),
     }
 }
 
 async fn app_logins(State(mcp): State<Shared>, Param(id): Param<String>) -> Response {
     if mcp.catalogue.record(&id).is_none() {
-        return refusal(ErrorCode::NotFound, format!("no app \"{id}\""));
+        return refused(ErrorCode::NotFound, format!("no app \"{id}\""));
     }
     Json(mcp.logins.list(&id)).into_response()
 }
@@ -496,14 +482,14 @@ async fn app_logout(
     body: Bytes,
 ) -> Response {
     let Some(record) = mcp.catalogue.record(&id) else {
-        return refusal(ErrorCode::NotFound, format!("no app \"{id}\""));
+        return refused(ErrorCode::NotFound, format!("no app \"{id}\""));
     };
     let Some(issuer) = body_of(&body)
         .get("issuer")
         .and_then(Value::as_str)
         .map(str::to_string)
     else {
-        return refusal(ErrorCode::Invalid, "issuer is required");
+        return refused(ErrorCode::Invalid, "issuer is required");
     };
     let login = LoginCaller {
         app: id.clone(),

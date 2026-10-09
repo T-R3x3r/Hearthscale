@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use authority::principals::Refusal;
+use authority::http::{fault, refused};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -28,24 +28,13 @@ pub fn routes(account: Shared) -> Router {
         .with_state(account)
 }
 
-fn refused(code: ErrorCode, message: impl Into<String>) -> Response {
-    let refusal = Refusal::new(code, message);
-    let status =
-        StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    (status, Json(refusal.body())).into_response()
-}
-
 /// A fault of the keychain or the authority log: logged with the route,
 /// answered 500.
 fn failed(account: &Account, route: &str, message: String) -> Response {
     account
         .log
         .write("http", LogLevel::Error, &format!("{route}: {message}"));
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": "refused", "message": message })),
-    )
-        .into_response()
+    fault(message)
 }
 
 async fn state(State(account): State<Shared>) -> Response {

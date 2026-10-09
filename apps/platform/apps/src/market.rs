@@ -39,6 +39,7 @@ use sha2::{Digest, Sha256};
 use store::clock::now_iso;
 use tokio::task::JoinHandle;
 use toolkit::files::atomic_write;
+use toolkit::ids::hex;
 use toolkit::js;
 
 use crate::catalogue::Catalogue;
@@ -465,7 +466,9 @@ impl Market {
                 || (self.options.stop_for_update)(stopping),
             )
             .await?;
-            catalogue.adopt(&id, by, enable).await
+            catalogue
+                .adopt(&id, by, enable.then_some(package.facts.as_slice()))
+                .await
         })
         .await
     }
@@ -589,7 +592,7 @@ impl Market {
         }
         Ok(Received {
             bytes: received,
-            digest: hash.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+            digest: hex(&hash.finalize()),
         })
     }
 

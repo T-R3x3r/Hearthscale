@@ -681,7 +681,7 @@ test('a provider switched off is listed by its summary only and refused until it
       'lookup_find_word: Finds the meaning of one word in the local glossary. (not enabled)',
     );
   } finally {
-    await daemon.client.apps.enable('lookup');
+    await daemon.client.apps.enable(await daemon.client.apps.get('lookup'));
   }
   assert.equal((await entry('reader', 'lookup_find_word'))?.state, 'available');
 });
@@ -706,7 +706,7 @@ test('the next turn tells the model that a provider switched on can be called no
       'no definition of a provider switched off',
     );
   } finally {
-    await daemon.client.apps.enable('lookup');
+    await daemon.client.apps.enable(await daemon.client.apps.get('lookup'));
   }
   await nextTurn(daemon, model, session, 'After the desk is on.', [{ text: 'two' }]);
   const second = model.turnRequests.at(-1)!;

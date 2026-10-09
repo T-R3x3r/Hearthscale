@@ -1,8 +1,10 @@
 //! Who may do what: the append-only authority log, attachments and their
-//! tokens, grants, levels, the principals a request carries, and the OS
-//! keychain that holds the platform's secrets.
+//! tokens, grants, levels, the principals a request carries, how a route
+//! answers a refusal, and the OS keychain that holds the platform's
+//! secrets.
 
 pub mod grants;
+pub mod http;
 pub mod levels;
 pub mod log;
 pub mod principals;
@@ -38,6 +40,13 @@ impl std::error::Error for Error {}
 impl From<Refusal> for Error {
     fn from(refusal: Refusal) -> Self {
         Error::Refused(refusal)
+    }
+}
+
+impl Error {
+    /// A refusal with its code and words.
+    pub fn refused(code: ErrorCode, message: impl Into<String>) -> Error {
+        Error::Refused(Refusal::new(code, message))
     }
 }
 

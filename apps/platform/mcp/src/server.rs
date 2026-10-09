@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use contract::app::{ToolVisibility, ViewSize};
@@ -39,6 +39,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use toolkit::js;
+use toolkit::locked;
 use toolkit::schemas::schema_error;
 
 use crate::transport::Opened;
@@ -69,10 +70,6 @@ const VIEW_MODES: [(&str, ViewSize); 2] = [
     ("inline", ViewSize::Inline),
     ("fullscreen", ViewSize::Fullscreen),
 ];
-
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// One tool as the server lists it.
 #[derive(Debug, Clone, PartialEq)]

@@ -3,7 +3,7 @@
 //! answers one error shape whose status follows from its code.
 
 use contract::principal::{Origin, PrincipalRef};
-use contract::surface::{ErrorBody, ErrorCode, SurfaceAttachment};
+use contract::surface::{ErrorCode, SurfaceAttachment};
 
 /// Who calls: a surface through its attachment, or a view that a window
 /// hosts, through that window's attachment, as its app.
@@ -78,30 +78,6 @@ impl Refusal {
         Refusal {
             code,
             message: message.into(),
-        }
-    }
-
-    /// The HTTP status a refusal with this code answers.
-    pub fn status(&self) -> u16 {
-        match self.code {
-            ErrorCode::Unauthorized => 401,
-            ErrorCode::Scope | ErrorCode::Refused | ErrorCode::CapabilityDenied => 403,
-            ErrorCode::NotFound => 404,
-            ErrorCode::Invalid => 400,
-            ErrorCode::Busy
-            | ErrorCode::StorageFull
-            | ErrorCode::StaleLeaf
-            | ErrorCode::TurnRunning
-            | ErrorCode::CallSettled
-            | ErrorCode::TerminalBound => 409,
-            ErrorCode::Unavailable => 503,
-        }
-    }
-
-    pub fn body(&self) -> ErrorBody {
-        ErrorBody {
-            error: self.code,
-            message: self.message.clone(),
         }
     }
 }

@@ -29,6 +29,7 @@ use apps::calls::AppCalls;
 use apps::catalogue::Catalogue;
 use apps::mcp::Mcp;
 use apps::settings::AppSettings;
+use authority::http::{body_of, fault, refused};
 use authority::log::AuthorityLog;
 use authority::principals::{Caller, Refusal};
 use authority::tokens::{Attachments, Hosting, ViewInstance};
@@ -126,30 +127,6 @@ pub fn routes(views: Views, reachable: Router) -> Router {
 /// A route a view reaches that this daemon does not serve.
 async fn unserved(method: Method, OriginalUri(uri): OriginalUri) -> Response {
     refused(ErrorCode::NotFound, format!("{method} {}", uri.path()))
-}
-
-/// A fault of a store, answered in words.
-fn failed(message: impl std::fmt::Display) -> Response {
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": "refused", "message": message.to_string() })),
-    )
-        .into_response()
-}
-
-fn refused(code: ErrorCode, message: impl Into<String>) -> Response {
-    refusal(Refusal::new(code, message))
-}
-
-fn refusal(refusal: Refusal) -> Response {
-    let status =
-        StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    (status, Json(refusal.body())).into_response()
-}
-
-/// The body of a request as JSON, or an empty object when it is none.
-fn body_of(bytes: &Bytes) -> Value {
-    serde_json::from_slice(bytes).unwrap_or_else(|_| json!({}))
 }
 
 impl Views {
@@ -283,17 +260,17 @@ async fn mint(
     };
     let framed = match framing::framing(&views, app, view).await {
         Ok(framed) => framed,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let hosting = if let Some((session, call)) = rendered {
         let summary = match views.store.summary(session) {
             Ok(Some(summary)) => summary,
             Ok(None) => return refused(ErrorCode::NotFound, "no such session"),
-            Err(e) => return failed(e),
+            Err(e) => return fault(e),
         };
         let entries = match views.store.entries(session) {
             Ok(entries) => entries.unwrap_or_default(),
-            Err(e) => return failed(e),
+            Err(e) => return fault(e),
         };
         let renders = entries.iter().any(|entry| {
             matches!(&entry.body, EntryBody::ToolResult { call_id, view: Some(shown), .. }
@@ -331,7 +308,7 @@ async fn mint(
             app: Some(app.to_string()),
         },
     ) {
-        return failed(e);
+        return fault(e);
     }
     (
         StatusCode::CREATED,

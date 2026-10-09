@@ -2,6 +2,7 @@
 //! app's data folder, which a view reaches as its app and a window does
 //! not reach at all.
 
+use authority::http::{body_of, fault};
 use authority::principals::{Caller, Refusal};
 use axum::body::Bytes;
 use axum::extract::{Path, State};
@@ -12,7 +13,7 @@ use contract::surface::ErrorCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Shared, body_of, failed, refusal};
+use crate::Shared;
 
 /// The key of a value a route names, and its app; the routes also answer
 /// under a view's prefix, whose own parameter is beside them.
@@ -60,14 +61,14 @@ async fn read(
 ) -> Response {
     let data = match reached(&shared, &caller, &keyed) {
         Ok(data) => data,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     match jshost::channel::read_store(&data) {
         Ok(values) => {
             let value = values.get(&keyed.key).cloned().unwrap_or(Value::Null);
             Json(json!({ "value": value })).into_response()
         }
-        Err(words) => failed(words),
+        Err(words) => fault(words),
     }
 }
 
@@ -79,7 +80,7 @@ async fn write(
 ) -> Response {
     let data = match reached(&shared, &caller, &keyed) {
         Ok(data) => data,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let value = body_of(&body).get("value").cloned().unwrap_or(Value::Null);
     let stored = jshost::channel::change_store(&data, |values| {
@@ -87,7 +88,7 @@ async fn write(
     });
     match stored {
         Ok(()) => Json(json!({ "stored": true })).into_response(),
-        Err(words) => failed(words),
+        Err(words) => fault(words),
     }
 }
 
@@ -98,13 +99,13 @@ async fn remove(
 ) -> Response {
     let data = match reached(&shared, &caller, &keyed) {
         Ok(data) => data,
-        Err(no) => return refusal(no),
+        Err(no) => return no.into_response(),
     };
     let removed = jshost::channel::change_store(&data, |values| {
         values.shift_remove(&keyed.key);
     });
     match removed {
         Ok(()) => Json(json!({ "deleted": true })).into_response(),
-        Err(words) => failed(words),
+        Err(words) => fault(words),
     }
 }

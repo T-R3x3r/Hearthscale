@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
 use apps::catalogue::Catalogue;
 use authority::secrets::KeychainStore;
@@ -21,13 +21,10 @@ use ports::Log;
 use ports::tools::RemoteRun;
 use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
+use toolkit::locked;
 
 use crate::server::{LiveTool, McpCallResult, McpServer, McpServerOptions, McpView};
 use crate::transport::{Opened, open_bundled, open_remote};
-
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 struct Held {
     revision: String,

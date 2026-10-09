@@ -8,7 +8,6 @@
 //! serialised with publication. Missing bytes for a referenced asset are a
 //! storage error, never grounds for a sweep.
 
-use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -18,6 +17,7 @@ use std::time::{Duration, SystemTime};
 use contract::asset::{Asset, AssetOwner, AssetOwnerKind, AssetReference};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
+use toolkit::ids::hex;
 
 use crate::sessions::SessionStore;
 use crate::{Error, Result};
@@ -164,12 +164,7 @@ impl AssetStore {
         name: Option<&str>,
     ) -> Result<Asset> {
         self.with_db(|db| {
-            let id = Sha256::digest(data)
-                .iter()
-                .fold(String::with_capacity(64), |mut out, b| {
-                    let _ = write!(out, "{b:02x}");
-                    out
-                });
+            let id = hex(&Sha256::digest(data));
             let known = asset(db, &id)?.is_some();
             let size = data.len() as u64;
             let quota = match owner.kind {

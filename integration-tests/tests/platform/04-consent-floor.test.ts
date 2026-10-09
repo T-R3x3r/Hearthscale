@@ -348,7 +348,10 @@ test('a skill root inside an installed app’s package is read, while the packag
     (records) => records.some((r) => r.id === 'skilled'),
     'the installed folder to be found',
   );
-  assert.equal((await daemon.client.apps.enable('skilled')).state, 'enabled');
+  assert.equal(
+    (await daemon.client.apps.enable(await daemon.client.apps.get('skilled'))).state,
+    'enabled',
+  );
 
   model.queue({ text: 'Ready.' });
   const first = await daemon.client.sessions.create({

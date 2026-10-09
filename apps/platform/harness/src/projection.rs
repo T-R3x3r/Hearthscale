@@ -4,6 +4,10 @@
 //! the results outside the newest rounds and longer than its floor, and
 //! the reads that a later read or write of the same path made obsolete;
 //! only results at or before the watermark are subject to it.
+//!
+//! `packages/contract/src/compaction.ts` mirrors this rule by hand for the
+//! transcript: a change to the rule or its constants changes both files in
+//! the same commit.
 
 use std::collections::{HashMap, HashSet};
 

@@ -1393,6 +1393,11 @@ export type ConnectorLogin =
  */
 export type MarketEntry = MarketPackageEntry | MarketThemeEntry;
 /**
+ * The addresses of a listing's icon at the release tag: one picture for
+ * both colour schemes, or one per scheme.
+ */
+export type ListedIcon = string | ListedIconPair;
+/**
  * What a package holds, which decides how it installs: an app has a
  * surface, a connector holds nothing but one MCP server and the fields
  * that name and list it, and anything else is a headless app.
@@ -2305,6 +2310,12 @@ export interface AppRecord {
    * The facts an update added that the person has not accepted.
    */
   review?: string[];
+  /**
+   * The consent facts the folder holds now, which its card shows: an
+   * enable names them, and is refused when the folder holds others.
+   * Null when they do not read.
+   */
+  offered: string[] | null;
   state: AppState;
   /**
    * Whether this machine can run the app as its manifest needs.
@@ -2980,8 +2991,15 @@ export interface MarketPackageEntry {
   url: string;
   sha256: string;
   bytes: number;
-  icon: Schemed;
+  icon: ListedIcon;
+  /**
+   * The addresses of the pictures under `screenshots/` at the release
+   * tag, at most ten.
+   */
   screenshots: string[];
+  /**
+   * The address of the README at the release tag.
+   */
   readme: string;
   source: ListingSource;
   publishedAt: string;
@@ -2991,6 +3009,9 @@ export interface MarketPackageEntry {
    */
   featured?: true;
   kind: ManifestKind;
+  /**
+   * The major of the app manifest format the package is built for.
+   */
   api: number;
   categories: Category[];
   facts: string[];
@@ -3001,10 +3022,17 @@ export interface MarketPackageEntry {
    */
   examples?: string[];
 }
+export interface ListedIconPair {
+  light: string;
+  dark: string;
+}
 /**
  * Where a listing comes from.
  */
 export interface ListingSource {
+  /**
+   * `owner/name` on GitHub.
+   */
   repo: string;
   publisher: string;
   firstPublished: string;
@@ -3059,8 +3087,15 @@ export interface MarketThemeEntry {
   url: string;
   sha256: string;
   bytes: number;
-  icon: Schemed;
+  icon: ListedIcon;
+  /**
+   * The addresses of the pictures under `screenshots/` at the release
+   * tag, at most ten.
+   */
   screenshots: string[];
+  /**
+   * The address of the README at the release tag.
+   */
   readme: string;
   source: ListingSource;
   publishedAt: string;

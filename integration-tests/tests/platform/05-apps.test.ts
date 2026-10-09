@@ -483,7 +483,7 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
   const mark = await authorityMark(daemon);
   let enabled: AppRecord | undefined;
   const events = await daemon.collectEvents(async () => {
-    enabled = await daemon.client.apps.enable('found-app');
+    enabled = await daemon.client.apps.enable(await daemon.client.apps.get('found-app'));
   });
   assert.ok(enabled);
   assert.equal(enabled.state, 'enabled');
@@ -526,7 +526,7 @@ test('a folder whose manifest does not read is listed in error with the reason, 
     api: MANIFEST_API,
     description: 'This folder holds no readable app.json.',
   });
-  const enable = await refusal(daemon.client.apps.enable('broken-app'));
+  const enable = await refusal(daemon.client.apps.enable(broken));
   assert.equal(enable.status, 403);
   assert.equal(enable.code, 'refused');
   assert.equal(enable.message, broken.reason);
@@ -609,7 +609,7 @@ test('disabling an app ends its running turn, refuses new ones, and enabling bri
     'the refused message is not logged',
   );
 
-  const enabled = await daemon.client.apps.enable('switch');
+  const enabled = await daemon.client.apps.enable(await daemon.client.apps.get('switch'));
   assert.equal(enabled.state, 'enabled');
   assert.deepEqual(enabled.facts, linked.facts);
   model.queue({ text: 'Back again.' });
@@ -969,7 +969,7 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   await until('the installed folder to be found', async () =>
     (await daemon.client.apps.list()).find((r) => r.id === 'doomed' && r.state === 'found'),
   );
-  await daemon.client.apps.enable('doomed');
+  await daemon.client.apps.enable(await daemon.client.apps.get('doomed'));
   await chatApp(daemon, 'survivor');
   const stashed = await daemon.client.capabilities.call('doomed', 'doomed_stash', {});
   const asset = stashed.structured?.asset as string;
@@ -1253,7 +1253,7 @@ test('every step of an app emits one app.changed with its state', async () => {
   const events = await daemon.collectEvents(async () => {
     await linkApp(daemon, dir);
     await daemon.client.apps.disable('cycle');
-    await daemon.client.apps.enable('cycle');
+    await daemon.client.apps.enable(await daemon.client.apps.get('cycle'));
     await daemon.client.apps.remove('cycle');
   });
   assert.deepEqual(appChanges(events, 'cycle'), [

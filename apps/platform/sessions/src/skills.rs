@@ -7,6 +7,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use authority::Error;
+use authority::http::body_of;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -19,7 +21,7 @@ use ports::agents::Agents;
 use serde_json::{Value, json};
 use toolkit::files::node_words;
 
-use crate::{Answer, No, Sessions, Shared, body_of, no, ok};
+use crate::{Answer, Sessions, Shared, ok};
 
 pub fn routes() -> Router<Shared> {
     Router::new()
@@ -79,12 +81,14 @@ impl Sessions {
     }
 
     /// One owner's skill by name, from every skill folder.
-    fn skill_of(&self, owner: &str, name: &str) -> Result<SkillRow, No> {
+    fn skill_of(&self, owner: &str, name: &str) -> Result<SkillRow, Error> {
         self.every_skill()
             .into_iter()
             .flatten()
             .find(|r| r.app.as_deref().unwrap_or("user") == owner && r.name == name)
-            .ok_or_else(|| no(ErrorCode::NotFound, format!("no skill {name} of {owner}")))
+            .ok_or_else(|| {
+                Error::refused(ErrorCode::NotFound, format!("no skill {name} of {owner}"))
+            })
     }
 }
 
@@ -101,11 +105,11 @@ async fn index(State(s): State<Shared>, Query(query): Query<HashMap<String, Stri
                 .store
                 .summary(session)
                 .map_err(|e| s.fault("GET /skills", e))?
-                .ok_or_else(|| no(ErrorCode::NotFound, "no such session"))?;
+                .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such session"))?;
             let agent = s
                 .catalogue
                 .agent_of(&summary.app, &summary.agent)
-                .map_err(|words| no(ErrorCode::Refused, words))?;
+                .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
             (summary.app, agent.agent)
         }
         None => {
@@ -113,11 +117,14 @@ async fn index(State(s): State<Shared>, Query(query): Query<HashMap<String, Stri
             let agent = s
                 .catalogue
                 .agent_of(&app, "agent")
-                .map_err(|words| no(ErrorCode::Refused, words))?;
+                .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
             if let Some(project) = named("project")
                 && s.catalogue.project(project).is_none_or(|p| p.app != app)
             {
-                return Err(no(ErrorCode::NotFound, "no such project in this app"));
+                return Err(Error::refused(
+                    ErrorCode::NotFound,
+                    "no such project in this app",
+                ));
             }
             (app, agent.agent)
         }
@@ -140,7 +147,10 @@ async fn switch(
 ) -> Answer {
     let body = body_of(&body);
     let Some(enabled) = body.get("enabled").and_then(Value::as_bool) else {
-        return Err(no(ErrorCode::Invalid, "enabled is true or false"));
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "enabled is true or false",
+        ));
     };
     s.skill_of(&owner, &name)?;
     s.harness

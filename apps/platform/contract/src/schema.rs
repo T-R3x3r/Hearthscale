@@ -20,9 +20,9 @@ use crate::backend::{
     TurnOutcome,
 };
 use crate::catalogue::{
-    AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketListing,
-    MarketRefresh, MentionGroup, MentionResult, MentionSearch, PickedFiles, ProjectRecord,
-    ReaderClaim, ThemeManifest,
+    AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketEntry,
+    MarketListing, MarketRefresh, MentionGroup, MentionResult, MentionSearch, PickedFiles,
+    ProjectRecord, ReaderClaim, ThemeManifest,
 };
 use crate::connectors::{AppSignIn, ConnectorInfo, ConnectorLogin};
 use crate::consent::LevelState;
@@ -244,14 +244,17 @@ impl Transform for ContractRules {
     }
 }
 
-/// The generator every schema of the contract is made with.
-fn generator() -> SchemaGenerator {
+/// The settings every schema of the contract is made with.
+fn settings() -> SchemaSettings {
     SchemaSettings::draft07()
         .with(|s| s.contract = Contract::Serialize)
         .with_transform(RecursiveTransform(ContractRules))
         .with_transform(RecursiveTransform(fields_beside_variants))
         .with_transform(RemoveRefSiblings::default())
-        .into_generator()
+}
+
+fn generator() -> SchemaGenerator {
+    settings().into_generator()
 }
 
 /// The schema of one type as the platform writes it.
@@ -274,6 +277,18 @@ pub fn published_manifest() -> Schema {
         }
     }
     Schema::from(published)
+}
+
+/// The Marketplace's catalogue entry as the api's OpenAPI document serves
+/// it: `MarketEntry` and every type it references, each one schema by its
+/// name, referenced where an OpenAPI document keeps them,
+/// `#/components/schemas/<name>`.
+pub fn market_components() -> Schema {
+    let mut generator = settings()
+        .with(|s| s.definitions_path = "/components/schemas".into())
+        .into_generator();
+    generator.subschema_for::<MarketEntry>();
+    Schema::from(generator.take_definitions(true))
 }
 
 /// The types a client of the platform names. Each one, and every type it

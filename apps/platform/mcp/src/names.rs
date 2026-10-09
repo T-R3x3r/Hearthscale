@@ -9,15 +9,12 @@
 use std::collections::HashMap;
 
 use sha2::{Digest, Sha256};
+use toolkit::ids::hex;
 
 const MAX: usize = 64;
 
 fn hashed(name: &str, tool: &str) -> String {
-    let hash: String = Sha256::digest(tool.as_bytes())
-        .iter()
-        .take(4)
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let hash = hex(&Sha256::digest(tool.as_bytes())[..4]);
     format!("{}_{hash}", &name[..name.len().min(MAX - hash.len() - 1)])
 }
 

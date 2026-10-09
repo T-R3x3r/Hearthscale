@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
-use toolkit::ids::random_hex;
+use toolkit::ids::{hex, random_hex};
 
 pub use routes::routes;
 
@@ -476,8 +476,5 @@ fn secret_key(hex: &str) -> Option<SecretKey> {
 }
 
 fn sha256_hex(value: &str) -> String {
-    Sha256::digest(value.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&Sha256::digest(value.as_bytes()))
 }
