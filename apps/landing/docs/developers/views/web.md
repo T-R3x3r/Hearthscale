@@ -90,7 +90,7 @@ Every request of an app's page is checked, the top document included: the page r
 
 ## Build a browser {#browser}
 
-An app whose view surface is placed in a tab and opens `https:` and `http:` is a browser the person may pick:
+An app whose view surface is placed in a tab and opens `https:` or `http:`, one of them or both, is a browser the person may pick:
 
 ```json title="app.json"
 "environment": { "kind": "process", "network": ["*"] },
