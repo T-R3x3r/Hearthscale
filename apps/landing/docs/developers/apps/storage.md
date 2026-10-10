@@ -31,7 +31,7 @@ await ctx.store.delete('preferredFormat');
 
 A key that was never set comes back as `null`. Hearthscale writes the changes one after another, so changes the backend and the views make at the same time are all kept. Avoid keeping a second copy of state the platform already owns, such as conversations.
 
-The app's views read and write the same values with `hearthscale/store/get`, `set` and `delete`, which `store` in `uses` gives them too. A view reaches only keys of 1 to 128 letters, digits, `_`, `.`, `:` and `-`, so give such keys to the values both sides share. A view also has [browser storage](/docs/developers/views/display#storage), which your app's views share on this computer only; keep a view's own place, such as its scroll or its open item, with [widget state](/docs/developers/views/display#state).
+The app's views read and write the same values with `hearthscale/store/get`, `set` and `delete`, which `store` in `uses` gives them too. A view reaches only keys of 1 to 128 letters, digits, `_`, `.`, `:` and `-`, so give such keys to the values both sides share. One `set` of a view carries at most 2 MiB, its value as JSON; a larger one is refused with its size in the words, and nothing is stored. A view also has [browser storage](/docs/developers/views/display#storage), which your app's views share on this computer only; keep a view's own place, such as its scroll or its open item, with [widget state](/docs/developers/views/display#state).
 
 ## Store secrets
 

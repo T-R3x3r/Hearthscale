@@ -387,14 +387,19 @@ export class Daemon {
             }
           : body !== undefined && { body: JSON.stringify(body) }),
         ...(signal && { signal }),
-      }).catch((e: unknown) => {
+      }).catch(async (e: unknown) => {
         if (signal?.aborted)
           throw new ClientError('unavailable', 'the stream was cancelled', 503, {});
-        // A loopback port that answers nothing is a daemon that stopped. A
-        // child of this process reports its exit on its own; a daemon
-        // another process started is reported here.
-        if (this.state.kind === 'running' && !this.state.owned) {
-          this.setState({ kind: 'stopped', reason: `The platform on ${url} stopped answering.` });
+        // One request can fail on its own connection while the daemon
+        // still answers. A daemon another process started that no longer
+        // answers as the same instance stopped; a child of this process
+        // reports its exit on its own.
+        const state = this.state;
+        if (state.kind === 'running' && !state.owned) {
+          const answer = await hello(url, AbortSignal.timeout(CALL_MS)).catch(() => null);
+          if (answer?.instanceId !== state.instanceId && this.state === state) {
+            this.setState({ kind: 'stopped', reason: `The platform on ${url} stopped answering.` });
+          }
         }
         throw new ClientError('unavailable', e instanceof Error ? e.message : String(e), 503, {});
       });
