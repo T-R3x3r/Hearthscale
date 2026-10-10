@@ -192,6 +192,8 @@ pub struct SeenTool {
     pub name: String,
     pub mutating: bool,
     pub available: bool,
+    /// Why the tool cannot run now, in words; none when it can.
+    pub reason: Option<String>,
     pub pending: bool,
 }
 
@@ -1355,6 +1357,11 @@ impl Connectors {
             let attached = binding.is_some();
             let live = server.tools();
             let state = server.state();
+            let down = (state != ConnectorState::Connected).then(|| {
+                server
+                    .error()
+                    .unwrap_or_else(|| format!("the connector is {}", state_words(state)))
+            });
             let mut named: Vec<&str> = live.keys().map(String::as_str).collect();
             if live.is_empty() {
                 named.extend(pins.keys().map(String::as_str));
@@ -1369,7 +1376,8 @@ impl Connectors {
                     connector_name: connector_name.clone(),
                     name: names[&t.name].clone(),
                     mutating: !t.read_only,
-                    available: state == ConnectorState::Connected && t.problem.is_none(),
+                    available: down.is_none() && t.problem.is_none(),
+                    reason: down.clone().or_else(|| t.problem.clone()),
                     pending: attached && pins.get(&t.name) != Some(&tool_pin(t)),
                     tool: t.clone(),
                 });
@@ -1387,6 +1395,7 @@ impl Connectors {
                         name: names[name].clone(),
                         mutating: true,
                         available: false,
+                        reason: down.clone(),
                         pending: false,
                         tool: LiveTool {
                             name: name.clone(),

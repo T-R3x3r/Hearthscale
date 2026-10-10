@@ -311,7 +311,10 @@ impl Capabilities {
             CapabilityState::Listed => " (not installed: suggested)".into(),
             CapabilityState::Unenabled => " (not enabled)".into(),
             CapabilityState::Pending => " (waiting for the person to accept it)".into(),
-            CapabilityState::Unavailable => " (unavailable)".into(),
+            CapabilityState::Unavailable => match &entry.reason {
+                Some(reason) => format!(" (unavailable: {reason})"),
+                None => " (unavailable)".into(),
+            },
             CapabilityState::Available if !entry.attached => {
                 format!(" (not attached to {caller_name})")
             }
