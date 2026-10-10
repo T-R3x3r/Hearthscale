@@ -16,7 +16,7 @@ Hover over a model in **My models** and choose the gear. The tabs depend on the 
 | **Info**       | The model's files, format, size, runtime and build, and its context while loaded. |
 
 :::figure{caption="The Load tab. An empty field uses the model's or the runtime's default."}
-![The settings of Qwen3 0.6B on the Load tab: fit memory, context length, context overflow, GPU layers and more, with Reset defaults, Cancel and Save.](/docs/images/server-settings.jpg)
+![The settings of Qwen3 4B on the Load tab, at the cache, weight memory and speculative decoding settings, with the plan words at the foot and Reset defaults, Cancel and Save.](/docs/images/server-settings.jpg)
 :::
 
 Choose **Save** to keep a change, and **Reset defaults** to remove your changes. Load settings apply the next time the model loads: unload it and load it again.

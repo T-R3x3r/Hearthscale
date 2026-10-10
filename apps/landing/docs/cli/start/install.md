@@ -54,7 +54,7 @@ The Server stops when you quit the dashboard. To start it each time you sign in,
 ::::
 
 :::figure{caption="hearthd status on a computer with an NVIDIA graphics card."}
-![hearthd status: the Hearthscale mark, then the endpoint, the machine, the device, five running runtimes, the models, the account and the connected computers.](/docs/images/cli-status.png)
+![hearthd status: the Hearthscale mark, then the endpoint, the machine, the device, four running runtimes, the models, the account and the connected computers.](/docs/images/cli-status.png)
 :::
 
 :::callout{type="info" title="Keep it serving after you log out of Linux"}
