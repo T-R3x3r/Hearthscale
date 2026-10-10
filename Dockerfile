@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # The app container: build the packages the api and the site are made of,
-# then ship a runner holding apps/api's compiled output, its production
-# dependencies and the built site. One Node process serves both.
+# then ship a runner holding the api, the workspace packages it imports with
+# their production dependencies at the lockfile's versions, and the built
+# site. One Node process serves both.
 
 # ── Builder ───────────────────────────────────────────────────────────────────
 FROM node:22-alpine AS builder
@@ -28,19 +29,37 @@ RUN pnpm --filter @hearthscale/ui build \
   && pnpm --filter @hearthscale/landing build:site \
   && pnpm --filter @hearthscale/api build
 
-# A self-contained production copy of apps/api with its workspace dependencies
-# de-symlinked into it. --legacy: pnpm otherwise refuses to deploy a workspace
-# that does not set inject-workspace-packages.
-RUN pnpm --filter @hearthscale/api deploy --prod --legacy /prod/api
+# ── Production tree ───────────────────────────────────────────────────────────
+# The api and the workspace packages it imports, with their production
+# dependencies at the versions the lockfile pins, and the build output each
+# one runs from. The workspace packages stay linked from packages/, outside
+# node_modules, where Node strips the types of the contract's TypeScript
+# source.
+FROM node:22-alpine AS production
+RUN corepack enable
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/
+COPY packages/contract/package.json packages/contract/
+COPY packages/db/package.json packages/db/
+COPY packages/ui/package.json packages/ui/
+RUN pnpm install --frozen-lockfile --ignore-scripts --prod --filter @hearthscale/api...
+
+COPY --from=builder /app/apps/api/dist apps/api/dist
+COPY --from=builder /app/packages/contract/src packages/contract/src
+COPY --from=builder /app/packages/db/dist packages/db/dist
+COPY --from=builder /app/packages/db/drizzle packages/db/drizzle
+COPY --from=builder /app/packages/ui/dist packages/ui/dist
 
 # ── Runner ───────────────────────────────────────────────────────────────────
 FROM node:22-alpine AS runner
 ENV NODE_ENV=production
-WORKDIR /app
 
-COPY --from=builder /prod/api ./
-COPY --from=builder /app/apps/landing/dist ./public
+COPY --from=production /app /app
+COPY --from=builder /app/apps/landing/dist /app/public
 ENV FRONTEND_DIST=/app/public
+WORKDIR /app/apps/api
 
 USER node
 EXPOSE 3001

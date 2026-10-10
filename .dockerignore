@@ -9,8 +9,10 @@ docs
 # Nothing here reaches the app image, and each of these trees would add
 # hundreds of megabytes to the build context on every web deploy.
 apps/desktop
+# The one desktop file the site's build reads: the map from a settings page
+# to its documentation address.
+!apps/desktop/src/renderer/src/shell/docs/map.json
 apps/inference
 examples
 tools
 .design-sync
-web/brand
