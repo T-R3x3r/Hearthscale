@@ -1877,6 +1877,46 @@
   color: var(--text);
 }
 
+/* An edit on a card: the lines it takes out over the lines it puts in,
+   each with its sign, in the tints of a diff. */
+.hs-ask-change {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 1.5);
+}
+
+.hs-ask-hunk {
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-ask-line {
+  display: flex;
+}
+
+.hs-ask-line[data-kind='add'] {
+  background: var(--diff-add);
+}
+
+.hs-ask-line[data-kind='del'] {
+  background: var(--diff-del);
+}
+
+.hs-ask-sign {
+  flex: none;
+  width: calc(var(--space) * 4);
+  text-align: center;
+  user-select: none;
+}
+
+.hs-ask-line[data-kind='add'] .hs-ask-sign {
+  color: var(--ok);
+}
+
+.hs-ask-line[data-kind='del'] .hs-ask-sign {
+  color: var(--bad);
+}
+
 .hs-ask-tools {
   display: flex;
   flex-direction: column;
