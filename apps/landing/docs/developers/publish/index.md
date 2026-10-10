@@ -92,7 +92,7 @@ The scan checks:
 - The icon, README and screenshots.
 - A theme's files and stylesheet rules.
 
-The scan reads your code with 128 MB of memory. A package whose code needs more, such as a bundle with megabytes of data written into it, is refused with a request to make its bundles smaller.
+The scan reads your code with half the memory of the Marketplace's server. A package whose code needs more, such as a bundle with megabytes of data written into it, is refused with a request to make its bundles smaller.
 
 See [packaging](/docs/developers/publish/packaging) for the limits and [developer policies](/docs/developers/publish/policies) for the code rules. The scan runs only on the Marketplace, on the release; `hearthscale pack` checks the manifest, the files it names, the Node modules each bundled MCP server imports with the names it takes from them, and a theme's stylesheets, and not the rest. The dashboard shows the findings of the latest scan, and you get an email when a version is not listed.
 
