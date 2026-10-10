@@ -77,6 +77,12 @@
   flex: 0 1000 auto;
 }
 
+.hs-lane-crumb:focus-visible {
+  outline: none;
+  border-radius: var(--r-ctl);
+  box-shadow: var(--focus);
+}
+
 /* A title edited in place, in the type of the title it replaces. */
 .hs-lane-title-field {
   flex: 1 1 auto;

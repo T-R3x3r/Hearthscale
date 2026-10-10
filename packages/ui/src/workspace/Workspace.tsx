@@ -351,6 +351,7 @@ export function Workspace(props: WorkspaceProps) {
                 active: node.active,
                 opened,
                 closed,
+                alone: laid.tiles.size === 1,
                 top,
                 caption: top && Math.abs(r.x + r.width - size.width) < 0.5,
                 fill: maximized ? 'restore' : laid.tiles.size > 1 ? 'maximize' : null,

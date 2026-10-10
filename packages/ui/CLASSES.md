@@ -112,7 +112,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-workspace`                                              | the tiles' box; `data-drag` is `row`, `column` or `tab`                                                                      |
 | `hs-workspace-tile`, `hs-tile-panel`                        | a tile (`data-tile`), its panel                                                                                              |
 | `hs-lane`                                                   | a tile's lane; `data-row` is `top` or `low`, `data-caption` where it ends under the caption buttons                          |
-| `hs-lane-crumb`, `hs-lane-crumb-app`, `hs-lane-crumb-title` | a lone tab's breadcrumb, its app's name, its title                                                                           |
+| `hs-lane-crumb`, `hs-lane-crumb-app`, `hs-lane-crumb-title` | a lone tab's breadcrumb, which ends with the tab's `hs-tab-close`, its app's name, its title                                 |
 | `hs-lane-tabs`, `hs-lane-tab`, `hs-lane-tab-mark`           | the strip from the second tab on, with the panel tab classes; a tab (`data-hover`; `data-leaving` while it closes), its mark |
 | `hs-lane-button`, `hs-lane-plus`, `hs-lane-title-field`     | a lane control (`data-control`), the plus, a title edited in place                                                           |
 | `hs-lane-rule`                                              | the hairline between two lanes side by side                                                                                  |
