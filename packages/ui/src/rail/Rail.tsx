@@ -121,7 +121,7 @@ export function Rail(props: RailProps) {
               aria-pressed={lit}
               data-active={lit ? 'true' : undefined}
               data-lifted={lifted ? 'true' : undefined}
-              data-settle={lifted && lift.settling ? 'true' : undefined}
+              data-slide={lift && (!lifted || lift.settling) ? 'true' : undefined}
               style={{ transform: shift(i) }}
               onPointerDown={(e) => press(app.id, i, e)}
               onClick={() => {

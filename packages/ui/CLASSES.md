@@ -106,7 +106,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | Class                                                       | Marks                                                                                                                        |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `hs-rail`                                                   | the rail at the window's left edge, with `hs-sidebar-rail`; `data-lifting` while a plate is dragged                          |
-| `hs-rail-top`, `hs-rail-plate`                              | the mark's zone at the top, an app's plate; `data-lifted` during a drag, `data-settle` at its end                            |
+| `hs-rail-top`, `hs-rail-plate`                              | the mark's zone at the top, an app's plate; `data-lifted` during a drag, `data-slide` while it moves                         |
 | `hs-ladder`, `hs-ladder-button`, `hs-ladder-dot`            | the system button and its ladder (`data-open`), the button, its dot when a rung waits                                        |
 | `hs-ladder-rungs`, `hs-ladder-rung`                         | the ladder's glass backing, one rung; `data-solid`, `data-active`, `data-pressed`                                            |
 | `hs-workspace`                                              | the tiles' box; `data-drag` is `row`, `column` or `tab`                                                                      |

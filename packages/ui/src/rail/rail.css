@@ -39,9 +39,9 @@
 }
 
 /* A dragged plate rides over the others with the drag's shadow; the
-   others step out of its way, and at the release it settles into its
+   others slide out of its way, and at the release it slides into its
    slot. */
-.hs-rail-plate[data-settle='true'] {
+.hs-rail-plate[data-slide='true'] {
   transition: transform var(--dur) var(--ease-out);
 }
 

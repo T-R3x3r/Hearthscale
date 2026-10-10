@@ -195,16 +195,19 @@ height, `--h-lane` (42px); the main process draws those controls at the same
 height. Container breakpoints are written in the rules: CSS reads no custom
 property inside a `@container` or `@media` condition.
 
-**Motion.** The shell has few moves, and every other change is a cut: a
-hover, a press, a menu that opens or closes, a tile that closes, swaps,
-maximizes or restores. Every move runs on one decelerating curve,
-`--ease-out`. A move inside a strip or the rail takes `--dur`: the tab
-card's glide from tab to tab, the hovered tab's growth, a tab's close, each
-rung of the ladder (`--dur-stagger` apart), the switch. A tile or a tab that
-opens takes `--dur-slow`: the new tile slides open from its edge while the
-tile it split from gives way, and a new tab widens from nothing. Under
-`prefers-reduced-motion` every duration of a move is `0s`, so every change
-is a cut. The loops (`--dur-spin`, `--dur-shine`) stop by name there.
+**Motion.** Every small change moves quickly, and every move runs on one
+decelerating curve, `--ease-out`. A hover's plate and ink, a fade in or out
+(a tip, the tab card, a row's actions), a field's placeholder making way, a
+menu coming in from just above where it settles, and a move inside a strip
+or the rail take `--dur`: the tab card's glide from tab to tab, the hovered
+tab's growth, a tab's close, each rung of the ladder (`--dur-stagger`
+apart), a rail plate making room, the switch. A tile or a tab that opens
+takes `--dur-slow`: the new tile slides open from its edge while the tile
+it split from gives way, and a new tab widens from nothing. A menu that
+closes, a tile that closes, swaps, maximizes or restores, and content that
+appears are cuts. Under `prefers-reduced-motion` every duration of a move
+is `0s`, so every change is a cut. The loops (`--dur-spin`, `--dur-shine`)
+stop by name there.
 
 ## Stable class names
 

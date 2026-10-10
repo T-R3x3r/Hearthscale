@@ -234,6 +234,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--dur) var(--ease-out);
 }
 .hs-link-row:hover {
   background: var(--hov);
@@ -857,6 +858,7 @@
 .hs-docs-folder-chevron {
   display: inline-flex;
   color: var(--dim);
+  transition: transform var(--dur) var(--ease-out);
 }
 
 .hs-docs-folder-chevron[data-open='false'] {
@@ -998,6 +1000,10 @@
   border-radius: var(--r-pill);
   background: var(--dim);
   opacity: 0.6;
+  transition:
+    width var(--dur) var(--ease-out),
+    background var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
 }
 
 .hs-turn-rail-line[data-bright='true'] {
@@ -1513,6 +1519,7 @@
   background: var(--scrim);
   color: var(--scrim-ink);
   opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 .hs-shelf-tile:hover .hs-shelf-remove,
@@ -2305,6 +2312,7 @@
 .hs-meter[data-variant='ring'] .hs-meter-fill {
   stroke: var(--mut);
   stroke-linecap: round;
+  transition: stroke-dashoffset var(--dur-slow) var(--ease-out);
 }
 
 .hs-meter[data-variant='ring'][data-tone='bad'] .hs-meter-fill {
@@ -2638,6 +2646,7 @@
   color: var(--dim);
   font-variant-numeric: tabular-nums;
   opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 .hs-work-line:hover .hs-work-time {
@@ -2650,6 +2659,7 @@
   flex: none;
   color: var(--dim);
   opacity: 0.7;
+  transition: transform var(--dur-slow) var(--ease-out);
 }
 
 .hs-work-chevron[data-open='true'] {
@@ -3088,6 +3098,7 @@
   display: flex;
   gap: var(--space);
   opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 .hs-chat-image:hover .hs-media-actions,
@@ -3313,6 +3324,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--mut);
+  transition: width var(--dur-slow) var(--ease-out);
 }
 
 .hs-chip[data-tone] {
@@ -4544,6 +4556,7 @@ span.hs-chip[data-tone]:hover {
   flex-direction: row;
   gap: calc(var(--space) * 2);
   padding: calc(var(--space) * 2) calc(var(--space) * 2.75);
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 /* Inside a view a tip may float over any page the view draws, so it
@@ -4952,6 +4965,7 @@ html.hs-view .hs-tooltip {
   height: var(--h-lane);
   cursor: pointer;
   color: var(--capt);
+  transition: color var(--dur) var(--ease-out);
 }
 .hs-caption-button:hover {
   color: var(--text);
@@ -5791,6 +5805,9 @@ html.hs-view .hs-tooltip {
   text-decoration: none;
   cursor: pointer;
   user-select: none;
+  transition:
+    background var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
 }
 .hs-button[data-size='md'] {
   height: var(--h-ctl-md);
@@ -6724,6 +6741,7 @@ h6.hs-docs-heading {
   opacity: 0;
   vertical-align: middle;
   text-decoration: none;
+  transition: opacity var(--dur) var(--ease-out);
 }
 .hs-docs-heading:hover .hs-docs-anchor,
 .hs-docs-prose a.hs-docs-anchor:focus-visible {
@@ -6868,6 +6886,9 @@ h6.hs-docs-heading {
   background: var(--hov);
   color: var(--mut);
   cursor: pointer;
+  transition:
+    opacity var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
 }
 .hs-docs-code-body > .hs-docs-code-copy {
   position: absolute;
@@ -6964,6 +6985,7 @@ h6.hs-docs-heading {
   background: var(--card);
   color: var(--text);
   text-decoration: none;
+  transition: background-color var(--dur) var(--ease-out);
 }
 .hs-docs-prose a.hs-docs-card {
   color: var(--text);
@@ -7100,6 +7122,7 @@ a.hs-docs-card:hover {
 }
 .hs-docs-accordion summary svg {
   color: var(--dim);
+  transition: transform var(--dur) var(--ease-out);
 }
 .hs-docs-accordion[open] summary svg {
   transform: rotate(90deg);
@@ -7140,6 +7163,7 @@ a.hs-docs-card:hover {
   color: var(--text);
   font-size: var(--fs-docs-note);
   text-decoration: none;
+  transition: background-color var(--dur) var(--ease-out);
 }
 .hs-docs-pager-card:hover {
   background: var(--btnhov);
@@ -7233,6 +7257,14 @@ a.hs-docs-card:hover {
   display: flex;
   flex-direction: column;
   gap: calc(var(--space) * 4.5);
+  animation: hsMarketSettle calc(var(--dur) * 2) var(--ease-out);
+}
+
+@keyframes hsMarketSettle {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--space) * 2);
+  }
 }
 
 .hs-market-title {
@@ -7307,6 +7339,10 @@ a.hs-docs-card:hover {
   grid-template-columns: 0fr;
   margin-right: 0;
   opacity: 0;
+  transition:
+    grid-template-columns var(--dur) var(--ease-out),
+    margin var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
 }
 
 .hs-market-menu-slot[data-shown] {
@@ -7319,6 +7355,10 @@ a.hs-docs-card:hover {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+  transition:
+    padding var(--dur) var(--ease-out),
+    border-width var(--dur) var(--ease-out),
+    background-color var(--dur) var(--ease-out);
 }
 
 .hs-market-menu-slot:not([data-shown]) > .hs-market-menu-button {
@@ -7344,6 +7384,7 @@ a.hs-docs-card:hover {
   font: inherit;
   color: var(--text);
   cursor: pointer;
+  transition: background-color var(--dur) var(--ease-out);
 }
 
 .hs-market-menu-button > span {
@@ -7495,6 +7536,7 @@ a.hs-docs-card:hover {
   text-align: left;
   text-decoration: none;
   isolation: isolate;
+  transition: box-shadow var(--dur) var(--ease-out);
 }
 
 .hs-shell .hs-market-tile,
@@ -7670,6 +7712,7 @@ a.hs-docs-card:hover {
   font: inherit;
   text-align: left;
   text-decoration: none;
+  transition: background-color var(--dur) var(--ease-out);
 }
 
 .hs-market-row:hover {
@@ -7744,6 +7787,7 @@ a.hs-docs-card:hover {
     0 1px 2px rgba(0, 0, 0, 0.22),
     0 0.3em 0.9em rgba(0, 0, 0, 0.2);
   color: var(--mut);
+  transition: transform calc(var(--dur) * 3) var(--ease-out);
 }
 
 .hs-shell[data-theme='dark'] .hs-market-logo {
@@ -7857,6 +7901,7 @@ a.hs-docs-card:hover {
   mask-composite: intersect;
   -webkit-mask-composite: source-in;
   pointer-events: none;
+  transition: opacity calc(var(--dur) * 4) var(--ease-out);
 }
 
 .hs-market-banner-art[data-shown] {
@@ -8072,6 +8117,7 @@ a.hs-docs-card:hover {
   padding: 0;
   border-radius: var(--r-round);
   opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 .hs-market-shots-wrap:hover .hs-market-shots-arrow {
@@ -8494,6 +8540,7 @@ a.hs-docs-card:hover {
   font-size: var(--fs-lead);
   font-weight: var(--fw-med);
   cursor: pointer;
+  transition: background-color var(--dur) var(--ease-out);
 }
 .hs-shell .hs-signin-method:hover {
   background: var(--btnhov);
@@ -9201,6 +9248,7 @@ a.hs-docs-card:hover {
     linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 55%),
     linear-gradient(90deg, var(--mark-lo), var(--mark-hi));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: clip-path var(--dur) var(--ease-out);
 }
 .hs-installer-rows {
   display: flex;
@@ -9406,6 +9454,9 @@ a.hs-docs-card:hover {
   font-size: var(--fs-body);
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
 }
 .hs-segmented-option:hover:not(:disabled) {
   color: var(--text);
