@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '7 October 2026';
+export const LEGAL_UPDATED = '10 October 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -207,7 +207,7 @@ export const TERMS: LegalText = {
     {
       heading: 'Marketplace Apps',
       body: [
-        'The Marketplace offers Hearthscale’s own apps, which are free, and apps created and priced by third-party developers. A purchase of a third-party app pays its developer, and Hearthscale retains a share. Apps are reviewed before listing and run in a sandbox that asks for permission before acting, but each third-party app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
+        'The Marketplace offers Hearthscale’s own apps, which are free, and apps created and priced by third-party developers. A purchase of a third-party app pays its developer, and Hearthscale retains a share. Apps are scanned before listing and run in a sandbox that asks for permission before acting, but each third-party app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
       ],
     },
     {
