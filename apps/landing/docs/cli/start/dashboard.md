@@ -6,7 +6,7 @@ description: See and manage the whole Server on one screen, with the arrow keys.
 Type `hearthd` with no command to open the dashboard. It shows the Server on one screen and keeps it up to date as the Server changes. Its pages follow the Server window's, with **Overview** in place of **Loaded**. It has no **Privacy** page: `hearthd reports` does that page's work.
 
 :::figure{caption="My models, with the actions for the chosen model open."}
-![The dashboard on My models: a table of models with their role, size and state, and a menu for hearthscale/qwen3-0.6b offering Unload and Delete model.](/docs/images/cli-dashboard-models.png)
+![The dashboard on My models: a table of models with their role, size and state, and a menu for hearthscale/qwen3-4b offering Unload and Delete model.](/docs/images/cli-dashboard-models.png)
 :::
 
 ## Pages
@@ -71,7 +71,7 @@ The dashboard shows the runtime, the download and the free space. Press **y** to
 ::::
 
 :::figure{caption="The install question in Explore."}
-![The dashboard's Explore page with an Install it? box for Qwen3-0.6B-GGUF: the llama.cpp runtime, a 610 MB download and the free disk space.](/docs/images/cli-dashboard-install.png)
+![The dashboard's Explore page with an Install it? box for Qwen/Qwen3-0.6B-GGUF: the chosen Q8_0 file, the llama.cpp runtime, a 610 MB download and the free disk space.](/docs/images/cli-dashboard-install.png)
 :::
 
 A gated repository needs a Hugging Face token: press **t** on Explore to save one.

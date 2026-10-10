@@ -40,7 +40,7 @@ A tool's result can render in a view under the call, in whichever app's conversa
 `entry` is a module under `views/`, built as any view is. `inline` puts the view under the result, and `modal`, `tab` or `rail` beside it lets it move into a tab or over the chat. A view placed only `inline`, or also in a `modal`, keeps a [headless app](/docs/developers/extensions/headless) headless. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A tool of your MCP server names its `ui://` view in its own `_meta.ui.resourceUri`, as MCP Apps does. Ordinary results need no view: text, structured results and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
 
 :::figure{caption="A result's view under its call, with the bar that names its app and offers to move it."}
-![A Board conversation: the request Find my plans, the result's view under the call with the rows Garden plan and Quarterly plan, the bar with the app's name and its two presses, and the reply Two notes.](/docs/images/dev-view-result.jpg)
+![A Board conversation: the request to search the notes for "plan", the result's view under the call with the rows Garden plan and Quarterly plan, the bar with the app's name and its two presses, and the reply that lists the two notes.](/docs/images/dev-view-result.jpg)
 :::
 
 ```javascript title="views/message-list.js"

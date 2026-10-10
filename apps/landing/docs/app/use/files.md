@@ -51,8 +51,8 @@ Click any picture in a conversation to see it over the window, as large as the w
 
 For a picture you sent, the lightbox also shows what the picture model read, and **Read the picture again** makes a new description.
 
-:::figure{caption="A picture in the lightbox, with its name under it and the buttons to save, open and close it."}
-![A drawing of a balcony with pots of tomatoes, basil and lettuce shown large over the Hearthscale window, with its name balcony.png under it, and Save, Open in the system app and Close at the top right.](/docs/images/lightbox-light.jpg)
+:::figure{caption="A picture you sent, in the lightbox: its name, what the picture model read, and the buttons to save, open and close it."}
+![A drawing of a balcony with pots of tomatoes, basil and lettuce shown large over the Hearthscale window, with its name balcony.png under it, what the picture model read and Read the picture again, and Save, Open in the system app and Close at the top right.](/docs/images/lightbox-light.jpg)
 :::
 
 ## See what an agent made {#output}

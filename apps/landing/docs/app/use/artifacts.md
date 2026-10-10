@@ -10,7 +10,7 @@ The **Artifacts** app lets an agent show you a page it wrote: a chart of your nu
 The transcript shows the step as "Show a page you wrote", and the page appears under it, ready to use.
 
 :::figure{caption="A tip calculator under its step. Hearthscale's bar names Artifacts and holds Open in a tab and Open over the chat; the page's own bar holds Run again."}
-![An Ash conversation with a tip calculator page under the reply's step, the bar with Artifacts and two buttons above it, and the page's bar with its title and Run again, then the bill, the tip, the number of people and the amount each person pays.](/docs/images/artifact-light.jpg)
+![An Ash conversation with a tip calculator page under the reply's step, the bar with Artifacts and two buttons above it, and the page's bar with its title and Run again, then a card with the fields for the bill, the tip and the number of people.](/docs/images/artifact-light.jpg)
 :::
 
 ## Use the page {#use}
