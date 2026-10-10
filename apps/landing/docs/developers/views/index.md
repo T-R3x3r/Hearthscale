@@ -126,7 +126,7 @@ A tool that neither changes anything nor reaches out runs at once, also with no 
 - A tool only its views may call runs at every level, inside the consent fact the person accepted for it, and so does a tool of the app's bundled MCP server.
 - Any other tool is decided at the app's [permission level](/docs/developers/apps/permissions#levels): **Full access** runs it, **Auto** runs it on the click, and **Supervised** asks the person with a card. An app with no agent runs only what the person granted it.
 
-For a view under a result, the tool runs in that conversation, and it is decided like any call of the conversation, at the level of the conversation's app: the click is still needed, but **Auto** sends the call to the review, and **Supervised** asks with the conversation's own card.
+For a view under a result, the tool runs in that conversation, and it is decided like any call of the conversation, at the level of the conversation's app: the click is still needed, **Full access** and **Auto** run it, and **Supervised** asks with the conversation's own card.
 
 For a view that fills a tab, the card names the act by the tool's `title` and quotes the label your view sends in `_meta["hearthscale/label"]`, up to 200 characters: "The button said: Send thanks". The label is your view's own words, so the card never shows it as the act itself. Name the control the person pressed.
 

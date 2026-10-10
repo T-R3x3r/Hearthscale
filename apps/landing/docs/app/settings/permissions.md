@@ -50,7 +50,7 @@ A lasting answer on a request, such as **Always allow** a tool, becomes a permis
 
 Some cards are not permission requests: you act on them yourself, such as a sign-in to a service, the folder an app asks you to pick, or the invitation you paste to [join a room](/docs/app/use/apps#rooms). They show at every level.
 
-A click of yours inside an app's own screen is your act too: the app's tools that only its screens may use, such as Schedules' **Run now**, run at every level within what the app was agreed to do.
+A click of yours inside an app's own screen is your act too: the app's tools that only its screens may use, such as Schedules' **Run now**, run at every level within what the app was agreed to do. Any other tool your click calls, also in a screen inside a conversation, runs at **Auto** and **Full access** with no review, and **Supervised** asks you.
 
 ## Bypass all permissions {#bypass}
 

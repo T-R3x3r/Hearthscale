@@ -73,6 +73,9 @@ pub struct GateInput {
     /// The names of the apps between the conversation's app and the tool's
     /// source, which its card names.
     pub via: Vec<String>,
+    /// The person's click inside a view of the conversation that made the
+    /// call.
+    pub activation: Option<Activation>,
     pub signal: CancellationToken,
     /// The ask the log holds open for this call, on a resumed turn: it is
     /// waited on under its own id instead of a new card.
