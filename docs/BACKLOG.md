@@ -318,7 +318,8 @@ person's decision or on a step outside the repository.
   media job's plan learns from what earlier jobs' processes held; a build's
   first job plans its model's weights alone (Whisper Tiny 74 MiB planned,
   684 held; SD-Turbo 1.9 GB planned, 3.0 GB held). Linux reads a job's peak
-  resident memory but not its graphics memory, and a Mac reads neither. The
+  resident memory but not its graphics memory, and a Mac reads neither, so
+  a job on a Mac is not held to its ceiling of system memory. The
   music worker's choice of memory mode inside its budget counts 1.5 GB of
   working memory and 512 MiB for PyTorch's context.
 - **Where an image model gets slow.** stable-diffusion.cpp keeps its main
