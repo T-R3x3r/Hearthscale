@@ -8380,14 +8380,6 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
-/* A recommended entry on the install confirm: its switch, and under it
-   what it may do while the switch is on. */
-.hs-market-consent {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--space) * 1.5);
-}
-
 .hs-market-recommend {
   display: flex;
   align-items: center;

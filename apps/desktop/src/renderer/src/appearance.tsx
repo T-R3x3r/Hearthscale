@@ -70,16 +70,47 @@ export function previewAppearance(draft: Partial<Worn>): void {
   announce();
 }
 
-/** What wearing a theme writes: its own folder on every axis one of its
- *  files supplies. The axes it brings nothing for are left alone. */
+/** What wearing a theme writes. A theme with a shape is a whole look: its
+ *  own folder on every axis one of its files supplies, and the built-in
+ *  look on every other. A folder with no shape, a colourway, an icon set or
+ *  a font, writes only the axes it supplies. */
 export function themePick(t: ThemeData): Partial<Prefs> {
+  if (t.css === null) {
+    return {
+      ...(t.light !== null && { light: t.folder }),
+      ...(t.dark !== null && { dark: t.folder }),
+      ...(t.icons && { icons: t.folder }),
+      ...(t.font && { font: t.folder }),
+    };
+  }
+  const own = (supplied: unknown) => (supplied ? t.folder : null);
   return {
-    ...(t.css !== null && { theme: t.folder }),
-    ...(t.light !== null && { light: t.folder }),
-    ...(t.dark !== null && { dark: t.folder }),
-    ...(t.icons && { icons: t.folder }),
-    ...(t.font && { font: t.folder }),
+    theme: t.folder,
+    light: own(t.light !== null),
+    dark: own(t.dark !== null),
+    icons: own(t.icons),
+    font: own(t.font),
   };
+}
+
+/** The built-in look on every axis a theme sets. */
+export const BUILT_IN_LOOK: Partial<Prefs> = {
+  theme: null,
+  light: null,
+  dark: null,
+  icons: null,
+  font: null,
+};
+
+/** Whether the window wears every axis of a pick. */
+export function wearing(prefs: Prefs, pick: Partial<Prefs>): boolean {
+  return (Object.keys(pick) as (keyof Prefs)[]).every((key) => prefs[key] === pick[key]);
+}
+
+/** Shows a pick in place, as `previewAppearance` does, with every axis it
+ *  leaves out as saved. */
+export function previewPick(pick: Partial<Prefs>): void {
+  previewAppearance(window.hearthscale.theme({ ...current.prefs, ...pick }));
 }
 
 /** Persists the changed fields and applies them in place. A null folder is

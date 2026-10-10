@@ -33,9 +33,9 @@ For an app or a connector, Hearthscale asks first: the confirmation lists what t
 
 A connector is not attached to any app when you install it: choose the apps that may use it on its page in **Settings → Connectors**. If it needs a sign-in, that page shows **Sign in** ([Connectors](/docs/app/extend/connectors#sign-in)).
 
-For a theme, choose **Install**, then **Apply** to use what it supplies. Installed themes also appear in **Settings → Appearance**. A theme of your own is never replaced: when its folder has the name of a theme in the catalogue, the Marketplace asks you to rename your folder first.
+For a theme, choose **Install**, then **Apply** to use its whole look, as selecting it in **Settings → Appearance** does; the button then says **Applied**. Installed themes also appear in **Settings → Appearance**. A theme of your own is never replaced: when its folder has the name of a theme in the catalogue, the Marketplace asks you to rename your folder first.
 
-When an app installs other apps or connectors with it, the confirmation has a switch for each one, on by default, with what each one may do, and its button counts them, such as **Install 2**. A package you already have is reused, and a connector that comes with the app is attached to it.
+When an app installs other apps or connectors with it, the confirmation has a switch for each one at its top, on by default, and then lists what the app and each one you keep may do. Its button counts them, such as **Install 2**. A package you already have is reused, and a connector that comes with the app is attached to it.
 
 An agent may suggest a listed app it could use. A bar above the composer says that the app is not installed, with **Install** and **Not now**. **Install** installs the app without enabling it and opens its settings page, so you see what it may do before you enable it.
 
