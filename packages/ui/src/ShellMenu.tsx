@@ -2,11 +2,15 @@
  * The shell's one popup primitive, two frost levels: hover tips use
  * `--blur-tip`, context menus and pickers `--blur-surface`. Anchors are
  * runtime values measured from the clicked element — the one sanctioned
- * style-hole. A 12px grace halo around every menu dismisses on mouse-leave.
- * Requires an `.hs-shell` token scope.
+ * style-hole. A menu that does not take the keyboard closes when the
+ * pointer is off its trigger, off the menu and off the way between them
+ * (`safeTriangle.ts`). Requires an `.hs-shell` token scope.
  */
 import {
+  createContext,
+  useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +20,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
+import { PopupNest, useSafeTriangle } from './safeTriangle.js';
 import { CheckGlyph, ChevronRightGlyph } from './shell-icons.js';
 
 export interface MenuAnchor {
@@ -72,6 +77,10 @@ export function MenuSurface({
   // Taken when the menu opens: the anchor may leave the page while the
   // menu is open.
   const [root] = useState(() => popupRoot(anchor.element));
+  const grace = useSafeTriangle(anchor.element, menu, root, onDismiss, !keyboard);
+  const parentNest = useContext(PopupNest);
+  useEffect(() => parentNest?.(grace.covers), [parentNest, grace.covers]);
+  const submenu = useRef<string | null>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
   const focused = useRef(false);
   useLayoutEffect(() => {
@@ -192,7 +201,7 @@ export function MenuSurface({
       onPointerDown={(event) => {
         pressed.current = event.nativeEvent;
       }}
-      onMouseLeave={keyboard ? undefined : onDismiss}
+      {...(!keyboard && grace.handlers)}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(event) => {
         if (!keyboard) return;
@@ -234,12 +243,19 @@ export function MenuSurface({
         role={keyboard ? 'menu' : undefined}
         style={{ minWidth: `min(${minWidth}px, calc(100vw - var(--space) * 4))`, maxWidth }}
       >
-        {children}
+        <PopupNest.Provider value={grace.nest}>
+          <OpenSubmenu.Provider value={submenu}>{children}</OpenSubmenu.Provider>
+        </PopupNest.Provider>
       </div>
     </div>,
     root,
   );
 }
+
+/** The submenu of a menu whose flyout is open, by its row's id: one row's
+ *  flyout at a time, so a row the pointer crosses on its way to an open
+ *  flyout opens nothing. */
+const OpenSubmenu = createContext<{ current: string | null } | null>(null);
 
 /** One row of a shell menu: glyph, label, optional sub/chip/check. @category Overlays */
 export function MItem({
@@ -299,7 +315,9 @@ export function MItem({
   );
 }
 
-/** A row that opens a flyout on the side with space while hovered.
+/** A row that opens a flyout on the side with space while hovered. The
+ *  flyout closes as a menu does, with this row as its trigger, and a row
+ *  opens its flyout only while no other row of its menu holds one.
  *  @category Overlays */
 export function MSub({
   icon,
@@ -312,12 +330,20 @@ export function MSub({
   minWidth?: number;
   children: ReactNode;
 }) {
+  const id = useId();
+  const open = useContext(OpenSubmenu);
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   return (
     <div
       className="hs-submenu-wrap"
-      onMouseEnter={(e) => setAnchor(anchorFrom('submenu', e))}
-      onMouseLeave={() => setAnchor(null)}
+      onPointerMove={(e) => {
+        if (anchor) return;
+        if (open) {
+          if (open.current !== null && open.current !== id) return;
+          open.current = id;
+        }
+        setAnchor(anchorFrom('submenu', e));
+      }}
     >
       <MItem
         icon={icon}
@@ -330,7 +356,10 @@ export function MSub({
           anchor={anchor}
           dir="right"
           minWidth={minWidth}
-          onDismiss={() => setAnchor(null)}
+          onDismiss={() => {
+            if (open?.current === id) open.current = null;
+            setAnchor(null);
+          }}
         >
           {children}
         </MenuSurface>
@@ -400,15 +429,23 @@ function FloatingTip({
   text,
   chip,
   placement = 'bottom-start',
+  onPress,
 }: {
   anchor: HTMLElement;
   text: string;
   /** The keys bound to what the mark does. */
   chip: string | undefined;
   placement?: TipPlacement;
+  /** A press on the mark closes the tip until the pointer leaves the mark
+   *  and comes back, so no tip stands beside a menu the press opens. */
+  onPress: () => void;
 }) {
   const floating = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
+  useEffect(() => {
+    anchor.addEventListener('pointerdown', onPress);
+    return () => anchor.removeEventListener('pointerdown', onPress);
+  }, [anchor, onPress]);
   useLayoutEffect(() => {
     let live = true;
     const update = () => {
@@ -442,6 +479,7 @@ type TipPlacement = 'bottom-start' | 'bottom' | 'top' | 'right';
  *  with the mark. A mark with no text shows no tip. @category Overlays */
 export function useFloatingTips(placement?: TipPlacement) {
   const [shown, setShown] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  const [hide] = useState(() => () => setShown(null));
   return (key: string, text: string | undefined, chip?: string) => ({
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
@@ -454,6 +492,7 @@ export function useFloatingTips(placement?: TipPlacement) {
           text={text}
           chip={chip}
           {...(placement && { placement })}
+          onPress={hide}
         />
       ) : null,
   });

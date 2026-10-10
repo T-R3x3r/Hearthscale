@@ -106,13 +106,13 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | Class                                                       | Marks                                                                                                                        |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `hs-rail`                                                   | the rail at the window's left edge, with `hs-sidebar-rail`; `data-lifting` while a plate is dragged                          |
-| `hs-rail-top`, `hs-rail-plate`                              | the mark's zone at the top, an app's plate; `data-lifted` during a drag, `data-settle` at its end                            |
+| `hs-rail-top`, `hs-rail-plate`                              | the mark's zone at the top, an app's plate; `data-lifted` during a drag, `data-slide` while it moves                         |
 | `hs-ladder`, `hs-ladder-button`, `hs-ladder-dot`            | the system button and its ladder (`data-open`), the button, its dot when a rung waits                                        |
 | `hs-ladder-rungs`, `hs-ladder-rung`                         | the ladder's glass backing, one rung; `data-solid`, `data-active`, `data-pressed`                                            |
 | `hs-workspace`                                              | the tiles' box; `data-drag` is `row`, `column` or `tab`                                                                      |
 | `hs-workspace-tile`, `hs-tile-panel`                        | a tile (`data-tile`), its panel                                                                                              |
 | `hs-lane`                                                   | a tile's lane; `data-row` is `top` or `low`, `data-caption` where it ends under the caption buttons                          |
-| `hs-lane-crumb`, `hs-lane-crumb-app`, `hs-lane-crumb-title` | a lone tab's breadcrumb, its app's name, its title                                                                           |
+| `hs-lane-crumb`, `hs-lane-crumb-app`, `hs-lane-crumb-title` | a lone tab's breadcrumb, which ends with the tab's `hs-tab-close`, its app's name, its title                                 |
 | `hs-lane-tabs`, `hs-lane-tab`, `hs-lane-tab-mark`           | the strip from the second tab on, with the panel tab classes; a tab (`data-hover`; `data-leaving` while it closes), its mark |
 | `hs-lane-button`, `hs-lane-plus`, `hs-lane-title-field`     | a lane control (`data-control`), the plus, a title edited in place                                                           |
 | `hs-lane-rule`                                              | the hairline between two lanes side by side                                                                                  |
@@ -399,7 +399,10 @@ Settings grouping: `hs-settings-card` (`SettingsCard`) owns the outer border;
 `hs-settings-card-header` aligns collapsible group labels with row content.
 `--content-width` sets the shared composer/settings column width.
 `hs-settings-management` is the separate, right-aligned management footer.
-`hs-menu-position` owns popup placement and its pointer grace area.
+`hs-menu-position` owns popup placement. While a menu that closes when the
+pointer leaves it is open, its popup root (`hs-shell` or `hs-modal`) carries
+`data-hover-popup="true"`, and no `iframe` or `webview` inside takes the
+pointer.
 `hs-modal` is a positioned popup root with visible overflow; scrolling belongs
 to its content so menus and help tips stay above the dialog without clipping.
 

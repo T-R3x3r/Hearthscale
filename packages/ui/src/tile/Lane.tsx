@@ -1,16 +1,24 @@
 /**
  * A tile's lane: the tile's own controls and nothing an app draws. With one
  * tab it is a plain breadcrumb, the app's name and the title, which shows
- * only where it differs from the name; from the second tab on it is the
- * strip. The plus follows, then Maximize (or
- * Restore), Split and the tile menu at the right end. A lane at the
- * workspace's top edge is the window's title row: its empty part drags the
- * window, and the top-right one leaves the system's caption buttons free.
- * Each control is a button the keyboard reaches and presses with Enter or
- * Space.
+ * only where it differs from the name, and the close mark of a tab on
+ * screen; from the second tab on it is the strip. The plus follows, then
+ * Maximize (or Restore), Split and the tile menu at the right end. A lane
+ * at the workspace's top edge is the window's title row: its empty part
+ * drags the window, and the top-right one leaves the system's caption
+ * buttons free. Each control is a button the keyboard reaches and presses
+ * with Enter or Space; the breadcrumb takes the focus as a strip's tab on
+ * screen does, and Delete closes its tab.
  */
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
-import { DotsGlyph, MaximizeGlyph, PlusGlyph, RestoreGlyph, SplitGlyph } from '../shell-icons.js';
+import {
+  CloseGlyph,
+  DotsGlyph,
+  MaximizeGlyph,
+  PlusGlyph,
+  RestoreGlyph,
+  SplitGlyph,
+} from '../shell-icons.js';
 import { pressOnKey } from '../press.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { TabStrip } from '../tabs/TabStrip.js';
@@ -61,6 +69,8 @@ export interface LaneProps {
    *  and narrows them. */
   opened: readonly string[];
   closed: readonly string[];
+  /** The lane's tile is the only one the workspace shows. */
+  alone: boolean;
   /** The lane is the window's title row. */
   top: boolean;
   /** The lane ends under the system's caption buttons. */
@@ -92,6 +102,7 @@ export function Lane(props: LaneProps) {
     </LaneButton>
   );
   const only = tabs.length === 1 ? tabs[0]! : null;
+  const closes = only !== null && !(props.alone && only.tab.blank);
   return (
     <div
       className="hs-lane"
@@ -103,8 +114,14 @@ export function Lane(props: LaneProps) {
           <div
             className="hs-lane-crumb"
             data-tab={only.id}
+            tabIndex={0}
             onPointerDown={(e) => props.onPress(only.id, e)}
             onDoubleClick={() => props.onRenameStart(only.id)}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget || e.key !== 'Delete' || !closes) return;
+              e.preventDefault();
+              props.onClose(only.id);
+            }}
           >
             <span className="hs-toolbar-mark">{only.tab.mark(18)}</span>
             <span className="hs-toolbar-label hs-lane-crumb-app">{only.tab.app}</span>
@@ -125,6 +142,20 @@ export function Lane(props: LaneProps) {
                   <span className="hs-session-title hs-lane-crumb-title">{only.tab.title}</span>
                 </>
               )
+            )}
+            {closes && (
+              <span
+                className="hs-hovbox-ink hs-tab-close"
+                role="button"
+                aria-label={`Close ${only.tab.label ?? only.tab.title}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  props.onClose(only.id);
+                }}
+              >
+                <CloseGlyph size={9} />
+              </span>
             )}
           </div>
           {plus}

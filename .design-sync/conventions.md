@@ -227,19 +227,27 @@ declared nowhere: `--hue` (a Marketplace plate's hue) and `--b1-*` to
 | Token           | Value                        | The role it names                                                        |
 | --------------- | ---------------------------- | ------------------------------------------------------------------------ |
 | `--ease-out`    | `cubic-bezier(0, 0, 0.2, 1)` | the one curve every move runs on: it starts at once and slows to its end |
-| `--dur`         | 0.15s                        | a move inside a strip or the rail: the tab card's glide, a tab's growth and close, a rung, the switch |
-| `--dur-slow`    | 0.23s                        | a tile or a tab that opens                                               |
+| `--dur`         | 0.15s                        | a hover's plate and ink, a fade, a field's placeholder making way, a menu coming in, a move inside a strip or the rail |
+| `--dur-slow`    | 0.23s                        | a tile or a tab that opens, a meter's fill, a work block's chevron       |
 | `--dur-stagger` | 30ms                         | the delay between two rungs of the ladder                                |
 | `--dur-spin`    | 0.9s                         | one turn of the working arc                                              |
 | `--dur-shine`   | 2.2s                         | one pass of a live label's shine                                         |
 | `--dur-flash`   | 1.2s                         | the flash of a settings row a search landed on                           |
 | `--dur-scroll`  | 25ms                         | the time a long label takes to scroll one pixel as it shows its end      |
 
-The grammar is: **few short decelerating moves, and every other change is a
-cut**. A hover, a press, a menu or popover that opens or closes, a tile that
-closes, swaps, maximizes or restores, and content that appears all change in
-one frame. A move is one of the moves above, and it reads `--ease-out` and
-`--dur` or `--dur-slow`. One `@media (prefers-reduced-motion: reduce)` block
+The grammar is: **every small change moves quickly on one decelerating
+curve**. A hover's plate and ink, a tip, the tab card and a row's actions
+that fade in and out, the search field's placeholder that
+moves aside, a menu or popover that comes in (a short fade from just above
+where it settles), a strip's tab that comes in (the same from just before
+it), and the moves inside a strip or the rail take `--dur`; a
+tile or a tab that opens takes `--dur-slow`. Each reads `--ease-out` and a
+duration token, or a count of `--dur` for a longer one. The plate and ink of
+`hs-hovbox` and `hs-hovbox-ink` (a lane's buttons, a menu's rows) come in on
+`--dur` and go at once, so a fast pass down a list leaves no row lit behind
+the pointer. A menu that closes,
+a tile that closes, swaps, maximizes or restores, and content that appears
+change in one frame. One `@media (prefers-reduced-motion: reduce)` block
 sets the durations of the moves to `0s` at the root and stops the loops by
 name, so under that preference every change is a cut.
 

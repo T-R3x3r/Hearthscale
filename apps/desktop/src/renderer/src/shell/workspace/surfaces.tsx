@@ -83,6 +83,7 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
         mark: (size) => <GlobeGlyph size={size} />,
         title: 'New tab',
         surface: tab.id,
+        blank: true,
       };
     }
     if (tab.kind === 'page') {

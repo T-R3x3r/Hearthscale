@@ -111,6 +111,8 @@ Each part draws the same `hs-*` classes as the same part in Hearthscale, so a th
 
 Give each action a label that names it. Where a reason is needed, give it in a tooltip with `useFloatingTips`, not in a line of text under the action.
 
+A `MenuSurface` without `keyboard` closes when the pointer leaves both the element it opened from and the menu. On the way between them it stays open: the pointer may cross the triangle from where it left that element to the menu's near edge, so it reaches any row. An `MSub` flyout closes the same way from its row. A `MenuSurface` with `keyboard` takes the focus instead, and closes on a press outside it, Escape or Tab.
+
 ## Previews outside Hearthscale
 
 For a preview page or a component story, import the two sheets and give the page the root Hearthscale gives a view, on the plate a view sits on:

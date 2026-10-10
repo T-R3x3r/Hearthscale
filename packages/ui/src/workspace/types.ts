@@ -55,6 +55,10 @@ export interface TabDescriptor {
   preview?: string;
   /** An agent drives the tab. */
   driven?: boolean;
+  /** The tab is the page a tile shows when it holds nothing else. As the
+   *  workspace's only tab it has no close, which would bring the same page
+   *  back. */
+  blank?: boolean;
 }
 
 /** One surface of the stable layer: a guest (a `<webview>`, a framed view)

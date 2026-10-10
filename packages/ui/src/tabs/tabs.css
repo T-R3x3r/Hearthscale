@@ -10,7 +10,11 @@
 .hs-lane .hs-lane-tab {
   flex: 1 1 0;
   min-width: min-content;
-  transition: flex-grow var(--dur) var(--ease-out);
+  transition:
+    flex-grow var(--dur) var(--ease-out),
+    background var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
 }
 
 .hs-lane .hs-lane-tab[data-hover='true'] {
@@ -38,8 +42,8 @@
   display: grid;
 }
 
-/* The hover card, directly under the hovered tab: it shows and leaves at
-   once, and glides from tab to tab at one size. */
+/* The hover card, directly under the hovered tab: it fades in and out,
+   and glides from tab to tab at one size. */
 .hs-tab-card {
   position: absolute;
   left: 0;
@@ -60,11 +64,13 @@
   -webkit-backdrop-filter: var(--blur-overlay);
   opacity: 0;
   pointer-events: none;
-  transition: transform var(--dur) var(--ease-out);
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
 }
 
 .hs-tab-card[data-glide='off'] {
-  transition: none;
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 .hs-tab-card[data-open='true'] {

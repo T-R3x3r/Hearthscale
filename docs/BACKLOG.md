@@ -400,6 +400,10 @@ person's decision or on a step outside the repository.
 - **The theme update over a broken Marketplace theme.** The update at start
   and every six hours lists only the Marketplace theme folders with a whole
   manifest, so it never repairs a broken one; Install on its page does.
+- **The tab hover card's place.** The card lands about 1.3px left of the
+  hovered tab for each tab before it: `settledLeft` in `TabStrip.tsx`
+  shares the strip's width out by flex with the tabs' own insets left in,
+  where flex shares only what the insets leave.
 - **Media rows for video**, once a video runtime family exists.
 - **A product tour; importing data from another AI app; restoring a
   profile from another machine.**

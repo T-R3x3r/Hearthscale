@@ -1,6 +1,6 @@
 /**
  * The hover card of a strip's tabs: the tab's title and a picture of its
- * page, directly under the hovered tab. It shows and leaves at once.
+ * page, directly under the hovered tab. It fades in and out quickly.
  * Moving to another tab does not close and reopen it: the card glides
  * there, dipping a little as it moves, at the same size.
  */

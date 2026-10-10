@@ -90,18 +90,18 @@ Some of these tokens are built from colours that belong to the [colourway](/docs
 
 ## Motion {#motion}
 
-Hearthscale has few moves, and every other change is a cut: a hover, a press, a menu that opens or closes, a tile that closes or swaps. Every move runs on one decelerating curve, `--ease-out`.
+Every small change in Hearthscale moves quickly: a hover's plate, a tip or a menu fading in, a field's placeholder making way. A menu that closes, a tile that closes or swaps, and content that appears are cuts. Every move runs on one decelerating curve, `--ease-out`.
 
-| Token                     | Times                                                                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `--dur`                   | A move inside a strip or the rail: the card that glides from tab to tab, a hovered tab growing, a tab closing, the switch. 150ms. |
-| `--dur-slow`              | A tile or a tab that opens. 230ms.                                                                                                |
-| `--dur-stagger`           | The delay between the rungs of the ladder as they rise.                                                                           |
-| `--dur-scroll`            | The time a label too long for its place takes to scroll by one pixel.                                                             |
-| `--ease-out`              | The curve of every move.                                                                                                          |
-| `--tab-grow-hover`        | How much wider a hovered tab grows, as a factor.                                                                                  |
-| `--press`, `--press-fade` | What the mark inside a pressed button does: a transform, and its opacity. `none` and `1` by default.                              |
-| `--hov-lift`              | What a hovered row or chip does: a transform. `none` by default.                                                                  |
+| Token                     | Times                                                                                                                              |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `--dur`                   | A hover, a fade, a menu coming in, and a move inside a strip or the rail: the card that glides from tab to tab, the switch. 150ms. |
+| `--dur-slow`              | A tile or a tab that opens, a meter filling. 230ms.                                                                                |
+| `--dur-stagger`           | The delay between the rungs of the ladder as they rise.                                                                            |
+| `--dur-scroll`            | The time a label too long for its place takes to scroll by one pixel.                                                              |
+| `--ease-out`              | The curve of every move.                                                                                                           |
+| `--tab-grow-hover`        | How much wider a hovered tab grows, as a factor.                                                                                   |
+| `--press`, `--press-fade` | What the mark inside a pressed button does: a transform, and its opacity. `none` and `1` by default.                               |
+| `--hov-lift`              | What a hovered row or chip does: a transform. `none` by default.                                                                   |
 
 The loops, such as the spinning mark of a working conversation, have periods of their own (`--dur-spin`, `--dur-shine`, `--dur-flash`). They stop when the computer asks for reduced motion, whatever period your theme gives them.
 
