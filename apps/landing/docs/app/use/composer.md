@@ -42,7 +42,7 @@ To bring in a file from anywhere else on your computer, attach it instead.
 
 ## Context from apps {#app-context}
 
-An app beside the conversation can hand it something to read: the file you chose **Add to chat** for in [Files](/docs/app/use/files#files-app), a [comment on a change](/docs/app/use/coding#diff), or your [notes on a web page](/docs/app/use/browser#annotate). Each one shows as a chip above your text; point at the chip to see which app it comes from. Chips belong to the window, so every composer in it shows them, and they go to the model with the next message you send from any of them. Nothing an app hands over reaches the model without a chip you can see.
+An app beside the conversation can hand it something to read: the file you chose **Add to chat** for in [Files](/docs/app/use/files#files-app), a [comment on a change](/docs/app/use/coding#diff), or your [notes on a web page](/docs/app/use/browser#annotate). Each one shows as a chip above your text, with the icon of the app it comes from; point at the chip to see the app's name and what it hands over. Chips belong to the window, so every composer in it shows them, and they go to the model with the next message you send from any of them. Nothing an app hands over reaches the model without a chip you can see.
 
 Remove a chip with its **×**. It stays removed until you act in that app again, for example with another **Add to chat**.
 

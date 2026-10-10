@@ -45,7 +45,7 @@ await app.updateModelContext({
 });
 ```
 
-A chip takes the block's `openai/title` as its label, else the start of its words, or a word for its kind such as "Picture". A block is text, a picture or a sound in base64, a resource link or an embedded resource; `structuredContent` beside them makes one more chip. Each update replaces the view's last one, and one update holds at most 8 MiB. The answer names the update's id, and the host context's `openai/modelContext` holds what is left of the view's chips, or `null` once none is left.
+A chip shows your app's icon and takes the block's `openai/title` as its label, else the start of its words, or a word for its kind such as "Picture". A block is text, a picture or a sound in base64, a resource link or an embedded resource; `structuredContent` beside them makes one more chip. Each update replaces the view's last one, and one update holds at most 8 MiB. The answer names the update's id, and the host context's `openai/modelContext` holds what is left of the view's chips, or `null` once none is left.
 
 When the person removes a chip, the view's updates are ignored, with no error, until the person acts in the view again: an update right after their click or key press, at least five seconds after the removal, shows again.
 
