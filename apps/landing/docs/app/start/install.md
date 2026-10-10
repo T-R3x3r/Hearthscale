@@ -20,13 +20,35 @@ The download page offers Hearthscale for Windows 10 and 11 and for 64-bit Linux.
 
 On Windows, open the downloaded installer, choose the install folder and choose **Install**. Keep an internet connection available while it downloads the application. Its **Your setup** step then offers the models that fit this computer: download the ones you want, or choose **Skip** when another computer runs Hearthscale Server for you. You can add models later.
 
-On Linux, Hearthscale is an AppImage: make the downloaded file executable, for example with `chmod +x Hearthscale-x86_64.AppImage`, and run it.
+The Windows downloads are not signed yet, so Windows does not know who made them. Your browser may say the file is not commonly downloaded: in Edge, choose **Keep** in the download's **…** menu, then **Show more** and **Keep anyway**; in Chrome, choose **Keep**. When you open the installer, a window says "Windows protected your PC": choose **More info**, check that the app is `Hearthscale-Setup-x64.exe`, and choose **Run anyway**. Smart App Control, when it is on, blocks the installer with no way past.
+
+On Linux, Hearthscale is an AppImage. It needs FUSE 2, and its sandbox needs bubblewrap:
+
+```sh
+sudo apt install libfuse2t64 bubblewrap   # Ubuntu 24.04 and later
+sudo apt install libfuse2 bubblewrap      # Ubuntu 22.04
+```
+
+On Ubuntu 23.10 or later, also download `hearthscale.apparmor` from the same release and install it, or Hearthscale and its sandbox cannot start:
+
+```sh
+sudo install -m 644 hearthscale.apparmor /etc/apparmor.d/hearthscale
+sudo apparmor_parser -r /etc/apparmor.d/hearthscale
+```
+
+Then make the AppImage executable and run the file itself, without extracting it:
+
+```sh
+chmod +x Hearthscale-x86_64.AppImage
+./Hearthscale-x86_64.AppImage
+```
+
 :::
 :::step
 
 ### Complete setup
 
-Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, let you sign in so your computers find one another (you can skip this), explain where your data goes, and ask whether to share performance reports. On Windows, **Enable the sandbox** sets up the [fence](/docs/app/settings/permissions#sandbox) after one administrator prompt. When a model you chose is still downloading, a step shows its progress. **Finish** closes the steps.
+Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, let you sign in so your computers find one another (you can skip this), explain where your data goes, and ask whether to share performance reports. On Windows, **Enable the sandbox** sets up the [fence](/docs/app/settings/permissions#sandbox) after one administrator prompt, which names `srt-win.exe` from an unknown publisher: choose **Yes**. When a model you chose is still downloading, a step shows its progress. **Finish** closes the steps.
 
 The steps read what this computer already has, so a step you have completed shows as done. You can see them again from **Settings → General → Show onboarding**.
 :::
