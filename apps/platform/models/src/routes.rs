@@ -1,8 +1,8 @@
 //! The model routes: the merged catalogue with its roles and app cards,
 //! this device's library and performance reports, the role per kind and
-//! the card per app and kind, a download, the warm-up, the provider
-//! records and their four writes, one streaming completion answered as
-//! server-sent events, and the jobs.
+//! the card per app and kind, a download, the provider records and their
+//! four writes, one streaming completion answered as server-sent events,
+//! and the jobs.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -61,7 +61,6 @@ pub fn routes(models: Shared) -> Router {
         .route("/roles/{kind}", put(set_role))
         .route("/apps/{app}/{kind}", put(set_app_card))
         .route("/pull", post(pull))
-        .route("/warm", post(warm))
         .route("/complete", post(complete))
         .route("/providers", get(providers).post(create))
         .route("/providers/{id}", patch(update).delete(remove))
@@ -221,40 +220,6 @@ async fn pull(State(models): State<Shared>, body: Bytes) -> Response {
         Ok(Err(words)) => refused(ErrorCode::Refused, words),
         Ok(Ok(res)) => relayed(res),
     }
-}
-
-/// The person writes a message: the model the conversation's next turn
-/// runs on starts to load, and nothing waits for it. The body names the
-/// composer's target, a session or, before a conversation's first
-/// message, its app.
-async fn warm(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
-    let body = body_of(&body);
-    let summary = match body.get("session").and_then(Value::as_str) {
-        None => None,
-        Some(session) => match models.store.summary(session) {
-            Ok(Some(summary)) => Some(summary),
-            Ok(None) => return refused(ErrorCode::NotFound, "no such session"),
-            Err(e) => return failed(&models, &method, &uri, e.to_string()),
-        },
-    };
-    let app = summary
-        .as_ref()
-        .map(|s| s.app.clone())
-        .or_else(|| body.get("app").and_then(Value::as_str).map(String::from))
-        .filter(|app| !app.is_empty());
-    let Some(app) = app else {
-        return refused(ErrorCode::Invalid, "session, or app, is required");
-    };
-    let key = summary.as_ref().map_or("agent", |s| s.agent.as_str());
-    let agent = match models.apps.agent_of(&app, key) {
-        Ok(agent) => agent,
-        Err(words) => return refused(ErrorCode::Refused, words),
-    };
-    let session_model = summary.as_ref().and_then(|s| s.model.as_deref());
-    if let Ok(card) = models.registry.resolve(&app, &agent, session_model) {
-        models.registry.warm(&card);
-    }
-    StatusCode::ACCEPTED.into_response()
 }
 
 /// The completion body a caller sent, checked, with only the fields a

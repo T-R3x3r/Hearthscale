@@ -71,6 +71,17 @@ export type Entry = {
       provider: string;
       location: ModelLocation;
       revision: string;
+      /**
+       * The turn block the message that started the turn carries for
+       * the model in this and every later request; none when nothing it
+       * tells changed since the turns before.
+       */
+      block?: TurnBlock;
+      /**
+       * A hash of the apps the window showed and of their tools, when the
+       * block named them.
+       */
+      shown?: string;
       type: 'turn.started';
     }
   | {
@@ -1537,6 +1548,19 @@ export interface SessionRoot {
   path: string;
   mode: MountMode;
   kind: RootKind;
+}
+/**
+ * A turn's block and the message it follows.
+ */
+export interface TurnBlock {
+  /**
+   * The id of the message that started the turn.
+   */
+  after: string;
+  /**
+   * The block as the model reads it after that message.
+   */
+  text: string;
 }
 /**
  * One item of the composer's `@` list, as an MCP resource link: the

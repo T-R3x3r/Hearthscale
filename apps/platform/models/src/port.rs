@@ -62,6 +62,11 @@ impl ports::models::Models for Models {
             .map(|(card, label)| VisionTarget { card, label })
     }
 
+    fn warm(&self, card: &Card, context: Option<u64>) {
+        let model = card.id.get(card.provider.len() + 1..).unwrap_or("");
+        self.registry.warm(&card.provider, model, context);
+    }
+
     async fn describe(
         &self,
         target: &VisionTarget,

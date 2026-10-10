@@ -1,6 +1,7 @@
 //! The routes of conversations and of what the agent harness keeps beside
 //! them: the sessions a surface creates, lists, reads, posts into, forks,
-//! files and deletes; their assets; the memory stores; the skills.
+//! files and deletes; their assets; the memory stores; the skills; the
+//! warm-up of the model a composer's next turn runs on.
 
 mod assets;
 mod conversations;
@@ -8,6 +9,7 @@ mod fork;
 mod memory;
 mod skills;
 mod storage;
+mod warm;
 
 pub use assets::ranged_body;
 
@@ -57,7 +59,8 @@ pub struct Sessions {
 
 type Shared = Arc<Sessions>;
 
-/// The routes under `/sessions`, `/assets`, `/memory` and `/skills`.
+/// The routes under `/sessions`, `/assets`, `/memory` and `/skills`, and
+/// the warm-up at `/models/warm`.
 pub fn routes(sessions: Sessions) -> Router {
     let shared = Arc::new(sessions);
     Router::new()
@@ -65,6 +68,7 @@ pub fn routes(sessions: Sessions) -> Router {
         .nest("/assets", assets::routes())
         .nest("/memory", memory::routes())
         .nest("/skills", skills::routes())
+        .nest("/models", warm::routes())
         .with_state(shared)
 }
 
