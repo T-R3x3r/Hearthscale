@@ -67,7 +67,7 @@ pub struct ContextChip {
 /// What a view's `openai/resources/write` of an opened file did: saved
 /// with the new version's ETag; nothing written because the version on
 /// disk is another, which `etag` names; or nothing written because the
-/// bytes exceed `max_bytes`.
+/// bytes exceed `maxBytes`.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all_fields = "camelCase")]
 pub enum ResourceWriteResult {

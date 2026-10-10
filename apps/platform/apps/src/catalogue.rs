@@ -58,7 +58,9 @@ pub(crate) struct DevLink {
 }
 
 /// One app's line of `<data>/apps.json`: its consent state, its dev-link,
-/// and for a headless app the apps the person detached it from.
+/// for a headless app the apps the person detached it from, and, once the
+/// person removed the app, the name its manifest gave, which names what it
+/// left behind.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,6 +69,7 @@ struct Persisted {
     facts: Vec<String>,
     dev: Option<DevLink>,
     detached_from: Option<Vec<String>>,
+    name: Option<String>,
 }
 
 struct Held {
@@ -443,15 +446,6 @@ impl Catalogue {
             return Some("the vm environment is not built".into());
         }
         let enforces = (self.options.enforces)();
-        if !enforces.files || !enforces.children {
-            return Some(format!(
-                "its backend cannot be held on this machine: {}",
-                enforces
-                    .reason
-                    .as_deref()
-                    .unwrap_or("the environment is not enforced")
-            ));
-        }
         let network = environment.network.as_deref().unwrap_or_default();
         if !network.is_empty() && !enforces.network {
             return Some(format!(
@@ -584,6 +578,7 @@ impl Catalogue {
                     facts,
                     dev: kept.and_then(|k| k.dev),
                     detached_from: None,
+                    name: None,
                 },
             );
             if manifest.agent.is_some() {
@@ -631,6 +626,7 @@ impl Catalogue {
                     facts,
                     dev: kept.as_ref().and_then(|k| k.dev.clone()),
                     detached_from: kept.and_then(|k| k.detached_from),
+                    name: None,
                 },
             );
             self.persist(&inner)?;
@@ -727,13 +723,14 @@ impl Catalogue {
             }
             let _ = fs::remove_dir_all(&doomed);
         }
-        self.inner().held.shift_remove(id);
+        let removed = self.inner().held.shift_remove(id);
         self.drop_grants(id, &by)?;
         {
             let mut inner = self.inner();
             if let Some(entry) = inner.state.get_mut(id) {
                 entry.enabled = false;
                 entry.dev = None;
+                entry.name = removed.map(|held| held.manifest.name);
             }
             self.persist(&inner)?;
         }
@@ -785,6 +782,7 @@ impl Catalogue {
         js::sort(&mut ids);
         ids.into_iter()
             .map(|id| AppLeftover {
+                name: inner.state.get(&id).and_then(|entry| entry.name.clone()),
                 consent: inner.state.contains_key(&id),
                 app_data: folders.contains(&id),
                 grants: grants
@@ -922,6 +920,7 @@ impl Catalogue {
                     facts,
                     dev,
                     detached_from: None,
+                    name: None,
                 },
             );
             self.persist(&inner)?;

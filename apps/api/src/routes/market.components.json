@@ -97,6 +97,9 @@
           "type": "string"
         }
       },
+      "titles": {
+        "$ref": "#/components/schemas/ListedTitles"
+      },
       "capabilities": {
         "$ref": "#/components/schemas/MarketCapabilities"
       },
@@ -129,7 +132,8 @@
       "kind",
       "api",
       "categories",
-      "facts"
+      "facts",
+      "titles"
     ]
   },
   "PaymentKind": {
@@ -239,6 +243,28 @@
       "lifestyle",
       "automation",
       "utilities"
+    ]
+  },
+  "ListedTitles": {
+    "description": "The titles of the tools and the ask kinds a package declares, by the\nnames its facts carry, so a listing names each as the app's own page\ndoes.",
+    "type": "object",
+    "properties": {
+      "tools": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "asks": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "tools",
+      "asks"
     ]
   },
   "MarketCapabilities": {

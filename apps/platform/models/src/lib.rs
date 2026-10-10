@@ -26,7 +26,7 @@ use tokio::sync::mpsc;
 pub use hearthd::{LOOPBACK_PORT, read_inference_token};
 pub use openai::SseFrames;
 pub use registry::Emit;
-pub use routes::{completion_of, routes};
+pub use routes::{completion_of, pictures_of, routes};
 
 use crate::jobs::Jobs;
 use crate::registry::{Registry, RegistryOptions};
@@ -43,6 +43,8 @@ pub trait AppCatalogue: Send + Sync {
 
 pub struct ModelsOptions {
     pub data_root: PathBuf,
+    /// This computer's inference Server's data root.
+    pub inference_root: PathBuf,
     /// Where `provider:<id>` keys and the iroh secret live.
     pub secrets: Arc<KeychainStore>,
     pub assets: Arc<AssetStore>,
@@ -67,16 +69,9 @@ impl Models {
     /// the person wrote and the runtimes found on this computer, each
     /// probed once. A providers file that does not read fails the start.
     pub async fn start(options: ModelsOptions) -> Result<Arc<Models>, String> {
-        // The inference Server's data root is the platform's sibling under
-        // the one Hearthscale folder.
-        let inference_root = options
-            .data_root
-            .parent()
-            .unwrap_or(&options.data_root)
-            .join("inference");
         let registry = Registry::start(RegistryOptions {
             data_root: options.data_root,
-            inference_root,
+            inference_root: options.inference_root,
             secrets: options.secrets,
             assets: options.assets.clone(),
             emit: options.emit.clone(),
@@ -172,17 +167,19 @@ impl Models {
     }
 
     /// Submits one job of an app on the card its kind runs on, charged to
-    /// a session when it runs inside one; the reason in words when no card
-    /// serves the kind.
+    /// a session when it runs inside one, and shown on the row of the tool
+    /// call that submitted it; the reason in words when no card serves the
+    /// kind.
     pub fn submit_job(
         &self,
         kind: JobKind,
         input: Value,
         app: &str,
         session: Option<&str>,
+        call: Option<&str>,
     ) -> Result<Job, String> {
         let card = self.registry.card_for(Some(app), kind.model_kind())?;
-        Ok(self.jobs.submit(kind, input, card, app, session, None))
+        Ok(self.jobs.submit(kind, input, card, app, session, call))
     }
 
     pub fn job(&self, id: &str) -> Option<Job> {

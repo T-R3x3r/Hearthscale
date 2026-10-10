@@ -6,9 +6,10 @@
 //! `hearthscale://open?app=<id>&surface=<id>&path=<address>` and answers
 //! the surface it opens. `POST /opens/picked` gives an app the files the
 //! person picked for it in the system's dialog. A path in the deny-read
-//! set opens in no app below Bypass all permissions.
+//! set opens in no app below Bypass all permissions. The addresses are
+//! kept in `<data>/opens.json`, so a tab keeps its file through a restart.
 
-use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -18,7 +19,10 @@ use contract::app::{Manifest, Placement, SurfaceDeclaration};
 use contract::authority::PermissionLevel;
 use contract::catalogue::{FileOpen, FileOpened, LinkOpen, NoOpener, OpenedFile};
 use contract::surface::ErrorCode;
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use toolkit::files::atomic_write;
 use toolkit::paths::{reaches_any, resolve, same_path};
 use uuid::Uuid;
 
@@ -34,7 +38,7 @@ const DENY_READ_WORDS: &str =
 const NOT_A_FILE: &str = "This is a folder, not a file.";
 
 /// A file opened in an app.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Opened {
     pub path: PathBuf,
     pub app: String,
@@ -44,9 +48,10 @@ pub struct Opens {
     catalogue: Arc<Catalogue>,
     levels: Arc<LevelStore>,
     deny_read: Vec<PathBuf>,
-    /// The files opened while the daemon runs, by the id in their address;
-    /// one app opening one path keeps one address.
-    files: Mutex<HashMap<String, Opened>>,
+    file: PathBuf,
+    /// The files opened in apps, by the id in their address; one app
+    /// opening one path keeps one address.
+    files: Mutex<IndexMap<String, Opened>>,
 }
 
 fn invalid(message: impl Into<String>) -> Refusal {
@@ -96,20 +101,30 @@ fn extension_of(path: &Path) -> String {
 }
 
 impl Opens {
+    /// Reads the kept addresses; those of an app that is no longer
+    /// installed are dropped. A file that does not parse fails the start.
     pub fn new(
         catalogue: Arc<Catalogue>,
         levels: Arc<LevelStore>,
         deny_read: Vec<PathBuf>,
-    ) -> Opens {
-        Opens {
+        file: PathBuf,
+    ) -> Result<Opens, String> {
+        let mut files: IndexMap<String, Opened> = match fs::read_to_string(&file) {
+            Err(_) => IndexMap::new(),
+            Ok(text) => serde_json::from_str(&text)
+                .map_err(|e| format!("{} does not parse ({e})", file.display()))?,
+        };
+        files.retain(|_, opened| catalogue.record(&opened.app).is_some());
+        Ok(Opens {
             catalogue,
             levels,
             deny_read,
-            files: Mutex::new(HashMap::new()),
-        }
+            file,
+            files: Mutex::new(files),
+        })
     }
 
-    fn files(&self) -> MutexGuard<'_, HashMap<String, Opened>> {
+    fn files(&self) -> MutexGuard<'_, IndexMap<String, Opened>> {
         self.files.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -213,7 +228,7 @@ impl Opens {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            resource_uri: self.address_of(&app, &path),
+            resource_uri: self.address_of(&app, &path)?,
         };
         Ok(FileOpen::Opened(FileOpened { app, surface, file }))
     }
@@ -246,7 +261,7 @@ impl Opens {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
-                resource_uri: self.address_of(app, &path),
+                resource_uri: self.address_of(app, &path)?,
             });
         }
         Ok(files)
@@ -297,14 +312,14 @@ impl Opens {
     }
 
     /// The address of a path opened in an app: the one it has, or a new
-    /// one.
-    fn address_of(&self, app: &str, path: &Path) -> String {
+    /// one, kept before it is given.
+    fn address_of(&self, app: &str, path: &Path) -> Result<String, Refusal> {
         let mut files = self.files();
         if let Some((id, _)) = files
             .iter()
             .find(|(_, f)| f.app == app && same_path(&f.path, path))
         {
-            return format!("{FILE_SCHEME}{id}");
+            return Ok(format!("{FILE_SCHEME}{id}"));
         }
         let id = Uuid::new_v4().to_string();
         files.insert(
@@ -314,6 +329,18 @@ impl Opens {
                 app: app.to_string(),
             },
         );
-        format!("{FILE_SCHEME}{id}")
+        let kept = serde_json::to_string_pretty(&*files)
+            .map_err(|e| e.to_string())
+            .and_then(|text| {
+                atomic_write(&self.file, format!("{text}\n").as_bytes()).map_err(|e| e.to_string())
+            });
+        if let Err(words) = kept {
+            files.shift_remove(&id);
+            return Err(Refusal::new(
+                ErrorCode::Unavailable,
+                format!("the file was not opened: {words}"),
+            ));
+        }
+        Ok(format!("{FILE_SCHEME}{id}"))
     }
 }

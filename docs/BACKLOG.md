@@ -259,8 +259,6 @@ person's decision or on a step outside the repository.
 - **A turn's budget on screen.** No surface shows how much of its budget
   the running turn has left; the context ring shows what the whole
   conversation spent.
-- **A removed app's name under "Left behind".** The row names the app by
-  its id, because the name leaves with the package.
 - **One state table for the enable card and the App page.** `EnableCard`
   copies the App settings page's state words and facts, and draws them with
   its own `hs-app-state` class in place of `StatusWord`.
@@ -382,9 +380,7 @@ person's decision or on a step outside the repository.
   desktop's `data-root.ts`, `daemon.ts` and `inference-token.ts` copy names
   that the platform holds in `hearthp/src/paths.rs`, `hearthp/src/discovery.rs`,
   `authority/src/secrets.rs` and `models/src/hearthd.rs`, so the client and
-  the daemon agree only by copy. Under `HEARTHSCALE_DATA_ROOT` they
-  disagree: the daemon looks for the Server's folder beside its own data
-  root, and the Server and the client keep it in the product folder.
+  the daemon agree only by copy.
 - **The desktop client's OS branches behind `Platform`.** Six files
   outside `src/main/platform/` branch on `process.platform`, as the desktop
   README lists them; they move behind the `Platform` interface.

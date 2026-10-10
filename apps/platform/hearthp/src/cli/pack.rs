@@ -14,6 +14,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use apps::market::{ARCHIVE_BYTES, ARCHIVE_ENTRIES};
 use apps::{
     PackageFiles, connector_server, consent_facts, folder_files, manifest_kind, package_problems,
     parse_manifest_text,
@@ -204,6 +205,27 @@ fn write_zip(zip: &Path, files: &[(String, Vec<u8>)]) -> Result<(), String> {
     Ok(())
 }
 
+/// What a Marketplace install refuses of an archive that holds these
+/// files: more bytes unpacked, or more entries, than it takes.
+fn limit_problems(files: &[(String, Vec<u8>)]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let bytes: u64 = files.iter().map(|(_, bytes)| bytes.len() as u64).sum();
+    if bytes > ARCHIVE_BYTES {
+        problems.push(format!(
+            "the package unpacks to {} bytes, more than the {} MB a Marketplace install takes",
+            bytes,
+            ARCHIVE_BYTES / 1024 / 1024
+        ));
+    }
+    if files.len() > ARCHIVE_ENTRIES {
+        problems.push(format!(
+            "the package holds {} files, more than the {ARCHIVE_ENTRIES} a Marketplace install takes",
+            files.len()
+        ));
+    }
+    problems
+}
+
 /// The bytes of every file a package holds, by its path inside it.
 fn read_all(files: &PackageFiles) -> Result<Vec<(String, Vec<u8>)>, String> {
     files
@@ -249,12 +271,14 @@ async fn pack_app(source: &Path, out: &Path) -> Result<(PathBuf, String), String
         let files = folder_files(&built)?;
         let mut problems = package_problems(&manifest, &files);
         problems.extend(server_problems(&built, &manifest).await?);
+        let all = read_all(&files)?;
+        problems.extend(limit_problems(&all));
         let facts = if problems.is_empty() {
             consent_facts(&manifest, &files)?
         } else {
             Vec::new()
         };
-        Ok::<_, String>((manifest, read_all(&files)?, problems, facts))
+        Ok::<_, String>((manifest, all, problems, facts))
     }
     .await;
     let _ = fs::remove_dir_all(&built);
@@ -324,6 +348,14 @@ fn pack_theme(source: &Path, out: &Path) -> Result<(PathBuf, String), String> {
         if source.join(folder).is_dir() {
             files_under(&source.join(folder), folder, &mut files)?;
         }
+    }
+    let problems = limit_problems(&files);
+    if !problems.is_empty() {
+        return Err(format!(
+            "{} does not pack:\n  {}",
+            source.display(),
+            problems.join("\n  ")
+        ));
     }
     let zip = out.join(format!("{}-{}.zip", manifest.id, manifest.version));
     write_zip(&zip, &files)?;

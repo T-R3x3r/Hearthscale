@@ -25,7 +25,8 @@ use std::time::Duration;
 
 use contract::app::{MANIFEST_API, Manifest};
 use contract::catalogue::{
-    ManifestKind, MarketArtifact, MarketEntry, MarketListing, MarketPackageEntry, MarketRefresh,
+    ListedTitles, ManifestKind, MarketArtifact, MarketEntry, MarketListing, MarketPackageEntry,
+    MarketRefresh,
 };
 use contract::events::{InstallPhase, PlatformEvent};
 use contract::principal::PrincipalRef;
@@ -57,8 +58,8 @@ const REFRESH: Duration = Duration::from_secs(6 * 60 * 60);
 pub(crate) const SWAP_RETRY: Duration = Duration::from_millis(500);
 /// What one artifact may unpack to and how many entries it may hold; a
 /// matching hash says nothing about what the bytes expand to.
-const ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
-const ARCHIVE_ENTRIES: usize = 2000;
+pub const ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
+pub const ARCHIVE_ENTRIES: usize = 2000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -189,7 +190,8 @@ fn refuse_names(entry: &MarketArtifact) -> Result<(), String> {
 
 /// The manifest of an unpacked package, once it matches its listing: the
 /// id, the version, the api, every file it names, the consent facts byte
-/// for byte, and the kind; a connector brings one MCP server.
+/// for byte, the titles the facts are read by, and the kind; a connector
+/// brings one MCP server.
 fn checked(unpacked: &Path, package: &MarketPackageEntry) -> Result<Manifest, String> {
     let entry = &package.artifact;
     let file = unpacked.join("app.json");
@@ -223,6 +225,26 @@ fn checked(unpacked: &Path, package: &MarketPackageEntry) -> Result<Manifest, St
     if facts.join("\n") != package.facts.join("\n") {
         return Err(
             "market.mismatch: the package’s consent facts are not the ones the listing published"
+                .into(),
+        );
+    }
+    let titles = ListedTitles {
+        tools: manifest
+            .tools
+            .iter()
+            .flatten()
+            .map(|t| (t.name.clone(), t.title.clone()))
+            .collect(),
+        asks: manifest
+            .asks
+            .iter()
+            .flatten()
+            .map(|a| (a.kind.clone(), a.title.clone()))
+            .collect(),
+    };
+    if titles != package.titles {
+        return Err(
+            "market.mismatch: the package’s tools and cards carry other titles than the listing published"
                 .into(),
         );
     }
@@ -286,14 +308,12 @@ impl Market {
 
     /// Loads the cache, then, only while this machine took something from
     /// the catalogue, fetches once and every six hours after. The start
-    /// never waits on the registry. A cache that does not parse stops the
-    /// boot with its path rather than loading as empty and being
-    /// overwritten.
+    /// never waits on the registry.
     pub fn init(&self) -> Result<(), String> {
         match fs::read_to_string(&self.file) {
             Ok(text) => {
-                *self.cache() = serde_json::from_str(&text)
-                    .map_err(|e| format!("{} does not parse ({e})", self.file.display()))?;
+                let cache = self.read_cache(&text);
+                *self.cache() = cache;
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{}: {e}", self.file.display())),
@@ -306,6 +326,30 @@ impl Market {
             tokio::spawn(async move { market.refresh_logged().await });
         }
         Ok(())
+    }
+
+    /// The cache a file holds. Its entries are a copy of what the registry
+    /// serves: a file whose cache does not read is dropped with a log line,
+    /// and the next fetch, with no `ETag`, reads every entry again. The ids
+    /// this machine took from the catalogue are its own record, and stay
+    /// whenever that list reads.
+    fn read_cache(&self, text: &str) -> Cache {
+        match serde_json::from_str::<Cache>(text) {
+            Ok(cache) => cache,
+            Err(e) => {
+                self.log(&format!(
+                    "the catalogue cache could not be read: {e}; it is fetched again"
+                ));
+                let installed = serde_json::from_str::<Value>(text)
+                    .ok()
+                    .and_then(|file| serde_json::from_value(file.get("installed")?.clone()).ok())
+                    .unwrap_or_default();
+                Cache {
+                    installed,
+                    ..Cache::default()
+                }
+            }
+        }
     }
 
     fn entry(&self, id: &str) -> Option<MarketEntry> {
@@ -643,8 +687,8 @@ impl Market {
         Ok(())
     }
 
-    /// One conditional GET. A 200 replaces the entries and starts the
-    /// updates it calls for; a 304 leaves them.
+    /// One conditional GET. A 200 replaces the entries and a 304 leaves
+    /// them; either starts the updates the entries call for.
     pub async fn refresh(&self) -> Result<MarketRefresh, String> {
         self.fetch().await.map_err(|(words, _)| words)
     }
@@ -670,6 +714,7 @@ impl Market {
         if answer.status == 304 {
             self.cache().fetched_at = Some(fetched_at.clone());
             self.save().map_err(|e| (e, None))?;
+            self.update_installed();
             return Ok(MarketRefresh {
                 status: 304,
                 fetched_at,
@@ -699,13 +744,20 @@ impl Market {
         }
         self.save().map_err(|e| (e, None))?;
         self.log(&format!("the catalogue holds {count} entries"));
-        if let Some(market) = self.me.upgrade() {
-            tokio::spawn(async move { market.apply_updates().await });
-        }
+        self.update_installed();
         Ok(MarketRefresh {
             status: 200,
             fetched_at,
         })
+    }
+
+    /// Brings every installed app to the version the catalogue lists, after
+    /// every read of it: an update that failed is tried again at the next
+    /// read, whether or not the catalogue changed.
+    fn update_installed(&self) {
+        if let Some(market) = self.me.upgrade() {
+            tokio::spawn(async move { market.apply_updates().await });
+        }
     }
 
     /// Ends the periodic fetch.

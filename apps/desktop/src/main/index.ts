@@ -27,11 +27,11 @@ import {
   webContents,
   type WebContents,
 } from 'electron';
-import { APP_ID_PATTERN } from '@hearthscale/contract';
+import { APP_ID_PATTERN, themeColor } from '@hearthscale/contract';
 import { comboOf, commandIn } from '../shared/commands.ts';
 import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
-import { BUILT_IN, themeColor } from '../shared/palette.ts';
+import { BUILT_IN } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { manifestOf, readSheets, type ThemeDir } from '../shared/theme.ts';
 import { Daemon } from './daemon.ts';

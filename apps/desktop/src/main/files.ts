@@ -4,7 +4,7 @@
  * picture of one, and a file of a conversation saved where the person
  * picks or opened in the system's own app.
  */
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { app, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import { mediaTypeOf, openingExtension } from '@hearthscale/contract';
@@ -51,12 +51,13 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     typeof path === 'string' ? folderIconOf(path).catch(() => null) : null,
   );
 
-  // What the shelf shows of a file the person chose: its size, and
-  // whether it is a folder.
+  // What the shelf shows of a file the person chose: its size, whether it
+  // is a folder, and its real place, through every link on its path.
   answer('hs:file-stat', async (_event, path: unknown) => {
     if (typeof path !== 'string') return null;
     const found = await stat(path).catch(() => null);
-    return found ? { size: found.size, dir: found.isDirectory() } : null;
+    const real = await realpath(path).catch(() => null);
+    return found && real ? { size: found.size, dir: found.isDirectory(), real } : null;
   });
 
   // The picker is the person's choice; the window may ask for the small

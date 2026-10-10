@@ -3,6 +3,8 @@
 //! the Marketplace's catalogue, the calls the shell makes of an app's own
 //! tools, the composer's `@` list and the files and links a window opens.
 
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
@@ -12,10 +14,14 @@ use crate::schema::{JsNumber, True};
 use crate::session::{Content, MentionItem, MountMode, Structured, ViewRef};
 
 /// What an app the catalogue holds no more left on this machine.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AppLeftover {
     pub id: String,
+    /// The name the app's manifest gave when the person removed it; none
+    /// for an app whose folder went another way.
+    pub name: Option<String>,
     pub consent: bool,
     pub app_data: bool,
     pub grants: u64,
@@ -121,6 +127,15 @@ pub struct ListedTool {
     pub outbound: bool,
 }
 
+/// The titles of the tools and the ask kinds a package declares, by the
+/// names its facts carry, so a listing names each as the app's own page
+/// does.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ListedTitles {
+    pub tools: BTreeMap<String, String>,
+    pub asks: BTreeMap<String, String>,
+}
+
 /// What a listing offers other apps: enough to index and suggest, never a
 /// schema.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -201,6 +216,7 @@ pub struct MarketPackageEntry {
     pub api: u32,
     pub categories: Vec<Category>,
     pub facts: Vec<String>,
+    pub titles: ListedTitles,
     pub capabilities: Option<MarketCapabilities>,
     /// The sample prompts of the manifest's `examples`, which the listing's
     /// page shows.

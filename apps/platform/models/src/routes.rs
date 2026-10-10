@@ -273,12 +273,26 @@ pub fn completion_of(body: &Value) -> Result<Value, String> {
     }
     let mut request = serde_json::Map::new();
     request.insert("messages".into(), body["messages"].clone());
-    for field in ["tools", "format", "sampling", "reasoning"] {
+    for field in ["tools", "format", "sampling", "reasoning", "repeatable"] {
         if truthy(body.get(field)) {
             request.insert(field.into(), body[field].clone());
         }
     }
     Ok(Value::Object(request))
+}
+
+/// The assets the image parts of a checked completion request name.
+pub fn pictures_of(request: &Value) -> Vec<&str> {
+    request
+        .get("messages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|message| message.get("content").and_then(Value::as_array))
+        .flatten()
+        .filter(|part| part.get("type").and_then(Value::as_str) != Some("text"))
+        .filter_map(|part| part.get("asset").and_then(Value::as_str))
+        .collect()
 }
 
 fn frame(delta: &CompletionDelta) -> Bytes {
@@ -299,6 +313,14 @@ async fn complete(
         Ok(request) => request,
         Err(words) => return refused(ErrorCode::Invalid, words),
     };
+    // A view reads only what its app or the app's sessions hold.
+    if let Some(view) = &caller.view
+        && pictures_of(&request)
+            .into_iter()
+            .any(|id| !store::assets::app_holds(&models.assets, &models.store, &view.app, id))
+    {
+        return refused(ErrorCode::NotFound, "no such asset");
+    }
     let named_card = body
         .get("model")
         .and_then(Value::as_str)

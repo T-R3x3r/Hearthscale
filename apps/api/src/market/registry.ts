@@ -121,7 +121,11 @@ export async function submit(userId: string, repoInput: string): Promise<Submiss
     }
     const zips = zipsOf(release.body);
     if (zips.length === 0) return { ok: false, error: 'The release carries no zip' };
-    const folders = await packageFolders(repo.full_name, release.body.tag_name);
+    const folders = await packageFolders(
+      repo.full_name,
+      release.body.tag_name,
+      zips.map((z) => z.id),
+    );
     const findings: Record<string, ScanFinding[]> = {};
     const ids: string[] = [];
     for (const { asset, id: named } of zips) {
@@ -347,7 +351,10 @@ function checkRepository(rows: EntryRow[]): Promise<Outcome> {
     const found = await repository(name);
     if (found.status !== 200 || !found.body) return 'none';
     const repo = found.body;
-    const folders = await packageFolders(name, release.tag_name);
+    const folders = await packageFolders(name, release.tag_name, [
+      ...due.map((row) => row.id),
+      ...fresh.map((zip) => zip.id),
+    ]);
     for (const row of due) {
       const zip = zips.find((z) => z.id === row.id);
       if (!zip) continue;
@@ -399,7 +406,7 @@ export function rescan(row: EntryRow): Promise<boolean> {
     if (!zip) return false;
     const found = await repository(name);
     if (found.status !== 200 || !found.body) return false;
-    const folders = await packageFolders(name, answer.body.tag_name);
+    const folders = await packageFolders(name, answer.body.tag_name, [row.id]);
     await scanAndRecord(row, found.body, answer.body, zip.asset, folders.get(row.id) ?? '');
     return true;
   });

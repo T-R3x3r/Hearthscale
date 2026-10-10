@@ -163,7 +163,8 @@ impl Asks {
             facts: input.facts,
             options: input.options,
             opened_at: iso(now),
-            deadline: (!parked && !question).then(|| iso(now + ASK_DEADLINE_MS)),
+            deadline: (!parked && !question)
+                .then(|| iso(input.deadline.unwrap_or(now + ASK_DEADLINE_MS))),
         };
         let opened = self.options.store.append(
             &input.session,

@@ -47,7 +47,7 @@ A view surface may name a `tool`, which Hearthscale calls when the view opens, w
 
 A result that names a view opens that view as a new tab of the focused tile. A text answer shows nothing, and a failure shows its words in a notification. The tool may be one only your views may call, or a tool of your MCP server, which may ask the person with a form, but never one only agents may call; see [Forms](/docs/developers/apps/permissions#forms).
 
-A quick action is the person's own act, decided at the app's [permission level](/docs/developers/apps/permissions#levels): a tool that only reads runs at once; one that changes something or reaches out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the person allowed it always.
+A quick action is the person's own act. A tool only your views may call, or a tool of your bundled MCP server, runs at every level, because the person accepted it with the app. Any other tool is decided at the app's [permission level](/docs/developers/apps/permissions#levels): one that only reads runs at once; one that changes something or reaches out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the person allowed it always.
 
 ## Icons and names
 

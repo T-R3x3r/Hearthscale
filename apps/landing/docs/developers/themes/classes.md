@@ -74,7 +74,7 @@ The lint reads the whole sheet as text, comments included, so a comment that nam
 
 A folder with a refused sheet stays listed in Appearance, with the file, the line and the reason on its tile, and Hearthscale does not wear it until a save fixes it.
 
-The Marketplace's scan runs the first three checks of this table on every sheet of every release. So does `hearthscale pack`, which needs no running Hearthscale: run it on your folder before you publish, and it prints each problem with its file and line, or writes the release zip beside the folder.
+The Marketplace's scan runs every check of this table on every sheet of every release. So does `hearthscale pack`, which needs no running Hearthscale: run it on your folder before you publish, and it prints each problem with its file and line, or writes the release zip beside the folder.
 
 ```sh
 hearthscale pack path/to/soft-corners

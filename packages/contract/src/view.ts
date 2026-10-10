@@ -225,11 +225,12 @@ export interface FileInput {
 }
 
 /** `_meta['openai/resource']` on a `resources/read` of an opened file:
- *  whether its bytes come as text or as a base64 blob; absent, by the
- *  file's kind. The host answers the read, the subscription and its
- *  `notifications/resources/updated` itself. */
+ *  whether its bytes come as text or as a base64 blob; absent, as a blob
+ *  when the file holds a zero byte and as text otherwise. The host answers
+ *  the read, the subscription and its `notifications/resources/updated`
+ *  itself. */
 export interface ResourceReadOptions {
-  representation: 'text' | 'blob';
+  representation?: 'text' | 'blob';
 }
 
 /** `_meta['openai/resource']` on the content a read of an opened file
@@ -440,9 +441,9 @@ export interface ViewHostMethods {
     params: { to: 'back' | 'forward' | 'reload' | 'stop' };
     result: Empty;
   };
-  /** Finds text in the page, the next match with `next`, backwards
-   *  unless `forward`; empty text ends the find and clears its marks. The
-   *  matches arrive as `hearthscale/web/found`. */
+  /** Finds text in the page, the next match with `next`, forwards
+   *  unless `forward` is false; empty text ends the find and clears its
+   *  marks. The matches arrive as `hearthscale/web/found`. */
   'hearthscale/web/find': {
     params: { text: string; forward?: boolean; next?: boolean };
     result: Empty;
@@ -724,11 +725,11 @@ export interface ViewExtensionMethods {
    *  one of its projects, in the system's file manager. Needs a click. */
   'openai/files/open': { uses: 'files.open'; params: { path: string }; result: Empty };
   /** Opens a surface of this app, or of `app`, that its manifest places
-   *  in the rail or a tab, beside the view's tile; `session` is a
-   *  conversation of that app a chat opens on, `path` the address a view
-   *  opens on, as a deep link gives it. With `session` and no `surface`,
-   *  the conversation opens in its own app, as a notification's click
-   *  opens it; `app`, when given, must be that app. Needs a click. */
+   *  in the rail or a tab, beside the view's tile, on `path`, the address
+   *  a view opens on, as a deep link gives it. With `session` and no
+   *  `surface`, the conversation opens in its own app, as a notification's
+   *  click opens it; `app`, when given, must be that app. A `surface` and
+   *  a `session` together are refused. Needs a click. */
   'hearthscale/surfaces/open': {
     uses: 'surfaces.open';
     params: { app?: string; surface?: string; session?: string; path?: string };

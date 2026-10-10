@@ -1533,8 +1533,8 @@ impl Registry {
 
     /// One streaming completion of a checked request on a card of a
     /// provider. An image part becomes its data URL here, because the
-    /// runtime holds no asset. A failure the provider raised moves the
-    /// record's status, so the Providers page and what just happened agree.
+    /// runtime holds no asset. A failure the provider raised shows on the
+    /// record's row, so the Providers page and what just happened agree.
     pub async fn complete(
         &self,
         provider: &str,
@@ -1557,10 +1557,27 @@ impl Registry {
         let request = self.with_pictures(request).map_err(Failed::Words)?;
         stream_chat(&endpoint, &request, model, cancel, &hold, out, progress)
             .await
+            .map(|()| self.answered(provider))
             .map_err(|e| {
                 self.notice(&e);
                 Failed::Model(e)
             })
+    }
+
+    /// A request a ready record answered clears the words a failed request
+    /// left on it.
+    fn answered(&self, provider: &str) {
+        let mut inner = self.lock();
+        let Some(state) = inner.states.get_mut(provider) else {
+            return;
+        };
+        if state.status != ProviderStatus::Ready || state.message.is_none() {
+            return;
+        }
+        state.message = None;
+        state.checked_at = now();
+        drop(inner);
+        self.changed(provider);
     }
 
     /// The card the utility role names, when the person set one: usable,
@@ -1711,9 +1728,10 @@ impl Registry {
     }
 
     /// The status a request's own failure leaves on the record it ran
-    /// against. A Server's own event stream is the truth about its reach, so
-    /// one request that went unanswered there moves the words and not the
-    /// status; a record with no stream has only its requests to go by.
+    /// against. A refused key moves the status, because only the person can
+    /// change the key. Any other failure moves the words and not the status:
+    /// one request is not the provider's reach, and the next request tries
+    /// again, so a provider that failed for a moment serves again at once.
     fn notice(&self, error: &ModelError) {
         if error.code == "cancelled" {
             return;
@@ -1724,7 +1742,6 @@ impl Registry {
         };
         let status = match error.code {
             "upstream_auth" => ProviderStatus::Unauthenticated,
-            "upstream_unavailable" if state.link.is_none() => ProviderStatus::Unreachable,
             _ => state.status,
         };
         let moved =

@@ -550,6 +550,7 @@ impl ToolRun {
                         },
                         options: options.clone(),
                         origin: scope.origin,
+                        deadline: None,
                         signal: self.signal.clone(),
                     })
                     .await
@@ -673,6 +674,7 @@ impl RemoteRun for ToolRun {
                         facts,
                         options,
                         origin: scope.origin,
+                        deadline: None,
                         signal: self.signal.clone(),
                     })
                     .await

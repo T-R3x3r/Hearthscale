@@ -508,7 +508,7 @@ const manifestSchema = exactly<Manifest>()(
     /** Semver, shown and never interpreted. */
     version: z.string().min(1),
     api: z.literal(MANIFEST_API, {
-      error: `must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt`,
+      error: `must be ${MANIFEST_API}, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale`,
     }),
     description: z.string().min(1),
     icon: schemedSchema.exactOptional(),
@@ -844,7 +844,9 @@ function mcpChecks(m: Manifest): string[] {
   for (const server of m.mcp ?? []) {
     if ('url' in server) {
       if (!reachableUrl(server.url)) {
-        problems.push(`"mcp" names ${server.url}, which is not an https: address`);
+        problems.push(
+          `"mcp" names ${server.url}, which is not an https: address, nor an http: address on this computer`,
+        );
       }
       continue;
     }

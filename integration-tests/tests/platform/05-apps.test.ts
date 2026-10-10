@@ -314,7 +314,7 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
     {
       folder: 'text-api',
       manifest: { ...base, id: 'text-api', api: String(MANIFEST_API) },
-      message: `app.json: "api" must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt`,
+      message: `app.json: "api" must be ${MANIFEST_API}, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale`,
     },
     {
       folder: 'no-env',
@@ -1045,7 +1045,15 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   const leftovers = await daemon.client.apps.leftovers();
   assert.deepEqual(
     leftovers.find((l) => l.id === 'doomed'),
-    { id: 'doomed', consent: true, appData: true, grants: 0, level: true, secrets: 0 },
+    {
+      id: 'doomed',
+      name: 'Doomed',
+      consent: true,
+      appData: true,
+      grants: 0,
+      level: true,
+      secrets: 0,
+    },
   );
   const installed = await refusal(daemon.client.apps.removeLeftover('survivor'));
   assert.equal(installed.status, 403);

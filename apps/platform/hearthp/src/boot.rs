@@ -83,7 +83,9 @@ use crate::discovery::{describe_holder, remove_discovery, write_discovery};
 use crate::format::ensure_format;
 use crate::log::LocalLog;
 use crate::outlet::Outlet;
-use crate::paths::{deny_read_roots, protected_data_root_entries, worker_program};
+use crate::paths::{
+    deny_read_roots, inference_data_root, protected_data_root_entries, worker_program,
+};
 
 /// How long the listener may take to drop its connections before the next
 /// step runs.
@@ -403,11 +405,15 @@ async fn boot(
         )
         .map_err(BootError::Failed)?,
     );
-    let opens = Arc::new(Opens::new(
-        catalogue.clone(),
-        levels.clone(),
-        deny_read.clone(),
-    ));
+    let opens = Arc::new(
+        Opens::new(
+            catalogue.clone(),
+            levels.clone(),
+            deny_read.clone(),
+            data_root.join("opens.json"),
+        )
+        .map_err(BootError::Failed)?,
+    );
     let emit = events.clone();
     let opened = OpenedFiles::new(
         opens.clone(),
@@ -460,6 +466,7 @@ async fn boot(
     let told = level_state.clone();
     let models = Models::start(ModelsOptions {
         data_root: data_root.to_path_buf(),
+        inference_root: inference_data_root().map_err(BootError::Failed)?,
         secrets: secrets.clone(),
         assets: assets.clone(),
         store: store.clone(),
@@ -705,6 +712,7 @@ async fn boot(
         calls: AppCalls {
             catalogue: catalogue.clone(),
             harness: harness.clone(),
+            mcp: mcp.clone(),
             log: log.clone(),
         },
         contexts: contexts.clone(),
@@ -724,6 +732,7 @@ async fn boot(
         calls: AppCalls {
             catalogue: catalogue.clone(),
             harness: harness.clone(),
+            mcp: mcp.clone(),
             log: log.clone(),
         },
         settings: settings.clone(),

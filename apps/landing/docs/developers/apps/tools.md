@@ -116,7 +116,7 @@ Throw an error when the operation failed, rather than reporting success because 
 }
 ```
 
-A tool for your views that changes something or reaches out runs on the person's click inside a view that fills a tab, at every level, because the person accepted it with the app; see [Call a tool](/docs/developers/views#tools). The `@` list runs its tool at every level too. A [quick action](/docs/developers/apps/surfaces#quick-actions) and a [settings button](/docs/developers/apps/settings) are the person's own act as well, decided at the app's level: a tool that changes something or reaches out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the person allowed it always.
+A tool for your views that changes something or reaches out runs on the person's click inside a view that fills a tab, at every level, because the person accepted it with the app; see [Call a tool](/docs/developers/views#tools). The `@` list runs its tool at every level too. A [quick action](/docs/developers/apps/surfaces#quick-actions) and a [settings button](/docs/developers/apps/settings) are the person's own act as well: they run a tool for your views at every level in the same way, and any other tool at the app's level: one that changes something or reaches out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the person allowed it always.
 
 ## Offer it to other apps
 

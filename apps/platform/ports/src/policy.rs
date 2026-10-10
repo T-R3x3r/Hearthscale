@@ -166,6 +166,9 @@ pub struct OpenAsk {
     pub facts: AskFacts,
     pub options: Vec<AskOption>,
     pub origin: Origin,
+    /// When the card expires, in milliseconds since the epoch; none for
+    /// the platform's own deadline.
+    pub deadline: Option<i64>,
     pub signal: CancellationToken,
 }
 

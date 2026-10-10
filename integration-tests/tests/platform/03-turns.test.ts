@@ -600,7 +600,7 @@ test('provider errors: a 500 is retried then recorded, a 429 is retried, a 401 e
     assert.equal(only(failed, 'turn.finished').stopReason, 'error');
     assert.equal(requestsWith(model, 'Meet a server error.').length, 4, 'three retries');
     const after500 = await status();
-    assert.equal(after500.status, 'unreachable');
+    assert.equal(after500.status, 'ready');
     assert.equal(after500.message, 'scripted status 500');
     assert.equal((await client().providers.check('scripted')).status, 'ready');
 
@@ -1103,7 +1103,7 @@ test('the title step names an untitled session from its first exchange, once', a
     await turn(s.id, 'Plan a trip to Lisbon for me.');
     const titled = await until(
       () => client().sessions.get(s.id),
-      (x) => x.title !== 'New session',
+      (x) => x.title !== 'New conversation',
       'the title step',
     );
     assert.equal(titled.title, 'Trip to Lisbon');
@@ -1151,7 +1151,7 @@ test('the title step names an untitled session from its first exchange, once', a
     await turn(long.id, 'A long-winded question about everything.');
     const clipped = await until(
       () => client().sessions.get(long.id),
-      (x) => x.title !== 'New session',
+      (x) => x.title !== 'New conversation',
       'the long title',
     );
     assert.equal(
@@ -1183,7 +1183,7 @@ test('the title step names an untitled session from its first exchange, once', a
     await turn(retry.id, 'Then the second turn names it.');
     const renamed = await until(
       () => client().sessions.get(retry.id),
-      (x) => x.title !== 'New session',
+      (x) => x.title !== 'New conversation',
       'the second title attempt',
     );
     assert.equal(renamed.title, 'Second try');

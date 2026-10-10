@@ -6,10 +6,10 @@
 //! every file below it, which takes seconds for a project and is paid once
 //! per folder. For the same reason commands are not given the home folder.
 //! Forgetting an owner takes its folders back wherever no other owner
-//! keeps them. The account is one per Windows user, so every daemon of the
-//! user keeps its grants there: a holder's name starts with its daemon's
-//! data root, and a daemon converges and forgets only the holders of its
-//! own. No fenced process can open another's, so each keeps its own proxy
+//! keeps them. The account is one for the whole computer, so every daemon
+//! of every Windows user keeps its grants there: a holder's name starts
+//! with its daemon's data root, and a daemon converges and forgets only the
+//! holders of its own. No fenced process can open another's, so each keeps its own proxy
 //! credential; the firewall lets the account reach nothing but the fence's
 //! proxy on loopback.
 //!

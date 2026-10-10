@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use authority::principals::Refusal;
+use contract::app::{Manifest, ToolVisibility};
 use contract::catalogue::{AppCallResult, MentionGroup};
 use contract::principal::Origin;
 use contract::session::{MentionItem, Structured};
@@ -19,11 +20,40 @@ use ports::{CancellationToken, Log, LogLevel};
 use serde_json::{Map, Value};
 
 use crate::catalogue::Catalogue;
+use crate::mcp::Mcp;
+use crate::package::tool_fact;
 
 pub struct AppCalls {
     pub catalogue: Arc<Catalogue>,
     pub harness: Arc<Harness>,
+    pub mcp: Arc<dyn Mcp>,
     pub log: Arc<dyn Log>,
+}
+
+/// The consent fact a person's click on one of an app's own screens calls
+/// a tool inside: a tool only the app's screens may call runs inside its
+/// tool fact, and a tool of the app's bundled MCP server inside the
+/// environment fact that server runs under. `bundled` says whether a
+/// bundled server of the app serves the tool.
+pub fn screen_fact(manifest: &Manifest, tool: &str, bundled: bool) -> Option<String> {
+    let declared = manifest
+        .tools
+        .iter()
+        .flatten()
+        .find(|t| t.name == tool)
+        .filter(|t| {
+            t.visibility
+                .as_ref()
+                .is_some_and(|v| !v.contains(&ToolVisibility::Model))
+        });
+    match declared {
+        Some(declared) => Some(tool_fact(declared)),
+        None => manifest
+            .environment
+            .as_ref()
+            .filter(|_| bundled)
+            .map(|environment| format!("environment:{}", environment.kind.as_str())),
+    }
 }
 
 /// A value as a mention item, with its fields alone; none for a value
@@ -116,7 +146,9 @@ impl AppCalls {
         }
     }
 
-    /// A call's answer to the window, or its refusal in its own words.
+    /// A call's answer to the window, or its refusal in its own words. The
+    /// press is on a screen of the app's own, so the call runs inside the
+    /// consent fact that covers such a click.
     pub async fn answer(
         &self,
         app: &str,
@@ -124,7 +156,11 @@ impl AppCalls {
         input: Map<String, Value>,
         label: &str,
     ) -> Result<AppCallResult, Refusal> {
-        let settled = self.call(app, tool, input, label, None).await?;
+        let given = self
+            .catalogue
+            .manifest(app)
+            .and_then(|m| screen_fact(&m, tool, self.mcp.bundles(app, tool)));
+        let settled = self.call(app, tool, input, label, given).await?;
         if settled.is_error {
             return Err(Refusal::new(ErrorCode::Refused, settled.words()));
         }

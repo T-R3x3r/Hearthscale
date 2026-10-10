@@ -1175,10 +1175,13 @@ describe('completions', () => {
       { done: true, stop: 'error', error: 'the engine crashed' },
     ]);
     const crashed = (await row(daemon, 'flaky'))!;
-    assert.equal(crashed.status, 'unreachable');
+    assert.equal(crashed.status, 'ready', 'one failed request leaves the provider serving');
     assert.equal(crashed.message, 'the engine crashed');
     flaky.onChat(null);
-    assert.equal((await daemon.client.providers.check('flaky')).status, 'ready');
+    await collect(daemon.client, { messages: user('x') });
+    const answered = (await row(daemon, 'flaky'))!;
+    assert.equal(answered.status, 'ready');
+    assert.equal(answered.message, undefined, 'the next answer clears the words');
     await clearChoices(daemon);
     await daemon.client.providers.remove('flaky');
   });

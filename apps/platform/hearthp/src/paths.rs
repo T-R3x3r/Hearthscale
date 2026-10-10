@@ -11,29 +11,40 @@ fn home() -> PathBuf {
     env::home_dir().unwrap_or_default()
 }
 
+/// The one Hearthscale folder of this user, per OS, which holds the
+/// platform's data root and the inference Server's.
+fn product_root() -> Result<PathBuf, String> {
+    if cfg!(windows) {
+        let local = env::var_os("LOCALAPPDATA")
+            .filter(|l| !l.is_empty())
+            .ok_or("LOCALAPPDATA is not set")?;
+        Ok(PathBuf::from(local).join("Hearthscale"))
+    } else if cfg!(target_os = "macos") {
+        Ok(home()
+            .join("Library")
+            .join("Application Support")
+            .join("Hearthscale"))
+    } else {
+        let base = env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".local").join("share"));
+        Ok(base.join("hearthscale"))
+    }
+}
+
 /// The data root the daemon and every command read:
 /// `HEARTHSCALE_DATA_ROOT`, else the platform's own.
 pub fn platform_data_root() -> Result<PathBuf, String> {
     if let Some(root) = env::var_os("HEARTHSCALE_DATA_ROOT").filter(|r| !r.is_empty()) {
         return Ok(resolve(Path::new(&root)));
     }
-    if cfg!(windows) {
-        let local = env::var_os("LOCALAPPDATA")
-            .filter(|l| !l.is_empty())
-            .ok_or("LOCALAPPDATA is not set")?;
-        Ok(PathBuf::from(local).join("Hearthscale").join("platform"))
-    } else if cfg!(target_os = "macos") {
-        Ok(home()
-            .join("Library")
-            .join("Application Support")
-            .join("Hearthscale")
-            .join("platform"))
-    } else {
-        let base = env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home().join(".local").join("share"));
-        Ok(base.join("hearthscale").join("platform"))
-    }
+    Ok(product_root()?.join("platform"))
+}
+
+/// This computer's inference Server's data root. `HEARTHSCALE_DATA_ROOT`
+/// never moves it: the Server reads no such variable.
+pub fn inference_data_root() -> Result<PathBuf, String> {
+    Ok(product_root()?.join("inference"))
 }
 
 /// What the data root holds besides the trees agents work in: the
@@ -66,6 +77,7 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
         "projects.json",
         "market.json",
         "rooms.json",
+        "opens.json",
         "index.db",
         "index.db-wal",
         "index.db-shm",

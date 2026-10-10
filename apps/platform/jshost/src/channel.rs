@@ -695,7 +695,10 @@ impl Hosts {
                     return Err(format!("this app holds no asset {audio}"));
                 }
                 let session = call.and_then(|c| c.context.session.as_deref());
-                let job = deps.models.submit_job(kind, input.clone(), app, session)?;
+                let call_id = call.and_then(|c| c.context.call.as_deref());
+                let job = deps
+                    .models
+                    .submit_job(kind, input.clone(), app, session, call_id)?;
                 serde_json::to_value(job).map_err(|e| e.to_string())
             }
             "jobs.get" | "jobs.cancel" => {
@@ -1235,6 +1238,12 @@ impl Hosts {
         let deps = &self.options.deps;
         let stream = str_of(params, "stream")?.to_string();
         let request = models::completion_of(params)?;
+        if let Some(id) = models::pictures_of(&request)
+            .into_iter()
+            .find(|id| !app_holds(deps, &running.app, id))
+        {
+            return Err(format!("this app holds no asset {id}"));
+        }
         if running.streams_of().contains_key(&stream) {
             return Err(format!("stream {stream} is already running"));
         }
@@ -1341,6 +1350,7 @@ impl Hosts {
                 grant: None,
             }],
             origin: call.context.origin,
+            deadline: None,
             signal: call.signal.clone(),
         });
         let resolution = call.deadline.hold(asked).await;
@@ -1404,6 +1414,7 @@ impl Hosts {
                     facts: card.facts,
                     options: card.options,
                     origin: Origin::App,
+                    deadline: card.deadline,
                     signal: until.unwrap_or_else(|| call.signal.clone()),
                 });
                 call.deadline.hold(asked).await

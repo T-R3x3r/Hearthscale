@@ -61,4 +61,4 @@ An app can bring [MCP servers](/docs/developers/apps/mcp), bundled in the packag
 
 ## API versions
 
-`api` in the manifest is the app API major the app was built for. This release is API **6**. A manifest built for another major is refused wherever it is read: `hearthscale dev` and `hearthscale pack` stop with the words that the app has to be rebuilt, and Hearthscale lists an installed one as not usable, with the words to update the app or, for a newer major, Hearthscale.
+`api` in the manifest is the app API major the app was built for. This release is API **6**. A manifest built for another major is refused wherever it is read: `hearthscale dev` and `hearthscale pack` stop with the words that the app has to be rebuilt or, for a newer major, needs a newer Hearthscale, and Hearthscale lists an installed one as not usable, with the words to update the app or, for a newer major, Hearthscale.
