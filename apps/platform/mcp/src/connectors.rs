@@ -1360,7 +1360,7 @@ impl Connectors {
             let down = (state != ConnectorState::Connected).then(|| {
                 server
                     .error()
-                    .unwrap_or_else(|| format!("the connector is {}", state_words(state)))
+                    .unwrap_or_else(|| format!("the connector {}", state_words(state)))
             });
             let mut named: Vec<&str> = live.keys().map(String::as_str).collect();
             if live.is_empty() {
@@ -1427,7 +1427,7 @@ impl Connectors {
         match self.server(connector) {
             Some(server) if server.state() == ConnectorState::Connected => Ok(server),
             Some(server) => Err(format!(
-                "the connector {connector} is {}",
+                "the connector {connector} {}",
                 state_words(server.state())
             )),
             None => Err(format!("the connector {connector} is not installed")),

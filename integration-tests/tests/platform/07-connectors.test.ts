@@ -1142,7 +1142,7 @@ test('disconnect stops the connector and keeps its attachments; reconnect turns 
     daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'x' }),
     403,
     'refused',
-    'refused: echo_echo is unavailable: the connector is disabled',
+    'refused: echo_echo is unavailable: the connector is turned off',
   );
   const { entries: turn } = await runSession(daemon, model, 'alpha', 'Echo while stopped.', [
     {
@@ -1159,7 +1159,7 @@ test('disconnect stops the connector and keeps its attachments; reconnect turns 
   assert.equal(result.isError, true);
   assert.equal(
     textOf(result.content),
-    'refused: echo_echo is unavailable: the connector is disabled',
+    'refused: echo_echo is unavailable: the connector is turned off',
   );
 
   await daemon.client.connectors.reconnect('echo');
@@ -1456,7 +1456,7 @@ test('an http connector behind OAuth signs in over the loopback grant with PKCE,
     daemon.client.capabilities.call('alpha', 'vault_open', {}),
     403,
     'refused',
-    'refused: vault_open is unavailable: the connector is needs_auth',
+    'refused: vault_open is unavailable: the connector needs a sign-in',
   );
 });
 
