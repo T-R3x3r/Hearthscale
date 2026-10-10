@@ -430,7 +430,7 @@ pub fn memory(
             free_mib,
             commit,
             ..
-        } => crowded_words(name, *need_mib, *free_mib, *commit),
+        } => crowded_words(name, *need_mib, *free_mib, *commit, None),
         Decision::Refuse { reason } => reason.clone(),
     };
     MemoryPlan {

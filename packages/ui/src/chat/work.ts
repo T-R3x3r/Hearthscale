@@ -19,7 +19,7 @@ import {
 export type WorkStatus =
   'running' | 'waiting' | 'completed' | 'failed' | 'declined' | 'stopped' | 'skipped' | 'unknown';
 
-/** A picture, a sound or a film a call made. */
+/** A picture, a sound or a text a call made. */
 export interface MediaItem {
   asset: string;
   mediaType: string;
@@ -85,7 +85,7 @@ interface WorkLive {
 
 /** The kinds a media row draws; any other asset stays named in the
  *  output text. */
-const MEDIA = /^(image|audio)\//;
+const MEDIA = /^(image\/|audio\/|text\/plain$)/;
 
 const CELL_STATUS: Record<CellOutcome, WorkStatus> = {
   finished: 'completed',
@@ -321,8 +321,8 @@ export function changedOf(entry: WorkEntry): string[] {
   return [...out];
 }
 
-/** A call's pictures and sounds with those of every call made under it,
- *  each once. */
+/** A call's pictures, sounds and texts with those of every call made
+ *  under it, each once. */
 export function mediaOf(entry: WorkEntry): MediaItem[] {
   const seen = new Set<string>();
   const out: MediaItem[] = [];

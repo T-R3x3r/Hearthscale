@@ -455,6 +455,19 @@ impl Engines {
             .collect()
     }
 
+    /// Whether a selected or requested runtime is still to arrive: one that
+    /// installs now, or one that waits for its install and has not failed.
+    pub fn installing(&self) -> bool {
+        let pending = self.pending();
+        self.rows.iter().any(|r| {
+            r.installing.is_some()
+                || (r.install_error.is_none()
+                    && pending
+                        .iter()
+                        .any(|spec| selection_name(spec) == selection_name(&r.spec)))
+        })
+    }
+
     pub fn selected_row(&self, kind: &str) -> Option<&EngineRow> {
         let name = self.selected.get(kind)?;
         self.rows.iter().find(|r| selection_name(&r.spec) == *name)

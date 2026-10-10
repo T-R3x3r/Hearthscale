@@ -8,7 +8,7 @@
 //! The daemon starts with every provider down and serves through an
 //! unreachable one: sessions stay readable and a turn refuses in words.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -225,29 +225,34 @@ struct State {
     /// reports a load, and kept by the frames its streams receive.
     hold: Arc<Hold>,
     /// The row a Server names as its image describer, and the rows on the
-    /// machine that read pictures, with the names they show under.
+    /// machine that read pictures, with the names they show under, in
+    /// catalogue order.
     vision_model: Option<String>,
-    vision_rows: HashMap<String, String>,
+    vision_rows: Vec<(String, String)>,
     /// The cards a Server says this computer cannot hold with room to
-    /// spare, which the Automatic pick passes over.
-    cramped: HashSet<String>,
+    /// spare, which the Automatic pick passes over, with its words why.
+    cramped: HashMap<String, String>,
 }
 
 /// What a window reads of one provider: its row without the time of its
 /// last check, its cards, and the cards it says this computer cannot hold
-/// with room to spare.
+/// with room to spare, with its words why.
 #[derive(PartialEq)]
 struct Seen {
     row: ProviderSummary,
     cards: Vec<ModelCard>,
-    cramped: Vec<String>,
+    cramped: Vec<(String, String)>,
 }
 
 impl State {
     /// What a window reads of the provider right now, so a probe that moved
     /// nothing emits nothing.
     fn seen(&self) -> Seen {
-        let mut cramped: Vec<String> = self.cramped.iter().cloned().collect();
+        let mut cramped: Vec<(String, String)> = self
+            .cramped
+            .iter()
+            .map(|(id, words)| (id.clone(), words.clone()))
+            .collect();
         cramped.sort();
         Seen {
             row: ProviderSummary {
@@ -523,6 +528,7 @@ impl Inner {
             CardState::Absent => {
                 return Err("the engine that serves it has not downloaded it".into());
             }
+            CardState::Downloading => return Err("it is still downloading".into()),
             CardState::Unavailable => {
                 return Err(card
                     .reason
@@ -615,48 +621,87 @@ impl Inner {
         if let Some(card) = self.automatic(&need) {
             return Ok((card, ModelSource::Automatic));
         }
-        let held = self.offered(need.kind).iter().any(|card| need.met_by(card));
-        Err(match (context.agent, held) {
-            (Some(agent), false) => format!(
-                "{} needs {}. Nothing on this machine does. Install one, or add a provider in Settings.",
-                agent.name,
-                need.words()
-            ),
-            (Some(agent), true) => format!(
-                "{} needs {}, and none on this computer leaves room for its other programs. Pick one in Settings.",
-                agent.name,
-                need.words()
-            ),
-            (None, false) => format!(
-                "No {} model is set and none is available on this computer.",
-                need.kind.as_str()
-            ),
-            (None, true) => format!(
-                "No {} model is set, and none on this computer leaves room for its other programs. Pick one in Settings.",
-                need.kind.as_str()
-            ),
-        })
+        Err(self.unmet(&need, context.agent))
     }
 
-    /// The card the daemon's own rule picks for a need: the first usable
-    /// card the agent's author recommends, else the first usable card that
-    /// meets the need, in catalogue order. A card whose Server says this
-    /// computer cannot hold it with room to spare is passed over.
+    /// Why no card meets a need, in words, with what the person does about
+    /// it: the Server on this computer is not running, the cards that meet
+    /// it leave too little room for everything else, the one that meets it
+    /// is still downloading, none is on this computer yet, or no provider
+    /// offers one.
+    fn unmet(&self, need: &Need, agent: Option<&AgentDefinition>) -> String {
+        let subject = match agent {
+            Some(agent) => format!("{} needs {}", agent.name, need.words()),
+            None => format!("No {} model is set", need.kind.as_str()),
+        };
+        let local = self.states.get(LOCAL_ENGINE_ID);
+        if local.is_some_and(|state| state.status != ProviderStatus::Ready) {
+            return format!(
+                "{subject}, and the Server on this computer is not running. Start it in Settings, Providers."
+            );
+        }
+        let cramped = self
+            .offered(need.kind)
+            .iter()
+            .filter(|card| need.met_by(card))
+            .find_map(|card| self.cramped_words(&card.id).map(String::from));
+        if let Some(words) = cramped {
+            return format!("{subject}. {words}");
+        }
+        let met: Vec<&ModelCard> = self.cards().filter(|card| need.met_by(card)).collect();
+        if let Some(card) = met.iter().find(|c| c.state == CardState::Downloading) {
+            return format!("{subject}, and {} is still downloading.", card.label);
+        }
+        if met
+            .iter()
+            .any(|c| c.state == CardState::Absent && c.provider == LOCAL_ENGINE_ID)
+        {
+            return format!(
+                "{subject}, and none is on this computer yet. Download one from the model picker, or add a provider in Settings, Providers."
+            );
+        }
+        format!("{subject}, and no provider offers one. Add a provider in Settings, Providers.")
+    }
+
+    /// The card the daemon's own rule picks for a need, among the usable
+    /// cards that meet it, by `first_roomy`.
     fn automatic(&self, need: &Need) -> Option<ModelCard> {
-        let offered: Vec<ModelCard> = self
+        let offered = self
             .offered(need.kind)
             .into_iter()
-            .filter(|card| need.met_by(card) && !self.cramped(&card.id))
-            .collect();
-        need.recommend
-            .iter()
-            .find_map(|name| offered.iter().find(|card| model_of(card) == name))
-            .or_else(|| offered.first())
-            .cloned()
+            .filter(|card| need.met_by(card))
+            .map(|card| (card.id.clone(), card));
+        self.first_roomy(offered, &need.recommend)
     }
 
-    fn cramped(&self, id: &str) -> bool {
-        self.states.values().any(|state| state.cramped.contains(id))
+    /// The daemon's own rule over candidates in catalogue order, each named
+    /// by its card id: the first one an agent's author recommends, else the
+    /// first. A candidate whose Server says this computer cannot hold it
+    /// with room to spare is passed over.
+    fn first_roomy<T>(
+        &self,
+        candidates: impl IntoIterator<Item = (String, T)>,
+        recommend: &[String],
+    ) -> Option<T> {
+        let mut roomy: Vec<(String, T)> = candidates
+            .into_iter()
+            .filter(|(id, _)| self.cramped_words(id).is_none())
+            .collect();
+        let at = recommend
+            .iter()
+            .find_map(|name| {
+                roomy
+                    .iter()
+                    .position(|(id, _)| id.split_once('/').map(|(_, model)| model) == Some(name))
+            })
+            .unwrap_or(0);
+        (at < roomy.len()).then(|| roomy.swap_remove(at).1)
+    }
+
+    /// The words of a card's Server why this computer cannot hold it with
+    /// room to spare, or none where it can.
+    fn cramped_words(&self, id: &str) -> Option<&String> {
+        self.states.values().find_map(|state| state.cramped.get(id))
     }
 
     /// The utility role over the chat choice of the same context: the
@@ -894,8 +939,8 @@ impl Registry {
             endpoint_id: record.remote.as_ref().map(|r| r.endpoint_id.clone()),
             hold: Arc::new(Hold::default()),
             vision_model: None,
-            vision_rows: HashMap::new(),
-            cramped: HashSet::new(),
+            vision_rows: Vec::new(),
+            cramped: HashMap::new(),
             record,
         };
         inner.states.insert(state.record.id.clone(), state);
@@ -1109,6 +1154,15 @@ impl Registry {
             ..Context::default()
         };
         self.lock().effective(Some(kind), context)
+    }
+
+    /// Whether a provider loads a model with at least the context a request
+    /// states: a Server does.
+    pub fn sizes_context(&self, provider: &str) -> bool {
+        self.lock()
+            .states
+            .get(provider)
+            .is_some_and(|state| state.record.kind == ProviderKind::Hearthd)
     }
 
     /// Every usable chat card, in catalogue order.
@@ -1596,9 +1650,10 @@ impl Registry {
     }
 
     /// The vision model that describes pictures for a card: the card itself
-    /// when it sees, else this device's own Server's image describer; none
-    /// when neither answers. Answers its card id and the name it shows
-    /// under.
+    /// when it sees, else this device's own Server's image describer, the
+    /// one the person chose there or else the one the Automatic rule picks
+    /// among the vision models on the computer; none when neither answers.
+    /// Answers its card id and the name it shows under.
     pub fn vision_target(
         &self,
         card: &str,
@@ -1616,9 +1671,23 @@ impl Registry {
         if state.status != ProviderStatus::Ready {
             return None;
         }
-        let model = state.vision_model.as_ref()?;
-        let label = state.vision_rows.get(model)?;
-        Some((format!("{LOCAL_ENGINE_ID}/{model}"), label.clone()))
+        let rows = state
+            .vision_rows
+            .iter()
+            .filter(|(model, _)| {
+                state
+                    .vision_model
+                    .as_ref()
+                    .is_none_or(|chosen| chosen == model)
+            })
+            .map(|(model, label)| {
+                let card = format!("{LOCAL_ENGINE_ID}/{model}");
+                (card.clone(), (card, label.clone()))
+            });
+        match state.vision_model {
+            Some(_) => rows.map(|(_, row)| row).next(),
+            None => inner.first_roomy(rows, &[]),
+        }
     }
 
     /// One description of a picture by a vision model, capped at

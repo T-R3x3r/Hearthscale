@@ -46,7 +46,7 @@ export function AppChat({
   movedAt?: number;
 }) {
   const { platform, sessions, memory, composer, chat, asks } = useShell();
-  const { levels, daemon, models, serverStarting, sessions: rows } = platform;
+  const { levels, daemon, models, downloads, serverStarting, sessions: rows } = platform;
   const key = keyOf({ app: app.id, session });
   const held = memory.heldOf(key);
   const docked = asks.dockOf(tab, session, paged, movedAt);
@@ -95,7 +95,9 @@ export function AppChat({
               kinds={chosen.kinds}
               providers={models.providers}
               {...(serverStarting && { waiting: 'Starting the Server…' })}
+              downloads={downloads}
               onPick={chosen.pick}
+              onDownload={chosen.download}
             />
           ),
         })}

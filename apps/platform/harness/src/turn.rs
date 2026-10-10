@@ -51,7 +51,10 @@ use toolkit::js;
 use toolkit::kinds::is_image;
 
 use crate::Harness;
-use crate::compaction::{FoldOptions, Thresholds, fold_of, thresholds_of};
+use crate::compaction::{
+    ASKED_ROOM_TOKENS, FoldOptions, LEAST_ROOM_TOKENS, Thresholds, fold_of, thresholds_of,
+    window_for,
+};
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, fenced, sha256, turn_block};
 use crate::roots::{project_root, root_words};
@@ -334,6 +337,19 @@ fn helper_end(reason: StopReason) -> Option<&'static str> {
         StopReason::Budget => Some("reached its budget"),
         _ => None,
     }
+}
+
+/// A count as the person reads it, with thousands separated.
+fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 /// A stop reason as its log writes it.
@@ -970,7 +986,7 @@ impl Harness {
             .open(session)?
             .ok_or_else(|| format!("no session {session}"))?;
         let (agent, card) = self.definition_of(&state)?;
-        let held = self.readable(session, &state, &agent, &card, false)?;
+        let (card, held) = self.sized(session, &state, &agent, card, false)?;
         let mut facts = turn_facts(&state);
         facts.extend(self.helper_ends(session, &state));
         facts.extend(self.workspace_facts(session));
@@ -1019,7 +1035,7 @@ impl Harness {
             return Err("turn-running".into());
         }
         let (agent, card) = self.definition_of(&state)?;
-        let held = self.hold(session, &state, &agent, &card, false)?;
+        let (card, held) = self.sized(session, &state, &agent, card, false)?;
         self.describe_images(session, &state, &card, &held, signal, Some(asset))
             .await
     }
@@ -1307,6 +1323,50 @@ impl Harness {
             .map_err(|e| format!("the app's files could not be read: {e}"))
     }
 
+    /// The card a turn sizes its requests on, with the prefix held for it.
+    /// A card whose provider loads the model with the context a request
+    /// needs takes at least the window that leaves its prefix the asked
+    /// room; any other card whose window leaves less than the least room
+    /// refuses in words, because no compaction makes room beside a prompt
+    /// that alone fills the window.
+    fn sized(
+        &self,
+        session: &str,
+        state: &SessionState,
+        agent: &AgentOf,
+        card: Card,
+        keep: bool,
+    ) -> Result<(Card, Arc<HeldPrefix>), String> {
+        let held = self.readable(session, state, agent, &card, keep)?;
+        let prompt = held.prefix.tokens();
+        if !card.sized {
+            let least = window_for(prompt, LEAST_ROOM_TOKENS);
+            if least > card.context_tokens {
+                return Err(format!(
+                    "{} reads at most {} tokens at once, and {} needs about {} for its instructions, its tools and the conversation. Pick a model with a larger context window.",
+                    card.label,
+                    grouped(card.context_tokens),
+                    agent.agent.name,
+                    grouped(least)
+                ));
+            }
+            return Ok((card, held));
+        }
+        let asked = window_for(prompt, ASKED_ROOM_TOKENS);
+        if asked <= card.context_tokens {
+            return Ok((card, held));
+        }
+        // The prefix lists more of the tools in a larger window, so it is
+        // held again at the window it asks for.
+        let mut card = Card {
+            context_tokens: asked,
+            ..card
+        };
+        let held = self.readable(session, state, agent, &card, keep)?;
+        card.context_tokens = asked.max(window_for(held.prefix.tokens(), ASKED_ROOM_TOKENS));
+        Ok((card, held))
+    }
+
     /// The prefix for a definition, rebuilt when the revision, the card,
     /// its window or the roots differ from the one the running turn holds.
     /// A turn keeps what it builds until it ends; a look at the prefix from
@@ -1554,8 +1614,8 @@ impl Harness {
         );
 
         let before = self.turns().seen.get(session).cloned();
-        let mut held = match self.readable(session, &state, &agent, &card, true) {
-            Ok(held) => held,
+        let (card, mut held) = match self.sized(session, &state, &agent, card, true) {
+            Ok(sized) => sized,
             Err(words) => return self.refuse(session, &turn_id, origin, &words),
         };
         let mut facts = turn_facts(&state);
@@ -1746,6 +1806,9 @@ impl Harness {
                     sampling,
                     reasoning: agent.agent.model.reasoning,
                     repeatable: None,
+                    context: card
+                        .sized
+                        .then(|| window_for(held.prefix.tokens(), ASKED_ROOM_TOKENS)),
                 };
                 let request_leaf_seq = path.last().map_or(0, |e| e.seq);
 
@@ -1824,10 +1887,11 @@ impl Harness {
                 if reasoned
                     && outcome.text.is_empty()
                     && tool_calls.is_empty()
-                    && outcome.stop == AgentStop::EndTurn
+                    && matches!(outcome.stop, AgentStop::EndTurn | AgentStop::Length)
                 {
                     // A reply whose only words are its reasoning answers
-                    // with them, marked as reasoning.
+                    // with them, marked as reasoning, also when it reached
+                    // its length limit before an answer.
                     parts.push(AgentPart::Text {
                         text: outcome.reasoning.clone(),
                         reasoning: Some(True),
@@ -2419,8 +2483,8 @@ impl Harness {
             Ok(chosen) => chosen,
             Err(words) => return refused(words),
         };
-        let held = match self.readable(session, &state, &agent, &card, false) {
-            Ok(held) => held,
+        let (card, held) = match self.sized(session, &state, &agent, card, false) {
+            Ok(sized) => sized,
             Err(words) => return refused(words),
         };
         let t = thresholds_of(card.context_tokens, held.prefix.tokens());

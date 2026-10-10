@@ -1232,7 +1232,7 @@ export type McpServerDeclaration = RemoteMcpServer | BundledMcpServer;
 export type ViewPermission = 'camera' | 'microphone' | 'geolocation' | 'clipboard-write';
 export type ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible';
 export type ProviderStatus = ('ready' | 'unreachable' | 'unauthenticated' | 'error') | 'stopped';
-export type CardState = 'ready' | 'absent' | 'unavailable';
+export type CardState = ('ready' | 'absent' | 'unavailable') | 'downloading';
 /**
  * The card a request runs on, or the reason in words that none can.
  */
@@ -2550,6 +2550,13 @@ export interface CompletionRequest {
    * read again rather than partly from an earlier request's cache.
    */
   repeatable?: true;
+  /**
+   * The context, in tokens, the request needs at least: a Hearthscale
+   * Server loads the model with at least this many, or refuses the
+   * request in words before it runs. Other providers serve the window
+   * they have.
+   */
+  context?: number;
 }
 /**
  * One message of a request, in the OpenAI v1 roles.

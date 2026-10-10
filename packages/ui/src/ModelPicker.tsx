@@ -5,14 +5,22 @@
  * shows the model's publisher mark and its name. A press opens the
  * picker: the providers on a rail, a search above long lists, and a row
  * per model with where it runs; the first row is the platform's own
- * choice, Automatic, with the model it picks.
+ * choice, Automatic, with the model it picks. A model this computer's
+ * Server has not downloaded is downloaded from its row.
  */
 import { useMemo, useState } from 'react';
 import type { ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
 import { ModelAvatar } from './ModelAvatar.js';
 import { ModelMemory } from './ModelFit.js';
 import { ProviderMark } from './ProviderMark.js';
-import { AppsGlyph, CheckGlyph, ChevronDownGlyph, LaptopGlyph } from './shell-icons.js';
+import { percentWords } from './chat/tool-words.js';
+import {
+  AppsGlyph,
+  CheckGlyph,
+  ChevronDownGlyph,
+  DownloadGlyph,
+  LaptopGlyph,
+} from './shell-icons.js';
 import { MenuSurface, Tip, type MenuAnchor } from './ShellMenu.js';
 import { TextInput } from './TextInput.js';
 
@@ -33,8 +41,14 @@ export interface ModelPickerProps {
   /** Words a trigger with no model shows instead of "No model", such as
    *  the Server starting. */
   waiting?: string;
+  /** The share of each card's files on this computer while it downloads,
+   *  by card id. */
+  downloads?: Record<string, number>;
   /** A card chosen for a kind, or null for Automatic. */
   onPick: (kind: ModelKind, card: string | null) => void;
+  /** Starts the download of a card this computer's Server has not
+   *  downloaded. */
+  onDownload?: (card: string) => void;
 }
 
 /** What every page calls each kind of model, and the utility role. */
@@ -51,9 +65,16 @@ export const MODEL_KIND_WORDS: Record<ModelKind | 'utility', string> = {
 /** Longer lists open with a search field above them. */
 const SEARCH_ABOVE = 12;
 
-/** Where a card runs, or why it cannot. */
-export function whereWords(card: ModelCard, provider: ProviderSummary | undefined): string {
+/** Where a card runs, or why it cannot; a download in words, with the
+ *  share on this computer where it is known. */
+export function whereWords(
+  card: ModelCard,
+  provider: ProviderSummary | undefined,
+  share?: number,
+): string {
   if (card.state === 'absent') return 'Not downloaded';
+  if (card.state === 'downloading')
+    return share === undefined ? 'Downloading' : `Downloading, ${percentWords(share)}`;
   if (card.state === 'unavailable') return card.reason ?? provider?.message ?? 'Unavailable';
   if (provider?.remote) return `On ${provider.remote.name}`;
   if (card.location === 'local')
@@ -70,14 +91,23 @@ function CardMark({ card, size }: { card: ModelCard | null; size: number }) {
   );
 }
 
+/** Whether a card is one this computer's own Server can download. */
+function downloadable(card: ModelCard, provider: ProviderSummary | undefined): boolean {
+  return card.state === 'absent' && provider?.kind === 'hearthd' && !provider.remote;
+}
+
 function Picker({
   entry,
   providers,
+  downloads,
   onPick,
+  onDownload,
 }: {
   entry: ModelPickerKind;
   providers: ProviderSummary[];
+  downloads: Record<string, number>;
   onPick: (card: string | null) => void;
+  onDownload: ((card: string) => void) | undefined;
 }) {
   const [rail, setRail] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -91,24 +121,35 @@ function Picker({
   const chosen = entry.current.card && !entry.current.automatic ? entry.current.card.id : null;
   const row = (card: ModelCard) => {
     const ready = card.state === 'ready';
+    const provider = byId.get(card.provider);
+    const download = onDownload && downloadable(card, provider) ? onDownload : undefined;
     return (
       <button
         key={card.id}
         type="button"
         role="menuitemradio"
         aria-checked={card.id === chosen}
-        aria-disabled={!ready}
+        aria-disabled={!ready && !download}
         className="hs-picker-row"
         data-state={card.state}
+        {...(download && { 'data-download': 'true' })}
         {...(card.reason && { title: card.reason })}
-        onClick={() => ready && onPick(card.id)}
+        onClick={() => (ready ? onPick(card.id) : download?.(card.id))}
       >
         <CardMark card={card} size={20} />
         <span className="hs-picker-row-text">
           <span className="hs-picker-row-name">{card.label}</span>
-          <span className="hs-picker-row-sub">{whereWords(card, byId.get(card.provider))}</span>
+          <span className="hs-picker-row-sub">
+            {whereWords(card, provider, downloads[card.id])}
+          </span>
         </span>
         {card.memory && <ModelMemory plan={card.memory} />}
+        {download && (
+          <span className="hs-picker-row-action">
+            <DownloadGlyph size={12} />
+            Download
+          </span>
+        )}
         {card.id === chosen && <CheckGlyph size={13} />}
       </button>
     );
@@ -239,7 +280,14 @@ function Trigger({
 }
 
 /** @category Models */
-export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerProps) {
+export function ModelPicker({
+  kinds,
+  providers,
+  waiting,
+  downloads = {},
+  onPick,
+  onDownload,
+}: ModelPickerProps) {
   const [open, setOpen] = useState<{ kind: ModelKind; anchor: MenuAnchor } | null>(null);
   const [more, setMore] = useState<MenuAnchor | null>(null);
   const own = kinds.slice(0, kinds.length > 2 ? 1 : 2);
@@ -307,10 +355,12 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
           <Picker
             entry={entry}
             providers={providers}
+            downloads={downloads}
             onPick={(card) => {
               setOpen(null);
               onPick(entry.kind, card);
             }}
+            onDownload={onDownload}
           />
         </MenuSurface>
       )}

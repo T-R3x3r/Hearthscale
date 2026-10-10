@@ -224,7 +224,7 @@ pub fn words(name: &str, planned: &Planned, takes: &Takes, asked: Option<u32>) -
             free_mib,
             commit,
             ..
-        } => crowded_words(name, *need_mib, *free_mib, *commit),
+        } => crowded_words(name, *need_mib, *free_mib, *commit, None),
         Decision::Refuse { reason } => reason.clone(),
     }
 }

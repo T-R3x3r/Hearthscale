@@ -163,6 +163,10 @@ const ENDINGS: Partial<Record<Extract<Entry, { type: 'agent.message' }>['stop'],
   length: 'The reply reached the model’s length limit.',
 };
 
+/** The words of a reply that reached its length limit before any answer. */
+const UNANSWERED =
+  'The model used its whole reply to think and wrote no answer. Ask again, or ask for a shorter answer.';
+
 /** The prompt's text, its text parts one per line. */
 export function promptText(entry: UserMessage): string {
   return entry.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n');
@@ -306,8 +310,12 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
           }
         }
         // A reply cut at the length limit ends its turn once its calls
-        // are answered, so the ending shows after them too.
-        const ending = ENDINGS[entry.stop];
+        // are answered, so the ending shows after them too; one that only
+        // thought says so.
+        const answered =
+          (entry.toolCalls ?? []).length > 0 ||
+          entry.parts.some((part) => part.kind === 'text' && !part.reasoning);
+        const ending = entry.stop === 'length' && !answered ? UNANSWERED : ENDINGS[entry.stop];
         if (ending) {
           out.push({
             kind: 'notice',

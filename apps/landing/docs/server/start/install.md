@@ -21,7 +21,7 @@ One command installs the Server and `hearthd`, its terminal command. See [Instal
 
 ## Start and stop the Server {#running}
 
-**Shutdown server** at the bottom left of the window stops the Server and keeps the window open. **Start Server** starts it again. Closing the window only hides it.
+**Shutdown server** at the bottom left of the window stops the Server and keeps the window open. **Start Server** starts it again. While **Start Server automatically** is on in Hearthscale, the button reads **Restart server**, because Hearthscale starts the Server again at once. Closing the window only hides it.
 
 | Server started by | It stops when                                       |
 | ----------------- | --------------------------------------------------- |

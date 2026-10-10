@@ -198,7 +198,7 @@ async fn control_model_warm(
         );
     }
     tokio::spawn(async move {
-        if let Err(e) = state.serve(&id).await {
+        if let Err(e) = state.serve(&id, None).await {
             tracing::warn!("warming {id}: {e:#}");
         }
     });
@@ -689,6 +689,10 @@ async fn chat(
     }
     let mut settings = state.resolved_settings(&record);
     let request = req.as_object_mut().expect("model field requires an object");
+    let least = request
+        .remove("context_tokens")
+        .and_then(|tokens| tokens.as_u64())
+        .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
     if record.capabilities.thinks()
         && request.get("reasoning_effort").and_then(|e| e.as_str()) == Some("none")
     {
@@ -699,7 +703,7 @@ async fn chat(
         return error(StatusCode::BAD_REQUEST, e);
     }
 
-    let lease = match state.serve(&model).await {
+    let lease = match state.serve(&model, least).await {
         Ok(lease) => lease,
         Err(e) => return refuse(e),
     };
@@ -1669,6 +1673,8 @@ async fn local_models_estimate(
         .into_iter()
         .filter(|holder| holder.id != model.id)
         .collect();
+    let (config, settings) =
+        crate::state::floored(&config, &settings, state.least_context(&model.id));
     match state.memory_plan(&model, &config, &estimate, &snapshot, &holders, &settings) {
         Some(plan) => Json(plan).into_response(),
         None => error(

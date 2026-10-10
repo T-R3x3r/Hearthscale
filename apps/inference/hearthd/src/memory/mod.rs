@@ -393,22 +393,62 @@ fn beyond_cap(
     }
 }
 
-/// The words of a load that other programs crowd out: what it needs, what
-/// is free, and what the person does about it.
-pub fn crowded_words(name: &str, need_mib: u64, free_mib: u64, commit: bool) -> String {
+/// The words of a load that other programs crowd out: what it needs, for
+/// the context a request needs where one states it, what is free, and what
+/// the person does about it.
+pub fn crowded_words(
+    name: &str,
+    need_mib: u64,
+    free_mib: u64,
+    commit: bool,
+    context: Option<u32>,
+) -> String {
     let (need, free) = (amount(need_mib), amount(free_mib));
+    let what = context.map_or_else(String::new, |tokens| {
+        format!(
+            " for the {} tokens of context the request needs",
+            grouped(tokens.into())
+        )
+    });
     let state = if commit {
         format!(
-            "{name} needs about {need} of memory, its graphics memory included, and Windows \
-             has {free} left to give now."
+            "{name} needs about {need} of memory{what}, its graphics memory included, and \
+             Windows has {free} left to give now."
         )
     } else {
-        format!("{name} needs about {need} of system memory, and the computer has {free} free now.")
+        format!(
+            "{name} needs about {need} of system memory{what}, and the computer has {free} free now."
+        )
     };
     format!(
         "{state} Close other programs to free {}, or choose a smaller model.",
         amount(need_mib.saturating_sub(free_mib))
     )
+}
+
+/// Why this computer cannot hold a model of `model_mib` by the rule of
+/// `roomy`, in words that name the model and what the person does about it:
+/// the memory limits set in Model defaults, where the model fits without
+/// them, else the computer's own memory. None where it fits.
+pub fn cramped_words(
+    snapshot: &Snapshot,
+    limits: &Limits,
+    model_mib: u64,
+    name: &str,
+) -> Option<String> {
+    if roomy(snapshot, limits, model_mib) {
+        return None;
+    }
+    let need = amount(model_mib);
+    Some(if roomy(snapshot, &unlimited(limits), model_mib) {
+        format!(
+            "{name} needs about {need}, more than the memory limits in the Server's Model defaults leave for models. Raise those limits to use it."
+        )
+    } else {
+        format!(
+            "{name} needs about {need}, more than this computer can give it while it keeps half of its memory for other programs. Choose it by name to use it anyway, or choose a smaller model."
+        )
+    })
 }
 
 /// Whether this computer holds a model of `model_mib` and still leaves half
@@ -418,7 +458,7 @@ pub fn crowded_words(name: &str, need_mib: u64, free_mib: u64, commit: bool) -> 
 /// the rest takes at most half of the system's total memory, within the
 /// person's own limit. Free memory plays no part, so the answer is the same
 /// at every start of one computer.
-pub fn roomy(snapshot: &Snapshot, limits: &Limits, model_mib: u64) -> bool {
+fn roomy(snapshot: &Snapshot, limits: &Limits, model_mib: u64) -> bool {
     let pools = Pools {
         snapshot,
         limits,

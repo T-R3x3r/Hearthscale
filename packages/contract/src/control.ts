@@ -130,11 +130,11 @@ export interface CatalogModel {
   /** A Hub download outside the curated set that no plan names: nothing
    *  installed through a plan still counts on it. */
   unused: boolean;
-  /** Whether this computer holds the model and still leaves half of its
-   *  system memory to everything else, weighed from its total memory and
-   *  the model's files, never from what is free at the moment. Stated for
-   *  a present model of a language runtime. */
-  fits?: boolean;
+  /** Why this computer cannot hold the model and still leave half of its
+   *  system memory to everything else, in words, weighed from its total
+   *  memory and the model's files, never from what is free at the moment.
+   *  Stated for a present model of a language runtime that does not fit. */
+  cramped?: string;
   /** What loading the model takes now, as the memory broker plans it:
    *  stated for a present model of a language runtime that its build has
    *  read, and not while it is resident; for a present media model, what a
@@ -180,6 +180,9 @@ export interface ModelCatalog {
   tierBytes: number;
   /** The ids the tier offers this machine, in the tier's order. */
   tierModels: string[];
+  /** The Server still installs a runtime the tier and its models wait
+   *  on; the tier settles once every one is in or has failed. */
+  runtimesInstalling: boolean;
   /** The `role: "vision"` model that describes images for a text-only
    *  chat model, or null. */
   visionModel: string | null;

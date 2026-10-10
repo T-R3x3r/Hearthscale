@@ -1,11 +1,13 @@
 /**
  * What calls made for the person: pictures in frames that hold their size
- * before the picture arrives and open over the window, and sounds in a
- * compact player. Each offers Save and, where the host can, the system's
- * own app; a picture can also be copied.
+ * before the picture arrives and open over the window, sounds in a compact
+ * player, and texts such as a transcript with their words. Each offers
+ * Save and, where the host can, the system's own app; a picture can also
+ * be copied.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  DocGlyph,
   DoneGlyph,
   DownloadGlyph,
   ExternalGlyph,
@@ -249,7 +251,49 @@ function AudioPlayer({ item }: { item: MediaItem }) {
   );
 }
 
-/** The pictures and sounds of one call, outside the fold. */
+/** A text a call made, such as a transcript: its name, Save, and its
+ *  words. */
+function TextFile({ item }: { item: MediaItem }) {
+  const { source } = useChat();
+  const [words, setWords] = useState<string | null>(null);
+  const name = item.name ?? 'text';
+  useEffect(() => {
+    let live = true;
+    void source
+      .assetBlob(item.asset)
+      .then((blob) => blob.text())
+      .then(
+        (text) => {
+          if (live) setWords(text);
+        },
+        () => undefined,
+      );
+    return () => {
+      live = false;
+    };
+  }, [source, item.asset]);
+  return (
+    <div className="hs-media-text">
+      <div className="hs-media-text-head">
+        <DocGlyph size={14} />
+        <span className="hs-media-text-name">{name}</span>
+        {source.saveAsset && (
+          <button
+            type="button"
+            className="hs-media-text-save"
+            aria-label="Save"
+            onClick={() => source.saveAsset?.(item.asset, name)}
+          >
+            <DownloadGlyph size={14} />
+          </button>
+        )}
+      </div>
+      {words !== null && <div className="hs-media-text-body hs-scroll">{words.trim()}</div>}
+    </div>
+  );
+}
+
+/** The pictures, sounds and texts of one call, outside the fold. */
 export function MediaRow({
   row,
   onPicture,
@@ -261,6 +305,7 @@ export function MediaRow({
   const input = inputOf(row.call.args);
   const pictures = row.items.filter((i) => i.mediaType.startsWith('image/'));
   const sounds = row.items.filter((i) => i.mediaType.startsWith('audio/'));
+  const texts = row.items.filter((i) => i.mediaType.startsWith('text/'));
   return (
     <div className="hs-media">
       {pictures.length > 0 && (
@@ -277,6 +322,9 @@ export function MediaRow({
       )}
       {sounds.map((item) => (
         <AudioPlayer key={item.asset} item={item} />
+      ))}
+      {texts.map((item) => (
+        <TextFile key={item.asset} item={item} />
       ))}
     </div>
   );

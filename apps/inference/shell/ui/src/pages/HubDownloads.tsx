@@ -8,13 +8,13 @@ import {
   SettingsInput,
   SettingsSelect,
   SettingsCard,
+  sizeWords,
 } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
 import type { HubRelations } from '../hub-discovery.ts';
 import { InstallReview } from '../InstallReview.tsx';
 import {
   formatLabel,
-  gb,
   isDraftRole,
   roleLabel,
   stateLabel,
@@ -33,7 +33,7 @@ const fileName = (path: string) => path.split('/').at(-1) ?? path;
  *  taken. */
 function fileEntry(file: { sizeBytes: number; verifiable: boolean }) {
   return {
-    sub: file.verifiable ? gb(file.sizeBytes) : 'No verifiable download is published',
+    sub: file.verifiable ? sizeWords(file.sizeBytes) : 'No verifiable download is published',
     disabled: !file.verifiable,
   };
 }
@@ -440,7 +440,7 @@ export function HubDownloads({
                   candidate.role.startsWith('draft-') ? roleLabel(candidate.role) : null,
                   formatLabel(candidate.format),
                   candidate.quantization,
-                  gb(candidate.sizeBytes),
+                  sizeWords(candidate.sizeBytes),
                 ]
                   .filter(Boolean)
                   .join(', '),
@@ -577,7 +577,7 @@ export function HubDownloads({
           />
           {[
             selectedProjector
-              ? `${gb(selected.sizeBytes + selectedProjector.sizeBytes)} with projector`
+              ? `${sizeWords(selected.sizeBytes + selectedProjector.sizeBytes)} with projector`
               : needsProjector
                 ? 'Choose a compatible vision projector to download'
                 : selected.projector

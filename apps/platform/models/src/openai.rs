@@ -574,6 +574,7 @@ fn to_wire(request: &Value, model: &str, hearthd: bool) -> Value {
     out.insert("stream_options".into(), json!({ "include_usage": true }));
     if hearthd {
         out.insert("return_progress".into(), json!(true));
+        carry(&mut out, "context_tokens", request.get("context"));
     }
     if truthy(request.get("repeatable")) {
         out.insert("seed".into(), json!(0));

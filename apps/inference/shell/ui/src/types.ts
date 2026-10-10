@@ -11,6 +11,7 @@ import type {
   RenderState,
   RuntimeSpec,
 } from '@hearthscale/contract';
+import { percentWords } from '@hearthscale/ui';
 
 export interface Host {
   endpointId: string;
@@ -212,11 +213,6 @@ export interface Listing {
   capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
 }
 
-export const gb = (bytes: number) =>
-  bytes < 1024 ** 3
-    ? `${(bytes / 1024 ** 2).toFixed(bytes >= 100 * 1024 ** 2 ? 0 : 1)} MB`
-    : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-
 export const formatLabel = (format: string): string =>
   ({
     gguf: 'GGUF',
@@ -331,7 +327,7 @@ export function stateLabel(m: CatalogModel, operation: 'download' | 'import' = '
       return m.progress?.totalBytes
         ? m.progress.receivedBytes >= m.progress.totalBytes
           ? 'Finishing…'
-          : `${operation === 'import' ? 'importing' : 'downloading'} ${Math.round((100 * m.progress.receivedBytes) / m.progress.totalBytes)}%`
+          : `${operation === 'import' ? 'importing' : 'downloading'} ${percentWords(m.progress.receivedBytes / m.progress.totalBytes)}`
         : operation === 'import'
           ? 'importing'
           : 'downloading';
@@ -358,7 +354,7 @@ export function renderLabel(r: RenderState): string {
     case 'waiting':
       return r.reason;
     case 'running':
-      return `${Math.round(r.progress * 100)}% done`;
+      return `${percentWords(r.progress)} done`;
     default:
       return r.state;
   }

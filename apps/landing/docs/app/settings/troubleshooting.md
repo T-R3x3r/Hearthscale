@@ -13,7 +13,7 @@ For local models, open Server and check **My models** and **Runtime**. See [Serv
 
 ## The local Server is not reachable {#daemon}
 
-Look at **This device** in Providers. When the Server cannot start, or stops five times within ten minutes, the row says "Server stopped" with the reason; inspect the Server log and use **Retry** after addressing the cause.
+Look at **This device** in Providers. When you stopped the Server while **Start Server automatically** is off, the row says "Server stopped", and **Start** starts it. When the Server cannot start, or stops five times within ten minutes, the row says "Server stopped" with the reason; inspect the Server log and use **Retry** after addressing the cause.
 
 If it reports that port **7283** is held by another program, identify that program before restarting Hearthscale. Only one local Server can own the port.
 

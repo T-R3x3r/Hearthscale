@@ -48,7 +48,7 @@ Hover over the model and choose the delete button. The Server refuses while the 
 
 ## Describe pictures {#pictures}
 
-Under **Image understanding**, **Image description model** chooses a vision model that describes pictures for chat models that cannot see them.
+Under **Image understanding**, **Image description model** chooses a vision model that describes pictures for chat models that cannot see them. With **Automatic**, Hearthscale uses the first vision model on this computer that fits, as soon as one is downloaded.
 
 ## Requests from other computers
 

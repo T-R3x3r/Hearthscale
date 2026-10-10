@@ -125,7 +125,11 @@ export function App() {
       stop?.();
     };
   }, []);
-  const [server, setServer] = useState<ServerState>({ phase: 'starting', error: null });
+  const [server, setServer] = useState<ServerState>({
+    phase: 'starting',
+    error: null,
+    automatic: false,
+  });
   const [controlError, setControlError] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
   const stopped = server.phase !== 'running';
@@ -359,6 +363,11 @@ export function App() {
               icon={<PowerGlyph size={18} />}
               disabled={changing || (stopped && !canStart)}
               onClick={() => void changeServer()}
+              {...(server.automatic &&
+                !canStart && {
+                  title:
+                    'Hearthscale starts the Server again at once while Start Server automatically is on in its Settings, General.',
+                })}
             >
               {canStart
                 ? 'Start Server'
@@ -366,7 +375,9 @@ export function App() {
                   ? 'Starting…'
                   : server.phase === 'stopping'
                     ? 'Shutting down…'
-                    : 'Shutdown server'}
+                    : server.automatic
+                      ? 'Restart server'
+                      : 'Shutdown server'}
             </SidebarAction>
             {controlError && (
               <p className="hs-settings-note hs-model-error" role="alert">

@@ -89,6 +89,11 @@ pub struct CompletionRequest {
     /// allows: a fixed seed, and on a Hearthscale Server the whole prompt
     /// read again rather than partly from an earlier request's cache.
     pub repeatable: Option<True>,
+    /// The context, in tokens, the request needs at least: a Hearthscale
+    /// Server loads the model with at least this many, or refuses the
+    /// request in words before it runs. Other providers serve the window
+    /// they have.
+    pub context: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -77,6 +77,8 @@ pub struct MemoryPlan {
 pub enum CardState {
     Ready,
     Absent,
+    /// On its way to the computer that serves it, which cannot run it yet.
+    Downloading,
     Unavailable,
 }
 
