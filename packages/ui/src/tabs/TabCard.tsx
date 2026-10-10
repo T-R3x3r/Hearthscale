@@ -53,7 +53,7 @@ export function TabCard({
 
   return (
     <div ref={card} className="hs-tab-card" data-open="false" aria-hidden="true">
-      <span className="hs-tab-card-title">{content?.tab.title}</span>
+      <span className="hs-tab-card-title">{content?.tab.label ?? content?.tab.title}</span>
       <span className="hs-tab-card-preview">
         {content?.tab.preview && <img src={content.tab.preview} alt="" />}
       </span>

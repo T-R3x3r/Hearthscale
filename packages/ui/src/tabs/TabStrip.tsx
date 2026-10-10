@@ -278,7 +278,7 @@ export function TabStrip({
             aria-hidden="true"
           >
             <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
-            <span className="hs-tab-label">{tab.title}</span>
+            <span className="hs-tab-label">{tab.label ?? tab.title}</span>
           </div>
         ) : (
           <div
@@ -305,12 +305,12 @@ export function TabStrip({
                 onDone={(title) => onRename(id, title === tab.title ? null : title)}
               />
             ) : (
-              <span className="hs-tab-label">{tab.title}</span>
+              <span className="hs-tab-label">{tab.label ?? tab.title}</span>
             )}
             <span
               className="hs-hovbox-ink hs-tab-close"
               role="button"
-              aria-label={`Close ${tab.title}`}
+              aria-label={`Close ${tab.label ?? tab.title}`}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
