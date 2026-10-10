@@ -211,6 +211,14 @@ pub fn conversation_owner(app: &str, session: &str) -> String {
 /// policy names no owner, which is never forgotten.
 pub(crate) const FENCE_OWNER: &str = "fence";
 
+/// The owner of the folder of the program an app host runs, as the probe
+/// gives it, which is never forgotten. It is not the fence's own: on
+/// Windows the fence's folders share one holder, which each process
+/// converges to its own folders, and the probe's tries run at once, so a
+/// try without this folder would take it from the host try while its
+/// program starts.
+const PROBE_OWNER: &str = "probe";
+
 /// The app or the conversation an owner's name names; none for the
 /// platform's own owners.
 fn owner_named(name: &str) -> Option<Owner> {
@@ -603,7 +611,7 @@ impl Fence {
             .join(" ");
         let policy = RunPolicy {
             folders: vec![Folders {
-                owner: FENCE_OWNER.into(),
+                owner: PROBE_OWNER.into(),
                 read: vec![dirname(Path::new(program))],
                 ..Folders::default()
             }],
