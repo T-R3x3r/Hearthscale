@@ -52,7 +52,7 @@ fn valid_input(value: &Value) -> bool {
 async fn embeddings(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
-    Json(request): Json<EmbeddingRequest>,
+    Json(mut request): Json<EmbeddingRequest>,
 ) -> Response {
     if !valid_input(&request.input)
         || request.dimensions == Some(0)
@@ -62,6 +62,14 @@ async fn embeddings(
             .is_some_and(|value| !matches!(value, "float" | "base64"))
     {
         return error(StatusCode::BAD_REQUEST, fail("invalid_request", "Embedding input must be nonempty text, texts, tokens or token arrays; dimensions must be positive and encoding_format float or base64"));
+    }
+    // The runtime answers each embedding at the model's full length; one
+    // shortened to `dimensions` is read back as numbers, cut and scaled
+    // again to length one here.
+    let dimensions = request.dimensions.take();
+    let encoding = request.encoding_format.clone();
+    if dimensions.is_some() {
+        request.encoding_format = None;
     }
     let body = match serde_json::to_value(&request) {
         Ok(body) => body,
@@ -80,6 +88,17 @@ async fn embeddings(
         Ok(response) => response,
         Err(reason) => return refuse(reason),
     };
+    if let Some(dimensions) = dimensions {
+        let answer = match response.json::<Value>().await {
+            Ok(answer) => answer,
+            Err(reason) => return error(StatusCode::BAD_GATEWAY, reason.into()),
+        };
+        drop(lease);
+        return match shortened(answer, dimensions as usize, encoding.as_deref()) {
+            Ok(answer) => Json(answer).into_response(),
+            Err(reason) => refuse(reason),
+        };
+    }
     let stream =
         futures_util::stream::unfold((response, lease), |(mut response, lease)| async move {
             match response.chunk().await {
@@ -92,6 +111,56 @@ async fn embeddings(
         .header("content-type", "application/json")
         .body(Body::from_stream(stream))
         .expect("fixed embedding response headers")
+}
+
+/// The runtime's embeddings answer with each embedding cut to its first
+/// `dimensions` values and scaled to length one, as numbers, or for
+/// `base64` as the base64 of its little-endian 32-bit floats.
+fn shortened(mut answer: Value, dimensions: usize, encoding: Option<&str>) -> Result<Value> {
+    use base64::Engine;
+    let unreadable = || {
+        fail(
+            "engine_failed",
+            "The runtime returned unreadable embeddings",
+        )
+    };
+    let items = answer
+        .get_mut("data")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(unreadable)?;
+    for item in items {
+        let values = item
+            .get("embedding")
+            .and_then(Value::as_array)
+            .ok_or_else(unreadable)?;
+        if dimensions > values.len() {
+            return Err(fail(
+                "invalid_request",
+                format!(
+                    "dimensions must be at most {}, the length of this model's embeddings",
+                    values.len()
+                ),
+            ));
+        }
+        let mut cut: Vec<f32> = values[..dimensions]
+            .iter()
+            .map(|value| value.as_f64().map(|value| value as f32))
+            .collect::<Option<_>>()
+            .ok_or_else(unreadable)?;
+        let length = cut.iter().map(|value| value * value).sum::<f32>().sqrt();
+        if length > 0.0 {
+            for value in &mut cut {
+                *value /= length;
+            }
+        }
+        item["embedding"] = if encoding == Some("base64") {
+            let bytes: Vec<u8> = cut.iter().flat_map(|value| value.to_le_bytes()).collect();
+            json!(base64::engine::general_purpose::STANDARD.encode(bytes))
+        } else {
+            json!(cut)
+        };
+    }
+    Ok(answer)
 }
 
 #[derive(Deserialize)]

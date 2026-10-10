@@ -24,20 +24,20 @@ Server does not offer every route of other providers. An application that needs 
 
 Set `stream` to `true` to receive the answer as server-sent events. Tool calls need a model that supports tools; your application runs the tools. The model's saved settings fill every value the request leaves out.
 
-| Option                 | What it does                                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `response_format`      | A JSON schema the answer must follow, or a JSON object. For a JSON object, also send a `schema`. |
-| `grammar`              | A runtime grammar the answer must follow.                                                        |
-| `logprobs`             | Token probabilities; `top_logprobs` adds alternatives.                                           |
-| `logit_bias`           | Makes chosen token ids more or less likely.                                                      |
-| `chat_template_kwargs` | Chat template values, such as `enable_thinking`.                                                 |
-| `reasoning_effort`     | `"none"` turns thinking off for a model that reasons.                                            |
+| Option                 | What it does                                            |
+| ---------------------- | ------------------------------------------------------- |
+| `response_format`      | A JSON schema the answer must follow, or a JSON object. |
+| `grammar`              | A runtime grammar the answer must follow.               |
+| `logprobs`             | Token probabilities; `top_logprobs` adds alternatives.  |
+| `logit_bias`           | Makes chosen token ids more or less likely.             |
+| `chat_template_kwargs` | Chat template values, such as `enable_thinking`.        |
+| `reasoning_effort`     | `"none"` turns thinking off for a model that reasons.   |
 
-To get a JSON object, send `"response_format": {"type": "json_object", "schema": {"type": "object"}}`. A `json_object` with no `schema` does not hold the answer to JSON. For a fixed shape, send `{"type": "json_schema", "json_schema": {"name": "answer", "schema": {...}}}`.
+To get a JSON object, send `"response_format": {"type": "json_object"}`. For a fixed shape, send `{"type": "json_schema", "json_schema": {"name": "answer", "schema": {...}}}`.
 
 ## Embeddings {#embeddings}
 
-Send `model` and `input`: a text, a list of texts, or token ids. `encoding_format` can be `float` or `base64`. The runtime may ignore `dimensions` and answer with the model's full vectors, so check the length you get.
+Send `model` and `input`: a text, a list of texts, or token ids. `encoding_format` can be `float` or `base64`. `dimensions` keeps the first values of each vector, up to the model's own length, and scales the vector back to length one. This suits a model trained for shorter vectors; for another model, the shorter vectors match less well.
 
 ## Reranking {#rerank}
 
