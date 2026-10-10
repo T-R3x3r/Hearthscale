@@ -53,6 +53,15 @@ person's decision or on a step outside the repository.
   the test PC a game launcher in `Program Files (x86)` and folders in
   `ProgramData` with a DACL of their own). The file-system driver for the
   Windows fence closes both.
+- **WMI in a fenced command.** WMI admits Authenticated Users, which a
+  fenced command's token holds deny-only, so `Get-CimInstance` and
+  `tasklist /fi` fail inside the fence; the setup must give the sandbox
+  group read access to the WMI namespaces commands query.
+- **The fence where a drive root takes no new folder.** The probe proves
+  that a fenced command cannot write a folder nobody gave it by making one
+  in the root of the temp folder's drive; where the person cannot make a
+  folder there, as on some managed computers, the fence reports "Not
+  enforced".
 - **A site's permission request in an app's web page.** A site in an app's
   web page gets the camera, the microphone, the location and clipboard
   writes as its app declares them, for every site alike, with no question; a
