@@ -106,7 +106,7 @@ The request says in one line what the agent wants, such as **Run a command?**, *
 
 - The main button gives the first answer, usually **Allow once**. **Enter** presses it.
 - **Not now** refuses. **Escape** presses it.
-- **More** holds the lasting answers: **Always allow Search the web** for a tool, or, for a file, reading and writing its folder for this session or always. A lasting answer becomes a permission you can remove later in [Permissions](/docs/app/settings/permissions#access).
+- **More** holds the lasting answers: **Always allow Search the web** for a tool, or, for a file, reading and writing its folder for this conversation or always. A lasting answer becomes a permission you can remove later in [Permissions](/docs/app/settings/permissions#access).
 
 A request from an app that asks you to choose lists its choices instead, each with its number key, and **Cancel**.
 

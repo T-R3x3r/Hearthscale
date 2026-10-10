@@ -5,7 +5,7 @@
  * that trips the fence raises a `sandbox.violation` card. Each answer is
  * followed through the log (`ask.opened`, `ask.closed`,
  * `consent.decision`, the result), the grants and the authority log:
- * allow once, deny, for this session, always, a card covered by a grant,
+ * allow once, deny, for this conversation, always, a card covered by a grant,
  * a card closed by an interrupt, and the refusals of a bad answer. The
  * level of a call is the level of its conversation's app.
  */
@@ -72,7 +72,7 @@ function rootOptions(folder: string, right: 'fs.read' | 'fs.write', app = APP): 
     { id: 'once', label: 'Allow once' },
     {
       id: 'session',
-      label: `${verb[0]!.toUpperCase()}${verb.slice(1)} ${folder} for this session`,
+      label: `${verb[0]!.toUpperCase()}${verb.slice(1)} ${folder} for this conversation`,
       grant: { principal: who, right, subject: folder, scope: 'session' },
     },
     {
@@ -308,7 +308,7 @@ test('a folder outside the roots is asked about as a folder, and a denial refuse
   assert.deepEqual(await daemon.client.grants.list(), []);
 });
 
-test('allow for this session grants the folder to that conversation only, until it is deleted', async () => {
+test('allow for this conversation grants the folder to that conversation only, until it is deleted', async () => {
   const { folder, file } = await folderWith(daemon, 'session', 'session text');
   const seq = await authorityMark(daemon);
   const session = await startTurn(daemon, model, APP, [
@@ -325,7 +325,7 @@ test('allow for this session grants the folder to that conversation only, until 
     principal,
     right: 'fs.read',
     subject: folder,
-    label: `Read ${folder} for this session`,
+    label: `Read ${folder} for this conversation`,
     createdAt: grant.createdAt,
     session,
   });
@@ -504,7 +504,7 @@ async function lastingAnswers(session: string, folder: string, handle: string): 
     { id: 'once', label: 'Allow once' },
     {
       id: 'session',
-      label: `Read and write ${folder} for this session`,
+      label: `Read and write ${folder} for this conversation`,
       grant: { principal, right: 'fs.write', subject: folder, scope: 'session' },
     },
     {
@@ -688,7 +688,7 @@ test('a fenced write outside the roots raises a sandbox.violation card, and a de
     { id: 'yes', label: 'Allow' },
     {
       id: 'session',
-      label: 'Allow for this session',
+      label: 'Allow for this conversation',
       grant: { principal, right: 'fs.write', subject: folder, scope: 'session' },
     },
     {

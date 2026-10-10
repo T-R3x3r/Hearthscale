@@ -121,7 +121,7 @@ test('a read outside the app’s folders docks a card on the composer and rests 
     ask.options.map((o) => [o.id, o.label]),
     [
       ['once', 'Allow once'],
-      ['session', `Read ${notes} for this session`],
+      ['session', `Read ${notes} for this conversation`],
       ['always', `Always read ${notes}`],
     ],
   );
@@ -250,7 +250,7 @@ test('the lasting answer under More grants the folder, and the next read asks no
   const always = page.getByRole('menuitem', { name: `Always read ${folder}` });
   await visible(page, always, 'the lasting answer');
   assert.deepEqual(await page.locator('.hs-menu [role="menuitem"]').allInnerTexts(), [
-    `Read ${folder} for this session`,
+    `Read ${folder} for this conversation`,
     `Always read ${folder}`,
   ]);
   await always.click();
