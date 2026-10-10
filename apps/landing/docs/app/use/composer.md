@@ -102,7 +102,7 @@ A running program or command has **Stop** on its row. While any of this work run
 
 When an app runs at **Supervised** and the agent wants to do something that needs your answer, the request appears on top of the composer of that conversation. While it waits, the composer rests with "Answer the request above to continue", so you cannot miss it. A request raised by one of the conversation's helpers appears there too.
 
-The request says in one line what the agent wants, such as **Run a command?**, **Change a file?**, **Open a file outside Ash’s reach?** or **Let Ash use Search the web?**, with the app's name on the right. A request from a helper names it, for example "Ash, in the helper Water reminder". The line under it names the command, the file or the folder exactly. When several requests wait, the head counts them, for example "1 of 3".
+The request says in one line what the agent wants, such as **Run a command?**, **Change a file?**, **Open a file outside Ash’s reach?** or **Let Ash use Search the web?**, with the app's name on the right. A request from a helper names it, for example "Ash, in the helper Water reminder". The line under it names the command, the file or the folder exactly, and below it you see what the call would do: the command, the text it would write into a file, or the lines it would take out of a file and put in. When several requests wait, the head counts them, for example "1 of 3".
 
 - The main button gives the first answer, usually **Allow once**. **Enter** presses it.
 - **Not now** refuses. **Escape** presses it.

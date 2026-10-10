@@ -45,6 +45,10 @@ export interface TabDescriptor {
    *  breadcrumb draws it larger than a tab of the strip. */
   mark: (size: number) => ReactNode;
   title: string;
+  /** The tab's name in a strip of tabs, where the title alone would read
+   *  as another tab's: the breadcrumb of a lone tab already names the app
+   *  before the title. */
+  label?: string;
   /** The surface the tab shows. */
   surface: string;
   /** A picture of the tab's page for the hover card, as an image address. */

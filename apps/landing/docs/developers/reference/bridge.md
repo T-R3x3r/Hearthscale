@@ -55,7 +55,7 @@ These need no entry in `uses`.
 | `hearthscale/ui/select-files`     | `{ accept?, multiple? }`. Click.    | `{ files: OpenedFile[] }` |
 | `hearthscale/ui/upload-file`      | `{ name, mediaType, blob }`, base64 | `{ asset }`               |
 
-Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and `hearthscale/ui/slot-session` (`{ id, session }`). See [Host slots](/docs/developers/views/slots), [Where a view shows](/docs/developers/views/display) and [Network, devices and context](/docs/developers/views/context).
+Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and `hearthscale/ui/slot-session` (`{ id, session }`, `session` null for a new conversation). See [Host slots](/docs/developers/views/slots), [Where a view shows](/docs/developers/views/display) and [Network, devices and context](/docs/developers/views/context).
 
 ## The web page {#web}
 

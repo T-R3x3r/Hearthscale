@@ -120,6 +120,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-tile-drop`                                              | where a dragged tab would land                                                                                               |
 | `hs-surfaces`, `hs-surface`                                 | the stable layer (`data-drag`), one surface (`data-surface`; `data-state` is `live` or `warm`)                               |
 | `hs-web-page`                                               | an app's web surface: its page, which fills its surface                                                                      |
+| `hs-page-failed`                                            | a page of an app that did not load: over it, why, and Try again (`data-covered` while a view covers the page)                |
 
 ## Shell interaction states
 
@@ -192,7 +193,8 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-ring-actions`, `hs-ring-answer`, `hs-ring-details-toggle`, `hs-ring-details`                              | Compact and the daemon's answer; the Details disclosure and what it holds                                                                               |
 | `hs-ring-fact`, `hs-ring-layer`, `hs-ring-layer-line`, `hs-ring-cost`, `hs-ring-text`                         | a fact of the prompt; one layer, its line (`data-static` for a tool's), its cost, its text                                                              |
 | `hs-ask`, `hs-ask-head`, `hs-ask-mark`, `hs-ask-title`, `hs-ask-app`, `hs-ask-count`                          | a request (`data-placement` is `docked` or `floating`, `data-narrow` in its narrow form), its head, mark, title, app, and "1 of 3"                      |
-| `hs-ask-body`, `hs-ask-note`, `hs-ask-data`, `hs-ask-command`                                                 | its sentence, a warning under it, a path or a code in it, the command it would run or a tool call's arguments                                           |
+| `hs-ask-body`, `hs-ask-note`, `hs-ask-data`, `hs-ask-command`                                                 | its sentence, a warning under it, a path or a code in it, the command it would run or what a tool call would do                                         |
+| `hs-ask-change`, `hs-ask-hunk`, `hs-ask-line`, `hs-ask-sign`                                                  | the lines an edit would change, one edit, one line (`data-kind` is `del` or `add`), its sign                                                            |
 | `hs-ask-tools`, `hs-ask-tool`, `hs-ask-tool-name`, `hs-ask-tool-text`                                         | a connector's tools, one tool, its name, its description                                                                                                |
 | `hs-ask-actions`, `hs-ask-keys`, `hs-ask-options`, `hs-ask-option`                                            | the request's buttons and the keys that answer it; a question's options, one option                                                                     |
 | `hs-ask-scroll`, `hs-ask-message`, `hs-ask-form`                                                              | a form's words, fields and preview, which scroll as one inside the card; its words, which keep their lines; its fields                                  |
@@ -281,7 +283,8 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-code-head`, `hs-code-language`, `hs-code-reason`                                                                | a code block's header bar, its language and the reason the code is shown as text                                                          |
 | `hs-code-copy`, `hs-code-pre`                                                                                       | a code block's copy control and its text                                                                                                  |
 | `hs-modal-head`, `hs-modal-title`                                                                                   | a dialog's header and its title                                                                                                           |
-| `hs-report-body`                                                                                                    | a dialog of performance reports, each shown as the text that is sent                                                                      |
+| `hs-report-body`                                                                                                    | a dialog of performance reports, each in words with the text that is sent behind a press                                                  |
+| `hs-report-exact`                                                                                                   | the press of a report that shows the text that is sent, and that text                                                                     |
 | `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint`                                                | a text field's label, input, the note beside the label, the line under the input                                                          |
 
 ## Server dashboard and installer

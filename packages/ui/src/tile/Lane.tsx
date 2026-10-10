@@ -11,6 +11,7 @@
  */
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { DotsGlyph, MaximizeGlyph, PlusGlyph, RestoreGlyph, SplitGlyph } from '../shell-icons.js';
+import { pressOnKey } from '../press.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { TabStrip } from '../tabs/TabStrip.js';
 import { TitleField } from '../tabs/TitleField.js';
@@ -44,11 +45,7 @@ function LaneButton({
       tabIndex={0}
       aria-label={LABELS[control]}
       onClick={onPress}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        e.currentTarget.click();
-      }}
+      onKeyDown={pressOnKey}
       {...hover}
     >
       {children}

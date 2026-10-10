@@ -57,6 +57,6 @@ A report holds:
 
 A model from the catalogue, from Hugging Face or from a GitHub release is named by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never holds your conversations, prompts, answers, files or file names, your account, a device ID or your computer's name.
 
-**Read** beside **Next report** shows the report exactly as it will be sent. **Read** beside **Sent reports** shows the last 26 reports this computer sent. `hearthd reports` and `hearthd reports sent` print the same. Turning sharing off stops the next report; turning it on again starts from that moment.
+**Read** beside **Next report** shows the report in words, and **Show the details** under it shows it exactly as it will be sent. **Read** beside **Sent reports** shows the last 26 reports this computer sent, in the same way. `hearthd reports` and `hearthd reports sent` print the same. Turning sharing off stops the next report; turning it on again starts from that moment.
 
 See the [privacy policy](/legal/privacy) for the website and service's policy. This guide describes product behavior.

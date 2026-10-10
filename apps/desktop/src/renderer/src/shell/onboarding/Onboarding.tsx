@@ -39,7 +39,7 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { useAppPicture } from '../appPicture.ts';
-import { engineWords, problemWords } from '../words.ts';
+import { accountWords, engineWords, problemWords } from '../words.ts';
 import { PlatformEvents } from '../../events.ts';
 
 const gigabytes = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
@@ -407,7 +407,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       setAccountProblem(null);
       void window.hearthscale.openExternal(started.linking);
     } catch (e) {
-      setAccountProblem(problemWords(e));
+      setAccountProblem(accountWords(e));
     }
     readAccount();
   };

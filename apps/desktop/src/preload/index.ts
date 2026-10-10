@@ -221,6 +221,7 @@ const bridge = {
   notify: (notice: Notice): void => ipcRenderer.send('hs:notify', notice),
   /** A session to open, asked by a notification click. */
   onOpenSession: (fn: (session: string) => void): (() => void) => subscribe('hs:open-session', fn),
+  onOpenAppPage: (fn: (app: string) => void): (() => void) => subscribe('hs:open-app-page', fn),
   /** The OS folder picker; null when the person cancelled. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker for one file; null when the person cancelled. */

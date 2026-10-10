@@ -15,7 +15,7 @@ Under **Colour scheme**, choose **Light** or **Dark** to keep that appearance, o
 
 ## Choose a theme {#theme}
 
-A theme can change shapes, typography and motion, and may include colours, icons or fonts. Under **Theme**, each tile lists what it supplies and who made it. Hover a tile to preview it, then select it to apply. **Hearthscale** is the built-in theme.
+A theme can change shapes, typography and motion, and may include colours, icons or fonts. Under **Theme**, each tile lists what it supplies and who made it. Hover a tile to preview it, then select it to apply its whole look: its own colourway, icons and font where it supplies them, and the built-in ones where it does not. You can then change the colourway, the icon set or the font on their own. **Hearthscale** is the built-in theme, and selecting it brings back the built-in look on every axis.
 
 Install themes from the [Marketplace](/docs/marketplace), or use **Themes folder** to open the folder for themes and extract a theme's folder there. If Hearthscale rejects a stylesheet, its tile explains why. A theme you added has a **Remove** button on its tile.
 
@@ -37,6 +37,6 @@ Under **Interface**, choose an **Icon set** and a **Font**, or **Default** for H
 | Interface size | The scale of the whole interface, including app views, from 80% to 130%.             |
 | Chat text size | The conversation text, including its headings, code and tables, from 12 px to 19 px. |
 
-If a colour or font makes reading difficult, select the built-in Hearthscale theme and colourway, then adjust sizing separately.
+If a colour or font makes reading difficult, select the built-in Hearthscale theme, then adjust sizing separately.
 
 To create a theme, see [Make a theme](/docs/developers/themes).

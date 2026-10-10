@@ -28,7 +28,7 @@ Only `manifest.json` is required. The other files decide where your folder shows
 | `icons/`                | An icon set: one SVG for each role it replaces.                                         | An icon set                     |
 | `fonts/`                | A font: the interface and code font stacks, and any font files.                         | A font                          |
 
-The four are independent. A person can wear your theme's shape with another colourway, or your colourway with the built-in shape. When they choose your folder in the theme picker, Hearthscale wears everything the folder supplies at once, and each picker can then be changed on its own.
+The four are independent. A person can wear your theme's shape with another colourway, or your colourway with the built-in shape. When they choose your folder in the theme picker, Hearthscale wears everything the folder supplies at once, and the built-in colourway, icons and font where it supplies none, and each picker can then be changed on its own.
 
 ```json title="manifest.json"
 {

@@ -324,9 +324,11 @@ export type HostSlotNotification =
    *  when they need to; the view may make room for them. */
   | { method: 'hearthscale/ui/slot-size'; params: { id: string; height: number } }
   /** The chat or the composer in the slot shows another conversation of
-   *  the app: the one its first message created, a fork, or a helper. The
-   *  shell shows it at once; the view's next report of the slot names it. */
-  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string } }
+   *  the app: the one its first message created, a fork, a helper, or one
+   *  the window opened in the slot's tab; null is a new conversation the
+   *  window opened there. The shell shows it at once; the view's next
+   *  report of the slot names it. */
+  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string | null } }
   /** The tab's web page changed: its address, title, icon, load, history
    *  or zoom. Sent once when the view starts and at each change. */
   | { method: 'hearthscale/web/page'; params: WebPageState }

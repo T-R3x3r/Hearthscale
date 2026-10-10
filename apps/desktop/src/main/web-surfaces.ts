@@ -5,7 +5,8 @@
  * preload, in the page's isolated world, for its passwords
  * (`web-credentials.ts`) and for the local storage a `web` surface
  * declares for its entry's origin, and in the pages of the person's
- * browser the ad blocker's preload (`ad-blocking.ts`). A request filter on the
+ * browser the ad blocker's preload (`ad-blocking.ts`). The pages send the
+ * user agent of a plain desktop Chrome. A request filter on the
  * partition lets a page reach only the hosts its app declares in
  * `environment.network`, its top document included, so a navigation
  * anywhere else is refused before it leaves the machine. A page is granted
@@ -53,6 +54,16 @@ function asked(permission: string, media: readonly string[]): ViewPermission[] |
     m === 'video' ? ['camera' as const] : m === 'audio' ? ['microphone' as const] : [],
   );
   return wanted.length === media.length && wanted.length > 0 ? wanted : null;
+}
+
+/** The user agent a desktop Chrome of the same version sends: Electron's
+ *  own without the app's name and Electron's version, and with the version
+ *  Chrome reduces to its major. */
+function plainChrome(agent: string): string {
+  return agent
+    .replace(/(\(KHTML, like Gecko\)) (?!Chrome\/)\S+ /, '$1 ')
+    .replace(/ Electron\/\S+/, '')
+    .replace(/Chrome\/(\d+)\.[\d.]+/, 'Chrome/$1.0.0.0');
 }
 
 /** A path in a folder for a file of this name that holds no file yet:
@@ -120,6 +131,7 @@ export class WebSurfaces {
     const held = session.fromPartition(partition);
     if (this.served.has(held)) return;
     this.served.set(held, app);
+    held.setUserAgent(plainChrome(held.getUserAgent()));
     // The one request listener of the partition: the app's network first,
     // then, in the person's browser, the ad blocker.
     held.webRequest.onBeforeRequest((details, callback) => {

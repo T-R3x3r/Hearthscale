@@ -20,7 +20,7 @@ import {
   StatusWord,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
-import { problemWords } from '../words.ts';
+import { accountWords } from '../words.ts';
 
 /** What a computer on the account runs, by the identity it linked. */
 const KIND_WORDS: Record<AccountDirectory['devices'][number]['kind'], string> = {
@@ -43,7 +43,7 @@ export function AccountView({ front }: { front: boolean }) {
           next.linked ? await client.account.directory().catch(() => 'unavailable' as const) : null,
         );
       },
-      (e) => setProblem(problemWords(e)),
+      (e) => setProblem(accountWords(e)),
     );
   }, []);
   useEffect(() => {
@@ -62,7 +62,7 @@ export function AccountView({ front }: { front: boolean }) {
     try {
       await work();
     } catch (e) {
-      setProblem(problemWords(e));
+      setProblem(accountWords(e));
     } finally {
       setBusy(false);
       read();

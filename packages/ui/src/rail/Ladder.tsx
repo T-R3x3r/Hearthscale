@@ -3,8 +3,11 @@
  * after another from the button, on a small glass backing over the app
  * plates; a second press, Escape, a press elsewhere or a press on a rung
  * folds it. A solid dot on the button says a rung waits for the person.
+ * The button and each rung are buttons the keyboard reaches and presses
+ * with Enter or Space.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { pressOnKey } from '../press.js';
 import { LadderCloseGlyph, LadderOpenGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import type { RailRung } from './types.js';
@@ -50,6 +53,8 @@ export function Ladder({ rungs, notice }: { rungs: readonly RailRung[]; notice: 
                 data-solid={rung.solid ? 'true' : undefined}
                 data-active={rung.active ? 'true' : undefined}
                 data-pressed={rung.pressed ? 'true' : undefined}
+                role="button"
+                tabIndex={0}
                 aria-label={rung.label}
                 style={style}
                 onClick={() => {
@@ -57,6 +62,7 @@ export function Ladder({ rungs, notice }: { rungs: readonly RailRung[]; notice: 
                   setOpen(false);
                   rung.onPress();
                 }}
+                onKeyDown={pressOnKey}
                 {...hover}
               >
                 {rung.icon}
@@ -68,9 +74,12 @@ export function Ladder({ rungs, notice }: { rungs: readonly RailRung[]; notice: 
       )}
       <span
         className="hs-hovbox hs-sidebar-rail-item hs-ladder-button"
+        role="button"
+        tabIndex={0}
         aria-label="System"
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
+        onKeyDown={pressOnKey}
         {...system.hover}
       >
         {open ? <LadderCloseGlyph size={18} /> : <LadderOpenGlyph size={18} />}

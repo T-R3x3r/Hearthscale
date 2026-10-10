@@ -1877,6 +1877,46 @@
   color: var(--text);
 }
 
+/* An edit on a card: the lines it takes out over the lines it puts in,
+   each with its sign, in the tints of a diff. */
+.hs-ask-change {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 1.5);
+}
+
+.hs-ask-hunk {
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-ask-line {
+  display: flex;
+}
+
+.hs-ask-line[data-kind='add'] {
+  background: var(--diff-add);
+}
+
+.hs-ask-line[data-kind='del'] {
+  background: var(--diff-del);
+}
+
+.hs-ask-sign {
+  flex: none;
+  width: calc(var(--space) * 4);
+  text-align: center;
+  user-select: none;
+}
+
+.hs-ask-line[data-kind='add'] .hs-ask-sign {
+  color: var(--ok);
+}
+
+.hs-ask-line[data-kind='del'] .hs-ask-sign {
+  color: var(--bad);
+}
+
 .hs-ask-tools {
   display: flex;
   flex-direction: column;
@@ -5339,6 +5379,21 @@ html.hs-view .hs-tooltip {
   pointer-events: none;
 }
 
+/* A page that did not load: over it, in its place and in the window's
+   ground, why and Try again; under a view that covers the page, under the
+   view too. */
+.hs-page-failed {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--win);
+}
+
+.hs-page-failed[data-covered='true'] {
+  z-index: auto;
+  pointer-events: none;
+}
+
 .hs-main-view[data-web='true'] > .hs-view-frame {
   background: transparent;
 }
@@ -5823,13 +5878,26 @@ html.hs-view .hs-tooltip {
   font-weight: var(--fw-semi);
 }
 
-/* A dialog of performance reports, each shown as the text that is sent;
-   the reports scroll inside the dialog. */
+/* A dialog of performance reports, each in words with the text that is
+   sent behind a press; the reports scroll inside the dialog. */
 .hs-report-body {
   max-height: 70vh;
   overflow-y: auto;
   padding: calc(var(--space) * 4.5) calc(var(--space) * 5) calc(var(--space) * 1.5);
   font-size: var(--fs-md);
+}
+
+/* A report's press that shows the text that is sent, and that text. */
+.hs-report-exact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--space) * 2);
+  margin: calc(var(--space) * 3) 0;
+}
+
+.hs-report-exact > :not(button) {
+  align-self: stretch;
 }
 
 /* A condition stated inline, with its one remedy beside it. */
@@ -8323,14 +8391,6 @@ a.hs-docs-card:hover {
   margin-top: var(--space);
   font-size: var(--fs-body);
   color: var(--mut);
-}
-
-/* A recommended entry on the install confirm: its switch, and under it
-   what it may do while the switch is on. */
-.hs-market-consent {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--space) * 1.5);
 }
 
 .hs-market-recommend {

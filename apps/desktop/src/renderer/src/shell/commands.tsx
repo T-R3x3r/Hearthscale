@@ -1,8 +1,8 @@
 /**
  * The window's commands: the key chips that name what a binding runs, and
- * what runs on a bound key, pressed in the window or in a guest page, or
- * on a `hearthscale://` link from elsewhere on the machine, a reply or a
- * view.
+ * what runs on a bound key, pressed in the window or in a guest page, on a
+ * `hearthscale://` link from elsewhere on the machine, a reply or a view,
+ * or on a press of a notification about an app.
  */
 import { useEffect, useRef } from 'react';
 import { textDraft } from '@hearthscale/ui';
@@ -19,6 +19,7 @@ import type { PagesState } from './pages.ts';
 import type { PanelsState } from './panels.tsx';
 import { client } from '../platform.ts';
 import { readShellRecord } from './records.ts';
+import { appPage } from './settings/corePages.tsx';
 import type { TicketsState } from './rooms.tsx';
 import type { SessionsState } from './sessions.tsx';
 import { problemWords } from './words.ts';
@@ -158,6 +159,10 @@ export function useCommands({
   };
   panels.appLink.current = openAppLink;
   useEffect(() => window.hearthscale.onOpenUrl((link) => panels.appLink.current(link)), []);
+  // A notification about an app opens its settings page.
+  const openAppPage = useRef(openSettings);
+  openAppPage.current = openSettings;
+  useEffect(() => window.hearthscale.onOpenAppPage((app) => openAppPage.current(appPage(app))), []);
   return { openPrompt };
 }
 

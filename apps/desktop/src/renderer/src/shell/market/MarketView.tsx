@@ -36,7 +36,7 @@ import {
   type MarketFilters,
 } from '@hearthscale/ui';
 import { problemWords } from '../words.ts';
-import { applyAppearance, themePick, useAppearance } from '../../appearance.tsx';
+import { applyAppearance, themePick, useAppearance, wearing } from '../../appearance.tsx';
 import { PlatformEvents, usePlatformEvent } from '../../events.ts';
 import { client } from '../../platform.ts';
 import { appPage } from '../settings/corePages.tsx';
@@ -245,9 +245,9 @@ function Installed({ onSettings }: { onSettings: () => void }) {
   );
 }
 
-/** The daemon's install control. A package asks first: the confirm says
- *  what the package and each entry it recommends may do, in the lines its
- *  settings page says, with a switch per recommended entry, and the ones
+/** The daemon's install control. A package asks first: the confirm shows a
+ *  switch per recommended entry at its top, then what the package and each
+ *  entry left on may do, in the lines its settings page says; the entries
  *  left on install in the same call. */
 function Install({
   entry,
@@ -362,7 +362,6 @@ function Install({
             }
             body={
               <span className="hs-market-recommends">
-                <Access entry={packaged} entries={entries} />
                 {recommended.length > 0 && (
                   <span>
                     {entry.name} installs these {companionsWord(recommended)}. Disable any you do
@@ -372,23 +371,25 @@ function Install({
                 {recommended.map((rec) => {
                   const off = cleared.includes(rec.id);
                   return (
-                    <span key={rec.id} className="hs-market-consent">
-                      <span className="hs-market-recommend" data-off={off || undefined}>
-                        <MarketMark entry={rec} size={22} />
-                        <span>{rec.name}</span>
-                        <Toggle
-                          checked={!off}
-                          onChange={(on) =>
-                            setCleared((ids) =>
-                              on ? ids.filter((i) => i !== rec.id) : [...ids, rec.id],
-                            )
-                          }
-                        />
-                      </span>
-                      {!off && 'facts' in rec && <Access entry={rec} entries={entries} />}
+                    <span key={rec.id} className="hs-market-recommend" data-off={off || undefined}>
+                      <MarketMark entry={rec} size={22} />
+                      <span>{rec.name}</span>
+                      <Toggle
+                        checked={!off}
+                        aria-label={`Install ${rec.name}`}
+                        onChange={(on) =>
+                          setCleared((ids) =>
+                            on ? ids.filter((i) => i !== rec.id) : [...ids, rec.id],
+                          )
+                        }
+                      />
                     </span>
                   );
                 })}
+                <Access entry={packaged} entries={entries} />
+                {kept.map(
+                  (rec) => 'facts' in rec && <Access key={rec.id} entry={rec} entries={entries} />,
+                )}
               </span>
             }
             action={
@@ -429,11 +430,12 @@ function Access({ entry, entries }: { entry: MarketPackageEntry; entries: Market
   );
 }
 
-/** The client's own install control for a theme. */
+/** The client's own install control for a theme, and its Apply, which
+ *  says Applied while the window wears what the theme sets. */
 function ThemeInstall({ entry, onSettings }: { entry: MarketThemeEntry; onSettings: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  useAppearance();
+  const { prefs } = useAppearance();
   const held = window.hearthscale.readTheme(entry.id);
   const mine = held?.market === true;
   const update = mine && held.manifest.version !== entry.version;
@@ -473,9 +475,13 @@ function ThemeInstall({ entry, onSettings }: { entry: MarketThemeEntry; onSettin
           }}
         />
       )}
-      {mine && held.problems.length === 0 && (
-        <SettingsButton label="Apply" onClick={() => applyAppearance(themePick(held))} />
-      )}
+      {mine &&
+        held.problems.length === 0 &&
+        (wearing(prefs, themePick(held)) ? (
+          <SettingsButton icon={<CheckGlyph size={12} />} label="Applied" disabled />
+        ) : (
+          <SettingsButton label="Apply" onClick={() => applyAppearance(themePick(held))} />
+        ))}
       {failure && (
         <span className="hs-market-install-note" data-tone="bad">
           {failure}

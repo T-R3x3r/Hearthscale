@@ -1,8 +1,10 @@
 /**
  * Scheme, theme, colourway, icon set, font, glass and text sizes. A scheme
  * tile draws the shell in that palette; a theme tile draws it in that
- * theme's shape and names the axes picking it will set; a colourway tile
- * shows its two palettes as orbs, each picked on its own. A colourway in the
+ * theme's shape and names what the theme supplies, and picking it wears
+ * the theme's whole look, the built-in one on each axis it supplies
+ * nothing for; a colourway tile shows its two palettes as orbs, each
+ * picked on its own. A colourway in the
  * making is picked one scheme at a time on the maker tile's orbs, previews
  * only the schemes it has picked, survives a change of scheme, and closes
  * unsaved on a press anywhere else. Every change applies in place.
@@ -26,7 +28,9 @@ import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shar
 import { BUILT_IN, CHAT_SIZE, GLASS, UI_SIZE } from '../../../../../shared/palette.ts';
 import {
   applyAppearance,
+  BUILT_IN_LOOK,
   previewAppearance,
+  previewPick,
   themePick,
   useAppearance,
 } from '../../../appearance.tsx';
@@ -193,18 +197,6 @@ function Stepper({
 }
 
 type Scheme = 'light' | 'dark';
-
-/** The same draft as a look, for the shell to wear while a tile is hovered
- *  or focused. */
-function themeDraft(t: ThemeData) {
-  return {
-    theme: t,
-    ...(t.light !== null && { light: t.light }),
-    ...(t.dark !== null && { dark: t.dark }),
-    ...(t.icons && { icons: t.icons }),
-    ...(t.font && { font: t.font }),
-  };
-}
 
 /** The axes a theme's files supply, named as the page names them. */
 function themeAxes(t: ThemeData): string {
@@ -421,8 +413,8 @@ export function AppearancePage() {
         <Tile
           label="Hearthscale"
           selected={prefs.theme === null}
-          onClick={() => pick({ theme: null })}
-          onPreview={(on) => (on ? previewAppearance({ theme: null }) : restore())}
+          onClick={() => pick(BUILT_IN_LOOK)}
+          onPreview={(on) => (on ? previewPick(BUILT_IN_LOOK) : restore())}
         >
           <ShellPreview p={light} shape={builtInShape} clip="inset(0 50% 0 0)" />
           <ShellPreview p={dark} shape={builtInShape} clip="inset(0 0 0 50%)" />
@@ -443,9 +435,7 @@ export function AppearancePage() {
               }
               selected={prefs.theme === t.folder}
               onClick={failed ? undefined : () => pick(themePick(t))}
-              onPreview={
-                failed ? undefined : (on) => (on ? previewAppearance(themeDraft(t)) : restore())
-              }
+              onPreview={failed ? undefined : (on) => (on ? previewPick(themePick(t)) : restore())}
               corner={removeCorner(t.folder, t.name)}
             >
               {failed ? (

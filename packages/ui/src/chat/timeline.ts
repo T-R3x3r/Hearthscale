@@ -437,20 +437,22 @@ function foldsOf(entries: TimelineEntry[], input: TimelineInput): Map<string, Tu
       if (i > end && entry.kind !== 'reasoning' && !loneTrailingCall) return;
       hidden.add(entry.id);
     });
-    // A fold that would hide nothing but thoughts leaves them standing.
-    if (!group.some((e) => hidden.has(e.id) && e.kind !== 'reasoning')) continue;
+    const to = finished.get(turn);
+    const stopped = to?.stopReason === 'cancelled';
+    // A fold that would hide nothing but thoughts leaves them standing,
+    // unless the person stopped the turn: its fold says so.
+    if (hidden.size === 0) continue;
+    if (!stopped && !group.some((e) => hidden.has(e.id) && e.kind !== 'reasoning')) continue;
     const first = group.find((e) => hidden.has(e.id))!;
     const from = started.get(turn);
-    const to = finished.get(turn);
     const duration = from !== undefined && to ? formatDuration(Date.parse(to.at) - from) : null;
-    const label =
-      to?.stopReason === 'cancelled'
-        ? duration
-          ? `You stopped after ${duration}`
-          : 'You stopped this reply'
-        : duration
-          ? `Worked for ${duration}`
-          : 'Worked';
+    const label = stopped
+      ? duration
+        ? `You stopped after ${duration}`
+        : 'You stopped this reply'
+      : duration
+        ? `Worked for ${duration}`
+        : 'Worked';
     folds.set(first.id, { turn, hidden, label });
   }
   return folds;

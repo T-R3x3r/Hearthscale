@@ -20,7 +20,7 @@ import {
   type Shown,
   type SurfaceDeclaration,
 } from '@hearthscale/contract';
-import { askTitle } from '@hearthscale/ui';
+import { askTitle, reviewLines } from '@hearthscale/ui';
 import { SYSTEM_APP } from '../../../shared/system-app.ts';
 import { client } from '../platform.ts';
 import { dropRecord } from './records.ts';
@@ -226,6 +226,28 @@ export function usePlatform() {
       });
     }
   }, [asks, apps]);
+
+  // An update that asks for more than the person approved stops its app
+  // until they agree, and the app leaves the rail: a notification says so
+  // in the words of its settings page, once for each version, and a click
+  // opens that page.
+  useEffect(() => {
+    for (const app of apps) {
+      const told = `shell:review-told:${app.id}`;
+      if (app.state !== 'needs-review' || !app.review) {
+        localStorage.removeItem(told);
+        continue;
+      }
+      if (localStorage.getItem(told) === app.manifest.version) continue;
+      localStorage.setItem(told, app.manifest.version);
+      const nameOf = (id: string) => apps.find((a) => a.id === id)?.manifest.name ?? id;
+      window.hearthscale.notify({
+        title: `${app.manifest.name} needs your approval`,
+        body: `Its update asks for more than you approved. ${reviewLines(app.review, app.manifest, nameOf).join('. ')}.`,
+        app: app.id,
+      });
+    }
+  }, [apps]);
 
   // A theme the Marketplace installed follows the version the catalogue
   // lists, at start and every six hours while one is there: a theme has

@@ -31,6 +31,7 @@ import { EnableCard } from '../EnableCard.tsx';
 import { MarketView } from '../market/MarketView.tsx';
 import { TabModal } from '../modals.tsx';
 import { appTitle, railSurface } from '../platform.ts';
+import { appOfPage } from '../settings/corePages.tsx';
 import { SettingsView } from '../settings/SettingsView.tsx';
 import { ViewTab } from '../slots.tsx';
 import { KeptTab } from '../transcriptViews.tsx';
@@ -86,7 +87,9 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
     }
     if (tab.kind === 'page') {
       const { name, mark } = PAGES[tab.page.kind];
-      return { app: name, mark, title: tab.title ?? name, surface: tab.id };
+      const title = tab.title ?? name;
+      const label = stripLabel(tab.page, title);
+      return { app: name, mark, title, ...(label && { label }), surface: tab.id };
     }
     const record = apps.find((a) => a.id === tab.app);
     if (tab.kind === 'view' || tab.kind === 'result') {
@@ -120,6 +123,15 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       ...(tab.driven && { driven: true }),
     };
   };
+}
+
+/** A page tab's name in a strip where its place is named after an app:
+ *  an app's settings page and a listing name the page with it, so neither
+ *  reads as the app's own tab. */
+function stripLabel(page: ShellPage, title: string): string | undefined {
+  if (page.kind === 'settings' && appOfPage(page.page) !== null) return `${title} settings`;
+  if (page.kind === 'market' && page.id !== null) return `${title} in the Marketplace`;
+  return undefined;
 }
 
 /** The surface of an app, a view or a web page, by its id, where the app

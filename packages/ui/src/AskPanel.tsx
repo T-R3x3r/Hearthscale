@@ -1,8 +1,8 @@
 /**
  * One request that waits for the person, on an opaque card: a head with
  * the shield, the question in plain words and the app quiet at the right,
- * one sentence with the command or the path as data, the command or a
- * tool call's arguments below it, and the answers: Not now, the first
+ * one sentence with the command or the path as data, below it the command
+ * or what the call would do, and the answers: Not now, the first
  * option, and the durable options behind More. Enter and Escape answer
  * while no field has the focus; a question's options take their number
  * keys. A form an app's server asks the person to fill shows its fields
@@ -82,18 +82,94 @@ function Data({ children }: { children: ReactNode }) {
   return <code className="hs-ask-data">{children}</code>;
 }
 
-/** A tool call's arguments as the card shows them: indented where they
- *  parse as JSON, as the core sent them otherwise, and none for a call
- *  that takes none. */
-function argumentsShown(text: string | undefined): string | undefined {
-  if (text === undefined) return undefined;
+/** A tool call's arguments as an object, or null where they are none or
+ *  do not parse as one. */
+function argumentsOf(text: string | undefined): Record<string, unknown> | null {
+  if (text === undefined) return null;
   try {
     const value: unknown = JSON.parse(text);
-    if (value && typeof value === 'object' && Object.keys(value).length === 0) return undefined;
-    return JSON.stringify(value, null, 2);
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
   } catch {
-    return text;
+    return null;
   }
+}
+
+/** One edit of the core `edit` tool: the text it takes out and the text
+ *  it puts in its place. */
+interface Edit {
+  oldText: string;
+  newText: string;
+}
+
+function editsOf(value: unknown): Edit[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((edit: unknown) => {
+    const { oldText, newText } = (edit ?? {}) as Record<string, unknown>;
+    return typeof oldText === 'string' && typeof newText === 'string' ? [{ oldText, newText }] : [];
+  });
+}
+
+/** The lines an edit takes out, then the lines it puts in. */
+function EditLines({ edits }: { edits: Edit[] }) {
+  return (
+    <div className="hs-ask-command hs-ask-change hs-scroll">
+      {edits.map((edit, i) => (
+        <span key={i} className="hs-ask-hunk">
+          {edit.oldText.split('\n').map((line, j) => (
+            <span key={`o${j}`} className="hs-ask-line" data-kind="del">
+              <span className="hs-ask-sign">−</span>
+              {line}
+            </span>
+          ))}
+          {edit.newText.split('\n').map((line, j) => (
+            <span key={`n${j}`} className="hs-ask-line" data-kind="add">
+              <span className="hs-ask-sign">+</span>
+              {line}
+            </span>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Each argument of a call on a line of its own, its name before it: a
+ *  text as it stands, anything else as JSON. */
+function argumentLines(args: Record<string, unknown>): string {
+  return Object.entries(args)
+    .map(([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
+    .join('\n');
+}
+
+/** What a tool call would do, under the card's sentence: the text a core
+ *  `write` puts in the file, the lines a core `edit` changes, the pattern
+ *  a core `find` or `grep` looks for, and each argument of any other tool
+ *  on a line; nothing for a call that takes none. The core file tools name
+ *  their file in the sentence. */
+function CallShown({ ask }: { ask: Ask }) {
+  const { facts } = ask;
+  const args = argumentsOf(facts.arguments);
+  if (args === null) {
+    return facts.arguments ? (
+      <pre className="hs-ask-command hs-scroll">{facts.arguments}</pre>
+    ) : null;
+  }
+  const core = facts.source === undefined;
+  if (core && facts.tool === 'write' && typeof args.content === 'string') {
+    return <pre className="hs-ask-command hs-scroll">{args.content}</pre>;
+  }
+  const edits = core && facts.tool === 'edit' ? editsOf(args.edits) : [];
+  if (edits.length > 0) return <EditLines edits={edits} />;
+  if (core && (facts.tool === 'find' || facts.tool === 'grep' || facts.tool === 'read')) {
+    return typeof args.pattern === 'string' ? (
+      <pre className="hs-ask-command hs-scroll">{args.pattern}</pre>
+    ) : null;
+  }
+  return Object.keys(args).length > 0 ? (
+    <pre className="hs-ask-command hs-scroll">{argumentLines(args)}</pre>
+  ) : null;
 }
 
 /** The host of a sign-in's address, as the person knows the service. */
@@ -418,7 +494,7 @@ export function AskPanel({
       ? facts.running
         ? facts.command
         : facts.stderr
-      : (facts.command ?? (ask.kind === 'tool' ? argumentsShown(facts.arguments) : undefined));
+      : facts.command;
   return (
     <div
       ref={box}
@@ -455,7 +531,11 @@ export function AskPanel({
               <span className="hs-ask-note">Hearthscale cannot show this form.</span>
             )}
           </div>
-          {data !== undefined && <pre className="hs-ask-command hs-scroll">{data}</pre>}
+          {data !== undefined ? (
+            <pre className="hs-ask-command hs-scroll">{data}</pre>
+          ) : (
+            ask.kind === 'tool' && <CallShown ask={ask} />
+          )}
           {form && form.length > 0 && (
             <AskForm
               fields={form}

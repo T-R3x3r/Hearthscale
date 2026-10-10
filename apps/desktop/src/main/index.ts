@@ -373,31 +373,34 @@ async function start(): Promise<void> {
   registerFiles(win, daemon);
   registerViews(win, daemon);
 
-  // Keys pressed while a guest page has the focus fire the shell's
-  // bindings too: this process reads each guest's input before the page
-  // does and hands a bound combination to the shell as its command. The
+  // Keys pressed while a guest page or a frame inside the window, an app's
+  // view, has the focus fire the shell's bindings too: this process reads
+  // the input before the page or the frame does and hands a bound
+  // combination to the shell as its command; every other key reaches the
+  // page or the view. The window's own document hears its keys itself. The
   // shell's own writes of the bindings file say so; a change made there by
   // hand is read at the next launch.
   let bindings = readKeybindings(sharedDir);
   hear('hs:keybindings', () => {
     bindings = readKeybindings(sharedDir);
   });
-  const relayKeys = (contents: WebContents) => {
-    contents.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown' || quitting) return;
-      const combo = comboOf({
-        code: input.code,
-        control: input.control,
-        shift: input.shift,
-        alt: input.alt,
-        meta: input.meta,
-      });
-      const command = combo ? commandIn(bindings, combo) : null;
-      if (!command) return;
-      event.preventDefault();
-      win.webContents.send('hs:command', command);
+  const relayKey = (event: Electron.Event, input: Electron.Input) => {
+    if (input.type !== 'keyDown' || quitting) return;
+    const combo = comboOf({
+      code: input.code,
+      control: input.control,
+      shift: input.shift,
+      alt: input.alt,
+      meta: input.meta,
     });
+    const command = combo ? commandIn(bindings, combo) : null;
+    if (!command) return;
+    event.preventDefault();
+    win.webContents.send('hs:command', command);
   };
+  win.webContents.on('before-input-event', (event, input) => {
+    if (win.webContents.focusedFrame?.parent) relayKey(event, input);
+  });
 
   // The shell's window admits one kind of `<webview>` guest, an app's web
   // page on its web partition at a web address, and sets its preferences
@@ -426,7 +429,7 @@ async function start(): Promise<void> {
     void appStorage.remember(web);
   });
   win.webContents.on('did-attach-webview', (_event, contents) => {
-    relayKeys(contents);
+    contents.on('before-input-event', relayKey);
     const owner = webSurfaces.appFor(contents.session);
     if (owner) darkPages.attach(owner, contents);
     // A page takes the pointer's own events, so a side button pressed over
@@ -450,8 +453,10 @@ async function start(): Promise<void> {
       return { action: 'deny' };
     });
   });
-  // An OS notification an app asked for, prefixed with the app's name. Each
-  // one shown is held until it is clicked or the person closes it: a
+  // An OS notification the window asks for, an app's own prefixed with the
+  // app's name; a click opens the conversation or the app's settings page
+  // it names. Each one shown is held until it is clicked or the person
+  // closes it: a
   // notification the garbage collector took hears no click, and one that
   // timed out can still be clicked in the system's list.
   const notifications = new Set<Notification>();
@@ -473,6 +478,15 @@ async function start(): Promise<void> {
         console.log(`notify: clicked, opening ${session}`);
         bringUp();
         win.webContents.send('hs:open-session', session);
+      });
+    }
+    const appId = notice.app;
+    if (typeof appId === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(appId)) {
+      notification.on('click', () => {
+        if (quitting) return;
+        console.log(`notify: clicked, opening the page of ${appId}`);
+        bringUp();
+        win.webContents.send('hs:open-app-page', appId);
       });
     }
     notifications.add(notification);

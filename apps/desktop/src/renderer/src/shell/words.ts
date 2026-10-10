@@ -1,8 +1,9 @@
 /**
  * The words the shell builds its sentences from: a list, a count, a date,
  * whether an app's backend runs, the kind of a package, and the words a
- * failed request is shown in. A missing connection and an engine still starting say so plainly,
- * and every other failure keeps the platform's own sentence.
+ * failed request is shown in. A missing connection, an account service out
+ * of reach and an engine still starting say so plainly, and every other
+ * failure keeps the platform's own sentence.
  */
 import { manifestKind, type AppEnvironment, type Manifest } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
@@ -38,6 +39,8 @@ export function runningWords(environment: AppEnvironment | null): string {
 }
 
 const OFFLINE_WORDS = 'Hearthscale could not reach the internet. Check the connection.';
+const ACCOUNT_OFFLINE_WORDS =
+  'Hearthscale could not reach its account service. Check the connection, or try again later.';
 const ENGINE_WAITING_WORDS = 'This computer’s engine has not answered yet.';
 
 /** Whether a failure says a host could not be reached. The platform's own
@@ -57,6 +60,12 @@ const sentence = (text: string) => {
 export function problemWords(e: unknown): string {
   const message = remoteMessage(e);
   return unreachable(message) ? OFFLINE_WORDS : sentence(message);
+}
+
+/** The words of a failed call to Hearthscale's account service, which
+ *  names that service when it is out of reach, as other sites may load. */
+export function accountWords(e: unknown): string {
+  return unreachable(remoteMessage(e)) ? ACCOUNT_OFFLINE_WORDS : problemWords(e);
 }
 
 /** The words of a failed call to this computer's engine, which answers
