@@ -399,7 +399,10 @@ Settings grouping: `hs-settings-card` (`SettingsCard`) owns the outer border;
 `hs-settings-card-header` aligns collapsible group labels with row content.
 `--content-width` sets the shared composer/settings column width.
 `hs-settings-management` is the separate, right-aligned management footer.
-`hs-menu-position` owns popup placement and its pointer grace area.
+`hs-menu-position` owns popup placement. While a menu that closes when the
+pointer leaves it is open, its popup root (`hs-shell` or `hs-modal`) carries
+`data-hover-popup="true"`, and no `iframe` or `webview` inside takes the
+pointer.
 `hs-modal` is a positioned popup root with visible overflow; scrolling belongs
 to its content so menus and help tips stay above the dialog without clipping.
 

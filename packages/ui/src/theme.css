@@ -1042,6 +1042,12 @@
   .hs-shell-frame[data-sdrag='true'] :is(webview, iframe) {
     pointer-events: none;
   }
+  /* While a menu that closes when the pointer leaves it is open, no guest
+     takes the pointer either, so the menu's root hears every move on the
+     way to the menu and past it. */
+  [data-hover-popup='true'] :is(webview, iframe) {
+    pointer-events: none;
+  }
   /* The insertion line a sidebar drag shows between two rows. */
   .hs-sessrow[data-ins]::before {
     content: '';

@@ -4457,12 +4457,6 @@ span.hs-chip[data-tone]:hover {
   width: 0;
   height: 0;
 }
-.hs-menu-position::before {
-  content: '';
-  position: absolute;
-  inset: calc(var(--space) * -3);
-  z-index: -1;
-}
 .hs-menu-position > .hs-menu-surface {
   overflow-y: auto;
   overscroll-behavior: contain;
