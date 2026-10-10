@@ -347,8 +347,18 @@ pub async fn load() -> Result<Engines> {
         wanted: BTreeSet<String>,
         forks: BTreeMap<String, BTreeSet<String>>,
     }
+    // A record this version cannot read selects the release's defaults, as
+    // a first boot does, and is written again in this version's shape.
     let persisted: Option<Record> = match std::fs::read_to_string(paths::engines_file()) {
-        Ok(text) => Some(serde_json::from_str(&text).context("reading installed runtimes")?),
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(record) => Some(record),
+            Err(error) => {
+                tracing::error!(
+                    "reading installed runtimes failed, so the release's default runtimes are selected: {error}"
+                );
+                None
+            }
+        },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error.into()),
     };
