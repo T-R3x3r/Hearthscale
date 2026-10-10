@@ -28,7 +28,8 @@ export type {
 } from '@hearthscale/contract';
 
 /** One extension call, typed by its method: the request's params in, its
- *  result out. A refusal rejects with the host's words. */
+ *  result out. A refusal rejects with the MCP SDK's `McpError`, whose
+ *  message is `MCP error <code>: ` followed by the host's words. */
 export type ViewExtensionCall = <M extends ViewExtensionMethod>(
   method: M,
   params: ViewExtensionMethods[M]['params'],
