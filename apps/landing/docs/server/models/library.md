@@ -9,7 +9,7 @@ description: Load, stop, configure and delete the models on this computer, and s
 ![Qwen3 0.6B in My models, running, with its gear, delete and Unload buttons showing.](/docs/images/server-model-row.jpg)
 :::
 
-Each model goes by one name, made from its repository's name. When you keep two files of the same repository, the name adds the quantization to tell them apart. The Server window, the tray, Hearthscale's model picker and every message about the model use this name. The [local API](/docs/server/api) names models by their id instead.
+Each model goes by one name, made from its repository's name, or for an imported file from the model name the file holds. When two models would go by the same name, the name adds the quantization to tell them apart, and where that is the same too, the publisher, such as **Local files** for an imported file, with a number where even the publisher is the same. The Server window, the tray, Hearthscale's model picker and every message about the model use this name. The [local API](/docs/server/api) names models by their id instead.
 
 ## What a model takes {#memory}
 

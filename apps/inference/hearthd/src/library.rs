@@ -224,15 +224,65 @@ pub fn gguf_info(record: &ModelRecord) -> Result<crate::gguf::GgufInfo> {
 }
 
 /// The name a model goes by wherever the person sees it: a curated model's
-/// own name; a Hub download's repository name without a trailing segment
-/// that names its file format, words split on dashes and underscores, with
-/// its quantization beside it when the library holds the repository in
-/// more than one file. `curated` holds the ids the release's catalogue
-/// names.
+/// own name; any other model's name, a Hub download's repository name or
+/// an imported file's model name, without a trailing segment that names
+/// its file format, words split on dashes and underscores. Where another
+/// model of the library goes by the same name, its quantization goes
+/// beside it, and where one of those has the same quantization too, its
+/// publisher: the repository's owner, or "Local files" for an imported
+/// file, numbered from the second one added where that is the same as
+/// well. `curated` holds the ids the release's catalogue names.
 pub fn label(record: &ModelRecord, library: &[ModelRecord], curated: &[String]) -> String {
+    let named = |model: &ModelRecord| {
+        if curated.contains(&model.id) {
+            model.name.clone()
+        } else {
+            bare_name(model)
+        }
+    };
+    let name = named(record);
     if curated.contains(&record.id) {
-        return record.name.clone();
+        return name;
     }
+    let same: Vec<&ModelRecord> = library
+        .iter()
+        .filter(|other| other.id != record.id && named(other).eq_ignore_ascii_case(&name))
+        .collect();
+    if same.is_empty() {
+        return name;
+    }
+    let quantized = if record.quantization.is_empty() {
+        name
+    } else {
+        format!("{name} {}", record.quantization)
+    };
+    let same: Vec<&ModelRecord> = same
+        .into_iter()
+        .filter(|other| {
+            other
+                .quantization
+                .eq_ignore_ascii_case(&record.quantization)
+        })
+        .collect();
+    if same.is_empty() {
+        return quantized;
+    }
+    let earlier = same
+        .iter()
+        .filter(|other| {
+            other.publisher == record.publisher
+                && (other.added_at, &other.id) < (record.added_at, &record.id)
+        })
+        .count();
+    match earlier {
+        0 => format!("{quantized} ({})", record.publisher),
+        _ => format!("{quantized} ({} {})", record.publisher, earlier + 1),
+    }
+}
+
+/// A model's name without a trailing segment that names its file format,
+/// words split on dashes and underscores.
+fn bare_name(record: &ModelRecord) -> String {
     let suffix = format!("-{}", record.format).to_lowercase();
     let bare: String = if record.name.to_lowercase().ends_with(&suffix) {
         let keep = record.name.chars().count() - suffix.chars().count();
@@ -253,16 +303,7 @@ pub fn label(record: &ModelRecord, library: &[ModelRecord], curated: &[String]) 
             joined = false;
         }
     }
-    let name = name.trim().to_string();
-    let held = library
-        .iter()
-        .filter(|other| other.name == record.name && !curated.contains(&other.id))
-        .count();
-    if held > 1 && !record.quantization.is_empty() {
-        format!("{name} {}", record.quantization)
-    } else {
-        name
-    }
+    name.trim().to_string()
 }
 
 /// Auxiliary weights a target model's speculative decoding uses; never a
