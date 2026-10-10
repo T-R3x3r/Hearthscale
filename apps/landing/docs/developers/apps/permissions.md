@@ -80,7 +80,7 @@ An app with no agent has no level of its own. Its backend and its views run what
 
 ### Bypass all permissions {#bypass}
 
-The fourth level gives an app's agent all the access the person has. The person chooses it for one app only, in **Settings**, after a warning: on the app's settings page or in its group under **Settings → Permissions**. The composer's level switch offers the other three and marks an app at this level with a warning sign. The CLI sets it with `hearthscale level <app> bypass --confirm`.
+The fourth level gives an app's agent all the access the person has. The person chooses it for one app only, on the app's settings page, after a warning. The level menu in the app's group under **Settings → Permissions** and the composer's level switch offer the other levels and mark an app at this level with a warning sign. The CLI sets it with `hearthscale level <app> bypass --confirm`.
 
 At this level the agent's commands and the programs the app's backend runs with `exec` run outside the sandbox, with the person's own access, and nothing in the ladder stops a call: the protection of Hearthscale's data folder, the refusal of credential folders and the sandbox's folder tiers do not apply. A view's terminal and a connector's changed tools run with no card and no review. Every call is still written to the authority log.
 

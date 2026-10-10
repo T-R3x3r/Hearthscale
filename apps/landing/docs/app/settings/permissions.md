@@ -25,7 +25,7 @@ Each level allows at least what the level before it allows, and a permission you
 A fresh install uses **Supervised**. The level on this page is the global one, which every app follows until it has a level of its own. You set an app's own level in three places:
 
 - On the app's settings page, under **Permissions**: **Follow the global level**, one of the three levels, or **Bypass all permissions**.
-- On this page, under **Access**: open the app's group and use the same menu in its **Permission level** row.
+- On this page, under **Access**: open the app's group and use the menu in its **Permission level** row, which offers **Follow the global level** and the three levels.
 - With the switch in the composer ([The permission level](/docs/app/use/composer#level)), which offers the three levels. It sets the level of the conversation's app, so it applies to every conversation of that app.
 
 :::figure{caption="The level menu on an app's settings page: follow the global level, one of the three levels, or Bypass all permissions."}
@@ -60,7 +60,7 @@ A click of yours inside an app's own screen is your act too: the app's tools tha
 Nothing asks, nothing is reviewed, and the [limits that remain](#floor) at every other level are gone. A mistake of the model, or an instruction hidden in something it reads, runs with everything you can do on this computer.
 :::
 
-You choose it only for one app, never as the global level. On the app's settings page, or in the app's group under **Access** on this page, open **Permission level**, choose **Bypass all permissions**, read the warning, and confirm with **Bypass all permissions**. The composer never offers it. The [`hearthscale level`](/docs/developers/reference/cli#level) command prints the same warning, and sets the level when you run it again with `--confirm`.
+You choose it only for one app, never as the global level. On the app's settings page, open **Permission level**, choose **Bypass all permissions**, read the warning, and confirm with **Bypass all permissions**. The app's group under **Access** on this page and the composer never offer it; they show an app at this level with the warning mark, and choosing another level there lowers it at once. The [`hearthscale level`](/docs/developers/reference/cli#level) command prints the same warning, and sets the level when you run it again with `--confirm`.
 
 :::figure{caption="The warning you read before an app goes to Bypass all permissions."}
 ![The dialog "Bypass all permissions for Ash?" over Ash's settings page, with the warning text and the Cancel and Bypass all permissions buttons.](/docs/images/bypass-warning-light.jpg)

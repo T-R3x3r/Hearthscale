@@ -1,7 +1,7 @@
 /**
  * The row that sets a permission level: the level every app follows, or
- * one app's own. The App and Permissions pages share it; the control
- * offers the four levels and warns before Bypass all permissions, and a
+ * one app's own. The App and Permissions pages share it; on the App page
+ * the control also offers Bypass all permissions, behind its warning. A
  * pick goes to the daemon from here; a refused pick shows its refusal
  * until the next pick or until the level moves.
  */
@@ -16,10 +16,13 @@ const HELP = 'How much runs without asking. This covers every app; an app can se
 export function LevelRow({
   app,
   levels,
+  bypass = false,
 }: {
   /** The app whose own level this is; none for the global level. */
   app?: { id: string; name: string };
   levels: LevelState;
+  /** Offers Bypass all permissions, as the app's settings page does. */
+  bypass?: boolean;
 }) {
   const own = app ? (levels.apps[app.id] ?? null) : levels.global;
   const inForce = own ?? levels.global;
@@ -35,7 +38,9 @@ export function LevelRow({
           : { help: HELP })}
         value={
           <PermissionLevelControl
-            {...(app ? { scope: 'app' as const, appName: app.name } : { scope: 'global' as const })}
+            {...(app
+              ? { scope: 'app' as const, appName: app.name, bypass }
+              : { scope: 'global' as const })}
             level={own}
             inForce={inForce}
             {...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable })}
