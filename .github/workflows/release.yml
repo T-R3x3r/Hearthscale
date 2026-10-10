@@ -364,13 +364,16 @@ jobs:
 
       # `generate_release_notes` computes its notes from the target
       # repository's history, and the feed repository holds no source, so the
-      # body is written here.
+      # body is written here. A version with a pre-release part is published
+      # as a pre-release, which the feed's latest release, read by the
+      # updater, the bootstrapper and the download page, never names.
       - uses: softprops/action-gh-release@v3
         with:
           repository: T-R3x3r/hearthscale-releases
           token: ${{ secrets.RELEASES_TOKEN }}
           tag_name: ${{ needs.preflight.outputs.tag }}
           name: ${{ needs.preflight.outputs.name }}
+          prerelease: ${{ contains(needs.preflight.outputs.version, '-') }}
           body: |
             Hearthscale ${{ needs.preflight.outputs.version }}, ${{ needs.preflight.outputs.date }}.
 
