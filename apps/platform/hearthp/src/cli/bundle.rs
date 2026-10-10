@@ -150,6 +150,7 @@ fn program() -> Result<PathBuf, String> {
 /// `outfile`, for a neutral platform: a backend runs in an isolate with no
 /// Node built-ins, so one it imports fails the build.
 pub async fn bundle(entry: &Path, outfile: &Path) -> Result<(), String> {
+    let outfile = std::path::absolute(outfile).map_err(|e| e.to_string())?;
     let mut flags = Vec::new();
     if std::io::stderr().is_terminal() {
         flags.push("--color=true".to_string());
@@ -247,7 +248,10 @@ pub async fn imports(entry: &Path) -> Result<EntryImports, String> {
 }
 
 /// One build of one entry with one plugin, its handler answering the
-/// plugin's callbacks; the errors it ended with.
+/// plugin's callbacks; the errors it ended with. esbuild runs in the
+/// entry's folder, because the module paths it writes into a bundle are
+/// relative to its working folder: a release built anywhere holds the same
+/// bytes, which is what the Marketplace's build check compares.
 async fn build(
     entry: &Path,
     flags: Vec<String>,
@@ -255,7 +259,8 @@ async fn build(
     handler: Arc<dyn PluginHandler>,
     write: bool,
 ) -> Result<Vec<Message>, String> {
-    let working = std::env::current_dir().map_err(|e| e.to_string())?;
+    let entry = std::path::absolute(entry).map_err(|e| e.to_string())?;
+    let working = entry.parent().unwrap_or(&entry);
     let service = EsbuildService::new(
         program()?,
         ESBUILD_VERSION,

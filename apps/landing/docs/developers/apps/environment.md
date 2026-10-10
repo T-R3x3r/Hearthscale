@@ -24,7 +24,7 @@ In the `process` kind, Hearthscale runs every app's backend and bundled MCP serv
 environment process: files true, network true, children true, listen false
 ```
 
-Where the network is not enforced, the line ends with the reason, such as `no fence is enforced on this machine`. The app's settings page says the same in words, in its **Sandbox** and **Websites** rows.
+Where the network is not enforced, the line ends with the reason, such as `no fence is enforced on this machine`. The app's settings page says the same in words, in its **Sandbox** row.
 
 | Enforcement | Meaning                                                                                                                 |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------- |

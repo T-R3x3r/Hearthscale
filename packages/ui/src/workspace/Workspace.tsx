@@ -357,6 +357,9 @@ export function Workspace(props: WorkspaceProps) {
                 shortcut,
                 dragged: drag?.tab ?? null,
                 onPress: (tab, e) => pressTab(id, tab, e),
+                onSelect: (tab) => {
+                  if (node.active !== tab) latest.current.onActivate(id, tab);
+                },
                 onClose: (tab) => props.onClose(id, tab),
                 renaming: props.renaming,
                 onRenameStart: (tab) => props.onRenameStart(id, tab),

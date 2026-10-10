@@ -22,6 +22,7 @@ use super::Outcome;
 use super::attach::attach;
 use super::client::Client;
 use super::model::{choice_words, role_words, word};
+use crate::paths::inference_data_root;
 
 /// How long each check that reaches another program may take: the daemon
 /// gives a provider five seconds to answer, and reaches them all at once.
@@ -74,11 +75,6 @@ struct InferenceError {
 #[derive(Deserialize)]
 struct InferenceMessage {
     message: Option<String>,
-}
-
-/// Where this machine's Server keeps its data, beside the platform's.
-fn inference_data_root(data_root: &Path) -> PathBuf {
-    data_root.parent().unwrap_or(data_root).join("inference")
 }
 
 /// The words a data root inside a synced folder is told by.
@@ -184,7 +180,7 @@ async fn report(client: &Client, url: &str, root: &Path) -> Outcome {
     for role in role_words() {
         println!("{role}: {}", choice_words(&models, role));
     }
-    println!("{}", engine_line(root).await);
+    println!("{}", engine_line().await);
     if synced(root) {
         println!(
             "PROBLEM the data root {} sits inside a synced folder",
@@ -197,8 +193,11 @@ async fn report(client: &Client, url: &str, root: &Path) -> Outcome {
 
 /// This machine's engine daemon: its version, each engine's state, and
 /// where its log is.
-async fn engine_line(data_root: &Path) -> String {
-    let root = inference_data_root(data_root);
+async fn engine_line() -> String {
+    let root = match inference_data_root() {
+        Ok(root) => root,
+        Err(e) => return format!("engine hearthd not answering ({e})"),
+    };
     let log = root.join("logs").join("hearthd.log");
     let log = log.display();
     match bounded("no answer", health(&root)).await {

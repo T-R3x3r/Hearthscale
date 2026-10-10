@@ -130,7 +130,7 @@ test('a session created without a message holds its creation entry and runs noth
     appVersion: '1.0.0',
     agent: 'agent',
     agentName: 'Notes agent',
-    title: 'New session',
+    title: 'New conversation',
     preview: '',
     createdAt: s.createdAt,
     updatedAt: s.createdAt,

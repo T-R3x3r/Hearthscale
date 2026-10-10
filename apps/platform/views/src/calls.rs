@@ -9,7 +9,6 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use contract::app::ToolVisibility;
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::EntryBody;
 use contract::surface::ErrorCode;
@@ -19,6 +18,8 @@ use ports::policy::Activation;
 use serde_json::{Map, Value};
 use toolkit::ids::short_id;
 use toolkit::js;
+
+use apps::calls::screen_fact;
 
 use crate::Shared;
 
@@ -101,23 +102,9 @@ pub(crate) async fn call(
             .input
             .as_deref()
             .and_then(|input| views.opened.path_in(&view.app, input));
-        let declared = manifest
+        let given = manifest
             .as_ref()
-            .and_then(|m| m.tools.as_ref())
-            .and_then(|tools| tools.iter().find(|t| t.name == name))
-            .filter(|t| {
-                t.visibility
-                    .as_ref()
-                    .is_some_and(|v| !v.contains(&ToolVisibility::Model))
-            });
-        let given = match declared {
-            Some(tool) => Some(apps::tool_fact(tool)),
-            None => manifest
-                .as_ref()
-                .and_then(|m| m.environment.as_ref())
-                .filter(|_| views.mcp.bundles(&view.app, name))
-                .map(|environment| format!("environment:{}", environment.kind.as_str())),
-        };
+            .and_then(|m| screen_fact(m, name, views.mcp.bundles(&view.app, name)));
         let accepted = views
             .catalogue
             .record(&view.app)

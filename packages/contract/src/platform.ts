@@ -1444,7 +1444,7 @@ export type DeviceKind = 'platform' | 'inference';
  * What a view's `openai/resources/write` of an opened file did: saved
  * with the new version's ETag; nothing written because the version on
  * disk is another, which `etag` names; or nothing written because the
- * bytes exceed `max_bytes`.
+ * bytes exceed `maxBytes`.
  */
 export type ResourceWriteResult =
   | {
@@ -2890,6 +2890,11 @@ export interface AppSignIn {
  */
 export interface AppLeftover {
   id: string;
+  /**
+   * The name the app's manifest gave when the person removed it; none
+   * for an app whose folder went another way.
+   */
+  name?: string;
   consent: boolean;
   appData: boolean;
   grants: number;
@@ -3015,6 +3020,7 @@ export interface MarketPackageEntry {
   api: number;
   categories: Category[];
   facts: string[];
+  titles: ListedTitles;
   capabilities?: MarketCapabilities;
   /**
    * The sample prompts of the manifest's `examples`, which the listing's
@@ -3047,6 +3053,19 @@ export interface VerifiedBuild {
    */
   repo?: string;
   at: string;
+}
+/**
+ * The titles of the tools and the ask kinds a package declares, by the
+ * names its facts carry, so a listing names each as the app's own page
+ * does.
+ */
+export interface ListedTitles {
+  tools: {
+    [k: string]: string;
+  };
+  asks: {
+    [k: string]: string;
+  };
 }
 /**
  * What a listing offers other apps: enough to index and suggest, never a

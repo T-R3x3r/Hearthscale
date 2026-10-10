@@ -6,7 +6,9 @@
  * nothing, and a tab that closes stays where it stood while it narrows to
  * nothing; its neighbours and the plus follow. A strip too narrow for its
  * tabs shrinks their titles first, then shows only their marks, then
- * scrolls.
+ * scrolls. The strip is a tab list: the tab on screen takes the keyboard's
+ * focus, the arrow keys bring its neighbours forward, Enter or Space brings
+ * a focused tab forward and Delete closes it.
  */
 import {
   useEffect,
@@ -14,6 +16,7 @@ import {
   useReducer,
   useRef,
   useState,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from 'react';
@@ -112,6 +115,7 @@ export function TabStrip({
   plus,
   dragged,
   onPress,
+  onSelect,
   onClose,
   renaming,
   onRenameStart,
@@ -128,6 +132,8 @@ export function TabStrip({
   /** The tab a drag carries; it shows no hover. */
   dragged: string | null;
   onPress: (tab: string, e: PointerEvent<HTMLElement>) => void;
+  /** Brings a tab forward from the keyboard. */
+  onSelect: (tab: string) => void;
   onClose: (tab: string) => void;
   /** The tab whose title the strip edits in place, or null. */
   renaming: string | null;
@@ -170,6 +176,28 @@ export function TabStrip({
     sizes.observe(el);
     return () => sizes.disconnect();
   }, []);
+
+  const keyed = (id: string, e: KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelect(id);
+      return;
+    }
+    if (e.key === 'Delete') {
+      e.preventDefault();
+      onClose(id);
+      return;
+    }
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const at = tabs.findIndex((t) => t.id === id);
+    const next = tabs[(at + step + tabs.length) % tabs.length]?.id;
+    if (next === undefined) return;
+    onSelect(next);
+    strip.current?.querySelector<HTMLElement>(`:scope > [data-tab="${CSS.escape(next)}"]`)?.focus();
+  };
 
   const hover = (id: string | null) => {
     setHovered(id);
@@ -232,6 +260,7 @@ export function TabStrip({
     <div
       ref={strip}
       className="hs-tabscroll hs-panel-tabs hs-lane-tabs"
+      role="tablist"
       data-fade={fade}
       onScroll={syncFade}
       onWheel={(e) => {
@@ -258,6 +287,10 @@ export function TabStrip({
             data-tab={id}
             data-sel={id === active ? 'true' : 'false'}
             data-hover={hovered === id && dragged === null ? 'true' : 'false'}
+            role="tab"
+            aria-selected={id === active}
+            tabIndex={id === active ? 0 : -1}
+            onKeyDown={(e) => keyed(id, e)}
             onPointerDown={(e) => onPress(id, e)}
             onPointerEnter={() => {
               if (dragged === null) hover(id);
@@ -276,6 +309,8 @@ export function TabStrip({
             )}
             <span
               className="hs-hovbox-ink hs-tab-close"
+              role="button"
+              aria-label={`Close ${tab.title}`}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();

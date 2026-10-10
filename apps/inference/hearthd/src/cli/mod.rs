@@ -1,6 +1,6 @@
 //! The `hearthd` command line, and the dashboard it opens with no verb.
-//! Every verb but `run`, `id`, `service`, and `hello` or `chat` with
-//! `--node`, asks the daemon running on this computer over its local
+//! Every verb but `run`, `id`, `token`, `service`, and `hello` or `chat`
+//! with `--node`, asks the daemon running on this computer over its local
 //! plane, so the terminal and the Server's window do one thing in one way:
 //! a grant taken here ends the peer's connection, a plan approved here is
 //! the plan the window would have approved.
@@ -59,7 +59,7 @@ enum Command {
     },
     /// Stop the daemon running on this computer.
     Stop,
-    /// Starting the Server with this computer.
+    /// Starting the Server when you sign in.
     Service {
         #[command(subcommand)]
         command: service::Command,
@@ -119,6 +119,8 @@ enum Command {
         #[arg(long)]
         client: bool,
     },
+    /// Print the token a request to the local API carries.
+    Token,
     /// Handshake with a device (loopback, or --node for iroh).
     Hello {
         #[arg(long)]
@@ -168,6 +170,10 @@ pub async fn run() -> Result<()> {
                 iroh_srv::secret_key()?
             };
             println!("{}", key.public());
+            Ok(())
+        }
+        Command::Token => {
+            println!("{}", hearthd::token::token()?);
             Ok(())
         }
         Command::Hello { node } => client::hello(node.as_deref()).await,

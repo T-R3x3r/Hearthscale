@@ -337,7 +337,7 @@ export function ConnectorsPage({
                 void act('logout', async () => setNotice(await client.connectors.logout(id)))
               }
             >
-              {label('logout', 'Log out')}
+              {label('logout', 'Sign out')}
             </Button>
           )}
           {c.state !== 'disabled' && (

@@ -20,6 +20,7 @@ description: Every hearthd command, and how scripts use them.
 | `hearthd huggingface`, or with `set` or `clear`                  | The [Hugging Face token](/docs/cli/use/account#token).             |
 | `hearthd reports`, or with `on`, `off` or `sent`                 | [Performance reports](/docs/app/settings/privacy#share-reports).   |
 | `hearthd id`                                                     | This Server's endpoint id.                                         |
+| `hearthd token`                                                  | The token the [local API](/docs/cli/use/serve#api) asks for.       |
 | `hearthd hello`, `hearthd chat --model <id> <prompt>`            | Check that the Server answers; send one chat prompt.               |
 
 `hearthd <command> --help` explains a command and its options, and `hearthd --version` prints the version.

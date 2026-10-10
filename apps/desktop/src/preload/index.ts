@@ -173,7 +173,7 @@ const bridge = {
     icon: (name: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', name),
     folderIcon: (path: string): Promise<string | null> =>
       ipcRenderer.invoke('hs:folder-icon', path),
-    stat: (path: string): Promise<{ size: number; dir: boolean } | null> =>
+    stat: (path: string): Promise<{ size: number; dir: boolean; real: string } | null> =>
       ipcRenderer.invoke('hs:file-stat', path),
     /** A small picture of a picture file, for its tile on the shelf. */
     picture: (path: string): Promise<string | null> => ipcRenderer.invoke('hs:file-picture', path),

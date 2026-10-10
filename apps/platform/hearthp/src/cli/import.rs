@@ -131,13 +131,9 @@ const PERMISSIONS: [(&str, &str); 4] = [
     ("clipboardWrite", "clipboard-write"),
 ];
 
-/// The fields of a view's `_meta.ui.csp`, each a list of origins.
-const CSP_FIELDS: [&str; 4] = [
-    "connectDomains",
-    "resourceDomains",
-    "frameDomains",
-    "baseUriDomains",
-];
+/// The fields of a view's `_meta.ui.csp` that reach a host, each a list of
+/// origins.
+const CSP_FIELDS: [&str; 3] = ["connectDomains", "resourceDomains", "frameDomains"];
 
 /// Where a surface appears, in the order a manifest lists them.
 const PLACEMENTS: [&str; 4] = ["rail", "tab", "inline", "modal"];

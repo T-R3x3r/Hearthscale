@@ -4,8 +4,9 @@
  * channel is picked on. Each draws a palette the page is choosing between,
  * outside the shell's cascade, so its colours are set on the element.
  */
+import { themeColor, themeValue } from '@hearthscale/contract';
 import { MoonGlyph, SunGlyph } from '@hearthscale/ui';
-import { BUILT_IN, themeColor, themeValue } from '../../../../../shared/palette.ts';
+import { BUILT_IN } from '../../../../../shared/palette.ts';
 
 type Palette = (typeof BUILT_IN)['dark'];
 

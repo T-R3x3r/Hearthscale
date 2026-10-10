@@ -76,7 +76,7 @@ function stateWords(row: CatalogModel): string {
 /** The roles in the order the page lists them, with what each is for. */
 const ROLES: { kind: ModelKind | 'utility'; help: string }[] = [
   { kind: 'chat', help: 'What every app runs on unless its own settings name another model.' },
-  { kind: 'utility', help: 'What folds a long session, names it and reviews commands.' },
+  { kind: 'utility', help: 'What folds a long conversation, names it and reviews commands.' },
   { kind: 'image', help: 'What draws a picture an app or an agent asks for.' },
   { kind: 'speech', help: 'What reads text aloud.' },
   { kind: 'transcription', help: 'What writes down speech.' },

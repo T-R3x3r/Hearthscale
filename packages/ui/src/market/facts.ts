@@ -62,7 +62,7 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   grep: 'Searches inside files',
   bash: 'Runs commands in its sandbox',
   exec: 'Runs programs that call its tools',
-  exec_wait: 'Collects programs that run on',
+  exec_wait: 'Waits for or stops its programs that still run',
   bash_wait: 'Reads and answers its commands in the background',
   generate: 'Generates pictures and media',
   spawn_agent: 'Starts helper conversations',
@@ -85,8 +85,8 @@ interface Titles {
  * What a package may do, in the words a person reads: one line per fact,
  * and one per group of tools, formats and asks. The settings page, the
  * enable card and the Marketplace say the same lines. A manifest adds
- * what the package draws itself, the pages of its surfaces, and the
- * titles of its tools and asks; a listing names the tools it summarises.
+ * what the package draws itself and the pages of its surfaces; both name
+ * tools and asks by their titles.
  * `nameOf` names a package the manifest recommends, by its id, as the
  * caller knows it.
  */
@@ -98,10 +98,7 @@ export function factLines(
   const facts = 'facts' in of ? of.facts : declaredFacts(of);
   const titles: Titles =
     'facts' in of
-      ? {
-          tools: Object.fromEntries((of.capabilities?.tools ?? []).map((t) => [t.name, t.title])),
-          asks: {},
-        }
+      ? of.titles
       : {
           tools: Object.fromEntries((of.tools ?? []).map((t) => [t.name, t.title])),
           asks: Object.fromEntries((of.asks ?? []).map((a) => [a.kind, a.title])),

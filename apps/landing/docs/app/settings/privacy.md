@@ -38,7 +38,7 @@ Fetching an app update, runtime or model connects to its download host. Searchin
 
 ## The Marketplace
 
-Opening Marketplace fetches its catalogue from hearthscale.com. While you have extensions installed from it, Hearthscale also checks it when it starts and every six hours after that. Requests can identify the cached catalogue version to avoid downloading it again.
+Opening Marketplace fetches its catalogue from hearthscale.com. While you have packages installed from it, Hearthscale also checks it when it starts and every six hours after that. Requests can identify the cached catalogue version to avoid downloading it again.
 
 Listing images and READMEs load from GitHub. Installing an app, a connector or a theme downloads the publisher's GitHub release. GitHub receives those requests separately from Hearthscale.
 

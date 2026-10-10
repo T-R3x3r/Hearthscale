@@ -200,6 +200,47 @@ fn brace_problem(css: &str) -> Option<String> {
     })
 }
 
+/// The sheets of one scheme's colours, whose `--bg` and `--capt` the
+/// window's frame reads.
+const SCHEME_SHEETS: [&str; 2] = ["light.css", "dark.css"];
+
+/// A colour the frame reads: hex with three to eight digits, `rgb()` or
+/// `rgba()`.
+const COLOUR: &str = r"^(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))$";
+
+/// A scheme sheet's `--bg` or `--capt` written as anything but a plain
+/// colour, which would leave the frame a colour the shell does not wear.
+/// The last declaration of each counts, as within one sheet. The
+/// TypeScript lint of `packages/contract` holds the same check.
+fn frame_problems(file: &str, css: &str) -> Vec<String> {
+    static PATTERNS: OnceLock<[Regex; 3]> = OnceLock::new();
+    let [colour, bg, capt] = PATTERNS.get_or_init(|| {
+        [COLOUR, r"--bg:\s*([^;}]+)", r"--capt:\s*([^;}]+)"]
+            .map(|p| Regex::new(p).expect("a fixed pattern parses"))
+    });
+    if !SCHEME_SHEETS.contains(&file) {
+        return Vec::new();
+    }
+    let mut problems = Vec::new();
+    for (token, declaration) in [("bg", bg), ("capt", capt)] {
+        let Some(last) = declaration.captures_iter(css).last() else {
+            continue;
+        };
+        let (Some(whole), Some(value)) = (last.get(0), last.get(1)) else {
+            continue;
+        };
+        let value = value.as_str().trim();
+        if colour.is_match(value) {
+            continue;
+        }
+        problems.push(format!(
+            "{file}:{}: --{token} is \"{value}\", which the window frame cannot read; it takes a plain colour",
+            line_at(css, whole.start())
+        ));
+    }
+    problems
+}
+
 /// Every problem in one sheet, each naming the file and the line.
 pub fn lint_theme_sheet(file: &str, css: &str) -> Vec<String> {
     let mut problems: Vec<String> = banned(css)
@@ -209,5 +250,6 @@ pub fn lint_theme_sheet(file: &str, css: &str) -> Vec<String> {
     if let Some(brace) = brace_problem(css) {
         problems.push(format!("{file}:{brace}"));
     }
+    problems.extend(frame_problems(file, css));
     problems
 }

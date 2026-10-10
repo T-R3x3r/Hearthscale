@@ -118,6 +118,7 @@ function themeEntry(id: string): MarketThemeEntry {
     api: _api,
     categories: _categories,
     facts: _facts,
+    titles: _titles,
     capabilities: _caps,
     ...rest
   } = base;

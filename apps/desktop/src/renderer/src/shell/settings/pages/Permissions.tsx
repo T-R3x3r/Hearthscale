@@ -285,7 +285,7 @@ function LeftBehind() {
           key={row.id}
           id={`leftover:${row.id}`}
           mark={<UiIcon name="app" size={16} />}
-          title={<span className="hs-mono">{row.id}</span>}
+          title={row.name ?? <span className="hs-mono">{row.id}</span>}
           sub={`No longer installed. It left ${listed(heldWords(row, pages))}.`}
           actions={
             <Button variant="danger" icon={<TrashGlyph size={13} />} onClick={() => setDoomed(row)}>
@@ -297,7 +297,7 @@ function LeftBehind() {
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       {doomed && (
         <ShellConfirm
-          title={`Delete what ${doomed.id} left behind?`}
+          title={`Delete what ${doomed.name ?? doomed.id} left behind?`}
           body={`This deletes ${listed(heldWords(doomed, pages))}. It cannot be undone.`}
           action="Delete"
           onConfirm={() => {

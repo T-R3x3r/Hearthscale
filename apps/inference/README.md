@@ -25,9 +25,9 @@ tool (`reads.rs`): at start, after each change of the library or the
 engines, and before each load. A model whose file it cannot read — a
 tensor type, a format or an architecture that build does not know — is
 listed `unavailable`, in words that name the family's installed build
-that can read it or say that one is added as a fork on the Runtime page,
-and a load of it is refused as `model_unavailable`. The fit tool's own
-words go to the log.
+that can read it or say that none can and that forks are added on the
+Server window's Runtime page, and a load of it is refused as
+`model_unavailable`. The fit tool's own words go to the log.
 
 Two shapes (`Shape` in `engines.rs`): a **server** family (llama.cpp) runs
 one router child (`router.rs`) on a loopback port with a per-start key; a

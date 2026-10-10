@@ -106,7 +106,7 @@ The card shows the address and the code. The person enters the code there, on th
 
 ## Sign out
 
-`ctx.oauth.logout(issuer)` signs your app out of that issuer. The person can do the same on your app's settings page, where **Sign-ins** lists every service your app is signed in to, with a **Log out** for each.
+`ctx.oauth.logout(issuer)` signs your app out of that issuer. The person can do the same on your app's settings page, where **Sign-ins** lists every service your app is signed in to, with a **Sign out** for each.
 
 Hearthscale forgets the tokens, whatever the service answers. When the issuer's metadata names a revocation endpoint (RFC 7009), as Google's does, Hearthscale also asks the service there to end the access: it sends the refresh token, or the access token when there is none, with your client's id and secret as the token request sends them. The revocation endpoint's host must be in your `network`: when it is not, the service is not asked, the words say that your app may not reach that host, and your app's log names the host to add. `logout` answers `null` when the service confirmed it or names no revocation endpoint. It answers the reason in words when the service did not confirm it, because the service may then still hold the access; show those words to the person, who can end the access on the service's own account page. A service that publishes no metadata, where you name the endpoints yourself, is not told.
 

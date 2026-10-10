@@ -159,7 +159,14 @@ const LISTED_AT = '2026-09-01T00:00:00.000Z';
 /** A listing of a packed folder with an `app.json`, an app unless
  *  `extra` names another kind. */
 export function packageEntry(
-  manifest: { id: string; name: string; version: string; description: string },
+  manifest: {
+    id: string;
+    name: string;
+    version: string;
+    description: string;
+    tools?: { name: string; title: string }[];
+    asks?: { kind: string; title: string }[];
+  },
   packed: Packed,
   url: string,
   extra: Partial<MarketPackageEntry> = {},
@@ -186,6 +193,10 @@ export function packageEntry(
     api: MANIFEST_API,
     categories: ['utilities'],
     facts: packed.facts,
+    titles: {
+      tools: Object.fromEntries((manifest.tools ?? []).map((t) => [t.name, t.title])),
+      asks: Object.fromEntries((manifest.asks ?? []).map((a) => [a.kind, a.title])),
+    },
     ...extra,
   };
 }

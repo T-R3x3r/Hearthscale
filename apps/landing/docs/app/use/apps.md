@@ -55,7 +55,7 @@ Every app has a page in Settings, under **Apps**: open it there, or choose **App
 | Model or Models             | The model for each kind of model the app uses.                                                                                               |
 | Information                 | Its state, kind and version, and what it was agreed to do. **Show introduction** shows the cards an app brings for its first start again.    |
 | Permissions                 | Its [permission level](/docs/app/settings/permissions#level), the folders and files it may use, and **Revoke every permission of this app**. |
-| Sign-ins                    | The services it is signed in to, each with **Log out**.                                                                                      |
+| Sign-ins                    | The services it is signed in to, each with **Sign out**.                                                                                     |
 | Rooms                       | The [rooms](#rooms) it is in.                                                                                                                |
 | Connectors                  | The connectors attached to it.                                                                                                               |
 | Headless apps               | A switch for each [headless app](#headless) it may use.                                                                                      |

@@ -49,8 +49,7 @@ const PACKAGE_PATH: &str = r"^(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]*$
 /// `minLength` refuses it in words of its own.
 const VIEW_ENTRY: &str = r"^(ui://\S+|(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]*)$";
 
-const API_WORDS: &str =
-    "must be 6; an app built for an earlier api is refused and has to be rebuilt";
+const API_WORDS: &str = "must be 6, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale";
 const ID_WORDS: &str = "must be lowercase kebab-case without an underscore";
 const SERVED_PICTURE_WORDS: &str = r#"is not "icon.svg", "icon.png" or a path under "assets/""#;
 const PACKAGE_PATH_WORDS: &str = "must be a relative path inside the package";

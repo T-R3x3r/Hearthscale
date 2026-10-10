@@ -39,7 +39,7 @@ Log times are in UTC. `hearthd logs` reads the last 1,000 lines the running Serv
 
 ## Use the local API {#api}
 
-The Server answers OpenAI-compatible requests at `http://127.0.0.1:7283/v1`, on this computer only. Each request carries the Server's token. On Linux, the token is the `token` file in the Server's data folder, which only your user can read. [Connect an app](/docs/server/api) shows the requests.
+The Server answers OpenAI-compatible requests at `http://127.0.0.1:7283/v1`, on this computer only. Each request carries the Server's token, which `hearthd token` prints. On Linux, the token is also the `token` file in the Server's data folder, which only your user can read. [Connect an app](/docs/server/api) shows the requests.
 
 ## Stop it
 

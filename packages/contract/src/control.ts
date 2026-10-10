@@ -324,12 +324,14 @@ export interface InstallPlan {
   verified: boolean;
   model: {
     id: string;
-    name: string;
     role: string;
     engine: string;
     quantization: string;
     files: { path: string; part: string; sizeBytes: number }[];
   };
+  /** The name the person sees the model under, as the library labelled
+   *  it when the plan was prepared. */
+  label: string;
   cost: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
   state: PlanState;
   reason?: string;

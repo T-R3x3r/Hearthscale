@@ -598,7 +598,7 @@ fn build_state(entries: Vec<Entry>, bytes: u64) -> Result<Loaded> {
         by_id: HashMap::with_capacity(entries.len()),
         bytes,
         leaf: None,
-        title: "New session".into(),
+        title: "New conversation".into(),
         titled: false,
         preview: String::new(),
         model: None,

@@ -80,25 +80,25 @@ const STATE: Record<AppRecord['state'], [string, StatusTone]> = {
   error: ['Not usable', 'bad'],
 };
 
-/** How far this computer keeps the app apart, in words. */
+/** How far this computer keeps the app apart, in words. A `vm` app does
+ *  not run: Hearthscale provides no virtual machine. */
 function apartWords(environment: AppEnvironment): string {
+  if (environment.kind === 'vm')
+    return 'Needs a virtual machine, which Hearthscale does not provide';
   const { enforces } = environment;
   const open = [
     !enforces.files && 'it can reach your files',
-    !enforces.network && 'it can reach any website',
+    !enforces.network && 'its backend runs outside the fence',
     !enforces.children && 'the programs it starts run unconfined',
   ].filter((words) => words !== false);
-  if (open.length === 0) {
-    return environment.kind === 'vm'
-      ? 'Runs in its own virtual machine, apart from your files and other apps'
-      : 'Runs apart from your files and other apps';
-  }
+  if (open.length === 0) return 'Runs apart from your files and other apps';
   return `Not fully kept apart on this computer: ${listed(open)}.${enforces.reason ? ` ${enforces.reason}` : ''}`;
 }
 
-/** What the app may reach on the network, in words. */
+/** What the app may reach on the network, in words: the hosts its
+ *  manifest declares, which its backend reaches only through the
+ *  platform's relay and its views only through the window. */
 function reachWords(environment: AppEnvironment): string {
-  if (!environment.enforces.network) return 'Can reach any website';
   return environment.network.length
     ? `Can reach: ${environment.network.join(', ')}`
     : 'Can reach no website';
@@ -729,7 +729,7 @@ function ModelSection({
   );
 }
 
-/** The services the app signed in to on its own, each with Log out,
+/** The services the app signed in to on its own, each with Sign out,
  *  which forgets the app's tokens there and says so when the service may
  *  still hold the access. */
 function SignInSection({
@@ -776,7 +776,7 @@ function SignInSection({
                   })
                 }
               >
-                Log out
+                Sign out
               </Button>
             }
           />

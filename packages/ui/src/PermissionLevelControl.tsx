@@ -199,7 +199,7 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
           {props.scope === 'app' && (
             <MItem
               label="Follow the global level"
-              sub="Uses whatever is set above for every app."
+              sub="Uses the level set for every app on the Permissions page."
               checked={level === null}
               onClick={() => pick(null)}
             />

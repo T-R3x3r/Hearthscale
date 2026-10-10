@@ -575,7 +575,7 @@ fn mcp_checks(m: &Manifest) -> Vec<String> {
             McpServerDeclaration::Remote(remote) => {
                 if !reachable_url(&remote.url) {
                     problems.push(format!(
-                        "\"mcp\" names {}, which is not an https: address",
+                        "\"mcp\" names {}, which is not an https: address, nor an http: address on this computer",
                         remote.url
                     ));
                 }

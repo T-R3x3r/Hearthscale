@@ -1,7 +1,6 @@
 /**
  * The appearance vocabulary every process shares: the preference shape, the
- * ranges of its numeric fields, the built-in look's frame colours, and the
- * reader that lifts a literal colour out of a colourway stylesheet. Pure —
+ * ranges of its numeric fields and the built-in look's frame colours. Pure —
  * no filesystem — so the renderer imports it too.
  */
 type Scheme = 'system' | 'light' | 'dark';
@@ -62,22 +61,3 @@ export const BUILT_IN = {
     accent: '#ff9d2e',
   },
 };
-
-/** The declaration text a stylesheet assigns to a token, for consumers
- *  outside the CSS cascade (window background, caption-button overlay,
- *  preview tiles). The last assignment wins, matching the cascade within
- *  one stylesheet; undefined when the sheet never sets the token. */
-export function themeValue(css: string, token: string): string | undefined {
-  const matches = [...css.matchAll(new RegExp(`--${token}:\\s*([^;}]+)`, 'g'))];
-  return matches.at(-1)?.[1].trim();
-}
-
-const COLOUR = /^(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))$/;
-
-/** The same value when it is a plain colour literal. A token built from
- *  `var()` chains or `color-mix()` yields undefined: the frame paints
- *  before any cascade exists and can read nothing else. */
-export function themeColor(css: string, token: string): string | undefined {
-  const value = themeValue(css, token);
-  return value !== undefined && COLOUR.test(value) ? value : undefined;
-}

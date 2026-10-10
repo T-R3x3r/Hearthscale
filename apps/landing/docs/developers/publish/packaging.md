@@ -135,7 +135,7 @@ A theme has `manifest.json` and no `app.json`:
 
 The id matches the installed folder's name. `author` and `payment` are optional for a local theme; a listing needs `payment`. The archive holds the manifest, any `theme.css`, `light.css` and `dark.css`, and any `icons/` and `fonts/` folders; `pack` leaves every other file out, and the scan refuses an archive that holds one. A listed theme provides at least one stylesheet, `icons/` or `fonts/`.
 
-The stylesheets must pass the theme lint, which ignores letter case: no `@import`, no remote `url()` or quoted address, no `!important`, and braces that balance. `pack` prints each problem with its file and line and writes no zip:
+The stylesheets must pass the theme lint, which ignores letter case: no `@import`, no remote `url()` or quoted address, no `!important`, braces that balance, and in `light.css` and `dark.css` a `--bg` and a `--capt` that are plain colours. `pack` prints each problem with its file and line and writes no zip:
 
 ```text
 the theme does not pass the lint:
@@ -165,7 +165,7 @@ The README is shown under **About** as Markdown without HTML. Relative links and
 
 ## Check the release archive
 
-Keep each zip within 64 MiB, packed and unpacked, with at most 2000 entries, every path inside the archive and named once even where case is ignored, and `app.json` or a theme's `manifest.json` at its root. `hearthscale pack` lays the zip out that way, but it does not check the size or the number of entries: an app that carries large assets, such as models or fonts, can pass 64 MiB unpacked.
+Keep each zip within 64 MiB, packed and unpacked, with at most 2000 entries, every path inside the archive and named once even where case is ignored, and `app.json` or a theme's `manifest.json` at its root. `hearthscale pack` lays the zip out that way and refuses a package past the size or the number of entries, which an app that carries large assets, such as models or fonts, can reach.
 
 Attach one `<id>-<version>.zip` per package to the release, with the name `pack` gives it: the Marketplace finds each package of a release by the id its zip's name starts with. Never replace an attached zip: publish a new version instead.
 

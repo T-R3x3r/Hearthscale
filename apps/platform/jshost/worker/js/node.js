@@ -797,17 +797,23 @@ class Output extends Emitter {
   }
 }
 
-/** Every line the server writes: one that starts with `{` is an MCP
- *  message for the daemon, and any other is the server's own words. */
+/** A line on standard error, the server's own words. */
+const logged = (line) => {
+  const text = line.trim();
+  if (text.length > 0) tell('mcp.log', { line: text });
+};
+
+/** A line on standard output: one that starts with `{` is an MCP message
+ *  for the daemon, and any other is the server's own words. */
 const said = (line) => {
   const text = line.trim();
   if (text.startsWith('{')) tell('mcp.out', { line: text });
-  else if (text.length > 0) tell('mcp.log', { line: text });
+  else logged(text);
 };
 
 const stdin = new Input();
 const stdout = new Output(1, said);
-const stderr = new Output(2, said);
+const stderr = new Output(2, logged);
 
 /** Ends the server in these words, its unfinished output handed on. */
 function exit(words) {

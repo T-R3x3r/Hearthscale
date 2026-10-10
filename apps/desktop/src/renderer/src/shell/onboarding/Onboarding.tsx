@@ -498,12 +498,12 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
           <>
             <GlassRow
               icon={<PersonGlyph size={20} />}
-              label="Re-open the approval page"
+              label="Open the approval page"
               settled={false}
               settledLabel="Signed in"
               onPress={() => void window.hearthscale.openExternal(linking)}
             />
-            <FinePrint>Waiting for approval in your browser…</FinePrint>
+            <FinePrint>Waiting for the approval in your browser…</FinePrint>
           </>
         ) : (
           <>

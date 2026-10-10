@@ -111,17 +111,21 @@ function base64Of(bytes: Uint8Array): Promise<string> {
   });
 }
 
-/** Whether a folder or a file lies inside one of an app's own: a folder or
- *  a file the person gave it, its data folder, or a folder of one of its
- *  projects. */
-async function ownFolder(app: string, path: string): Promise<boolean> {
+/** Whether a folder or a file, at its real place, lies inside one of an
+ *  app's own: a folder or a file the person gave it, its data folder, or a
+ *  folder of one of its projects. Each of those is read at its real place
+ *  too, so a link inside one that points out of it lies outside. */
+async function ownFolder(app: string, real: string): Promise<boolean> {
   const [{ mounts }, projects] = await Promise.all([
     client.apps.environment(app),
     client.projects.list(app),
   ]);
-  return [...mounts.map((m) => m.path), ...projects.map((p) => p.folder)].some((root) =>
-    holds(root, path),
+  const roots = await Promise.all(
+    [...mounts.map((m) => m.path), ...projects.map((p) => p.folder)].map(
+      async (root) => (await window.hearthscale.files.stat(root))?.real,
+    ),
   );
+  return roots.some((root) => root !== undefined && holds(root, real));
 }
 
 /** The fields of a call that are present, among `keys`. */
@@ -466,21 +470,21 @@ export function viewExtensions(
           await own.peers.leave(view.app, text(params, 'room'));
           return {};
         case 'openai/files/open': {
-          const path = text(params, 'path');
-          const dir = (await window.hearthscale.files.stat(path))?.dir === true;
-          if (!(await ownFolder(view.app, path))) {
+          const found = await window.hearthscale.files.stat(text(params, 'path'));
+          if (!found) throw new Error('This file does not exist.');
+          if (!(await ownFolder(view.app, found.real))) {
             throw new Error(
-              dir
+              found.dir
                 ? 'This folder is outside the folders the person gave this app and its own.'
                 : 'This file is outside the folders and files the person gave this app and its own.',
             );
           }
-          if (dir) {
-            const failed = await window.hearthscale.openPath(path);
+          if (found.dir) {
+            const failed = await window.hearthscale.openPath(found.real);
             if (failed) throw new Error(failed);
             return {};
           }
-          const refused = await host.openFile(path, view.session ?? null);
+          const refused = await host.openFile(found.real, view.session ?? null);
           if (refused) throw new Error(refused);
           return {};
         }

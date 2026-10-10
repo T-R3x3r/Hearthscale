@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
@@ -185,7 +185,15 @@ test('doctor prints the daemon and what it holds, in the documented lines', asyn
   ];
   const out = lines(answer);
   assert.deepEqual(out.slice(0, -1), expected);
-  const inference = join(dirname(daemon.dataRoot), 'inference', 'logs', 'hearthd.log');
+  // The Server keeps its folder in the product folder, wherever the
+  // platform's data root is.
+  const product =
+    process.platform === 'win32'
+      ? join(process.env.LOCALAPPDATA!, 'Hearthscale')
+      : process.platform === 'darwin'
+        ? join(homedir(), 'Library', 'Application Support', 'Hearthscale')
+        : join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'hearthscale');
+  const inference = join(product, 'inference', 'logs', 'hearthd.log');
   assert.match(
     out.at(-1)!,
     new RegExp(`^engine hearthd not answering \\(.+\\); log ${inference.replace(/\\/g, '\\\\')}$`),
@@ -612,7 +620,7 @@ test('dev stops at an invalid app.json with the reason, as the workflow page say
     );
     assert.equal(
       running.stderr(),
-      `app.json: "api" must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt\n`,
+      `app.json: "api" must be ${MANIFEST_API}, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale\n`,
     );
     const code = await exited(running.child, 15_000).catch(() => 'still running');
     assert.equal(code, 1, 'the command stops');
@@ -791,7 +799,7 @@ test('pack refuses what does not pack, in words', async () => {
   assert.equal(old.code, 1);
   assert.equal(
     old.stderr,
-    `app.json: "api" must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt\n`,
+    `app.json: "api" must be ${MANIFEST_API}, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale\n`,
   );
 
   const iconless = await write('iconless', {

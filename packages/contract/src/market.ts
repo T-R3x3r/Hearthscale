@@ -193,6 +193,51 @@ function braceProblem(css: string): string | null {
   return depth > 0 ? `${line}: ${depth} rule${depth === 1 ? '' : 's'} left open` : null;
 }
 
+/** The last declaration of a token in a sheet, with its value as the
+ *  first group. */
+function lastDeclaration(css: string, token: string): RegExpExecArray | undefined {
+  return [...css.matchAll(new RegExp(`--${token}:\\s*([^;}]+)`, 'g'))].at(-1);
+}
+
+/** The declaration text a sheet assigns to a token, for what reads it
+ *  outside the cascade: the window's frame, the caption buttons and the
+ *  preview tiles. The last assignment wins, as within one sheet; undefined
+ *  when the sheet never sets the token. */
+export function themeValue(css: string, token: string): string | undefined {
+  return lastDeclaration(css, token)?.[1]?.trim();
+}
+
+const COLOUR = /^(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))$/;
+
+/** The same value when it is a plain colour literal. A token built from
+ *  `var()` chains or `color-mix()` yields undefined: the frame paints
+ *  before any cascade exists and can read nothing else. */
+export function themeColor(css: string, token: string): string | undefined {
+  const value = themeValue(css, token);
+  return value !== undefined && COLOUR.test(value) ? value : undefined;
+}
+
+/** The sheets of one scheme's colours, whose `--bg` and `--capt` the
+ *  window's frame reads. */
+const SCHEME_SHEETS: readonly string[] = ['light.css', 'dark.css'];
+
+/** A scheme sheet's `--bg` or `--capt` written as anything but a plain
+ *  colour, which would leave the frame a colour the shell does not wear. */
+function frameProblems(file: string, css: string): string[] {
+  if (!SCHEME_SHEETS.includes(file)) return [];
+  const problems: string[] = [];
+  const lineAt = lineReader(css);
+  for (const token of ['bg', 'capt']) {
+    const last = lastDeclaration(css, token);
+    const value = last?.[1]?.trim();
+    if (!last || value === undefined || COLOUR.test(value)) continue;
+    problems.push(
+      `${file}:${lineAt(last.index)}: --${token} is "${value}", which the window frame cannot read; it takes a plain colour`,
+    );
+  }
+  return problems;
+}
+
 /** Every problem in one sheet, each naming the file and the line. */
 export function lintThemeSheet(file: string, css: string): string[] {
   const problems: string[] = [];
@@ -204,6 +249,7 @@ export function lintThemeSheet(file: string, css: string): string[] {
   }
   const brace = braceProblem(css);
   if (brace) problems.push(`${file}:${brace}`);
+  problems.push(...frameProblems(file, css));
   return problems;
 }
 

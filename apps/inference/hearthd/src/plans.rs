@@ -106,6 +106,9 @@ pub struct Plan {
     /// the plan installs is checked once it is on disk.
     pub verified: bool,
     pub model: ModelRecord,
+    /// The name the person sees the model under, as the library labelled
+    /// it when the plan was prepared.
+    pub label: String,
     pub cost: Cost,
     #[serde(flatten)]
     pub state: PlanState,
@@ -445,6 +448,7 @@ pub fn prepare(
     } else {
         0
     };
+    let label = state.label(&model);
     let now = unix_now();
     let mut plans = state.plans.lock().unwrap();
     write(
@@ -465,6 +469,7 @@ pub fn prepare(
                 reused_bytes: model_total - model_needed,
                 free_bytes: fs4::available_space(paths::data_dir()).unwrap_or(0),
             },
+            label,
             model,
             state: PlanState::Prepared,
             expires_at: now + PREPARED_FOR.as_secs(),

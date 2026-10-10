@@ -29,6 +29,7 @@ import {
   MarketDetail,
   MarketMark,
   SettingsButton,
+  companionsWord,
   ShellConfirm,
   Toggle,
   factLines,
@@ -364,12 +365,8 @@ function Install({
                 <Access entry={packaged} entries={entries} />
                 {recommended.length > 0 && (
                   <span>
-                    {entry.name} installs these{' '}
-                    {recommended.every((r) => r.kind === 'app' || r.kind === 'headless')
-                      ? 'apps'
-                      : 'extensions'}
-                    . Disable any you do not want to install. This may limit what {entry.name} can
-                    do.
+                    {entry.name} installs these {companionsWord(recommended)}. Disable any you do
+                    not want to install. This may limit what {entry.name} can do.
                   </span>
                 )}
                 {recommended.map((rec) => {

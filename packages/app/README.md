@@ -4,9 +4,10 @@ The types an app imports: its manifest, `app.json` (`Manifest`), what
 `backend.js` exports (`Backend`), what its
 tool bodies receive (`AppContext`, `ToolRun`), and the slots a view
 reserves for the shell's chat, composer, cards, live terminal and the
-tab's web page (`HostSlot`). The package carries no runtime: the app host serves `require('@hearthscale/app')` from
-itself, so a bundle with the package marked external ships nothing of the
-platform.
+tab's web page (`HostSlot`). The package carries no runtime: `hearthscale
+dev` and `hearthscale pack` bundle an import of `@hearthscale/app` as an
+empty module, so a backend ships nothing of the platform and imports only
+its types.
 
 ```sh
 npm install --save-dev @hearthscale/app

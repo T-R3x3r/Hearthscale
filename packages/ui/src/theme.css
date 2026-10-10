@@ -1251,7 +1251,8 @@
   .hs-shell .hs-projrow:focus-visible,
   .hs-shell .hs-plugrow:focus-visible,
   .hs-shell .hs-chip:focus-visible,
-  .hs-shell .hs-range:focus-visible {
+  .hs-shell .hs-range:focus-visible,
+  .hs-shell .hs-lane-button:focus-visible {
     outline: none;
     box-shadow: var(--focus);
   }

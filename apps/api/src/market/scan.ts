@@ -368,6 +368,10 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     ...common,
     ...pictures,
     facts,
+    titles: {
+      tools: Object.fromEntries((manifest.tools ?? []).map((t) => [t.name, t.title])),
+      asks: Object.fromEntries((manifest.asks ?? []).map((a) => [a.kind, a.title])),
+    },
     ...(capabilities && { capabilities }),
     ...(manifest.examples && { examples: manifest.examples }),
   };

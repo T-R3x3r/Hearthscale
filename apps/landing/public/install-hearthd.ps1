@@ -34,11 +34,20 @@ try {
   }
 
   Write-Host "Installing into $bin"
-  # A running Server holds its own binary, so it stands aside for the
-  # one being installed.
-  if (Test-Path (Join-Path $bin 'hearthd.exe')) {
-    & (Join-Path $bin 'hearthd.exe') stop 2>$null | Out-Null
-    Start-Sleep -Seconds 3
+  # Every hearthd running from $bin holds the binary being replaced. The
+  # one that serves on port 7283 is asked to stop, so its runtimes stop
+  # with it; the rest end. A Server of another install on the port is
+  # left running.
+  $exe = Join-Path $bin 'hearthd.exe'
+  $running = @(Get-Process -Name hearthd -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+  if ($running) {
+    $listener = Get-NetTCPConnection -LocalPort 7283 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    $server = $running | Where-Object { $listener -and $_.Id -eq $listener.OwningProcess }
+    if ($server) {
+      & $exe stop | Out-Null
+      $server | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
+    }
+    $running | Stop-Process -Force -ErrorAction SilentlyContinue
   }
   New-Item -ItemType Directory -Path $bin -Force | Out-Null
   Expand-Archive -Path (Join-Path $work $archive) -DestinationPath $bin -Force

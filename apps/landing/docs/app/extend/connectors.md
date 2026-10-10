@@ -28,7 +28,7 @@ An app's agent finds a connector's tools by searching for them in a conversation
 
 ## Sign in {#sign-in}
 
-A connector at a server address that needs a sign-in shows **Sign in** on its page. A card asks first, "Sign in to" and the connector's name, with **Sign in** and **Not now**; **Sign in** opens your browser at the service. The sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. A connector on this computer or your local network signs in there as well; the sign-in of a connector anywhere else never reaches this computer or your local network, and it goes over https only. Some servers give a code instead: the card shows it and the address to enter it at, for as long as the server keeps the code valid, and closes on its own once you have signed in there. **Not now** on that card stops the sign-in. **Log out** asks the server to end the access, when its sign-in service offers that, and forgets the token either way; if the server does not confirm it, the page says so. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal: it asks you there, where the card would, and a window that is open can answer first.
+A connector at a server address that needs a sign-in shows **Sign in** on its page. A card asks first, "Sign in to" and the connector's name, with **Sign in** and **Not now**; **Sign in** opens your browser at the service. The sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. A connector on this computer or your local network signs in there as well; the sign-in of a connector anywhere else never reaches this computer or your local network, and it goes over https only. Some servers give a code instead: the card shows it and the address to enter it at, for as long as the server keeps the code valid, and closes on its own once you have signed in there. **Not now** on that card stops the sign-in. **Sign out** asks the server to end the access, when its sign-in service offers that, and forgets the token either way; if the server does not confirm it, the page says so. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal: it asks you there, where the card would, and a window that is open can answer first.
 
 ## Connectors and headless apps {#headless}
 
@@ -36,7 +36,7 @@ A [headless app](/docs/app/use/apps#headless) also offers tools to your other ap
 
 ## Disconnect or remove
 
-**Disconnect** stops a connector, and **Connect** starts it again. **Reconnect** retries a connection that failed or is unavailable. **Remove** asks first, then signs it out as **Log out** does and deletes its configuration, its folder and its secrets. To take access away from one app, switch the app off on the connector's page.
+**Disconnect** stops a connector, and **Connect** starts it again. **Reconnect** retries a connection that failed or is unavailable. **Remove** asks first, then signs it out as **Sign out** does and deletes its configuration, its folder and its secrets. To take access away from one app, switch the app off on the connector's page.
 
 When the Marketplace changes a connector you installed from it, its page says "The Marketplace changed this connector" and offers **Re-install**.
 

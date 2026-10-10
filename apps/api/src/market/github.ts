@@ -89,31 +89,54 @@ interface GitHubTree {
 /** The most a manifest may weigh to be read for its id. */
 const MANIFEST_BYTES = 64 * 1024;
 
-/** The folder each package of a repository stands in at a tag, by the id
- *  its manifest names: every `app.json` and theme `manifest.json` in the
- *  tree, `node_modules` and hidden folders passed over, each read for its
- *  id. The root's own package is folder ``. */
-export async function packageFolders(repo: string, ref: string): Promise<Map<string, string>> {
+/** The manifests of a tree's packages as `hearthscale pack` finds them:
+ *  the root's own when it holds one, else each child folder's, and each
+ *  grandchild's under a child that holds none, `node_modules` and hidden
+ *  folders passed over. In one folder `app.json` comes before
+ *  `manifest.json`. */
+function packedManifests(tree: GitHubTree['tree']): string[] {
+  const files = new Set(
+    tree
+      .filter((node) => node.type === 'blob' && (node.size ?? 0) <= MANIFEST_BYTES)
+      .map((node) => node.path),
+  );
+  const manifestIn = (folder: string) =>
+    [`${folder}app.json`, `${folder}manifest.json`].find((path) => files.has(path));
+  const foldersIn = (parent: string) =>
+    tree
+      .filter((node) => node.type === 'tree' && node.path.startsWith(parent))
+      .map((node) => node.path.slice(parent.length))
+      .filter((name) => !name.includes('/') && !name.startsWith('.') && name !== 'node_modules')
+      .map((name) => `${parent}${name}/`);
+  const root = manifestIn('');
+  if (root) return [root];
+  return foldersIn('').flatMap((child) => {
+    const own = manifestIn(child);
+    if (own) return [own];
+    return foldersIn(child).flatMap((grandchild) => manifestIn(grandchild) ?? []);
+  });
+}
+
+/** The folder each wanted package of a repository stands in at a tag, by
+ *  the id its manifest names; the manifests are read until every wanted id
+ *  is found. The root's own package is folder ``. */
+export async function packageFolders(
+  repo: string,
+  ref: string,
+  wanted: string[],
+): Promise<Map<string, string>> {
   const answer = await call<GitHubTree>(
     `/repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
   );
   const folders = new Map<string, string>();
   if (answer.status !== 200 || !answer.body) return folders;
-  const manifests = answer.body.tree
-    .filter(
-      (node) =>
-        node.type === 'blob' &&
-        (node.size ?? 0) <= MANIFEST_BYTES &&
-        /(^|\/)(app\.json|manifest\.json)$/.test(node.path) &&
-        !/(^|\/)(node_modules|\.[^/]+)\//.test(node.path),
-    )
-    .slice(0, 20);
-  for (const node of manifests) {
-    const response = await fetch(rawAddress(repo, ref, node.path));
+  for (const path of packedManifests(answer.body.tree)) {
+    if (wanted.every((id) => folders.has(id))) break;
+    const response = await fetch(rawAddress(repo, ref, path));
     if (!response.ok) continue;
     const manifest = (await response.json().catch(() => null)) as { id?: unknown } | null;
     if (typeof manifest?.id !== 'string') continue;
-    folders.set(manifest.id, node.path.slice(0, Math.max(0, node.path.lastIndexOf('/'))));
+    folders.set(manifest.id, path.slice(0, Math.max(0, path.lastIndexOf('/'))));
   }
   return folders;
 }

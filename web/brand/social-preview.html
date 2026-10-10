@@ -2,146 +2,118 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
-      rel="stylesheet"
-    />
+    <!-- The site's social picture, 1200 x 630: the lockup, the front page's
+         heading and the hero window. Rendered to social-preview.png, which
+         apps/landing/public carries as a copy. -->
     <style>
+      @font-face {
+        font-family: 'Inter Variable';
+        font-weight: 100 900;
+        src: url('../../packages/ui/src/fonts/InterVariable.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        font-weight: 500;
+        src: url('../../packages/ui/src/fonts/JetBrainsMono-Medium.woff2') format('woff2');
+      }
       :root {
-        --ink: #050a13;
-        --line: #1d2740;
-        --line2: #2b3852;
-        --fg: #eaeff7;
-        --fg2: #94a1b8;
-        --fg3: #5e6b83;
-        --gold: #ff9d2e;
-        --disp: 'Space Grotesk', system-ui, sans-serif;
-        --mono: 'JetBrains Mono', monospace;
+        --bg: #0b0b0c;
+        --text: #ebedf2;
+        --mut: #9aa0ae;
+        --font-app:
+          'Inter Variable', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial,
+          sans-serif;
+        --font-brand:
+          -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
       }
       * {
         box-sizing: border-box;
         margin: 0;
       }
       body {
-        background: #000;
+        background: var(--bg);
       }
       #card {
-        width: 1280px;
-        height: 640px;
-        background: var(--ink);
         position: relative;
+        width: 1200px;
+        height: 630px;
         overflow: hidden;
-        font-family: var(--disp);
-        color: var(--fg);
-        padding: 80px;
+        background:
+          radial-gradient(640px 420px at 8% 108%, rgba(255, 157, 46, 0.16), transparent 70%),
+          radial-gradient(520px 360px at 96% -8%, rgba(255, 208, 116, 0.07), transparent 70%),
+          var(--bg);
+        color: var(--text);
+        font-family: var(--font-app);
+        -webkit-font-smoothing: antialiased;
       }
-      .frame {
+      .lockup {
         position: absolute;
-        inset: 32px;
-        border: 1px solid var(--line);
-      }
-      .kick {
-        position: absolute;
-        top: 64px;
-        right: 64px;
-        font: 600 13px var(--mono);
-        letter-spacing: 0.2em;
-        color: var(--gold);
-      }
-      .stack {
-        position: absolute;
-        top: 64px;
+        top: 56px;
         left: 64px;
-        font: 600 12px var(--mono);
-        letter-spacing: 0.16em;
-        color: var(--fg3);
-      }
-      .center {
-        position: absolute;
-        top: 50%;
-        left: 80px;
-        transform: translateY(-58%);
-      }
-      .lock {
         display: flex;
         align-items: flex-end;
-        gap: 26px;
+        gap: 14px;
       }
-      .lock .wm {
-        font-weight: 700;
-        font-size: 92px;
-        letter-spacing: -0.03em;
-        line-height: 0.8;
-      }
-      .tag {
-        margin-top: 34px;
-        font-weight: 500;
+      .lockup span {
+        font-family: var(--font-brand);
         font-size: 34px;
-        color: var(--fg2);
-        letter-spacing: -0.01em;
-      }
-      .tag b {
-        color: var(--fg);
         font-weight: 600;
+        letter-spacing: -0.015em;
+        line-height: 0.82;
       }
-      .rule {
-        width: 64px;
-        height: 3px;
-        background: var(--gold);
-        margin-top: 30px;
-      }
-      .cmd {
+      h1 {
         position: absolute;
-        bottom: 70px;
-        left: 80px;
-        font: 500 20px var(--mono);
-        color: var(--fg3);
+        left: 64px;
+        top: 214px;
+        width: 420px;
+        font-size: 76px;
+        font-weight: 600;
+        line-height: 0.98;
+        letter-spacing: -0.04em;
+      }
+      .domain {
+        position: absolute;
+        left: 64px;
+        bottom: 56px;
+        font: 500 20px var(--font-mono);
+        color: var(--mut);
         letter-spacing: 0.02em;
       }
-      .cmd .p {
-        color: var(--gold);
-      }
-      .dom {
+      .shot {
         position: absolute;
-        bottom: 70px;
-        right: 64px;
-        font: 600 18px var(--mono);
-        color: var(--fg2);
-        letter-spacing: 0.04em;
+        left: 540px;
+        top: 96px;
+        width: 960px;
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
       }
     </style>
   </head>
   <body>
     <div id="card">
-      <div class="frame"></div>
-      <div class="stack">◢ HEARTHSCALE</div>
-      <div class="kick">LOCAL-AI NETWORKING</div>
-      <div class="center">
-        <div class="lock">
-          <svg width="120" height="94" viewBox="9 14 46 36" fill="none">
-            <g stroke="url(#g)" stroke-width="6" stroke-linecap="round">
-              <path d="M14 46V31" />
-              <path d="M23 46V24" />
-              <path d="M32 46V19" />
-              <path d="M41 46V24" />
-              <path d="M50 46V31" />
-            </g>
-            <defs>
-              <linearGradient id="g" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#ffd074" />
-                <stop offset="1" stop-color="#ff9d2e" />
-              </linearGradient>
-            </defs>
-          </svg>
-          <span class="wm">Hearthscale</span>
-        </div>
-        <div class="rule"></div>
-        <div class="tag">One click to bring your <b>local AI</b> online.</div>
+      <div class="lockup">
+        <svg width="46" height="36" viewBox="9 14 46 36" fill="none">
+          <g stroke="url(#g)" stroke-width="6" stroke-linecap="round">
+            <path d="M14 46V31" />
+            <path d="M23 46V24" />
+            <path d="M32 46V19" />
+            <path d="M41 46V24" />
+            <path d="M50 46V31" />
+          </g>
+          <defs>
+            <linearGradient id="g" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#ffd074" />
+              <stop offset="1" stop-color="#ff9d2e" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <span>Hearthscale</span>
       </div>
-      <div class="cmd"><span class="p">$</span> curl -fsSL hearthscale.com/install | sh</div>
-      <div class="dom">hearthscale.com</div>
+      <h1>Own your intelligence.</h1>
+      <div class="domain">hearthscale.com</div>
+      <img class="shot" src="../../apps/landing/public/shots/chat-dark.png" alt="" />
     </div>
   </body>
 </html>
