@@ -207,7 +207,7 @@ export const TERMS: LegalText = {
     {
       heading: 'Marketplace Apps',
       body: [
-        'The Marketplace offers Hearthscale’s own apps, which are free, and apps created and priced by third-party developers. A purchase of a third-party app pays its developer, and Hearthscale retains a share. Apps are scanned before listing and run in a sandbox that asks for permission before acting, but each third-party app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
+        'The Marketplace offers Hearthscale’s own apps, which are free, and apps created and priced by third-party developers. A purchase of a third-party app pays its developer, and Hearthscale retains a share. Apps are scanned before listing and run in a sandbox, and you choose how much each app may do without asking you, but each third-party app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
       ],
     },
     {
