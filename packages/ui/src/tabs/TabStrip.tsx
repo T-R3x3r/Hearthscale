@@ -1,8 +1,7 @@
 /**
  * A tile's strip of tabs, from its second tab on: the tabs share the
- * lane's width. The tab on screen wears the breadcrumb of a lone tab, the
- * app's mark and name and the title, with no plate, and its close mark;
- * the hovered tab widens and shows its close mark, and the
+ * lane's width. The tab on screen is the selected plate with its
+ * close mark; the hovered tab widens and shows its close mark, and the
  * workspace shows its hover card under it. A tab that opens widens from
  * nothing, and a tab that closes stays where it stood while it narrows to
  * nothing; its neighbours and the plus follow. A strip too narrow for its
@@ -28,8 +27,8 @@ import { DrivenDot } from './DrivenDot.js';
 import { TitleField } from './TitleField.js';
 
 /** The widths flex gives tabs of the given grow factors on `free` pixels,
- *  each at most its `max`. */
-function flexWidths(free: number, grows: number[], max: number[]): number[] {
+ *  each at most `max`. */
+function flexWidths(free: number, grows: number[], max: number): number[] {
   const widths = grows.map(() => 0);
   const frozen = grows.map(() => false);
   for (;;) {
@@ -40,8 +39,8 @@ function flexWidths(free: number, grows: number[], max: number[]): number[] {
     grows.forEach((g, i) => {
       if (frozen[i]) return;
       widths[i] = (left * g) / total;
-      if (widths[i] > max[i]!) {
-        widths[i] = max[i]!;
+      if (widths[i] > max) {
+        widths[i] = max;
         frozen[i] = true;
         capped = true;
       }
@@ -79,9 +78,8 @@ function shut(gap: number): Keyframe {
 }
 
 /** Where the hovered tab's left edge lands once the strip has made room for
- *  it, in the window's coordinates. The tab on screen takes the room of a
- *  hovered one. */
-function settledLeft(strip: HTMLElement, id: string, active: string): number {
+ *  it, in the window's coordinates. */
+function settledLeft(strip: HTMLElement, id: string): number {
   const tabs = [...strip.querySelectorAll<HTMLElement>(':scope > [data-tab]:not([data-leaving])')];
   const index = tabs.findIndex((el) => el.dataset.tab === id);
   const box = strip.getBoundingClientRect();
@@ -91,27 +89,21 @@ function settledLeft(strip: HTMLElement, id: string, active: string): number {
   const style = getComputedStyle(strip);
   const gap = parseFloat(style.columnGap) || 0;
   const grow = parseFloat(style.getPropertyValue('--tab-grow-hover')) || 1;
+  const max = parseFloat(getComputedStyle(tabs[0]!).maxWidth) || Infinity;
   const plus = strip.querySelector<HTMLElement>(':scope > .hs-lane-plus');
-  // Flex shares out what the tabs' own insets leave; a tab is its insets
-  // and its share, at most its widest.
-  const insets = tabs.map((el) => {
-    const s = getComputedStyle(el);
-    return parseFloat(s.paddingLeft) + parseFloat(s.paddingRight);
-  });
   const free =
     strip.clientWidth -
     parseFloat(style.paddingLeft) -
     parseFloat(style.paddingRight) -
     gap * (tabs.length - 1) -
-    (plus ? plus.offsetWidth + gap : 0) -
-    insets.reduce((sum, w) => sum + w, 0);
-  const shares = flexWidths(
+    (plus ? plus.offsetWidth + gap : 0);
+  const widths = flexWidths(
     free,
-    tabs.map((el, i) => (i === index || el.dataset.tab === active ? grow : 1)),
-    tabs.map((el, i) => (parseFloat(getComputedStyle(el).maxWidth) || Infinity) - insets[i]!),
+    tabs.map((_, i) => (i === index ? grow : 1)),
+    max,
   );
   let x = box.left + parseFloat(style.paddingLeft) - strip.scrollLeft;
-  for (let i = 0; i < index; i++) x += insets[i]! + shares[i]! + gap;
+  for (let i = 0; i < index; i++) x += widths[i]! + gap;
   return x;
 }
 
@@ -209,7 +201,7 @@ export function TabStrip({
 
   const hover = (id: string | null) => {
     setHovered(id);
-    onHover(id, id && strip.current ? settledLeft(strip.current, id, active) : 0);
+    onHover(id, id && strip.current ? settledLeft(strip.current, id) : 0);
   };
 
   // What the strip drew last, the closed tabs it still draws where they
@@ -305,43 +297,15 @@ export function TabStrip({
             }}
             onDoubleClick={() => onRenameStart(id)}
           >
-            {id === active ? (
-              <>
-                <span className="hs-toolbar-mark hs-lane-tab-mark">{tab.mark(18)}</span>
-                {tab.driven && <DrivenDot />}
-                <span className="hs-tab-label">
-                  <span className="hs-toolbar-label hs-lane-crumb-app">{tab.app}</span>
-                  {renaming === id ? (
-                    <>
-                      <span className="hs-breadcrumb-separator">/</span>
-                      <TitleField
-                        initial={tab.title}
-                        onDone={(title) => onRename(id, title === tab.title ? null : title)}
-                      />
-                    </>
-                  ) : (
-                    tab.title !== tab.app && (
-                      <>
-                        <span className="hs-breadcrumb-separator">/</span>
-                        <span className="hs-session-title hs-lane-crumb-title">{tab.title}</span>
-                      </>
-                    )
-                  )}
-                </span>
-              </>
+            <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
+            {tab.driven && <DrivenDot />}
+            {renaming === id ? (
+              <TitleField
+                initial={tab.title}
+                onDone={(title) => onRename(id, title === tab.title ? null : title)}
+              />
             ) : (
-              <>
-                <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
-                {tab.driven && <DrivenDot />}
-                {renaming === id ? (
-                  <TitleField
-                    initial={tab.title}
-                    onDone={(title) => onRename(id, title === tab.title ? null : title)}
-                  />
-                ) : (
-                  <span className="hs-tab-label">{tab.label ?? tab.title}</span>
-                )}
-              </>
+              <span className="hs-tab-label">{tab.label ?? tab.title}</span>
             )}
             <span
               className="hs-hovbox-ink hs-tab-close"

@@ -38,46 +38,6 @@
   display: none;
 }
 
-/* The tab on screen wears a lone tab's breadcrumb: no plate under it, the
-   breadcrumb's mark, type and inks, the room of a hovered tab for its
-   larger type, and its parts give way as the breadcrumb's do, the title
-   first. */
-.hs-lane .hs-lane-tab[data-sel='true'],
-.hs-lane .hs-lane-tab[data-sel='true']:hover {
-  flex-grow: var(--tab-grow-hover);
-  max-width: calc(var(--space) * 65 * var(--tab-grow-hover));
-  gap: var(--gap-inline);
-  background: none;
-  box-shadow: none;
-}
-
-.hs-lane-tab[data-sel='true'] > .hs-tab-label {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-inline);
-}
-
-.hs-lane-tab[data-sel='true'] .hs-lane-crumb-app {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hs-lane-tab[data-sel='true'] .hs-breadcrumb-separator {
-  flex: none;
-  padding: 0 var(--gap-label);
-}
-
-.hs-lane-tab[data-sel='true'] .hs-lane-crumb-title {
-  flex: 0 1000 auto;
-}
-
-.hs-lane-tab[data-sel='true'] .hs-lane-title-field {
-  font-size: var(--fs-lead);
-  font-weight: var(--fw-strong);
-}
-
 .hs-lane-tab:is([data-sel='true'], [data-hover='true']) > .hs-tab-close {
   display: grid;
 }

@@ -168,9 +168,8 @@ test('a session started elsewhere opens in its app’s tab, as a notification’
   await desktop.app.evaluate(({ BrowserWindow }, id) => {
     BrowserWindow.getAllWindows()[0]!.webContents.send('hs:open-session', id);
   }, session.id);
-  // The lane is a strip by now: the tab in front carries the title after
-  // its app's name, as a lone tab's breadcrumb does.
-  const title = page.locator('.hs-lane-tab[data-sel="true"] .hs-lane-crumb-title');
+  // The lane is a strip by now: the tab in front carries the title.
+  const title = page.locator('.hs-lane-tab[data-sel="true"] .hs-tab-label');
   await until(page, 'the session title in the lane', async () =>
     (await title.innerText()) === 'Planned elsewhere' ? true : null,
   );
