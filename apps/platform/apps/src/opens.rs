@@ -5,9 +5,12 @@
 //! through `Opens::file_of`. `POST /opens/link` checks a link
 //! `hearthscale://open?app=<id>&surface=<id>&path=<address>` and answers
 //! the surface it opens. `POST /opens/picked` gives an app the files the
-//! person picked for it in the system's dialog. A path in the deny-read
-//! set opens in no app below Bypass all permissions. The addresses are
-//! kept in `<data>/opens.json`, so a tab keeps its file through a restart.
+//! person picked for it in the system's dialog. `POST /opens/system`
+//! checks a file or a folder a window opens in the system's own program.
+//! A path in the deny-read set opens in no app below Bypass all
+//! permissions, and never in the system's program, which has no level.
+//! The addresses are kept in `<data>/opens.json`, so a tab keeps its file
+//! through a restart.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -231,6 +234,22 @@ impl Opens {
             resource_uri: self.address_of(&app, &path)?,
         };
         Ok(FileOpen::Opened(FileOpened { app, surface, file }))
+    }
+
+    /// A file or a folder a window opens in the system's own program: one
+    /// that exists, outside the deny-read set as written and by its real
+    /// path.
+    pub fn system(&self, body: &Value) -> Result<(), Refusal> {
+        let path = match body.get("path") {
+            Some(Value::String(path)) if body.is_object() && is_absolute(path) => path.clone(),
+            _ => return Err(invalid("the body is { path } with an absolute path")),
+        };
+        let path = resolve(Path::new(&path));
+        std::fs::metadata(&path).map_err(|e| invalid(read_words(&e)))?;
+        if reaches_any(&path, &self.deny_read) {
+            return Err(Refusal::new(ErrorCode::Refused, DENY_READ_WORDS));
+        }
+        Ok(())
     }
 
     /// Files the person picked for an app, each as a file opened in that

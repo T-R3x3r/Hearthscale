@@ -39,6 +39,7 @@ import type {
   LinkOpen,
   OpenedFile,
   PickedFiles,
+  SystemOpen,
   Grant,
   HarnessView,
   HostedView,
@@ -525,6 +526,9 @@ export interface Client {
     link(url: string): Promise<LinkOpen>;
     /** The files the person picked for an app, as files opened in it. */
     picked(body: PickedFiles): Promise<OpenedFile[]>;
+    /** Checks a file or a folder the window opens in the system's own
+     *  program; refused in words for a path in the deny-read set. */
+    system(body: SystemOpen): Promise<void>;
   };
   /**
    * The event stream from `after`, following the daemon across drops. A
@@ -858,6 +862,7 @@ export function connect(
       open: (request) => call('POST', '/opens', request),
       link: (url) => call('POST', '/opens/link', { url }),
       picked: (body) => call('POST', '/opens/picked', body),
+      system: (body) => act('POST', '/opens/system', body),
     },
     events: (after, signal) => follow(transport, after, signal),
   };

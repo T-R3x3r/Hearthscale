@@ -3486,6 +3486,14 @@ export interface FileOpenRequest {
   app?: string;
 }
 /**
+ * The body of `POST /opens/system`: a file or a folder the person opens
+ * in the system's own program, by its absolute path on the platform's
+ * machine.
+ */
+export interface SystemOpen {
+  path: string;
+}
+/**
  * The body of `POST /opens/picked`: files the person picked in the
  * system's dialog for an app, by their absolute paths on the platform's
  * machine. It answers each as an `OpenedFile` of that app.
