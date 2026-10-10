@@ -234,8 +234,10 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
         .as_ref()
         .and_then(|c| c.tools.as_deref())
         .unwrap_or_default();
+    // An app with MCP servers may offer any name, since those servers
+    // list their tools only when they run.
     for name in offered {
-        if !own.contains(name.as_str()) {
+        if !own.contains(name.as_str()) && m.mcp.is_none() {
             problems.push(format!(
                 "\"capabilities.tools\" offers \"{name}\", which is not declared"
             ));

@@ -50,16 +50,16 @@ Hearthscale reads your prompt files and the skills list again for each turn, so 
 
 The core tools Hearthscale implements:
 
-| Tool                                                        | What it does                                                                                                                                                                   |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `read`, `write`, `edit`, `find`, `grep`                     | Work with files inside the agent's [roots](/docs/developers/apps/roots).                                                                                                       |
-| `bash`, `bash_wait`                                         | Run a command in the sandbox. A command still running after `yield_s` seconds keeps running in the background; `bash_wait` reads it, answers its input or stops it.            |
-| `exec`, `exec_wait`                                         | Run a [program](#programs) that calls the agent's tools; `exec_wait` collects one that still runs.                                                                             |
-| `generate`                                                  | Make a picture, music, speech, a transcription or embeddings on the person's models.                                                                                           |
-| `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Start and steer [helpers](#helpers).                                                                                                                                           |
-| `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                            |
-| `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools, the tools of their MCP servers and the tools of the connectors the person attached. |
-| `workspace_open`                                            | Open a surface of an installed app beside the conversation, in a new tile, or as a tab when the window already holds four tiles. It runs at every level.                       |
+| Tool                                                        | What it does                                                                                                                                                                        |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`, `write`, `edit`, `find`, `grep`                     | Work with files inside the agent's [roots](/docs/developers/apps/roots).                                                                                                            |
+| `bash`, `bash_wait`                                         | Run a command in the sandbox. A command still running after `yield_s` seconds keeps running in the background; `bash_wait` reads it, answers its input or stops it.                 |
+| `exec`, `exec_wait`                                         | Run a [program](#programs) that calls the agent's tools; `exec_wait` collects one that still runs.                                                                                  |
+| `generate`                                                  | Make a picture, music, speech, a transcription or embeddings on the person's models.                                                                                                |
+| `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Start and steer [helpers](#helpers).                                                                                                                                                |
+| `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                                 |
+| `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): the tools of your app's MCP servers, other apps' offered tools and the tools of the connectors the person attached. |
+| `workspace_open`                                            | Open a surface of an installed app beside the conversation, in a new tile, or as a tab when the window already holds four tiles. It runs at every level.                            |
 
 Two more core tools come another way, and `tools` refuses their names: `finish`, which an agent gets by declaring a [result](#result), and `memory`, which it gets with a memory store by naming `memory` in its [roots](#memory).
 

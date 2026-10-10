@@ -10,10 +10,12 @@
 //!
 //! The model sees a tool as `<source>_<name>`; the wire name of an app's
 //! tool is `app:<id>/<name>`, also for one its MCP servers serve, and a
-//! connector's `connector:<id>/<tool>`. A declared tool the app does not
-//! offer, and a tool shown only to the app's own screens, stay out of
-//! every listing and search an agent reads; the one lookup by name finds
-//! them, for those screens to call.
+//! connector's `connector:<id>/<tool>`. A tool the app does not offer,
+//! declared or served by its MCP servers, and a tool shown only to the
+//! app's own screens, stay out of every listing and search another app's
+//! agent reads; the app's own agent reads the tools of its MCP servers
+//! there, and names its declared ones in its manifest. The one lookup by
+//! name finds them all, for the app's screens to call.
 
 use std::sync::Arc;
 
@@ -119,9 +121,9 @@ pub struct Capabilities {
 
 impl Capabilities {
     /// Every entry, seen from the calling app, with the tools only an
-    /// app's own screens reach through the catalogue: the declared ones it
-    /// does not offer, unless only agents may call them, and the ones its
-    /// MCP servers show only to them.
+    /// app's own screens reach through the catalogue: the ones it does not
+    /// offer, declared or served by its MCP servers, unless only agents
+    /// may call them, and the ones its MCP servers show only to them.
     fn all(&self, caller: &str) -> Vec<CapabilityEntry> {
         let mut out = Vec::new();
         let records = self.catalogue.records();
@@ -226,8 +228,25 @@ impl Capabilities {
                 });
             }
             // The tools the app's own MCP servers serve, beside the ones
-            // its backend declares, which keep their names.
-            out.extend(self.mcp.server_entries(&record.id, attached));
+            // its backend declares, which keep their names: the app's own
+            // agent reaches each one, and another app's agent only one the
+            // app offers; one it does not offer reaches its own views
+            // alone, as a declared tool does.
+            for entry in self.mcp.server_entries(&record.id) {
+                let served = &entry.id[entry.id.find('/').map_or(0, |i| i + 1)..];
+                if record.id == caller || offered.iter().any(|name| name.as_str() == served) {
+                    out.push(CapabilityEntry { attached, ..entry });
+                } else if entry
+                    .visibility
+                    .as_ref()
+                    .is_none_or(|v| v.contains(&ToolVisibility::App))
+                {
+                    out.push(CapabilityEntry {
+                        visibility: Some(vec![ToolVisibility::App]),
+                        ..entry
+                    });
+                }
+            }
         }
         out.extend(self.mcp.connector_entries(caller));
         for entry in self.market.entries() {

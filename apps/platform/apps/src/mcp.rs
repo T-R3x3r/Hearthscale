@@ -36,9 +36,8 @@ pub trait Mcp: Send + Sync {
     /// The entries of every connector's tools, seen from the calling app.
     fn connector_entries(&self, caller: &str) -> Vec<CapabilityEntry>;
     /// The entries of the tools an app's own MCP servers serve beyond the
-    /// ones its manifest declares; `attached` is the catalogue's word on
-    /// whether the calling app reaches the app's offers.
-    fn server_entries(&self, app: &str, attached: bool) -> Vec<CapabilityEntry>;
+    /// ones its manifest declares, as the app itself reaches them.
+    fn server_entries(&self, app: &str) -> Vec<CapabilityEntry>;
     /// The tool an entry of a connector or of an app's server runs as, or
     /// the refusal in words.
     fn tool_of(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String>;

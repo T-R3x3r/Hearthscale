@@ -22,9 +22,9 @@ pub const MANIFEST_API: u32 = 6;
 pub const APP_ID: &str = "^[a-z0-9][a-z0-9-]*$";
 /// A tool name may keep an underscore: third-party MCP tool names use it.
 const TOOL_NAME: &str = "^[a-zA-Z0-9_-]{1,64}$";
-/// A tool the host calls for the app's own screens, which one of the app's
-/// MCP servers may serve under an MCP name: a dot allowed, up to 128
-/// characters.
+/// A tool a manifest names, for the app's own screens or for other apps,
+/// which one of the app's MCP servers may serve under an MCP name: a dot
+/// allowed, up to 128 characters.
 const HOST_TOOL: &str = "^[a-zA-Z0-9_.-]{1,128}$";
 const AGENT_NAME: &str = "^[a-z0-9][a-z0-9-]*$";
 /// An entry of `environment.network`: a host as the relay matches it, with
@@ -793,7 +793,9 @@ fn models_schema(generator: &mut SchemaGenerator) -> Schema {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
-    #[schemars(inner(regex(pattern = TOOL_NAME)))]
+    /// The tools other apps' agents reach: declared ones, or ones the
+    /// app's MCP servers serve.
+    #[schemars(inner(regex(pattern = HOST_TOOL)))]
     pub tools: Option<Vec<String>>,
     pub skills: Option<Vec<PackagePath>>,
 }

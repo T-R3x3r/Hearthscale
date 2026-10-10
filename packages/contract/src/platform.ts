@@ -2201,6 +2201,10 @@ export interface ToolDeclaration {
   visibility?: ToolVisibility[];
 }
 export interface Capabilities {
+  /**
+   * The tools other apps' agents reach: declared ones, or ones the
+   * app's MCP servers serve.
+   */
   tools?: string[];
   skills?: PackagePath[];
 }

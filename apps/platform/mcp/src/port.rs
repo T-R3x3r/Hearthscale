@@ -77,7 +77,7 @@ impl apps::mcp::Mcp for Mcp {
             .collect()
     }
 
-    fn server_entries(&self, app: &str, attached: bool) -> Vec<CapabilityEntry> {
+    fn server_entries(&self, app: &str) -> Vec<CapabilityEntry> {
         let Some(manifest) = self.catalogue.manifest(app) else {
             return Vec::new();
         };
@@ -130,7 +130,7 @@ impl apps::mcp::Mcp for Mcp {
                             .clone()
                             .unwrap_or_else(|| format!("its MCP server is {}", state_words(state)))
                     }),
-                    attached,
+                    attached: true,
                     visibility: visibility_of(&tool),
                 }
             })
