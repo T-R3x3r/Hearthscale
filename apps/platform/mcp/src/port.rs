@@ -128,7 +128,7 @@ impl apps::mcp::Mcp for Mcp {
                     reason: (!up).then(|| {
                         tool.problem
                             .clone()
-                            .unwrap_or_else(|| format!("its MCP server is {}", state_words(state)))
+                            .unwrap_or_else(|| format!("its MCP server {}", state_words(state)))
                     }),
                     attached: true,
                     visibility: visibility_of(&tool),

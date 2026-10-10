@@ -766,7 +766,7 @@ impl McpServer {
         let inner = locked(&self.inner);
         match (&inner.client, inner.state) {
             (Some(client), ConnectorState::Connected) => Ok(client.clone()),
-            (_, state) => Err(format!("the server is {}", state_words(state))),
+            (_, state) => Err(format!("the server {}", state_words(state))),
         }
     }
 
@@ -1084,15 +1084,17 @@ pub fn start_words() -> String {
     )
 }
 
+/// A server's state in plain words, after its subject: "the connector
+/// needs a sign-in".
 pub fn state_words(state: ConnectorState) -> &'static str {
     match state {
-        ConnectorState::Disabled => "disabled",
-        ConnectorState::Connecting => "connecting",
-        ConnectorState::Connected => "connected",
-        ConnectorState::NeedsAuth => "needs_auth",
-        ConnectorState::NeedsClientRegistration => "needs_client_registration",
+        ConnectorState::Disabled => "is turned off",
+        ConnectorState::Connecting => "is starting",
+        ConnectorState::Connected => "is connected",
+        ConnectorState::NeedsAuth => "needs a sign-in",
+        ConnectorState::NeedsClientRegistration => "needs a registered client",
         ConnectorState::Failed => "failed",
-        ConnectorState::Unavailable => "unavailable",
+        ConnectorState::Unavailable => "cannot run on this computer",
     }
 }
 
