@@ -217,7 +217,7 @@ test('the app’s page offers Bypass all permissions behind its warning', async 
   );
   assert.match(
     await warning.locator('.hs-confirm-body').innerText(),
-    /^Test coder's agent runs every command with no sandbox and no checks\./,
+    /^Test coder's agent runs every command, and its backend every program, with no sandbox and no checks\./,
   );
   assert.equal((await daemon.client.levels.get()).apps.coder, undefined, 'nothing changes yet');
 

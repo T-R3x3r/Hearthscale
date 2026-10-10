@@ -54,7 +54,7 @@ A click of yours inside an app's own screen is your act too: the app's tools tha
 
 ## Bypass all permissions {#bypass}
 
-**Bypass all permissions** removes every protection for one app. Its agent runs every command with no sandbox and with your own access. It can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message it reads can tell it to do harm, and nothing stops it.
+**Bypass all permissions** removes every protection for one app. Its agent runs every command, and its backend every program, with no sandbox and with your own access. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it.
 
 :::callout{type="warn" title="Use it only with an app and a model you trust"}
 Nothing asks, nothing is reviewed, and the [limits that remain](#floor) at every other level are gone. A mistake of the model, or an instruction hidden in something it reads, runs with everything you can do on this computer.

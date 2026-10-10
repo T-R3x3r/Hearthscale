@@ -4,9 +4,12 @@
 //! those hosts, the backend's own from a body that may send data out, and
 //! every address while its level is Full access. What the fence kept a
 //! program from is decided at its level when it ends; what is allowed goes
-//! to the later programs of the same scope. A deleted conversation and the
-//! end of the backend stop its programs.
+//! to the later programs of the same scope. The programs of an app at
+//! Bypass all permissions run outside the fence, with the person's own
+//! access. A deleted conversation and the end of the backend stop its
+//! programs.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +18,7 @@ use consent::ladder::{kept_floor, landed, review_refusal};
 use contract::authority::PermissionLevel;
 use contract::principal::PrincipalRef;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
-use fence::runs::{Watch, run, shell_quote};
+use fence::runs::{Watch, find_bash, run, shell_quote};
 use fence::{Folders, RunPolicy, WrapOptions, app_owner, conversation_owner};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
@@ -53,6 +56,44 @@ struct Start {
     level_app: String,
     outbound: bool,
     stop: CancellationToken,
+}
+
+/// A program of an app at Bypass all permissions: through bash, in the
+/// daemon's own environment, with nothing kept from it.
+async fn unfenced(
+    command: &str,
+    start: &Start,
+    on_output: &(dyn Fn(String) + Send + Sync),
+) -> Value {
+    let bash = match find_bash() {
+        Ok(bash) => bash,
+        Err(e) => return json!({ "exitCode": -1, "output": e }),
+    };
+    let argv = [
+        bash.to_string_lossy().into_owned(),
+        "-c".into(),
+        command.to_string(),
+    ];
+    let env: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    let outcome = run(
+        &argv,
+        &env,
+        &start.cwd,
+        start.wall,
+        RUN_OUTPUT_BYTES,
+        Watch {
+            stop: &start.stop,
+            on_update: Some(on_output),
+        },
+    )
+    .await;
+    match outcome {
+        Ok(outcome) => json!({
+            "exitCode": outcome.code.unwrap_or(-1),
+            "output": toolkit::js::trim(&outcome.output),
+        }),
+        Err(e) => json!({ "exitCode": -1, "output": e.to_string() }),
+    }
 }
 
 impl Hosts {
@@ -126,6 +167,22 @@ impl Hosts {
     /// from.
     async fn program(&self, running: &Running, call: Option<&RunningCall>, start: Start) -> Value {
         let deps = &self.options.deps;
+        let on_output = {
+            let isolate = running.isolate.clone();
+            let id = start.id.clone();
+            move |output: String| {
+                isolate.event("exec.output", json!({ "run": id, "output": output }));
+            }
+        };
+        let command = start
+            .argv
+            .iter()
+            .map(|a| shell_quote(a))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if deps.levels.level_for(&start.app) == PermissionLevel::Bypass {
+            return unfenced(&command, &start, &on_output).await;
+        }
         let approved = deps.fence.approved_in(&start.scope);
         let mut hosts = approved.hosts.clone();
         if start.outbound {
@@ -177,19 +234,6 @@ impl Hosts {
                 )
             })),
         };
-        let on_output = {
-            let isolate = running.isolate.clone();
-            let id = start.id.clone();
-            move |output: String| {
-                isolate.event("exec.output", json!({ "run": id, "output": output }));
-            }
-        };
-        let command = start
-            .argv
-            .iter()
-            .map(|a| shell_quote(a))
-            .collect::<Vec<_>>()
-            .join(" ");
         let label = format!("exec {}", start.app);
         let fenced = deps
             .fence

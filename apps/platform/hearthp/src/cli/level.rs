@@ -30,7 +30,7 @@ fn bypass_warning(app: &str) -> (String, String) {
     (
         format!("Bypass all permissions for {app}?"),
         format!(
-            "{app}'s agent runs every command with no sandbox and no checks. It can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message it reads can tell it to do harm, and nothing stops it. Use this only with an app and a model you trust."
+            "{app}'s agent runs every command, and its backend every program, with no sandbox and no checks. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it. Use this only with an app and a model you trust."
         ),
     )
 }
