@@ -1,5 +1,7 @@
-//! The model's view of a branch: the leaf path as chat messages, with the
-//! turn block on the newest user message, every tool result placed after
+//! The model's view of a branch: the leaf path as chat messages, with each
+//! turn's block after the message that started the turn, as the turn's
+//! `turn.started` entry keeps it, so a later request sends every earlier
+//! message unchanged; every tool result placed after
 //! the message that proposed its call in the model's call order, and
 //! adjacent messages of one role merged, because some chat templates
 //! refuse two in a row. A picture, the person's or one a tool answered,
@@ -204,6 +206,9 @@ pub struct ViewOptions<'a> {
     pub roots: &'a [SessionRoot],
     /// The skills the session's agent carries.
     pub skills: &'a [SkillRow],
+    /// The turn blocks the session's turns keep, by the message each
+    /// follows.
+    pub blocks: &'a HashMap<String, String>,
 }
 
 /// Whether a named path is a folder of its root.
@@ -388,8 +393,9 @@ fn message(role: ChatRole, content: ChatContent) -> ChatMessage {
 }
 
 /// The messages a branch sends, oldest first. Entries with no model-facing
-/// role, and replies that carried nothing, are left out.
-pub fn messages_of(path: &[Entry], turn_block: &str, options: &ViewOptions) -> Vec<ChatMessage> {
+/// role, and replies that carried nothing, are left out. `pending_block` is
+/// the block of a turn that has not started, for a look at the next request.
+pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -> Vec<ChatMessage> {
     let mut messages: Vec<ChatMessage> = Vec::new();
     let mut newest_user: Option<usize> = None;
     let mut results = HashMap::new();
@@ -466,6 +472,9 @@ pub fn messages_of(path: &[Entry], turn_block: &str, options: &ViewOptions) -> V
                 }
                 messages.push(message(ChatRole::User, compact(chat)));
                 newest_user = Some(messages.len() - 1);
+                if let Some(block) = options.blocks.get(&entry.id) {
+                    append_block(messages.last_mut().expect("just pushed"), block);
+                }
             }
             EntryBody::AppEntry {
                 app,
@@ -540,13 +549,17 @@ pub fn messages_of(path: &[Entry], turn_block: &str, options: &ViewOptions) -> V
         }
     }
     if let Some(at) = newest_user
-        && !turn_block.is_empty()
+        && !pending_block.is_empty()
     {
-        let content =
-            std::mem::replace(&mut messages[at].content, ChatContent::Text(String::new()));
-        messages[at].content = appended(content, turn_block, "");
+        append_block(&mut messages[at], pending_block);
     }
     merged(messages)
+}
+
+/// A turn block after the words of the message it belongs to.
+fn append_block(message: &mut ChatMessage, block: &str) {
+    let content = std::mem::replace(&mut message.content, ChatContent::Text(String::new()));
+    message.content = appended(content, block, "");
 }
 
 /// Adjacent messages of one role become one, joined by a blank line.

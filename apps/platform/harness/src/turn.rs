@@ -38,7 +38,7 @@ use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::schema::True;
 use ports::contract::session::{
     AgentPart, AgentStop, Ask, ComposerTarget, DescriptionFailure, Entry, EntryBody, ModelLocation,
-    SessionRoot, StopReason, Structured, ToolCall, ToolOutcome, Usage, UserPart,
+    SessionRoot, StopReason, Structured, ToolCall, ToolOutcome, TurnBlock, Usage, UserPart,
 };
 use ports::models::{Card, Frame};
 use ports::policy::Target;
@@ -207,6 +207,21 @@ impl HeldPrefix {
 fn asked_context(card: &Card, held: &HeldPrefix) -> Option<u64> {
     card.sized
         .then(|| window_for(held.prefix.tokens(), ASKED_ROOM_TOKENS))
+}
+
+/// The block each turn keeps, by the message it follows; a later turn after
+/// the same message, such as one run again, replaces an earlier one's.
+fn blocks_of(entries: &[Entry]) -> HashMap<String, String> {
+    let mut blocks = HashMap::new();
+    for entry in entries {
+        if let EntryBody::TurnStarted {
+            block: Some(block), ..
+        } = &entry.body
+        {
+            blocks.insert(block.after.clone(), block.text.clone());
+        }
+    }
+    blocks
 }
 
 /// A conversation of an app's default agent before its first message, as
@@ -1010,6 +1025,7 @@ impl Harness {
         let fold = fold_of(state);
         let projection = self.project(state, fold.as_ref(), &path, t.usable);
         let descriptions = descriptions_of(state);
+        let blocks = blocks_of(&state.entries);
         let messages = messages_of(
             &projection.path,
             block,
@@ -1019,6 +1035,7 @@ impl Harness {
                 summary: projection.summary.as_deref(),
                 roots: &held.roots,
                 skills: &held.skills,
+                blocks: &blocks,
             },
         );
         let history = self.estimate(session, state, &projection, &messages, t.prompt);
@@ -1057,7 +1074,16 @@ impl Harness {
         let (card, held) = self.sized(session, &state, &agent, card, false)?;
         let mut facts = turn_facts(&state);
         facts.extend(self.helper_ends(session, &state));
-        facts.extend(self.workspace_facts(session, &state.created.app, &held, card.context_tokens));
+        let path = self.ports.sessions.leaf_path(session)?;
+        let (window_facts, _) = self.workspace_facts(
+            session,
+            &state.created.app,
+            &held,
+            card.context_tokens,
+            &state.entries,
+            &path,
+        );
+        facts.extend(window_facts);
         let block = turn_block(&facts);
         let t = thresholds_of(card.context_tokens, held.prefix.tokens());
         let (_, _, history) = self.view_of(session, &state, &card, &held, &t, &block)?;
@@ -1595,19 +1621,46 @@ impl Harness {
     /// starts, with the tools of the apps whose screens the person sees,
     /// fenced, since it names apps and tools in their own words; then, for
     /// an agent with the bridge, how to call those tools. Nothing while no
-    /// window shows it. The tools are named here, never added to the
-    /// request's tool list, so the prefix stays the same while the person
-    /// looks at other apps.
+    /// window shows it, and nothing while the apps it shows and their tools
+    /// are the ones the last block on the branch named, so a turn adds
+    /// these lines only when they changed. With them comes the hash of the apps
+    /// and the tools, which the turn keeps. The tools are named here, never
+    /// added to the request's tool list, so the prefix stays the same while
+    /// the person looks at other apps.
     fn workspace_facts(
         &self,
         session: &str,
         app: &str,
         held: &HeldPrefix,
         window: u64,
-    ) -> Vec<String> {
+        entries: &[Entry],
+        path: &[Entry],
+    ) -> (Vec<String>, Option<String>) {
         let Some(shown) = self.ports.workspace.shown(session) else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
+        let mut apps = shown.apps.clone();
+        js::sort(&mut apps);
+        let mut tools: Vec<&str> = held
+            .seen
+            .bridge
+            .iter()
+            .filter(|t| !t.connector && shown.apps.contains(&t.source))
+            .map(|t| t.signature.as_str())
+            .collect();
+        tools.sort_unstable();
+        let key = sha256(&format!("{}\0{}", apps.join("\n"), tools.join("\n")));
+        let last = entries.iter().rev().find_map(|e| match &e.body {
+            EntryBody::TurnStarted {
+                shown: Some(shown),
+                block: Some(block),
+                ..
+            } if path.iter().any(|p| p.id == block.after) => Some(shown.as_str()),
+            _ => None,
+        });
+        if last == Some(key.as_str()) {
+            return (Vec::new(), None);
+        }
         let named = held.tool("tool_call").and_then(|_| {
             self.ports.capabilities.named(
                 app,
@@ -1616,18 +1669,21 @@ impl Harness {
             )
         });
         let Some(named) = named else {
-            return vec![fenced("workspace", &shown.words)];
+            return (vec![fenced("workspace", &shown.words)], Some(key));
         };
-        vec![
-            fenced(
-                "workspace",
-                &format!(
-                    "{}\nThe tools of these apps, and of the apps with no tile of their own:\n{named}",
-                    shown.words
+        (
+            vec![
+                fenced(
+                    "workspace",
+                    &format!(
+                        "{}\nThe tools of these apps, and of the apps with no tile of their own:\n{named}",
+                        shown.words
+                    ),
                 ),
-            ),
-            SHOWN_TOOLS_USE.into(),
-        ]
+                SHOWN_TOOLS_USE.into(),
+            ],
+            Some(key),
+        )
     }
 
     /// One line per helper that ended while its parent had no turn running,
@@ -1717,7 +1773,16 @@ impl Harness {
         };
         let mut facts = turn_facts(&state);
         facts.extend(self.helper_ends(session, &state));
-        facts.extend(self.workspace_facts(session, &app, &held, card.context_tokens));
+        let path = self.ports.sessions.leaf_path(session)?;
+        let (window_facts, shown) = self.workspace_facts(
+            session,
+            &app,
+            &held,
+            card.context_tokens,
+            &state.entries,
+            &path,
+        );
+        facts.extend(window_facts);
         if let Some(before) = &before {
             if before.memory_key != held.seen.memory_key {
                 facts.push("Your memory index changed since your previous turn.".into());
@@ -1734,6 +1799,14 @@ impl Harness {
                 facts.extend(bridge_changes(&before.bridge, &held.seen.bridge, waiting));
             }
         }
+        let block = turn_block(&facts);
+        let started_by = path.iter().rev().find_map(|e| match e.body {
+            EntryBody::UserMessage { .. } => Some(e.id.clone()),
+            _ => None,
+        });
+        let block = started_by
+            .filter(|_| !block.is_empty())
+            .map(|after| TurnBlock { after, text: block });
         let mut batch: Option<Vec<Pending>> = None;
         match &resume {
             None => {
@@ -1745,6 +1818,8 @@ impl Harness {
                         provider: card.provider.clone(),
                         location: card.location,
                         revision: held.revision.clone(),
+                        shown: shown.filter(|_| block.is_some()),
+                        block,
                     },
                     core_options(origin, true),
                 )?;
@@ -1831,7 +1906,6 @@ impl Harness {
                 // span that leaves the view is folded, and the view is built
                 // again.
                 let t = thresholds_of(card.context_tokens, held.prefix.tokens());
-                let block = turn_block(&facts);
                 let fresh = |s: &str| -> Result<SessionState, String> {
                     self.ports
                         .sessions
@@ -1839,7 +1913,7 @@ impl Harness {
                         .ok_or_else(|| format!("no session {s}"))
                 };
                 let mut state = fresh(session)?;
-                let mut built = self.view_of(session, &state, &card, &held, &t, &block)?;
+                let mut built = self.view_of(session, &state, &card, &held, &t, "")?;
                 if built.2 >= t.fold && !fold_failed {
                     let result = self
                         .fold(
@@ -1856,11 +1930,11 @@ impl Harness {
                         .await?;
                     fold_failed = !result.folded();
                     state = fresh(session)?;
-                    built = self.view_of(session, &state, &card, &held, &t, &block)?;
+                    built = self.view_of(session, &state, &card, &held, &t, "")?;
                 }
                 if self.clear_if_due(session, &state, &built.0, built.2, &t)? {
                     state = fresh(session)?;
-                    built = self.view_of(session, &state, &card, &held, &t, &block)?;
+                    built = self.view_of(session, &state, &card, &held, &t, "")?;
                 }
                 if signal.is_cancelled() {
                     stop = StopReason::Cancelled;

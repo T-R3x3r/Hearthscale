@@ -569,6 +569,15 @@ pub enum BudgetWhat {
     Rounds,
 }
 
+/// A turn's block and the message it follows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TurnBlock {
+    /// The id of the message that started the turn.
+    pub after: String,
+    /// The block as the model reads it after that message.
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ForkPoint {
     pub session: String,
@@ -679,6 +688,13 @@ pub enum EntryBody {
         provider: String,
         location: ModelLocation,
         revision: String,
+        /// The turn block the message that started the turn carries for
+        /// the model in this and every later request; none when nothing it
+        /// tells changed since the turns before.
+        block: Option<TurnBlock>,
+        /// A hash of the apps the window showed and of their tools, when the
+        /// block named them.
+        shown: Option<String>,
     },
     #[serde(rename = "turn.finished")]
     TurnFinished {
