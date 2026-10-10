@@ -107,7 +107,7 @@ export const PRIVACY: LegalText = {
     {
       heading: '9. Marketplace Apps',
       body: [
-        'Marketplace apps are created by Hearthscale and by third-party developers. Each runs in a sandbox and asks for permission before it acts. Any data a third-party app sends over the network is governed by that app and its developer, not by this policy.',
+        'Marketplace apps are created by Hearthscale and by third-party developers. Each runs in a sandbox, and you choose how much each app may do without asking you. Any data a third-party app sends over the network is governed by that app and its developer, not by this policy.',
       ],
     },
     {
