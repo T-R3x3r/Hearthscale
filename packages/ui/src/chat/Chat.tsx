@@ -178,6 +178,9 @@ export function Chat(props: ChatProps) {
   const composeBoxRef = useRef<HTMLDivElement | null>(null);
   const composer = useRef<ChatComposerHandle | null>(null);
   const mode = useRef<ScrollMode>('follow');
+  /** While anchored: whether the rows under the sent prompt fitted the
+   *  view at the last placing, so its end showed above the composer. */
+  const fitted = useRef(false);
   const restore = useRef<number | null>(null);
   const kept = useRef<{ row: HTMLElement; top: number } | null>(null);
   const sessionRef = useRef(sessionId);
@@ -615,6 +618,7 @@ export function Chat(props: ChatProps) {
         spacer.style.height = '0px';
         const below = vp.scrollHeight - prompt.offsetTop;
         const missing = vp.clientHeight - ANCHOR_OFFSET - below;
+        fitted.current = missing >= 0;
         spacer.style.height = `${Math.max(0, missing)}px`;
         vp.scrollTop = prompt.offsetTop - ANCHOR_OFFSET;
         return;
@@ -649,13 +653,18 @@ export function Chat(props: ChatProps) {
   }, [rows, place, restored]);
 
   // Late content, a picture arriving or a view growing, moves the end, and
-  // so does a viewport that grows or shrinks.
+  // so does a viewport that grows or shrinks. A viewport that a split or a
+  // resize changes keeps an end that showed in view: an anchored prompt
+  // whose rows fitted lets go of its place and follows the end.
   useEffect(() => {
     const content = contentRef.current;
     const vp = viewportRef.current;
     if (!content || !vp) return;
-    const observer = new ResizeObserver(() => {
+    const observer = new ResizeObserver((entries) => {
       if (restored()) return;
+      if (mode.current === 'anchor' && fitted.current && entries.some((e) => e.target === vp)) {
+        mode.current = 'follow';
+      }
       if (mode.current !== 'free') place();
     });
     observer.observe(content);
