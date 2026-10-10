@@ -44,6 +44,12 @@ as they are: `srt-win forget --prefix` releases them.
 
 ## Traps
 
+- **A row on disk is not trusted alone.** Another program that rewrites a
+  DACL takes the account's entries off with it, and seclogon then answers
+  `ERROR_DIRECTORY` for a working folder the account cannot open, which
+  reads like a mapped drive. Each acquire reads the DACL of every path its
+  holder holds and writes a missing entry again from the record; `exec`
+  names a mapped drive only when the drive check found one.
 - **A new state database is set up under the lock.** The switch into WAL
   reads the header and then upgrades to a write, and SQLite answers a busy
   upgrade with "database is locked" at once, whatever the busy timeout. The

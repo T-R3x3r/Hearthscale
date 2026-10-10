@@ -41,8 +41,10 @@ person's decision or on a step outside the repository.
   create the folder, owned by Administrators.
 - **One sandbox account per Windows user.** Every Windows user of one
   computer shares `hs-sandbox` and its folder grants, so one user's agent
-  can read and change the folders kept for another, and any local user can
-  read and decrypt the account's stored password.
+  can read and change the folders kept for another, any local user can
+  read and decrypt the account's stored password, and a release in one
+  user's record takes the account's ACEs off a folder that another user's
+  record holds until that user's next command writes them again.
 - **A site's permission request in an app's web page.** A site in an app's
   web page gets the camera, the microphone, the location and clipboard
   writes as its app declares them, for every site alike, with no question; a
