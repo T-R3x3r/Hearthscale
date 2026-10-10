@@ -281,6 +281,11 @@ person's decision or on a step outside the repository.
 
 ## First-party apps, in their own repositories
 
+- **The Whiteboard's pictures, copy as a picture and bring to front.** The
+  board holds no pictures (a pasted picture is refused), its "Copy to
+  clipboard as PNG" is hidden because it needs the `clipboard-write`
+  permission, a tool cannot bring its tab to the front, and a board is kept
+  in the app's store, whose one write holds at most 2 MB.
 - **Files and Terminal name their tabs.** The Files view names the file it
   shows and the Terminal view its folder, with `hearthscale/ui/set-tab`.
 - **The Files app's cut note for a file that is not UTF-8.** "This file
