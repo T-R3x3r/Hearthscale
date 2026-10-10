@@ -239,7 +239,8 @@ The grammar is: **every small change moves quickly on one decelerating
 curve**. A hover's plate and ink, a tip, the tab card and a row's actions
 that fade in and out, the search field's placeholder that
 moves aside, a menu or popover that comes in (a short fade from just above
-where it settles), and the moves inside a strip or the rail take `--dur`; a
+where it settles), a strip's tab that comes in (the same from just before
+it), and the moves inside a strip or the rail take `--dur`; a
 tile or a tab that opens takes `--dur-slow`. Each reads `--ease-out` and a
 duration token, or a count of `--dur` for a longer one. A menu that closes,
 a tile that closes, swaps, maximizes or restores, and content that appears

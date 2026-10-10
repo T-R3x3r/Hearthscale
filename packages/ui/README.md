@@ -198,7 +198,8 @@ property inside a `@container` or `@media` condition.
 **Motion.** Every small change moves quickly, and every move runs on one
 decelerating curve, `--ease-out`. A hover's plate and ink, a fade in or out
 (a tip, the tab card, a row's actions), a field's placeholder making way, a
-menu coming in from just above where it settles, and a move inside a strip
+menu coming in from just above where it settles, a strip's tab coming in
+from just before it, and a move inside a strip
 or the rail take `--dur`: the tab card's glide from tab to tab, the hovered
 tab's growth, a tab's close, each rung of the ladder (`--dur-stagger`
 apart), a rail plate making room, the switch. A tile or a tab that opens

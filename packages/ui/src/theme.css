@@ -403,16 +403,16 @@
     --grain-image: url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E');
     /* Motion: the one decelerating curve every move runs on; the short
        duration of a hover's plate and ink, a fade (a tip, the tab card, a
-       row's actions, a menu coming in), a field's placeholder making way
-       and a move inside a strip or the rail (the tab card's glide, a tab's
-       growth and close, a rung, the switch); the longer one of a tile or a
-       tab that opens, a meter's fill and a work block's chevron; and the
-       delay between the ladder's rungs. Content that appears and a menu
-       that closes are cuts. The loops keep periods of their own:
-       one turn of the working arc, one pass of a live label's shine, the
-       flash of a settings row a search landed on, and the time a long
-       label takes to scroll one pixel. A press moves the mark inside a
-       button, a hover lifts the button itself; both are inert until a
+       row's actions, a menu or a tab coming in), a field's placeholder
+       making way and a move inside a strip or the rail (the tab card's
+       glide, a tab's growth and close, a rung, the switch); the longer one
+       of a tile or a tab that opens, a meter's fill and a work block's
+       chevron; and the delay between the ladder's rungs. Content that
+       appears and a menu that closes are cuts. The loops keep periods of
+       their own: one turn of the working arc, one pass of a live label's
+       shine, the flash of a settings row a search landed on, and the time
+       a long label takes to scroll one pixel. A press moves the mark inside
+       a button, a hover lifts the button itself; both are inert until a
        theme gives them a value. */
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
     --dur: 0.15s;
@@ -986,6 +986,16 @@
   /* A tab's own box comes in the same way. */
   .hs-rview {
     animation: hsPop var(--dur) var(--ease-out);
+  }
+  /* A strip's tab comes in from just before where it settles. */
+  @keyframes hsPopX {
+    from {
+      opacity: 0;
+      transform: translateX(calc(var(--space) * -1.75));
+    }
+  }
+  .hs-ptab {
+    animation: hsPopX var(--dur) var(--ease-out);
   }
   /* The working arc of a session's status mark. */
   .hs-spin {
