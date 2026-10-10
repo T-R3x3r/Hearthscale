@@ -45,13 +45,14 @@ person's decision or on a step outside the repository.
   read and decrypt the account's stored password, and a release in one
   user's record takes the account's ACEs off a folder that another user's
   record holds until that user's next command writes them again.
-- **Folders every Windows account may write.** A folder made under a drive
-  root keeps the root's stock "Authenticated Users: Modify", so the sandbox
-  account writes it with no grant: a fenced command writes every such
-  folder of a second drive and folders such as `C:\temp` or `C:\dev`. The
-  setup's write-denies cover only the system's own world-writable folders;
-  a deny for the sandbox group on each fixed drive root would close the
-  rest, and writing it walks the whole drive once.
+- **Folders a fenced command reaches through Users or Everyone.** A
+  fenced command's token keeps both groups, as no program starts without
+  them. So a command reads every folder that a drive root's stock DACL
+  opens to `Users` (`C:\temp`, `C:\dev`, each folder of a second drive),
+  and writes the folders some installers open to `Users` or `Everyone` (on
+  the test PC a game launcher in `Program Files (x86)` and folders in
+  `ProgramData` with a DACL of their own). The file-system driver for the
+  Windows fence closes both.
 - **A site's permission request in an app's web page.** A site in an app's
   web page gets the camera, the microphone, the location and clipboard
   writes as its app declares them, for every site alike, with no question; a

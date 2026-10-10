@@ -5,10 +5,21 @@
 //!
 //! Token shape (the one that keeps Windows TLS working while
 //! isolating one run's processes from another's):
-//!   - `SidsToDisable = [BUILTIN\Administrators]` — flips Admins to
-//!     `SE_GROUP_USE_FOR_DENY_ONLY`. Belt-and-braces: the runner runs
-//!     as the sandbox account and normally lacks Admins; this covers
-//!     a machine where the account was added to Admins out-of-band.
+//!   - `SidsToDisable = [BUILTIN\Administrators, Authenticated Users,
+//!     INTERACTIVE, Performance Log Users]` — each turns
+//!     `SE_GROUP_USE_FOR_DENY_ONLY`: it still matches a deny ACE and
+//!     never grants. Admins is belt-and-braces: the runner runs as the
+//!     sandbox account and normally lacks Admins; this covers a machine
+//!     where the account was added to Admins out-of-band. The other
+//!     three give write on folders nobody gave the account:
+//!     Authenticated Users on every folder that inherits a drive root's
+//!     stock DACL (`C:\temp`, `C:\dev`, each folder of a second drive),
+//!     INTERACTIVE on `C:\Users\Public` and on folders installers copy
+//!     its DACL to, Performance Log Users on `C:\PerfLogs`. A command
+//!     cannot open WMI, whose namespaces admit Authenticated Users
+//!     (`tasklist /fi`, `Get-CimInstance`). `Users` and `Everyone` stay
+//!     enabled: with either deny-only no program starts, as the system's
+//!     own folders and objects admit a process through them.
 //!     **The logon SID is left ENABLED.**
 //!   - `LUA_TOKEN` flag — the token reads as a normal limited-user
 //!     token to NT components.
@@ -51,9 +62,11 @@ use crate::util::{pcwstr, wstr};
 /// LSA / registry edge cases that fire at Low IL don't apply.
 pub const IL_MEDIUM: u32 = 0x2000;
 
-/// `BUILTIN\Administrators`. Always added to `SidsToDisable` so an
-/// elevated broker still produces a non-admin child.
-const SID_BUILTIN_ADMINS: &str = "S-1-5-32-544";
+/// The groups [`make_sandbox_token`] turns deny-only:
+/// `BUILTIN\Administrators`, so an elevated broker still produces a
+/// non-admin child, then Authenticated Users, INTERACTIVE and
+/// Performance Log Users (see the module doc).
+const SIDS_TO_DISABLE: [&str; 4] = ["S-1-5-32-544", "S-1-5-11", "S-1-5-4", "S-1-5-32-559"];
 
 /// `SE_GROUP_INTEGRITY` attribute (winnt.h). Required on the
 /// `TOKEN_MANDATORY_LABEL.Label.Attributes` field.
@@ -99,14 +112,20 @@ pub fn open_self_token() -> Result<HANDLE> {
 /// doc). Returns a non-primary token; the caller duplicates to
 /// primary via [`to_primary`].
 pub fn make_sandbox_token(base: HANDLE) -> Result<HANDLE> {
-    // Disable only Administrators; the logon SID stays enabled so it
-    // can key the default DACL (below) and the child can attach the
-    // broker-granted station/desktop.
-    let admins = LocalPsid::from_string(SID_BUILTIN_ADMINS)?;
-    let disable = [SID_AND_ATTRIBUTES {
-        Sid: admins.as_psid(),
-        Attributes: 0,
-    }];
+    // The logon SID stays enabled so it can key the default DACL
+    // (below) and the child can attach the broker-granted
+    // station/desktop.
+    let sids = SIDS_TO_DISABLE
+        .iter()
+        .map(|s| LocalPsid::from_string(s))
+        .collect::<Result<Vec<_>>>()?;
+    let disable: Vec<SID_AND_ATTRIBUTES> = sids
+        .iter()
+        .map(|sid| SID_AND_ATTRIBUTES {
+            Sid: sid.as_psid(),
+            Attributes: 0,
+        })
+        .collect();
 
     // Privileges to delete: everything in `base` except
     // SeChangeNotifyPrivilege.
@@ -126,9 +145,9 @@ pub fn make_sandbox_token(base: HANDLE) -> Result<HANDLE> {
             None, // RestrictingSids — WRITE_RESTRICTED breaks Schannel
             &mut out,
         )
-        .context("CreateRestrictedToken(disable=[Admins])")?;
+        .context("CreateRestrictedToken(SIDS_TO_DISABLE)")?;
     }
-    // `admins` (which backs the disable-array PSID) drops here.
+    // `sids` (which backs the disable-array PSIDs) drops here.
 
     // Default DACL = SYSTEM + every logon SID + OWNER RIGHTS. The
     // logon SID is new per exec, so this scopes child-created object

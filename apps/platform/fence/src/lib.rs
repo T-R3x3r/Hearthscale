@@ -25,7 +25,8 @@
 //! the platform keychain and to reach the daemon's port, and the fence is
 //! reported as enforced only when both were blocked, both targets are
 //! reached outside the fence, and the fenced run wrote a file in its own
-//! folder, where a command keeps its home and its temporary files.
+//! folder, where a command keeps its home and its temporary files, and on
+//! Windows could not write in a folder that no one gave it.
 
 pub mod fetch;
 pub mod hosts;
@@ -511,7 +512,11 @@ impl Fence {
     /// wall ended, or a read the keychain did not answer, proves nothing
     /// either, and the probe says it did not finish. A fenced port try that
     /// did not write its file shows that a command cannot keep its files in
-    /// the fence's temp folder, and the probe names the folder.
+    /// the fence's temp folder, and the probe names the folder. On Windows
+    /// the port try also writes in a folder the probe makes in the root of
+    /// the temp folder's drive, which inherits the root's DACL and which no
+    /// owner gives: a write that lands there shows that a command writes
+    /// folders nobody gave it, and the probe names that folder.
     async fn prove(&self, opened: &Opened) -> SandboxReport {
         let bash = match find_bash() {
             Ok(bash) => text(&bash),
@@ -536,7 +541,22 @@ impl Fence {
                 .await
             }
         };
+        #[cfg(windows)]
+        let ungiven = match sandbox::Ungiven::make(&self.temp_dir) {
+            Ok(ungiven) => ungiven,
+            Err(e) => {
+                return not_enforced(&format!(
+                    "the probe could not make a folder that no one gave a fenced command ({e})"
+                ));
+            }
+        };
         let [keychain, port] = self.tries();
+        #[cfg(windows)]
+        let writing_port = format!(
+            ": > \"$HOME/{PROBE_FILE}\"; : > {}; exec {port}",
+            shell_quote(&text(&ungiven.path().join(PROBE_FILE)))
+        );
+        #[cfg(not(windows))]
         let writing_port = format!(": > \"$HOME/{PROBE_FILE}\"; exec {port}");
         let (out_keychain, out_port, in_keychain, in_port, host) = tokio::join!(
             self.own_credential(),
@@ -565,6 +585,13 @@ impl Fence {
                     return not_enforced(&format!(
                         "a fenced command cannot write in the fence's temp folder {}",
                         self.temp_dir.display()
+                    ));
+                }
+                #[cfg(windows)]
+                if ungiven.path().join(PROBE_FILE).exists() {
+                    return not_enforced(&format!(
+                        "a fenced command wrote in {}, a folder that no one gave it",
+                        ungiven.path().display()
                     ));
                 }
                 (

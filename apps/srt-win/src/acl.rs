@@ -17,6 +17,11 @@
 //! - `create` ⇒ `(A;;ADD_FILE|ADD_SUBDIRECTORY|TRAVERSE;;;<sid>)` (this
 //!   folder only) so the account can add an entry to a folder without
 //!   any right on what the folder already holds;
+//! - a `Modify` grant and a `create` also carry
+//!   `(A;OICIIO;FA;;;<user>)` for the real user: an entry the account
+//!   makes belongs to the account, and under a DACL that gives the user
+//!   no inheritable full control (a second drive's stock DACL) the user
+//!   could not change it, so no later grant, deny or release reached it;
 //! - `deny` ⇒ `(D;OICI;mask;;;<sid>)` on a deny target plus
 //!   `(D;OICI;FILE_DELETE_CHILD;;;<sid>)` on the parent;
 //! - install-time ambient write-denies (`ambient.rs`) reuse the deny
@@ -49,11 +54,11 @@ use windows::Win32::Security::{
     ACE_FLAGS, ACE_HEADER, ACE_REVISION, ACL, ACL_REVISION, ACL_SIZE_INFORMATION,
     AclSizeInformation, AddAccessAllowedAceEx, AddAccessDeniedAceEx, AddAce, CONTAINER_INHERIT_ACE,
     DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetLengthSid,
-    GetSecurityDescriptorControl, InitializeAcl, InitializeSecurityDescriptor, OBJECT_INHERIT_ACE,
-    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SE_DACL_AUTO_INHERITED,
-    SE_DACL_PROTECTED, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_CONTROL,
-    SetFileSecurityW, SetSecurityDescriptorControl, SetSecurityDescriptorDacl,
-    UNPROTECTED_DACL_SECURITY_INFORMATION,
+    GetSecurityDescriptorControl, INHERIT_ONLY_ACE, InitializeAcl, InitializeSecurityDescriptor,
+    OBJECT_INHERIT_ACE, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    SE_DACL_AUTO_INHERITED, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR,
+    SECURITY_DESCRIPTOR_CONTROL, SetFileSecurityW, SetSecurityDescriptorControl,
+    SetSecurityDescriptorDacl, UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ,
@@ -150,6 +155,9 @@ impl Mask {
 pub const OICI: ACE_FLAGS = ACE_FLAGS(CONTAINER_INHERIT_ACE.0 | OBJECT_INHERIT_ACE.0);
 /// No inheritance — the ACE applies to the object itself only.
 pub const NO_INHERIT: ACE_FLAGS = ACE_FLAGS(0);
+/// `(OI)(CI)(IO)`: the real user's entry, which reaches only the
+/// entries made in the folder after it.
+const USER_KEEPS: ACE_FLAGS = ACE_FLAGS(OICI.0 | INHERIT_ONLY_ACE.0);
 
 /// One row in an `&[Allow]` ACE list — `(SID, mask, inherit-flags)`.
 /// The SID is a string so the policy function reads as an
@@ -700,9 +708,11 @@ pub struct SbAceSet {
 
 impl SbAceSet {
     /// The set's entries as [`NewAce`]s for `sid`, in canonical
-    /// deny → deny-fdc → allow order, each as [`SbAce::entry`] writes it.
-    fn head_aces(&self, sid: PSID) -> Vec<NewAce> {
-        [
+    /// deny → deny-fdc → allow order, each as [`SbAce::entry`] writes it,
+    /// then the real user's [`USER_KEEPS`] entry when the account may make
+    /// entries in the folder.
+    fn head_aces(&self, sid: PSID, user: PSID) -> Vec<NewAce> {
+        let mut aces: Vec<NewAce> = [
             self.deny.map(SbAce::Deny),
             self.deny_fdc.then_some(SbAce::DenyFdc),
             self.grant.map(SbAce::Grant),
@@ -715,14 +725,28 @@ impl SbAceSet {
             (true, flags, mask) => NewAce::Deny(sid, mask, flags),
             (false, flags, mask) => NewAce::Allow(sid, mask, flags),
         })
-        .collect()
+        .collect();
+        if self.grant == Some(GrantMask::Modify) || self.create {
+            aces.push(NewAce::Allow(user, Mask::FILE_ALL.bits(), USER_KEEPS));
+        }
+        aces
     }
+}
+
+/// Whether an ACE is the real user's [`USER_KEEPS`] entry that
+/// [`SbAceSet::head_aces`] writes.
+fn is_user_keeps(hdr: &ACE_HEADER, body: &[u8], user_bytes: &[u8]) -> bool {
+    u32::from(hdr.AceType) == ACCESS_ALLOWED_ACE_TYPE
+        && u32::from(hdr.AceFlags & (INHERITANCE | INHERITED_ACE)) == USER_KEEPS.0
+        && ace_mask(body) == Some(Mask::FILE_ALL.bits())
+        && ace_sid_is(body, user_bytes)
 }
 
 /// Converge `canonical_path`'s explicit ACEs for `sandbox_sid` to
 /// exactly `set`. Idempotent — every existing explicit ACE for the
-/// SID (allow AND deny) is dropped, then `set`'s entries are
-/// prepended in canonical (deny-before-allow) order. A change that
+/// SID (allow AND deny), and the real user's entry the set writes, is
+/// dropped, then `set`'s entries are prepended in canonical
+/// (deny-before-allow) order. A change that
 /// passes nothing down to children keeps the inherited ACEs and is
 /// written through [`write_object_dacl`]. Otherwise inherited ACEs
 /// are dropped too; on the (common) unprotected DACL,
@@ -750,6 +774,11 @@ pub fn apply_sandbox_aces(canonical_path: &str, sandbox_sid: &str, set: SbAceSet
     let sid = LocalPsid::from_string(sandbox_sid)
         .with_context(|| format!("parse sandbox SID '{sandbox_sid}'"))?;
     let sid_bytes = sid.as_bytes();
+    let user = LocalPsid::from_string(&crate::sid::current_user_sid()?)?;
+    let user_bytes = user.as_bytes();
+    let ours = |hdr: &ACE_HEADER, body: &[u8]| {
+        ace_sid_is(body, sid_bytes) || is_user_keeps(hdr, body, user_bytes)
+    };
     // 1. Read the current DACL and its protection state. `sd` owns
     //    the buffer `old`/`keep` point into; it's freed after step
     //    4's write.
@@ -770,22 +799,33 @@ pub fn apply_sandbox_aces(canonical_path: &str, sandbox_sid: &str, set: SbAceSet
         .is_empty();
     if !passes_down {
         let kept = filter_aces(old, |hdr, body| {
-            hdr.AceFlags & INHERITED_ACE != 0 || !ace_sid_is(body, sid_bytes)
+            hdr.AceFlags & INHERITED_ACE != 0 || !ours(hdr, body)
         })?;
-        let new = rebuild_acl(kept.2, &set.head_aces(sid.as_psid()), &kept, &[])?;
+        let new = rebuild_acl(
+            kept.2,
+            &set.head_aces(sid.as_psid(), user.as_psid()),
+            &kept,
+            &[],
+        )?;
         return write_object_dacl(canonical_path, new.as_ptr(), &sd)
             .with_context(|| format!("recompose '{canonical_path}'"));
     }
     let protected =
         sd_dacl_protected(&sd).with_context(|| format!("recompose '{canonical_path}'"))?;
     // 2. Collect surviving explicit ACEs (drop inherited and any
-    //    explicit ACE whose SID == sandbox_sid — allow AND deny).
+    //    explicit ACE whose SID == sandbox_sid — allow AND deny — and
+    //    the real user's entry the set writes).
     let kept = filter_aces(old, |hdr, body| {
-        hdr.AceFlags & INHERITED_ACE == 0 && !ace_sid_is(body, sid_bytes)
+        hdr.AceFlags & INHERITED_ACE == 0 && !ours(hdr, body)
     })?;
     // 3. Build fresh ACL: set's entries (deny-first canonical order)
     //    then surviving explicit ACEs.
-    let new = rebuild_acl(kept.2, &set.head_aces(sid.as_psid()), &kept, &[])?;
+    let new = rebuild_acl(
+        kept.2,
+        &set.head_aces(sid.as_psid(), user.as_psid()),
+        &kept,
+        &[],
+    )?;
     // 4. Write back, preserving the DACL's protection state:
     //    UNPROTECTED so the kernel re-derives inherited ACEs from the
     //    parent, PROTECTED when inheritance was severed before we
