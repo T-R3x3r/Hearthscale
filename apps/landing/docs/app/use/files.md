@@ -65,7 +65,7 @@ A preview does not mean every model can read that file format. When a file canno
 
 ## Open a file {#open}
 
-Point at a file you sent in a conversation and choose **Open**. The file opens in the app that opens its kind, in a tab beside the conversation. When none does, a document, a picture, a sound or a video opens in the program your system uses for it. Hearthscale never hands a program, a script or a web page to your system that way. Below **Bypass all permissions**, no app opens a file inside a folder that holds credentials or a browser profile, and the program your system uses never opens one at any level.
+Point at a file you sent in a conversation and choose **Open**. The file opens in the app that opens its kind, in a tab beside the conversation. When none does, a document, a picture, a sound or a video opens in the program your system uses for it. Hearthscale never hands a program, a script or a web page to your system that way. Below **Bypass all permissions**, no app opens a file inside a folder that holds credentials or a browser profile, and the program your system uses for it never opens one, at any level.
 
 When a kind has more than one place to open, a menu asks where: **Open in** and an app's name for each of your apps that opens it, and **Open in the system app** for a document, a picture, a sound or a video. To stop the question for that kind, turn on **Always use this app for** and the kind, such as **Always use this app for .pdf files**, then choose. From then on, files of that kind open there at once, from a conversation and from an app. Change or clear the choice in [Settings → General](/docs/app/settings#files). When you remove or turn off that app, the choice goes, and the menu asks again.
 
