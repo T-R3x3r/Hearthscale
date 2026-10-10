@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { totalmem } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { parse } from 'acorn';
 import {
@@ -84,11 +85,13 @@ interface ScanResult {
   entry: MarketEntry | null;
 }
 
-/** The heap one scan may use: its syntax trees take tens of times the
- *  size of the code they read. */
-const SCAN_HEAP_MB = 128;
+/** The heap one scan may use, in MB: half the memory this process may use
+ *  (its container's limit, or the machine's memory where none is set), so
+ *  the api keeps the other half while a scan's syntax trees, which take
+ *  tens of times the size of the code they read, fill the worker. */
+const scanHeapMb = () => Math.floor((process.constrainedMemory() || totalmem()) / 2 / 2 ** 20);
 
-/** The scan of one asset, run in a worker thread with `SCAN_HEAP_MB` of
+/** The scan of one asset, run in a worker thread with `scanHeapMb` of
  *  heap, one scan at a time, so a package whose code is too large to read
  *  is refused and the api keeps its memory. What the scan throws, the
  *  promise rejects with. */
@@ -106,8 +109,8 @@ let scans: Promise<unknown> = Promise.resolve();
 /** The worker of one scan. Built, the worker module is a file Node runs.
  *  As TypeScript source under tsx, whose loader a worker does not
  *  inherit, it is loaded through tsx's `tsImport`. */
-function startWorker(input: ScanInput): Worker {
-  const options = { workerData: input, resourceLimits: { maxOldGenerationSizeMb: SCAN_HEAP_MB } };
+function startWorker(input: ScanInput, heapMb: number): Worker {
+  const options = { workerData: input, resourceLimits: { maxOldGenerationSizeMb: heapMb } };
   if (import.meta.url.endsWith('.js')) {
     return new Worker(new URL('./scan-worker.js', import.meta.url), options);
   }
@@ -120,8 +123,9 @@ function startWorker(input: ScanInput): Worker {
 }
 
 function scanInWorker(input: ScanInput): Promise<ScanResult> {
+  const heapMb = scanHeapMb();
   return new Promise((resolve, reject) => {
-    const worker = startWorker(input);
+    const worker = startWorker(input, heapMb);
     worker.once('message', resolve);
     worker.once('error', (error: NodeJS.ErrnoException) => {
       if (error.code !== 'ERR_WORKER_OUT_OF_MEMORY') return reject(error);
@@ -130,7 +134,7 @@ function scanInWorker(input: ScanInput): Promise<ScanResult> {
           {
             section: 'code',
             level: 'error',
-            message: `reading the code of ${input.asset.name} takes more than the ${SCAN_HEAP_MB} MB the scan may use; make its bundles smaller`,
+            message: `reading the code of ${input.asset.name} takes more than the ${heapMb} MB the scan may use; make its bundles smaller`,
           },
         ],
         passed: false,
