@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { InfoRow, Modal, ModelFit, SettingsButton, SettingsCard } from '@hearthscale/ui';
+import { InfoRow, Modal, ModelFit, SettingsButton, SettingsCard, sizeWords } from '@hearthscale/ui';
 import { post } from './daemon.ts';
 import type { InstallPlan } from '@hearthscale/contract';
-import { buildLabel, gb, hostLabel, roleLabel, type Host } from './types.ts';
+import { buildLabel, hostLabel, roleLabel, type Host } from './types.ts';
 
 const fileName = (path: string) => path.split('/').at(-1) ?? path;
 
@@ -60,7 +60,7 @@ export function InstallReview({
             sub={`${buildLabel(plan.runtime)} from ${plan.runtime.repo}`}
             value={
               <span className="hs-model-download-facts">
-                {gb(plan.cost.storeBytes - modelBytes)}
+                {sizeWords(plan.cost.storeBytes - modelBytes)}
               </span>
             }
           />
@@ -69,18 +69,18 @@ export function InstallReview({
             sub={`${[plan.label, roleLabel(plan.model.role), plan.model.quantization]
               .filter(Boolean)
               .join(', ')} (${plan.model.files.map((file) => fileName(file.path)).join(', ')})`}
-            value={<span className="hs-model-download-facts">{gb(modelBytes)}</span>}
+            value={<span className="hs-model-download-facts">{sizeWords(modelBytes)}</span>}
           />
           <InfoRow
             title="Download"
             sub={
               plan.cost.reusedBytes > 0
-                ? `${gb(plan.cost.reusedBytes)} already on this computer is kept.`
-                : `${gb(plan.cost.storeBytes)} kept on disk once installed.`
+                ? `${sizeWords(plan.cost.reusedBytes)} already on this computer is kept.`
+                : `${sizeWords(plan.cost.storeBytes)} kept on disk once installed.`
             }
             value={
               <span className="hs-model-download-facts">
-                {gb(plan.cost.fetchBytes)} of {gb(plan.cost.freeBytes)} free
+                {sizeWords(plan.cost.fetchBytes)} of {sizeWords(plan.cost.freeBytes)} free
               </span>
             }
           />

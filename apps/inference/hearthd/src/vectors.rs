@@ -255,7 +255,7 @@ async fn upstream(
             format!("{id} does not provide {role}"),
         ));
     }
-    let lease = state.serve(id).await?;
+    let lease = state.serve(id, None).await?;
     let (principal, kind) = principal_of(peer);
     state.note_surface(principal, kind, id);
     let (url, bearer) = state.router_target(&model.engine, path).await?;

@@ -236,21 +236,23 @@ export function ProvidersPage() {
 
   // Why the client is not supervising an engine, which the engine's own
   // record cannot say: the port is held by another program, or the
-  // Server stopped and supervision gave up on it.
+  // Server stopped, kept from starting on its own or given up on by
+  // supervision.
   const [server, setServer] = useState<ServerAppState | null>(null);
   useEffect(() => {
     const off = window.hearthscale.server.onState(setServer);
     void window.hearthscale.server.state().then(setServer);
     return off;
   }, []);
-  const stopped = server?.kind === 'stopped' ? server.exit : null;
+  const stopped = server?.kind === 'stopped';
+  const exit = server?.kind === 'stopped' ? server.exit : null;
   const supervision =
     server?.kind === 'conflict'
       ? server.reason
-      : stopped
-        ? `Server stopped with exit code ${stopped.code ?? 'none'}: ${stopped.lastLine}`
+      : exit
+        ? `Server stopped with exit code ${exit.code ?? 'none'}: ${exit.lastLine}`
         : null;
-  const deviceSub = supervision ?? (device?.message ? quoted(device.message) : null);
+  const deviceSub = supervision ?? (!stopped && device?.message ? quoted(device.message) : null);
   // The Server's window belongs to the Server that runs on this computer.
   const serverHere = server?.kind === 'running' || server?.kind === 'attached';
 
@@ -506,12 +508,14 @@ export function ProvidersPage() {
           id="device"
           title={device ? marked(device, 'This device') : 'This device'}
           help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one. Their settings are in the Server's own window."
-          value={device ? value(device, cards) : 'Not reachable'}
+          value={stopped ? 'Server stopped' : device ? value(device, cards) : 'Not reachable'}
           {...(deviceSub && { sub: deviceSub })}
         />
         {stopped && (
           <SettingsActions>
-            <Button onClick={() => void window.hearthscale.serverRetry()}>Retry</Button>
+            <Button onClick={() => void window.hearthscale.serverRetry()}>
+              {exit ? 'Retry' : 'Start'}
+            </Button>
           </SettingsActions>
         )}
         {library

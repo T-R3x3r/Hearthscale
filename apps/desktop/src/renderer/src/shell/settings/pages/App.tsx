@@ -683,7 +683,11 @@ function ModelSection({
           };
           const downloads =
             choice.card === null
-              ? entry.cards.filter((c) => c.state === 'absent' && thisServer.has(c.provider))
+              ? entry.cards.filter(
+                  (c) =>
+                    (c.state === 'absent' || c.state === 'downloading') &&
+                    thisServer.has(c.provider),
+                )
               : [];
           return [
             <InfoRow
@@ -712,7 +716,7 @@ function ModelSection({
                 title={c.label}
                 sub="Fits this app, and is not on this computer yet"
                 actions={
-                  pulling[c.id] === undefined ? (
+                  pulling[c.id] === undefined && c.state === 'absent' ? (
                     <Button icon={<DownloadGlyph size={13} />} onClick={() => download(c.id)}>
                       Download
                     </Button>

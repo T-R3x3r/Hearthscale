@@ -20,10 +20,12 @@ import type { PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 
 /** What one chat's composer shows of its models: one picker entry per
- *  kind, the pick, and the words of the model its next turn waits on. */
+ *  kind, the pick, the download of a card this computer's Server has not
+ *  downloaded, and the words of the model its next turn waits on. */
 export interface ChatModels {
   kinds: ModelPickerKind[];
   pick(kind: ModelKind, card: string | null): void;
+  download(card: string): void;
   waiting?: string;
 }
 
@@ -110,7 +112,9 @@ export function useComposer({
           .catch(() => {});
       }
     };
-    if (app.state !== 'enabled' || !models) return { kinds: [], pick, ...(waiting && { waiting }) };
+    const download = (card: string) => void client.models.pull(card).catch(() => {});
+    if (app.state !== 'enabled' || !models)
+      return { kinds: [], pick, download, ...(waiting && { waiting }) };
     const kinds = new Set<ModelKind>(Object.keys(app.manifest.models ?? {}) as ModelKind[]);
     if (agentKind) kinds.add(agentKind);
     const cardOf = (id: string | null | undefined) =>
@@ -138,6 +142,7 @@ export function useComposer({
         };
       }),
       pick,
+      download,
       ...(waiting && { waiting }),
     };
   };

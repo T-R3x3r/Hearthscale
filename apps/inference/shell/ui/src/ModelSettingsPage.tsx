@@ -8,6 +8,7 @@ import {
   SettingsSelect,
   SettingsTabs,
   SettingsTextArea,
+  sizeWords,
 } from '@hearthscale/ui';
 import type {
   CatalogModel,
@@ -19,7 +20,6 @@ import { del, get, post, put } from './daemon.ts';
 import {
   buildLabel,
   formatLabel,
-  gb,
   isDraftRole,
   isTextRole,
   params,
@@ -1221,7 +1221,7 @@ export function ModelSettingsPage({
                       <InfoRow title="Quantization" value={model.quantization} />
                     )}
                     {model.sizeBytes > 0 && (
-                      <InfoRow title="Download size" value={gb(model.sizeBytes)} />
+                      <InfoRow title="Download size" value={sizeWords(model.sizeBytes)} />
                     )}
                     {!!model.params && <InfoRow title="Parameters" value={params(model.params)} />}
                     {!!model.maxContextLength && (
@@ -1252,7 +1252,7 @@ export function ModelSettingsPage({
                             key={file.filename}
                             title={file.filename}
                             sub={file.part.replace(/[-_]+/g, ' ')}
-                            value={gb(file.sizeBytes)}
+                            value={sizeWords(file.sizeBytes)}
                           />
                         ))}
                       </SettingsCard>

@@ -7,7 +7,7 @@
 //! Every connect starts with the contract's handshake: a Server of another
 //! major serves nothing here and is not dialled again.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -78,9 +78,9 @@ pub struct CatalogModel {
     /// On `unavailable`, what the model needs to run, in words.
     pub reason: Option<String>,
     pub load: Option<JsNumber>,
-    /// Whether the computer holds the model with half of its system memory
-    /// left to everything else; stated for a model of a language runtime.
-    pub fits: Option<bool>,
+    /// Why this computer cannot hold the model with room to spare for
+    /// everything else, in the Server's words; none where it can.
+    pub cramped: Option<String>,
     /// What loading the model takes now, as the Server plans it.
     pub memory: Option<MemoryPlan>,
 }
@@ -118,17 +118,17 @@ fn card_kind(role: &str) -> Option<ModelKind> {
     }
 }
 
-/// Whether a row's model is on the machine.
+/// Whether a row's model is on the machine and can run there.
 fn is_present(row: &CatalogModel) -> bool {
-    !matches!(
+    matches!(
         row.state,
-        CatalogModelState::Absent | CatalogModelState::Unavailable | CatalogModelState::Failed
+        CatalogModelState::Present | CatalogModelState::Loading | CatalogModelState::Resident
     )
 }
 
 /// The rows of a catalogue that read pictures and are on the machine, with
-/// the names they show under.
-pub fn vision_rows(catalog: &ModelCatalog) -> HashMap<String, String> {
+/// the names they show under, in catalogue order.
+pub fn vision_rows(catalog: &ModelCatalog) -> Vec<(String, String)> {
     catalog
         .models
         .iter()
@@ -144,7 +144,6 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
         let Some(kind) = card_kind(&row.role) else {
             continue;
         };
-        let present = is_present(row);
         cards.push(ModelCard {
             id: format!("{provider}/{}", row.id),
             kind,
@@ -155,12 +154,11 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
             vision: Some(row.capabilities.vision),
             tools: Some(row.capabilities.tools),
             location,
-            state: if row.state == CatalogModelState::Absent {
-                CardState::Absent
-            } else if present {
-                CardState::Ready
-            } else {
-                CardState::Unavailable
+            state: match row.state {
+                CatalogModelState::Absent => CardState::Absent,
+                CatalogModelState::Downloading => CardState::Downloading,
+                _ if is_present(row) => CardState::Ready,
+                _ => CardState::Unavailable,
             },
             identity: Some(row.identity.clone()),
             reason: row
@@ -174,13 +172,15 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
 }
 
 /// The cards of the models a Server says this computer cannot hold with
-/// room to spare for everything else.
-pub fn cramped(provider: &str, catalog: &ModelCatalog) -> HashSet<String> {
+/// room to spare for everything else, each with the Server's words why.
+pub fn cramped(provider: &str, catalog: &ModelCatalog) -> HashMap<String, String> {
     catalog
         .models
         .iter()
-        .filter(|row| row.fits == Some(false))
-        .map(|row| format!("{provider}/{}", row.id))
+        .filter_map(|row| {
+            let words = row.cramped.clone()?;
+            Some((format!("{provider}/{}", row.id), words))
+        })
         .collect()
 }
 
@@ -411,7 +411,7 @@ impl Link {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .insert(model, state);
-                if before != Some(state) && state != CatalogModelState::Downloading {
+                if before != Some(state) {
                     self.refresh_later();
                 }
             }

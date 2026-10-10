@@ -9,13 +9,14 @@ import {
   SettingsSection,
   SettingsSelect,
   TrashGlyph,
+  percentWords,
+  sizeWords,
 } from '@hearthscale/ui';
 import { del, get, patch, post } from '../daemon.ts';
 import {
   accelerationName,
   buildLabel,
   formatLabel,
-  gb,
   roleLabel,
   runtimeName,
   type DaemonSettings,
@@ -149,7 +150,7 @@ export function RuntimePage({
                 ? installing
                   ? 'Installing'
                   : current.unused
-                    ? `Unused, ${gb(current.installedBytes)} on disk`
+                    ? `Unused, ${sizeWords(current.installedBytes)} on disk`
                     : selected && current.installed && current.status.state === 'compatible'
                       ? 'Active'
                       : current.installed
@@ -212,7 +213,7 @@ export function RuntimePage({
                               ? 'Installed'
                               : engine.engine === 'diffusers'
                                 ? 'Download Python & CUDA packages'
-                                : `Download ${gb(engine.fetchBytes)}`,
+                                : `Download ${sizeWords(engine.fetchBytes)}`,
                         isFork(engine) ? `from ${engine.repo}` : null,
                       ]
                         .filter(Boolean)
@@ -250,9 +251,7 @@ export function RuntimePage({
                         max={Math.max(1, installing.totalBytes)}
                       />
                       {installing.phase ??
-                        `${Math.round(
-                          (installing.receivedBytes / Math.max(1, installing.totalBytes)) * 100,
-                        )}%`}
+                        percentWords(installing.receivedBytes / Math.max(1, installing.totalBytes))}
                     </span>
                   ) : (
                     <>
@@ -264,7 +263,7 @@ export function RuntimePage({
                               ? 'Installing…'
                               : current.engine === 'diffusers'
                                 ? 'Install Python & CUDA packages'
-                                : `Install (${gb(current.fetchBytes)})`
+                                : `Install (${sizeWords(current.fetchBytes)})`
                           }
                           disabled={pending !== null || wrongPlatform}
                           onClick={() =>
@@ -492,13 +491,13 @@ export function RuntimePage({
         This computer
       </SettingsSection>
       <SettingsCard>
-        <InfoRow title="Memory" value={gb(host.memoryMib * 1024 * 1024)} />
+        <InfoRow title="Memory" value={sizeWords(host.memoryMib * 1024 * 1024)} />
         {host.devices.map((device) => (
           <InfoRow
             key={device.id}
             title={device.name}
-            sub={`${gb(device.freeMib * 1024 * 1024)} available`}
-            value={gb(device.totalMib * 1024 * 1024)}
+            sub={`${sizeWords(device.freeMib * 1024 * 1024)} available`}
+            value={sizeWords(device.totalMib * 1024 * 1024)}
           />
         ))}
         {host.devices.length === 0 && (

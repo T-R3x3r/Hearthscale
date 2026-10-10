@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { InstallPlan } from '@hearthscale/contract';
-import { InfoRow, SettingsButton, SettingsCard, SettingsSection } from '@hearthscale/ui';
+import { InfoRow, SettingsButton, SettingsCard, SettingsSection, sizeWords } from '@hearthscale/ui';
 import { post } from './daemon.ts';
-import { buildLabel, gb, roleLabel } from './types.ts';
+import { buildLabel, roleLabel } from './types.ts';
 
 /** Who a plan is for, in words: the requesting computer and, for an app's
  *  slot, the app and the slot. */
@@ -47,7 +47,7 @@ export function PlanInbox({ plans, onChanged }: { plans: InstallPlan[]; onChange
               `${roleLabel(plan.model.role)} on ${buildLabel(plan.runtime)}${
                 plan.install ? ', which is installed with it' : ''
               }${plan.select ? `, which becomes the active ${plan.runtime.engine} build` : ''}`,
-              `${plan.cost.fetchBytes === 0 ? 'Nothing to download' : `${gb(plan.cost.fetchBytes)} to download`}, ${gb(plan.cost.storeBytes)} on disk, ${gb(plan.cost.freeBytes)} free`,
+              `${plan.cost.fetchBytes === 0 ? 'Nothing to download' : `${sizeWords(plan.cost.fetchBytes)} to download`}, ${sizeWords(plan.cost.storeBytes)} on disk, ${sizeWords(plan.cost.freeBytes)} free`,
             ].join('. ')}
             value={
               <span className="hs-model-browser-line">

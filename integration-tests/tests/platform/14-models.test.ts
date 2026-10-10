@@ -34,7 +34,8 @@ import type {
 } from '../../../packages/contract/src/index.ts';
 
 const KINDS = ['chat', 'embedding', 'image', 'music', 'speech', 'transcription'] as const;
-const NOTHING = (kind: string) => `No ${kind} model is set and none is available on this computer.`;
+const NOTHING = (kind: string) =>
+  `No ${kind} model is set, and the Server on this computer is not running. Start it in Settings, Providers.`;
 const ROLE_KINDS = [...KINDS, 'utility'] as const;
 
 /** Whether this computer holds an Ollama install, where the daemon looks. */

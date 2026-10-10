@@ -35,14 +35,13 @@ import {
   TuneGlyph,
   Walkthrough,
   percentWords,
+  sizeWords,
   type WalkthroughCard,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { useAppPicture } from '../appPicture.ts';
 import { accountWords, engineWords, problemWords } from '../words.ts';
 import { PlatformEvents } from '../../events.ts';
-
-const gigabytes = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 /** The states that mean the file is on this computer. */
 const HELD = new Set<CatalogModel['state']>(['present', 'loading', 'resident']);
@@ -153,7 +152,7 @@ function ModelRow({
   return (
     <InfoRow
       title={model.name}
-      sub={`${model.role}, ${gigabytes(model.sizeBytes)}${model.reason ? `. ${model.reason}` : ''}`}
+      sub={`${model.role}, ${sizeWords(model.sizeBytes)}${model.reason ? `. ${model.reason}` : ''}`}
       value={
         held ? (
           'On this computer'
@@ -626,8 +625,16 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   });
 
   const rows = (library?.models ?? []).filter((m) => library?.tierModels.includes(m.id));
-  const modelsReady = rows.length > 0 && rows.every((m) => HELD.has(m.state));
-  const needsModels = libraryProblem !== null || rows.some((m) => !HELD.has(m.state));
+  const installing = library?.runtimesInstalling === true;
+  const modelsReady = !installing && rows.length > 0 && rows.every((m) => HELD.has(m.state));
+  const needsModels = libraryProblem !== null || installing || rows.some((m) => !HELD.has(m.state));
+  // The Server installs its runtimes and raises nothing here, so the card
+  // asks again while they install and at no other time.
+  useEffect(() => {
+    if (!installing) return;
+    const timer = setInterval(readLibrary, 2000);
+    return () => clearInterval(timer);
+  }, [installing, readLibrary]);
   if (showModels)
     steps.push({
       title: 'Getting your models ready.',
@@ -641,7 +648,10 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
             <Prose>Asking this computer&apos;s engine what it holds…</Prose>
           )}
           {libraryProblem !== null && <Retry message={libraryProblem} onRetry={readLibrary} />}
-          {library && rows.length === 0 && (
+          {installing && rows.length === 0 && (
+            <Prose>Setting up this computer&apos;s engine…</Prose>
+          )}
+          {library && !installing && rows.length === 0 && (
             <InfoRow title="This computer's engine offers no model." value={null} />
           )}
           {rows.map((m) => (

@@ -15,18 +15,21 @@ use tokio::sync::mpsc;
 use crate::Models;
 use crate::registry::Failed;
 
-/// A chosen chat card as a turn runs on it; a chat card is chosen only
-/// with its window.
-fn card_of(card: ModelCard) -> Result<Card, String> {
-    let context_tokens = card.context_tokens.ok_or("it states no context window")?;
-    Ok(Card {
-        id: card.id,
-        provider: card.provider,
-        label: card.label,
-        location: card.location,
-        context_tokens,
-        vision: card.vision == Some(true),
-    })
+impl Models {
+    /// A chosen chat card as a turn runs on it; a chat card is chosen only
+    /// with its window.
+    fn card_of(&self, card: ModelCard) -> Result<Card, String> {
+        let context_tokens = card.context_tokens.ok_or("it states no context window")?;
+        Ok(Card {
+            sized: self.registry.sizes_context(&card.provider),
+            id: card.id,
+            provider: card.provider,
+            label: card.label,
+            location: card.location,
+            context_tokens,
+            vision: card.vision == Some(true),
+        })
+    }
 }
 
 #[async_trait]
@@ -37,13 +40,15 @@ impl ports::models::Models for Models {
         agent: &AgentDefinition,
         session_model: Option<&str>,
     ) -> Result<Card, String> {
-        card_of(self.registry.resolve(app, agent, session_model)?)
+        self.card_of(self.registry.resolve(app, agent, session_model)?)
     }
 
     fn utility(&self, chat: Result<Card, String>) -> Result<Card, NoCard> {
         match self.registry.utility_role() {
             None => chat.map_err(|reason| NoCard { card: None, reason }),
-            Some(Ok(card)) => card_of(card).map_err(|reason| NoCard { card: None, reason }),
+            Some(Ok(card)) => self
+                .card_of(card)
+                .map_err(|reason| NoCard { card: None, reason }),
             Some(Err((card, reason))) => Err(NoCard {
                 card: Some(card),
                 reason,
@@ -192,12 +197,18 @@ impl ports::models::Models for Models {
             .into_iter()
             .map(|asset| {
                 let stored = self.assets.get(&asset).ok().flatten();
+                let media_type = stored
+                    .as_ref()
+                    .map(|a| a.media_type.clone())
+                    .unwrap_or_else(|| "application/octet-stream".into());
+                let text = media_type
+                    .starts_with("text/")
+                    .then(|| std::fs::read_to_string(self.assets.path(&asset)).ok())
+                    .flatten();
                 Made {
-                    media_type: stored
-                        .as_ref()
-                        .map(|a| a.media_type.clone())
-                        .unwrap_or_else(|| "application/octet-stream".into()),
+                    media_type,
                     name: stored.and_then(|a| a.references.into_iter().find_map(|r| r.name)),
+                    text,
                     asset,
                 }
             })

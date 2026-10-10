@@ -69,9 +69,35 @@ pub struct Runtime {
     pub last_frame: Option<Instant>,
     /// Why the last pull or load failed, until the next attempt.
     pub failed: Option<String>,
+    /// The most context a request has asked of the model since the Server
+    /// started; every load of it takes at least this much.
+    pub least_context: Option<u32>,
     /// Raised to stop the running pull at its next chunk, which leaves the
     /// part file for the next pull to carry on from.
     pub cancel: Option<Arc<AtomicBool>>,
+}
+
+/// A load config and the settings with the context a model's requests
+/// needed as their floor: over the context the config asks for, and over
+/// the shortest context the Server sizes a load to by itself.
+pub fn floored(
+    config: &LoadConfig,
+    settings: &crate::settings::Settings,
+    least: Option<u32>,
+) -> (LoadConfig, crate::settings::Settings) {
+    let Some(least) = least else {
+        return (config.clone(), settings.clone());
+    };
+    (
+        LoadConfig {
+            context_length: config.context_length.map(|asked| asked.max(least)),
+            ..config.clone()
+        },
+        crate::settings::Settings {
+            fit_min_context: settings.fit_min_context.max(least),
+            ..settings.clone()
+        },
+    )
 }
 
 impl Runtime {
@@ -409,6 +435,16 @@ impl AppState {
             .iter()
             .find(|m| m.id == id)
             .cloned()
+    }
+
+    /// The most context a request has asked of a model since the Server
+    /// started, which every load of it takes at least.
+    pub fn least_context(&self, id: &str) -> Option<u32> {
+        self.runtime
+            .lock()
+            .unwrap()
+            .get(id)
+            .and_then(|r| r.least_context)
     }
 
     pub fn models(&self) -> Vec<ModelRecord> {
@@ -1065,7 +1101,7 @@ impl AppState {
             settings.vision_model.clone(),
             settings.fit_min_context,
         );
-        let (engine_kinds, families, devices) = {
+        let (engine_kinds, families, devices, runtimes_installing) = {
             let engines = self.engines.lock().unwrap();
             let kinds: Vec<String> = engines
                 .rows
@@ -1081,7 +1117,12 @@ impl AppState {
                     (kind, builds)
                 })
                 .collect();
-            (kinds, families, engines.devices.clone())
+            (
+                kinds,
+                families,
+                engines.devices.clone(),
+                engines.installing(),
+            )
         };
         let snapshot = crate::memory::probe::snapshot(&devices);
         let limits = crate::memory::limits(&settings, &snapshot.system);
@@ -1180,6 +1221,8 @@ impl AppState {
                     let builds = families.get(&m.engine)?.as_ref()?;
                     let args = load::estimate_args(&config, &m, &library_models).ok()?;
                     let estimate = self.reads.surveyed(&m.id, builds, &args)?;
+                    let (config, settings) =
+                        floored(&config, &settings, rt.and_then(|r| r.least_context));
                     self.memory_plan(&m, &config, &estimate, &snapshot, &holders, &settings)
                 })
                 .flatten();
@@ -1205,7 +1248,11 @@ impl AppState {
                             }
                         })
                     })
-                    .filter(|context| *context > 0);
+                    .filter(|context| *context > 0)
+                    .map(|context| {
+                        rt.and_then(|r| r.least_context)
+                            .map_or(context, |least| context.max(least))
+                    });
                 // The window one request gets: the loaded pool over its
                 // slots while resident, the planned per-slot window before.
                 let context_tokens = instance
@@ -1251,16 +1298,18 @@ impl AppState {
                     unused: m.source.kind == "huggingface"
                         && !self.curated.contains(&m.id)
                         && !planned.contains(&m.id),
-                    fits: (families.contains_key(&m.engine)
+                    cramped: (families.contains_key(&m.engine)
                         && !library::is_draft(&m)
                         && library::present(&m))
                     .then(|| {
-                        crate::memory::roomy(
+                        crate::memory::cramped_words(
                             &snapshot,
                             &limits,
                             library::weights_mib(&m) + library::projector_mib(&m),
+                            &library::label(&m, &library_models, &self.curated),
                         )
-                    }),
+                    })
+                    .flatten(),
                     memory,
                 }
             })
@@ -1270,6 +1319,7 @@ impl AppState {
             tier: self.tier().into(),
             tier_bytes,
             tier_models: tier_rows.into_iter().map(|m| m.id).collect(),
+            runtimes_installing,
             vision_model,
             models,
         }
@@ -1313,16 +1363,29 @@ impl AppState {
         if library::is_draft(&model) {
             return Err(fail("invalid_request", "Auxiliary draft weights are selected through a target model's speculative decoding settings"));
         }
+        let label = self.label(&model);
         if self.engines.lock().unwrap().shape_of(&model.engine) != Some(Shape::Server) {
             return Err(fail(
                 "model_unavailable",
-                format!("{id} does not use a language runtime"),
+                format!("{label} does not use a language runtime"),
             ));
         }
         if !library::present(&model) {
-            return Err(fail("model_unavailable", format!("{id} is not downloaded")));
+            let downloading = self
+                .runtime
+                .lock()
+                .unwrap()
+                .get(id)
+                .is_some_and(|r| r.downloading.is_some());
+            return Err(fail(
+                "model_unavailable",
+                if downloading {
+                    format!("{label} is still downloading")
+                } else {
+                    format!("{label} is not downloaded")
+                },
+            ));
         }
-        let label = self.label(&model);
         let since = Instant::now();
         let mut noted = None;
         loop {
@@ -1374,6 +1437,25 @@ impl AppState {
         let settings = self.resolved_settings(model);
         let config = settings.load.with(request);
         let prompt = settings.prompt;
+        let least = self
+            .runtime
+            .lock()
+            .unwrap()
+            .get(id)
+            .and_then(|r| r.least_context);
+        if let Some((least, most)) = least
+            .zip(model.max_context_length)
+            .filter(|(least, most)| least > most)
+        {
+            return Err(fail(
+                "model_unavailable",
+                format!(
+                    "{label} reads at most {} tokens at once, and the request needs {}.",
+                    crate::memory::grouped(most.into()),
+                    crate::memory::grouped(least.into())
+                ),
+            ));
+        }
         {
             let engines = self.engines.lock().unwrap();
             load::validate_supported(
@@ -1401,6 +1483,7 @@ impl AppState {
                 .filter(|r| {
                     r.requested_config.as_ref() == Some(&config)
                         && r.loaded_prompt.as_ref() == Some(&prompt)
+                        && least.is_none_or(|least| r.context_length.is_some_and(|n| n >= least))
                 })
                 .and_then(|r| r.loaded_config.clone());
             if let Some(loaded) = loaded {
@@ -1452,6 +1535,7 @@ impl AppState {
         let holders = self.memory_holders().await;
         let snapshot = crate::memory::probe::snapshot(&estimate.listed);
         let limits = crate::memory::limits(&settings_now, &snapshot.system);
+        let (floor, floor_settings) = floored(&config, &settings_now, least);
         let inputs = |snapshot, asked| crate::memory::plan::Inputs {
             snapshot,
             limits: &limits,
@@ -1460,14 +1544,14 @@ impl AppState {
             base_mib,
             checkpoints: config.context_checkpoints,
             spacing,
-            least_context: settings_now.fit_min_context,
+            least_context: floor_settings.fit_min_context,
             most_context: model.max_context_length,
             asked,
         };
         let mut planned = crate::memory::plan::plan(
             &estimate,
             &shape,
-            &inputs(&snapshot, config.context_length),
+            &inputs(&snapshot, floor.context_length),
             &label,
         );
         let limited = planned.limited;
@@ -1504,7 +1588,8 @@ impl AppState {
                 commit,
                 ..
             } => {
-                let reason = crate::memory::crowded_words(&label, need_mib, free_mib, commit);
+                let reason =
+                    crate::memory::crowded_words(&label, need_mib, free_mib, commit, least);
                 self.journal.note(format!("Refused {label}: {reason}"));
                 return Err(fail("model_unavailable", reason));
             }
@@ -1813,7 +1898,7 @@ impl AppState {
                 commit,
                 ..
             } => {
-                let reason = crate::memory::crowded_words(name, need_mib, free_mib, commit);
+                let reason = crate::memory::crowded_words(name, need_mib, free_mib, commit, None);
                 self.journal.note(format!("Refused {name}: {reason}"));
                 return Err(fail("model_unavailable", reason));
             }
@@ -2323,21 +2408,24 @@ impl AppState {
     /// under a residency lock no load keeps, and serves under the settings
     /// it was loaded with; changed settings wait for its next load. A model
     /// not resident is loaded first, unless just-in-time loading is off.
-    pub async fn serve(self: &Arc<Self>, id: &str) -> Result<Lease> {
+    pub async fn serve(self: &Arc<Self>, id: &str, least: Option<u32>) -> Result<Lease> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
+        if let Some(least) = least {
+            self.touch(id, |r| r.least_context = r.least_context.max(Some(least)));
+        }
         {
             let _plan = self.residency.lock().await;
             self.admit()?;
             // The router reports a load done before the plan has checked
             // it and recorded it resident.
-            let recorded = self
-                .runtime
-                .lock()
-                .unwrap()
-                .get(id)
-                .is_some_and(|r| r.loaded_at.is_some());
+            // A resident instance serves a request whose context it holds.
+            let recorded = self.runtime.lock().unwrap().get(id).is_some_and(|r| {
+                r.loaded_at.is_some()
+                    && r.least_context
+                        .is_none_or(|least| r.context_length.is_some_and(|n| n >= least))
+            });
             let loaded = self
                 .routers
                 .lock()
@@ -2353,7 +2441,10 @@ impl AppState {
         if !self.settings.read().unwrap().jit {
             return Err(fail(
                 "model_unavailable",
-                format!("{id} is not loaded, and this host does not load on demand"),
+                format!(
+                    "{} is not loaded, and this host does not load on demand",
+                    self.label(&model)
+                ),
             ));
         }
         let (_, lease) = self.ensure_loaded(id, &LoadConfig::default()).await?;

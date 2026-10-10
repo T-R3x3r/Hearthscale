@@ -273,7 +273,14 @@ pub fn completion_of(body: &Value) -> Result<Value, String> {
     }
     let mut request = serde_json::Map::new();
     request.insert("messages".into(), body["messages"].clone());
-    for field in ["tools", "format", "sampling", "reasoning", "repeatable"] {
+    for field in [
+        "tools",
+        "format",
+        "sampling",
+        "reasoning",
+        "repeatable",
+        "context",
+    ] {
         if truthy(body.get(field)) {
             request.insert(field.into(), body[field].clone());
         }

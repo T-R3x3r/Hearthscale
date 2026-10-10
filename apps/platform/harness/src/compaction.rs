@@ -40,6 +40,11 @@ const CLEAR_ROUNDS: u64 = 3;
 const TIER1_SHARE: f64 = 0.6;
 const FOLD_SHARE: f64 = 0.8;
 
+/// What a window keeps free for the reply: a share of it, never under the
+/// floor.
+const RESERVE_SHARE: f64 = 0.15;
+const RESERVE_FLOOR_TOKENS: u64 = 1_024;
+
 /// What a fold keeps verbatim.
 const FIRST_USER_TOKENS: u64 = 1_000;
 const USER_SHARE: f64 = 0.1;
@@ -48,6 +53,15 @@ const TAIL_SHARE: f64 = 0.2;
 /// The tail never takes more of the usable window than this, so a small
 /// window still leaves room for the fold's summary.
 const TAIL_CEILING_SHARE: f64 = 0.4;
+
+/// The least room a window leaves the conversation beside its prompt and
+/// its reply: what a fold keeps of the newest rounds at the least.
+pub const LEAST_ROOM_TOKENS: u64 = TAIL_MIN_TOKENS;
+
+/// The room a turn asks of a provider that loads the model with the context
+/// a request needs: the usable window whose tail ceiling holds the tail's
+/// least, so a turn of several rounds runs before anything folds.
+pub const ASKED_ROOM_TOKENS: u64 = (TAIL_MIN_TOKENS as f64 / TAIL_CEILING_SHARE) as u64;
 
 /// The summary's size: a share of what it folds, capped by the window,
 /// never under the floor.
@@ -90,7 +104,7 @@ pub struct Thresholds {
 }
 
 pub fn thresholds_of(window: u64, prompt: u64) -> Thresholds {
-    let reserve = 1024u64.max(floor(window, 0.15));
+    let reserve = RESERVE_FLOOR_TOKENS.max(floor(window, RESERVE_SHARE));
     let usable = window.saturating_sub(reserve).saturating_sub(prompt);
     Thresholds {
         window,
@@ -100,6 +114,13 @@ pub fn thresholds_of(window: u64, prompt: u64) -> Thresholds {
         tier1: floor(usable, TIER1_SHARE),
         fold: floor(usable, FOLD_SHARE),
     }
+}
+
+/// The smallest window whose usable part, by `thresholds_of`, still holds
+/// `room` tokens beside a prompt of `prompt` tokens.
+pub fn window_for(prompt: u64, room: u64) -> u64 {
+    let wanted = prompt + room;
+    (wanted + RESERVE_FLOOR_TOKENS).max((wanted as f64 / (1.0 - RESERVE_SHARE)).ceil() as u64)
 }
 
 /// The tokens the verbatim tail may hold in a usable window.
@@ -792,6 +813,7 @@ impl Harness {
                 }),
                 reasoning: Some(Reasoning::None),
                 repeatable: None,
+                context: None,
             };
             let completed = match self.complete_text(&summariser, &request, signal).await {
                 Ok(completed) => completed,

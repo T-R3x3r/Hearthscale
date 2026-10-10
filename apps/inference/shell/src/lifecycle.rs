@@ -24,6 +24,9 @@ pub enum Phase {
 pub struct Snapshot {
     pub phase: Phase,
     error: Option<String>,
+    /// The Server starts again on its own after it stops: the desktop owns
+    /// it with "Start Server automatically" on.
+    automatic: bool,
 }
 
 enum Command {
@@ -48,6 +51,7 @@ impl Lifecycle {
             snapshot: Mutex::new(Snapshot {
                 phase: Phase::Stopped,
                 error: None,
+                automatic: owned && automatic,
             }),
             commands: tx,
             automatic: AtomicBool::new(owned && automatic),
@@ -107,6 +111,8 @@ impl Lifecycle {
                         Ok(value) if value["automatic"].is_boolean() => {
                             let on = value["automatic"].as_bool().unwrap();
                             owner.automatic.store(on, Ordering::Release);
+                            let Snapshot { phase, error, .. } = owner.snapshot();
+                            owner.set(phase, error);
                             if on {
                                 let _ = owner.start();
                             }
@@ -123,7 +129,11 @@ impl Lifecycle {
 
     fn set(&self, phase: Phase, error: Option<String>) {
         tracing::info!(?phase, "Server state");
-        let snapshot = Snapshot { phase, error };
+        let snapshot = Snapshot {
+            phase,
+            error,
+            automatic: self.automatic.load(Ordering::Acquire),
+        };
         *self.snapshot.lock().unwrap() = snapshot.clone();
         let _ = self.app.emit("server-state", snapshot);
     }
@@ -152,7 +162,11 @@ impl Lifecycle {
         self.commands
             .send(command)
             .map_err(|_| "Server control is unavailable.")?;
-        *snapshot = Snapshot { phase, error: None };
+        *snapshot = Snapshot {
+            phase,
+            error: None,
+            automatic: self.automatic.load(Ordering::Acquire),
+        };
         let _ = self.app.emit("server-state", snapshot.clone());
         Ok(())
     }

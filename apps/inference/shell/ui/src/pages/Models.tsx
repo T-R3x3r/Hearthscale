@@ -13,12 +13,13 @@ import {
   SettingsSection,
   SettingsSelect,
   TrashGlyph,
+  sizeWords,
 } from '@hearthscale/ui';
 import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
-import { formatLabel, gb, isDraftRole, isTextRole, roleLabel, stateLabel } from '../types.ts';
+import { formatLabel, isDraftRole, isTextRole, roleLabel, stateLabel } from '../types.ts';
 
 export function ModelsPage({
   models,
@@ -131,7 +132,7 @@ export function ModelsPage({
               <>
                 <span>{roleLabel(model.role)}</span>
                 <span>{model.quantization || formatLabel(model.format)}</span>
-                {model.sizeBytes > 0 && <span>{gb(model.sizeBytes)}</span>}
+                {model.sizeBytes > 0 && <span>{sizeWords(model.sizeBytes)}</span>}
                 <ModelCapabilities capabilities={model.capabilities} />
                 {model.memory && <ModelMemory plan={model.memory} />}
               </>
@@ -256,7 +257,7 @@ export function ModelsPage({
                 value={visionModel ?? ''}
                 disabled={pending !== null}
                 options={[
-                  { value: '', label: 'None' },
+                  { value: '', label: 'Automatic' },
                   ...visionModels.map((model) => ({ value: model.id, label: model.label })),
                   ...(visionModel && !visionModels.some((model) => model.id === visionModel)
                     ? [

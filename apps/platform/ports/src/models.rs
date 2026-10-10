@@ -23,6 +23,10 @@ pub struct Card {
     pub context_tokens: u64,
     /// Whether the model reads a picture's pixels.
     pub vision: bool,
+    /// Whether the provider loads the model with at least the context a
+    /// request states: a Hearthscale Server does, so the window grows to
+    /// what a turn needs.
+    pub sized: bool,
 }
 
 /// How far the engine has read a request's prompt, in tokens: `cache` of
@@ -96,12 +100,14 @@ pub struct Generation<'a> {
     pub call: &'a str,
 }
 
-/// One asset a job made.
+/// One asset a job made, with its words where it is text, such as a
+/// transcript.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Made {
     pub asset: String,
     pub media_type: String,
     pub name: Option<String>,
+    pub text: Option<String>,
 }
 
 /// What a job made, and the name of the model that made it.

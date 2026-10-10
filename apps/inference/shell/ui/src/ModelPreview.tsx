@@ -11,6 +11,8 @@ import {
   SettingsSection,
   SettingsTextArea,
   SettingsFileInput,
+  percentWords,
+  sizeWords,
 } from '@hearthscale/ui';
 import type {
   CatalogModel,
@@ -372,7 +374,7 @@ export function ModelPreview({
             rendered.state === 'running'
               ? rendered.progress === 0
                 ? 'Loading model weights…'
-                : `${RUNNING_WORDS[kind]} ${Math.round(rendered.progress * 100)}%`
+                : `${RUNNING_WORDS[kind]} ${percentWords(rendered.progress)}`
               : rendered.state === 'waiting'
                 ? 'Waiting for the device…'
                 : 'Queued…',
@@ -500,7 +502,7 @@ export function ModelPreview({
           phase={phase ?? status}
           elapsed={elapsed}
           progress={progress}
-          detail={`${model.engine}, ${(model.sizeBytes / 1024 ** 3).toFixed(1)} GB of model assets${model.state === 'loading' ? ', loading into memory' : model.state === 'resident' ? ', resident in memory' : ''}. ${progress === null ? 'The runtime has not reported a measurable percentage yet.' : 'Progress reported by the runtime.'}`}
+          detail={`${model.engine}, ${sizeWords(model.sizeBytes)} of model assets${model.state === 'loading' ? ', loading into memory' : model.state === 'resident' ? ', resident in memory' : ''}. ${progress === null ? 'The runtime has not reported a measurable percentage yet.' : 'Progress reported by the runtime.'}`}
         />
       )}
       {startedAt !== null && (

@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use toolkit::js;
 
 use crate::dispatch::ToolRun;
+use crate::prompt::fenced;
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, text};
 
 /// The input schema of each kind, so a grammar-bound model and a refusal
@@ -197,14 +198,20 @@ impl Body for Generate {
             .map(|m| m.name.as_deref().unwrap_or(&m.asset))
             .collect();
         let one = names.len() == 1;
-        let mut content = text(format!(
+        let mut words = format!(
             "Made {} with {}. {} shown to the person; refer to {} by name, never as a link. Do not generate {} again unless the person asks for another.",
             names.join(", "),
             generated.label,
             if one { "It is" } else { "They are" },
             if one { "it" } else { "them" },
             if one { "it" } else { "them" },
-        ));
+        );
+        for (made, name) in generated.made.iter().zip(&names) {
+            if let Some(said) = &made.text {
+                words.push_str(&format!("\nThe text of {name}:\n{}", fenced(name, said)));
+            }
+        }
+        let mut content = text(words);
         content.extend(generated.made.into_iter().map(|m| Content::Asset {
             asset: m.asset,
             media_type: m.media_type,

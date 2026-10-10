@@ -12,6 +12,9 @@ export const BASE = 'http://127.0.0.1:7283';
 export interface ServerState {
   phase: 'starting' | 'running' | 'stopping' | 'stopped' | 'failed';
   error: string | null;
+  /** The Server starts again on its own after it stops: the desktop owns
+   *  it with "Start Server automatically" on. */
+  automatic: boolean;
 }
 
 export function serverStatus(): Promise<ServerState> {

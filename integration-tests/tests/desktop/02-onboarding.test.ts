@@ -82,7 +82,9 @@ async function expectedCards(): Promise<{ titles: string[]; libraryProblem: stri
   try {
     const library = await daemon.client.models.device();
     const rows = library.models.filter((m) => library.tierModels.includes(m.id));
-    needsModels = rows.some((m) => !['present', 'loading', 'resident'].includes(m.state));
+    needsModels =
+      library.runtimesInstalling ||
+      rows.some((m) => !['present', 'loading', 'resident'].includes(m.state));
   } catch (e) {
     libraryProblem = engineWords(e);
     needsModels = true;

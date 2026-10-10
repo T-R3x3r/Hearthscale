@@ -32,6 +32,9 @@ Set `stream` to `true` to receive the answer as server-sent events. Tool calls n
 | `logit_bias`           | Makes chosen token ids more or less likely.             |
 | `chat_template_kwargs` | Chat template values, such as `enable_thinking`.        |
 | `reasoning_effort`     | `"none"` turns thinking off for a model that reasons.   |
+| `context_tokens`       | The least context the model loads with for the request. |
+
+With `context_tokens`, the Server loads the model with at least that much context, part of it in system memory where graphics memory is short, or refuses the request in words when the computer cannot hold it. A model already loaded with less is loaded again once it is idle.
 
 To get a JSON object, send `"response_format": {"type": "json_object"}`. For a fixed shape, send `{"type": "json_schema", "json_schema": {"name": "answer", "schema": {...}}}`.
 

@@ -25,20 +25,13 @@ import {
   SettingsSelect,
   SettingsCard,
   Modal,
+  sizeWords,
 } from '@hearthscale/ui';
 import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
 import { useHubRelations, type HubRelations } from '../hub-discovery.ts';
 import { HubDownloads } from './HubDownloads.tsx';
-import {
-  formatLabel,
-  gb,
-  stateLabel,
-  tokens,
-  type Host,
-  type Found,
-  type Listing,
-} from '../types.ts';
+import { formatLabel, stateLabel, tokens, type Host, type Found, type Listing } from '../types.ts';
 
 type Sort = 'trending' | 'downloads' | 'likes' | 'updated';
 interface ModelPack {
@@ -358,7 +351,7 @@ function PackDetail({
       <SettingsCard>
         <div className="hs-model-download">
           <div className="hs-model-download-facts">
-            {formatLabel(pack.format)}, {pack.quantization}, {gb(pack.sizeBytes)}
+            {formatLabel(pack.format)}, {pack.quantization}, {sizeWords(pack.sizeBytes)}
           </div>
           <div className="hs-model-download-controls">
             <SettingsButton
@@ -588,7 +581,7 @@ export function ExplorePage({
                 }
                 name={pack.name}
                 summary={pack.description}
-                facts={`Speech synthesis, ${gb(pack.sizeBytes)}`}
+                facts={`Speech synthesis, ${sizeWords(pack.sizeBytes)}`}
                 status={
                   <ModelCapabilities
                     capabilities={{

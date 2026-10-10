@@ -38,7 +38,7 @@ Attach a picture and say what you want to know about it. A model that reads pict
 
 Choose a model that reads pictures when the details of the picture matter for the task.
 
-Pictures an agent makes show in the conversation in a frame of their final size. Hover a picture for **Save**, **Copy the picture** and **Open in the system app**. A sound plays in a small player with **Save**.
+Pictures an agent makes show in the conversation in a frame of their final size. Hover a picture for **Save**, **Copy the picture** and **Open in the system app**. A sound plays in a small player with **Save**, and a transcript of a recording shows its words in a card with **Save**.
 
 ### The lightbox {#lightbox}
 

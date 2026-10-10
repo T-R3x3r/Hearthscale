@@ -18,7 +18,7 @@ Ash opens in a tile, ready for a new conversation. Later, its sidebar lists your
 
 ### Choose a model
 
-Click the model's name in the composer's footer, beside **Attach** (**+**). **Automatic** lets Hearthscale pick the model that fits, and the button then names the model it picked, such as "Automatic (qwen3-8b)". You can also choose a model from any available provider. A local model may take a moment to load before its first reply.
+Click the model's name in the composer's footer, beside **Attach** (**+**). **Automatic** lets Hearthscale pick a model on this computer that fits, and the button then names the model it picked, such as "Automatic (qwen3-8b)". You can also choose a model from any available provider. A model that is not on this computer yet has **Download** on its row, and shows how far its download is. A local model may take a moment to load before its first reply.
 :::
 :::step
 

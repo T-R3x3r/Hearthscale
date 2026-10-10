@@ -144,6 +144,7 @@ impl Reviewer {
             }),
             reasoning: Some(Reasoning::None),
             repeatable: Some(True),
+            context: None,
         };
         let reply = match self.once(&card, &request, signal).await {
             Ok(reply) => reply,

@@ -240,12 +240,12 @@ pub struct CatalogModel {
     /// A Hub download outside the curated set that no plan names: nothing
     /// installed through a plan still counts on it.
     pub unused: bool,
-    /// Whether this computer holds the model and still leaves half of its
-    /// system memory to everything else, weighed from its total memory and
-    /// the model's files, never from what is free at the moment. Stated
-    /// for a present model of a language runtime.
+    /// Why this computer cannot hold the model and still leave half of its
+    /// system memory to everything else, in words, weighed from its total
+    /// memory and the model's files, never from what is free at the moment.
+    /// Stated for a present model of a language runtime that does not fit.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub fits: Option<bool>,
+    pub cramped: Option<String>,
     /// What loading the model takes now, as the memory broker plans it:
     /// stated for a present model of a language runtime that its build has
     /// read, and not while it is resident; for a present media model, what
@@ -286,6 +286,9 @@ pub struct ModelCatalog {
     pub tier_bytes: u64,
     /// The ids the tier offers this machine, in the tier's order.
     pub tier_models: Vec<String>,
+    /// The Server still installs a runtime the tier and its models wait
+    /// on; the tier settles once every one is in or has failed.
+    pub runtimes_installing: bool,
     pub vision_model: Option<String>,
     pub models: Vec<CatalogModel>,
 }

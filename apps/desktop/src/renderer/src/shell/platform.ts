@@ -150,6 +150,8 @@ export function usePlatform() {
   const [loads, setLoads] = useState<Record<string, { load: number | null; waiting?: string }>>({});
   const loadsRef = useRef(loads);
   loadsRef.current = loads;
+  // The share of each card's files on this computer while it downloads.
+  const [downloads, setDownloads] = useState<Record<string, number>>({});
   const [levels, setLevels] = useState<LevelState | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
   const [daemon, setDaemon] = useState<DaemonState | null>(null);
@@ -310,6 +312,8 @@ export function usePlatform() {
     loads,
     setLoads,
     loadsRef,
+    downloads,
+    setDownloads,
     levels,
     asks,
     setAsks,
@@ -360,6 +364,7 @@ export function usePlatformStream({
     setSuggestions,
     setLoads,
     loadsRef,
+    setDownloads,
     appsRef,
     dropSuggestion,
     refreshSessions,
@@ -474,6 +479,12 @@ export function usePlatformStream({
             void refreshAsks().catch(() => {});
             break;
           case 'model.residency': {
+            const progress = event.state === 'downloading' ? event.progress : undefined;
+            setDownloads((m) =>
+              progress?.totalBytes
+                ? { ...m, [event.model]: progress.receivedBytes / progress.totalBytes }
+                : dropKey(m, event.model),
+            );
             const loading = event.state === 'loading';
             const moved = loading !== event.model in loadsRef.current;
             setLoads((m) =>

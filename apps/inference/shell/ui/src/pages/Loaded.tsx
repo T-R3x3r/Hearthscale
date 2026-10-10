@@ -13,12 +13,12 @@ import {
   SettingsSection,
   Toggle,
   Tip,
+  sizeWords,
 } from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
 import { get, post } from '../daemon.ts';
 import {
   countdown,
-  gb,
   RENDER_KIND_LABELS,
   renderLabel,
   tokens,
@@ -57,7 +57,7 @@ function PoolRow({
   return (
     <InfoRow
       title={title}
-      sub={`${gb(modelsMib * MIB)} for models, ${gb(others * MIB)} other programs, ${gb(keptMib * MIB)} kept free, ${gb(headroomMib * MIB)} for a new model${runtimeView ? ', as the runtime reports it' : ''}`}
+      sub={`${sizeWords(modelsMib * MIB)} for models, ${sizeWords(others * MIB)} other programs, ${sizeWords(keptMib * MIB)} kept free, ${sizeWords(headroomMib * MIB)} for a new model${runtimeView ? ', as the runtime reports it' : ''}`}
       value={
         <Meter
           value={totalMib > 0 ? used / totalMib : 0}
@@ -76,10 +76,12 @@ function holds(view: MemoryView | null, id: string): string | null {
   const { claim } = model;
   const graphics = Object.values(claim.devices).reduce((sum, mib) => sum + mib, 0);
   const parts = [
-    ...(graphics > 0 ? [`${gb(graphics * MIB)} graphics memory`] : []),
-    `${gb(claim.hostMib * MIB)} system memory`,
-    ...(claim.growthMib > 0 ? [`up to ${gb(claim.growthMib * MIB)} more as it serves`] : []),
-    ...(model.spilledMib > 0 ? [`${gb(model.spilledMib * MIB)} moved off the graphics card`] : []),
+    ...(graphics > 0 ? [`${sizeWords(graphics * MIB)} graphics memory`] : []),
+    `${sizeWords(claim.hostMib * MIB)} system memory`,
+    ...(claim.growthMib > 0 ? [`up to ${sizeWords(claim.growthMib * MIB)} more as it serves`] : []),
+    ...(model.spilledMib > 0
+      ? [`${sizeWords(model.spilledMib * MIB)} moved off the graphics card`]
+      : []),
   ];
   return `${parts.join(', ')}${claim.measured ? '' : ', estimated'}`;
 }

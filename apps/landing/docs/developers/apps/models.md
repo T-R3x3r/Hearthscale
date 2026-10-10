@@ -77,6 +77,7 @@ A request takes these fields:
 | `sampling`  | `{ temperature?, topP?, maxTokens? }`.                                                                                                                                                                                                                      |
 | `reasoning` | `none`, `auto` or `high`.                                                                                                                                                                                                                                   |
 | `format`    | `{ name?, schema }`: asks for JSON against the schema. A runtime that cannot do it refuses in its own words.                                                                                                                                                |
+| `context`   | The tokens of context your request needs at least. A Hearthscale Server loads the model with at least this many, or refuses the request in words before it runs; other providers use the context they have.                                                 |
 
 A call from inside a tool body counts against the budget of the turn that made the call.
 
