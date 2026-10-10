@@ -23,8 +23,9 @@
 //!
 //! The probe proves the fence once per boot: a fenced run tries to read
 //! the platform keychain and to reach the daemon's port, and the fence is
-//! reported as enforced only when both were blocked and both targets are
-//! reached outside the fence.
+//! reported as enforced only when both were blocked, both targets are
+//! reached outside the fence, and the fenced run wrote a file in its own
+//! folder, where a command keeps its home and its temporary files.
 
 pub mod fetch;
 pub mod hosts;
@@ -78,6 +79,10 @@ const PROBE_WALL: Duration = Duration::from_secs(10);
 
 /// The output a probe command keeps.
 const PROBE_BYTES: usize = 8_000;
+
+/// The file the fenced port try writes in its home, the run's own folder
+/// inside the fence's temp folder, before it starts curl.
+const PROBE_FILE: &str = "hearthscale-probe";
 
 /// The words a report without an enforced fence says about each level.
 const UNFENCED: &str = "Without it, Supervised asks before every shell command, Auto sends each one to the review, and Full access runs it";
@@ -412,7 +417,9 @@ impl Fence {
     /// script, and on a busy machine a script of a few commands takes longer
     /// than the probe's wall. The keychain try asks the system's keychain
     /// for the platform's own credential, each system with its own program.
-    /// The port try prints the HTTP status curl got, `000` when it got none.
+    /// The port try prints the HTTP status curl got, `000` when it got none;
+    /// inside the fence it first writes [`PROBE_FILE`] with a builtin of
+    /// bash and then execs curl, which forks nothing either.
     fn tries(&self) -> [String; 2] {
         let port = self.options.daemon_port;
         [
@@ -454,13 +461,14 @@ impl Fence {
         }
     }
 
-    /// One probe command inside the fence under a policy.
+    /// One probe command inside the fence under a policy, and whether its
+    /// run's own folder holds [`PROBE_FILE`] when it ends.
     async fn fenced_try(
         &self,
         command: &str,
         label: &str,
         policy: RunPolicy,
-    ) -> Result<runs::RunOutcome, String> {
+    ) -> Result<(RunOutcome, bool), String> {
         let fenced = self
             .wrap(
                 command,
@@ -486,8 +494,14 @@ impl Fence {
             },
         )
         .await;
+        let wrote = fenced
+            .own
+            .as_ref()
+            .is_some_and(|own| own.join(PROBE_FILE).is_file());
         fenced.release().await;
-        outcome.map_err(|e| e.to_string())
+        outcome
+            .map(|outcome| (outcome, wrote))
+            .map_err(|e| e.to_string())
     }
 
     /// Runs both tries inside the fence, the port try outside it, the read
@@ -495,7 +509,9 @@ impl Fence {
     /// inside the fence, all at once. A try whose target is not reached
     /// outside the fence proves nothing and stays untested; a run that its
     /// wall ended, or a read the keychain did not answer, proves nothing
-    /// either, and the probe says it did not finish.
+    /// either, and the probe says it did not finish. A fenced port try that
+    /// did not write its file shows that a command cannot keep its files in
+    /// the fence's temp folder, and the probe names the folder.
     async fn prove(&self, opened: &Opened) -> SandboxReport {
         let bash = match find_bash() {
             Ok(bash) => text(&bash),
@@ -521,11 +537,12 @@ impl Fence {
             }
         };
         let [keychain, port] = self.tries();
+        let writing_port = format!(": > \"$HOME/{PROBE_FILE}\"; exec {port}");
         let (out_keychain, out_port, in_keychain, in_port, host) = tokio::join!(
             self.own_credential(),
-            outside(port.clone()),
+            outside(port),
             self.fenced_try(&keychain, "probe", RunPolicy::default()),
-            self.fenced_try(&port, "probe", RunPolicy::default()),
+            self.fenced_try(&writing_port, "probe", RunPolicy::default()),
             self.host_try(),
         );
         let outside = match (out_keychain, out_port) {
@@ -536,13 +553,19 @@ impl Fence {
             _ => return not_enforced("the probe did not finish"),
         };
         let inside = match (in_keychain, in_port) {
-            (Ok(k), Ok(p)) if k.wall_timed_out || p.wall_timed_out => {
+            (Ok((k, _)), Ok((p, _))) if k.wall_timed_out || p.wall_timed_out => {
                 return not_enforced("the fenced probe did not finish");
             }
-            (Ok(k), Ok(p)) => {
+            (Ok((k, _)), Ok((p, wrote))) => {
                 #[cfg(windows)]
                 if let Some(why) = sandbox::not_started(&k).or_else(|| sandbox::not_started(&p)) {
                     return not_enforced(&why);
+                }
+                if !wrote {
+                    return not_enforced(&format!(
+                        "a fenced command cannot write in the fence's temp folder {}",
+                        self.temp_dir.display()
+                    ));
                 }
                 (
                     sandbox::read_keychain(&self.options.keychain_service, &k),
@@ -618,8 +641,8 @@ impl Fence {
             ..RunPolicy::default()
         };
         match self.fenced_try(&command, "probe host", policy).await {
-            Ok(outcome) if outcome.code == Some(0) => NodeTry::Ran,
-            Ok(outcome) => {
+            Ok((outcome, _)) if outcome.code == Some(0) => NodeTry::Ran,
+            Ok((outcome, _)) => {
                 let said: String = outcome
                     .output
                     .split_whitespace()
