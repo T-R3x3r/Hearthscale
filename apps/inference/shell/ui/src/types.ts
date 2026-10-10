@@ -148,7 +148,7 @@ export interface SurfaceRow {
   id: string;
   connected: boolean;
   since: number | null;
-  /** The models it asked for that are resident now. */
+  /** The labels of the models it asked for that are resident now. */
   models: string[];
 }
 

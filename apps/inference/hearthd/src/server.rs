@@ -2002,11 +2002,12 @@ async fn local_hf_token(Json(body): Json<HfToken>) -> Response {
 }
 
 /// Who uses this engine: this machine's platform and every granted peer,
-/// each with the models it asked for that are resident now. A grant that
-/// has asked for nothing is a row all the same, because it is the row its
-/// revoke sits on.
+/// each with the models it asked for that are resident now, by label. A
+/// grant that has asked for nothing is a row all the same, because it is
+/// the row its revoke sits on.
 async fn local_surfaces(State(state): State<SharedState>) -> Response {
     let resident = state.resident_ids().await;
+    let models = state.models();
     let connected: HashMap<String, u64> = state
         .peers
         .lock()
@@ -2019,14 +2020,15 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
         surfaces
             .get(principal)
             .map(|s| {
-                let mut models: Vec<String> = s
+                let mut held: Vec<String> = s
                     .models
                     .keys()
                     .filter(|id| resident.contains(id))
-                    .cloned()
+                    .filter_map(|id| models.iter().find(|model| model.id == *id))
+                    .map(|model| state.label(model))
                     .collect();
-                models.sort();
-                models
+                held.sort();
+                held
             })
             .unwrap_or_default()
     };
