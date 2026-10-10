@@ -19,7 +19,7 @@ Revoking also ends the computer's connection.
 To name a computer instead of picking it, give the first characters of its id, as `hearthd access` prints it. `access allow` also takes the whole endpoint id of a computer that has not dialled yet, so you can allow it before it asks.
 
 :::figure{caption="hearthd access: a computer whose allowance was taken back."}
-![hearthd access: one computer with its endpoint id cut to fit, the state allowance taken back, 3 dials and its last dial.](/docs/images/cli-access.png)
+![hearthd access: one computer with its endpoint id cut to fit, the state allowance taken back, 1 dial and its last dial.](/docs/images/cli-access.png)
 :::
 
 ## Answer install requests {#requests}
