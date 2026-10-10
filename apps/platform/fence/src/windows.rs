@@ -84,6 +84,31 @@ pub fn not_started(outcome: &RunOutcome) -> Option<String> {
         .flatten()
 }
 
+/// A folder the probe makes in the root of the drive that holds the
+/// fence's temp folder. It inherits the root's DACL, whose stock form
+/// gives every account Modify, and no owner gives it, so a fenced
+/// command's write there must be refused. It goes when dropped.
+pub struct Ungiven(PathBuf);
+
+impl Ungiven {
+    pub fn make(temp_dir: &Path) -> Result<Ungiven, String> {
+        let root = temp_dir.ancestors().last().unwrap_or(temp_dir);
+        let folder = root.join(format!("hearthscale-probe-{}", random_hex(8)));
+        std::fs::create_dir(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        Ok(Ungiven(folder))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Ungiven {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Where the sandbox account reads the helpers from.
 fn helper_dir() -> PathBuf {
     std::env::var_os("ProgramData")
