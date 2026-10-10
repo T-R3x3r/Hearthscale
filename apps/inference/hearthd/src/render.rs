@@ -93,6 +93,10 @@ pub enum JobState {
     Cancelled,
     Failed {
         error: String,
+        /// The contract's code of the failure, which a route that answers
+        /// the job's output answers with.
+        #[serde(skip)]
+        code: &'static str,
     },
 }
 
@@ -422,7 +426,7 @@ pub async fn output(state: &SharedState, id: String) -> anyhow::Result<Vec<u8>> 
                         .take()
                         .context("the media job finished without output")
                 }
-                JobState::Failed { error } => return Err(fail("engine_failed", error.clone())),
+                JobState::Failed { error, code } => return Err(fail(code, error.clone())),
                 JobState::Cancelled => {
                     return Err(fail("cancelled", "the media job was cancelled"))
                 }
@@ -514,12 +518,7 @@ pub async fn worker(state: SharedState, lane: Lane) {
                 continue;
             }
             Err(e) => {
-                state.renders.set(
-                    &id,
-                    JobState::Failed {
-                        error: crate::fail::message(&e),
-                    },
-                );
+                state.renders.set(&id, failed(&e));
                 if exclusive {
                     *state.renders.gate.lock().unwrap() = (Gate::Open, None);
                 }
@@ -541,27 +540,34 @@ pub async fn worker(state: SharedState, lane: Lane) {
         let outcome = run(&state, &id, &grant).await;
         let seconds = started.elapsed().as_secs_f64();
         state.release_job(&id);
-        let mut peak = None;
+        let mut held = None;
         let final_state = match outcome {
             _ if state.renders.cancelled(&id) => JobState::Cancelled,
-            Ok((output, held)) => {
+            Ok((output, peak)) => {
                 if let Some(job) = state.renders.jobs.lock().unwrap().get_mut(&id) {
                     job.output = Some(output);
                 }
-                peak = Some(held);
+                held = Some((peak, true));
                 JobState::Done
             }
-            Err(e) => JobState::Failed {
-                error: crate::fail::message(&e),
+            Err(e) => match e.downcast_ref::<crate::job::Outgrew>() {
+                Some(outgrew) => {
+                    held = Some((outgrew.peak, false));
+                    JobState::Failed {
+                        error: stopped(&state, &id, &grant, &outgrew.peak),
+                        code: "model_unavailable",
+                    }
+                }
+                None => failed(&e),
             },
         };
         if !matches!(final_state, JobState::Cancelled) {
-            record(&state, &id, &grant, seconds, peak);
+            record(&state, &id, &grant, seconds, held);
         }
         match &final_state {
             JobState::Done => tracing::info!(job_id = id, "Media worker finished"),
             JobState::Cancelled => tracing::info!(job_id = id, "Media worker cancelled"),
-            JobState::Failed { error } => {
+            JobState::Failed { error, .. } => {
                 tracing::error!(job_id = id, error, "Media worker failed")
             }
             _ => unreachable!("the media worker must finish with a terminal state"),
@@ -635,6 +641,7 @@ async fn one_at_a_time(state: &SharedState, id: &str) -> Admitted {
             id,
             JobState::Failed {
                 error: format!("Releasing text models for generation failed: {error:#}"),
+                code: "engine_failed",
             },
         );
         return Admitted::Ended;
@@ -727,14 +734,61 @@ async fn alone(state: &SharedState, id: &str) -> anyhow::Result<crate::state::Gr
     Ok(grant)
 }
 
+/// The state of a job that failed, with the code its failure carries.
+fn failed(error: &anyhow::Error) -> JobState {
+    JobState::Failed {
+        error: crate::fail::message(error),
+        code: crate::fail::code(error),
+    }
+}
+
+/// The words of a job whose process held more system memory than the
+/// computer could give it, noted among the memory decisions.
+fn stopped(
+    state: &SharedState,
+    id: &str,
+    grant: &crate::state::Grant,
+    peak: &crate::memory::probe::Peak,
+) -> String {
+    let (model, about) = state
+        .renders
+        .jobs
+        .lock()
+        .unwrap()
+        .get(id)
+        .map(|job| (job.model.clone(), job.about.clone()))
+        .unwrap_or_default();
+    let name = state
+        .model(&model)
+        .map_or(model, |record| state.label(&record));
+    let held = crate::memory::amount(peak.system_mib.unwrap_or(grant.ceiling_mib));
+    let ceiling = crate::memory::amount(grant.ceiling_mib);
+    let words = if grant.limited {
+        format!(
+            "{name} needs more than {held} of system memory for {about}, more than the \
+             {ceiling} the limits in Model defaults leave it, so the Server stopped it. Raise \
+             the limits, or choose a smaller model."
+        )
+    } else {
+        format!(
+            "{name} needs more than {held} of system memory for {about}, and the computer had \
+             {ceiling} free for it, so the Server stopped it. Close other programs, or choose \
+             a smaller model."
+        )
+    };
+    state.journal.note(format!("Stopped {name}: {words}"));
+    words
+}
+
 /// Appends the job's measurement to the record, and learns from what its
-/// process held where it ran to its end.
+/// process held where it ran to its end or was stopped for its memory:
+/// `held` is the most it held, and whether it ran to its end.
 fn record(
     state: &SharedState,
     id: &str,
     grant: &crate::state::Grant,
     seconds: f64,
-    peak: Option<crate::memory::probe::Peak>,
+    held: Option<(crate::memory::probe::Peak, bool)>,
 ) {
     use crate::measurements::{Record, Took};
     let Some((kind, model, units)) = state
@@ -747,7 +801,8 @@ fn record(
     else {
         return;
     };
-    let measured = peak.and_then(|peak| {
+    let ended = held.is_some_and(|(_, ended)| ended);
+    let measured = held.and_then(|(peak, _)| {
         Some(Took {
             graphics_mib: peak.graphics_mib,
             system_mib: peak.system_mib?,
@@ -756,9 +811,10 @@ fn record(
     if let Some(took) = measured {
         tracing::info!(
             job_id = id,
-            "{model}: held {:?} MiB of graphics memory and {} MiB of system memory at most; planned {:?} and {}",
+            "{model}: held {:?} MiB of graphics memory and {} MiB of system memory at most{}; planned {:?} and {}",
             took.graphics_mib,
             took.system_mib,
+            if ended { "" } else { " when it was stopped" },
             grant.planned.graphics_mib,
             grant.planned.system_mib
         );
@@ -771,6 +827,7 @@ fn record(
             },
             units,
             took,
+            ended,
         );
     }
     crate::measurements::append(&Record::Job {
@@ -781,7 +838,7 @@ fn record(
         units,
         tiled: grant.tiled,
         seconds,
-        ok: peak.is_some(),
+        ok: ended,
         planned: grant.planned,
         measured,
     });
@@ -803,19 +860,19 @@ async fn run(
             .ok_or_else(|| anyhow::anyhow!("job {id} has already run"))?;
         (job.model.clone(), job.prompt.clone(), input)
     };
-    // One-at-a-time mode gives a job the whole device, and no budget.
-    let budget_mib = grant.budget.values().next().copied();
     match input {
         Input::Image(mut input) => {
             input.vae_tiling |= grant.tiled;
-            image(state, id, &model, prompt, input, budget_mib).await
+            image(state, id, &model, prompt, input, grant).await
         }
         Input::Music { lyrics, config } => {
-            crate::music::generate(state, id, &model, prompt, lyrics, config, budget_mib).await
+            crate::music::generate(state, id, &model, prompt, lyrics, config, grant).await
         }
-        Input::Speech { config } => crate::audio::speak(state, id, &model, prompt, config).await,
+        Input::Speech { config } => {
+            crate::audio::speak(state, id, &model, prompt, config, grant.ceiling_mib).await
+        }
         Input::Transcription { wav, config, .. } => {
-            crate::audio::transcribe(state, id, &model, wav, config).await
+            crate::audio::transcribe(state, id, &model, wav, config, grant.ceiling_mib).await
         }
     }
 }
@@ -826,7 +883,7 @@ async fn image(
     model: &str,
     prompt: String,
     input: ImageInput,
-    budget_mib: Option<u64>,
+    grant: &crate::state::Grant,
 ) -> anyhow::Result<(Vec<u8>, crate::memory::probe::Peak)> {
     let record = state
         .model(model)
@@ -854,7 +911,8 @@ async fn image(
             .collect(),
         prompt,
         input,
-        budget_mib,
+        budget_mib: grant.budget_mib(),
+        ceiling_mib: grant.ceiling_mib,
     };
     let state = state.clone();
     let id = id.to_string();

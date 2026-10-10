@@ -454,15 +454,13 @@ async fn local_models_pin(
 #[derive(serde::Deserialize)]
 struct UnloadRequest {
     id: String,
-    #[serde(default)]
-    force: bool,
 }
 
 async fn local_models_unload(
     State(state): State<SharedState>,
     Json(req): Json<UnloadRequest>,
 ) -> Response {
-    match state.unload(&req.id, req.force).await {
+    match state.unload(&req.id).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => refuse(e),
     }
@@ -641,11 +639,13 @@ pub(crate) fn refuse(e: anyhow::Error) -> Response {
     error(status, e)
 }
 
+/// The ids of the models on this computer that a request may name: every
+/// downloaded model but draft weights.
 async fn v1_models(State(state): State<SharedState>) -> Response {
     let data: Vec<_> = state
         .models()
         .iter()
-        .filter(|model| !crate::library::is_draft(model))
+        .filter(|model| crate::library::present(model) && !crate::library::is_draft(model))
         .map(|m| json!({ "id": m.id, "object": "model", "owned_by": "hearthscale" }))
         .collect();
     Json(json!({ "object": "list", "data": data })).into_response()
@@ -1043,7 +1043,7 @@ async fn render_output(
     };
     let unfinished = match &job.state {
         crate::render::JobState::Done => None,
-        crate::render::JobState::Failed { error } => {
+        crate::render::JobState::Failed { error, .. } => {
             Some(format!("render {job_id} failed and has no output: {error}"))
         }
         crate::render::JobState::Cancelled => {
@@ -2002,11 +2002,12 @@ async fn local_hf_token(Json(body): Json<HfToken>) -> Response {
 }
 
 /// Who uses this engine: this machine's platform and every granted peer,
-/// each with the models it asked for that are resident now. A grant that
-/// has asked for nothing is a row all the same, because it is the row its
-/// revoke sits on.
+/// each with the models it asked for that are resident now, by label. A
+/// grant that has asked for nothing is a row all the same, because it is
+/// the row its revoke sits on.
 async fn local_surfaces(State(state): State<SharedState>) -> Response {
     let resident = state.resident_ids().await;
+    let models = state.models();
     let connected: HashMap<String, u64> = state
         .peers
         .lock()
@@ -2019,14 +2020,15 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
         surfaces
             .get(principal)
             .map(|s| {
-                let mut models: Vec<String> = s
+                let mut held: Vec<String> = s
                     .models
                     .keys()
                     .filter(|id| resident.contains(id))
-                    .cloned()
+                    .filter_map(|id| models.iter().find(|model| model.id == *id))
+                    .map(|model| state.label(model))
                     .collect();
-                models.sort();
-                models
+                held.sort();
+                held
             })
             .unwrap_or_default()
     };

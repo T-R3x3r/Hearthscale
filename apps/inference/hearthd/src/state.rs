@@ -207,12 +207,26 @@ pub struct Grant {
     /// part, or all a new load could have now where that is more. Empty
     /// for a job that runs one at a time with the whole device.
     pub budget: BTreeMap<String, u64>,
+    /// The most system memory the job's process may hold, in MiB: the
+    /// plan's part, or all a new load could have now where that is more.
+    pub ceiling_mib: u64,
+    /// The limits the person set in Model defaults hold the ceiling below
+    /// what the computer could give the job.
+    pub limited: bool,
     /// The image is drawn in tiles.
     pub tiled: bool,
     /// The runtime build that runs the job, which its measurement is
     /// learned for.
     pub build: String,
     pub planned: crate::measurements::Took,
+}
+
+impl Grant {
+    /// The graphics memory the job's runtime may take, in MiB; none for a
+    /// job that runs one at a time with the whole device.
+    pub fn budget_mib(&self) -> Option<u64> {
+        self.budget.values().next().copied()
+    }
 }
 
 /// How one try at a load ended.
@@ -1456,6 +1470,7 @@ impl AppState {
             &inputs(&snapshot, config.context_length),
             &label,
         );
+        let limited = planned.limited;
         // The fit tool reads the planned context again where the plan
         // weighed another length, so the load follows exact sizes.
         for _ in 0..3 {
@@ -1520,9 +1535,14 @@ impl AppState {
             .filter(|asked| *asked > planned.context)
         {
             self.journal.note(format!(
-                "Loaded {label} with {} of the {asked} tokens of context it is set to: the \
-                 computer has too little memory free for more.",
-                planned.context
+                "Loaded {label} with {} of the {} tokens of context it is set to: {}.",
+                crate::memory::grouped(planned.context.into()),
+                crate::memory::grouped(asked.into()),
+                if limited {
+                    "the limits in Model defaults allow no more"
+                } else {
+                    "the computer has too little memory free for more"
+                }
             ));
         }
         let buffers: std::collections::BTreeMap<String, u64> = budget
@@ -1830,16 +1850,22 @@ impl AppState {
         // and puts a part it does not see room for on the CPU: it may use
         // all a new load could have of the device now, while the ledger
         // holds the plan.
-        let room = {
+        let (room, unlimited) = {
             let listed = self.engines.lock().unwrap().devices.clone();
             let snapshot = crate::memory::probe::snapshot(&listed);
             let limits = crate::memory::limits(&settings, &snapshot.system);
-            crate::memory::headroom(&snapshot, &limits, &self.memory_holders().await).devices
+            let holders = self.memory_holders().await;
+            (
+                crate::memory::headroom(&snapshot, &limits, &holders),
+                crate::memory::headroom(&snapshot, &crate::memory::unlimited(&limits), &holders)
+                    .system_mib,
+            )
         };
+        let ceiling_mib = (need.host_mib + spill).max(room.system_mib);
         let given: BTreeMap<String, u64> = budget
             .iter()
             .map(|(device, mib)| {
-                let room = room.get(device).copied().unwrap_or(0);
+                let room = room.devices.get(device).copied().unwrap_or(0);
                 (device.clone(), (*mib).max(room))
             })
             .collect();
@@ -1865,6 +1891,8 @@ impl AppState {
         );
         let grant = Grant {
             budget: given,
+            ceiling_mib,
+            limited: unlimited > ceiling_mib,
             tiled: planned.tiled,
             build,
             planned: planned_took,
@@ -1888,8 +1916,16 @@ impl AppState {
         let label = self.label(model);
         let (build, planned, memory) =
             self.job_plan(model, request, &snapshot, &holders, &settings, &label)?;
+        let limits = crate::memory::limits(&settings, &snapshot.system);
+        let room = crate::memory::headroom(&snapshot, &limits, &holders).system_mib;
+        let unlimited =
+            crate::memory::headroom(&snapshot, &crate::memory::unlimited(&limits), &holders)
+                .system_mib;
+        let ceiling_mib = planned.need.host_mib.max(room);
         let grant = Grant {
             budget: BTreeMap::new(),
+            ceiling_mib,
+            limited: unlimited > ceiling_mib,
             tiled: planned.tiled,
             build,
             planned: planned.took(),
@@ -1897,14 +1933,17 @@ impl AppState {
         Ok((grant, memory))
     }
 
-    /// Adds what a finished job's process held to what later plans weigh.
+    /// Adds what a job's process held to what later plans weigh: all it
+    /// needed where it ran to its end, less than it needed where it was
+    /// stopped for its memory.
     pub fn learn_job(
         &self,
         key: crate::memory::media::Key,
         units: u64,
         took: crate::measurements::Took,
+        ended: bool,
     ) {
-        self.media.lock().unwrap().learn(key, units, took);
+        self.media.lock().unwrap().learn(key, units, took, ended);
     }
 
     /// The plan of a job of a present media model, for the request the
@@ -2349,24 +2388,22 @@ impl AppState {
     }
 
     /// Explicitly unloads a model, pinned or not; refused while a request
-    /// streams through it unless forced.
-    pub async fn unload(&self, id: &str, force: bool) -> Result<()> {
+    /// streams through it or it loads.
+    pub async fn unload(&self, id: &str) -> Result<()> {
         let _plan = self.residency.lock().await;
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
+        let label = self.label(&model);
         let active = self.active(id);
-        if active > 0 && !force {
-            return Err(fail(
-                "no_capacity",
-                format!("{id} is answering {active} request(s); it unloads when they end"),
-            ));
+        if active > 0 {
+            return Err(fail("no_capacity", busy(&label, active, "Unload it")));
         }
         if let Some(router) = self.routers.lock().await.get(&model.engine) {
             if router.status(id).map(|m| m.status) == Some(RouterStatus::Loading) {
                 return Err(fail(
                     "no_capacity",
-                    format!("{id} is loading; it can be unloaded once it is loaded"),
+                    format!("{label} is loading. Unload it once it has loaded."),
                 ));
             }
             router.unload(id).await?;
@@ -3008,16 +3045,14 @@ impl AppState {
                 entry.is_some_and(|r| r.downloading.is_some()),
             )
         };
+        let label = self.label(&model);
         if active > 0 {
-            return Err(fail(
-                "no_capacity",
-                format!("{id} is answering {active} request(s); it can be deleted when they end"),
-            ));
+            return Err(fail("no_capacity", busy(&label, active, "Delete it")));
         }
         if downloading {
             return Err(fail(
                 "no_capacity",
-                format!("{id} is downloading; cancel the download first"),
+                format!("{label} is downloading. Cancel the download first."),
             ));
         }
         if let Some(router) = self.routers.lock().await.get(&model.engine) {
@@ -3126,4 +3161,15 @@ impl AppState {
         self.renders.shutdown().await;
         self.router_stop_all().await;
     }
+}
+
+/// The refusal of an action on a model that answers requests, and when to
+/// take the action instead.
+fn busy(label: &str, active: u32, action: &str) -> String {
+    let (requests, end) = if active == 1 {
+        ("request", "it ends")
+    } else {
+        ("requests", "they end")
+    };
+    format!("{label} is answering {active} {requests}. {action} once {end}.")
 }

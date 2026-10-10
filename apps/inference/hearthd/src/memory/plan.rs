@@ -6,10 +6,13 @@
 use std::collections::BTreeMap;
 
 use super::probe::Snapshot;
-use super::{amount, crowded_words, decide, grouped, headroom, Decision, Holder, Limits, Need};
+use super::{
+    amount, crowded_words, decide, grouped, headroom, unlimited, Decision, Holder, Limits, Need,
+};
 use crate::fit::{Estimate, Load};
 
 /// What a plan weighs besides the estimate.
+#[derive(Clone, Copy)]
 pub struct Inputs<'a> {
     pub snapshot: &'a Snapshot,
     pub limits: &'a Limits,
@@ -44,6 +47,9 @@ pub struct Planned {
     pub checkpoints: Option<u32>,
     pub need: Need,
     pub decision: Decision,
+    /// The context is shorter than the settings ask for because of the
+    /// limits the person set in Model defaults, not only the memory free.
+    pub limited: bool,
 }
 
 /// Plans a load from an estimate at any context: the context the settings
@@ -51,6 +57,21 @@ pub struct Planned {
 /// shorter, down to the shortest a load may take, where the broker would
 /// not load it at that length.
 pub fn plan(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Planned {
+    let mut planned = fitted(estimate, load, inputs, name);
+    let limits = inputs.limits;
+    if inputs.asked.is_some_and(|asked| asked > planned.context)
+        && (limits.device_limit_mib.is_some() || limits.system_limit_mib.is_some())
+    {
+        let free = Inputs {
+            limits: &unlimited(limits),
+            ..*inputs
+        };
+        planned.limited = fitted(estimate, load, &free, name).context > planned.context;
+    }
+    planned
+}
+
+fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Planned {
     // An estimate with no context asked for holds the model's own, which
     // the runtime would take where the devices hold it.
     let most = inputs.most_context.map_or(estimate.context_tokens, |most| {
@@ -145,6 +166,7 @@ fn at_context(
         checkpoints: checkpoints.filter(|_| inputs.checkpoints.is_none()),
         need,
         decision,
+        limited: false,
     }
 }
 
@@ -173,9 +195,14 @@ pub fn words(name: &str, planned: &Planned, takes: &Takes, asked: Option<u32>) -
             };
             let context = match asked.filter(|asked| *asked > planned.context) {
                 Some(asked) => format!(
-                    "{} of the {} tokens of context it is set to, as memory allows now",
+                    "{} of the {} tokens of context it is set to, as {}",
                     grouped(planned.context.into()),
-                    grouped(asked.into())
+                    grouped(asked.into()),
+                    if planned.limited {
+                        "the limits in Model defaults allow"
+                    } else {
+                        "memory allows now"
+                    }
                 ),
                 None => format!("{} tokens of context", grouped(planned.context.into())),
             };

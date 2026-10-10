@@ -693,19 +693,26 @@ impl GenerationConfig {
             if let Some(grammar) = &self.grammar {
                 request.insert("grammar".into(), json!(grammar));
             } else if let Some(format) = &self.structured_output {
-                // A `json_object` without a schema constrains nothing in
-                // llama-server; the object schema is what makes it JSON.
                 let format = match format {
                     StructuredOutput::Text => json!({"type": "text"}),
-                    StructuredOutput::JsonObject => {
-                        json!({"type": "json_object", "schema": {"type": "object"}})
-                    }
+                    StructuredOutput::JsonObject => json!({"type": "json_object"}),
                     StructuredOutput::JsonSchema { schema } => {
                         json!({"type": "json_schema", "json_schema": {"name": "response", "schema": schema}})
                     }
                 };
                 request.insert("response_format".into(), format);
             }
+        }
+        // A `json_object` without a schema constrains nothing in
+        // llama-server; the object schema is what makes it JSON.
+        if let Some(format) = request
+            .get_mut("response_format")
+            .and_then(Value::as_object_mut)
+            .filter(|format| format.get("type").and_then(Value::as_str) == Some("json_object"))
+        {
+            format
+                .entry("schema")
+                .or_insert_with(|| json!({"type": "object"}));
         }
         if let Some(value) = &self.logit_bias {
             request.entry("logit_bias").or_insert_with(|| json!(value));

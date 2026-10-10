@@ -66,8 +66,10 @@ pub enum Record {
         seconds: f64,
         ok: bool,
         planned: Took,
-        /// What its process held at most; none where the job did not end
-        /// as it should or the system reported nothing.
+        /// What its process held at most, where the job ran to its end, or
+        /// where `ok` is false because the Server stopped it for holding
+        /// more system memory than the computer could give it; none where
+        /// it failed otherwise or the system reported nothing.
         measured: Option<Took>,
     },
 }
