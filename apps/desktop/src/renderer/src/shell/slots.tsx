@@ -207,15 +207,18 @@ function SlotLayer({
     return () => sizes.disconnect();
   }, [layer]);
 
-  // A conversation the chat or composer of a slot moved to, which the
-  // shell shows until the view reports the slot again with another.
-  const [bound, setBound] = useState<Record<string, { from: string | null; to: string }>>({});
+  // A conversation the chat or composer of a slot moved to, or a new one
+  // with null, which the shell shows until the view reports the slot
+  // again with another.
+  const [bound, setBound] = useState<Record<string, { from: string | null; to: string | null }>>(
+    {},
+  );
   const sessionOf = (slot: HostSlot) => {
     const reported = slot.session ?? null;
     const held = bound[slot.id];
     return held && held.from === reported ? held.to : reported;
   };
-  const moveTo = (slot: HostSlot, session: string) => {
+  const moveTo = (slot: HostSlot, session: string | null) => {
     setBound((m) => ({ ...m, [slot.id]: { from: slot.session ?? null, to: session } }));
     tell({ method: 'hearthscale/ui/slot-session', params: { id: slot.id, session } });
   };
@@ -279,8 +282,8 @@ function SlotLayer({
 
   // The conversation of the page's first chat and its tab's follow each
   // other: the first chat the page draws opens on the tab's conversation,
-  // the shell opening one moves the chat, and the person moving the chat
-  // in the focused tile moves the tab's crumb.
+  // the shell opening one, or a new one, moves the chat, and the person
+  // moving the chat in the focused tile moves the tab's crumb.
   const tabRow = workspace.state.tabs[tab];
   const tabSession = tabRow?.kind === 'app' ? tabRow.session : undefined;
   const chatSlot = drawn.find((s) => s.kind === 'chat');
@@ -295,7 +298,7 @@ function SlotLayer({
     const first = !opened.current;
     opened.current = true;
     if (tabSession === chatSession) return;
-    if ((first || tabSession !== was.tab) && tabSession !== null) moveTo(chatSlot, tabSession);
+    if (first ? tabSession !== null : tabSession !== was.tab) moveTo(chatSlot, tabSession);
     else if (chatSession !== was.chat && focused) workspace.showSession(tab, chatSession);
   }, [tabSession, chatSession]);
 
