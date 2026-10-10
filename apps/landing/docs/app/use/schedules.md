@@ -23,7 +23,7 @@ Choose **Create** to save it. A run time that passes while your computer is asle
 
 You can also ask for a schedule in a conversation:
 
-> Every weekday at 8:00, give me a short summary of the weather and my plans for the day.
+> Every Friday at 17:00, look through the notes in my Documents folder and list the tasks I have not done yet.
 
 The agent sets it up with Schedules' tools; at **Supervised** it asks you first.
 
