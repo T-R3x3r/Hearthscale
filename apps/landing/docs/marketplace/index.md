@@ -47,7 +47,7 @@ You need an internet connection to browse and to install. Offline, the Marketpla
 
 Opening the Marketplace refreshes the catalogue. While you have packages installed from it, Hearthscale also checks it when it starts and every six hours after that.
 
-Updates of apps install automatically, and a listing whose newer version you do not have offers **Update to** and the version. If an update asks for more access, the app stops, and its settings page says "This app asks for more than you approved:", lists what it asks for, and offers **Accept and enable**. Theme updates apply without a question. When a listed connector changes, its page in **Settings → Connectors** says so and offers **Re-install**.
+Updates of apps install automatically, and a listing whose newer version you do not have offers **Update to** and the version. If an update asks for more access, the app stops and a notification says so; click it to open the app's settings page. That page says "This app asks for more than you approved:", lists what it asks for, such as "Talks to the network: api.github.com", and offers **Accept and enable**. Theme updates apply without a question. When a listed connector changes, its page in **Settings → Connectors** says so and offers **Re-install**.
 
 If a publisher archives a listing or Hearthscale removes it, your installed copy keeps working. Its settings page shows **No longer listed in the Marketplace**.
 

@@ -453,8 +453,10 @@ async function start(): Promise<void> {
       return { action: 'deny' };
     });
   });
-  // An OS notification an app asked for, prefixed with the app's name. Each
-  // one shown is held until it is clicked or the person closes it: a
+  // An OS notification the window asks for, an app's own prefixed with the
+  // app's name; a click opens the conversation or the app's settings page
+  // it names. Each one shown is held until it is clicked or the person
+  // closes it: a
   // notification the garbage collector took hears no click, and one that
   // timed out can still be clicked in the system's list.
   const notifications = new Set<Notification>();
@@ -476,6 +478,15 @@ async function start(): Promise<void> {
         console.log(`notify: clicked, opening ${session}`);
         bringUp();
         win.webContents.send('hs:open-session', session);
+      });
+    }
+    const appId = notice.app;
+    if (typeof appId === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(appId)) {
+      notification.on('click', () => {
+        if (quitting) return;
+        console.log(`notify: clicked, opening the page of ${appId}`);
+        bringUp();
+        win.webContents.send('hs:open-app-page', appId);
       });
     }
     notifications.add(notification);

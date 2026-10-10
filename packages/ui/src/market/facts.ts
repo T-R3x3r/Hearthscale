@@ -94,15 +94,33 @@ export function factLines(
   of: Manifest | MarketPackageEntry,
   nameOf: (id: string) => string,
 ): string[] {
-  const lines = 'facts' in of ? [] : drawnLines(of);
-  const facts = 'facts' in of ? of.facts : declaredFacts(of);
-  const titles: Titles =
-    'facts' in of
-      ? of.titles
-      : {
-          tools: Object.fromEntries((of.tools ?? []).map((t) => [t.name, t.title])),
-          asks: Object.fromEntries((of.asks ?? []).map((a) => [a.kind, a.title])),
-        };
+  if ('facts' in of) return wordsOf(of.facts, of.titles, nameOf);
+  return [...new Set([...drawnLines(of), ...wordsOf(declaredFacts(of), titlesOf(of), nameOf)])];
+}
+
+/** Facts an app's update added, which wait for the person's review, in
+ *  the words its page says the rest in, its tools and asks named by the
+ *  titles its manifest gives them. */
+export function reviewLines(
+  facts: string[],
+  manifest: Manifest,
+  nameOf: (id: string) => string,
+): string[] {
+  return wordsOf(facts, titlesOf(manifest), nameOf);
+}
+
+/** The titles a manifest gives its tools and asks. */
+function titlesOf(manifest: Manifest): Titles {
+  return {
+    tools: Object.fromEntries((manifest.tools ?? []).map((t) => [t.name, t.title])),
+    asks: Object.fromEntries((manifest.asks ?? []).map((a) => [a.kind, a.title])),
+  };
+}
+
+/** Consent facts in words: one line per fact, and one per group of tools,
+ *  formats and asks. */
+function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string): string[] {
+  const lines: string[] = [];
   const values = (kind: string, among = facts) =>
     among.filter((f) => f.startsWith(`${kind}:`)).map((f) => f.slice(kind.length + 1));
 

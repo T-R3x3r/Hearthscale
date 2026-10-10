@@ -56,6 +56,7 @@ import {
   MODEL_KIND_WORDS,
   factLines,
   percentWords,
+  reviewLines,
   serviceOf,
   sizeWords,
   type ModelPickerKind,
@@ -274,7 +275,7 @@ export function AppPage({
           <SettingsNote>
             This app asks for more than you approved:
             <ul className="hs-app-review">
-              {app.review.map((line) => (
+              {reviewLines(app.review, manifest, nameOf).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
