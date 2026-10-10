@@ -66,18 +66,23 @@ fn pin_of(tool: &ToolDeclaration) -> String {
     hex(&Sha256::digest(js::stringify(&declared).as_bytes()))
 }
 
-fn first_sentence(text: &str) -> String {
+/// A text's first sentence, on one line.
+fn sentence_of(text: &str) -> String {
     let flat = text
         .split(js::is_space)
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
     let chars: Vec<char> = flat.chars().collect();
-    let sentence = chars
+    chars
         .iter()
         .enumerate()
         .find(|(i, c)| matches!(c, '.' | '!' | '?') && chars.get(i + 1).is_none_or(|n| *n == ' '))
-        .map_or(flat.clone(), |(i, _)| chars[..=i].iter().collect());
+        .map_or(flat.clone(), |(i, _)| chars[..=i].iter().collect())
+}
+
+fn first_sentence(text: &str) -> String {
+    let sentence = sentence_of(text);
     if js::length(&sentence) > LINE_CHARS {
         format!("{}…", js::slice(&sentence, 0, LINE_CHARS - 1))
     } else {
@@ -523,6 +528,68 @@ impl CapabilityIndex for Capabilities {
                 source_name: e.source_name,
             })
             .collect()
+    }
+
+    fn named(&self, caller: &str, apps: &[String], ceiling: u64) -> Option<String> {
+        let callable: Vec<CapabilityEntry> = self
+            .entries_for(caller)
+            .into_iter()
+            .filter(|e| is_callable(e) && !e.id.starts_with("connector:"))
+            .collect();
+        let by_app: Vec<Vec<&CapabilityEntry>> = apps
+            .iter()
+            .map(|app| callable.iter().filter(|e| &e.source == app).collect())
+            .filter(|rows: &Vec<&CapabilityEntry>| !rows.is_empty())
+            .collect();
+        if by_app.is_empty() {
+            return None;
+        }
+        let line = |entry: &CapabilityEntry| {
+            format!(
+                "- {}: {}",
+                signature_of(&entry.name, entry.parameters.as_ref()),
+                sentence_of(&entry.description)
+            )
+        };
+        // Each app's first tool, then each app's second, and so on, so
+        // every app keeps its first tools under the ceiling.
+        let mut shown = vec![0; by_app.len()];
+        let mut spent = 0;
+        let deepest = by_app.iter().map(Vec::len).max().unwrap_or(0);
+        'rounds: for rank in 0..deepest {
+            for (at, rows) in by_app.iter().enumerate() {
+                let Some(entry) = rows.get(rank) else {
+                    continue;
+                };
+                let head = if rank == 0 {
+                    tokens_of(&entry.source_name) + 1
+                } else {
+                    0
+                };
+                let cost = tokens_of(&line(entry)) + head;
+                if spent + cost > ceiling {
+                    break 'rounds;
+                }
+                spent += cost;
+                shown[at] = rank + 1;
+            }
+        }
+        let mut lines: Vec<String> = Vec::new();
+        let mut rest: Vec<&str> = Vec::new();
+        for (rows, &count) in by_app.iter().zip(&shown) {
+            if count > 0 {
+                lines.push(format!("{}:", rows[0].source_name));
+                lines.extend(rows[..count].iter().map(|e| line(e)));
+            }
+            rest.extend(rows[count..].iter().map(|e| e.name.as_str()));
+        }
+        if !rest.is_empty() {
+            lines.push(format!(
+                "More of their tools, which tool_search describes: {}",
+                rest.join(", ")
+            ));
+        }
+        Some(lines.join("\n"))
     }
 
     /// The whole definition of each match of every query, five by default;

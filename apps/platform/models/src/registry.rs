@@ -1228,23 +1228,25 @@ impl Registry {
             .map(|(card, _)| card)
     }
 
-    /// Starts loading a card's model on the Server that holds it, before a
-    /// request needs it; a card of any other provider loads nothing.
-    /// Nothing waits for the answer: the load shows in the residency
-    /// frames, and a load that fails is the next request's to report.
-    pub fn warm(&self, card: &ModelCard) {
+    /// Starts loading a provider's model on the Server that holds it,
+    /// before a request needs it, with at least `context` tokens of
+    /// context; a model of any other provider loads nothing. Nothing waits
+    /// for the answer: the load shows in the residency frames, and a load
+    /// that fails is the next request's to report.
+    pub fn warm(&self, provider: &str, model: &str, context: Option<u64>) {
         let endpoint = self
             .lock()
             .states
-            .get(&card.provider)
+            .get(provider)
             .filter(|s| s.record.kind == ProviderKind::Hearthd)
             .and_then(|s| s.endpoint.clone());
         let Some(endpoint) = endpoint else {
             return;
         };
-        let path = format!("/control/models/{}/warm", model_of(card));
+        let path = format!("/control/models/{model}/warm");
+        let body = context.map(|tokens| json!({ "contextTokens": tokens }));
         tokio::spawn(async move {
-            let _ = send(&endpoint, Call::post(&path, None)).await;
+            let _ = send(&endpoint, Call::post(&path, body.as_ref())).await;
         });
     }
 

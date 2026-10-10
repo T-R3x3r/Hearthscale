@@ -182,13 +182,24 @@ async fn control_models(State(state): State<SharedState>) -> Response {
     Json(state.catalog_document().await).into_response()
 }
 
+/// What a warm-up states of the request it comes before.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WarmRequest {
+    /// The least context the request will need, as a chat request's
+    /// `context_tokens` states it.
+    context_tokens: Option<u32>,
+}
+
 /// Loads a model as a chat request would, and keeps it no longer than one:
 /// a requester asks while the person writes, so the load runs before the
-/// message is sent. Answers at once; the load shows on `/control/events`,
-/// and a load that fails records why in the catalogue.
+/// message is sent, with the context the body says the message will need.
+/// Answers at once; the load shows on `/control/events`, and a load that
+/// fails records why in the catalogue.
 async fn control_model_warm(
     State(state): State<SharedState>,
     axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+    body: Option<Json<WarmRequest>>,
 ) -> Response {
     let id = format!("{publisher}/{model}");
     if state.model(&id).is_none() {
@@ -197,8 +208,9 @@ async fn control_model_warm(
             fail("model_unknown", format!("no model named {id}")),
         );
     }
+    let least = body.and_then(|Json(warm)| warm.context_tokens);
     tokio::spawn(async move {
-        if let Err(e) = state.serve(&id, None).await {
+        if let Err(e) = state.serve(&id, least).await {
             tracing::warn!("warming {id}: {e:#}");
         }
     });

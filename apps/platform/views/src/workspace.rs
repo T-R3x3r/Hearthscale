@@ -4,7 +4,8 @@
 //! tab of its own app; the last report of each attachment is kept until
 //! the attachment ends and framed as `workspace.changed`. From the reports
 //! come the words an agent reads about the window that shows its
-//! conversation, and the window an agent's `workspace_open` reaches.
+//! conversation with the apps whose screens it shows, and the window an
+//! agent's `workspace_open` reaches.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -16,11 +17,13 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use contract::app::{Manifest, Placement, SurfaceDeclaration};
+use contract::app::{AppState, Manifest, Placement, SurfaceDeclaration};
+use contract::catalogue::ManifestKind;
 use contract::events::{
     PlatformEvent, WorkspaceOpen, WorkspaceReport, WorkspaceTab, WorkspaceTile,
 };
 use contract::surface::ErrorCode;
+use ports::workspace::Shown;
 use serde_json::{Map, Value, json};
 use store::sessions::SessionStore;
 use toolkit::js;
@@ -283,7 +286,7 @@ impl Workspaces {
 }
 
 impl ports::workspace::Workspace for Workspaces {
-    fn words(&self, session: &str) -> Option<String> {
+    fn shown(&self, session: &str) -> Option<Shown> {
         let (_, report) = self.window_of(session, |_| true)?;
         let tiles = &report.tiles;
         let mut lines = vec![format!(
@@ -319,7 +322,24 @@ impl ports::workspace::Workspace for Workspaces {
                 lines.push(format!("- {}{marked}", self.tab_words(tab)));
             }
         }
-        Some(lines.join("\n"))
+        let mut apps: Vec<String> = Vec::new();
+        for tab in tiles.iter().flat_map(|tile| &tile.tabs) {
+            if !apps.contains(&tab.app) {
+                apps.push(tab.app.clone());
+            }
+        }
+        for record in self.catalogue.records() {
+            if record.state == AppState::Enabled
+                && apps::manifest_kind(&record.manifest) == ManifestKind::Headless
+                && !apps.contains(&record.id)
+            {
+                apps.push(record.id);
+            }
+        }
+        Some(Shown {
+            words: lines.join("\n"),
+            apps,
+        })
     }
 
     fn open(&self, from: &str, app: &str, surface: &str) -> Result<String, String> {

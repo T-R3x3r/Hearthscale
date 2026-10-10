@@ -36,9 +36,6 @@ use crate::registry::{Registry, RegistryOptions};
 pub trait AppCatalogue: Send + Sync {
     /// Every enabled app, in id order, with the agent it declares.
     fn enabled(&self) -> Vec<(String, Option<AgentDefinition>)>;
-    /// The agent of an app by its key (`agent` for the default one), or
-    /// the refusal in words.
-    fn agent_of(&self, app: &str, agent: &str) -> Result<AgentDefinition, String>;
 }
 
 pub struct ModelsOptions {

@@ -136,6 +136,10 @@ pub trait Models: Send + Sync {
     /// itself when it sees, else this device's own vision model; none when
     /// neither answers.
     fn vision(&self, card: &Card) -> Option<VisionTarget>;
+    /// Starts loading a card's model before a request needs it, with at
+    /// least `context` tokens of context where its provider loads the
+    /// context a request states. Nothing waits for the load.
+    fn warm(&self, card: &Card, context: Option<u64>);
     /// One description of a picture, at most `max_tokens` long.
     async fn describe(
         &self,

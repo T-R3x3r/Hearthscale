@@ -1,9 +1,9 @@
 //! The bridge: the two tools through which an agent reaches every deferred
 //! tool, so the `tools` array a model sees stays fixed. Search reads the
 //! catalogue, never asks, and answers each match's whole definition, so a
-//! found tool can be called at once; `tool_call` is expanded by the loop
-//! into calls on the underlying tools, so this file holds only its
-//! definition.
+//! found tool can be called at once; `tool_call` takes any deferred tool by
+//! name, found or not, and is expanded by the loop into calls on the
+//! underlying tools, so this file holds only its definition.
 
 use ports::async_trait;
 use ports::contract::events::PlatformEvent;
@@ -90,7 +90,7 @@ pub fn bridge_tools() -> Vec<Tool> {
         Tool::core(
             definition(
                 "tool_call",
-                "Calls tools found with tool_search: one or more, each by name with its arguments. Each call runs as the named tool.",
+                "Calls tools beyond the ones listed here: one or more, each by name with its arguments. A tool that tool_search found, or that the prompt or the turn block names, needs no search first. Each call runs as the named tool.",
                 json!({
                     "type": "object",
                     "properties": {

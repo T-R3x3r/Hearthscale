@@ -1630,6 +1630,18 @@ impl AppState {
                 }
             ));
         }
+        if let Some((set, least)) = config
+            .context_length
+            .zip(least)
+            .filter(|(set, least)| least > set)
+        {
+            self.journal.note(format!(
+                "Loaded {label} with {} tokens of context, more than the {} it is set to: a request needs {}.",
+                crate::memory::grouped(planned.context.into()),
+                crate::memory::grouped(set.into()),
+                crate::memory::grouped(least.into())
+            ));
+        }
         let buffers: std::collections::BTreeMap<String, u64> = budget
             .iter()
             .map(|(device, mib)| (device.clone(), mib.saturating_sub(context(device))))

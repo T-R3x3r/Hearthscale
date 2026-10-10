@@ -112,10 +112,6 @@ impl AppCatalogue for CatalogueApps {
             .map(|record| (record.id, record.manifest.agent))
             .collect()
     }
-
-    fn agent_of(&self, app: &str, agent: &str) -> Result<AgentDefinition, String> {
-        self.0.agent_of(app, agent).map(|pinned| pinned.agent)
-    }
 }
 
 /// What the stop of an app's runs reaches, once boot has built it.

@@ -236,8 +236,9 @@ time they change; the platform frames each report as `workspace.changed`.
 The harness tells the agent, in one fenced block with the source
 `workspace` in the turn block, which apps are open in which tile of the
 window that shows the conversation, which tab is in front in each, which
-tile has focus, and which tab is the conversation itself. The agent's
-`workspace_open` reaches that window alone as `workspace.open`.
+tile has focus, and which tab is the conversation itself, with the tools
+those apps and the headless apps offer an agent that has `tool_call`. The
+agent's `workspace_open` reaches that window alone as `workspace.open`.
 
 ## Rules
 

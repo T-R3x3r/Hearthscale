@@ -170,7 +170,9 @@ export interface DownloadProgressBytes {
 
 /** `GET /control/models`: the library and what is loaded, in one document.
  *  `POST /control/models/:publisher/:model/warm` loads one of them as a
- *  chat request would, with no body either way: it answers 202 at once,
+ *  chat request would, before the request: its body may name
+ *  `contextTokens`, the least context the request will need, as a chat
+ *  request's `context_tokens` does. It answers 202 at once with no body,
  *  and the load shows in `model/residency` frames. */
 export interface ModelCatalog {
   catalogVersion: string;
