@@ -16,7 +16,7 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 };
 ```
 
-`app.request` checks a result against the schema it is given and drops the fields the schema does not name; `McpUiMessageResultSchema` keeps every field, so a result arrives whole. A refused request rejects with Hearthscale's words. The host lists the extensions a view may call in `getHostCapabilities().experimental.hearthscale.extensions`.
+`app.request` checks a result against the schema it is given and drops the fields the schema does not name; `McpUiMessageResultSchema` keeps every field, so a result arrives whole. A refused request rejects with the MCP SDK's `McpError`, whose message is `MCP error <code>: ` followed by Hearthscale's words; show the words after that prefix. The host lists the extensions a view may call in `getHostCapabilities().experimental.hearthscale.extensions`.
 
 **Click** marks a request that runs only on a click inside the view; see [the click rule](/docs/developers/views#clicks).
 

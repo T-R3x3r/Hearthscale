@@ -39,7 +39,7 @@ A linked app is enabled at once and never quarantined for crashing. The link out
 | A declared tool with no body, or a body with no declaration | The same: activation fails with the tool's name.                                                                                                                                                      |
 | A tool throws                                               | The tool result in the transcript. The model reads the message and can react to it.                                                                                                                   |
 | `console.log` and `console.error` in the backend            | The log, as `INFO` and `ERROR` lines.                                                                                                                                                                 |
-| A view that stays empty, or a request it sends that fails   | The view's own console, in the developer tools of the desktop; see [Debug a view](#views). A refused request rejects with Hearthscale's words.                                                        |
+| A view that stays empty, or a request it sends that fails   | The view's own console, in the developer tools of the desktop; see [Debug a view](#views). A refused request rejects with Hearthscale's words after `MCP error <code>: `.                             |
 | A bundled MCP server that fails                             | The log, under the app's id, with each line the server wrote to its standard error.                                                                                                                   |
 
 ## Read the log

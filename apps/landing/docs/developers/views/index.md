@@ -63,7 +63,7 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 await app.connect(new PostMessageTransport(window.parent, window.parent));
 ```
 
-A view that fills a tab takes the size of its tab, so turn the library's `autoResize` off; a view under a result keeps it on, so it grows with its content. `call` sends a request the library has no method of its own for, such as an extension, and returns its result whole: `McpUiMessageResultSchema` keeps every field of it. A refused request rejects with Hearthscale's words, such as `the app does not name "store" in "uses"`.
+A view that fills a tab takes the size of its tab, so turn the library's `autoResize` off; a view under a result keeps it on, so it grows with its content. `call` sends a request the library has no method of its own for, such as an extension, and returns its result whole: `McpUiMessageResultSchema` keeps every field of it. A refused request rejects with the MCP SDK's `McpError`, whose message is Hearthscale's words after `MCP error <code>: `, such as `MCP error -32603: the app does not name "store" in "uses"`; show the words after that prefix.
 
 ## Wear the host's look {#look}
 

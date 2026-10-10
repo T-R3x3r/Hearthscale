@@ -2,10 +2,10 @@
 //! app's data folder, which a view reaches as its app and a window does
 //! not reach at all.
 
-use authority::http::{body_of, fault};
+use authority::http::{body_of, fault, refused};
 use authority::principals::{Caller, Refusal};
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
@@ -13,7 +13,13 @@ use contract::surface::ErrorCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::Shared;
+use crate::{BODY_BYTES, Shared};
+
+/// The most bytes one write of a view carries, its value as JSON in the
+/// body. A larger body, up to the body limit of a view's requests, is read
+/// whole and refused in words, so the request ends with an answer rather
+/// than a closed connection.
+const WRITE_BYTES: usize = 2 * 1024 * 1024;
 
 /// The key of a value a route names, and its app; the routes also answer
 /// under a view's prefix, whose own parameter is beside them.
@@ -24,10 +30,17 @@ struct Keyed {
 }
 
 pub(crate) fn routes() -> Router<Shared> {
-    Router::new().route(
-        "/apps/{id}/store/{key}",
-        get(read).put(write).delete(remove),
-    )
+    Router::new()
+        .route(
+            "/apps/{id}/store/{key}",
+            get(read).put(write).delete(remove),
+        )
+        .layer(DefaultBodyLimit::max(BODY_BYTES))
+}
+
+/// Bytes in MiB, to one decimal.
+fn mebibytes(bytes: usize) -> String {
+    format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
 }
 
 /// The app's data folder a view of its app reaches, once the caller and
@@ -82,6 +95,16 @@ async fn write(
         Ok(data) => data,
         Err(no) => return no.into_response(),
     };
+    if body.len() > WRITE_BYTES {
+        return refused(
+            ErrorCode::Invalid,
+            format!(
+                "the value is not stored: one write takes at most {} as JSON, and this one takes {}",
+                mebibytes(WRITE_BYTES),
+                mebibytes(body.len())
+            ),
+        );
+    }
     let value = body_of(&body).get("value").cloned().unwrap_or(Value::Null);
     let stored = jshost::channel::change_store(&data, |values| {
         values.insert(keyed.key.clone(), value);

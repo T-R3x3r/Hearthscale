@@ -159,15 +159,7 @@ export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
  *  rail, which draws all of the tab; or, for an app that places none, the
  *  chat of its agent on the conversation a notification, a run or a link
  *  opened; or its enable card until it is usable. */
-function AppSurface({
-  tab,
-  front,
-  history,
-}: {
-  tab: AppTab;
-  front: boolean;
-  history: (h: TabHistory | null) => void;
-}) {
+function AppSurface({ tab, history }: { tab: AppTab; history: (h: TabHistory | null) => void }) {
   const shell = useShell();
   const { apps, refreshApps } = shell.platform;
   const record = apps.find((a) => a.id === tab.app);
@@ -176,14 +168,7 @@ function AppSurface({
   const rail = railSurface(record);
   if (usable && rail?.kind === 'view') {
     return (
-      <ViewTab
-        tab={tab.id}
-        app={record}
-        surface={rail.id}
-        front={front}
-        history={history}
-        path={tab.path}
-      />
+      <ViewTab tab={tab.id} app={record} surface={rail.id} history={history} path={tab.path} />
     );
   }
   if (usable && rail?.kind === 'web') {
@@ -290,11 +275,9 @@ function ShellPageSurface({ tab, front }: { tab: PageTab; front: boolean }) {
  *  and still places it there. */
 function PlacedSurface({
   tab,
-  front,
   history,
 }: {
   tab: SurfaceTab;
-  front: boolean;
   history: (h: TabHistory | null) => void;
 }) {
   const { apps } = useShell().platform;
@@ -306,7 +289,6 @@ function PlacedSurface({
         tab={tab.id}
         app={owner}
         surface={surface.id}
-        front={front}
         history={history}
         file={tab.file}
         path={tab.path}
@@ -359,11 +341,11 @@ export function TabSurface({
       ) : tab.kind === 'result' ? (
         <ResultSurface tab={tab} />
       ) : tab.kind === 'app' ? (
-        <AppSurface tab={tab} front={front} history={history} />
+        <AppSurface tab={tab} history={history} />
       ) : tab.kind === 'page' ? (
         <ShellPageSurface tab={tab} front={front} />
       ) : (
-        <PlacedSurface tab={tab} front={front} history={history} />
+        <PlacedSurface tab={tab} history={history} />
       )}
       <TabModal tab={tab.id} />
       {front && asks.floatOver(tab.id)}

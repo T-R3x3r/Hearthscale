@@ -244,6 +244,7 @@ pub fn declaration_of(
 ) -> String {
     let mut lines: Vec<String> = js::trim(description)
         .split('\n')
+        .filter(|_| !js::trim(description).is_empty())
         .map(|line| js::trim_end(&format!("// {}", js::trim(line))).to_string())
         .collect();
     let input = if fields_of(parameters).is_empty() {

@@ -67,7 +67,7 @@ impl apps::mcp::Mcp for Mcp {
                 } else {
                     CapabilityState::Unavailable
                 },
-                reason: t.tool.problem.clone(),
+                reason: t.reason,
                 attached: self.connectors.attached(caller, &t.connector),
                 visibility: visibility_of(&t.tool),
                 source: t.connector,
