@@ -510,7 +510,7 @@ export function AppPage({
           <SettingsCard>
             <InfoRow
               title="Stored conversations"
-              sub="On this machine, in the platform's session log."
+              sub="Kept on this computer only."
               value={`${plural(sessions.length, 'conversation')} (${sizeWords(bytes)})`}
             />
             <InfoRow

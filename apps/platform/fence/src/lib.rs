@@ -559,13 +559,13 @@ impl Fence {
             enforced,
             status: if enforced {
                 format!(
-                    "Enforced through {}: a fenced command cannot read the keychain or reach the platform, and {}.{}",
+                    "Enforced through {}: a fenced command cannot read the keychain or reach Hearthscale, and {}.{}",
                     opened.enforced_through,
                     opened.keeps,
                     if node == NodeTry::Ran {
-                        " App backends run inside it."
+                        " Apps run their own programs inside it too."
                     } else {
-                        " App backends cannot run inside it, so an app that needs the network is unavailable."
+                        " Apps cannot run their own programs inside it, so an app that needs the network is unavailable."
                     }
                 )
             } else {

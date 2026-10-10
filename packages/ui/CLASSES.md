@@ -283,7 +283,8 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-code-head`, `hs-code-language`, `hs-code-reason`                                                                | a code block's header bar, its language and the reason the code is shown as text                                                          |
 | `hs-code-copy`, `hs-code-pre`                                                                                       | a code block's copy control and its text                                                                                                  |
 | `hs-modal-head`, `hs-modal-title`                                                                                   | a dialog's header and its title                                                                                                           |
-| `hs-report-body`                                                                                                    | a dialog of performance reports, each shown as the text that is sent                                                                      |
+| `hs-report-body`                                                                                                    | a dialog of performance reports, each in words with the text that is sent behind a press                                                  |
+| `hs-report-exact`                                                                                                   | the press of a report that shows the text that is sent, and that text                                                                     |
 | `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint`                                                | a text field's label, input, the note beside the label, the line under the input                                                          |
 
 ## Server dashboard and installer

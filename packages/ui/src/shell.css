@@ -5878,13 +5878,26 @@ html.hs-view .hs-tooltip {
   font-weight: var(--fw-semi);
 }
 
-/* A dialog of performance reports, each shown as the text that is sent;
-   the reports scroll inside the dialog. */
+/* A dialog of performance reports, each in words with the text that is
+   sent behind a press; the reports scroll inside the dialog. */
 .hs-report-body {
   max-height: 70vh;
   overflow-y: auto;
   padding: calc(var(--space) * 4.5) calc(var(--space) * 5) calc(var(--space) * 1.5);
   font-size: var(--fs-md);
+}
+
+/* A report's press that shows the text that is sent, and that text. */
+.hs-report-exact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--space) * 2);
+  margin: calc(var(--space) * 3) 0;
+}
+
+.hs-report-exact > :not(button) {
+  align-self: stretch;
 }
 
 /* A condition stated inline, with its one remedy beside it. */

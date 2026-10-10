@@ -219,9 +219,9 @@ function inOrder<K extends string>(table: Record<K, string>, held: string[]): st
 }
 
 /** What a manifest draws itself, which no consent fact states: the
- *  pages of its surfaces. */
+ *  pages of its surfaces, each title named once. */
 function drawnLines(manifest: Manifest): string[] {
-  const pages = (manifest.surfaces ?? []).map((s) => s.title);
+  const pages = [...new Set((manifest.surfaces ?? []).map((s) => s.title))];
   if (pages.length === 0) return [];
   return [
     `Runs code in its ${noun('page', pages)} ${quoted(pages)}`,
