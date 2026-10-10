@@ -481,8 +481,8 @@ pub(crate) fn ace_sid_is(body: &[u8], sid_bytes: &[u8]) -> bool {
 
 /// Apply the broker-only DACL to a directory with `(OI)(CI)`
 /// inheritance, optionally **prefixed** by a `(D;OICI;FA;;;
-/// <deny_sid>)` ACE. Used by `state_db.rs` to protect
-/// `%LOCALAPPDATA%\hearthscale\sandbox\`.
+/// <deny_sid>)` ACE. Used by `state_db.rs` to protect the state-DB
+/// directory.
 ///
 /// `deny_sid` is the [`crate::user::SANDBOX_GROUP`] SID once the
 /// install has run: `state.db` in this directory DRIVES ACL

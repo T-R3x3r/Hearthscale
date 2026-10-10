@@ -31,9 +31,11 @@ system's elevation prompt (`POST /sandbox/setup`). A person runs `status`
 to see the install and `forget` to release holders by hand. Nothing runs
 `uninstall`.
 
-The kept grants live in `%LOCALAPPDATA%\hearthscale\sandbox\state.db`, one
-database per Windows user; a database at another schema version is
-refused. The Rust platform names each holder
+The kept grants live in `hearthscale\sandbox\state.db` in the user's Local
+AppData folder as the shell names it, one database per Windows user; a
+database at another schema version is refused. The `LOCALAPPDATA` variable
+does not move it, so a client or a test on a temporary `LOCALAPPDATA` keeps
+its grants in the same database. The Rust platform names each holder
 `<data root>|<owner> <label>`, so daemons of one user with other data roots
 never converge or forget each other's holders; at its start a daemon forgets
 its holders of apps and conversations that are gone, and every holder of a

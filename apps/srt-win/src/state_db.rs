@@ -11,9 +11,9 @@
 //! restarts, so a run whose holders already hold their sets writes no
 //! ACL ([`holder_current`]).
 //!
-//! The DB (`%LOCALAPPDATA%\hearthscale\sandbox\state.db`) is per-user:
-//! its rows DRIVE ACL mutations on the owning user's files, so its
-//! directory is stamped real-user-only on every open.
+//! The DB (`hearthscale\sandbox\state.db` in the user's Local AppData
+//! folder) is per-user: its rows DRIVE ACL mutations on the owning user's
+//! files, so its directory is stamped real-user-only on every open.
 //!
 //! ## Disk follows the rows
 //!
@@ -253,19 +253,26 @@ fn open_db_at(path: &std::path::Path) -> Result<Connection> {
     Ok(conn)
 }
 
-/// The per-user DB dir: `%LOCALAPPDATA%\hearthscale\sandbox`.
+/// The per-user DB dir: `hearthscale\sandbox` in the user's Local AppData
+/// folder as the shell names it. The `LOCALAPPDATA` variable is not read:
+/// the account is one for the whole computer, and a process started with
+/// another value would keep a second record of its ACEs, whose releases
+/// take ACEs off folders this record still holds.
 pub fn session_store_dir() -> Result<PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| anyhow!("LOCALAPPDATA not set or empty"))?;
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{
+        FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath,
+    };
+    let found = unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, None) }
+        .context("the Local AppData folder")?;
+    let base = unsafe { found.to_string() };
+    unsafe { CoTaskMemFree(Some(found.0 as *const std::ffi::c_void)) };
+    let base = PathBuf::from(base.context("the Local AppData folder is not UTF-16")?);
     let dir = base.join("hearthscale").join("sandbox");
     if !dir.is_absolute() {
         bail!(
-            "state-DB directory '{}' is not absolute (LOCALAPPDATA='{}'); \
-             refusing relative state path",
-            dir.display(),
-            base.display()
+            "state-DB directory '{}' is not absolute; refusing relative state path",
+            dir.display()
         );
     }
     Ok(dir)
