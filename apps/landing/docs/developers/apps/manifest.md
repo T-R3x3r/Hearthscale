@@ -151,10 +151,10 @@ See [MCP servers](/docs/developers/apps/mcp).
 
 `capabilities` names what other apps' agents find on the [capability bus](/docs/developers/apps/capabilities).
 
-| Field    | Value                                                                                                                                                                                                |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools`  | Names from `tools` that other apps may call, as `<id>_<name>`. A tool only the app's views may call cannot be offered. An offered tool's `view` shows under its result in the caller's conversation. |
-| `skills` | Folders of skills other apps' agents may read.                                                                                                                                                       |
+| Field    | Value                                                                                                                                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tools`  | Names from `tools`, or names the app's MCP servers give their tools, that other apps may call, as `<id>_<name>`. A tool only the app's views may call cannot be offered. An offered tool's `view` shows under its result in the caller's conversation. |
+| `skills` | Folders of skills other apps' agents may read.                                                                                                                                                                                                         |
 
 ## What the backend and the views call
 

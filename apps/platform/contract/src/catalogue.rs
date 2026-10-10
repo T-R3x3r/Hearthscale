@@ -347,6 +347,14 @@ pub struct FileOpenRequest {
     pub app: Option<String>,
 }
 
+/// The body of `POST /opens/system`: a file or a folder the person opens
+/// in the system's own program, by its absolute path on the platform's
+/// machine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SystemOpen {
+    pub path: String,
+}
+
 /// The body of `POST /opens/picked`: files the person picked in the
 /// system's dialog for an app, by their absolute paths on the platform's
 /// machine. It answers each as an `OpenedFile` of that app.

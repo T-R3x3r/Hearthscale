@@ -2,8 +2,9 @@
  * The permission level as one control: the mark and the name of the level
  * in force, and a menu that sets it. A `global` scope offers Supervised,
  * Auto and Full access. An `app` scope offers them under *Follow the
- * global level*, which is what `null` means, and Bypass all permissions
- * last, which opens its warning before anything changes. A `plain`
+ * global level*, which is what `null` means, and on an app's settings page
+ * Bypass all permissions last, which opens its warning before anything
+ * changes. A `plain`
  * control offers the three levels alone: a composer's switch, where Bypass
  * all permissions is never chosen. An app at that level shows its name in
  * the error colour with the warning mark, and any other choice lowers it
@@ -68,6 +69,9 @@ export type PermissionLevelControlProps = CommonProps &
         /** The three levels and nothing else: no follow row, no Bypass all
          *  permissions. The check sits on the level in force. */
         plain?: boolean;
+        /** Bypass all permissions last, behind its warning: an app's
+         *  settings page alone offers it. */
+        bypass?: boolean;
       }
   );
 
@@ -205,7 +209,7 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
             />
           )}
           <LevelRows checked={level} autoUnavailable={autoUnavailable} onPick={pick} />
-          {props.scope === 'app' && (
+          {props.scope === 'app' && props.bypass === true && (
             <MItem
               icon={MARKS.bypass}
               label={PERMISSION_LEVEL_LABELS.bypass}

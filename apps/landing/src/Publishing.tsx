@@ -187,7 +187,7 @@ export function Publishing() {
             disabled={busy}
             onClick={() => void act(`/market/${current.id}/rescan`)}
           >
-            Request review
+            Scan again
           </button>
           {current.state !== 'removed' && (
             <button

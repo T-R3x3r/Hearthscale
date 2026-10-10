@@ -8,15 +8,11 @@
  * makes it part of the conversation.
  */
 import type { ContextChip, UserPart } from '@hearthscale/contract';
+import { AppIcon } from '../AppIcon.js';
 import { SystemIcon } from '../fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
-import {
-  AppsGlyph,
-  CloseGlyph,
-  DocGlyph,
-  FolderGlyph,
-  TerminalLinesGlyph,
-} from '../shell-icons.js';
+import { CloseGlyph, DocGlyph, FolderGlyph, TerminalLinesGlyph } from '../shell-icons.js';
+import { useAppIcon } from './ActivityRows.js';
 import { useAssetUrl } from './Media.js';
 import { useChat } from './source.js';
 import { baseName, sizeWords } from './tool-words.js';
@@ -43,6 +39,12 @@ export type ShelfItem =
   /** A folder chosen before the conversation exists, with its access. */
   | { kind: 'folder'; path: string; mode: 'read' | 'read-write' }
   | { kind: 'selection'; id: string; shell: string; text: string };
+
+/** The mark of a view's context chip: its app's own icon, as the `@`
+ *  chips show it. */
+function ContextMark({ app }: { app: string }) {
+  return <AppIcon src={useAppIcon(app)} size={12} />;
+}
 
 export function shelfKey(item: ShelfItem): string {
   switch (item.kind) {
@@ -272,7 +274,7 @@ export function Shelf({
                 data-chip={chip.id}
                 {...hover}
               >
-                <AppsGlyph size={12} />
+                <ContextMark app={chip.app} />
                 {label}
                 <Remove onRemove={() => onRemoveContext(chip.id)} name={label} />
                 {tip}

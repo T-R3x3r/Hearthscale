@@ -1820,15 +1820,30 @@ impl Harness {
                     })
                     .collect();
                 let mut parts = Vec::new();
-                if !js::trim(&outcome.reasoning).is_empty() {
-                    parts.push(AgentPart::Reasoning {
-                        text: outcome.reasoning.clone(),
-                    });
-                }
-                if !outcome.text.is_empty() {
+                let reasoned = !js::trim(&outcome.reasoning).is_empty();
+                if reasoned
+                    && outcome.text.is_empty()
+                    && tool_calls.is_empty()
+                    && outcome.stop == AgentStop::EndTurn
+                {
+                    // A reply whose only words are its reasoning answers
+                    // with them, marked as reasoning.
                     parts.push(AgentPart::Text {
-                        text: outcome.text.clone(),
+                        text: outcome.reasoning.clone(),
+                        reasoning: Some(True),
                     });
+                } else {
+                    if reasoned {
+                        parts.push(AgentPart::Reasoning {
+                            text: outcome.reasoning.clone(),
+                        });
+                    }
+                    if !outcome.text.is_empty() {
+                        parts.push(AgentPart::Text {
+                            text: outcome.text.clone(),
+                            reasoning: None,
+                        });
+                    }
                 }
                 self.append_tree(session, origin, |parent| EntryBody::AgentMessage {
                     parent,
@@ -2538,10 +2553,14 @@ impl Harness {
                 }
             };
             let calls = finished.tool_calls;
-            // Reasoning alone answers the person nothing; a reply cut at its
-            // limit is not tried again, because it would run to the limit
-            // again.
-            if text.is_empty() && calls.is_empty() && finished.stop != CompletionStop::Length {
+            // A reply with no words, in its text or its reasoning, and no
+            // call answers the person nothing; a reply cut at its limit is
+            // not tried again, because it would run to the limit again.
+            if text.is_empty()
+                && js::trim(&reasoning).is_empty()
+                && calls.is_empty()
+                && finished.stop != CompletionStop::Length
+            {
                 if empty_retries < MAX_RETRIES {
                     backoff(empty_retries, signal).await;
                     empty_retries += 1;

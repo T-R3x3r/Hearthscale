@@ -57,7 +57,7 @@ fn reply_words(parts: &[AgentPart]) -> String {
     let words: Vec<&str> = parts
         .iter()
         .map(|p| match p {
-            AgentPart::Text { text } => text.as_str(),
+            AgentPart::Text { text, .. } => text.as_str(),
             AgentPart::Reasoning { .. } => "",
         })
         .collect();
@@ -253,7 +253,7 @@ impl Harness {
         let reply = path.iter().find_map(|e| match &e.body {
             EntryBody::AgentMessage { parts, .. }
                 if parts.iter().any(
-                    |p| matches!(p, AgentPart::Text { text } if !js::trim(text).is_empty()),
+                    |p| matches!(p, AgentPart::Text { text, .. } if !js::trim(text).is_empty()),
                 ) =>
             {
                 Some(parts)

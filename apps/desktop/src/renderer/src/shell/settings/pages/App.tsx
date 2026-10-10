@@ -365,7 +365,9 @@ export function AppPage({
         <>
           <SettingsSection>Permissions</SettingsSection>
           <SettingsCard>
-            {manifest.agent && <LevelRow app={{ id, name: manifest.name }} levels={levels} />}
+            {manifest.agent && (
+              <LevelRow app={{ id, name: manifest.name }} levels={levels} bypass />
+            )}
             <GrantGroups app={id} apps={apps} />
             <SettingsActions>
               <Button

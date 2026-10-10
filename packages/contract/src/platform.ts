@@ -404,6 +404,11 @@ export type Content =
 export type AgentPart =
   | {
       text: string;
+      /**
+       * The words came as the model's reasoning, and stand as its
+       * answer because the reply held no other words and no call.
+       */
+      reasoning?: true;
       kind: 'text';
     }
   | {
@@ -2201,6 +2206,10 @@ export interface ToolDeclaration {
   visibility?: ToolVisibility[];
 }
 export interface Capabilities {
+  /**
+   * The tools other apps' agents reach: declared ones, or ones the
+   * app's MCP servers serve.
+   */
   tools?: string[];
   skills?: PackagePath[];
 }
@@ -3480,6 +3489,14 @@ export interface AskPreviewRequest {
 export interface FileOpenRequest {
   path: string;
   app?: string;
+}
+/**
+ * The body of `POST /opens/system`: a file or a folder the person opens
+ * in the system's own program, by its absolute path on the platform's
+ * machine.
+ */
+export interface SystemOpen {
+  path: string;
 }
 /**
  * The body of `POST /opens/picked`: files the person picked in the

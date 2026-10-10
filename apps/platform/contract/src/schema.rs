@@ -22,7 +22,7 @@ use crate::backend::{
 use crate::catalogue::{
     AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketEntry,
     MarketListing, MarketRefresh, MentionGroup, MentionResult, MentionSearch, PickedFiles,
-    ProjectRecord, ReaderClaim, ThemeManifest,
+    ProjectRecord, ReaderClaim, SystemOpen, ThemeManifest,
 };
 use crate::connectors::{AppSignIn, ConnectorInfo, ConnectorLogin};
 use crate::consent::LevelState;
@@ -358,6 +358,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AskPreviewRequest>,
     SchemaGenerator::subschema_for::<ComposerTarget>,
     SchemaGenerator::subschema_for::<FileOpenRequest>,
+    SchemaGenerator::subschema_for::<SystemOpen>,
     SchemaGenerator::subschema_for::<PickedFiles>,
     SchemaGenerator::subschema_for::<VcsDiffQuery>,
     SchemaGenerator::subschema_for::<VcsFileQuery>,

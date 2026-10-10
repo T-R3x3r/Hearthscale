@@ -107,6 +107,7 @@ pub fn routes(apps: Arc<Apps>) -> Router {
         .route("/opens", post(open))
         .route("/opens/link", post(link))
         .route("/opens/picked", post(picked))
+        .route("/opens/system", post(system))
         .with_state(apps)
 }
 
@@ -681,6 +682,11 @@ async fn link(State(apps): State<Shared>, body: Bytes) -> Response {
 async fn picked(State(apps): State<Shared>, body: Bytes) -> Response {
     let body = body_of(&body);
     answer(apps.opens.picked(&body))
+}
+
+async fn system(State(apps): State<Shared>, body: Bytes) -> Response {
+    let body = body_of(&body);
+    answer(apps.opens.system(&body))
 }
 
 /// A file's bytes with its type and a tag of its content; a request that

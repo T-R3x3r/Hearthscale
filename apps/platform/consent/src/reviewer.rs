@@ -265,7 +265,7 @@ fn text_of(entry: &Entry) -> String {
             let reply: String = parts
                 .iter()
                 .filter_map(|part| match part {
-                    AgentPart::Text { text } => Some(text.as_str()),
+                    AgentPart::Text { text, .. } => Some(text.as_str()),
                     AgentPart::Reasoning { .. } => None,
                 })
                 .collect();

@@ -608,10 +608,11 @@
       "type": "object",
       "properties": {
         "tools": {
+          "description": "The tools other apps' agents reach: declared ones, or ones the\napp's MCP servers serve.",
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
           }
         },
         "skills": {

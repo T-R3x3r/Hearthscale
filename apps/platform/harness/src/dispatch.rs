@@ -1165,6 +1165,7 @@ impl Harness {
                         roots: roots.clone(),
                         chain: chain.clone(),
                         via: self.via(invocation),
+                        activation: invocation.activation.clone(),
                         signal: invocation.signal.clone(),
                         restore: restore.clone(),
                     })

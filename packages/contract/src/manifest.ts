@@ -47,9 +47,9 @@ export const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 /** A tool name may keep an underscore: third-party MCP tool names use it. */
 const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
-/** A tool the host calls for the app's own screens, which one of the
- *  app's MCP servers may serve under an MCP name: a dot allowed, up to
- *  128 characters. */
+/** A tool a manifest names, for the app's own screens or for other apps,
+ *  which one of the app's MCP servers may serve under an MCP name: a dot
+ *  allowed, up to 128 characters. */
 const HOST_TOOL_PATTERN = /^[a-zA-Z0-9_.-]{1,128}$/;
 
 const AGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -535,7 +535,9 @@ const manifestSchema = exactly<Manifest>()(
     tools: z.array(toolSchema).exactOptional(),
     capabilities: z
       .strictObject({
-        tools: z.array(z.string().regex(TOOL_NAME_PATTERN)).exactOptional(),
+        /** The tools other apps' agents reach: declared ones, or ones the
+         *  app's MCP servers serve. */
+        tools: z.array(z.string().regex(HOST_TOOL_PATTERN)).exactOptional(),
         skills: z.array(packagePath).exactOptional(),
       })
       .exactOptional(),
@@ -634,8 +636,10 @@ function crossChecks(m: Manifest): string[] {
       t.visibility && !t.visibility.includes('model') ? [t.name] : [],
     ),
   );
+  // An app with MCP servers may offer any name, since those servers list
+  // their tools only when they run.
   for (const name of m.capabilities?.tools ?? []) {
-    if (!own.has(name))
+    if (!own.has(name) && m.mcp === undefined)
       problems.push(`"capabilities.tools" offers "${name}", which is not declared`);
     if (viewOnly.has(name)) {
       problems.push(`"capabilities.tools" offers "${name}", which only the app's views may call`);

@@ -177,15 +177,18 @@ export function usePanels({
     }
   }, [catalogued, apps, fileDefaults]);
   /** Opens a file of this machine in a place its kind opens: a tab of an
-   *  app's view beside the conversation, or the system's own app. Answers
-   *  why it did not open, or null. */
+   *  app's view beside the conversation, or the system's own app once the
+   *  platform has checked it. Answers why it did not open, or null. */
   const openFileIn = async (
     path: string,
     session: string | null,
     place: string,
   ): Promise<string | null> => {
-    if (place === SYSTEM_APP) return (await window.hearthscale.openPath(path)) || null;
     try {
+      if (place === SYSTEM_APP) {
+        await client.opens.system({ path });
+        return (await window.hearthscale.openPath(path)) || null;
+      }
       const opened = await client.opens.open({ path, app: place });
       if (opened.app === null) return 'no app opens this file';
       return workspaceRef.current.openSurface(opened.app, opened.surface, session, {

@@ -242,7 +242,7 @@ test('the CLI prints the warning and changes nothing for Bypass all permissions 
   assert.ok(lines.startsWith('Bypass all permissions for Test alpha?\n\n'), lines);
   assert.ok(
     lines.includes(
-      "Test alpha's agent runs every command with no sandbox and no checks. It can read, change and delete any of your files",
+      "Test alpha's agent runs every command, and its backend every program, with no sandbox and no checks. They can read, change and delete any of your files",
     ),
     lines,
   );

@@ -96,7 +96,7 @@ The scan reads your code with 128 MB of memory. A package whose code needs more,
 
 See [packaging](/docs/developers/publish/packaging) for the limits and [developer policies](/docs/developers/publish/policies) for the code rules. The scan runs only on the Marketplace, on the release; `hearthscale pack` checks the manifest, the files it names, the Node modules each bundled MCP server imports with the names it takes from them, and a theme's stylesheets, and not the rest. The dashboard shows the findings of the latest scan, and you get an email when a version is not listed.
 
-A version that failed is not scanned again by itself. Publish a fixed release, or, when the fix was outside the release, such as the repository's licence, choose **Request review**.
+A version that failed is not scanned again by itself. Publish a fixed release, or, when the fix was outside the release, such as the repository's licence, choose **Scan again**.
 
 ## Use the dashboard {#dashboard}
 
@@ -105,7 +105,7 @@ Open a listing under **Publishing** to see its state, its listed version and its
 | Control                | Use it to                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------- |
 | Check for new releases | Read the repository's latest release at once.                                         |
-| Request review         | Scan the release of the latest scan again.                                            |
+| Scan again             | Scan the release of the latest scan again.                                            |
 | Verified source        | Link a source repository for build verification of the package, or unlink it.         |
 | Archive                | Take the listing out of the Marketplace.                                              |
 | Put it back            | List an archived listing again, or withhold it when it is built for an earlier major. |

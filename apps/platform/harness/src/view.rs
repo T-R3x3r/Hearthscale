@@ -112,7 +112,7 @@ pub fn reply_text(parts: &[AgentPart]) -> String {
     parts
         .iter()
         .filter_map(|p| match p {
-            AgentPart::Text { text } => Some(text.as_str()),
+            AgentPart::Text { text, .. } => Some(text.as_str()),
             AgentPart::Reasoning { .. } => None,
         })
         .collect()

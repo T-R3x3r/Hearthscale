@@ -480,6 +480,7 @@ export function viewExtensions(
             );
           }
           if (found.dir) {
+            await client.opens.system({ path: found.real });
             const failed = await window.hearthscale.openPath(found.real);
             if (failed) throw new Error(failed);
             return {};

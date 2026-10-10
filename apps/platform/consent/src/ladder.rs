@@ -6,8 +6,9 @@
 //! runs at Supervised and Auto alike with no card and no review. The rest
 //! is one list at every level: Supervised raises a card for it, and Auto,
 //! which never asks, sends it to the review and runs or refuses it with
-//! the reason, except a call that changes nothing, which runs. A grant is
-//! minted only by a person's yes on a card, keyed by the ask.
+//! the reason, except a call that changes nothing and a person's click
+//! inside a view, which run. A grant is minted only by a person's yes on a
+//! card, keyed by the ask.
 
 use std::collections::BTreeSet;
 use std::net::IpAddr;
@@ -463,11 +464,15 @@ impl Ladder {
             });
         }
 
-        // 4. Auto asks nothing: what Supervised asks about goes to the
+        // 4. Auto asks nothing: a click of the person's inside a view runs
+        // as their act, and what else Supervised asks about goes to the
         // review. A command here runs with no fence, so the judge sees it
         // first, and one that could read the keychain or reach the platform
         // never runs.
         if level == PermissionLevel::Auto {
+            if input.activation.is_some() {
+                return run(DecisionBy::Person);
+            }
             if let Some(command) = &command {
                 if UNFENCED_FORBIDDEN.iter().any(|rule| rule.is_match(command)) {
                     return refused(
@@ -533,6 +538,7 @@ impl Ladder {
             path: path.map(String::from),
             unfenced: command.is_some().then_some(True),
             command,
+            label: input.activation.as_ref().and_then(|a| a.label.clone()),
             ..AskFacts::default()
         };
         self.card(

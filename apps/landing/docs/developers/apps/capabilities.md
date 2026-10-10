@@ -38,7 +38,7 @@ List the tool's name under `capabilities.tools`. Other apps see it as `<app id>_
 
 The app runs the tool in its own environment, and answers what the tool answers. The body's `run.context` names the caller: the app whose agent asked, on the `chain`, so a body can act on it.
 
-An offered tool costs the person a consent fact at enable time, `capability:tool:<name>`, and every offer is public on the Marketplace card. The tools of the app's own [MCP servers](/docs/developers/apps/mcp#tools) are on the bus without an entry here.
+An offered tool costs the person a consent fact at enable time, `capability:tool:<name>`, and every offer is public on the Marketplace card. A tool of your app's own [MCP servers](/docs/developers/apps/mcp#tools) is offered the same way: list it by the name its server gives it, such as `cad.library`. Other apps see it by the name your own agent calls it, such as `bits-and-bolts_cad_library`. A tool you do not list reaches only your own app.
 
 ## Views and skills
 
@@ -52,10 +52,10 @@ An agent names the two bridge tools, and gets the whole bus:
 "agent": { "tools": ["tool_search", "tool_call"] }
 ```
 
-| Tool          | What it does                                                                                                                                                                                                                                                      |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tool_search` | Finds tools by what they do, and answers each one's whole definition. It never asks.                                                                                                                                                                              |
-| `tool_call`   | Calls found tools, one or more, each by name with its arguments: offered tools of other apps, the tools of their MCP servers, and tools of the connectors the person attached to this app. A tool that does not reach this app is refused, in words that say why. |
+| Tool          | What it does                                                                                                                                                                                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tool_search` | Finds tools by what they do, and answers each one's whole definition. It never asks.                                                                                                                                                                                       |
+| `tool_call`   | Calls found tools, one or more, each by name with its arguments: the tools other apps offer, from their backends or their MCP servers, and tools of the connectors the person attached to this app. A tool that does not reach this app is refused, in words that say why. |
 
 A definition is the tool's description, its input one field to a line with each field's description, and the type of its structured result:
 
@@ -99,4 +99,4 @@ When the best match of an agent's `tool_search` query is a tool of a package the
 
 ## What the bus is not
 
-An app cannot read another app's conversations, store or secrets, and no app receives another app's context. An offered tool, or a tool of an app's MCP server, is the only way one app's code runs for another, and it runs as the offering app's, in its environment or on its remote server, under the person's rules.
+An app cannot read another app's conversations, store or secrets, and no app receives another app's context. An offered tool is the only way one app's code runs for another, and it runs as the offering app's, in its environment, in its MCP server or on its remote server, under the person's rules.
