@@ -16,16 +16,18 @@
 //! can never strip an install-time deny.
 //!
 //! Deliberately NOT in this list:
-//! - Drive roots (`C:\`, `D:\`): semantically fine — inherited denies
-//!   compose correctly with grants (nearer-ancestor allow wins) — but
+//! - Drive roots (`C:\`, `D:\`): their stock DACL gives Authenticated
+//!   Users Modify on every folder below, which the command's token
+//!   holds deny-only (`token.rs`), so no write goes through it; a
+//!   stamp there would rewrite DACLs volume-wide, as
 //!   `SetNamedSecurityInfoW` materializes inheritable ACEs onto every
-//!   unprotected descendant, so stamping a volume root rewrites DACLs
-//!   volume-wide at stamp and unstamp time.
-//! - Third-party subtrees that sever inheritance and grant Users
-//!   (`C:\ProgramData\<app>` with its own permissive protected DACL):
-//!   unreachable by any ancestor stamp. Write confinement comes from
-//!   the account's grants, not from a token restriction: a
-//!   `WRITE_RESTRICTED` token breaks Schannel (LSA refuses it).
+//!   unprotected descendant.
+//! - Third-party subtrees that sever inheritance and grant Users or
+//!   Everyone (`C:\ProgramData\<app>` with its own permissive protected
+//!   DACL): unreachable by any ancestor stamp, and the token keeps both
+//!   groups, as no program starts without them. A `WRITE_RESTRICTED`
+//!   token would confine writes to the account's grants, but it breaks
+//!   Schannel (LSA refuses it).
 
 use anyhow::{Context, Result};
 use std::path::Path;
