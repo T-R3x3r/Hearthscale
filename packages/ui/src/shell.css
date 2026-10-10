@@ -5548,8 +5548,6 @@ html.hs-view .hs-tooltip {
   left: 0;
   top: calc(var(--space) * 7.5);
   z-index: 40;
-  padding: calc(var(--space) * 2.5);
-  margin: calc(var(--space) * -2.5);
 }
 
 .hs-document-refusal {
