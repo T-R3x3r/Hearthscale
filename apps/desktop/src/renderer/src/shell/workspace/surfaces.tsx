@@ -108,7 +108,7 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       return {
         app: name,
         mark: tabMark(tab.icon, record),
-        title: tab.title ?? session?.title ?? (chat ? 'New session' : name),
+        title: tab.title ?? session?.title ?? (chat ? 'New conversation' : name),
         surface: tab.id,
       };
     }

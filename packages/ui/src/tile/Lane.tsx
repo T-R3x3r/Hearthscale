@@ -6,6 +6,8 @@
  * Restore), Split and the tile menu at the right end. A lane at the
  * workspace's top edge is the window's title row: its empty part drags the
  * window, and the top-right one leaves the system's caption buttons free.
+ * Each control is a button the keyboard reaches and presses with Enter or
+ * Space.
  */
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { DotsGlyph, MaximizeGlyph, PlusGlyph, RestoreGlyph, SplitGlyph } from '../shell-icons.js';
@@ -38,8 +40,15 @@ function LaneButton({
     <span
       className={`hs-hovbox-ink hs-inkdim hs-panel-button hs-lane-button${control === 'plus' ? ' hs-lane-plus' : ''}`}
       data-control={control}
+      role="button"
+      tabIndex={0}
       aria-label={LABELS[control]}
       onClick={onPress}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        e.currentTarget.click();
+      }}
       {...hover}
     >
       {children}
@@ -64,6 +73,8 @@ export interface LaneProps {
   shortcut: (control: LaneControl) => string | undefined;
   dragged: string | null;
   onPress: (tab: string, e: PointerEvent<HTMLElement>) => void;
+  /** Brings a tab forward from the keyboard. */
+  onSelect: (tab: string) => void;
   onClose: (tab: string) => void;
   /** The tab whose title the lane edits in place, or null. */
   renaming: string | null;
@@ -131,6 +142,7 @@ export function Lane(props: LaneProps) {
           plus={plus}
           dragged={props.dragged}
           onPress={props.onPress}
+          onSelect={props.onSelect}
           onClose={props.onClose}
           renaming={props.renaming}
           onRenameStart={props.onRenameStart}

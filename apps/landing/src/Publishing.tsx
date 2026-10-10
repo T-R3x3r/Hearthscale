@@ -132,10 +132,10 @@ export function Publishing() {
       <section className="site-wrap site-publishing">
         <h1 className="site-h2">Publishing</h1>
         <p className="site-tier-lead">
-          Log in to list an app, a connector or a theme on the Marketplace.
+          Sign in to list an app, a connector or a theme on the Marketplace.
         </p>
         <a href="/account" className="site-glass-link">
-          Log in
+          Sign in
         </a>
       </section>
     );

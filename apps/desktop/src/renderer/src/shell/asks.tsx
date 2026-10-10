@@ -275,12 +275,14 @@ export function useAsks({
   /** The panel of the first of several requests at one place, in one tab
    *  or over the workspace; a docked one counts presses from when it
    *  appeared or its place last moved. Only the panel of the focused tile,
-   *  or the one over the workspace, answers keys. */
+   *  or the one over the workspace, answers keys. A request of another
+   *  conversation than the one `shown` where it docks names its own. */
   const askPanel = (
     list: Ask[],
     placement: 'docked' | 'floating',
     place: string | null,
     movedAt = 0,
+    shown: string | null = null,
   ) => {
     const ask = list[0];
     if (!ask) return null;
@@ -290,12 +292,18 @@ export function useAsks({
       ask.session && ask.session !== ask.authoritySession
         ? children.find((s) => s.id === ask.session)?.title
         : undefined;
+    const root = ask.authoritySession ?? ask.session;
+    const conversation =
+      root && shown !== ask.session && shown !== root
+        ? rows.find((s) => s.id === root)?.title
+        : undefined;
     return (
       <AskPanel
         key={ask.id}
         ask={ask}
         appName={name}
         {...(helper && { helper })}
+        {...(conversation && { conversation })}
         count={list.length}
         placement={placement}
         since={Math.max(firstShown(ask.id, `${placement}:${place ?? ''}`), movedAt)}
@@ -328,7 +336,7 @@ export function useAsks({
       ...((list.length > 0 || held.length > 0) && {
         dock: (
           <>
-            {askPanel(list, 'docked', tab, movedAt)}
+            {askPanel(list, 'docked', tab, movedAt, session)}
             {held.map((s) => (
               <SuggestionDrawer
                 key={s.entry}

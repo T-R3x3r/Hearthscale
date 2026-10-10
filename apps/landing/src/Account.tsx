@@ -165,9 +165,9 @@ export function Account() {
     if (!url) throw new Error('Sign-in with this provider did not start.');
     location.assign(url);
   };
-  const logOut = async () => {
+  const signOut = async () => {
     const result = await api('/auth/sign-out', {});
-    requireOk(result, 'Could not log out. Try again.');
+    requireOk(result, 'Could not sign out. Try again.');
     setSession(null);
     setDeleting(false);
     setNotice(null);
@@ -180,7 +180,8 @@ export function Account() {
   const deleteAccount = async () => {
     const result = await api('/auth/delete-user', {});
     if (!result.ok && field(result.data, 'code') === 'SESSION_EXPIRED') {
-      if (!emailEnabled) throw new Error('Log out and sign in again before deleting your account.');
+      if (!emailEnabled)
+        throw new Error('Sign out and sign in again before deleting your account.');
       await send(session!.user.email);
       setReauth(true);
       return;
@@ -200,7 +201,7 @@ export function Account() {
     setReauth(false);
   };
 
-  let title = 'Log in or sign up';
+  let title = 'Sign in or create an account';
   let body: ReactNode;
   const remaining = Math.max(0, Math.ceil((resendAt - now) / 1000));
   if (!ready) {
@@ -275,7 +276,7 @@ export function Account() {
           type="button"
           className="site-more"
           disabled={busy}
-          onClick={() => void run(logOut)}
+          onClick={() => void run(signOut)}
         >
           Use a different email
         </button>
@@ -285,13 +286,13 @@ export function Account() {
     title = 'Your account';
     body = (
       <>
-        <p className="site-tier-lead">Logged in as {session.user.email}.</p>
+        <p className="site-tier-lead">Signed in as {session.user.email}.</p>
         <div className="site-stack">
           <a href="/account/publishing" className="site-glass-link">
             Publishing
           </a>
-          <SignInMethod type="button" disabled={busy} onClick={() => void run(logOut)}>
-            Log out
+          <SignInMethod type="button" disabled={busy} onClick={() => void run(signOut)}>
+            Sign out
           </SignInMethod>
           {!deleting && (
             <SignInMethod

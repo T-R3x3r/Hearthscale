@@ -43,6 +43,9 @@ export interface AskPanelProps {
   appName: string;
   /** The helper conversation the request was raised in, by its title. */
   helper?: string;
+  /** The conversation the request belongs to, by its title, where the
+   *  panel shows apart from it. */
+  conversation?: string;
   /** How many requests wait, this one first. */
   count: number;
   placement: 'docked' | 'floating';
@@ -281,6 +284,7 @@ export function AskPanel({
   ask,
   appName,
   helper,
+  conversation,
   count,
   placement,
   since,
@@ -429,7 +433,13 @@ export function AskPanel({
           </span>
           <span className="hs-ask-title">{askTitle(ask, appName)}</span>
           <span className="hs-ask-app">
-            {helper ? `${appName}, in the helper ${helper}` : appName}
+            {[
+              appName,
+              conversation && `in the conversation ${conversation}`,
+              helper && `in the helper ${helper}`,
+            ]
+              .filter(Boolean)
+              .join(', ')}
           </span>
           {count > 1 && <span className="hs-ask-count">1 of {count}</span>}
         </div>

@@ -122,8 +122,8 @@ export function MarketDetail({
             <aside className="hs-market-recommended">
               <h2>Also installed</h2>
               <p className="hs-market-note">
-                {entry.name} also installs these {plural(recommended)}. You can choose which of them
-                not to install. Without them, {entry.name} has limited capability.
+                {entry.name} also installs these {companionsWord(recommended)}. You can choose which
+                of them not to install. Without them, {entry.name} has limited capability.
               </p>
               {recommended.map((rec) =>
                 typeof rec === 'string' ? (
@@ -358,12 +358,16 @@ const SCANNED =
 const VERIFIED =
   'GitHub built this release from its source code and produced identical files, so the package contains only the code the publisher committed. This is a higher level of assurance than the automatic check alone.';
 
-/** The word for what an entry installs with: apps where all of it is,
- *  extensions otherwise. */
-function plural(companions: (MarketEntry | string)[]): string {
-  return companions.every((c) => typeof c !== 'string' && listingKind(c.kind) === 'app')
-    ? 'apps'
-    : 'extensions';
+/** The word for what an entry installs with: apps or connectors where all
+ *  of it is one of them, packages otherwise. An id the catalogue does not
+ *  list is of no known kind. @category Market */
+export function companionsWord(companions: (MarketEntry | string)[]): string {
+  const kinds = new Set(
+    companions.map((c) => (typeof c === 'string' ? null : listingKind(c.kind))),
+  );
+  if (kinds.size === 1 && kinds.has('app')) return 'apps';
+  if (kinds.size === 1 && kinds.has('connector')) return 'connectors';
+  return 'packages';
 }
 
 /** The facts the strip under the banner carries. */

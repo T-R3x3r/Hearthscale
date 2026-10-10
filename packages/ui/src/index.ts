@@ -286,7 +286,7 @@ export {
   MarketControls,
   type MarketFilters,
 } from './market/MarketBrowse.js';
-export { MarketDetail } from './market/MarketDetail.js';
+export { MarketDetail, companionsWord } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';

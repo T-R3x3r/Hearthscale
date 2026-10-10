@@ -113,7 +113,7 @@ linkRouter.get('/link/:id', async (req, res) => {
       .send(
         page(
           'Link expired',
-          'This link is no longer valid. Start again from the Hearthscale app on your device.',
+          'This link is no longer valid. Start again from the Hearthscale app on your computer.',
         ),
       );
   }
@@ -124,15 +124,15 @@ linkRouter.get('/link/:id', async (req, res) => {
   const fingerprint = `${link.endpointId.slice(0, 8)}…${link.endpointId.slice(-8)}`;
   return res.send(
     page(
-      'Link this device?',
+      'Link this computer?',
       <>
-        <strong>{link.name}</strong> asks to join your account&apos;s device list. Its key
-        fingerprint is <code>{fingerprint}</code>. Linking only makes it visible to your devices —
-        connecting still asks for approval on the device itself.
+        <strong>{link.name}</strong> asks to join your account&apos;s list of computers. Its key
+        fingerprint is <code>{fingerprint}</code>. Linking only makes it visible to your other
+        computers — connecting still asks for approval on the computer itself.
       </>,
       <form method="post" action={`/api/link/${encodeURIComponent(req.params.id)}/approve`}>
         <Button variant="primary" size="lg" type="submit">
-          Link device
+          Link computer
         </Button>
       </form>,
     ),
@@ -141,7 +141,9 @@ linkRouter.get('/link/:id', async (req, res) => {
 
 linkRouter.post('/link/:id/approve', async (req, res) => {
   if (!config.trustedOrigins.includes(req.get('origin') ?? '')) {
-    return res.status(403).send(page('Approval refused', 'Open the device link to approve it.'));
+    return res
+      .status(403)
+      .send(page('Approval refused', 'Open the link from the Hearthscale app to approve it.'));
   }
   sweep();
   const link = pending.get(req.params.id);
@@ -161,7 +163,7 @@ linkRouter.post('/link/:id/approve', async (req, res) => {
   }
   link.approvedBy = user.id;
   return res.send(
-    page('Device linked', 'You can close this tab and return to the Hearthscale app.'),
+    page('Computer linked', 'You can close this tab and return to the Hearthscale app.'),
   );
 });
 

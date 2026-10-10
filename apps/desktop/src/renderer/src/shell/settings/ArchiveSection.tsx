@@ -71,9 +71,9 @@ export function ArchiveSection({ app }: { app: string }) {
       </SettingsCard>
       {doomed && (
         <ShellConfirm
-          title="Delete this session?"
+          title="Delete this conversation?"
           body="It is gone for good, with everything it did."
-          action="Delete session"
+          action="Delete conversation"
           onConfirm={() => {
             setDoomed(null);
             act(client.sessions.delete(doomed.id));
