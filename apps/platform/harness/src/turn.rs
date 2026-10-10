@@ -18,6 +18,7 @@
 //! when every dispatched call has a result.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -37,8 +38,8 @@ use ports::contract::models::CompletionStop;
 use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::schema::True;
 use ports::contract::session::{
-    AgentPart, AgentStop, Ask, ComposerTarget, DescriptionFailure, Entry, EntryBody, ModelLocation,
-    SessionRoot, StopReason, Structured, ToolCall, ToolOutcome, TurnBlock, Usage, UserPart,
+    AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, SessionRoot,
+    StopReason, Structured, ToolCall, ToolOutcome, TurnBlock, Usage, UserPart, WarmRequest,
 };
 use ports::models::{Card, Frame};
 use ports::policy::Target;
@@ -57,7 +58,7 @@ use crate::compaction::{
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, fenced, sha256, turn_block};
-use crate::roots::{project_root, root_words};
+use crate::roots::{file_root, folder_root, project_root, resolved, root_words, writable_holder};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool};
 use crate::view::{ViewOptions, descriptions_of, messages_of, pixel_entries, reply_text};
@@ -225,9 +226,9 @@ fn blocks_of(entries: &[Entry]) -> HashMap<String, String> {
 }
 
 /// A conversation of an app's default agent before its first message, as
-/// the turn that creates it reads it: no entries, no roots of its own, no
-/// model of its own, filed in the project when one is named.
-fn draft(app: &str, project: Option<String>) -> SessionState {
+/// the turn that creates it reads it: no entries, no roots of its own, the
+/// model picked for it, filed in the project when one is named.
+fn draft(app: &str, project: Option<String>, model: Option<String>) -> SessionState {
     SessionState {
         created: Created {
             at: String::new(),
@@ -243,7 +244,7 @@ fn draft(app: &str, project: Option<String>) -> SessionState {
         entries: Vec::new(),
         leaf: None,
         titled: false,
-        model: None,
+        model,
         project,
         open_turn: None,
         last_turn: None,
@@ -254,6 +255,13 @@ fn draft(app: &str, project: Option<String>) -> SessionState {
         fold: None,
         cleared: None,
     }
+}
+
+/// Adds a root to a session's roots in place of one with its handle, as
+/// attaching it does.
+fn attach_root(roots: &mut Vec<SessionRoot>, root: SessionRoot) {
+    roots.retain(|r| r.handle != root.handle);
+    roots.push(root);
 }
 
 type Waiter = oneshot::Sender<Result<TurnOutcome, String>>;
@@ -1042,22 +1050,52 @@ impl Harness {
         Ok((path, messages, history))
     }
 
-    /// Starts loading the model the next turn of a composer target runs
-    /// on, with the context that turn asks for: a session's next turn, or
-    /// the first turn of a conversation the person starts in an app and an
-    /// optional project. Nothing waits for the load.
-    pub fn warm(&self, target: &ComposerTarget) -> Result<(), String> {
-        let (session, state) = match target {
-            ComposerTarget::Session { session } => (
+    /// Starts loading the model the next turn of a composer runs on, with
+    /// the context that turn asks for: a session's next turn, or the first
+    /// turn of a conversation the person starts in an app, with the roots
+    /// its message attaches from the shelf, as the attach routes make
+    /// them. Nothing waits for the load.
+    pub fn warm(&self, request: &WarmRequest) -> Result<(), String> {
+        let (session, mut state, folders, files) = match request {
+            WarmRequest::Session { session, folders } => (
                 session.as_str(),
                 self.ports
                     .sessions
                     .open(session)?
                     .ok_or_else(|| format!("no session {session}"))?,
+                folders,
+                &[][..],
             ),
-            ComposerTarget::App { app, project } => ("", draft(app, project.clone())),
+            WarmRequest::App {
+                app,
+                project,
+                model,
+                folders,
+                files,
+            } => (
+                "",
+                draft(app, project.clone(), model.clone()),
+                folders,
+                files.as_slice(),
+            ),
         };
         let (agent, card) = self.definition_of(&state)?;
+        for folder in folders {
+            attach_root(
+                &mut state.roots,
+                folder_root(resolved(Path::new(&folder.path)), folder.mode),
+            );
+        }
+        if !files.is_empty() {
+            let skills = self.skills_of(&state.created.app, &agent.agent);
+            let reach = self.roots_of(&state, &agent.agent, &skills)?;
+            for file in files {
+                let path = resolved(Path::new(file));
+                if writable_holder(&reach, Path::new(&path)).is_none() {
+                    attach_root(&mut state.roots, file_root(path));
+                }
+            }
+        }
         let (card, held) = self.sized(session, &state, &agent, card, false)?;
         self.ports.models.warm(&card, asked_context(&card, &held));
         Ok(())

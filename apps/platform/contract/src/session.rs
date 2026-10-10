@@ -368,6 +368,36 @@ pub enum ComposerTarget {
     },
 }
 
+/// What the next turn of the composer's target reads, for the warm-up
+/// while the person writes the message: a session, with the folders on
+/// its shelf; or before a conversation's first message, its app, its
+/// project and the model picked for it, with the folders on the shelf and
+/// the files held there that the message attaches by their paths.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum WarmRequest {
+    Session {
+        session: String,
+        folders: Vec<ShelfFolder>,
+    },
+    App {
+        app: String,
+        project: Option<String>,
+        model: Option<String>,
+        folders: Vec<ShelfFolder>,
+        files: Vec<String>,
+    },
+}
+
+/// A folder on the composer's shelf, which the message attaches to its
+/// conversation with this mode.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ShelfFolder {
+    pub path: String,
+    pub mode: MountMode,
+}
+
 /// A part of an agent message.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

@@ -135,15 +135,6 @@ person's decision or on a step outside the repository.
   failed state with the port closed, so the client keeps the composer on
   "Starting the Server…" with no end, and the reason shows only in the
   hidden Server window.
-- **The model picked before a conversation's first message.** The warm-up
-  while the person types the first message of a new conversation loads the
-  app's chat model, not the one the person picked in the composer, because
-  the composer's target names only the app and the project; the first turn
-  then loads the picked model.
-- **The shelf in the warm-up of a new conversation.** The warm-up sizes the
-  first turn's context without the folders and files on the composer's
-  shelf, which the turn adds as roots, so the first turn can need more
-  context than the warm-up loaded, and the model loads again.
 
 ## The release
 

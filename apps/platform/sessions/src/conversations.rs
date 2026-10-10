@@ -25,7 +25,7 @@ use contract::session::{EntryBody, MentionItem, MountMode, RootKind, SessionRoot
 use contract::session::{Session, SessionRecord};
 use contract::surface::ErrorCode;
 use harness::{
-    Posted, StartMessage, file_handle, folder_handle, is_absolute, resolve_in, root_holds,
+    Posted, StartMessage, file_root, folder_root, is_absolute, resolve_in, writable_holder,
 };
 use ports::CancellationToken;
 use ports::policy::Target;
@@ -903,17 +903,7 @@ async fn roots(
     if let Some(refusal) = s.grants.file_refusal(&path) {
         return Err(Error::refused(ErrorCode::Refused, refusal));
     }
-    s.attach(
-        &id,
-        &state,
-        SessionRoot {
-            handle: folder_handle(&path),
-            path,
-            mode,
-            kind: RootKind::Folder,
-        },
-        &caller.principal,
-    )?;
+    s.attach(&id, &state, folder_root(path, mode), &caller.principal)?;
     ok(s.present_id(&id)?)
 }
 
@@ -963,13 +953,7 @@ async fn files(
         .harness
         .reach_of(&id)
         .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
-    let within = reach
-        .iter()
-        .filter(|r| r.mode == MountMode::ReadWrite && root_holds(r, &resolved))
-        .fold(None::<&SessionRoot>, |best, r| match best {
-            Some(b) if js::length(&b.path) >= js::length(&r.path) => Some(b),
-            _ => Some(r),
-        });
+    let within = writable_holder(&reach, &resolved);
     let name_of = |p: &str| {
         Path::new(p)
             .file_name()
@@ -986,12 +970,7 @@ async fn files(
             if let Some(refusal) = s.grants.file_refusal(&path) {
                 return Err(Error::refused(ErrorCode::Refused, refusal));
             }
-            let root = SessionRoot {
-                handle: file_handle(&path),
-                path: path.clone(),
-                mode: MountMode::ReadWrite,
-                kind: RootKind::File,
-            };
+            let root = file_root(path.clone());
             let handle = root.handle.clone();
             s.attach(&id, &attached, root, &caller.principal)?;
             (handle, name_of(&path))

@@ -3,7 +3,7 @@
  * composer's draft and shelf, and the model a new conversation runs on;
  * read from and written to the window's records (`records.ts`).
  */
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { shelfKey, type ChatDraft, type ShelfItem } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { dropKey, type PlatformState } from './platform.ts';
@@ -102,6 +102,12 @@ export function useMemory({
   const addToShelf = (items: ShelfItem[]) => addToShelfOf(memKey, items);
   const draftRef = useRef(setDraft);
   draftRef.current = setDraft;
+  /** The card picked for an app's new conversation before its first
+   *  message. */
+  const pickedFor = useCallback(
+    (app: string) => memoryRef.current[keyOf({ app, session: null })]?.model,
+    [],
+  );
 
   /** A new conversation of an app, made with its first message: the
    *  draft and the shelf ride that message, the card picked for it is set
@@ -109,7 +115,7 @@ export function useMemory({
   const createSession = async (app: string, project?: string): Promise<string> => {
     const s = await client.sessions.create({ app, ...(project && { project }) });
     const unsaved = keyOf({ app, session: null });
-    const chosen = memoryRef.current[unsaved]?.model;
+    const chosen = pickedFor(app);
     if (chosen) await client.sessions.patch(s.id, { model: chosen }).catch(() => {});
     await refreshSessions();
     dropRecord(unsaved);
@@ -125,6 +131,7 @@ export function useMemory({
     addToShelf,
     draftRef,
     heldOf,
+    pickedFor,
     createSession,
   };
 }

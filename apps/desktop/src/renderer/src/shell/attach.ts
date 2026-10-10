@@ -6,7 +6,7 @@
 import { attacher } from './attacher.ts';
 import { client } from '../platform.ts';
 
-export const { pickFiles, takeFiles, attachHeld } = attacher({
+export const { pickFiles, takeFiles, attachHeld, heldPath } = attacher({
   attachFile: (session, path) => client.sessions.attachFile(session, path),
   uploadFile: (session, path) => window.hearthscale.platform.uploadFile(path, session),
   uploadBytes: async (session, file) =>
