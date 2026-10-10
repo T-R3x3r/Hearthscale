@@ -179,7 +179,6 @@ function SlotLayer({
   tab,
   app,
   slots,
-  front,
   tell,
   layer,
   talk,
@@ -187,7 +186,6 @@ function SlotLayer({
   tab: string;
   app: AppRecord;
   slots: PartSlot[];
-  front: boolean;
   tell: (note: HostSlotNotification) => void;
   layer: RefObject<HTMLDivElement | null>;
   talk: RefObject<Talk | null>;
@@ -282,15 +280,14 @@ function SlotLayer({
 
   // The conversation of the page's first chat and its tab's follow each
   // other: the first chat the page draws opens on the tab's conversation,
-  // the shell opening one, or a new one, moves the chat, and the person
-  // moving the chat in the focused tile moves the tab's crumb.
+  // the shell opening one, or a new one, moves the chat, and the page
+  // moving the chat moves its tab's label, in whichever tile it stands.
   const tabRow = workspace.state.tabs[tab];
   const tabSession = tabRow?.kind === 'app' ? tabRow.session : undefined;
   const chatSlot = drawn.find((s) => s.kind === 'chat');
   const chatSession = chatSlot ? sessionOf(chatSlot) : undefined;
   const seen = useRef({ tab: tabSession, chat: chatSession });
   const opened = useRef(false);
-  const focused = workspace.current?.id === tab && front;
   useEffect(() => {
     const was = seen.current;
     seen.current = { tab: tabSession, chat: chatSession };
@@ -299,7 +296,7 @@ function SlotLayer({
     opened.current = true;
     if (tabSession === chatSession) return;
     if (first ? tabSession !== null : tabSession !== was.tab) moveTo(chatSlot, tabSession);
-    else if (chatSession !== was.chat && focused) workspace.showSession(tab, chatSession);
+    else if (chatSession !== was.chat) workspace.showSession(tab, chatSession, true);
   }, [tabSession, chatSession]);
 
   const paged = asks.pagedOf(app.id, tab);
@@ -341,7 +338,7 @@ function SlotLayer({
                 // hears so, before its first message starts a turn.
                 flushSync(() => {
                   moveTo(slot, made);
-                  if (slot === chatSlot && focused) workspace.showSession(tab, made);
+                  if (slot === chatSlot) workspace.showSession(tab, made, true);
                 });
                 await workspace.reported();
               }}
@@ -368,7 +365,6 @@ export function ViewTab({
   tab,
   app,
   surface,
-  front,
   history,
   file,
   path,
@@ -376,7 +372,6 @@ export function ViewTab({
   tab: string;
   app: AppRecord;
   surface: string;
-  front: boolean;
   history: (h: TabHistory | null) => void;
   /** The file the surface opened, its tool input. */
   file?: OpenedFile | undefined;
@@ -473,7 +468,6 @@ export function ViewTab({
         tab={tab}
         app={app}
         slots={slots.filter((s): s is PartSlot => s.kind !== 'web')}
-        front={front}
         tell={tell}
         layer={layer}
         talk={talk}

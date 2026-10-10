@@ -220,21 +220,21 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     });
   };
 
-  /** A tab changes to another conversation of its app, or to a new one. */
-  const showSession = (tab: string, session: string | null) =>
+  /** A tab changes to another conversation of its app, or to a new one,
+   *  and comes to the front with the focus; `inPlace`, when its own view
+   *  moved its chat, it changes where it stands and the focus stays. */
+  const showSession = (tab: string, session: string | null, inPlace = false) =>
     setState((s) => {
       const held = s.tabs[tab];
       if (held?.kind !== 'app') return s;
-      return activate(
-        setTab(s, {
-          id: tab,
-          kind: 'app',
-          app: held.app,
-          session,
-          ...viewOf(held),
-        }),
-        tab,
-      );
+      const shown = setTab(s, {
+        id: tab,
+        kind: 'app',
+        app: held.app,
+        session,
+        ...viewOf(held),
+      });
+      return inPlace ? shown : activate(shown, tab);
     });
 
   /** Every tab that shows a conversation that went shows a new one of its
