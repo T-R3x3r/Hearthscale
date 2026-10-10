@@ -13,6 +13,8 @@ The **Browser** app is a web browser in Hearthscale's tabs. You browse in it you
 
 Click the Browser's button on the rail, or press **Ctrl+T** for a new page in the tile you work in. In a [new tab](/docs/app/use/workspace#launcher), type an address in **Search or enter an address** and press **Enter**: an address opens as you typed it, and any other words search Google.
 
+When a page does not load, because the address does not exist or the site does not answer, the tab says so in place of the page, with **Try again**.
+
 Links you click in a reply or in an app's screen open in a new Browser tab beside the conversation, as long as the Browser is your browser app ([Choose where web links open](#links)). A link in the [Terminal](/docs/app/use/coding#terminal) opens in your system's browser.
 
 ## The toolbar {#toolbar}

@@ -120,6 +120,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-tile-drop`                                              | where a dragged tab would land                                                                                               |
 | `hs-surfaces`, `hs-surface`                                 | the stable layer (`data-drag`), one surface (`data-surface`; `data-state` is `live` or `warm`)                               |
 | `hs-web-page`                                               | an app's web surface: its page, which fills its surface                                                                      |
+| `hs-page-failed`                                            | a page of an app that did not load: over it, why, and Try again (`data-covered` while a view covers the page)                |
 
 ## Shell interaction states
 

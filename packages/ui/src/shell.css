@@ -5339,6 +5339,21 @@ html.hs-view .hs-tooltip {
   pointer-events: none;
 }
 
+/* A page that did not load: over it, in its place and in the window's
+   ground, why and Try again; under a view that covers the page, under the
+   view too. */
+.hs-page-failed {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--win);
+}
+
+.hs-page-failed[data-covered='true'] {
+  z-index: auto;
+  pointer-events: none;
+}
+
 .hs-main-view[data-web='true'] > .hs-view-frame {
   background: transparent;
 }

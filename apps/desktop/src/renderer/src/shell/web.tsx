@@ -5,11 +5,19 @@
  * surface is a page that fills its tab. A view surface's tab holds a page
  * of its own under the view, which the view places in its `web` slot and
  * drives. Both lie in the stable layer, so they never move in the
- * document, and both open on the address they showed last. The window's
+ * document, both open on the address they showed last, and over a page
+ * that did not load lie why and Try again, in the shell's look. The window's
  * pages register under their tabs, so the commands of the app's tools
  * reach them.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from 'react';
 import {
   networkCovers,
   type AppRecord,
@@ -19,7 +27,7 @@ import {
   type WebElement,
   type WebPageState,
 } from '@hearthscale/contract';
-import { WIDGET_STATE_MAX } from '@hearthscale/ui';
+import { Button, EmptyState, GlobeGlyph, WIDGET_STATE_MAX } from '@hearthscale/ui';
 import { useShell } from './context.ts';
 import type { TabHistory } from './workspace/history.ts';
 import { widgetStateOf } from './workspace/widgetState.ts';
@@ -91,6 +99,80 @@ export function createWebPages(): WebPages {
   };
 }
 
+/** Chromium's code for a load that another load or the page itself cut
+ *  short, which is no failure. */
+const ABORTED = -3;
+
+/** Why a page did not load, in one sentence for the person, from
+ *  Chromium's code of the failure and the address it tried. */
+function failureWords(code: number, url: string): string {
+  const host = URL.parse(url)?.host || url;
+  if (code === -105 || code === -137) return `${host} could not be found.`;
+  if (code === -106) return 'This computer is not connected to the internet.';
+  if (code === -20 || code === -27) return `The page at ${host} is blocked.`;
+  if (code <= -200 && code > -300) return `${host} did not show a valid certificate.`;
+  if ([-7, -15, -21, -100, -101, -102, -104, -109, -118, -324].includes(code)) {
+    return `${host} did not answer.`;
+  }
+  return `The page at ${host} did not load.`;
+}
+
+/** Why a page's last load failed, in words, or null; a new navigation of
+ *  the page clears it. */
+function usePageFailure(ref: RefObject<BrowserPage | null>): string | null {
+  const [failure, setFailure] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const page = ref.current!;
+    const onFail = (e: Event) => {
+      const { errorCode, validatedURL, isMainFrame } = e as unknown as {
+        errorCode: number;
+        validatedURL: string;
+        isMainFrame: boolean;
+      };
+      if (isMainFrame && errorCode !== ABORTED) setFailure(failureWords(errorCode, validatedURL));
+    };
+    const onStart = (e: Event) => {
+      const { isMainFrame, isInPlace } = e as unknown as {
+        isMainFrame: boolean;
+        isInPlace: boolean;
+      };
+      if (isMainFrame && !isInPlace) setFailure(null);
+    };
+    page.addEventListener('did-fail-load', onFail);
+    page.addEventListener('did-start-navigation', onStart);
+    return () => {
+      page.removeEventListener('did-fail-load', onFail);
+      page.removeEventListener('did-start-navigation', onStart);
+    };
+  }, [ref]);
+  return failure;
+}
+
+/** What lies over a page that did not load, in its place: why, and a
+ *  press that loads it again; under a view that covers the page, it lies
+ *  under the view too. */
+function PageFailed({
+  failure,
+  page,
+  style,
+  covered = false,
+}: {
+  failure: string;
+  page: RefObject<BrowserPage | null>;
+  style?: CSSProperties | undefined;
+  covered?: boolean;
+}) {
+  return (
+    <div className="hs-page-failed" data-covered={covered ? 'true' : 'false'} style={style}>
+      <EmptyState icon={<GlobeGlyph size={30} />} title={failure}>
+        <Button size="sm" onClick={() => page.current?.reload()}>
+          Try again
+        </Button>
+      </EmptyState>
+    </div>
+  );
+}
+
 /** The address a tab's page showed last. */
 function keptAddress(tab: string): string | null {
   const kept = widgetStateOf(`tab:${tab}`).value as { url?: unknown } | null;
@@ -112,6 +194,7 @@ export function WebSurface({
 }) {
   const { panels, workspace } = useShell();
   const ref = useRef<BrowserPage | null>(null);
+  const failure = usePageFailure(ref);
   const [src] = useState(() => keptAddress(tab) ?? entry);
   const latest = useRef({ panels, workspace, named });
   latest.current = { panels, workspace, named };
@@ -147,12 +230,15 @@ export function WebSurface({
   }, [tab]);
 
   return (
-    <webview
-      ref={ref as never}
-      className="hs-web-page"
-      partition={`persist:web-${app}`}
-      src={src}
-    />
+    <>
+      <webview
+        ref={ref as never}
+        className="hs-web-page"
+        partition={`persist:web-${app}`}
+        src={src}
+      />
+      {failure && <PageFailed failure={failure} page={ref} />}
+    </>
   );
 }
 
@@ -214,6 +300,7 @@ function TabPage({
 }) {
   const { panels } = useShell();
   const ref = useRef<BrowserPage | null>(null);
+  const failure = usePageFailure(ref);
   const [src] = useState(address);
   const latest = useRef({ panels, onState, onFound, onTitle, onIcon });
   latest.current = { panels, onState, onFound, onTitle, onIcon };
@@ -304,26 +391,30 @@ function TabPage({
   // shares the shell's pixel grid.
   const snap = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio;
   const insets = slot?.insets;
+  const place = insets && {
+    left: snap(insets.left),
+    top: snap(insets.top),
+    right: snap(insets.right),
+    bottom: snap(insets.bottom),
+  };
   return (
-    <webview
-      ref={ref as never}
-      className="hs-tab-page"
-      partition={`persist:web-${app}`}
-      src={src}
-      // A page's popups and links that open a window become tabs of its
-      // view's surface; the main process opens none.
-      allowpopups={'' as never}
-      data-placed={slot ? 'true' : 'false'}
-      data-covered={covered ? 'true' : 'false'}
-      style={
-        insets && {
-          left: snap(insets.left),
-          top: snap(insets.top),
-          right: snap(insets.right),
-          bottom: snap(insets.bottom),
-        }
-      }
-    />
+    <>
+      <webview
+        ref={ref as never}
+        className="hs-tab-page"
+        partition={`persist:web-${app}`}
+        src={src}
+        // A page's popups and links that open a window become tabs of its
+        // view's surface; the main process opens none.
+        allowpopups={'' as never}
+        data-placed={slot ? 'true' : 'false'}
+        data-covered={covered ? 'true' : 'false'}
+        style={place}
+      />
+      {failure && slot && (
+        <PageFailed failure={failure} page={ref} style={place} covered={covered} />
+      )}
+    </>
   );
 }
 
