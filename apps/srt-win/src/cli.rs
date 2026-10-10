@@ -88,8 +88,9 @@ enum Cmd {
     /// (see [`crate::token`]); its exit code is propagated. It
     /// reaches the folders the kept grants give the account.
     ///
-    /// Requires `srt-win install`; otherwise exits **15**. A
-    /// mapped/network-drive cwd exits **16**.
+    /// Requires `srt-win install`; otherwise exits **15**. A cwd the
+    /// account cannot start in (a mapped or network drive, or a folder
+    /// it cannot open) exits **16** with one JSON line on stderr.
     Exec {
         /// `KEY=VALUE` overlaid on the account's profile environment
         /// when building the child's env block. Repeatable.
@@ -401,16 +402,17 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             ) {
                 Ok(c) => c,
                 Err(e) => {
-                    let m = e.downcast::<logon::MappedDriveCwd>()?;
+                    let w = e.downcast::<logon::WorkingFolder>()?;
                     eprintln!(
                         "{}",
                         json!({
-                            "code": "mapped_drive_cwd",
-                            "drive": m.drive,
-                            "message": m.to_string(),
+                            "code": w.code(),
+                            "cwd": w.cwd,
+                            "drive": w.remote,
+                            "message": w.to_string(),
                         })
                     );
-                    std::process::exit(16);
+                    std::process::exit(crate::EXIT_WORKING_FOLDER);
                 }
             };
             // process::exit skips destructors, so the credential is

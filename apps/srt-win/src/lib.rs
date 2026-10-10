@@ -44,6 +44,10 @@ mod user;
 
 pub use keep::{Request, forget, holders};
 
+/// The exit code of `exec` when the account cannot start in the working
+/// folder; it prints one JSON line on stderr, whose `message` says why.
+pub const EXIT_WORKING_FOLDER: i32 = 16;
+
 /// The install as a caller in the same process reads it: whether it is
 /// complete, and the loopback ports the fence's proxy may listen on.
 pub struct Status {
