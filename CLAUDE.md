@@ -111,10 +111,9 @@ Respect these. Do not re-open them; do not invent the rest.
 3. **Inference and action are separate concerns**: providing a model never
    makes a device's filesystem, processes or credentials remotely
    controllable.
-4. **Runtimes are curated.** One runtime family per major model type, shipped
-   in `apps/inference/engine-set.json`; a new kind of runtime comes with a
-   release. A fork of a family is a source of builds for that family, added
-   by repository on the family's Runtime card. Nothing in code names a
+4. **Runtimes ship in `apps/inference/engine-set.json`**, and a new kind of
+   runtime comes with a release. A fork of a runtime is a source of builds
+   for it, added by repository on its Runtime card. Nothing in code names a
    specific fork or model.
 5. **Permission levels never ask at Auto or Full access, and only grow.**
    What runs inside what the person gave runs at every level. What needs a
@@ -156,8 +155,6 @@ Respect these. Do not re-open them; do not invent the rest.
     blur, size or duration, and a change of look is a person's decision.
     New UI has no subtexts: a label names the action, and a reason goes in a
     tooltip.
-13. **The Browser loads a curated set of unpacked extensions**, with no
-    store-wide support, no password managers and no second Chromium.
 
 **Everything else is open and must not be assumed.** If a task needs a choice
 in an open area, surface it for a human decision instead of guessing.

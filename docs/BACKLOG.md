@@ -224,6 +224,13 @@ person's decision or on a step outside the repository.
 
 ## The app platform
 
+- **An app that needs a model that is not installed.** When no model
+  covers the kind an app's agent or job asks for, the platform refuses
+  and tells the person to pick another one; nothing offers to install
+  one. With the person's yes, the platform installs a model on this
+  computer's Server, or sends an install request to a paired Server,
+  whose request inbox (`hearthd requests`, `/control/plans`) exists and
+  has no sender.
 - **MCP apps: sign-ins and changed tools.** An app's remote MCP server gets
   no sign-in, and no review follows when it changes its tools after the
   enable card; a connector has both.
@@ -350,8 +357,6 @@ person's decision or on a step outside the repository.
   code copy button and rgba shadows in `shell.css`, `#fff` in
   `ServerPicture.tsx` and `AppsPicture.tsx`). The settings and Server
   dashboard cards use seven insets, and some small labels are monospace.
-- **Group-header marks in the settings navigation.** Headers are words
-  only; the docs navigation draws a mark on its groups.
 - **A virtual transcript.** Every row of a long conversation is mounted;
   the grouping of the work log keeps the count down.
 - **Voice dictation in the client**, over the transcription the Server
@@ -432,15 +437,21 @@ person's decision or on a step outside the repository.
   schedule, and an every-minute schedule that does so multiplies. Whether a
   run may create schedules is not decided; the guard belongs to the
   Schedules app.
-- **The Browser's curated extensions.** Nothing loads a curated set of
-  unpacked extensions at each start, and no extension is chosen for it: ad
-  blocking and dark pages are built without extensions.
 - **The Server download's step list in its final wording**, on the
   installer's cards.
 - **The design pass over the store**, on the site and in the client.
 
 ## Blocked on something outside the repository
 
+- **The Windows fence on Microsoft's MXC.** MXC's process container
+  (Windows 11 with the August or September 2026 update) gives each
+  process its own folders with no change to any file's permissions and
+  no elevated step, which would replace `srt-win`, its sandbox account
+  and its one-time folder walk. Git Bash does not start inside it yet
+  (microsoft/mxc#1061), and it runs on no Windows 10. It waits on that
+  fix or on a person's choice of another shell for agent commands on
+  Windows, and on a person's yes to that version floor; a spike of 2 to
+  3 days comes first.
 - **Windows code signing.** Nothing signs the installers, the client package
   or the Server bundle; an Azure Trusted Signing account is needed. Signed,
   an installer can run the Windows sandbox's elevated setup step, which the
@@ -464,7 +475,7 @@ person's decision or on a step outside the repository.
   releases (only an xcframework), so `engine-set.json` has no
   `darwin-arm64` whisper.cpp row; a Mac transcribes only the ONNX Whisper
   models that sherpa-onnx runs.
-- **vLLM and MLX as runtime families.** Designed as managed-Python packages
+- **vLLM and MLX as runtimes.** Designed as managed-Python packages
   with the one-process-per-model server shape; nothing is written, for want
   of a Linux NVIDIA box and a Mac.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
