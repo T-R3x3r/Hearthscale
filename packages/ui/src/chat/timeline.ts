@@ -29,7 +29,15 @@ type TimelineEntry =
       parts?: UserPart[];
     }
   | { kind: 'reasoning'; id: string; turn: string; text: string }
-  | { kind: 'assistant'; id: string; at: string; turn: string; text: string }
+  | {
+      kind: 'assistant';
+      id: string;
+      at: string;
+      turn: string;
+      text: string;
+      /** The answer's words came as the model's reasoning. */
+      reasoning?: true;
+    }
   | { kind: 'work'; id: string; turn: string; work: WorkEntry }
   | { kind: 'media'; id: string; turn: string; items: MediaItem[]; call: WorkEntry }
   | { kind: 'view'; id: string; turn: string; work: WorkEntry }
@@ -57,6 +65,8 @@ export type TimelineRow =
       at: string;
       turn: string;
       text: string;
+      /** The answer's words came as the model's reasoning. */
+      reasoning?: true;
       /** The actions under a settled turn's final answer show here. */
       meta: boolean;
     }
@@ -242,6 +252,9 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
             at: entry.at,
             turn: entry.turn,
             text: answer,
+            ...(entry.parts.some((p) => p.kind === 'text' && p.reasoning) && {
+              reasoning: true as const,
+            }),
           });
         }
         for (const call of entry.toolCalls ?? []) {
@@ -674,6 +687,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
           at: entry.at,
           turn: entry.turn,
           text: entry.text,
+          ...(entry.reasoning && { reasoning: entry.reasoning }),
           meta: entry.turn !== liveTurn && isFinalAnswer(entries, entry),
         });
         break;

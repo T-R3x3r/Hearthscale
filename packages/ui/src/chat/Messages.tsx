@@ -8,6 +8,7 @@
 import { memo, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DescriptionFailure, Entry, UserPart } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
+import { ChatIcon } from '../chat-icons.js';
 import { SystemIcon } from '../fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import {
@@ -533,18 +534,35 @@ export const AssistantRow = memo(function AssistantRow({
   id,
   at,
   text,
+  reasoning,
   meta,
   links,
 }: {
   id: string;
   at: string;
   text: string;
+  /** The words came as the model's reasoning: they show as a thought. */
+  reasoning: boolean;
   meta: boolean;
   links: MarkdownLinks;
 }) {
   return (
     <div className="hs-turn hs-assistant-turn" data-turn={id}>
-      <Markdown links={links}>{text}</Markdown>
+      {reasoning ? (
+        <div className="hs-thought">
+          <span className="hs-work-line">
+            <span className="hs-work-mark">
+              <ChatIcon name="brain" />
+            </span>
+            <span className="hs-work-label">Thought</span>
+          </span>
+          <div className="hs-reasoning hs-scroll">
+            <Markdown links={links}>{text}</Markdown>
+          </div>
+        </div>
+      ) : (
+        <Markdown links={links}>{text}</Markdown>
+      )}
       {meta && <AnswerActions answer={id} text={text} at={at} />}
     </div>
   );

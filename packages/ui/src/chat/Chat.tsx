@@ -1022,6 +1022,7 @@ export function Chat(props: ChatProps) {
             id={row.id}
             at={row.at}
             text={row.text}
+            reasoning={row.reasoning === true}
             meta={row.meta}
             links={linksOf(row.turn)}
           />

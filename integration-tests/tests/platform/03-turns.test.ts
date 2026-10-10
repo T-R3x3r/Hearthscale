@@ -279,12 +279,16 @@ test('reasoning streams apart from the text, is kept as a part, and never goes b
   assert.ok(!JSON.stringify(next!.messages).includes('Let me think'));
 
   const t = await session('plain');
-  model.queue({ reasoning: 'Only thinking, no answer.' }, { text: 'Now an answer.' });
+  model.queue({ reasoning: 'Only thinking, no answer.' });
   const again = await turn(t.id, 'Think, then answer.');
   const replies = ofType(again, 'agent.message');
-  assert.equal(replies.length, 1, 'reasoning alone is an empty reply and is asked again');
-  assert.deepEqual(replies[0]!.parts, [{ kind: 'text', text: 'Now an answer.' }]);
-  assert.equal(requestsWith(model, 'Think, then answer.').length, 2);
+  assert.equal(replies.length, 1);
+  assert.deepEqual(
+    replies[0]!.parts,
+    [{ kind: 'text', text: 'Only thinking, no answer.', reasoning: true }],
+    'reasoning alone is the answer, marked as reasoning',
+  );
+  assert.equal(requestsWith(model, 'Think, then answer.').length, 1);
 
   const u = await session('thinker');
   model.queue({ text: 'Thought through.' });

@@ -369,11 +369,19 @@ pub enum ComposerTarget {
 }
 
 /// A part of an agent message.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum AgentPart {
-    Text { text: String },
-    Reasoning { text: String },
+    Text {
+        text: String,
+        /// The words came as the model's reasoning, and stand as its
+        /// answer because the reply held no other words and no call.
+        reasoning: Option<True>,
+    },
+    Reasoning {
+        text: String,
+    },
 }
 
 /// What a tool result carries: a closed union, never a bare string. A

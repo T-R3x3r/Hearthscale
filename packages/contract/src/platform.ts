@@ -404,6 +404,11 @@ export type Content =
 export type AgentPart =
   | {
       text: string;
+      /**
+       * The words came as the model's reasoning, and stand as its
+       * answer because the reply held no other words and no call.
+       */
+      reasoning?: true;
       kind: 'text';
     }
   | {

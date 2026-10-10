@@ -305,7 +305,10 @@ impl Harness {
                 parts: if kept.is_empty() {
                     Vec::new()
                 } else {
-                    vec![AgentPart::Text { text: kept }]
+                    vec![AgentPart::Text {
+                        text: kept,
+                        reasoning: None,
+                    }]
                 },
                 tool_calls: None,
                 usage: None,
