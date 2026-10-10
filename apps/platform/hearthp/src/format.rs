@@ -30,7 +30,7 @@ pub fn ensure_format(data_root: &Path) -> Result<(), String> {
         .and_then(|text| serde_json::from_str(&text).ok())
         .ok_or_else(|| {
             format!(
-                "{shown} holds files but no readable format.json; it is not a Hearthscale data root of this version. Delete it or pick another folder."
+                "{shown} holds files but no readable format.json: it is the data of an earlier Hearthscale or of another program. Move the folder to another place or delete it, then start Hearthscale again."
             )
         })?;
     let api = format.get("api");
@@ -41,7 +41,7 @@ pub fn ensure_format(data_root: &Path) -> Result<(), String> {
             Some(other) => other.to_string(),
         };
         return Err(format!(
-            "{shown} is a data root of format {named}, and this daemon reads format {DATA_FORMAT}. Nothing is migrated: delete it or pick another folder."
+            "{shown} is a data root of format {named}, and this daemon reads format {DATA_FORMAT}. Nothing is migrated: move the folder to another place or delete it, then start Hearthscale again."
         ));
     }
     Ok(())

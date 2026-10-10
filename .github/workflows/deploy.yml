@@ -29,6 +29,20 @@ jobs:
           # The documentation pages are dated from their last commit.
           fetch-depth: 0
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: corepack enable
+
+      # The dating script reads which files a page includes through the
+      # design system's docs entry, which is built output.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+      - run: pnpm --filter @hearthscale/ui build
+
       - name: Date the documentation pages
         run: node apps/landing/scripts/docs-dates.mjs
 

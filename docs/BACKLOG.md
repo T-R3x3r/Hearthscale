@@ -131,6 +131,10 @@ person's decision or on a step outside the repository.
   scheduled run stays in `hearthp` that no crate's own records explain
   (2.3 KB more is SQLite's page cache, which stops at 2 MB); a run with a
   counting allocator would name it.
+- **A Server that fails at start.** The Server window stays open in its
+  failed state with the port closed, so the client keeps the composer on
+  "Starting the Server…" with no end, and the reason shows only in the
+  hidden Server window.
 
 ## The release
 
@@ -158,6 +162,11 @@ person's decision or on a step outside the repository.
 - **The Linux arm64 archive.** `install-hearthd.sh` asks for
   `hearthd-linux-arm64.tar.gz` on an ARM Linux computer, and no leg of
   `release.yml` builds it.
+- **A deploy that ends green before it runs.** `deploy.yml` asks
+  Lightsail for the deployment and ends without reading its state, so a
+  deployment Lightsail refuses shows as a success, and an api whose
+  migrations failed answers its health check while its product routes
+  fail.
 - **The install page's platform lines.**
   `apps/landing/docs/app/start/install.md` names neither the versioned NSIS
   package, nor libfuse2, nor the AppArmor command, nor the `apt` line for
@@ -440,6 +449,10 @@ person's decision or on a step outside the repository.
 - **The Server download's step list in its final wording**, on the
   installer's cards.
 - **The design pass over the store**, on the site and in the client.
+- **Hearthscale over the data root of 0.1.0.** The platform refuses the
+  folder, and the client shows the reason and closes at every start until
+  the person moves or deletes the folder by hand; whether the client moves
+  an earlier version's folder aside and starts clean is not decided.
 
 ## Blocked on something outside the repository
 

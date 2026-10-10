@@ -592,7 +592,7 @@ test('fsck refuses a folder that is not a data root', async () => {
 test('a folder of another format, or with files and no format, is refused at boot and left as it was', async () => {
   const base = await mkdtemp(join(tmpdir(), 'hs-it-format-'));
   const noFormat = (root: string) =>
-    `${root} holds files but no readable format.json; it is not a Hearthscale data root of this version. Delete it or pick another folder.`;
+    `${root} holds files but no readable format.json: it is the data of an earlier Hearthscale or of another program. Move the folder to another place or delete it, then start Hearthscale again.`;
   const cases: {
     name: string;
     files: Record<string, string>;
@@ -604,7 +604,7 @@ test('a folder of another format, or with files and no format, is refused at boo
       name: 'old-format',
       files: { 'format.json': '{"api":1}\n', 'sessions/x.jsonl': '{}\n' },
       message: (root) =>
-        `${root} is a data root of format 1, and this daemon reads format 3. Nothing is migrated: delete it or pick another folder.`,
+        `${root} is a data root of format 1, and this daemon reads format 3. Nothing is migrated: move the folder to another place or delete it, then start Hearthscale again.`,
     },
   ];
   try {
