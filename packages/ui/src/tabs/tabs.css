@@ -12,7 +12,9 @@
   min-width: min-content;
   transition:
     flex-grow var(--dur) var(--ease-out),
-    background var(--dur) var(--ease-out);
+    background var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
 }
 
 .hs-lane .hs-lane-tab[data-hover='true'] {

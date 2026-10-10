@@ -204,7 +204,9 @@ or the rail take `--dur`: the tab card's glide from tab to tab, the hovered
 tab's growth, a tab's close, each rung of the ladder (`--dur-stagger`
 apart), a rail plate making room, the switch. A tile or a tab that opens
 takes `--dur-slow`: the new tile slides open from its edge while the tile
-it split from gives way, and a new tab widens from nothing. A menu that
+it split from gives way, and a new tab widens from nothing. The plate and
+ink of `hs-hovbox` and `hs-hovbox-ink` come in on `--dur` and go at once, so
+a fast pass down a menu leaves no row lit behind the pointer. A menu that
 closes, a tile that closes, swaps, maximizes or restores, and content that
 appears are cuts. Under `prefers-reduced-motion` every duration of a move
 is `0s`, so every change is a cut. The loops (`--dur-spin`, `--dur-shine`)

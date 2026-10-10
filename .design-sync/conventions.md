@@ -242,7 +242,10 @@ moves aside, a menu or popover that comes in (a short fade from just above
 where it settles), a strip's tab that comes in (the same from just before
 it), and the moves inside a strip or the rail take `--dur`; a
 tile or a tab that opens takes `--dur-slow`. Each reads `--ease-out` and a
-duration token, or a count of `--dur` for a longer one. A menu that closes,
+duration token, or a count of `--dur` for a longer one. The plate and ink of
+`hs-hovbox` and `hs-hovbox-ink` (a lane's buttons, a menu's rows) come in on
+`--dur` and go at once, so a fast pass down a list leaves no row lit behind
+the pointer. A menu that closes,
 a tile that closes, swaps, maximizes or restores, and content that appears
 change in one frame. One `@media (prefers-reduced-motion: reduce)` block
 sets the durations of the moves to `0s` at the root and stops the loops by

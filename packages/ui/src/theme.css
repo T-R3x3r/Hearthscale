@@ -639,6 +639,15 @@
   .hs-inkbad {
     color: var(--bad);
   }
+  /* A hover plate and its ink come in quickly and go at once, so a fast
+   * pass down a list leaves no row lit behind the pointer. The rule weighs
+   * nothing, so a part whose own rule moves it keeps its own. */
+  :where(.hs-hovbox:hover, .hs-hovbox-ink:hover) {
+    transition:
+      background-color var(--dur) var(--ease-out),
+      box-shadow var(--dur) var(--ease-out),
+      color var(--dur) var(--ease-out);
+  }
   .hs-hovbox:hover {
     background: var(--hov);
     box-shadow: var(--gloss-edge);
