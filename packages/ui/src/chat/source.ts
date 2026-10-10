@@ -98,10 +98,10 @@ export interface ChatSource {
   mentions?(query: string): Promise<MentionGroup[]>;
   /** Starts loading the model the target's next turn runs on, for the
    *  message the person writes and the shelf it carries. The composer
-   *  calls it as the message or the shelf changes; the host asks again
-   *  only when that turn's needs change or the load may have ended. A load
-   *  that cannot start is not shown here: the turn loads the model and
-   *  reports why it cannot. */
+   *  calls it as the person writes, and as the shelf of a message with
+   *  words changes; the host asks again only when that turn's needs
+   *  change or the load may have ended. A load that cannot start is not
+   *  shown here: the turn loads the model and reports why it cannot. */
   warm(target: ComposerTarget, shelf: ShelfItem[]): void;
   /** The prompt as the next turn sends it, for the context ring. */
   harness?(session: string): Promise<HarnessView>;

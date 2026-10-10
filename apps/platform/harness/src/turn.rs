@@ -23,7 +23,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Local, Utc};
+use chrono::Utc;
 use futures_util::future::join_all;
 use ports::agents::AgentOf;
 use ports::capabilities::Callable;
@@ -57,6 +57,7 @@ use crate::compaction::{
     window_for,
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
+use crate::projection::{FoldMark, in_view};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, fenced, sha256, turn_block};
 use crate::roots::{file_root, folder_root, project_root, resolved, root_words, writable_holder};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
@@ -97,7 +98,7 @@ const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", 
 const SHOWN_TOOLS_SHARE: f64 = 0.03;
 
 /// How a turn block's named tools are used, said beside them.
-const SHOWN_TOOLS_USE: &str = "The tools the workspace block names read and act on what their apps show the person now; for a question about something the person has open, use them. Call one with tool_call and no tool_search first: tool_call {\"calls\":[{\"name\":\"<its name>\",\"arguments\":{…}}]}.";
+const SHOWN_TOOLS_USE: &str = "The tools the workspace block names read and act on what their apps show the person now; for a question about something the person has open, use them. The tool tool_call runs any of them by its name, with no tool_search first.";
 
 /// How many overflows one turn recovers from before it ends: a clearing,
 /// then a forced fold, then the retry itself.
@@ -1110,16 +1111,17 @@ impl Harness {
             .ok_or_else(|| format!("no session {session}"))?;
         let (agent, card) = self.definition_of(&state)?;
         let (card, held) = self.sized(session, &state, &agent, card, false)?;
-        let mut facts = turn_facts(&state);
-        facts.extend(self.helper_ends(session, &state));
         let path = self.ports.sessions.leaf_path(session)?;
+        let visible = visible(&state, &path);
+        let mut facts = turn_facts(&state, &visible);
+        facts.extend(self.helper_ends(session, &state));
         let (window_facts, _) = self.workspace_facts(
             session,
             &state.created.app,
             &held,
             card.context_tokens,
             &state.entries,
-            &path,
+            &visible,
         );
         facts.extend(window_facts);
         let block = turn_block(&facts);
@@ -1660,8 +1662,9 @@ impl Harness {
     /// fenced, since it names apps and tools in their own words; then, for
     /// an agent with the bridge, how to call those tools. Nothing while no
     /// window shows it, and nothing while the apps it shows and their tools
-    /// are the ones the last block on the branch named, so a turn adds
-    /// these lines only when they changed. With them comes the hash of the apps
+    /// are the ones the last block the model still sees named, so a turn
+    /// adds these lines only when they changed or a fold took the block that
+    /// named them. With them comes the hash of the apps
     /// and the tools, which the turn keeps. The tools are named here, never
     /// added to the request's tool list, so the prefix stays the same while
     /// the person looks at other apps.
@@ -1672,7 +1675,7 @@ impl Harness {
         held: &HeldPrefix,
         window: u64,
         entries: &[Entry],
-        path: &[Entry],
+        visible: &HashSet<&str>,
     ) -> (Vec<String>, Option<String>) {
         let Some(shown) = self.ports.workspace.shown(session) else {
             return (Vec::new(), None);
@@ -1693,7 +1696,7 @@ impl Harness {
                 shown: Some(shown),
                 block: Some(block),
                 ..
-            } if path.iter().any(|p| p.id == block.after) => Some(shown.as_str()),
+            } if visible.contains(block.after.as_str()) => Some(shown.as_str()),
             _ => None,
         });
         if last == Some(key.as_str()) {
@@ -1809,16 +1812,17 @@ impl Harness {
             Ok(sized) => sized,
             Err(words) => return self.refuse(session, &turn_id, origin, &words),
         };
-        let mut facts = turn_facts(&state);
-        facts.extend(self.helper_ends(session, &state));
         let path = self.ports.sessions.leaf_path(session)?;
+        let visible = visible(&state, &path);
+        let mut facts = turn_facts(&state, &visible);
+        facts.extend(self.helper_ends(session, &state));
         let (window_facts, shown) = self.workspace_facts(
             session,
             &app,
             &held,
             card.context_tokens,
             &state.entries,
-            &path,
+            &visible,
         );
         facts.extend(window_facts);
         if let Some(before) = &before {
@@ -2869,23 +2873,29 @@ impl Harness {
     }
 }
 
-/// The facts the turn block carries: the date when it changed since the
-/// previous turn, where the computer is; the first turn always carries it.
-fn turn_facts(state: &SessionState) -> Vec<String> {
-    let now = Utc::now();
-    let today = now.with_timezone(&Local).date_naive();
-    let same_day = state
-        .entries
-        .iter()
-        .rev()
-        .find(|e| matches!(e.body, EntryBody::TurnStarted { .. }))
-        .and_then(|previous| DateTime::parse_from_rfc3339(&previous.at).ok())
-        .is_some_and(|at| at.with_timezone(&Local).date_naive() == today);
-    if same_day {
-        Vec::new()
-    } else {
-        vec![date_fact(now)]
-    }
+/// The facts the turn block carries from the session: today's date where
+/// the computer is, unless a block the model still sees tells it.
+fn turn_facts(state: &SessionState, visible: &HashSet<&str>) -> Vec<String> {
+    let today = date_fact(Utc::now());
+    let told = state.entries.iter().any(|e| {
+        matches!(
+            &e.body,
+            EntryBody::TurnStarted { block: Some(block), .. }
+                if visible.contains(block.after.as_str()) && block.text.contains(&today)
+        )
+    });
+    if told { Vec::new() } else { vec![today] }
+}
+
+/// The entries of a branch the model still sees under the session's
+/// newest fold.
+fn visible<'a>(state: &SessionState, path: &'a [Entry]) -> HashSet<&'a str> {
+    let fold = fold_of(state);
+    let mark = fold.as_ref().map(|f| FoldMark {
+        tail_start: &f.tail_start,
+        kept: &f.kept,
+    });
+    in_view(path, mark.as_ref())
 }
 
 async fn backoff(attempt: u32, signal: &CancellationToken) {

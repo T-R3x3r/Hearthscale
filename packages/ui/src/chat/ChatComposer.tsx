@@ -173,7 +173,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         const known = new Set(held.map(shelfKey));
         const shelf = [...held, ...items.filter((i) => !known.has(shelfKey(i)))];
         onShelfChange(shelf);
-        source.warm(target, shelf);
+        const written = editor.current?.read();
+        if (written && (written.text.trim() || written.parts.length > 0)) {
+          source.warm(target, shelf);
+        }
       },
       [source],
     );

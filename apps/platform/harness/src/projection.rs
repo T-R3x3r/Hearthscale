@@ -155,6 +155,22 @@ pub struct FoldMark<'a> {
     pub kept: &'a [String],
 }
 
+/// The ids of the entries of a branch that the newest fold leaves in the
+/// model's view: the entries it keeps verbatim and its tail, or the whole
+/// branch when the fold lies on another one.
+pub fn in_view<'a>(path: &'a [Entry], fold: Option<&FoldMark>) -> HashSet<&'a str> {
+    let tail_at = fold.and_then(|f| path.iter().position(|e| e.id == f.tail_start));
+    match (fold, tail_at) {
+        (Some(fold), Some(at)) => path[..at]
+            .iter()
+            .filter(|e| fold.kept.contains(&e.id))
+            .chain(path[at..].iter())
+            .map(|e| e.id.as_str())
+            .collect(),
+        _ => path.iter().map(|e| e.id.as_str()).collect(),
+    }
+}
+
 /// What the newest clearing says: its watermark and the rounds it keeps.
 pub struct ClearMark<'a> {
     pub watermark: &'a str,
@@ -173,18 +189,12 @@ pub fn compacted_view(
     cleared: Option<&ClearMark>,
 ) -> (Vec<Entry>, bool, HashSet<String>) {
     let tail_at = fold.and_then(|f| path.iter().position(|e| e.id == f.tail_start));
-    let entries: Vec<Entry> = match (fold, tail_at) {
-        (Some(fold), Some(at)) => {
-            let kept: HashSet<&str> = fold.kept.iter().map(String::as_str).collect();
-            path[..at]
-                .iter()
-                .filter(|e| kept.contains(e.id.as_str()))
-                .chain(path[at..].iter())
-                .cloned()
-                .collect()
-        }
-        _ => path.to_vec(),
-    };
+    let shown = in_view(path, fold);
+    let entries: Vec<Entry> = path
+        .iter()
+        .filter(|e| shown.contains(e.id.as_str()))
+        .cloned()
+        .collect();
     let watermark = cleared.and_then(|c| {
         path.iter()
             .find(|e| e.id == c.watermark)
