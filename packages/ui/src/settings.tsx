@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { ChevronDownGlyph, ChevronRightGlyph, HelpGlyph, SearchGlyph } from './shell-icons.js';
+import { pressOnKey } from './press.js';
 import { anchorFrom, MenuSurface, MItem, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
 
@@ -25,7 +26,8 @@ export function NavHeader({ children, first }: { children: ReactNode; first?: bo
   );
 }
 
-/** One nav row: an icon and a name; `selected` paints the plate. @category Settings */
+/** One nav row: an icon and a name, a button the keyboard reaches and
+ *  presses with Enter or Space; `selected` paints the plate. @category Settings */
 export function NavRow({
   icon,
   name,
@@ -41,7 +43,11 @@ export function NavRow({
     <div
       className="hs-mitem hs-hovbox-ink hs-inkmut hs-navrow"
       data-sel={selected ? 'true' : 'false'}
+      role="button"
+      tabIndex={0}
+      aria-current={selected ? 'page' : undefined}
       onClick={onClick}
+      onKeyDown={pressOnKey}
     >
       <span className="hs-nav-icon">{icon}</span>
       {name}

@@ -25,6 +25,7 @@ import {
   type ViewSize,
 } from '@hearthscale/contract';
 import { readSlots, readTabName, type SlotHost, type TabName } from '../chat/slots.js';
+import { pressOnKey } from '../press.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { CloseGlyph, ExpandGlyph, ModalGlyph } from '../shell-icons.js';
 import { FrameTransport } from './frameTransport.js';
@@ -1059,11 +1060,7 @@ function BarPress({
       tabIndex={0}
       aria-label={label}
       onClick={onPress}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        onPress();
-      }}
+      onKeyDown={pressOnKey}
       {...hover}
     >
       {children}

@@ -3,11 +3,13 @@
  * for each app with its name in a floating tip, the system button with its
  * ladder, and the Marketplace press at the bottom. A plate dragged along
  * the rail lifts, the others make room, and it settles into its new place;
- * a right click on a plate opens its app's menu.
+ * a right click on a plate opens its app's menu. Each plate and press is a
+ * button the keyboard reaches and presses with Enter or Space.
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { tokenMs } from '../motion/motion.js';
 import { pointerDrag } from '../pointerDrag.js';
+import { pressOnKey } from '../press.js';
 import { MarketGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { Ladder } from './Ladder.js';
@@ -113,7 +115,10 @@ export function Rail(props: RailProps) {
             <span
               key={app.id}
               className={`${lit ? 'hs-boxact' : 'hs-hovbox'} hs-sidebar-rail-item hs-rail-plate`}
+              role="button"
+              tabIndex={0}
               aria-label={app.name}
+              aria-pressed={lit}
               data-active={lit ? 'true' : undefined}
               data-lifted={lifted ? 'true' : undefined}
               data-settle={lifted && lift.settling ? 'true' : undefined}
@@ -122,6 +127,7 @@ export function Rail(props: RailProps) {
               onClick={() => {
                 if (!dropped.current) props.onOpen(app.id);
               }}
+              onKeyDown={pressOnKey}
               onContextMenu={(e) => {
                 e.preventDefault();
                 if (!lift) props.onMenu(app.id, e);
@@ -137,8 +143,11 @@ export function Rail(props: RailProps) {
       <Ladder rungs={props.ladder} notice={props.notice} />
       <span
         className="hs-glassbtn hs-sidebar-rail-market"
+        role="button"
+        tabIndex={0}
         aria-label="Marketplace"
         onClick={props.onMarketplace}
+        onKeyDown={pressOnKey}
         {...market.hover}
       >
         <MarketGlyph size={18} />
