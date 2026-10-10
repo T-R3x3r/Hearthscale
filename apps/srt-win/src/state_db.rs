@@ -11,9 +11,9 @@
 //! restarts, so a run whose holders already hold their sets writes no
 //! ACL ([`holder_current`]).
 //!
-//! The DB (`%LOCALAPPDATA%\hearthscale\sandbox\state.db`) is per-user:
-//! its rows DRIVE ACL mutations on the owning user's files, so its
-//! directory is stamped real-user-only on every open.
+//! The DB (`hearthscale\sandbox\state.db` in the user's Local AppData
+//! folder) is per-user: its rows DRIVE ACL mutations on the owning user's
+//! files, so its directory is stamped real-user-only on every open.
 //!
 //! ## Disk follows the rows
 //!
@@ -24,6 +24,11 @@
 //! ACE is gone. A walk cut off halfway (a first grant on a large tree
 //! takes minutes) therefore leaves rows the next lock holder finishes
 //! ([`Locked::finish_pending`]), never an ACE nobody knows about.
+//!
+//! A row marked on disk is not trusted alone: each acquire reads the
+//! DACL of every path its holder holds, and a path whose ACE another
+//! program took off is written again from its rows, as a path that holds
+//! another object is ([`holder_current`]).
 //!
 //! ## Locking
 //!
@@ -253,19 +258,26 @@ fn open_db_at(path: &std::path::Path) -> Result<Connection> {
     Ok(conn)
 }
 
-/// The per-user DB dir: `%LOCALAPPDATA%\hearthscale\sandbox`.
+/// The per-user DB dir: `hearthscale\sandbox` in the user's Local AppData
+/// folder as the shell names it. The `LOCALAPPDATA` variable is not read:
+/// the account is one for the whole computer, and a process started with
+/// another value would keep a second record of its ACEs, whose releases
+/// take ACEs off folders this record still holds.
 pub fn session_store_dir() -> Result<PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| anyhow!("LOCALAPPDATA not set or empty"))?;
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{
+        FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath,
+    };
+    let found = unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, None) }
+        .context("the Local AppData folder")?;
+    let base = unsafe { found.to_string() };
+    unsafe { CoTaskMemFree(Some(found.0 as *const std::ffi::c_void)) };
+    let base = PathBuf::from(base.context("the Local AppData folder is not UTF-16")?);
     let dir = base.join("hearthscale").join("sandbox");
     if !dir.is_absolute() {
         bail!(
-            "state-DB directory '{}' is not absolute (LOCALAPPDATA='{}'); \
-             refusing relative state path",
-            dir.display(),
-            base.display()
+            "state-DB directory '{}' is not absolute; refusing relative state path",
+            dir.display()
         );
     }
     Ok(dir)
@@ -273,8 +285,8 @@ pub fn session_store_dir() -> Result<PathBuf> {
 
 /// Whether `holder` already holds exactly what `request` names: that
 /// canonical request was converged in full, every row it holds is on
-/// disk, and every path still holds the object its ACE was written
-/// on. Needs no lock.
+/// disk, every path still holds the object its ACE was written on, and
+/// that object still carries the ACE. Needs no lock.
 pub fn holder_current(conn: &Connection, holder: &str, request: &str) -> Result<bool> {
     let stored: Option<String> = conn
         .query_row(
@@ -287,27 +299,56 @@ pub fn holder_current(conn: &Connection, holder: &str, request: &str) -> Result<
     if stored.as_deref() != Some(request) {
         return Ok(false);
     }
-    let rows: Vec<(String, Option<Vec<u8>>, Option<i64>)> = query_vec(
+    type Row = (
+        String,
+        String,
+        String,
+        Option<Vec<u8>>,
+        Option<String>,
+        Option<i64>,
+    );
+    let rows: Vec<Row> = query_vec(
         conn,
-        "SELECT h.canonical_path, w.file_id, w.done FROM ace_holders h \
+        "SELECT h.sid, h.canonical_path, h.kind, w.file_id, w.mask, w.done \
+         FROM ace_holders h \
          LEFT JOIN working_aces w \
            ON w.sid = h.sid \
           AND w.canonical_path = h.canonical_path \
           AND w.kind = h.kind \
          WHERE h.holder = ?1",
         params![holder],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        },
     )?;
-    for (canon, fid, done) in rows {
-        let (Some(fid), Some(1)) = (fid, done) else {
+    for (sid, canon, kind, fid, mask, done) in rows {
+        let (Some(fid), Some(mask), Some(1)) = (fid, mask, done) else {
             return Ok(false);
         };
         match path_id::capture_file_id(&canon) {
             Ok(cur) if cur == FileId::from_bytes(&fid)? => {}
             _ => return Ok(false),
         }
+        if !on_disk(&canon, &sid, SbAce::parse(&kind, &mask)?) {
+            return Ok(false);
+        }
     }
     Ok(true)
+}
+
+/// Whether the object at `canon` carries `ace` for `sid`. Another program
+/// can rewrite a DACL without the account's entries, so a row marked on
+/// disk is held only while this reads true; a DACL that cannot be read
+/// counts as not carrying it, and the write that follows names the fault.
+fn on_disk(canon: &str, sid: &str, ace: SbAce) -> bool {
+    acl::sandbox_ace_held(canon, sid, ace).unwrap_or(false)
 }
 
 /// The name of every holder. Needs no lock.
@@ -487,9 +528,11 @@ impl Locked {
 
     /// Record `holder`'s hold of `want` on `canon`. Returns the file id
     /// to write the path with when the disk must change, and whether its
-    /// on-disk row is fresh; `None` when the disk already carries the
-    /// effective mask. A row written on another object (the folder was
-    /// replaced) is settled first, so the new object gets its ACE anew.
+    /// on-disk row is fresh; `None` when the row is on disk at the
+    /// effective mask and the object still carries its ACE. A row written
+    /// on another object (the folder was replaced) is settled first, so
+    /// the new object gets its ACE anew; a row whose ACE another program
+    /// took off is written again.
     fn hold(
         &self,
         holder: &str,
@@ -524,6 +567,7 @@ impl Locked {
         let eff = self.effective(sid, canon, kind)?.unwrap_or(want);
         if let Some((_, mask, 1)) = &prior
             && mask == eff.as_str()
+            && on_disk(canon, sid, eff)
         {
             return Ok(None);
         }

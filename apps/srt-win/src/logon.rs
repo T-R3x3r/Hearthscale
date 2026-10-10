@@ -49,36 +49,57 @@ use crate::launch::{SpawnedChild, quote_arg};
 use crate::util::{OwnedHandle, scrub_wstr, wstr};
 use crate::winsta::{IsolatedDesk, grant_sandbox_on_session_bno, grant_sandbox_on_winsta};
 
-/// Typed error for [`spawn_runner`] with a mapped/network-drive
-/// working directory. Per-user drive mappings and SMB share
-/// authentication belong to the **real** user's logon session; the
-/// account logon that seclogon creates for
-/// `CreateProcessWithLogonW` has neither, so `lpCurrentDirectory`
-/// pointing at a mapped drive fails inside seclogon with
-/// `ERROR_DIRECTORY` (`0x8007010B`). A mechanism failure, not a
-/// security block — typed so callers can present an actionable
-/// message instead of a bare HRESULT.
+/// Typed error for [`spawn_runner`] when the account's logon cannot
+/// start in the working directory: seclogon fails
+/// `CreateProcessWithLogonW` with `ERROR_DIRECTORY` (`0x8007010B`) when
+/// the account cannot open `lpCurrentDirectory`. Per-user drive mappings
+/// and SMB share authentication belong to the **real** user's logon
+/// session, so a mapped or network drive is never open to it; a local
+/// folder is open to it only through the account's ACEs. A mechanism
+/// failure, not a security block — typed so callers can present an
+/// actionable message instead of a bare HRESULT.
 #[derive(Debug)]
-pub struct MappedDriveCwd {
+pub struct WorkingFolder {
+    /// The working directory, when the broker could read its own.
+    pub cwd: Option<String>,
     /// The drive root that resolved as `DRIVE_REMOTE` (`Z:\` for a
     /// mapped drive letter, `\\server\share\` for a raw UNC cwd).
-    pub drive: String,
+    pub remote: Option<String>,
 }
 
-impl std::fmt::Display for MappedDriveCwd {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "the sandbox cannot start with a mapped/network-drive \
-             working directory ({} is DRIVE_REMOTE — per-user drive \
-             mappings do not exist under the sandbox logon). Use a \
-             local-drive workspace.",
-            self.drive,
-        )
+impl WorkingFolder {
+    /// The `code` of the JSON line `exec` prints for it.
+    pub fn code(&self) -> &'static str {
+        if self.remote.is_some() {
+            "mapped_drive_cwd"
+        } else {
+            "cwd_unreachable"
+        }
     }
 }
 
-impl std::error::Error for MappedDriveCwd {}
+impl std::fmt::Display for WorkingFolder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.remote {
+            Some(drive) => write!(
+                f,
+                "the sandbox cannot start with a mapped/network-drive \
+                 working directory ({drive} is DRIVE_REMOTE — per-user drive \
+                 mappings do not exist under the sandbox logon). Use a \
+                 local-drive workspace.",
+            ),
+            None => write!(
+                f,
+                "the sandbox account cannot open the working folder {}: \
+                 the folder's permissions do not give the account the right \
+                 to read it",
+                self.cwd.as_deref().unwrap_or("of the helper"),
+            ),
+        }
+    }
+}
+
+impl std::error::Error for WorkingFolder {}
 
 /// `GetDriveTypeW` return value for a network drive. The `windows`
 /// crate parks this constant under `Win32_System_WindowsProgramming`
@@ -188,12 +209,16 @@ pub fn spawn_runner(
     // Mapped/network-drive cwd pre-check: `DRIVE_REMOTE` on the
     // cwd's root means CPWLW would fail inside seclogon with
     // `ERROR_DIRECTORY` — fail fast with the typed error. The
-    // post-CPWLW arm below maps `ERROR_DIRECTORY` to the same
-    // error for shapes this pre-check doesn't recognise.
+    // post-CPWLW arm below names every other `ERROR_DIRECTORY` a
+    // folder the account cannot open.
     if let Some(root) = cwd.and_then(cwd_drive_root)
         && unsafe { GetDriveTypeW(PCWSTR(wstr(&root).as_ptr())) } == DRIVE_REMOTE
     {
-        return Err(MappedDriveCwd { drive: root }.into());
+        return Err(WorkingFolder {
+            cwd: cwd.map(str::to_owned),
+            remote: Some(root),
+        }
+        .into());
     }
 
     let spec_bytes = crate::runner::encode_spec(spec)?;
@@ -285,15 +310,14 @@ pub fn spawn_runner(
             ));
         }
         // `ERROR_DIRECTORY` = seclogon couldn't set the requested
-        // cwd under the sandbox logon (mapped drive / unreachable
-        // UNC share) — same typed error as the pre-check above,
-        // catching shapes it didn't classify.
+        // cwd under the sandbox logon. The pre-check above found no
+        // remote drive, so the account cannot open the folder.
         if e.code() == ERROR_DIRECTORY.to_hresult() {
-            let drive = cwd
-                .and_then(cwd_drive_root)
-                .or_else(|| cwd.map(str::to_owned))
-                .unwrap_or_else(|| "<unknown>".into());
-            return Err(MappedDriveCwd { drive }.into());
+            return Err(WorkingFolder {
+                cwd: cwd.map(str::to_owned),
+                remote: None,
+            }
+            .into());
         }
         return Err(anyhow!(
             "CreateProcessWithLogonW({username}): {e} — ensure the \

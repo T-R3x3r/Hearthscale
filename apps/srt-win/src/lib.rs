@@ -44,6 +44,19 @@ mod user;
 
 pub use keep::{Request, forget, holders};
 
+/// The exit code of `exec` when the account cannot start in the working
+/// folder; it prints one JSON line on stderr, whose `message` says why.
+pub const EXIT_WORKING_FOLDER: i32 = 16;
+
+/// The words of an `exec` that exited with [`EXIT_WORKING_FOLDER`]: the
+/// `message` of its JSON line among the error output.
+pub fn working_folder_words(stderr: &str) -> Option<String> {
+    stderr.lines().find_map(|line| {
+        let line: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+        line.get("message")?.as_str().map(str::to_owned)
+    })
+}
+
 /// The install as a caller in the same process reads it: whether it is
 /// complete, and the loopback ports the fence's proxy may listen on.
 pub struct Status {

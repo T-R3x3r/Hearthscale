@@ -59,7 +59,7 @@ use windows::Win32::Storage::FileSystem::{
     FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ,
 };
 use windows::Win32::System::SystemServices::{
-    ACCESS_DENIED_ACE_TYPE, SECURITY_DESCRIPTOR_REVISION,
+    ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, SECURITY_DESCRIPTOR_REVISION,
 };
 
 use crate::sid::LocalPsid;
@@ -481,8 +481,8 @@ pub(crate) fn ace_sid_is(body: &[u8], sid_bytes: &[u8]) -> bool {
 
 /// Apply the broker-only DACL to a directory with `(OI)(CI)`
 /// inheritance, optionally **prefixed** by a `(D;OICI;FA;;;
-/// <deny_sid>)` ACE. Used by `state_db.rs` to protect
-/// `%LOCALAPPDATA%\hearthscale\sandbox\`.
+/// <deny_sid>)` ACE. Used by `state_db.rs` to protect the state-DB
+/// directory.
 ///
 /// `deny_sid` is the [`crate::user::SANDBOX_GROUP`] SID once the
 /// install has run: `state.db` in this directory DRIVES ACL
@@ -655,6 +655,19 @@ impl SbAce {
             (k, m) => bail!("unknown SbAce kind={k:?} mask={m:?}"),
         })
     }
+    /// The entry this ACE is written as: whether it denies, its
+    /// inheritance flags and its mask. `Deny`/`DenyFdc`/`Grant` carry
+    /// [`OICI`]; `Traverse` and `Create` are object-only ([`NO_INHERIT`])
+    /// — see [`Mask::TRAVERSE`] and [`Mask::CREATE`].
+    fn entry(self) -> (bool, ACE_FLAGS, u32) {
+        match self {
+            SbAce::Grant(g) => (false, OICI, g.bits()),
+            SbAce::Traverse => (false, NO_INHERIT, Mask::TRAVERSE.bits()),
+            SbAce::Create => (false, NO_INHERIT, Mask::CREATE.bits()),
+            SbAce::Deny(d) => (true, OICI, d.bits()),
+            SbAce::DenyFdc => (true, OICI, Mask::FILE_DELETE_CHILD.bits()),
+        }
+    }
     /// Widening within one kind: `Modify ⊃ ReadOnly`, `ReadDeny ⊃
     /// WriteDeny`, `DenyFdc` is unit. Cross-kind is meaningless (a
     /// path can hold one `Grant` row AND one `Deny` row; never
@@ -687,27 +700,22 @@ pub struct SbAceSet {
 
 impl SbAceSet {
     /// The set's entries as [`NewAce`]s for `sid`, in canonical
-    /// deny → deny-fdc → allow order. `Deny`/`DenyFdc`/`Grant` carry
-    /// [`OICI`]; `Traverse` and `Create` are object-only
-    /// ([`NO_INHERIT`]) — see [`Mask::TRAVERSE`] and [`Mask::CREATE`].
+    /// deny → deny-fdc → allow order, each as [`SbAce::entry`] writes it.
     fn head_aces(&self, sid: PSID) -> Vec<NewAce> {
-        let mut v = Vec::with_capacity(5);
-        if let Some(m) = self.deny {
-            v.push(NewAce::Deny(sid, m.bits(), OICI));
-        }
-        if self.deny_fdc {
-            v.push(NewAce::Deny(sid, Mask::FILE_DELETE_CHILD.bits(), OICI));
-        }
-        if let Some(m) = self.grant {
-            v.push(NewAce::Allow(sid, m.bits(), OICI));
-        }
-        if self.traverse {
-            v.push(NewAce::Allow(sid, Mask::TRAVERSE.bits(), NO_INHERIT));
-        }
-        if self.create {
-            v.push(NewAce::Allow(sid, Mask::CREATE.bits(), NO_INHERIT));
-        }
-        v
+        [
+            self.deny.map(SbAce::Deny),
+            self.deny_fdc.then_some(SbAce::DenyFdc),
+            self.grant.map(SbAce::Grant),
+            self.traverse.then_some(SbAce::Traverse),
+            self.create.then_some(SbAce::Create),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|ace| match ace.entry() {
+            (true, flags, mask) => NewAce::Deny(sid, mask, flags),
+            (false, flags, mask) => NewAce::Allow(sid, mask, flags),
+        })
+        .collect()
     }
 }
 
@@ -805,6 +813,40 @@ pub fn sandbox_ace_present(canonical_path: &str, sandbox_sid: &str) -> Result<bo
     Ok(!explicit.0.is_empty())
 }
 
+/// Whether `canonical_path` carries `ace` for `sandbox_sid` as an
+/// EXPLICIT entry: one of the SID with the type and the inheritance
+/// [`SbAce::entry`] writes, whose mask holds every bit of the entry's. A
+/// wider mask counts, so an entry that another program merged with an
+/// equal one of the same SID still holds.
+pub fn sandbox_ace_held(canonical_path: &str, sandbox_sid: &str, ace: SbAce) -> Result<bool> {
+    let sid = LocalPsid::from_string(sandbox_sid)
+        .with_context(|| format!("parse sandbox SID '{sandbox_sid}'"))?;
+    let sid_bytes = sid.as_bytes();
+    let (deny, flags, want_mask) = ace.entry();
+    let ace_type = if deny {
+        ACCESS_DENIED_ACE_TYPE
+    } else {
+        ACCESS_ALLOWED_ACE_TYPE
+    };
+    let (_sd, dacl) = read_file_dacl(canonical_path)?;
+    let held = filter_aces(dacl, |hdr, body| {
+        u32::from(hdr.AceType) == ace_type
+            && hdr.AceFlags & INHERITED_ACE == 0
+            && u32::from(hdr.AceFlags & INHERITANCE) == flags.0
+            && ace_mask(body).is_some_and(|mask| mask & want_mask == want_mask)
+            && ace_sid_is(body, sid_bytes)
+    })?;
+    Ok(!held.0.is_empty())
+}
+
+/// The access mask of an allowed or denied ACE: the `u32` after its
+/// header.
+fn ace_mask(body: &[u8]) -> Option<u32> {
+    body.get(4..8)
+        .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+        .map(u32::from_le_bytes)
+}
+
 /// Whether `canonical_path` carries an EXPLICIT `(OI)(CI)` deny ACE
 /// for `sandbox_sid` covering at least the [`DenyMask::WriteDeny`]
 /// bits. Drift check for `srt-win status`'s ambient write-deny
@@ -821,19 +863,16 @@ pub fn sandbox_deny_present(canonical_path: &str, sandbox_sid: &str) -> Result<b
     let want_flags = OICI.0 as u8;
     let (_sd, dacl) = read_file_dacl(canonical_path)?;
     let denies = filter_aces(dacl, |hdr, body| {
-        // ACCESS_DENIED_ACE layout: header (4) then Mask (u32 LE).
-        let mask = || {
-            body.get(4..8)
-                .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
-                .map(u32::from_le_bytes)
-        };
         u32::from(hdr.AceType) == ACCESS_DENIED_ACE_TYPE
             && hdr.AceFlags & INHERITED_ACE == 0
             && hdr.AceFlags & want_flags == want_flags
-            && mask().is_some_and(|mask| mask & want_mask == want_mask)
+            && ace_mask(body).is_some_and(|mask| mask & want_mask == want_mask)
             && ace_sid_is(body, sid_bytes)
     })?;
     Ok(!denies.0.is_empty())
 }
 
 const INHERITED_ACE: u8 = 0x10;
+/// `OBJECT_INHERIT | CONTAINER_INHERIT | NO_PROPAGATE_INHERIT |
+/// INHERIT_ONLY`: the bits of an ACE's flags that say where it applies.
+const INHERITANCE: u8 = 0x0F;
