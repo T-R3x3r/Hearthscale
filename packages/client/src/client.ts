@@ -91,6 +91,7 @@ import type {
   VcsFileQuery,
   VcsRefs,
   VcsRepo,
+  WarmRequest,
   WorkspaceReport,
 } from '@hearthscale/contract';
 import { mediaTypeOf } from '@hearthscale/contract/file-kinds';
@@ -333,9 +334,10 @@ export interface Client {
     /** Starts a download on this device's Server; progress arrives on
      *  `model.residency` frames. */
     pull(card: string): Promise<void>;
-    /** Starts loading the model a composer target's next turn runs on;
-     *  the load arrives on `model.residency` frames. */
-    warm(target: ComposerTarget): Promise<void>;
+    /** Starts loading the model a composer's next turn runs on, with the
+     *  context that turn asks for; the load arrives on `model.residency`
+     *  frames. */
+    warm(request: WarmRequest): Promise<void>;
     /** One completion: on the card named, else on the app's chat card,
      *  else on the chat role. */
     complete(
@@ -750,7 +752,7 @@ export function connect(
       setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
       pull: (card) => act('POST', '/models/pull', { card }),
-      warm: (target) => act('POST', '/models/warm', target),
+      warm: (request) => act('POST', '/models/warm', request),
       complete: async function* (request, signal) {
         const body = await transport.stream('POST', '/models/complete', request, signal);
         yield* sseFrames<CompletionDelta>(body, signal);

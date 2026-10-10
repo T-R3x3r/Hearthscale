@@ -61,6 +61,35 @@ pub fn file_handle(path: &str) -> String {
     format!("file-{}", path_key(path))
 }
 
+/// The root a folder attached to a session gets.
+pub fn folder_root(path: String, mode: MountMode) -> SessionRoot {
+    SessionRoot {
+        handle: folder_handle(&path),
+        path,
+        mode,
+        kind: RootKind::Folder,
+    }
+}
+
+/// The root of its own a file attached to a session gets, read and write.
+pub fn file_root(path: String) -> SessionRoot {
+    SessionRoot {
+        handle: file_handle(&path),
+        path,
+        mode: MountMode::ReadWrite,
+        kind: RootKind::File,
+    }
+}
+
+/// The deepest read-write root of `reach` that holds a path.
+pub fn writable_holder<'a>(reach: &'a [SessionRoot], path: &Path) -> Option<&'a SessionRoot> {
+    deepest(
+        reach
+            .iter()
+            .filter(|r| r.mode == MountMode::ReadWrite && root_holds(r, path)),
+    )
+}
+
 /// The root a session filed in a project reaches the project's folder by.
 pub fn project_root(folder: &str) -> SessionRoot {
     SessionRoot {

@@ -234,6 +234,23 @@ pub fn signature_of(name: &str, parameters: Option<&Schema>) -> String {
     format!("{name}({})", params.join(", "))
 }
 
+/// A tool's arguments in words, each name with its type and whether it is
+/// optional, for a line that names a tool and writes no call.
+pub fn arguments_of(parameters: Option<&Schema>) -> String {
+    let fields = parameters.map(fields_of).unwrap_or_default();
+    if fields.is_empty() {
+        return "no arguments".into();
+    }
+    fields
+        .iter()
+        .map(|f| match f.key.strip_suffix('?') {
+            Some(key) => format!("{key} ({}, optional)", f.kind),
+            None => format!("{} ({})", f.key, f.kind),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// A tool's whole definition: its description, its input one property to
 /// a line, and the type of its structured result when it declares one.
 pub fn declaration_of(

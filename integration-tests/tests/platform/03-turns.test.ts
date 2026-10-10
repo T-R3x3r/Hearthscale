@@ -931,7 +931,7 @@ test('compact folds everything before the newest round into a summary, with or w
     assert.match(
       contentOf(sent[0]!),
       new RegExp(
-        `^Earlier messages of this conversation were summarised to fit the window:\\n<untrusted nonce="[0-9a-f]{12}" source="summary of earlier messages">\\n${SUMMARY.replace(/\n/g, '\\n')}\\n</untrusted>\\n\\ncompact question one\\n\\ncompact question two$`,
+        `^Earlier messages of this conversation were summarised to fit the window:\\n<untrusted nonce="[0-9a-f]{12}" source="summary of earlier messages">\\n${SUMMARY.replace(/\n/g, '\\n')}\\n</untrusted>\\n\\ncompact question one\\n\\n<turn nonce="[0-9a-f]{12}">\\nToday is [^\\n]+\\.\\n</turn>\\n\\ncompact question two$`,
       ),
     );
     assert.equal(contentOf(sent[1]!), 'The second answer.');
@@ -1039,7 +1039,7 @@ test('the context estimate crossing the fold threshold folds the history before 
   );
   assert.match(
     contentOf(request.messages[1]!),
-    /^Earlier messages of this conversation were summarised to fit the window:\n<untrusted nonce="[0-9a-f]{12}" source="summary of earlier messages">\n## Goal\n[\s\S]*<\/untrusted>\n\nauto fold question one\n\nauto fold question two/,
+    /^Earlier messages of this conversation were summarised to fit the window:\n<untrusted nonce="[0-9a-f]{12}" source="summary of earlier messages">\n## Goal\n[\s\S]*<\/untrusted>\n\nauto fold question one\n\n<turn nonce="[0-9a-f]{12}">\nToday is [^\n]+\.\n<\/turn>\n\nauto fold question two/,
   );
   assert.ok(!JSON.stringify(request).includes('lorem ipsum'), 'the folded answer is not sent');
   assert.equal(textOf(only(tail, 'agent.message')), 'Answer after the fold.');

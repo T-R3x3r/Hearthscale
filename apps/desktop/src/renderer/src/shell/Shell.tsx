@@ -44,7 +44,7 @@ export function Shell() {
   const composer = useComposer({ platform, sessions, memory });
   const tickets = useTickets({ platform });
   const panels = usePanels({ platform, sessions, pages, memory, workspace, menus, tickets });
-  const chat = useChat({ platform, sessions, panels });
+  const chat = useChat({ platform, sessions, panels, memory });
   const modals = useModals({ platform, workspace });
   const asks = useAsks({ platform, sessions, pages, workspace, modals, panels });
   const commands = useCommands({

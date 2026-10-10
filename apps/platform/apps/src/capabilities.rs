@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use toolkit::ids::hex;
 use toolkit::js;
-use toolkit::schema_text::{declaration_of, sample_arguments, signature_of, type_of};
+use toolkit::schema_text::{arguments_of, declaration_of, sample_arguments, signature_of, type_of};
 
 use crate::catalogue::Catalogue;
 use crate::market::Market;
@@ -548,10 +548,16 @@ impl CapabilityIndex for Capabilities {
             return None;
         }
         let line = |entry: &CapabilityEntry| {
+            let sentence = sentence_of(&entry.description);
+            let end = if sentence.ends_with(['.', '!', '?']) {
+                ""
+            } else {
+                "."
+            };
             format!(
-                "- {}: {}",
-                signature_of(&entry.name, entry.parameters.as_ref()),
-                sentence_of(&entry.description)
+                "- {}: {sentence}{end} It takes {}.",
+                entry.name,
+                arguments_of(entry.parameters.as_ref())
             )
         };
         // Each app's first tool, then each app's second, and so on, so

@@ -38,6 +38,9 @@ export interface Attacher {
     files: File[],
   ): Promise<{ items: ShelfItem[]; refused: string[] }>;
   attachHeld(session: string, ref: string): Promise<AttachedPart>;
+  /** The path a held file attaches by as a file of the conversation, or
+   *  null for one that is uploaded. */
+  heldPath(ref: string): string | null;
 }
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -186,6 +189,10 @@ export function attacher(host: AttachHost): Attacher {
       return attaching.catch((e: unknown) => {
         throw new Error(refusal(name, e));
       });
+    },
+    heldPath: (ref) => {
+      const entry = held.get(ref) ?? { path: ref };
+      return 'file' in entry || uploads(mediaTypeOf(baseName(entry.path))) ? null : entry.path;
     },
   };
 }

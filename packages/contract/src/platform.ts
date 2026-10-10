@@ -1505,6 +1505,25 @@ export type ComposerTarget =
       project?: string;
     };
 /**
+ * What the next turn of the composer's target reads, for the warm-up
+ * while the person writes the message: a session, with the folders on
+ * its shelf; or before a conversation's first message, its app, its
+ * project and the model picked for it, with the folders on the shelf and
+ * the files held there that the message attaches by their paths.
+ */
+export type WarmRequest =
+  | {
+      session: string;
+      folders: ShelfFolder[];
+    }
+  | {
+      app: string;
+      project?: string;
+      model?: string;
+      folders: ShelfFolder[];
+      files: string[];
+    };
+/**
  * What a patch compares: the working tree with the index, the index with
  * `HEAD`, or the current branch with a base.
  */
@@ -3511,6 +3530,14 @@ export interface AskAnswer {
 export interface AskPreviewRequest {
   field: string;
   uri: string;
+}
+/**
+ * A folder on the composer's shelf, which the message attaches to its
+ * conversation with this mode.
+ */
+export interface ShelfFolder {
+  path: string;
+  mode: MountMode;
 }
 /**
  * The body of `POST /opens`: a file by its absolute path on the

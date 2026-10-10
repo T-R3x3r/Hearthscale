@@ -3,13 +3,21 @@
  * read and act through, the chips of what the window's views add to the
  * model's context, and the empty screen's headline.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { openingExtension, perScheme, type ContextChip, type VcsRepo } from '@hearthscale/contract';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  openingExtension,
+  perScheme,
+  type ComposerTarget,
+  type ContextChip,
+  type VcsRepo,
+  type WarmRequest,
+} from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
-import { parsePatch, type ChatContext, type ChatSource } from '@hearthscale/ui';
+import { parsePatch, type ChatContext, type ChatSource, type ShelfItem } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { appPicture } from './appPicture.ts';
-import { attachHeld, pickFiles, takeFiles } from './attach.ts';
+import { attachHeld, heldPath, pickFiles, takeFiles } from './attach.ts';
+import type { MemoryState } from './memory.ts';
 import { notifyRefusal, type PanelsState } from './panels.tsx';
 import { kindOf, placesOf, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
@@ -27,6 +35,31 @@ const GREETINGS = [
 
 /** How many files and folders `@` lists. */
 const FIND_LIMIT = 50;
+
+/** A composer asks again for the same load at most this often: the load
+ *  one asked for runs on, or has ended. */
+const WARM_EVERY_MS = 60_000;
+
+/** What a composer's next turn reads, for the warm-up: its target, the
+ *  card picked for a new conversation, and the folders and files on the
+ *  shelf that its message attaches. */
+function warmRequest(
+  target: ComposerTarget,
+  shelf: ShelfItem[],
+  pickedFor: (app: string) => string | undefined,
+): WarmRequest {
+  const folders = shelf.flatMap((i) =>
+    i.kind === 'folder' ? [{ path: i.path, mode: i.mode }] : [],
+  );
+  if ('session' in target) return { session: target.session, folders };
+  const picked = pickedFor(target.app);
+  return {
+    ...target,
+    ...(picked && { model: picked }),
+    folders,
+    files: shelf.flatMap((i) => (i.kind === 'held' ? (heldPath(i.ref) ?? []) : [])),
+  };
+}
 
 /** A path with forward slashes and in one case, for comparing paths. */
 const slashed = (path: string) => path.replace(/\\/g, '/').toLowerCase();
@@ -78,14 +111,18 @@ export function useChat({
   platform,
   sessions,
   panels,
+  memory,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   panels: PanelsState;
+  memory: MemoryState;
 }) {
   const { subscribeTurn } = platform;
   const { selSession } = sessions;
   const { chatLive } = panels;
+  const { pickedFor } = memory;
+  const warmed = useRef<{ ask: string; at: number } | null>(null);
   const source = useMemo<ChatSource>(
     () => ({
       children: (session) => client.sessions.list({ spawnedBy: session }),
@@ -160,7 +197,14 @@ export function useChat({
       skills: (target) => client.skills.of(target),
       findFiles: (target, query, folders) => client.fs.find(target, query, FIND_LIMIT, folders),
       mentions: (query) => client.mentions.search(query),
-      warm: (target) => void client.models.warm(target).catch(() => {}),
+      warm: (target, shelf) => {
+        const request = warmRequest(target, shelf, pickedFor);
+        const ask = JSON.stringify(request);
+        const last = warmed.current;
+        if (last?.ask === ask && Date.now() - last.at < WARM_EVERY_MS) return;
+        warmed.current = { ask, at: Date.now() };
+        void client.models.warm(request).catch(() => {});
+      },
       harness: (session) => client.sessions.harness(session),
       compact: (session, focus) =>
         client.sessions.compact(session, focus || undefined).then(
@@ -195,7 +239,7 @@ export function useChat({
       setConnector: (id, on) => client.connectors.setDisabled(id, chatLive.current.app ?? '', !on),
       manageConnectors: () => chatLive.current.openSettings('connectors'),
     }),
-    [subscribeTurn],
+    [subscribeTurn, pickedFor],
   );
   const greeting = useMemo(
     () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!,

@@ -108,9 +108,6 @@ interface ChatComposerProps {
 
 const FIND_LIMIT = 50;
 const FIND_DELAY_MS = 120;
-/** A draft asks for its model to load at most this often: the load one
- *  asked for runs on, or has ended. */
-const WARM_EVERY_MS = 60_000;
 
 const PLACEHOLDER = 'Ask anything, @ to add a file, / for a command or a skill';
 const ANSWERING = 'Answer the request above to continue';
@@ -156,7 +153,6 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const [roots, setRoots] = useState<SessionRoot[]>([]);
     const skills = useRef<{ key: string; rows: Promise<SkillRow[]> } | null>(null);
     const recalled = useRef<number | null>(null);
-    const warmedAt = useRef(0);
     const latest = useRef(p);
     latest.current = p;
 
@@ -171,11 +167,19 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     }, [p.sessionId, p.version, source]);
     useEffect(readRoots, [readRoots]);
 
-    const addToShelf = useCallback((items: ShelfItem[]) => {
-      const held = latest.current.shelf;
-      const known = new Set(held.map(shelfKey));
-      latest.current.onShelfChange([...held, ...items.filter((i) => !known.has(shelfKey(i)))]);
-    }, []);
+    const addToShelf = useCallback(
+      (items: ShelfItem[]) => {
+        const { shelf: held, target, onShelfChange } = latest.current;
+        const known = new Set(held.map(shelfKey));
+        const shelf = [...held, ...items.filter((i) => !known.has(shelfKey(i)))];
+        onShelfChange(shelf);
+        const written = editor.current?.read();
+        if (written && (written.text.trim() || written.parts.length > 0)) {
+          source.warm(target, shelf);
+        }
+      },
+      [source],
+    );
 
     const commands: CommandContext = useMemo(
       () => ({
@@ -464,10 +468,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         {...(p.quiet && { quiet: true })}
         onDraftChange={(draft, isEmpty) => {
           setEmpty(isEmpty);
-          if (!isEmpty && Date.now() - warmedAt.current > WARM_EVERY_MS) {
-            warmedAt.current = Date.now();
-            source.warm(p.target);
-          }
+          if (!isEmpty) source.warm(p.target, p.shelf);
           p.onDraftChange(draft);
         }}
         placeholder={p.answerText ? QUESTION : p.answering ? ANSWERING : PLACEHOLDER}

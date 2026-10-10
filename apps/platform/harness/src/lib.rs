@@ -33,7 +33,8 @@ use ports::contract::session::{Entry, EntryBody};
 pub use crate::dispatch::{CallSession, Invocation, Settled};
 pub use crate::memory::Memory;
 pub use crate::roots::{
-    Roots, file_handle, folder_handle, is_absolute, project_root, resolve_in, root_holds,
+    Roots, file_handle, file_root, folder_handle, folder_root, is_absolute, project_root,
+    resolve_in, writable_holder,
 };
 pub use crate::skills::{SkillOrigin, SkillSwitches, merge_skills, scan_skills};
 pub use crate::turn::{Posted, StartMessage};
