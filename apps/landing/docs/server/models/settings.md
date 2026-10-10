@@ -65,7 +65,7 @@ Transcription models take a language, or detect it when the field is empty, and 
 
 ## Music {#music}
 
-**Music** sets the longest clip a request may ask for, the diffusion steps, guidance and seed, and a memory mode. **Low GPU memory** streams the heaviest part of the model to the graphics card as it runs, and **CPU offloading** moves whole parts between system memory and the graphics card; both need the whole model in system memory. **Keep on GPU** needs room for every part on the graphics card at once. Left at its default, the Server picks the mode that fits the graphics memory the job gets: **Keep on GPU** where every part fits, **CPU offloading** where the largest part fits, and **Low GPU memory** otherwise.
+**Music** sets the longest clip a request may ask for, the diffusion steps, guidance and seed, and a memory mode. **Low GPU memory** streams the heaviest part of the model to the graphics card as it runs, and **CPU offloading** moves whole parts between system memory and the graphics card; both need the whole model in system memory. **Keep on GPU** needs room for every part on the graphics card at once. Left at its default, the Server picks the mode that fits the graphics memory the job gets: **Keep on GPU** where every part fits, **CPU offloading** where the largest part fits, and **Low GPU memory** otherwise. A job that runs [one at a time](/docs/server/models/memory#media) uses **Low GPU memory**.
 
 ## Try a model {#try}
 

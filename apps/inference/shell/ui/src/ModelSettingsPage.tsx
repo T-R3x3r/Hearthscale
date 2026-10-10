@@ -1133,7 +1133,7 @@ export function ModelSettingsPage({
                         { value: 'model', label: 'CPU offloading' },
                         { value: 'none', label: 'Keep on GPU' },
                       ],
-                      'Low GPU memory streams the heaviest component from RAM to the GPU as it runs and is the default. CPU offloading moves whole components between RAM and the GPU. Both need the whole model in RAM. Keep on GPU needs room for every component in GPU memory at once.',
+                      'Low GPU memory streams the heaviest component from RAM to the GPU as it runs. CPU offloading moves whole components between RAM and the GPU. Both need the whole model in RAM. Keep on GPU needs room for every component in GPU memory at once. With Default, the Server picks the mode that fits the GPU memory the job gets, and Low GPU memory for a job that runs one at a time.',
                     )}
                   </SettingsCard>
                 </>
