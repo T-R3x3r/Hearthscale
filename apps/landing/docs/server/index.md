@@ -6,7 +6,7 @@ description: Run AI models on your computer and make them available to your apps
 Hearthscale Server downloads models and runs them on your computer. The Hearthscale desktop app uses it for conversations. Other applications can use it through its local API, and another computer can use its models once you allow it.
 
 :::figure{caption="The Server window. The pages under Models find, keep and run models; the pages under Server hold the runtimes, access, your account and privacy."}
-![The Hearthscale Server window on My models, with Qwen3 0.6B running and other models installed.](/docs/images/server-models.jpg)
+![The Hearthscale Server window on My models, with Qwen3 4B running and the other models installed, each with the memory it takes.](/docs/images/server-models.jpg)
 :::
 
 ## Start here

@@ -6,7 +6,7 @@ description: How the Server plans each load and media job, keeps models ready, l
 **Loaded** shows the language models in memory, with their context, their speed and the memory each holds. Under **Media jobs**, it lists the image, music, speech and transcription jobs that run or wait. **Memory** and **Memory decisions** below them show what uses the memory and what the Server did to make room.
 
 :::figure{caption="Loaded, with one model kept in memory."}
-![The Loaded page with Qwen3 0.6B, Kept loaded, 8,192 context and 279 tokens per second, a Keep loaded switch and an Unload button.](/docs/images/server-loaded.jpg)
+![The Loaded page with Qwen3 4B, Kept loaded, and Qwen2.5-VL 3B Instruct, which unloads when idle, each with its context, speed and memory line, a Keep loaded switch and an Unload button, then the Memory section and one memory decision.](/docs/images/server-loaded.jpg)
 :::
 
 ## Keep a model loaded {#keep}
