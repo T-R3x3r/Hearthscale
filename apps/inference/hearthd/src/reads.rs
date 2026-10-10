@@ -143,7 +143,10 @@ impl Reads {
 
 /// The words of a model the selected build cannot read: the family's build
 /// that can, by its acceleration and its name as the Runtime page lists
-/// them, or where a build that can is added.
+/// them, or that no installed build can, and where the forks that bring
+/// other builds are added. The words read the same in the Server window,
+/// in the dashboard and on the command line, so they name the window as
+/// the one place a fork is added.
 fn refusal(kind: &str, reader: Option<&EngineSpec>) -> String {
     match reader {
         Some(reader) => format!(
@@ -151,8 +154,8 @@ fn refusal(kind: &str, reader: Option<&EngineSpec>) -> String {
             reader.gpu.framework, reader.build
         ),
         None => format!(
-            "Needs another {kind} build: add one that can read it as a fork on the Server's \
-             Runtime page."
+            "Needs another {kind} build: none installed here can read it. A fork may have \
+             one, and forks are added on the Runtime page of the Server window."
         ),
     }
 }

@@ -41,7 +41,7 @@ export function PlanInbox({ plans, onChanged }: { plans: InstallPlan[]; onChange
         {waiting.map((plan) => (
           <InfoRow
             key={plan.digest}
-            title={`${plan.model.name} ${plan.model.quantization}`.trim()}
+            title={`${plan.label} ${plan.model.quantization}`.trim()}
             sub={[
               ownerWords(plan),
               `${roleLabel(plan.model.role)} on ${buildLabel(plan.runtime)}${

@@ -1,7 +1,8 @@
-//! Starting the Server with the computer, through whatever the platform
-//! uses to start a person's own programs: a systemd user unit, a launchd
-//! agent, a logon task. It is always the user's own, never the machine's,
-//! because the Server reads that user's models, keychain and data root.
+//! Starting the Server when its user signs in, through whatever the
+//! platform uses to start a person's own programs: a systemd user unit, a
+//! launchd agent, a Run entry in the user's registry hive. It is always the
+//! user's own, never the machine's, because the Server reads that user's
+//! models, keychain and data root.
 
 use std::process::Command as Program;
 
@@ -12,7 +13,7 @@ use super::out;
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Start the Server whenever this computer starts.
+    /// Start the Server whenever you sign in.
     Install,
     /// Stop starting it.
     Uninstall,
@@ -25,7 +26,7 @@ pub fn run(command: Command) -> Result<()> {
         Command::Install => {
             platform::install(&std::env::current_exe().context("finding this program")?)?;
             println!(
-                "{} The Server starts with this computer. {}",
+                "{} The Server starts when you sign in. {}",
                 out::good("✓"),
                 out::dim(platform::NOTE)
             );
@@ -34,7 +35,7 @@ pub fn run(command: Command) -> Result<()> {
         Command::Uninstall => {
             platform::uninstall()?;
             println!(
-                "{} The Server no longer starts with this computer.",
+                "{} The Server no longer starts when you sign in.",
                 out::good("✓")
             );
             Ok(())
@@ -43,9 +44,9 @@ pub fn run(command: Command) -> Result<()> {
             println!(
                 "{}",
                 if platform::installed() {
-                    "The Server starts with this computer."
+                    "The Server starts when you sign in."
                 } else {
-                    "The Server does not start with this computer."
+                    "The Server does not start when you sign in."
                 }
             );
             Ok(())
@@ -199,7 +200,7 @@ mod platform {
 mod platform {
     use super::*;
 
-    pub const NOTE: &str = "It starts when you sign in.";
+    pub const NOTE: &str = "It starts at your next sign-in.";
     const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     const VALUE: &str = "Hearthscale Server";
 

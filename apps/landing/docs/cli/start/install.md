@@ -24,7 +24,7 @@ irm https://hearthscale.com/install-hearthd.ps1 | iex
 
 `hearthd` goes into `%LOCALAPPDATA%\Hearthscale\bin`, which the command adds to your user `PATH`. You can use it at once in the same window, and in every terminal you open later.
 
-Windows cannot replace a program while it runs, so an update stops the running Server first. Start it again afterwards.
+Windows cannot replace a program while it runs, so an update first stops every `hearthd` that runs from this folder, your Server among them. A Server from another install, such as the Server window, keeps running. Start yours again afterwards.
 :::
 ::::
 

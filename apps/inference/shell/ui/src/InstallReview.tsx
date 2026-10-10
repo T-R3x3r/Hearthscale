@@ -66,7 +66,7 @@ export function InstallReview({
           />
           <InfoRow
             title="Model"
-            sub={`${[plan.model.name, roleLabel(plan.model.role), plan.model.quantization]
+            sub={`${[plan.label, roleLabel(plan.model.role), plan.model.quantization]
               .filter(Boolean)
               .join(', ')} (${plan.model.files.map((file) => fileName(file.path)).join(', ')})`}
             value={<span className="hs-model-download-facts">{gb(modelBytes)}</span>}

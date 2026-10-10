@@ -497,7 +497,7 @@ pub fn plan_lines(plan: &Plan) -> Vec<Vec<Span>> {
     }
     vec![
         vec![
-            span(plan.model.name.clone(), Tone::Bold),
+            span(plan.label.clone(), Tone::Bold),
             span(format!("  {}", plan.model.id), Tone::Dim),
         ],
         runtime,
