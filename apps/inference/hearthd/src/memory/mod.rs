@@ -200,7 +200,7 @@ pub fn decide(
     let floor = pools.system_need(need, &best);
     if floor > pools.system_cap() {
         return Decision::Refuse {
-            reason: beyond_cap(name, floor, snapshot, limits),
+            reason: beyond_cap(name, floor, need, snapshot, limits),
         };
     }
     let evictable: Vec<&Holder> = holders.iter().filter(|h| !h.busy && !h.pinned).collect();
@@ -328,7 +328,7 @@ pub fn decide(
     }
     if system > pools.system_cap() {
         return Decision::Refuse {
-            reason: beyond_cap(name, system, snapshot, limits),
+            reason: beyond_cap(name, system, need, snapshot, limits),
         };
     }
     // Models and jobs that stay hold what the load lacks. The limits the
@@ -356,23 +356,38 @@ pub fn decide(
 /// The words of a load that needs more system memory than models may take
 /// at all: past the limit the person set in Model defaults where that limit
 /// is the bound and the computer gives more, else past what this computer
-/// gives models.
-fn beyond_cap(name: &str, need_mib: u64, snapshot: &Snapshot, limits: &Limits) -> String {
+/// gives models. A load with a part on a graphics card needs it besides
+/// that part.
+fn beyond_cap(
+    name: &str,
+    need_mib: u64,
+    need: &Need,
+    snapshot: &Snapshot,
+    limits: &Limits,
+) -> String {
     let total = snapshot.system.total_mib;
     let given = total.saturating_sub(limits.system_reserve_mib);
-    let need = amount(need_mib);
+    let besides = if need.devices.values().any(|mib| *mib > 0) {
+        " besides the graphics card"
+    } else {
+        ""
+    };
+    let needs = format!(
+        "{name} needs about {} of system memory{besides}",
+        amount(need_mib)
+    );
     match limits
         .system_limit_mib
         .filter(|limit| *limit < given && need_mib <= given)
     {
         Some(limit) => format!(
-            "{name} needs about {need} of system memory besides the graphics card, more than \
-             the {} limit in Model defaults allows. Raise the limit, or choose a smaller model.",
+            "{needs}, more than the {} limit in Model defaults allows. Raise the limit, or \
+             choose a smaller model.",
             amount(limit)
         ),
         None => format!(
-            "{name} needs about {need} of system memory besides the graphics card, more than \
-             this computer can give models from its {}. Choose a smaller model.",
+            "{needs}, more than this computer can give models from its {}. Choose a smaller \
+             model.",
             amount(total)
         ),
     }
