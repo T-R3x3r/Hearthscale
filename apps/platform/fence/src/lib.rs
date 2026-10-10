@@ -531,10 +531,16 @@ impl Fence {
             (Ok(k), Ok(p)) if k.wall_timed_out || p.wall_timed_out => {
                 return not_enforced("the fenced probe did not finish");
             }
-            (Ok(k), Ok(p)) => (
-                sandbox::read_keychain(&self.options.keychain_service, &k),
-                Self::read_port(&p),
-            ),
+            (Ok(k), Ok(p)) => {
+                #[cfg(windows)]
+                if let Some(why) = sandbox::not_started(&k).or_else(|| sandbox::not_started(&p)) {
+                    return not_enforced(&why);
+                }
+                (
+                    sandbox::read_keychain(&self.options.keychain_service, &k),
+                    Self::read_port(&p),
+                )
+            }
             (Err(e), _) | (_, Err(e)) => {
                 return not_enforced(&format!("the fenced probe did not start ({e})"));
             }

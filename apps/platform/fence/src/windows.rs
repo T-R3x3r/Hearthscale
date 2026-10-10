@@ -76,6 +76,14 @@ pub fn read_keychain(service: &str, keychain: &RunOutcome) -> FenceTry {
     }
 }
 
+/// Why the sandbox helper did not start a run's command: its words when
+/// the account cannot start in the run's working folder.
+pub fn not_started(outcome: &RunOutcome) -> Option<String> {
+    (outcome.code == Some(srt_win::EXIT_WORKING_FOLDER))
+        .then(|| srt_win::working_folder_words(&outcome.stderr))
+        .flatten()
+}
+
 /// Where the sandbox account reads the helpers from.
 fn helper_dir() -> PathBuf {
     std::env::var_os("ProgramData")
