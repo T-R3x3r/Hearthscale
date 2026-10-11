@@ -1,13 +1,13 @@
 ---
 title: Build a skill
-description: Package clear instructions and supporting files for a repeatable workflow.
+description: Package instructions and supporting files for a task the agent repeats.
 ---
 
-A skill is a folder containing `SKILL.md`. Its name and description help the agent decide when to read it; its body explains how to do the task. The agent reads the body only when it needs it, so a skill costs one line of the prompt until then.
+A skill is a folder with a `SKILL.md`. Its name and description help the agent decide when to read it; its body explains how to do the task. Until the agent reads the body, each listed skill takes up one line of the prompt. If the skill index exceeds its prompt budget, the remaining skills are shown as a count.
 
-The [Agent Skills specification](https://agentskills.io/specification) describes the portable format. State any Hearthscale tools your instructions rely on.
+The [Agent Skills specification](https://agentskills.io/specification) describes the portable format. Name any Hearthscale tools your instructions rely on.
 
-## Create the folder
+## Create the skill folder {#create-the-folder}
 
 ```text
 meeting-summary/
@@ -16,9 +16,9 @@ meeting-summary/
     example.md
 ```
 
-Supporting files are optional. Include them when they add useful detail without making the main instructions hard to scan. The agent reaches the folder as a read-only root of its own, so `references/` and `scripts/` beside `SKILL.md` resolve.
+Supporting files are optional. Add them for useful detail that would make the main instructions hard to scan. Hearthscale makes the skill folder available as a read-only root. This lets the agent resolve paths to `references/` and `scripts/` beside `SKILL.md`.
 
-## Write the instructions
+## Write `SKILL.md` {#write-the-instructions}
 
 ```markdown title="SKILL.md"
 ---
@@ -39,9 +39,14 @@ Use "not specified" when an owner or date is missing.
 Read references/example.md for an example of the output format.
 ```
 
-The front matter is one `key: value` per line: `name`, which defaults to the folder name, and `description`; other keys are ignored. The agent's prompt carries only the first sentence of the description, so say there when the skill is useful. The rest can give its inputs, the expected result and any important limits; Settings shows the whole description. A skill cannot give the agent tools or permissions the app does not have.
+The front matter has one `key: value` per line:
 
-## Bundle it with an app
+- `name`: the skill's name. Defaults to the folder name.
+- `description`: when and how to use the skill. Only the first sentence appears in the agent's prompt, so start with when the skill is useful. Use the rest for inputs, the expected result and important limits. Settings shows the full description.
+
+Hearthscale ignores other keys. A skill cannot give the agent tools or permissions that the app does not have.
+
+## Bundle a skill with an app {#bundle-it-with-an-app}
 
 Put skill folders under `skills/` in the app's folder, and name that folder in the agent's `skills`:
 
@@ -53,22 +58,32 @@ Put skill folders under `skills/` in the app's folder, and name that folder in t
 }
 ```
 
-`hearthscale dev` and `hearthscale pack` copy `skills/` into the build and leave other folders out, so name `skills` or a folder inside it: a manifest that names another folder fails with words such as `"agent.skills" names notes, which holds no SKILL.md`. Each agent carries the skills of the folders its own `skills` names. Hearthscale reads those folders at every turn: after you add a skill to a linked app, or change a skill's description, send a message, and the next turn carries it, in a conversation already open too.
+Keep your skills under `skills/`, and declare `skills` or a folder inside it. Both `hearthscale dev` and `hearthscale pack` include this folder in the [build](/docs/developers/start/workflow#what-the-link-does). A manifest that names a folder the build left out fails with an error such as `"agent.skills" names notes, which holds no SKILL.md`.
 
-To let other apps' agents read the same skills, name the folder under `capabilities.skills` as well. Every agent of another enabled app then carries them after its own and the person's, read-only, where no skill of the same name comes first; a headless app's skills reach only the apps it is attached to.
+Each agent receives the skills from the folders in its `skills` field. Hearthscale reads those folders at every turn. After adding a skill to a linked app or changing its description, send a message to use the change, even in an existing conversation.
 
-## Install it for yourself
+## Share skills with other apps
 
-To give a skill to every app's agent, put its folder in `skills` inside the [platform data folder](/docs/developers/start/workflow#data), such as `%LOCALAPPDATA%\Hearthscale\platform\skills` on Windows. The folder is read at every turn, so the next message carries a skill you add.
+To let other apps' agents read the same skills, also name the folder under `capabilities.skills`. Agents in other enabled apps receive these skills as read-only files, after their own skills and the user's. If a name appears more than once, the first skill with that name takes precedence. A headless app's skills reach only the apps it is attached to.
 
-**Settings → Skills** lists the skills of your skills folder and of every enabled app, with the app or folder each comes from, under its name in words: `meeting-summary` shows as "Meeting summary". When two sources hold the same name, the list shows one copy and names the others under **Names claimed twice**. Each agent carries its own app's copy of a name, and the copy in your skills folder only when its app has none. A skill's page has a switch: a skill the person switches off is carried by no agent and offered by no composer, and Settings still lists it.
+## Install a skill for yourself {#install-it-for-yourself}
+
+To give a skill to every app's agent, put its folder in `skills` in the [platform data folder](/docs/developers/start/workflow#data), such as `%LOCALAPPDATA%\Hearthscale\platform\skills` on Windows. Hearthscale reads this folder at every turn, so a skill you add is available with the next message.
+
+## Manage skills in Settings {#see-and-switch-off-skills-in-settings}
+
+**Settings → Skills** lists skills from your skills folder and every enabled app, along with their sources. Names are formatted for display: `meeting-summary` shows as "Meeting summary".
+
+When two sources contain a skill with the same name, Settings shows one copy and lists the others under **Names claimed twice**. Each agent uses its app's copy first, then the copy in your skills folder if its app has none.
+
+Switch off a skill on its settings page to remove it from agents and composer menus. It remains listed in Settings.
 
 :::figure{caption="Settings → Skills, with a skill that an app ships."}
 ![The Skills page listing Meeting summary, Summarize meeting notes into decisions, owners and open questions, from the app Caller.](/docs/images/dev-skills.jpg)
 :::
 
-## Use it
+## Use a skill in a conversation {#use-it}
 
-The agent picks a skill up on its own when a request matches its description. A person can also type `/` in the composer: the menu lists the composer's commands, then the skills this app's agent carries, and a picked skill reaches the agent with the message as an instruction to read its `SKILL.md` first. Naming it in words works too: "Use the meeting-summary skill on these notes."
+The agent can choose a skill when a request matches its description. The user can also type `/` in the composer. The menu lists composer commands followed by the app's skills. Selecting a skill adds an instruction to the message telling the agent to read its `SKILL.md` first. Naming the skill in words works too: "Use the meeting-summary skill on these notes."
 
-Try the skill through the real conversation. Give it incomplete input as well as a normal task, and check that it asks for what is missing, uses the tools it has, and produces the format you intended.
+Test the skill in a real conversation. Give it incomplete input as well as a normal task. Check that it asks for what is missing, uses the tools it has, and produces the format you intended.
