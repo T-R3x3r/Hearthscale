@@ -3,13 +3,13 @@ title: Build your first app
 description: Create an app with a view in the rail, the chat Hearthscale draws in it, and one tool.
 ---
 
-Build **Hello Hearthscale**, an app with a rail button, a view, an assistant and a greeting tool. Your view reserves space for the chat; Hearthscale draws the transcript, composer, model picker and approval cards there.
+Build **Hello Hearthscale**: an app with a rail button, a view, an assistant and a greeting tool. Hearthscale draws the chat inside space reserved by your view.
 
-You need the development desktop running and the `hearthscale` command from [Set up your environment](/docs/developers/start/setup). You also need a chat model that supports tool calling. **Qwen3 4B** from Hearthscale Server works well.
+First [set up the development desktop and CLI](/docs/developers/start/setup). Choose a chat model with tool calling, such as **Qwen3 4B** from Hearthscale Server.
 
 ## Create the app folder
 
-Create a folder named `hello-hearthscale` anywhere outside Hearthscale's data folder. It holds three files:
+Create `hello-hearthscale` outside Hearthscale's data folder:
 
 ```text
 hello-hearthscale/
@@ -21,7 +21,7 @@ hello-hearthscale/
 
 ## Write the manifest {#declare-the-app}
 
-Save this as `app.json`:
+Save as `app.json`:
 
 ```json title="app.json"
 {
@@ -63,17 +63,17 @@ Save this as `app.json`:
 }
 ```
 
-The manifest describes your app before any of its code runs:
+- `agent` defines the assistant, its model requirements and tools.
+- `tools` declares `greet` and its input schema. With `mutating` and `outbound` false, it runs without approval.
+- `surfaces` adds the view to the rail.
+- `uses` allows the view to read the app's sessions.
+- `environment` declares where the app runs.
 
-- `agent` defines the assistant. Its `model` block describes the model's required features without requiring the user to buy or download a particular model. `tools` lists the tools the agent can call. Hearthscale also adds `finish` for a declared `result` in a conversation started by an app or parent agent, and `memory` when the agent has a memory root.
-- `tools` declares the `greet` tool. Its `input` is the JSON Schema the model sees. `mutating` and `outbound` say that the tool changes nothing and sends nothing out, so it runs without asking.
-- `surfaces` declares the view. The placement `rail` gives the app a rail button.
-- `uses` declares the platform APIs your app calls. `sessions` lets the view read the app's conversations.
-- `environment` says where the app's code runs. It is required for a backend, packaged views, web surfaces or bundled MCP servers, and must be omitted otherwise.
+See [the manifest reference](/docs/developers/apps/manifest) for all fields.
 
 ## Write the tool's function {#write-the-tools-body}
 
-Save this as `backend.js`. It exports one function for each declared tool. This function receives the model's input and returns a greeting as text.
+Save as `backend.js`. Each declared tool has an exported function:
 
 ```javascript title="backend.js"
 export default {
@@ -85,11 +85,11 @@ export default {
 };
 ```
 
-The manifest declares the tool's name, schema and effects. The backend adds the code that runs. Hearthscale runs the backend in its built-in JavaScript engine, not in Node, so do not run it yourself.
+Hearthscale runs this file in its JavaScript engine. You don't start it yourself.
 
 ## Write the view
 
-Save this as `views/hello.js`:
+Save as `views/hello.js`:
 
 ```javascript title="views/hello.js"
 import {
@@ -150,38 +150,29 @@ await placeChat();
 await showCount();
 ```
 
-The view is an ES module. Hearthscale loads it into a separate document, inside a sandboxed frame. The view talks to Hearthscale only through the [MCP Apps](https://modelcontextprotocol.io/) library, `@modelcontextprotocol/ext-apps`. Every view in your package can import this library with nothing to install.
+Hearthscale loads the module in a sandboxed frame and supplies the MCP Apps library and [UI kit](/docs/developers/views/kit).
 
-- `hearthscale/ui/slots` reserves a rectangle of the view for a part Hearthscale draws. Here the `chat` slot fills the view below the 48-pixel bar. With `session` set to `null`, the slot shows a new conversation. When the first message creates the conversation, Hearthscale sends `hearthscale/ui/slot-session` to the view, and the view uses that session ID for later calls.
-- `hearthscale/sessions/list` returns the app's conversations. It is an [extension](/docs/developers/reference/bridge), and this call is allowed because `uses` includes `sessions`.
-- `hs-button`, `hs-icon`, `ri-add-line` and `var(--mut)` come from the [UI kit](/docs/developers/views/kit). Hearthscale loads the kit into every view of your package, so the bar follows the user's theme in light and dark mode.
+- `hearthscale/ui/slots` reserves space for the chat. `session: null` starts a new conversation; `hearthscale/ui/slot-session` supplies its ID after the first message.
+- `hearthscale/sessions/list` reads this app's conversations, allowed by `uses: ["sessions"]`.
+- The `hs-*` classes, Remix Icon and colour token follow the user's theme.
 
 ## Link the app to the desktop {#link-it-to-the-desktop}
 
-In the app folder, run:
+From your app folder:
 
 ```sh
 hearthscale dev .
 ```
 
-The command builds your app in the temporary directory. The first time you link that path, the desktop shows **Link an app in development?**. Choose **Link it**, or type `y` in the terminal if no window has answered first:
-
-```text
-Link C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68 as an app on this daemon? [y/N] y
-linked hello-hearthscale@0.1.0+0 from C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68
-watching C:\Users\you\hello-hearthscale; press Ctrl-C to stop
-hello-hearthscale: enabled
-```
-
-Development links enable the app immediately, without a separate enable card or a switch in Settings. Leave the command running to rebuild the linked app each time you save.
+Choose **Link it** on the desktop's **Link an app in development?** card, or type `y` in the terminal. The first answer counts. Linking enables the app immediately. Leave the command running to rebuild on saves.
 
 ## Try the app {#try-it}
 
-Click **Hello** in the rail. The view opens in the focused tile, with the conversation count in its bar and the chat below it. In the composer, choose a model that supports tool calling and send:
+Click **Hello** in the rail, choose a model with tool calling and send:
 
 > Use the greet tool to greet Morgan.
 
-The transcript shows the tool call. Open the call to see the arguments and the result, **Hello, Morgan!**. The view's bar now reads **1 conversation**.
+Open the tool call to see its arguments and **Hello, Morgan!** result.
 
 :::figure{caption="The view's bar, the chat Hearthscale draws in the view's slot, and the tool call, opened."}
 ![The Hello view in a tile: the bar with 1 conversation and New conversation, the request, the Greet call opened with its result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
@@ -189,9 +180,9 @@ The transcript shows the tool call. Open the call to see the arguments and the r
 
 ## Change the code {#change-it}
 
-Change the text the tool returns, and save `backend.js`. The terminal prints `rebuilt` and the app's state. Your next message runs the new code. A change to the view loads when the view opens again: close its tab and click the rail button.
+Edit `backend.js` and save. The next message runs the new code. For view changes, close and reopen the tab.
 
-**Ctrl+C** stops watching. The app stays linked, and a daemon started with `--dev` links it again after a restart. Run `hearthscale dev .` again to resume rebuilding on changes.
+**Ctrl+C** stops watching but leaves the app linked. A daemon started with `--dev` restores the link after restarting. Run `hearthscale dev .` to resume watching.
 
 ## If the app does not work {#if-it-does-not-work}
 
@@ -205,4 +196,4 @@ Change the text the tool returns, and save `backend.js`. The terminal prints `re
 | The tool call fails with `Hello Hearthscale did not start` | The backend failed to activate, or a tool's function is missing. `hearthscale logs hello-hearthscale` shows the log.   |
 | The reply never calls the tool                             | Choose a larger model that supports tool calling.                                                                      |
 
-Next: [develop and debug](/docs/developers/start/workflow), [the manifest](/docs/developers/apps/manifest), or [build views](/docs/developers/views).
+Next: [Develop and debug](/docs/developers/start/workflow) or [Build a view](/docs/developers/views).

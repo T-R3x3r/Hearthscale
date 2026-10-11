@@ -3,11 +3,12 @@ title: Shape, density and motion
 description: Customize Hearthscale's corners, density, typography, glass, shadows and motion with theme tokens.
 ---
 
-Use `theme.css` to set Hearthscale's corners, density, typography, glass, shadows and motion. Components share these tokens, so changing a value affects every component that uses it. The [token table](/docs/developers/themes/tokens#all) lists every token with its default.
+Set shared shape, spacing, typography and motion tokens in `theme.css`.
+See the [token reference](/docs/developers/themes/tokens#all) for defaults.
 
 ## Set the corner radius {#corners}
 
-`--r` is the corner radius of every rounded box, 12px by default. Each kind of box reads it through a role token:
+`--r` defaults to 12px. Each role inherits it unless overridden:
 
 | Token      | Rounds                                                                  |
 | ---------- | ----------------------------------------------------------------------- |
@@ -15,8 +16,6 @@ Use `theme.css` to set Hearthscale's corners, density, typography, glass, shadow
 | `--r-card` | Cards, menus, tooltips, code blocks and pictures.                       |
 | `--r-tile` | Tiles and panels, dialogs and sheets, the composer and its drawers.     |
 | `--r-sm`   | Boxes under 26px tall, such as a key or inline code: half of `--r-ctl`. |
-
-The three roles default to `var(--r)`, so one value rounds the whole window. You can also give each role a separate value:
 
 ```css title="theme.css"
 .hs-shell {
@@ -26,14 +25,9 @@ The three roles default to `var(--r)`, so one value rounds the whole window. You
 }
 ```
 
-Pills, circles, icons and switches use separate tokens:
-
-- Tags, badges and avatars are pills (`--r-pill`).
-- Dots and round buttons are circles (`--r-round`).
-- An app's icon has a corner that scales with the icon (`--r-icon`).
-- The switch has separate corner tokens, `--switch-radius` and `--switch-thumb-radius`.
-
-[Corners by role](/docs/developers/themes/tokens#corners) lists the classes that read each corner token.
+Pills use `--r-pill`, circles `--r-round`, app icons `--r-icon`, and switches
+`--switch-radius` and `--switch-thumb-radius`.
+See [Corners by role](/docs/developers/themes/tokens#corners).
 
 ## Set the density {#density}
 
@@ -43,11 +37,9 @@ Pills, circles, icons and switches use separate tokens:
 }
 ```
 
-`--space` is the base spacing unit, 4px by default. Layout lengths such as insets, gaps, offsets and component sizes use multiples of it, written `calc(var(--space) * n)`. Row and control heights, the rail, tabs and gaps between tiles scale together when you change this unit.
-
-Font sizes and the unitless `--lh-body` and `--chat-lh` line heights have separate tokens. Scale typography alongside spacing, and check for overlap in narrow tiles.
-
-To resize one family of components independently, set its size token. The **Note** column of the token table gives each value at the default unit:
+`--space` defaults to 4px. Insets, gaps and component sizes use multiples of
+it. Typography and unitless line heights scale separately; check narrow layouts.
+Override individual families when needed:
 
 | Token                                                                   | Sizes                                                                                                  |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -59,14 +51,10 @@ To resize one family of components independently, set its size token. The **Note
 | `--h-lane-low`                                                          | The row of tabs over a tile that is not at the top of the window.                                      |
 | `--content-width`, `--w-sidebar`                                        | The column of the chat and Settings, and the navigation of Settings and Help.                          |
 
-A unit such as 3.5px produces some fractional pixel lengths. If a list must land on whole pixels, set its tokens to whole values, as [Compact](/docs/developers/themes/examples#compact) does for the rows of a conversation list.
-
-These lengths do not use the unit:
-
-- hairlines and borders (`--bw`)
-- the switch
-- the top row of a tile, which is as tall as the system's window buttons
-- pictures shown at their natural size
+Fractional units can create fractional row heights. Use whole-pixel overrides
+for long lists, as [Compact](/docs/developers/themes/examples#compact) does.
+Borders, switches, system-caption-height lanes and natural-size pictures do
+not follow the spacing unit.
 
 ## Set fonts and type sizes {#type}
 
@@ -82,13 +70,11 @@ These lengths do not use the unit:
 | `--fs-wordmark`, `--fs-walk-title`, `--fs-code`           | The wordmark, a walkthrough card's title, and the boxes of a sign-in code. |
 | `--fs-docs-*`, `--fs-market-*`                            | The type of Help and of the Marketplace, which the website shares.         |
 
-When you scale typography, update all relevant sizes, including those used in only one place. Otherwise, a title can become smaller than the text below it.
-
-The chat text size comes from the user's **Chat text size** setting, `--chat-size`, so do not set it. To ship a font with your theme, put it in [`fonts/`](/docs/developers/themes#sets). Do not set `--font-app` to a font the user may not have.
+Scale related sizes together. Leave `--chat-size` to the user's setting.
+Ship fonts through [fonts/](/docs/developers/themes#sets); do not assume a
+custom font is installed.
 
 ## Set the glass and shadows {#glass}
-
-The window is glass over a tinted background with a few soft colour blobs, a gloss and a fine grain. These tokens shape it:
 
 | Token                                                                                              | Sets                                                                                                                                              |
 | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -98,21 +84,18 @@ The window is glass over a tinted background with a few soft colour blobs, a glo
 | `--shadow-pop`, `--shadow-float`, `--shadow-modal`, `--shadow-drag`, `--shadow-raise`, `--wshadow` | The shadows of menus, floating cards, dialogs, a dragged part, a raised control and the window.                                                   |
 | `--bw`, `--ring`, `--focus`, `--gloss-edge`                                                        | The border width, the inset ring of a card or a field, the ring of a focused control, and the light along the top edge of a surface.              |
 
-`--gloss-edge` is a single shadow layer, and rules combine it with other shadows. To turn it off, set it to `0 0 transparent`, not `none`.
+`--gloss-edge` is one layer in combined shadows. Disable it with
+`0 0 transparent`, not `none`.
 
-Some of these tokens are built from colours that belong to the [colourway](/docs/developers/themes/colourways): the colours of the blobs, the light of the gloss and the tint of the window's shadow. A colourway changes those colours but not their shape. The shadows of menus, cards, dialogs and dragged parts belong only to your theme, colour included. If one colour does not suit both schemes, give them a value per scheme, as [Cupertino](/docs/developers/themes/examples#cupertino) does.
+Colourways own blob colours, gloss light and window-shadow tint. Themes own
+their shapes and the complete shadows of menus, cards and dialogs.
+Use [scheme-specific values](/docs/developers/themes/colourways#schemes) when needed.
 
 ## Set the motion {#motion}
 
-Small interface changes animate quickly on the decelerating `--ease-out` curve. This includes hover backgrounds, tooltips and menus fading in, and a field's placeholder moving aside.
-
-The hover backgrounds and text colours of `hs-hovbox` and `hs-hovbox-ink`, used for lane buttons and menu rows, transition in over `--dur` and reset immediately when the pointer leaves. Moving quickly down a list doesn't leave rows highlighted behind the pointer.
-
-These changes happen immediately, with no animation (a cut):
-
-- a menu that closes
-- a tile that closes, swaps, maximizes or restores
-- content that appears
+Hover, tooltip and menu transitions use `--ease-out`. Hover backgrounds and
+text enter over `--dur` and reset immediately on pointer exit. Menu closing,
+tile layout changes and appearing content do not animate.
 
 | Token                     | Times                                                                                                                                         |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,11 +108,10 @@ These changes happen immediately, with no animation (a cut):
 | `--press`, `--press-fade` | What the icon inside a pressed button does: a transform, and its opacity. `none` and `1` by default.                                          |
 | `--hov-lift`              | What a hovered button, row or chip does: a transform. `none` by default.                                                                      |
 
-The spinning icon of a working conversation and the shine on a live label loop on separate periods: `--dur-spin` and `--dur-shine`. The one-shot highlight of a settings search result uses `--dur-flash`. Hearthscale disables all three animations when the system requests reduced motion, regardless of the durations your theme sets.
-
-For reduced motion, Hearthscale sets `--dur`, `--dur-slow`, `--dur-stagger` and `--dur-scroll` to `0s`, making transitions immediate. Your theme's declarations take precedence over these defaults. If you set any of these four tokens, repeat those tokens with a value of `0s` in a reduced-motion rule. You don't need to repeat tokens your theme doesn't set.
-
-`--press` and `--hov-lift` set transforms rather than durations. You can also disable these effects for reduced motion, as Cupertino does for its press effect:
+Reduced motion disables spin, shine and search-result flashes. It also sets
+`--dur`, `--dur-slow`, `--dur-stagger` and `--dur-scroll` to zero. If your theme
+overrides these tokens, repeat those overrides as `0s` in a reduced-motion
+rule. You can also disable `--press` and `--hov-lift` transforms:
 
 ```css title="theme.css"
 .hs-shell {
@@ -148,9 +130,9 @@ For reduced motion, Hearthscale sets `--dur`, `--dur-slow`, `--dur-stagger` and 
 
 ## Continuous corners and blur {#corner-shape}
 
-A theme can give its corners a CSS [`corner-shape`](https://developer.mozilla.org/docs/Web/CSS/corner-shape), such as `superellipse(1.1)` for the continuous corners of macOS. Hearthscale leaves the corner shape to your theme, with one limit. In the browser engine that Hearthscale runs on, backdrop blur stops working inside an app view when the view's frame, `.hs-surface`, has a superellipse corner. Menus and sheets inside the view then lose their frosted glass and show the rows under them.
-
-If you shape every corner, give `.hs-surface` a round one:
+`corner-shape` can create continuous corners, but a superellipse on
+`.hs-surface` breaks backdrop blur inside app frames in Hearthscale's browser
+engine. Keep that frame round:
 
 ```css title="theme.css"
 .hs-shell,
@@ -163,4 +145,4 @@ If you shape every corner, give `.hs-surface` a round one:
 }
 ```
 
-To check, open a menu inside an app view, such as a row's menu in Ash, and make sure it is still frosted.
+Check a menu inside an app view to confirm its frosted background still works.

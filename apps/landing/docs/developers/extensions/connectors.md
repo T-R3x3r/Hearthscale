@@ -3,15 +3,9 @@ title: Build a connector
 description: Package one MCP server, bundled or reached by address, that the user attaches to apps.
 ---
 
-A connector packages one MCP server. Users install it once and attach it to the apps whose agents should use its tools.
-
-- Build a connector to provide tools through a server that other MCP clients can use too.
-- Build a [headless app](/docs/developers/extensions/headless) when the tools belong in Hearthscale's app lifecycle and use its backend API.
-- Add [MCP servers](/docs/developers/apps/mcp) to an app when the server serves that app alone.
+A connector packages one MCP server. Users install it and attach it to apps whose agents should use its tools. Use a [headless app](/docs/developers/extensions/headless) for tools built with Hearthscale's backend API, or [bundle MCP servers in an app](/docs/developers/apps/mcp) for that app alone.
 
 ## Build a bundled connector
-
-A connector's folder holds `app.json` and the JavaScript entry it names:
 
 ```text
 scratch-echo/
@@ -31,13 +25,7 @@ scratch-echo/
 }
 ```
 
-A package is a connector when its manifest holds only these fields:
-
-- Exactly one entry in `mcp`.
-- Identity and listing fields: `id`, `name`, `version`, `api`, `description`, `icon`, `license`, `categories`, `payment` and `author`.
-- `environment` and `$schema`, where needed.
-
-A manifest with additional fields defines an app. It is headless unless it has a surface in the rail or a tab. A connector cannot declare two servers.
+A connector declares exactly one `mcp` entry, identity and listing fields, and optionally `environment` and `$schema`. Adding other fields makes it an app. See [manifest fields](/docs/developers/apps/manifest).
 
 | Field                 | Value                                                                                                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +33,7 @@ A manifest with additional fields defines an app. It is headless unless it has a
 | `environment.network` | The only hosts the server can reach. Without it, none.                                                                                                                                                                                                          |
 | `icon`                | `icon.svg`, `icon.png` or a file under `assets/`, or `{ light, dark }` with one for each colour scheme. Settings shows it beside the name.                                                                                                                      |
 
-The entry can import `@modelcontextprotocol/sdk`, `zod` and the Node modules Hearthscale provides to bundled servers. Bundle any other dependencies into the entry. The server cannot start programs or open sockets, so `hearthscale pack` and the Marketplace scan reject imports such as `child_process` and `net`. See [the environment of a bundled server](/docs/developers/apps/mcp#bundled) for the available APIs.
+The entry can import `@modelcontextprotocol/sdk`, `zod` and Hearthscale's [supported Node modules](/docs/developers/apps/mcp#bundled). Bundle other dependencies. Imports such as `child_process` and `net` are rejected: bundled servers cannot start programs or open sockets.
 
 ```javascript title="server.mjs"
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -68,22 +56,18 @@ server.registerTool(
 await server.connect(new StdioServerTransport());
 ```
 
-The official [MCP server guide](https://modelcontextprotocol.io/docs/develop/build-server) explains how to build a server. The server communicates over its standard streams. Keep stdout for protocol messages and write your own log messages to stderr.
+Keep stdout for MCP messages and write logs to stderr. See the [MCP server guide](https://modelcontextprotocol.io/docs/develop/build-server) for more examples.
 
 ## Install a connector from a folder {#install-it}
 
-1. Open **Settings → Connectors**.
-2. Under **Install a connector**, set **Connect to** to **A folder on this computer**, then click **Choose folder** and select your package folder.
-3. If the manifest's `env` names a secret, enter the variable's name as **Secret name** and its value as **Secret value**. The form takes one secret.
-4. Click **Install**.
+1. Open **Settings → Connectors → Install a connector**.
+2. Set **Connect to** to **A folder on this computer** and choose the package folder.
+3. If needed, enter **Secret name** and **Secret value** for a variable declared in `env`. The form accepts one secret.
+4. Click **Install**, then use **Apps** on the connector's page to attach it.
 
-Hearthscale copies the package into its connectors folder, stores the secret in the keychain, and starts the server. The connector appears under its `name`, with its icon and tools. To attach it to an app, use **Apps** on the connector's page.
-
-Hearthscale never runs a command line from a form. A bundled connector is always a folder with an `app.json`.
+Hearthscale copies the package, stores the secret in the keychain and starts the server. Bundled connectors require a folder with `app.json`; the form accepts no command lines.
 
 ## Connect a remote server {#a-remote-server}
-
-A connector can name a remote server by its address instead:
 
 ```json title="app.json"
 {
@@ -96,56 +80,42 @@ A connector can name a remote server by its address instead:
 }
 ```
 
-Use an `https:` address, or `http:` for a server on this computer. Hearthscale connects over Streamable HTTP. No part of a remote connector runs locally, so its manifest has no `environment`.
+Use HTTPS, or HTTP for a server on this computer. Remote connectors use Streamable HTTP and declare no `environment`.
 
-Users can also connect a remote server without a package. In the same form, choose **A server address** under **Connect to**, enter a **Name** and the server's full MCP endpoint as the **Address**, then click **Install**. Include the endpoint's path. Hearthscale displays the name and uses it to generate the connector's ID.
+To connect without a package, choose **A server address** in the installation form. Enter a name and the full MCP endpoint, including its path, then **Install**.
 
 ## Sign in to a server with OAuth
 
-If the server uses OAuth, choose **Sign in** on the connector's page and finish signing in through the browser. Hearthscale stores the token in the keychain. If the server requires a registered client but offers no way to register one, sign-in fails with an error explaining this requirement.
+Choose **Sign in** on the connector's page and finish in your browser. Tokens stay in the keychain. If a server requires client registration but offers no way to register, sign-in fails with an explanation.
 
-- A server on this computer or the local network can use sign-in addresses there, including plain `http` addresses.
-- Sign-in for a server outside the local network cannot reach this computer or the local network, regardless of its metadata.
-- All other sign-in addresses, including token and revocation endpoints, must use `https`. Otherwise Hearthscale refuses sign-in before it starts.
+- Local servers may use local or private-network sign-in endpoints, including HTTP.
+- Remote servers cannot use local or private-network sign-in endpoints.
+- All other sign-in, token and revocation endpoints require HTTPS.
 
-Never put an access token in the address. On a computer with no window, [`hearthscale connector login`](/docs/developers/reference/cli#connector-login) signs a connector in from the terminal.
+Never put tokens in the URL. Without a desktop window, use [`hearthscale connector login`](/docs/developers/reference/cli#connector-login).
 
 ## Tool changes need review
 
-When the user attaches a connector to an app, the app accepts the tools the server lists then. If the server has not listed its tools yet, the app accepts the first list it gives, even an empty one. Hearthscale remembers each tool's description and its input and output schemas for that app.
+An app accepts a connector's tool list when attached, or its first list if none has arrived yet, including an empty list. Hearthscale records descriptions and input/output schemas per app.
 
-A new or changed tool waits for approval at each attached app's permission level:
-
-- **Full access** and **Bypass all permissions** accept it immediately.
-- **Auto** sends the change for automatic review.
-- **Supervised** asks the user. The card title starts with **New tools from**, followed by the connector's ID, and the card names the app.
-
-Until the change is approved, calls to new or changed tools return an error. Other tools keep working. A failed review or an unanswered approval card leaves those tools blocked. Users can also switch off individual tools on the connector's page, or choose **Review new tools** to request approval again.
+New or changed tools follow that app's permission level: **Supervised** asks the user, **Auto** reviews the change, and **Full access** or **Bypass all permissions** accepts it. Until approved, affected calls fail; other tools keep working. Use **Review new tools** to retry approval, or switch individual tools off on the connector's page.
 
 ## How apps call a connector's tools
 
-An agent finds an attached connector's tools with `tool_search` and calls them with `tool_call`, just like [tools shared between apps](/docs/developers/apps/capabilities).
+Agents find tools with `tool_search` and call them with `tool_call`. See [shared tools](/docs/developers/apps/capabilities).
 
-A connector tool always sends a request to a server. Unless a lasting grant covers the call, **Supervised** asks for approval and **Auto** reviews it, even when the tool has MCP's `readOnlyHint`. Choose **Always allow** followed by the tool's title on the card to let that tool run without asking or review until its definition changes. `readOnlyHint` marks a tool that changes nothing; the connector's page labels it **Read only.**
+Every connector call sends a request to a server, including tools marked `readOnlyHint`. Without a lasting grant, **Supervised** asks and **Auto** reviews. **Always allow** grants a tool until its definition changes.
 
 ## Publish a connector {#publish-it}
 
-Package and list a connector as described in [Package an app](/docs/developers/publish/packaging). A listed connector installs from the Marketplace with one click, but that flow doesn't collect secrets. If its `env` names a secret that isn't already stored, the connector cannot start. It shows **Failed**, with the error `secret connector:<id>/<NAME> is not in the keychain`.
+Follow [Package an app](/docs/developers/publish/packaging). Marketplace installation does not collect secrets. A connector whose `env` secret isn't stored shows **Failed** with `secret connector:<id>/<NAME> is not in the keychain`.
 
 ## If the connector does not connect {#if-it-does-not-connect}
 
-Run `hearthscale logs` to follow the daemon's log. Each line the connector server writes to stderr is marked `[connector:<id>]`.
+Run `hearthscale logs`; server stderr appears under `[connector:<id>]`. **Failed** appears after three failed starts or ten failed reconnection attempts.
 
-The connector shows **Failed** after three quick failed starts, or after losing its connection and failing to reconnect ten times.
+- **Bundled:** fix the source and reinstall it. Reinstalling overwrites files but leaves deleted source files in the copy; remove and reinstall the connector to clear those.
+- **Remote:** fix the server and choose **Reconnect**.
+- **Connected but unused:** check its app attachment and the switch under the app's **Connectors** settings or composer's **+** menu.
 
-- **A folder.** Hearthscale runs a copy of your package. Fix the source folder and install it again using **A folder on this computer** to overwrite that copy. Files you deleted from the source remain in the installed copy until you remove the connector and install it again.
-- **A server address.** Fix the server and choose **Reconnect**.
-
-If the connector connects but an app does not use it, check two things:
-
-- It is attached to the app, under **Apps** on the connector's page.
-- It is not switched off for that app. The switch is beside it under **Connectors** on the app's settings page, and in the composer's **+** menu.
-
-A connector switched off for an app stays attached, and the app's agent sees none of its tools until the user switches it on again.
-
-Hearthscale limits the tool list to a small share of the model's context window. If the full definitions don't fit, it shows a short line per tool, then only names, then a count per source. The agent uses `tool_search` to read a tool's full definition.
+Large tool lists are shortened to fit the prompt budget. `tool_search` retrieves full definitions.

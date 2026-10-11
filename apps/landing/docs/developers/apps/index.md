@@ -3,7 +3,8 @@ title: How apps work
 description: Learn how apps are packaged, enabled and run in Hearthscale.
 ---
 
-An app is a folder with a manifest, `app.json`. Hearthscale reads the manifest before it runs any code, shows the user what the app asks for, and starts the code only after the user enables the app.
+An app is a folder with `app.json`. Hearthscale reads its manifest and asks
+the user to approve access before running code.
 
 ## Files in an app folder {#the-folder}
 
@@ -18,17 +19,22 @@ An app is a folder with a manifest, `app.json`. Hearthscale reads the manifest b
 | `assets/`              | Pictures the manifest names, such as an icon for each colour scheme, surface icons and onboarding pictures.    |
 | MCP server folder      | A bundled [MCP server](/docs/developers/apps/mcp), such as `dist/`, with the files it reads next to its entry. |
 
-Only the manifest is required. An app whose tools all come from an MCP server needs no backend. An agent that uses only Hearthscale's core tools needs no backend either. A headless app has no rail button and no tab. Its views show under its tool results, and over the chat when they also take the `modal` placement.
+Only the manifest is required. Apps using MCP tools or only core agent tools
+need no backend. Headless apps have no rail or tab surface, though they can
+show result views and modals.
 
-`hearthscale pack` puts only these files in a package: the manifest, the bundled backend, `prompt/`, `skills/`, `views/`, `assets/` and the icons, plus any view entry files and bundled server folders named in the manifest. Keep the agent's prompt files in `prompt/` and its skills in `skills/`.
+Packaging includes the manifest, bundled backend, `prompt/`, `skills/`,
+`views/`, `assets/`, icons and manifest-named view entries and server folders.
+Keep prompts and skills in their named folders.
 
 ## Enable an app {#from-folder-to-running-app}
 
-When you add a folder to the platform's `apps` folder, Hearthscale lists the app as **Not enabled** (the `found` state). It doesn't run the app's code. The app's settings page lists everything the app would be allowed to do. When the user enables the app, Hearthscale records that list.
+Adding an app folder discovers it as **Not enabled** (`found`). The user
+reviews **Would allow** in app settings and enables it. If access changed
+after the card was shown, they must review it again.
 
-If the requested access changes after the user opens the settings page, Hearthscale refuses to enable the app with `<name> changed since its card was shown. Check what it would allow, and enable it again.` This ensures the user approves the access they reviewed.
-
-An app installed from the Marketplace is enabled at install, because the user saw the same list in the Marketplace first. Once enabled, an app with a surface placed in the `rail` gets a rail button.
+Marketplace installation includes this review and enables the app. Enabled
+apps with rail surfaces receive rail buttons.
 
 :::figure{caption="The enable card lists what the manifest asks for, in plain words, before any code runs."}
 ![The settings page of Scratch board, not enabled: what it would be allowed, such as running code in its pages, keeping its own data and running its tool when you type @, an Enable Scratch board button, and the environment it would run in.](/docs/images/dev-enable-card.jpg)
@@ -36,49 +42,46 @@ An app installed from the Marketplace is enabled at install, because the user sa
 
 ## What your app asks for
 
-The enable card lists the app's requested access under **Would allow**, or **Agreed to** once enabled. Hearthscale records each item as a consent fact, and the Marketplace entry exposes the list as `facts`. Titles, descriptions and surfaces are not part of this list. It includes:
+Consent facts appear as **Would allow**, then **Agreed to**, and as `facts`
+on Marketplace entries. They cover:
 
-- the environment kind, each network host and the lifetime
-- each `uses` entry
-- each agent's model requirements, roots and core tools
-- each model kind the app runs itself, and whether it is required
-- each tool's name, with its `mutating` and `outbound` flags
-- each tool shared with other apps, and the files of shared skills, so changing a shared skill requires review
-- each device in `permissions`, the address of each remote MCP server, and the tool that fills the `@` list
-- each `recommends` entry, each format extension and each ask kind
+- Environment, hosts, lifetime and `uses`.
+- Agent requirements, roots and core tools; direct model requirements.
+- Tools and their effects; shared tools and shared skill contents.
+- Devices, remote MCP addresses, mentions, recommendations, formats and asks.
 
-An update that requests additional access puts the app in the `needs-review` state and stops it until the user accepts the additions. Updates that request the same or less access apply immediately.
+Titles, descriptions and surfaces are not consent facts. Added access stops
+the app in `needs-review` until accepted. Same or reduced access applies immediately.
 
 ## When an app cannot run
 
-- If the app's environment cannot enforce what the manifest relies on, the app is **unavailable**, with the reason.
-- An app whose environment is `vm` is unavailable too, because Hearthscale does not run that kind.
-- If an app crashes three times in five minutes, Hearthscale **quarantines** it. It stays quarantined until the user enables it again on the app's settings page, or until Hearthscale restarts. An app you link with `hearthscale dev` is never quarantined.
+Unsupported environment requirements make an app unavailable with a reason.
+This includes the unimplemented `vm` kind. Three crashes in five minutes
+quarantine an app until re-enabled or Hearthscale restarts. Development-linked
+apps are exempt.
 
 ## When the backend runs {#the-backend}
 
-The backend runs in the app's [environment](/docs/developers/apps/environment), in an isolated JavaScript engine. It has no Node built-ins. It accesses platform services through `ctx`. Hearthscale starts it the first time the app is needed.
+Backends use isolated JavaScript engines and platform APIs through `ctx`,
+without Node built-ins. They start on demand; activation has five seconds.
+Idle backends stop after one minute. Service backends start on enablement
+and daemon startup.
 
-- If the backend exports `activate(ctx)`, Hearthscale calls it. `activate` has 5 seconds to finish.
-- Hearthscale stops the backend after a minute with no call in flight, and starts it again when it is needed.
-- A backend with `lifetime: "service"` starts when the app is enabled and when Hearthscale starts, and keeps running.
-
-Through `ctx`, the backend can access files in its mounts, the app's store and secrets, conversations, models, jobs, rooms and the tools other apps offer. See [the backend API](/docs/developers/reference/context).
-
-Hearthscale stops the backend in several cases, such as when the app is disabled or updated, or when the backend was idle. Then `ctx.signal` aborts, and Hearthscale calls `deactivate` if the backend exports it. See [Stop cleanly](/docs/developers/apps/storage#stop-cleanly).
+See [Environments](/docs/developers/apps/environment), the
+[backend API](/docs/developers/reference/context) and
+[shutdown handling](/docs/developers/apps/storage#stop-cleanly).
 
 ## How views run {#the-views}
 
-The app's screens are [views](/docs/developers/views). A view is a module that runs in a sandboxed frame in the desktop window, apart from Hearthscale's window and from every other app.
-
-- A view reaches Hearthscale only through the MCP Apps bridge.
-- Bridge extensions that access platform services, such as `hearthscale/store/*` and `openai/files/open`, require the corresponding entry in `uses`. UI methods for slots, tab titles and modals don't require an entry.
-- A view never sees a token or a credential.
-- For a conversation, a composer, the approval cards or the user's terminal, the view leaves a [slot](/docs/developers/views/slots), and Hearthscale draws that part there.
+[Views](/docs/developers/views) run in sandboxed desktop frames and use the MCP
+Apps bridge. Platform APIs require corresponding `uses` entries; layout APIs
+do not. Views receive no platform credential. Hearthscale draws conversations,
+composers, cards and the user's terminal in [slots](/docs/developers/views/slots).
 
 ## MCP servers in an app {#mcp-servers}
 
-An app can bring [MCP servers](/docs/developers/apps/mcp), bundled in the package or remote. Their tools are the app's tools, and their `ui://` views are the app's views. A bundled server runs in the same environment as the backend, with a limited set of Node APIs.
+[Bundled or remote servers](/docs/developers/apps/mcp) provide tools and
+`ui://` views. Bundled servers share the app's environment and receive limited Node APIs.
 
 ## App API versions {#api-versions}
 
@@ -86,7 +89,6 @@ An app can bring [MCP servers](/docs/developers/apps/mcp), bundled in the packag
 "api": 6
 ```
 
-`api` is the major version of the app API your app targets. This release is API **6**. Hearthscale refuses a manifest built for another major wherever it reads one:
-
-- `hearthscale dev` and `hearthscale pack` stop with `"api" must be 6, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale`.
-- An installed app shows as **Not usable**, with a reason such as `this app was built for an older Hearthscale (api 5); update the app`. For a newer major, the reason is, for example `this app needs a newer Hearthscale (api 7); update Hearthscale`.
+This release uses API **6**. Development, packaging and installation reject
+other majors. Older apps must be rebuilt; apps targeting a newer major need
+a newer Hearthscale. Installed incompatible apps show **Not usable** with a reason.

@@ -3,21 +3,24 @@ title: Publish to the Marketplace
 description: Package an app, publish a GitHub release and submit its repository.
 ---
 
-Publish your app, headless app, connector or theme from a public GitHub repository. Hearthscale scans each release's packages and lists the ones that pass. Later releases update the same listings.
-
-Users download the package from your repository. Hearthscale records each package's size and hash, then checks both on the user's computer before installation.
+Publish packages through a public GitHub repository. Hearthscale scans its
+latest release and lists packages that pass. Users download from GitHub;
+Hearthscale checks each package's recorded size and hash before installation.
 
 ## Before you start {#before}
 
 You need:
 
-- A working package that passes [packaging](/docs/developers/publish/packaging), with the fields and files a listing needs.
+- A package that passes [packaging](/docs/developers/publish/packaging).
 - A public GitHub repository owned by you or an organisation you're a public member of.
-- A Hearthscale account with GitHub connected. If you signed in another way, open **Publishing** in your [account](/account) and choose **Connect GitHub**.
+- A Hearthscale account with GitHub connected under **Publishing → Connect GitHub**.
 
-Your source can be private, but the repository that hosts the release must be public. To link a separate source repository, see [Verified source](/docs/developers/publish/verified-source).
+Source may stay private; the release repository must be public.
+See [Verified source](/docs/developers/publish/verified-source) to link a separate source repository.
 
-Apps, headless apps and connectors are listed for the app API major version in their manifests. When that major version increases, Hearthscale withholds listings built for an earlier major until you publish a release for the current one. A notice appears in the listing's latest scan; no email is sent.
+Apps and connectors must target the current app API major. Listings for an
+older major are withheld until updated. The latest scan shows a notice;
+no email is sent for this.
 
 ## Publish your first version {#steps}
 
@@ -26,37 +29,47 @@ Apps, headless apps and connectors are listed for the app API major version in t
 
 ### Prepare the repository
 
-Commit the package and its listing files beside the manifest: a README, the icon and optional screenshots. Keep a LICENSE file that GitHub recognises at the repository root. [Packaging](/docs/developers/publish/packaging#pictures) explains where each file goes.
+Commit the package, README, icon and optional screenshots beside the manifest.
+Keep a GitHub-recognised LICENSE at the repository root. See
+[listing files](/docs/developers/publish/packaging#pictures).
 :::
 :::step
 
 ### Create a release
 
-You need the [GitHub CLI](https://cli.github.com/) signed in to your account and a clean working tree. Commit your changes, then run this in the package folder:
+Sign in with the [GitHub CLI](https://cli.github.com/), commit your changes,
+and run this from the package folder:
 
 ```sh
 hearthscale publish
 ```
 
-If the tag already exists in your repository, the command stops with `the tag <version> exists; raise the version in the manifest`.
+The command packages the app, pushes the branch to `origin`, tags the commit
+with the manifest's version, pushes the tag and creates a release with the
+zip attached. An existing tag stops publication; raise the manifest version.
 
-The command packages the app, pushes the current branch to `origin`, tags the commit with the manifest's version, and pushes the tag. It then creates the GitHub release with the zip attached and prints the release URL.
+Archives are written beside the package folder. Add `*.zip` to `.gitignore`
+if that location is inside the repository.
 
-The command writes the zip beside the package folder. For a package at the repository root, that's outside the repository. For a package in a subfolder, or a folder of several packages, it's inside. Add `*.zip` to `.gitignore` so generated archives don't count as uncommitted changes on your next release.
-
-To make the release by hand, run `hearthscale pack` and attach the `<id>-<version>.zip` it writes to a GitHub release. The tag must be the manifest's exact version: for version `1.2.0` the tag is `1.2.0`, without a `v`. Hearthscale reads only the repository's latest release, so it never lists drafts or pre-releases.
-
-A repository with several packages attaches one zip per package. See [Package several apps](/docs/developers/publish/packaging#several).
+To release manually, run `hearthscale pack` and attach `<id>-<version>.zip`.
+The tag must match the version exactly: `1.2.0`, without a `v`. Only the latest
+release is scanned; drafts and pre-releases are excluded. Repositories with
+[several packages](/docs/developers/publish/packaging#several) attach one zip per package.
 :::
 :::step
 
 ### Submit the repository
 
-Open **Publishing** in your account. Enter the repository as `owner/name` or as its GitHub address, confirm that you have read the [developer policies](/docs/developers/publish/policies), and choose **List it**.
+Under **Publishing** in your [account](/account), enter `owner/name` or the
+GitHub URL, accept the [developer policies](/docs/developers/publish/policies)
+and choose **List it**.
 
-Hearthscale checks repository ownership and scans the latest release's packages. Packages that pass appear in the Marketplace, and the form shows the findings for each zip. If the scan could read a package's manifest but the package failed, it remains under your entries as **Not listed yet**. Publish a corrected release to list it.
+Hearthscale checks ownership and scans the release. Passing packages are
+listed. A readable manifest that fails scanning appears as **Not listed yet**;
+publish a corrected release.
 
-Each package ID belongs to one repository. Hearthscale rejects a package whose ID is already listed by another repository. The ID remains reserved after removal, even if the publisher deletes their account.
+Package IDs belong permanently to one repository, even after removal or
+account deletion. Another repository cannot reuse them.
 :::
 ::::
 
@@ -66,13 +79,15 @@ Each package ID belongs to one repository. Hearthscale rejects a package whose I
 
 ## Publish an update
 
-Create another release with a new version. Hearthscale checks submitted repositories every five minutes. To check at once, choose **Check for new releases** on the listing.
+Create a release with a new version. Hearthscale checks every five minutes;
+**Check for new releases** checks immediately.
 
-You submit a repository only once. A later release can add another package, such as a headless app, which gets its own listing from the same repository. A package a release leaves out keeps its listed version.
+Submit each repository once. Later releases can add packages. Omitted
+packages keep their listed versions.
 
 ## Change the listing {#listing}
 
-Hearthscale reads the listing's content from the repository at the release tag. To change the listing, publish a release.
+Listing content comes from the release tag. Publish a release to change it.
 
 | Listing content                                                   | Source                                                                                                |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -87,32 +102,42 @@ Hearthscale reads the listing's content from the repository at the release tag. 
 
 ## Read the scan results {#scan}
 
-The scan inspects the built package without running it. An **error** blocks that version from the Marketplace. A **warning** appears in the results but doesn't block publication. If an update fails, the previously listed version stays available.
+Scans inspect packages without running them. Errors block publication;
+warnings do not. Failed updates leave the listed version available.
 
 The scan checks:
 
-- The archive's size, entry count and paths. Paths must stay inside the archive and be unique even when case is ignored. The scan reads entries the same way the installer unpacks them and rejects entries whose actual size differs from their declared size.
-- The manifest at the archive root: its fields, the listing fields, the release tag and the repository's licence.
-- What each module imports:
-  - A backend imports only `@hearthscale/app`, never a Node built-in or a second file.
-  - A view imports only `@modelcontextprotocol/ext-apps`.
-  - A bundled MCP server's entry imports only [the Node modules Hearthscale gives it](/docs/developers/apps/mcp#bundled) and the names they hold, never `child_process`, `net` or `http`, with the MCP SDK and `zod` bundled in.
-  - A connector's server can import the MCP SDK and `zod` as they are.
-- Code built at run time in a backend, such as `eval`, `new Function`, `import()`, the `vm` module or a `require` of a computed name. A view and a bundled MCP server can hold such code, because the view's policy and the server's environment limit what it does.
-- Concealed code, in the backend, each view and each bundled server's entry.
-- The addresses the code loads or sends to, against the hosts in `environment.network`. The scan uses the rules Hearthscale applies when the code runs: `*.example.com` does not cover `example.com`, and a host with a port covers only that port. An address that is only text, such as a link in an error message, passes. A declared host that no code names is a warning.
-- The icon, README and screenshots.
-- A theme's files and stylesheet rules.
+- Archive size, entry count, declared sizes and paths. Paths must stay inside
+  the archive and be unique regardless of case.
+- Manifest fields, release tag, listing files and repository licence.
+- External imports: backends may import `@hearthscale/app`; views,
+  `@modelcontextprotocol/ext-apps`; bundled servers, only their
+  [allowed Node APIs](/docs/developers/apps/mcp#bundled). Connector servers may
+  also import the MCP SDK and `zod`.
+- Runtime-built backend code, including `eval`, `new Function`, dynamic
+  imports, `vm` and computed `require`. Views and bundled servers are governed
+  by their runtime restrictions instead.
+- Concealed code in backends, views and bundled server entries.
+- Loaded or contacted addresses against `environment.network`. Wildcards
+  exclude the bare domain; a declared port covers only that port. Plain-text
+  addresses pass. Unused declared hosts produce warnings.
+- Theme files and stylesheet rules.
 
-The scan can use half the memory available to the Marketplace server. If it needs more, for example because a bundle contains megabytes of embedded data, it rejects the package and asks you to reduce the bundle size.
+Scans exceeding half the server's available memory are rejected. Reduce
+large embedded data or bundles if this happens.
 
-See [packaging](/docs/developers/publish/packaging) for the limits and [developer policies](/docs/developers/publish/policies) for the code rules. The full scan runs only on Marketplace releases. Locally, `hearthscale pack` checks the manifest, referenced files, backend build, archive limits, bundled MCP servers' Node imports and imported names, and theme stylesheets. The dashboard shows the latest scan's findings, and you receive an email when a version fails to list.
+`hearthscale pack` checks manifests, referenced files, backend builds, archive
+limits, bundled Node imports and theme stylesheets. The full scan runs only
+on Marketplace releases. See [packaging limits](/docs/developers/publish/packaging)
+and [code policies](/docs/developers/publish/policies).
 
-Failed versions aren't scanned again automatically. Publish a corrected release, or choose **Scan again** if you fixed something outside the release, such as the repository's licence.
+Findings appear in the dashboard; failed listings also trigger an email.
+Failures are not automatically rescanned. Publish a corrected release, or
+choose **Scan again** after fixing something outside it, such as the repository licence.
 
 ## Use the dashboard {#dashboard}
 
-Open a listing under **Publishing** to see its state, its listed version and its latest scan.
+Open a listing under **Publishing** to see its state, version and latest scan.
 
 | Control                | Use it to                                                                           |
 | ---------------------- | ----------------------------------------------------------------------------------- |
@@ -122,21 +147,20 @@ Open a listing under **Publishing** to see its state, its listed version and its
 | Archive                | Take the listing out of the Marketplace.                                            |
 | Put it back            | List an archived listing again, or withhold it if it is built for an earlier major. |
 
-Installed copies keep working after you archive a listing.
+Archiving removes the listing; installed copies keep working.
 
 ## How users install and update {#install}
 
-Users see the package's requested access in the Marketplace and again when confirming installation.
+Users review requested access before installation. Apps and connectors start
+enabled; themes wait for the user to apply them. Users can choose which
+`recommends` packages to install. Recommended connectors attach to the app.
 
-- Apps and headless apps are enabled during installation.
-- Connectors are installed switched on.
-- Themes are installed for the user to apply.
+Apps update at startup, every six hours and when the Marketplace opens.
+Failures retry on the next catalogue read. Updating stops running turns;
+the next call uses the new version.
 
-During installation, users get a switch for each package in `recommends` that isn't already installed. A recommended connector is attached to the app it comes with.
-
-Installed apps and headless apps update when Hearthscale reads the catalogue and finds a new version. This happens at startup, every six hours, and when the user opens the Marketplace. Failed updates are retried on the next read. An update stops the app's running turns; the next call uses the new version.
-
-- An update that asks for more access stops the app until the user accepts the change on the app's settings page.
-- An update that asks for less applies at once.
-- A theme updates without asking, when the desktop starts and every six hours.
-- A connector keeps the version it was installed at. When the Marketplace lists another version, the connector's settings page shows **Re-install**.
+- More access: the app stops until the user accepts it in the app's settings.
+- Less access: the update applies immediately.
+- Themes update at startup and every six hours without asking.
+- Connectors stay at their installed version. Their settings show **Re-install**
+  when another version is available.

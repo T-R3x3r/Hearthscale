@@ -3,9 +3,8 @@ title: View bridge
 description: View requests, notifications and host context fields, including required uses entries.
 ---
 
-Views communicate with Hearthscale through JSON-RPC requests and notifications on an MCP Apps `App` instance. Hearthscale supports standard MCP Apps requests, OpenAI's `openai/*` keys, and the `hearthscale/*` methods listed here.
-
-The example uses an `app` instance connected as shown in [Connect to Hearthscale](/docs/developers/views#connect). Declare `sessions` in `uses` before calling `sessions/list`.
+Views use JSON-RPC on an MCP Apps `App` instance. Connect it as shown in
+[Build a view](/docs/developers/views#connect).
 
 ```javascript
 import { McpUiMessageResultSchema } from '@modelcontextprotocol/ext-apps';
@@ -18,20 +17,13 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 };
 ```
 
-`app.request` checks a result against the schema you give it and drops the fields the schema does not name. `McpUiMessageResultSchema` keeps every field, so extension results retain all their fields.
+This example needs `sessions` in `uses`. `McpUiMessageResultSchema` preserves
+extension fields that a narrower result schema would discard. Refusals reject
+with `McpError`; display its reason after the `MCP error <code>:` prefix.
 
-If Hearthscale refuses a request, the promise rejects with the MCP SDK's `McpError`. Its message is `MCP error <code>: ` and then Hearthscale's reason. Show the user the text after that prefix.
-
-The host lists the extensions a view may call in `getHostCapabilities().experimental.hearthscale.extensions`.
-
-The types are in `@hearthscale/app`:
-
-- The methods: `ViewHostMethods` and `ViewExtensionMethods`. `ViewExtensionCall` types one call of an extension.
-- The notifications: `HostSlotNotification` and `ViewExtensionNotification`.
-- The keys Hearthscale adds to the host context: `ViewHostContext`.
-- The `_meta` of the standard messages: `ContentBlockMeta`, `ModelContextAnswer`, `MessageOptions`, `ResourceReadOptions`, `ResourceVersion` and `ResourcePath`.
-
-**Click** marks a request that requires a recent user click or key press inside the view. See [Requests that need a click](/docs/developers/views#clicks).
+Types are in `@hearthscale/app`: `ViewHostMethods`, `ViewExtensionMethods`,
+`ViewExtensionCall`, `ViewExtensionNotification` and `ViewHostContext`.
+**Click** below means a recent click or key press inside the view is required.
 
 ## Standard requests and host context {#what-the-host-offers}
 
@@ -49,29 +41,24 @@ The types are in `@hearthscale/app`:
 | `sampling/createMessage`  | A text completion on the app's chat model, with `models` in `uses`.                                                                                 |
 | `openai/resources/write`  | Replaces an opened file's bytes, with `ifMatch` against its `etag`. See [Open files and links](/docs/developers/apps/files).                        |
 
-Under `experimental`, the host's capabilities hold:
+Experimental capabilities include `openai/modelContext`, `openai/message`,
+`openai/resource`, and `hearthscale.extensions`. `openai/files` needs
+`files.open`; sampling needs `models`.
 
-- `openai/modelContext`, `openai/message` and `openai/resource`.
-- `openai/files`, if the app names `files.open` in `uses`.
-- `hearthscale`, the extensions the view may call.
+`containerDimensions` holds `width` and `height` in tabs and modals, or `width`
+and `maxHeight: 720` under a tool result. Additional host-context keys are:
 
-The host offers `sampling` if the app names `models`.
+- `hearthscale/appearance`: theme stylesheet.
+- `hearthscale/settings`: declared app settings.
+- `openai/modelContext`: remaining context chips.
+- `hearthscale/widgetState`: saved view state.
+- `openai/deepLink`: `{ url }` for the opened path.
 
-Of the standard keys of the host context, `containerDimensions` is the size of the view's frame. In a tab or a modal, it holds `width` and `height`. Under a result, where the view asks for its height, it holds `width` and `maxHeight`, 720 pixels.
-
-Hearthscale adds these keys to the host context:
-
-- `hearthscale/appearance`: the look, as one style sheet.
-- `hearthscale/settings`: the app's settings, if it declares any.
-- `openai/modelContext`: what is left of the view's chips.
-- `hearthscale/widgetState`: the state the view saved.
-- `openai/deepLink`: `{ url }`, the address a link opened the view on.
-
-Hearthscale sends `ui/notifications/host-context-changed` with what changed.
+Changes arrive through `ui/notifications/host-context-changed`.
 
 ## Requests for every view (`hearthscale/ui/*`) {#ui}
 
-These methods need no entry in `uses`; placement restrictions still apply.
+No `uses` entry is needed; placement restrictions apply.
 
 | Method                            | Params                                                | Result                    |
 | --------------------------------- | ----------------------------------------------------- | ------------------------- |
@@ -84,13 +71,13 @@ These methods need no entry in `uses`; placement restrictions still apply.
 | `hearthscale/ui/select-files`     | `{ accept?, multiple? }`. Click.                      | `{ files: OpenedFile[] }` |
 | `hearthscale/ui/upload-file`      | `{ name, mediaType, blob }`, base64, at most 64 MiB   | `{ asset }`               |
 
-Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and `hearthscale/ui/slot-session` (`{ id, session }`, with `session` `null` for a new conversation).
-
-See [Host slots](/docs/developers/views/slots), [View placement](/docs/developers/views/display) and [Network, devices and model context](/docs/developers/views/context).
+Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and
+`hearthscale/ui/slot-session` (`{ id, session }`; `null` for a new conversation).
+See [Host slots](/docs/developers/views/slots).
 
 ## The tab's web page (`hearthscale/web/*`) {#web}
 
-A view that fills a tab drives its tab's web page with these methods. They need no entry in `uses`. See [Show web pages](/docs/developers/views/web).
+Tab-filling views can control their web page without a `uses` entry.
 
 | Method                             | Params                                                 | Result                                                    |
 | ---------------------------------- | ------------------------------------------------------ | --------------------------------------------------------- |
@@ -116,12 +103,14 @@ A view that fills a tab drives its tab's web page with these methods. They need 
 | `hearthscale/web/dark-pages`       | `{}`                                                   | `{ enabled }`, with `enabled: null` for a non-browser app |
 | `hearthscale/web/set-dark-pages`   | `{ enabled }`. Click.                                  | `{}`                                                      |
 
-Notifications:
+Notifications under `hearthscale/web/`:
 
-- `hearthscale/web/page`: the page's `url`, `title`, `icon`, `loading`, `canGoBack`, `canGoForward` and `zoom`.
-- `hearthscale/web/found`: `{ active, total }`.
-- `hearthscale/web/download`: the download, and `mine`.
-- `hearthscale/web/password`: `{ id, origin, username }`.
+- `page`: `{ url, title, icon, loading, canGoBack, canGoForward, zoom }`.
+- `found`: `{ active, total }`.
+- `download`: the download and `mine`.
+- `password`: `{ id, origin, username }`.
+
+See [Show web pages](/docs/developers/views/web).
 
 ## Conversations (`sessions`) {#sessions}
 
@@ -139,15 +128,17 @@ Notifications:
 | `hearthscale/sessions/projects/update` | `{ id, name?, instructions?, rank? }`                           | `{ project }`                              |
 | `hearthscale/sessions/projects/delete` | `{ id }`. Click.                                                | `{}`                                       |
 
-These methods require `sessions` in `uses` and access only your app's conversations and projects.
+Requires `sessions`; limited to this app's conversations and projects.
+Lists put pinned conversations first, then descending `rank` (creation time
+until updated). `archived: true` lists only archived conversations.
+`spawnedBy` selects a parent's helpers; omitting it excludes helpers.
 
-- `sessions/list` sorts pinned conversations first, then by `rank`, highest first. A conversation's rank is its creation time until `sessions/update` changes it.
-- `sessions/list` with `archived: true` lists only archived conversations.
-- Without `spawnedBy`, `sessions/list` excludes helper conversations. Set it to a conversation ID to list that conversation's helpers.
-- Deleting a conversation deletes the helpers it started. Deleting a project keeps its conversations, filed under no project.
-- `projects/create` fails with `<app name> does not file sessions into projects` if the app's agent does not use projects.
+Deleting a conversation deletes its helpers. Deleting a project keeps its
+conversations outside projects. Creating projects requires `agent.projects`.
 
-Notifications: `hearthscale/sessions/changed` (`{ session }`), `hearthscale/sessions/deleted` (`{ id }`) and `hearthscale/sessions/projects/changed`. The project notification is sent when any app's projects change.
+Notifications: `hearthscale/sessions/changed` (`{ session }`),
+`hearthscale/sessions/deleted` (`{ id }`), and
+`hearthscale/sessions/projects/changed` for changes in any app's projects.
 
 ## Stored values (`store`) {#store}
 
@@ -157,11 +148,13 @@ Notifications: `hearthscale/sessions/changed` (`{ session }`), `hearthscale/sess
 | `hearthscale/store/set`    | `{ key, value }` | `{}`                                                |
 | `hearthscale/store/delete` | `{ key }`        | `{}`                                                |
 
-These methods share the backend's `ctx.store` values. Keys contain 1–128 ASCII letters, digits, `_`, `.`, `:` or `-`. One `store/set` request accepts at most 2 MiB of JSON.
+Shared with `ctx.store`. Keys allow 1–128 ASCII letters, digits, `_`, `.`, `:`
+or `-`. A set request accepts at most 2 MiB of JSON.
 
 ## Backend events (`events`) {#events}
 
-Notification: `hearthscale/events/event` (`{ name, session?, data }`). It carries each event that the app's backend sends with `ctx.events.emit` and that is not written into a conversation.
+`hearthscale/events/event` (`{ name, session?, data }`) carries backend
+`ctx.events.emit` events not written into a conversation.
 
 ## Folders and files (`roots`) {#roots}
 
@@ -178,10 +171,10 @@ Notification: `hearthscale/events/event` (`{ name, session?, data }`). It carrie
 | `hearthscale/vcs/diff`      | One scope of a comparison                                                      | The scope's patch                                                                   |
 | `hearthscale/vcs/file`      | One file of a scope                                                            | The complete file from the comparison's new side                                    |
 
-- Every path of `fs/*` and `vcs/*` is absolute on the computer that runs the daemon, and lies inside a folder or file the user gave the app.
-- Hearthscale refuses a path outside these, and a repository that reaches past what the user gave the app. Below Bypass all permissions, it also refuses a path in a folder that holds credentials.
-- Each method reads and never writes. `fs/icon` of a file reads only the file's name.
-- A hidden entry has a name that starts with `.`, or the hidden attribute on Windows.
+Paths are absolute on the daemon's computer and must stay within granted
+files or folders, including repository access. Credential paths are refused
+below Bypass. These methods never write; `fs/icon` reads only the file's name.
+Hidden entries start with `.` or have the Windows hidden attribute.
 
 ## Model completions (`models`) {#models}
 
@@ -190,7 +183,10 @@ Notification: `hearthscale/events/event` (`{ name, session?, data }`). It carrie
 | `hearthscale/models/complete` | `{ stream, request }` | `{}` once the stream has ended |
 | `hearthscale/models/cancel`   | `{ stream }`          | `{}`                           |
 
-`models/complete` runs a streaming completion on your app's chat model, using the same request as `ctx.models.complete`. Choose a unique `stream` name. Deltas arrive as `hearthscale/models/delta` (`{ stream, delta }`). Reusing a name while its completion is running fails with `the completion "<stream>" is running`. `models` also offers MCP's `sampling/createMessage`.
+Use a unique `stream` per active completion. Requests match
+`ctx.models.complete`; deltas arrive through `hearthscale/models/delta`
+(`{ stream, delta }`). Reusing an active stream fails. `models` also enables
+MCP `sampling/createMessage`.
 
 ## Jobs (`jobs`) {#jobs}
 
@@ -200,7 +196,8 @@ Notification: `hearthscale/events/event` (`{ name, session?, data }`). It carrie
 | `hearthscale/jobs/get`    | `{ id }`          | `{ job }` |
 | `hearthscale/jobs/cancel` | `{ id }`          | `{ job }` |
 
-Notification: `hearthscale/jobs/progress` (`{ job }`). See [Jobs](/docs/developers/apps/jobs).
+Progress arrives as `hearthscale/jobs/progress` (`{ job }`).
+See [Jobs](/docs/developers/apps/jobs).
 
 ## Terminals (`terminals`) {#terminals}
 
@@ -211,9 +208,10 @@ Notification: `hearthscale/jobs/progress` (`{ job }`). See [Jobs](/docs/develope
 | `hearthscale/terminals/resize` | `{ id, cols, rows }`      | `{}`           |
 | `hearthscale/terminals/close`  | `{ id }`                  | `{}`           |
 
-These methods let your view open and control the user's shell in a folder granted to your app. Opening the shell and writing each line follow the app's [permission level](/docs/developers/apps/permissions#levels). Hearthscale records each line in the authority log. The snapshot and the output arrive as `hearthscale/terminals/frame` (`{ id, frame }`).
-
-For a shell controlled directly by the user, place a [`terminal` slot](/docs/developers/views/slots#terminal).
+Opening a shell in a granted folder and writing each line follow the app's
+permission level. Lines enter the authority log. Output arrives as
+`hearthscale/terminals/frame` (`{ id, frame }`). For direct user input, use a
+[`terminal` slot](/docs/developers/views/slots#terminal).
 
 ## Open files and surfaces (`files.open`, `surfaces.open`) {#open}
 
@@ -222,17 +220,18 @@ For a shell controlled directly by the user, place a [`terminal` slot](/docs/dev
 | `openai/files/open`         | `files.open`    | `{ path }`. Click.                            | `{}`   |
 | `hearthscale/surfaces/open` | `surfaces.open` | `{ app?, surface?, session?, path? }`. Click. | `{}`   |
 
-`openai/files/open` opens a file or a folder by its absolute path. The path must be inside a folder or file the user gave the app, the app's data folder, or a project's folder.
+`openai/files/open` accepts absolute paths in granted files/folders, app data
+or project folders. Files use the default or sole matching app; otherwise
+the user chooses. Safe file types can open in the system app. Folders open
+in the system file manager.
 
-- A file opens in the user's default app for its extension, or in the only matching surface. Otherwise, a menu over the view lists matching surfaces and asks the user to choose. The system's default app is also offered if it can display that file type without executing it.
-- A folder shows in the system's file manager.
-- A path in a folder that holds credentials or a browser profile, or in Hearthscale's own folders under its data root, fails with `This path holds credentials or another program’s secrets, so it is not opened.` The system's app and file manager refuse such a path at every level, so the app's data folder never opens there. A file that would open in an app's view is refused below that app's Bypass all permissions.
+The system app and file manager always refuse credential, browser-profile
+and Hearthscale data paths. App views refuse protected paths below Bypass.
 
-`hearthscale/surfaces/open` opens a surface of this app, or of `app`, that is placed in the rail or a tab:
-
-- The surface opens beside the tile that shows the view's conversation, or else beside the focused tile. If a tab already shows that surface, that tab comes to the front.
-- With `path`, an address that starts with `/`, a view opens on that address and reads it as `openai/deepLink`.
-- With `session` and no `surface`, the conversation opens in its own app. Opening a surface does not select a conversation.
+`hearthscale/surfaces/open` opens a rail/tab surface beside the requesting or
+focused tile, or selects its existing tab. A `path` beginning with `/` becomes
+`openai/deepLink`. Use `session` without `surface` to open a conversation;
+opening a surface alone does not select one.
 
 See [Open files and links](/docs/developers/apps/files).
 
@@ -246,4 +245,5 @@ See [Open files and links](/docs/developers/apps/files).
 | `hearthscale/peers/send`   | `{ room, data }` | `{}`                                                |
 | `hearthscale/peers/leave`  | `{ room }`       | `{}`                                                |
 
-Notifications: `hearthscale/peers/changed` (`{ room }`), `hearthscale/peers/ended` (`{ room }`) and `hearthscale/peers/message` (`{ room, from, data }`). See [Rooms](/docs/developers/apps/peers).
+Notifications under `hearthscale/peers/`: `changed` and `ended` (`{ room }`),
+and `message` (`{ room, from, data }`). See [Rooms](/docs/developers/apps/peers).

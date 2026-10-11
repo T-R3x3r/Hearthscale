@@ -3,9 +3,8 @@ title: Make a theme
 description: Change the corners, spacing, type, glass, motion, colours, icons and fonts of Hearthscale with a folder of stylesheets.
 ---
 
-A theme is a folder of CSS files and a manifest that changes Hearthscale's appearance without running executable code. You can change corners, spacing, typography, glass, shadows, motion and colours in light and dark mode, and include icons and fonts.
-
-A theme works through **tokens** and the public `hs-*` class names. Tokens are the CSS custom properties that Hearthscale reads for every length, colour and duration. Views packaged by apps read the same tokens and classes, so your theme applies to them too; see [Themes in app views](/docs/developers/themes/classes#views). Start with tokens: one value, such as the corner radius or the spacing unit, changes every part that reads it.
+Themes change Hearthscale through CSS tokens and public `hs-*` classes.
+They contain no executable code. Packaged app views receive the same theme.
 
 ## Files in a theme folder {#folder}
 
@@ -19,8 +18,6 @@ soft-corners/
   fonts/
 ```
 
-Only `manifest.json` is required. The other files determine which lists offer your folder in **Settings → Appearance**:
-
 | File                    | What it holds                                                                       | Appearance lists the folder as |
 | ----------------------- | ----------------------------------------------------------------------------------- | ------------------------------ |
 | `theme.css`             | Shape, spacing, type, glass, depth and motion: tokens, and rules on public classes. | A theme                        |
@@ -28,7 +25,9 @@ Only `manifest.json` is required. The other files determine which lists offer yo
 | `icons/`                | An icon set: one SVG for each role it replaces.                                     | An icon set                    |
 | `fonts/`                | A font: the interface and code font stacks, and any font files.                     | A font                         |
 
-The four parts are independent. A user can combine your theme's shape with another colourway, or your colourway with the built-in shape. When a user chooses your folder under **Theme**, Hearthscale applies everything in the folder at once, and the built-in colourway, icons and font for anything the folder lacks. The user can then change each part separately.
+Only `manifest.json` is required. Shape, colourway, icons and fonts can be
+chosen independently. Selecting a Theme applies all included parts and uses
+built-in defaults for missing ones.
 
 ## Write the manifest {#manifest}
 
@@ -42,24 +41,21 @@ The four parts are independent. A user can combine your theme's shape with anoth
 }
 ```
 
-- `id`, `name`, `version` and `description` are required, and none of them can be empty.
-- The `id` is lowercase kebab-case, such as `soft-corners`.
-- Hearthscale shows the `version` as you write it. A release tag must match it.
-- `author` is optional. If you give it, it cannot be empty.
-- A Marketplace listing also needs `payment`: `free`, `optional` or `paid`. See [Package a theme](/docs/developers/publish/packaging#theme).
-
-The manifest takes no other fields. If it has a field that Hearthscale does not know, Hearthscale rejects the manifest and names the field.
+`id`, `name`, `version` and `description` must be nonempty. IDs use lowercase
+kebab-case. Optional `author` must also be nonempty. Release tags must match
+`version`; listings require `payment`: `free`, `optional` or `paid`.
+Unknown fields are rejected. See [Packaging](/docs/developers/publish/packaging#theme).
 
 ## Develop a theme {#develop}
 
-The development desktop loads your theme directly from its folder and applies changes when you save. You don't need to restart it. First, [set up your environment](/docs/developers/start/setup), then follow these steps:
+[Set up the development desktop](/docs/developers/start/setup), then:
 
 ::::steps
 :::step
 
 ### Create the folder {#make-the-folder}
 
-Create a folder with the manifest above and this `theme.css`:
+Add the manifest and a stylesheet:
 
 ```css title="theme.css"
 .hs-shell {
@@ -67,13 +63,11 @@ Create a folder with the manifest above and this `theme.css`:
 }
 ```
 
-`--r` is the corner radius of every rounded box in the window.
+`--r` controls rounded boxes.
 :::
 :::step
 
 ### Start the development desktop with your theme {#start-the-development-desktop-on-it}
-
-Set `HEARTHSCALE_DEV_THEME` to your folder:
 
 ```sh tab="macOS and Linux"
 HEARTHSCALE_DEV_THEME="$HOME/themes/soft-corners" pnpm --filter @hearthscale/desktop dev
@@ -84,40 +78,40 @@ $env:HEARTHSCALE_DEV_THEME = "$HOME\themes\soft-corners"
 pnpm --filter @hearthscale/desktop dev
 ```
 
-The folder can have any name, such as the name of your repository. Hearthscale identifies the folder by the `id` in its manifest, and uses it in place of an installed theme with the same `id`.
+The manifest ID identifies the theme and overrides an installed theme with
+that ID; the development folder can have any name.
 :::
 :::step
 
 ### Choose your theme {#wear-it}
 
-Open **Settings → Appearance** and choose your theme. Hearthscale saves the choice, so the theme is still applied at the next start.
+Select it in **Settings → Appearance**. The choice persists across restarts.
 :::
 :::step
 
 ### Edit and save
 
-Save any file in the folder: a stylesheet, the manifest, an icon or a font. The development desktop reads the folder again and applies the change in place. The window, every tab and every app view change together, and nothing reloads.
+Changes to CSS, manifests, icons and fonts apply throughout the window and
+app views without reloading tabs.
 :::
 ::::
 
-:::callout{type="info" title="Development builds only"}
-The installed Hearthscale ignores `HEARTHSCALE_DEV_THEME`. Your choice in Appearance is saved in a preference that every Hearthscale on the computer shares. If an installed Hearthscale cannot find a theme with that `id`, it returns to the built-in look.
-:::
+Installed builds ignore `HEARTHSCALE_DEV_THEME`. Appearance preferences are
+shared across builds; an unavailable theme returns to the built-in look.
 
-If a stylesheet fails the [lint](/docs/developers/themes/classes#lint), Hearthscale applies no stylesheet from that folder. The folder's tile on the Appearance page shows the file, the line and the reason. Fix the problem and save to apply the theme again. If the folder has no manifest that Hearthscale can read, the terminal where you started the development desktop prints why.
+Invalid CSS disables the folder's stylesheets. Appearance shows the file,
+line and reason; fix and save. Unreadable manifests report in the terminal.
 
 ## Add icons and fonts {#sets}
 
-To add an icon set, create an `icons/` folder with:
+An `icons/manifest.json` names the set: `{ "name": "Soft corners" }`.
+Add monochrome `<role>.svg` masks on transparent backgrounds. Missing roles
+keep built-in icons. Interface roles live in `packages/ui/src/shell-icons.tsx`;
+transcript roles in `chat-icons.tsx` use `icons/chat/`.
+See [Cupertino's set](https://github.com/T-R3x3r/hearthscale-cupertino/tree/main/icons).
+App views' Remix Icon font is unchanged by icon sets.
 
-- a `manifest.json` with the name of the set: `{ "name": "Soft corners" }`
-- one monochrome SVG for each role it replaces, named `<role>.svg`, such as `search.svg` or `gear.svg`
-
-Hearthscale draws each icon as a mask in the colour of the text around it, so draw it in one colour on a transparent background. A role you leave out keeps the built-in icon. The icons of tool calls in the transcript are a second set of roles, in `icons/chat/`. Your checkout lists every role in two tables: `packages/ui/src/shell-icons.tsx` for the interface and `packages/ui/src/chat-icons.tsx` for the transcript. [Cupertino's icons](https://github.com/T-R3x3r/hearthscale-cupertino/tree/main/icons) are a set to start from.
-
-An icon set changes Hearthscale's interface and transcript icons. App views draw their icons from the Remix Icon font, which an icon set does not replace.
-
-To add a font, create a `fonts/` folder with a `manifest.json`:
+For fonts, add `fonts/manifest.json`:
 
 ```json title="fonts/manifest.json"
 {
@@ -138,21 +132,23 @@ To add a font, create a `fonts/` folder with a `manifest.json`:
 | `mono`  | The code font stack. Optional.                                                                                                           |
 | `faces` | The font files next to the manifest, in `woff2`, `woff`, `ttf` or `otf`, each with its `file`, `family`, `weight` and `style`. Optional. |
 
-Each font face defaults to `weight: 400` and `style: normal`. A font that only names stacks, as Cupertino's does, needs no files. The font applies to the window and to views packaged by apps. Ship only fonts whose licence allows it.
+Faces default to weight 400 and style normal. Stack-only fonts need no files.
+Fonts apply to the window and packaged views; include only redistributable files.
 
-An icon set or a font does not have to be part of a theme. Under **Settings → Appearance → Interface**, the **Icons folder** and **Fonts folder** buttons open two folders. Put a folder with the same content as `icons/` or `fonts/`, its manifest included, into one of them. It then shows in the **Icon set** or **Font** list, under the name in its manifest.
+Standalone sets go in folders opened by **Appearance → Interface → Icons
+folder** or **Fonts folder**, with the same manifests and contents.
 
 ## Use images and fonts in a stylesheet {#files-in-css}
 
-Hearthscale inserts a stylesheet's text into the window, so a relative `url()` in your CSS does not point into your folder:
-
-- Load fonts through `fonts/`.
-- Embed small images as `data:` URLs.
-- In an SVG, write the quotes around its `xmlns` address as `%27`, as in `xmlns=%27http://www.w3.org/2000/svg%27`. The lint reads a quoted `http:` address as a remote one and rejects the stylesheet.
+Stylesheets are inserted into the window, so relative `url()` paths do not
+resolve to the theme folder. Load fonts through `fonts/` and embed small
+images as data URLs. In embedded SVG, encode quotes around `xmlns` as `%27`
+so the validator does not treat the address as a remote URL.
 
 ## Install a theme {#install}
 
-To use your theme in an installed Hearthscale, choose **Themes folder** in **Settings → Appearance** and put your folder there. Name the folder after the `id` in its manifest: Hearthscale ignores a folder there whose name is not its `id`. The themes folder is in the folder that all Hearthscale programs on the computer share:
+Open **Settings → Appearance → Themes folder** and copy the theme there.
+The folder name must match its manifest ID.
 
 | System  | Themes folder                                             |
 | ------- | --------------------------------------------------------- |
@@ -160,33 +156,16 @@ To use your theme in an installed Hearthscale, choose **Themes folder** in **Set
 | macOS   | `~/Library/Application Support/Hearthscale/shared/themes` |
 | Linux   | `~/.local/share/hearthscale/shared/themes`                |
 
-On Linux, `XDG_DATA_HOME` replaces `~/.local/share` when it is set.
+On Linux, `XDG_DATA_HOME` replaces `~/.local/share` when set. CSS changes
+apply immediately; reselect the theme after changing icons or fonts.
 
-Changes to the stylesheets of the active theme apply at once here too. After you change its icons or fonts, choose the theme again.
-
-To share your theme, [package it](/docs/developers/publish/packaging#theme) and [publish it to the Marketplace](/docs/developers/publish). Marketplace installations use the same themes folder. Users can select **Apply** on the Marketplace page or choose the theme in Appearance. Hearthscale checks the Marketplace version when the desktop starts and every six hours. If the version differs from the installed one, Hearthscale installs it without asking.
-
-The Marketplace never replaces a folder of the same name that the user created. Remove your development copy from the themes folder before you install your published theme.
+[Publish](/docs/developers/publish) to distribute through the Marketplace.
+Users choose **Apply** or select it in Appearance. Updates are checked at
+startup and every six hours. Marketplace installation never replaces a
+user-created folder with the same name; remove your local copy first.
 
 ## Next steps
 
-::::cards
-:::card{title="Token reference" href="/docs/developers/themes/tokens" icon="code-s-slash-line"}
-Every token, its default, its light value and who can set it.
-:::
-:::card{title="Shape, density and motion" href="/docs/developers/themes/shape" icon="expand-up-down-line"}
-Corners, the spacing unit, type, glass and motion.
-:::
-:::card{title="Make a colourway" href="/docs/developers/themes/colourways" icon="lightbulb-line"}
-Colours for light and dark mode that work with any theme.
-:::
-:::card{title="Classes and layers" href="/docs/developers/themes/classes" icon="file-text-line"}
-The public classes, the cascade layers and what the lint rejects.
-:::
-:::card{title="Check a theme" href="/docs/developers/themes/check" icon="check-line"}
-Every surface in eight combinations, as Hearthscale checks its themes.
-:::
-:::card{title="Examples" href="/docs/developers/themes/examples" icon="book-open-line"}
-Compact and Cupertino, line by line.
-:::
-::::
+- [Tokens](/docs/developers/themes/tokens) and [shape](/docs/developers/themes/shape).
+- [Colourways](/docs/developers/themes/colourways) and [class rules](/docs/developers/themes/classes).
+- [Check a theme](/docs/developers/themes/check) and [examples](/docs/developers/themes/examples).

@@ -3,14 +3,14 @@ title: Set up your environment
 description: Get a source checkout, run the development desktop, and add the hearthscale command and the SDK packages.
 ---
 
-Use the development desktop to build and try your apps. This is the Hearthscale desktop app running from a source checkout. It starts the platform daemon, `hearthp`, in development mode. Only a daemon in development mode accepts a linked app. The checkout also builds the `hearthscale` command, which links, packs and publishes your work. The packages your code imports come from npm.
+Run Hearthscale from source to develop apps. The development desktop starts `hearthp` with `--dev`, which allows app links. The same executable provides the `hearthscale` CLI. SDK packages come from npm.
 
 ## What you need
 
 - **Git** and **Node.js 22.13** or later.
-- **pnpm 11**. Install it with `npm install -g pnpm@11`.
-- **Rust**, installed with [rustup](https://rustup.rs). The daemon is a Rust program, and the development desktop compiles it. On Windows, rustup also asks for the Visual Studio C++ build tools.
-- **A model.** Local models come from [Hearthscale Server](/docs/server/start/install), which must be running before you start the desktop. You can also add a provider under **Settings → Providers** when the desktop is open.
+- **pnpm 11**: `npm install -g pnpm@11`.
+- **Rust** from [rustup](https://rustup.rs). On Windows, install the Visual Studio C++ build tools when prompted.
+- **A model**: start [Hearthscale Server](/docs/server/start/install) before the desktop, or add a provider in **Settings → Providers**.
 
 ## Run the development desktop
 
@@ -30,7 +30,7 @@ pnpm install
 
 ### Quit Hearthscale if it is installed
 
-Quit it from its tray icon. Closing the window leaves it running. An installed Hearthscale runs a daemon that refuses development links, and the development desktop would attach to that daemon instead of starting its own.
+Quit from the tray icon; closing the window leaves it running. Otherwise the development desktop attaches to the installed daemon, which refuses development links.
 :::
 :::step
 
@@ -40,33 +40,33 @@ Quit it from its tray icon. Closing the window leaves it running. An installed H
 pnpm --filter @hearthscale/desktop dev
 ```
 
-Each start builds the design system, the UI kit and the daemon. The first start also downloads Electron. Compiling the daemon takes several minutes the first time and seconds on later starts. The desktop then opens and connects to the Server running on this computer. Leave the command running while you work.
+This builds the design system, UI kit and daemon, then opens the desktop. The first run also downloads Electron and takes several minutes to compile the daemon. Leave the command running.
 :::
 ::::
 
 :::callout{type="info" title="Your own data"}
-The development desktop uses the same data folder as an installed Hearthscale, with your conversations, apps and settings. To keep development apart from your own work, set `HEARTHSCALE_DATA_ROOT` to another folder before you start it. Set it also in every shell where you run `hearthscale`: the command finds the daemon through that folder.
+Development uses the installed app's data folder by default. To keep it separate, set `HEARTHSCALE_DATA_ROOT` to another folder before starting. Use the same value in every shell where you run `hearthscale`.
 :::
 
 ## Run the daemon without a window
 
-To work without a desktop window, for example over SSH, run the daemon on its own. First build the UI kit and its dependencies from the checkout root:
+From the checkout root, build the UI kit and its dependencies:
 
 ```sh
 pnpm --filter @hearthscale/app-ui... build
 ```
 
-Then run `cargo build --release` in `apps/platform`. From the checkout root, start the daemon:
+Run `cargo build --release` in `apps/platform`, then start the daemon from the checkout root:
 
 ```sh
 apps/platform/target/release/hearthp serve --dev
 ```
 
-If you open the desktop later, it attaches to the running daemon.
+A desktop opened later attaches to this daemon.
 
 ## Add the hearthscale command
 
-The `hearthscale` command uses the same executable as the daemon, which the development desktop builds in your checkout. To run it from any folder, add a shortcut to your shell profile:
+Add an alias or function to your shell profile, adjusting the checkout path:
 
 ```sh tab="macOS and Linux"
 alias hearthscale="$HOME/Hearthscale/apps/platform/target/release/hearthp"
@@ -76,37 +76,35 @@ alias hearthscale="$HOME/Hearthscale/apps/platform/target/release/hearthp"
 function hearthscale { & "$HOME\Hearthscale\apps\platform\target\release\hearthp.exe" @args }
 ```
 
-Change the path if your checkout is in another folder. On Windows, an installed Hearthscale puts a `hearthscale` command on your `PATH`. The shortcut takes precedence in your shell, so you run the build of the daemon you develop against.
+On Windows, this takes precedence over an installed `hearthscale` command on your `PATH`.
 
-:::callout{type="warn" title="On Windows, stop the command before the desktop starts again"}
-Each start of the development desktop builds `hearthp.exe` again, and Windows cannot replace a program while it runs. Before you start the desktop again, press **Ctrl+C** to stop `hearthscale dev` and any daemon you started yourself. Otherwise the start fails with `failed to remove file … hearthp.exe` and `Access is denied`.
+:::callout{type="warn" title="Stop running commands before rebuilding on Windows"}
+Windows cannot replace `hearthp.exe` while it runs. Before restarting the development desktop, press **Ctrl+C** to stop `hearthscale dev` and any daemon you started yourself. Otherwise the build fails with `Access is denied`.
 :::
 
 ## Add the SDK packages
 
-Two npm packages help you write an app. Your first app needs neither: Hearthscale provides the API your code calls and loads the UI kit's styles into every view of your package. The packages give your editor the types and your React views their components.
+Your first app needs neither package. Add them for editor types and React components:
 
 | Package               | What it gives you                                                                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@hearthscale/app`    | Types for the manifest, the backend's `ctx`, the view bridge and the slots. Type imports are removed from the build.                                             |
 | `@hearthscale/app-ui` | The [UI kit](/docs/developers/views/kit): React components for the `hs-*` classes, the tokens and the Remix Icon font. You bundle the components into your view. |
 
-Install them in your app's folder when you need them. [Draw with React](/docs/developers/views/kit#draw-with-react) shows the rest of a React view's setup.
-
 ```sh
 npm install --save-dev @hearthscale/app
 npm install @hearthscale/app-ui
 ```
 
+See [Draw with React](/docs/developers/views/kit#draw-with-react) for the rest of the setup.
+
 ## Check your setup {#check-it}
 
-With the desktop running, run:
+With the desktop running:
 
 ```sh
 hearthscale doctor
 ```
-
-It prints the daemon, the sandbox, the attached windows, the environment, every app with its state, the providers, the model for each kind of work, and the local engine:
 
 ```text
 daemon http://127.0.0.1:63499: api 3, seq 3009, 0 running
@@ -121,6 +119,6 @@ utility: automatic (Qwen3 4B)
 engine hearthd 0.1.0: llama.cpp prism-b10709-9a9394a running; log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
 
-`api 3` is the major version of the session API, which the desktop and the command line use. Apps are built against major `6` of the app API.
+`api 3` is the session API major version, used by the desktop and CLI. Apps use app API major `6`.
 
-If it prints `no daemon is running`, start the development desktop or daemon with the same `HEARTHSCALE_DATA_ROOT` as your shell. Once the command connects, you're ready to [build your first app](/docs/developers/start/first-app).
+If you see `no daemon is running`, start the desktop or daemon with the same `HEARTHSCALE_DATA_ROOT` as your shell. Continue with [Build your first app](/docs/developers/start/first-app).

@@ -3,13 +3,13 @@ title: Connect computers in a room
 description: Let your app exchange messages with the same app on other computers, in rooms the user opens or joins.
 ---
 
-A room connects your app on this computer with the same app on other computers, for a shared board, a game or a document that two people edit together. The members exchange only the JSON messages your app defines. Joining a room grants no access to another computer's files, processes, credentials or platform APIs. Each member has an encrypted connection to the computer that opened the room, which passes every message on to the other members.
+Rooms exchange your app's JSON messages between computers running the same
+app. Connections are encrypted; the host forwards messages to other members.
+Rooms grant no access to files, processes, credentials or platform APIs.
 
 ```json title="app.json"
 "uses": ["peers"]
 ```
-
-With `peers` in `uses`, the enable card lists **Talks to itself on other computers, in rooms you open or join**.
 
 ## Open a room
 
@@ -18,7 +18,8 @@ const { room } = await call('hearthscale/peers/create');
 ticketField.value = room.ticket;
 ```
 
-A view opens a room when the user clicks, and shows the room's ticket for the user to pass on. The ticket is a `hearthscale://join?app=<id>&ticket=<…>` link. The other user opens the link, or pastes it into the join sheet.
+Creation requires a user click. Share the returned `hearthscale://join` ticket
+with another user.
 
 | Field    | Value                                                                  |
 | -------- | ---------------------------------------------------------------------- |
@@ -29,7 +30,7 @@ A view opens a room when the user clicks, and shows the room's ticket for the us
 | `opener` | The member that opened the room.                                       |
 | `peers`  | The other members this computer is with now, in the order they joined. |
 
-Each member gets a new id for each room and keeps it until it leaves or the room ends.
+Members keep their room-specific ID until leaving or the room ends.
 
 ## Join a room
 
@@ -38,11 +39,10 @@ const { room } = await call('hearthscale/peers/join');
 if (room === null) return; // The user cancelled.
 ```
 
-A view asks to join when the user clicks. Hearthscale then asks the user for the ticket in its own sheet, **Join a room with** and your app's name, at every permission level. The ticket does not pass through your app before the join, so your app cannot choose a room for the user.
-
-A ticket admits only the same app, by its id. Another app cannot join with that ticket.
-
-When the user opens a ticket's link, Hearthscale opens your app and the same sheet, with the ticket filled in. The user still presses **Join**. Your views then get `hearthscale/peers/changed` for a room they did not ask to join.
+Joining requires a click and confirmation in Hearthscale's own sheet at every
+permission level. The ticket reaches Hearthscale directly and admits only
+the same app ID. Opening a ticket link fills the sheet but still requires **Join**.
+Views receive `hearthscale/peers/changed` even for joins started outside them.
 
 ## Send and receive messages {#send-and-hear-messages}
 
@@ -56,7 +56,8 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 };
 ```
 
-`send` delivers `data`, at most 64 KiB as JSON, to every other member. Their views and backend receive it. The sender does not receive its own message.
+`send` broadcasts up to 64 KiB of JSON to other members' views and backends.
+The sender receives no echo.
 
 | Method                      | What it does                                                         |
 | --------------------------- | -------------------------------------------------------------------- |
@@ -77,26 +78,26 @@ export default {
 };
 ```
 
-The backend uses `ctx.peers` for the same operations: `list()`, `send(room, data)`, `leave(room)`, and `on('message')`, `on('changed')` and `on('ended')`. This backend keeps the last message of each member, which needs `store` in `uses` too.
-
-- A backend cannot open or join a room. The user does that through a view.
-- In a tool's function, `send` needs the tool to be declared `outbound`.
-- While the app is in a room, a message or a change to the room starts the backend if it is not running. So a listener set in `activate` receives it.
+`ctx.peers` supports listing, sending, leaving and events. Backends cannot
+create or join rooms. Sending inside a tool requires `outbound`.
+Room events start a stopped backend, so register listeners in `activate`.
+The example also needs `store` to retain messages.
 
 ## How a room ends
 
-A room ends for every member when the computer that opened it leaves the room, or when Hearthscale on that computer quits. If that computer crashes or loses its network instead, the room does not end: the other members keep trying to connect again, and show **Joining again**.
-
-The app leaves its rooms when the user disables, updates or removes it.
+A host leaving or quitting Hearthscale ends the room. A crash or network loss
+causes members to retry instead. Disabling, updating or removing an app leaves its rooms.
 
 ## Reconnect to a room
 
-A member keeps its place until it leaves or the room ends. If its connection drops, or it falls far behind the room's messages and the opener lets it go, the platform reconnects to the opener automatically. It tries at once, then waits 1 second and doubles the wait each time, up to 10 seconds, until the opener answers. After a restart, its platform joins the room again with the same member id.
+Members reconnect automatically, including after restart, with the same ID.
+Retries start immediately, then use a 1-second delay doubling to 10 seconds.
+While disconnected, the room lists no other members and refuses sends.
+`changed` reports disconnection and reconnection.
 
-While a member is out of reach, its room lists no other member, and `send` is refused with `the room is out of reach until the platform joins it again`. `hearthscale/peers/changed` comes when it goes out of reach and again when it is back.
-
-Rooms do not retain messages. A disconnected member misses messages sent while it was away. If your app shares a document, send the missing state when `hearthscale/peers/changed` reports that the member has reconnected.
+Messages are not retained. Resend document state when a member reconnects.
 
 ## Rooms on the settings page
 
-The app's settings page lists its rooms under **Rooms**, one row per room, such as **With 1 other computer**, **No one else yet** or **Joining again**. A room this computer opened has **End room**, and a room it joined has **Leave**.
+App settings lists rooms and connection status. Hosts choose **End room**;
+other members choose **Leave**.

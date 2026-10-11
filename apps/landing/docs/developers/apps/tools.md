@@ -3,19 +3,17 @@ title: Build a tool
 description: Declare a tool's input and effects, write its function, report progress and return a result the agent can use.
 ---
 
-A tool is a named action the model can request. Declare it in `app.json` with its input schema and effects, then export its function from the backend. The [first app](/docs/developers/start/first-app) has a complete example.
+Declare each tool's schema and effects in `app.json`, then export its backend
+function. See [Build your first app](/docs/developers/start/first-app) for a
+complete example.
 
 ## Name and describe the tool {#describe-one-action}
 
-Choose a specific name and description. Say when the model should use the tool and what it returns. Prefer a small action with a clear result to a tool that takes free-form instructions and does unrelated work.
-
-These names belong to Hearthscale's [core tools](/docs/developers/apps/agent#tools), and your app's tool cannot take one: `read`, `write`, `edit`, `find`, `grep`, `bash`, `bash_wait`, `exec`, `exec_wait`, `generate`, `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent`, `finish`, `ask`, `memory`, `tool_search`, `tool_call` and `workspace_open`. The check stops with an error such as `tool "read" takes a core tool's name`.
-
-Other apps see an offered tool as `<app id>_<name>`, so that full name cannot be a core tool's name either.
+Give each tool one clear purpose. Describe when to call it and what it returns.
+Names, including the shared `<app id>_<name>`, must not collide with
+[core tools](/docs/developers/apps/agent#tools).
 
 ## Define the input and output {#define-the-input}
-
-`input` is the JSON Schema the model sees:
 
 ```json
 "input": {
@@ -28,9 +26,8 @@ Other apps see an offered tool as `<app id>_<name>`, so that full name cannot be
 }
 ```
 
-Hearthscale checks every call against the schema before the function runs. If the input does not match, Hearthscale returns an error and the current tool definition so the model can correct the call. Your function receives only validated input. Describe each field, because the model reads the descriptions.
-
-`output` is the object schema of the tool's structured result:
+Input is validated before execution. Invalid calls return an error and the
+current definition. Describe fields so the model knows what to supply.
 
 ```json
 "output": {
@@ -40,7 +37,9 @@ Hearthscale checks every call against the schema before the function runs. If th
 }
 ```
 
-A tool that declares `output` returns one object that matches it, and Hearthscale refuses a result that does not match. The model sees the result's type in the tool's definition. A [program](/docs/developers/apps/agent#programs) reads its fields directly, and a [view](/docs/developers/views) or another app reads the object.
+Structured results must be objects matching `output` when declared. The
+schema appears in the model's tool definition; programs, views and other
+apps can read the returned fields.
 
 ## Declare tool effects (`mutating`, `outbound`) {#declare-effects-honestly}
 
@@ -49,28 +48,21 @@ A tool that declares `output` returns one object that matches it, and Hearthscal
 "outbound": true
 ```
 
-`mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the user agrees to them when they enable the app. The function cannot override these declarations.
+`mutating` declares changes; `outbound` declares data sent off this computer.
+Users approve these effects when enabling the app. The
+[backend reference](/docs/developers/reference/context#inside-a-tool-body)
+lists which APIs require each flag.
 
-Hearthscale checks these flags for calls made inside the function:
+Flags apply during active tool calls, not activation, timers or work continuing
+after a call ends. OAuth token refresh and logout can reach the service from
+any function.
 
-- Reaching out through `ctx.net`, `ctx.oauth.login`, `ctx.peers.send`, or a `ctx.surface.command` other than `show`, needs the tool declared `outbound`.
-- Calling `ctx.fs.write`, `edit` or `export`, `ctx.exec.run`, or `ctx.sessions.create` or `send`, needs the tool declared `mutating`.
-
-If the tool lacks the flag, Hearthscale refuses the call with an error that names it, such as `capability.denied: this tool is not declared outbound`.
-
-These flags describe the tool's effects for permission decisions and for the user. They apply while a tool call is active, rather than to the whole backend. Requests from `activate`, timers or a function whose call has ended are not subject to a tool's flags. `ctx.oauth.token` and `ctx.oauth.logout` may reach the service from any function, to refresh and to revoke a sign-in.
-
-The flags decide when the user is asked:
-
-- Under **Supervised**, a tool that neither changes anything nor sends anything runs without a card. Any other tool asks first.
-- **Auto** never asks. It runs tools with both flags set to `false` without review. It sends any other tool to a review, which runs it or refuses it with a reason the model reads.
-- **Full access** runs every tool.
-
-When another app calls a tool you offer, the user can allow it always on its card. It then runs with no card and no review at every level. A tool that sends a message must not call itself a read-only lookup. See [Permission levels](/docs/developers/apps/permissions#levels).
+Read-only, non-outbound calls run without review. Other calls follow
+[permission levels](/docs/developers/apps/permissions#levels), with lasting
+grants honoured at every level. Declare actual effects: sending a message
+is not a read-only lookup.
 
 ## Write the tool's function {#write-the-body}
-
-Export a default object from `backend.js` with one function per declared tool under `tools`. Each function receives validated input and a `run` object:
 
 ```javascript title="backend.js"
 let ctx;
@@ -94,7 +86,8 @@ export default {
 };
 ```
 
-`ctx` is what `activate(ctx)` received. Keep it in a module variable. A function that needs no context, like the first app's, can leave `activate` out. See [the backend API](/docs/developers/reference/context) for everything `ctx` offers.
+Keep the context from `activate(ctx)` in a module variable. Omit activation
+if no context is needed. Export one function per manifest tool.
 
 | Property             | What it is                                                                                                                                                             |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -103,13 +96,11 @@ export default {
 | `run.signal`         | Aborts when the user stops the turn. A timeout returns an error to the model but does not abort this signal, so an awaiting function can continue after its call ends. |
 | `run.progress(text)` | Shows a line of progress on the tool call in the transcript. Each call replaces the line before.                                                                       |
 
-Check the signal before slow work, and pass it to APIs that take one. Report real stages, not made-up progress. A [job](/docs/developers/apps/jobs) the function submits shows its progress on the same call.
-
-A call may run for 120 seconds unless the manifest sets `timeoutMs`. The time a card it raised waits for the user does not count.
+Pass `run.signal` to cancellable APIs and report real progress. Submitted
+[jobs](/docs/developers/apps/jobs) report on the same call. Calls time out
+after 120 seconds unless `timeoutMs` overrides it; card waiting time is excluded.
 
 ## Return a result {#answer-a-useful-result}
-
-Your function can return text, content parts, a structured object, or a combination:
 
 | Return value                      | What it means                                                                                                                                                                  |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -118,34 +109,26 @@ Your function can return text, content parts, a structured object, or a combinat
 | An object                         | The structured result alone. The model reads it as JSON. An object with an array `content` is read as the next form, so return such a result as `{ content: [], structured }`. |
 | `{ content, structured?, view? }` | Content parts, an optional structured result, and the declared view used to render it.                                                                                         |
 
-Put a picture or a file in the asset store with `ctx.assets.put`, and return it as an asset part. The transcript then shows it, and the model can refer to it. Return data that a view, a program or another app reads as the structured result, and declare its `output`.
+Store files with `ctx.assets.put` and return asset parts. Return data for
+views or callers as structured objects. Unsupported content kinds and
+non-object structured values are rejected. Text remains readable without a view.
 
-Hearthscale rejects unsupported content kinds and structured results that are not objects. The transcript keeps the content readable whether or not a view renders it.
-
-Throw an error when the action failed, rather than report success because part of it worked. The model reads the message and can react to it. Keep credentials and unrelated private data out of results and logs.
+Throw on failure so the model receives the reason. Exclude credentials and
+unrelated private data from results and logs.
 
 ## Choose who may call the tool (`visibility`) {#visibility}
 
-```json
-{
-  "name": "listing",
-  "title": "List the schedules",
-  "description": "The schedules the view shows.",
-  "input": { "type": "object" },
-  "mutating": false,
-  "outbound": false,
-  "visibility": ["app"]
-}
-```
+- Omitted: agents and the app's views.
+- `["app"]`: views only; cannot be offered to other apps.
+- `["model"]`: agents only; unavailable to views, quick actions, settings
+  buttons and `mentions`.
 
-`visibility` uses MCP Apps values: `model` for agents and `app` for your app's views. If omitted, both can call the tool. Your agent names the tool in `agent.tools`, and a view calls it with `tools/call`.
-
-- `["app"]` makes it a tool for your views alone. No agent sees it, and no other app can be offered it. Use it for backend operations needed only by your UI.
-- `["model"]` keeps the tool from your views, so a quick action, a settings button or `mentions` cannot name it either.
-
-A view-only tool that changes something or sends data out runs at every level on the user's click inside a view that fills a tab, because the user accepted it with the app. See [Call a tool](/docs/developers/views#tools). The `@` list runs its tool at every level too.
-
-A [quick action](/docs/developers/apps/surfaces#quick-actions) and a [settings button](/docs/developers/apps/settings) are the user's own act as well. They run view-only tools at every level in the same way. They run any other tool at the app's level. A tool that changes something or sends data out runs at Full access and Auto. Supervised asks for each call unless a lasting grant covers it. In an app with no agent, the tool runs only with a lasting grant.
+Agents name tools in `agent.tools`; views use `tools/call`.
+View-only tools run on a user click at every level in a full-tab view.
+The `@` tool also runs at every level. Other UI calls follow the app's level:
+Auto and Full access allow, Supervised asks unless granted. Apps without
+agents require lasting grants for mutating or outbound calls.
+See [View calls](/docs/developers/views#tools).
 
 ## Offer the tool to other apps {#offer-it-to-other-apps}
 
@@ -153,4 +136,5 @@ A [quick action](/docs/developers/apps/surfaces#quick-actions) and a [settings b
 "capabilities": { "tools": ["report"] }
 ```
 
-Your app's agents may name every tool you declare, unless only its views may call the tool. To let other apps call a tool, list it under `capabilities.tools`. See [Share tools with other apps](/docs/developers/apps/capabilities).
+List shared tools in `capabilities.tools`. Unlisted tools stay within the app.
+See [Share tools](/docs/developers/apps/capabilities).

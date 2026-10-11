@@ -3,145 +3,93 @@ title: Port an OpenAI app
 description: Turn an app built for ChatGPT or Codex into a Hearthscale app with one command, and see what each OpenAI key becomes.
 ---
 
-An app built with OpenAI's Apps SDK and MCP extensions is an MCP server with views in the MCP Apps format. Hearthscale runs both unchanged. The server becomes the app's bundled or remote [MCP server](/docs/developers/apps/mcp), and its `ui://` views become the app's surfaces. `hearthscale import` reads OpenAI's package and writes an `app.json` for it. It changes no other file in the folder, so you ship the same files to ChatGPT and to Hearthscale.
+Import an OpenAI package to create its Hearthscale `app.json`. MCP Apps views
+and compatible MCP servers can share their code between hosts. Bundled
+servers must work with Hearthscale's [confined Node APIs](/docs/developers/apps/mcp#bundled).
 
 ## Import the app
 
-Run the command on the folder you distribute: the built package, with its manifest, its MCP server configuration and the server's built code.
+Run this on the built package:
 
 ```sh
 hearthscale import ./bits-and-bolts
 ```
 
-```text
-wrote C:\Users\you\bits-and-bolts\app.json from .codex-plugin/plugin.json
-  4 surfaces, 1 MCP server, 20 tools
-not carried:
-  onboardingSkill: Hearthscale runs no skill when an app is installed; the skill stays one of the skills the app offers
-  interface.longDescription: the Marketplace shows the repository's README.md as the long text
-  interface.capabilities: the consent facts of the app say what it does
-  interface.composerIcon: the composer shows no app's icon
-  mcpServers.bits-and-bolts.cwd: the platform starts a bundled server in the app's data folder, so the server reads its own files relative to its entry
-  mcpServers.bits-and-bolts: the server reaches only the hosts "environment.network" names, and OpenAI's package names none for it
-  capabilities["openai/settings"] (bits-and-bolts): the server keeps its own settings, and Hearthscale's settings page shows the settings an app.json declares; the OpenAI app's settings stay in its own views
-  _meta["openai/iconStyle"] (cad.library, cad.tray, cad.settings, cad.view, cad.configureView, cad.open, cad.pickFile): the rail shows the app's icon as it is
-  quickAction.icons (cad.library): a quick action is a row of the rail button's menu, which shows no icon
-  settings entrypoint (cad.settings): the settings page opens an app's view only from a button among the settings its app.json declares; the view opens from the launcher
-a Marketplace listing also needs "license", "payment"
-```
+The command reads `plugin.json` or `.codex-plugin/plugin.json`, plus servers
+listed in `mcpServers`, `mcp.json` or `.mcp.json`. It queries each server for
+its tools, views and entrypoints.
 
-The command reads:
-
-- OpenAI's manifest, `plugin.json` or `.codex-plugin/plugin.json`.
-- The MCP servers the manifest names in `mcpServers`, or in `mcp.json` or `.mcp.json`.
-
-Entrypoints, views and their metadata come from the server. The command starts each local server once to read its tools and views, using Hearthscale's JavaScript engine and the [confined Node APIs](/docs/developers/apps/mcp#bundled) available to bundled servers. The server can read the package and write to a temporary home folder, which the command deletes afterwards. This is the same runtime used by Hearthscale, so import exposes runtime failures before you link the app and prints the server's messages.
-
-The server starts with no network and without the variables its `env` names, because the user has entered no secret yet. If the server needs either before it lists its tools, the import stops. The command reaches a remote server at its address.
-
-The command then writes `app.json` and checks the manifest and its referenced files, as development linking does. Packaging adds checks for bundled server imports and archive limits. For each OpenAI key it cannot map, the import prints the key and a reason; it doesn't substitute a value. If validation fails, the file is still written, followed by the problems and an error exit. For a package named `Trail.Notes`, it prints:
-
-```text
-app.json needs these fixed before it links:
-  "id" must be lowercase kebab-case without an underscore
-```
-
-Fix the reported fields in `app.json`. The import won't overwrite an existing `app.json`; remove that file if you want to import again.
-
-Try the app with [`hearthscale dev`](/docs/developers/start/workflow), which links the folder into the running daemon. To list it in the Marketplace, add the listing fields OpenAI's manifest does not hold, such as `payment`. Then [publish](/docs/developers/publish) it.
+Local servers run once in Hearthscale's sandbox, with access to the package
+and a temporary home folder. They have no network or declared environment
+secrets. Import stops if a server needs either to list its tools. The
+temporary home is deleted afterwards. Remote servers are contacted at their URL.
 
 ## What the import writes
 
-This is the `app.json` of Bits & Bolts, OpenAI's sample app:
+Import writes `app.json` and validates its fields and referenced files. It
+leaves all other files unchanged and refuses to overwrite an existing manifest.
 
-```json title="app.json"
-{
-  "id": "bits-and-bolts",
-  "name": "Bits & Bolts",
-  "version": "0.1.11",
-  "api": 6,
-  "description": "Browse, inspect, and pick CAD parts",
-  "author": "OpenAI",
-  "categories": ["coding"],
-  "icon": { "light": "assets/icon.svg", "dark": "assets/icon-dark.svg" },
-  "environment": { "kind": "process" },
-  "mcp": [{ "entry": "dist/server.js" }],
-  "surfaces": [
-    {
-      "id": "cad-library",
-      "kind": "view",
-      "title": "Bits & Bolts",
-      "entry": "ui://bits-and-bolts/app-v14",
-      "tool": "cad.library",
-      "placements": ["rail"],
-      "quickActions": [{ "title": "Part reference", "tool": "cad.reference" }]
-    },
-    {
-      "id": "cad-open",
-      "kind": "view",
-      "title": "Bits & Bolts CAD viewer",
-      "entry": "ui://bits-and-bolts/app-v14",
-      "tool": "cad.open",
-      "placements": ["tab"],
-      "opens": [".stl", ".3mf", ".step", ".stp"]
-    }
-  ],
-  "mentions": { "tool": "search_mentions" },
-  "uses": ["files.open"],
-  "capabilities": { "skills": ["skills"] },
-  "examples": ["@Bits & Bolts open the Parts Library."]
-}
-```
+1. Fix the reported validation errors and unmapped fields. The manifest is
+   written even when validation fails.
+2. Add any network hosts the bundled server needs under `environment.network`.
+3. Try the app with [`hearthscale dev`](/docs/developers/start/workflow).
+4. Add listing fields, including `license` and `payment`, before
+   [publishing](/docs/developers/publish). Packaging also checks bundled
+   imports and archive limits.
 
-The example shows two of the four surfaces. The thread and settings entrypoints become two more surfaces, placed in a tab. Each surface opens a `ui://` view of the server by calling its tool, with `{}` for the rail and a tab, or with the file the surface opens. A surface's `id` is its tool's name in lowercase with dashes: `cad.library` becomes `cad-library`, and `trail.openTrack` becomes `trail-open-track`.
+Each imported surface opens the server's `ui://` view through its tool, with
+`{}` for rail and tab entrypoints or the opened file for file entrypoints.
+Surface IDs use lowercase dashes: `cad.library` becomes `cad-library`, and
+`trail.openTrack` becomes `trail-open-track`.
 
 ## OpenAI key mappings {#the-key-map}
 
-Each table lists an OpenAI key, the Hearthscale key it becomes, and what changes. "Read at run time" means that Hearthscale reads the key from the server or the view while they run, so `app.json` needs nothing for it.
-
-Several keys declare access your app needs. Users review this access under **Would allow** when enabling the app.
+"Read at run time" means the key needs no entry in `app.json`. Users review
+declared access under **Would allow** when enabling the app.
 
 ### OpenAI manifest keys {#openais-manifest}
 
-| OpenAI key                                                                                                    | Hearthscale key       | What changes                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                                                                                                        | `id`                  | Lowercase letters, digits and dashes. The import lists a name with a dot or a capital among the problems of `app.json`, and you rename the app.                                                                                                                               |
-| `version`                                                                                                     | `version`             | Unchanged. A release tag must match it.                                                                                                                                                                                                                                       |
-| `interface.displayName`                                                                                       | `name`                | Without it, `name` is used.                                                                                                                                                                                                                                                   |
-| `interface.shortDescription`                                                                                  | `description`         | Without it, `description` is used.                                                                                                                                                                                                                                            |
-| `interface.developerName`                                                                                     | `author`              | Without it, the import uses `author.name`, or `author` when it is a string.                                                                                                                                                                                                   |
-| `license`                                                                                                     | `license`             | Unchanged. A listing needs one.                                                                                                                                                                                                                                               |
-| `interface.category`                                                                                          | `categories`          | The category whose key or label matches: "Developer Tools" becomes `coding`, "Coding and developer tools". The import prints any other name, and you pick one of the [categories](/docs/developers/publish/packaging#app).                                                    |
-| `interface.logo`, `interface.logoDark`                                                                        | `icon`                | `{ "light": logo, "dark": logoDark }` when the two differ, otherwise the `logo` path alone. An app shows pictures only from `icon.svg`, `icon.png` or `assets/`. The import prints a logo in another place and leaves it out. Without an allowed `logo`, it writes no `icon`. |
-| `interface.defaultPrompt`                                                                                     | `examples`            | The prompt text is preserved. A single string becomes a one-item array; a list stays a list. The app's Marketplace page shows these examples.                                                                                                                                 |
-| `skills`, or the `skills/` folder                                                                             | `capabilities.skills` | The skills are offered to the agents of other apps, as ChatGPT offers them to its model.                                                                                                                                                                                      |
-| `mcpServers`, `mcp.json`, `.mcp.json`                                                                         | `mcp`                 | See [MCP server keys](#mcp-servers).                                                                                                                                                                                                                                          |
-| `extensions["com.openai"].onboardingSkill`                                                                    | none                  | Hearthscale runs no skill when an app is installed. The skill stays one of the app's skills. For an introduction, declare [cards](/docs/developers/apps/manifest#onboarding) in `app.json`.                                                                                   |
-| `interface.longDescription`                                                                                   | none                  | The Marketplace shows the repository's `README.md`.                                                                                                                                                                                                                           |
-| `interface.screenshots`                                                                                       | none                  | The Marketplace shows the pictures in the repository's `screenshots/` folder.                                                                                                                                                                                                 |
-| `homepage`, `repository`, `interface.websiteURL`, `interface.privacyPolicyURL`, `interface.termsOfServiceURL` | none                  | The Marketplace links the repository a release comes from.                                                                                                                                                                                                                    |
-| `keywords`                                                                                                    | none                  | Users find a listing by its name, its description and its categories.                                                                                                                                                                                                         |
-| `interface.capabilities`                                                                                      | none                  | Hearthscale derives what the app asks for from `app.json`, and the user agrees to it.                                                                                                                                                                                         |
-| `interface.composerIcon`                                                                                      | none                  | The composer shows no app's icon.                                                                                                                                                                                                                                             |
-| `interface.brandColor`                                                                                        | none                  | An app follows the user's theme and colourway.                                                                                                                                                                                                                                |
-| `apps` (`.app.json`)                                                                                          | none                  | It maps connectors registered with ChatGPT. An app reaches MCP servers only through `mcp`.                                                                                                                                                                                    |
-| `hooks`                                                                                                       | none                  | Hearthscale runs no lifecycle hooks of a package.                                                                                                                                                                                                                             |
-| none                                                                                                          | `payment`             | OpenAI's manifest has no price. A listing needs `free`, `optional` or `paid`.                                                                                                                                                                                                 |
+| OpenAI key                                                                                                    | Hearthscale key       | What changes                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                                                                                                        | `id`                  | Must use lowercase letters, digits and dashes. Rename invalid IDs after import.                                                                                                             |
+| `version`                                                                                                     | `version`             | Unchanged. A release tag must match it.                                                                                                                                                     |
+| `interface.displayName`                                                                                       | `name`                | Without it, `name` is used.                                                                                                                                                                 |
+| `interface.shortDescription`                                                                                  | `description`         | Without it, `description` is used.                                                                                                                                                          |
+| `interface.developerName`                                                                                     | `author`              | Otherwise `author.name`, or a string `author`.                                                                                                                                              |
+| `license`                                                                                                     | `license`             | Unchanged. A listing needs one.                                                                                                                                                             |
+| `interface.category`                                                                                          | `categories`          | Matches a category key or label; "Developer Tools" becomes `coding`. Replace unrecognised values with a supported [category](/docs/developers/publish/packaging#app).                       |
+| `interface.logo`, `interface.logoDark`                                                                        | `icon`                | `{ "light": logo, "dark": logoDark }` when different; otherwise the `logo` path. Only `icon.svg`, `icon.png` and files under `assets/` are allowed. Invalid paths are reported and omitted. |
+| `interface.defaultPrompt`                                                                                     | `examples`            | A string becomes a one-item array. Lists stay unchanged. Examples appear on the Marketplace page.                                                                                           |
+| `skills`, or the `skills/` folder                                                                             | `capabilities.skills` | Available to other apps' agents.                                                                                                                                                            |
+| `mcpServers`, `mcp.json`, `.mcp.json`                                                                         | `mcp`                 | See [MCP server keys](#mcp-servers).                                                                                                                                                        |
+| `extensions["com.openai"].onboardingSkill`                                                                    | none                  | No install-time execution; the skill remains available. Use [onboarding cards](/docs/developers/apps/manifest#onboarding) for an introduction.                                              |
+| `interface.longDescription`                                                                                   | none                  | The Marketplace shows the repository's `README.md`.                                                                                                                                         |
+| `interface.screenshots`                                                                                       | none                  | The Marketplace shows the pictures in the repository's `screenshots/` folder.                                                                                                               |
+| `homepage`, `repository`, `interface.websiteURL`, `interface.privacyPolicyURL`, `interface.termsOfServiceURL` | none                  | The Marketplace links the repository a release comes from.                                                                                                                                  |
+| `keywords`                                                                                                    | none                  | Users find a listing by its name, its description and its categories.                                                                                                                       |
+| `interface.capabilities`                                                                                      | none                  | Hearthscale derives what the app asks for from `app.json`, and the user agrees to it.                                                                                                       |
+| `interface.composerIcon`                                                                                      | none                  | The composer shows no app's icon.                                                                                                                                                           |
+| `interface.brandColor`                                                                                        | none                  | An app follows the user's theme and colourway.                                                                                                                                              |
+| `apps` (`.app.json`)                                                                                          | none                  | It maps connectors registered with ChatGPT. An app reaches MCP servers only through `mcp`.                                                                                                  |
+| `hooks`                                                                                                       | none                  | Hearthscale runs no lifecycle hooks of a package.                                                                                                                                           |
+| none                                                                                                          | `payment`             | OpenAI's manifest has no price. A listing needs `free`, `optional` or `paid`.                                                                                                               |
 
 ### MCP server keys {#mcp-servers}
 
-| OpenAI key                                        | Hearthscale key                        | What changes                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `command: "node"`, `args: ["./dist/server.js"]`   | `mcp: [{ "entry": "dist/server.js" }]` | Hearthscale runs the file, a `.js`, `.cjs` or `.mjs` file of the package, in its built-in JavaScript engine, with a [confined part of Node](/docs/developers/apps/mcp#bundled), in the sandbox. The server reads its package and writes its data folder, which is also its home. It starts no program. |
-| any other `command`, or more than one argument    | none                                   | A local server is one JavaScript file of the package. Bundle a TypeScript server with esbuild for `platform: "node"`. A Python server cannot be ported this way.                                                                                                                                       |
-| `cwd`                                             | none                                   | The import reads the entry's path from `cwd` and `args`, and the server starts in the app's data folder. Read your files relative to the entry, with `new URL("./app.html", import.meta.url)`, not relative to the working folder.                                                                     |
-| `env`                                             | `env`                                  | The import keeps the names, not the values. The server reads each value from the app's [secrets](/docs/developers/apps/mcp#secrets).                                                                                                                                                                   |
-| `url`, with `type: "streamable-http"` or `"http"` | `mcp: [{ "url" }]`                     | An `https:` address, or `http:` on this computer. The enable card lists the address.                                                                                                                                                                                                                   |
-| `headers`                                         | none                                   | Hearthscale sends none of your headers. Publish a remote server that needs a sign-in as a [connector](/docs/developers/extensions/connectors), which the user signs in to.                                                                                                                             |
-| `type: "sse"`                                     | none                                   | Hearthscale reaches remote servers over Streamable HTTP.                                                                                                                                                                                                                                               |
-| none                                              | `environment.network`                  | A bundled server reaches only the hosts this list names, and the enable card lists each one. OpenAI's package cannot say which hosts its server calls, so add them yourself.                                                                                                                           |
+| OpenAI key                                        | Hearthscale key                        | What changes                                                                                                                                                                                                            |
+| ------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command: "node"`, `args: ["./dist/server.js"]`   | `mcp: [{ "entry": "dist/server.js" }]` | Runs a packaged `.js`, `.cjs` or `.mjs` file with [confined Node APIs](/docs/developers/apps/mcp#bundled). The server can read its package and write its data folder, which is also its home. It cannot start programs. |
+| any other `command`, or more than one argument    | none                                   | A local server is one JavaScript file of the package. Bundle a TypeScript server with esbuild for `platform: "node"`. A Python server cannot be ported this way.                                                        |
+| `cwd`                                             | none                                   | Resolves the entry from `cwd` and `args`. At runtime, the working folder is the app's data folder. Read package files with `new URL("./app.html", import.meta.url)`.                                                    |
+| `env`                                             | `env`                                  | The import keeps the names, not the values. The server reads each value from the app's [secrets](/docs/developers/apps/mcp#secrets).                                                                                    |
+| `url`, with `type: "streamable-http"` or `"http"` | `mcp: [{ "url" }]`                     | An `https:` address, or `http:` on this computer. The enable card lists the address.                                                                                                                                    |
+| `headers`                                         | none                                   | Hearthscale sends none of your headers. Publish a remote server that needs a sign-in as a [connector](/docs/developers/extensions/connectors), which the user signs in to.                                              |
+| `type: "sse"`                                     | none                                   | Hearthscale reaches remote servers over Streamable HTTP.                                                                                                                                                                |
+| none                                              | `environment.network`                  | Add the hosts your bundled server needs. OpenAI's package does not declare them. Users review each host before enabling.                                                                                                |
 
-The package carries the server's whole folder. `hearthscale pack` copies the folder that holds the entry, such as `dist/`, so the view documents and data the server reads beside the entry come along. It also copies the `package.json` nearest above the entry, whose `"type": "module"` keeps a `.js` server an ES module.
+`hearthscale pack` includes the entry's whole folder, such as `dist/`, and
+the nearest parent `package.json`. Keep view files beside the entry; set
+`"type": "module"` for a `.js` ES module.
 
 ### Tool and entrypoint keys {#tools-and-entrypoints}
 
@@ -151,7 +99,7 @@ The package carries the server's whole folder. `hearthscale pack` copies the fol
 | `global` entrypoint `quickAction`                    | `quickActions`                            | `{ "title", "tool", "args" }` from its `title` and its `target`. A quick action has no icon.                                                                                                                                                  |
 | `thread` entrypoint                                  | a surface placed in a `tab`               | A new tab lists it under **More tools**.                                                                                                                                                                                                      |
 | `file` entrypoint                                    | a surface placed in a `tab`, with `opens` | One surface opens each file extension. The view reads, watches and writes the file through `openai/resource`, as in ChatGPT.                                                                                                                  |
-| `settings` entrypoint                                | a surface placed in a `tab`               | An app's settings page opens a view only from a button among the settings `app.json` declares. So this view opens from **More tools** in a new tab.                                                                                           |
+| `settings` entrypoint                                | a surface placed in a `tab`               | Opens from **More tools**. To open it from the app's settings, declare a button in `app.json`.                                                                                                                                                |
 | `settings` entrypoint `searchTerms`                  | none                                      | Hearthscale has no counterpart.                                                                                                                                                                                                               |
 | `icons` of an entrypoint tool                        | none                                      | A surface's icon is a file of the package. Without one, the surface shows the app's icon.                                                                                                                                                     |
 | `_meta["openai/iconStyle"]`                          | none                                      | The rail shows the app's icon as it is.                                                                                                                                                                                                       |
@@ -164,7 +112,10 @@ The package carries the server's whole folder. `hearthscale pack` copies the fol
 | `annotations.destructiveHint`                        | none                                      | Approval follows the permission levels, not this flag.                                                                                                                                                                                        |
 | `openai/elicitation/create` and `elicitation/create` | read at run time                          | The form shows as a card for the user to fill in.                                                                                                                                                                                             |
 
-Hearthscale converts tool names to a form that model APIs accept: the app's ID, an underscore, then the tool's name with each character other than a letter, digit, `_` or `-` replaced by an underscore. For example, `cad.library` becomes `bits-and-bolts_cad_library`. Names longer than 64 characters are truncated and end with a short hash. A hash also distinguishes names that would otherwise collide. The server still receives the original name, `cad.library`.
+Models see names prefixed with the app ID; characters outside letters,
+digits, `_` and `-` become underscores. For example, `cad.library` becomes
+`bits-and-bolts_cad_library`. Names over 64 characters are truncated with a
+hash; collisions also get a hash. Servers receive the original tool name.
 
 ### View keys {#views}
 
@@ -182,7 +133,7 @@ A view's policy allows WebAssembly (`'wasm-unsafe-eval'`) and workers from `blob
 
 ### Methods a view calls {#what-the-view-calls}
 
-The view keeps OpenAI's names, and Hearthscale answers them, so the view's code does not change.
+These MCP Apps calls keep their OpenAI names.
 
 | The view calls                                                      | In Hearthscale                                                                                                                                                                                                                                                         |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -197,4 +148,5 @@ The view keeps OpenAI's names, and Hearthscale answers them, so the view's code 
 
 In `ui/message`, text and images go into the message. Other blocks, and text or images with a `_meta["openai/title"]`, become chips above the composer. With `send: false`, images become chips too, and only the text fills the composer.
 
-Hearthscale has no `window.openai` object, so a view written for that earlier Apps SDK does not work. It needs the MCP Apps library, `@modelcontextprotocol/ext-apps`, which OpenAI's MCP extensions build on.
+Views using `window.openai` must move to `@modelcontextprotocol/ext-apps`.
+Hearthscale does not provide the older object.

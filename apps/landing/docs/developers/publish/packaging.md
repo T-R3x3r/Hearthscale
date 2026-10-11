@@ -3,9 +3,7 @@ title: Package an app
 description: Build release archives and prepare the files your listing needs.
 ---
 
-Use `hearthscale pack` to build a release archive for the Marketplace. The command checks your manifest, builds the package as `hearthscale dev` does, and checks each bundled MCP server's Node imports and imported names. It prints the release tag and requested access for the listing. You don't need a running daemon.
-
-Run the `hearthscale` command [you set up](/docs/developers/start/setup#add-the-hearthscale-command). The bundler ships alongside the executable, so you can also package apps with an installed copy of Hearthscale.
+`hearthscale pack` validates a package, builds its backend and writes a release zip. It works without a daemon, using either an installed CLI or [your development build](/docs/developers/start/setup#add-the-hearthscale-command).
 
 ## Package an app {#app}
 
@@ -13,43 +11,13 @@ Run the `hearthscale` command [you set up](/docs/developers/start/setup#add-the-
 hearthscale pack path/to/my-app
 ```
 
-The command writes `<id>-<version>.zip` beside the package folder, with the manifest at the archive root:
+The output is `<id>-<version>.zip` beside the package folder. It contains the same files as [`hearthscale dev`](/docs/developers/start/workflow#what-the-link-does): the manifest, bundled backend, declared views and icons, asset/prompt/skill folders, and bundled MCP servers with their containing folders and nearest `package.json`.
 
-```text
-packed 2 files into C:\Users\you\greeting-tools-0.1.0.zip
-release tag: 0.1.0
-facts the listing publishes:
-  capability:tool:greet
-  environment:process
-  tool:greet
-```
-
-The printed facts describe your app's requested access. They appear under **Access and requirements** in the listing and **Would allow** on the enable card.
-
-The zip holds only what [`hearthscale dev` builds](/docs/developers/start/workflow#what-the-link-does):
-
-- the manifest,
-- the backend, bundled with its dependencies into one `backend.js`,
-- the icons, `prompt/`, `skills/`, `assets/`, `views/` and the view files that the manifest names,
-- each bundled MCP server's entry with the whole folder that holds it, or the file alone when it sits beside the manifest, and the `package.json` nearest above it.
-
-The same command packs an app, a headless app and a connector, and the scan names the kind it finds.
-
-`pack` stops and writes no zip when:
-
-- the manifest does not parse,
-- a file it names is missing,
-- the backend does not build,
-- a bundled MCP server imports a Node module Hearthscale does not give it, or a name the module does not export.
-
-```text
-C:\Users\you\trail-tools does not pack:
-  server.mjs: a bundled MCP server cannot load node:child_process
-```
+The command prints the release tag and requested access for the listing. Invalid manifests, missing files, backend build failures or unsupported Node imports stop packaging without writing a zip. The same command handles apps, headless apps and connectors.
 
 ### Add the listing fields
 
-A Marketplace listing requires fields that are optional for a local app. Add these to your manifest:
+Add this fragment to your manifest:
 
 ```json title="Listing fields in app.json"
 {
@@ -60,12 +28,12 @@ A Marketplace listing requires fields that are optional for a local app. Add the
 }
 ```
 
-This is a fragment, not a complete manifest. `pack` accepts a manifest without these fields, but the scan does not.
+`pack` accepts local packages without these fields; the Marketplace scan requires them.
 
-- `license`: the listing shows the licence GitHub reports for the repository, but the manifest's `license` must still be there.
-- `author`: optional. The catalogue uses this value, or the repository owner's GitHub login when it is omitted. The Marketplace page names the publisher: the GitHub account that owns the repository.
-- `categories`: one to three of `chat`, `writing`, `coding`, `research`, `notes`, `productivity`, `communication`, `data`, `finance`, `design`, `audio`, `video`, `games`, `education`, `health`, `lifestyle`, `automation` or `utilities`.
-- `payment`: one of the kinds below.
+- `license` is required, though the listing displays the licence GitHub detects.
+- `author` is optional and defaults to the repository owner's login. The publisher is the GitHub account owning the repository.
+- `categories` accepts one to three of `chat`, `writing`, `coding`, `research`, `notes`, `productivity`, `communication`, `data`, `finance`, `design`, `audio`, `video`, `games`, `education`, `health`, `lifestyle`, `automation` or `utilities`.
+- `payment` uses one of these kinds:
 
 | Payment kind | Meaning                                            |
 | ------------ | -------------------------------------------------- |
@@ -73,19 +41,17 @@ This is a fragment, not a complete manifest. `pack` accepts a manifest without t
 | `optional`   | Some functionality requires payment or an account. |
 | `paid`       | Full functionality requires payment.               |
 
-Explain the requirements in your README. The Marketplace shows the payment kind as **Free**, **Optional payment** or **Paid**, never an amount.
+Explain payment and account requirements in the README. Listings show **Free**, **Optional payment** or **Paid**, without an amount.
 
-Declare network hosts in `environment.network`. The scan compares every address your code loads or sends to, including the code you bundled, with these hosts.
+Declare network hosts in `environment.network`. The scan checks addresses in your code and bundled dependencies against this list.
 
 ## Package several apps {#several}
-
-For a repository without a manifest at its root, run:
 
 ```sh
 hearthscale pack .
 ```
 
-The command packages each direct child folder that contains a manifest. If a child folder has no manifest, it checks that folder's children too, such as the packages under `tools/` and `connectors/` below. It writes one zip per package into the folder you passed.
+Without a root manifest, `pack` finds packages in child folders and, where a child has no manifest, its children. It skips hidden folders and `node_modules`, and writes each zip into the folder passed to the command.
 
 ```text
 my-repository/
@@ -111,31 +77,7 @@ my-repository/
       README.md
 ```
 
-For this repository, the command prints:
-
-```text
-packed 3 files into C:\Users\you\my-repository\note-search-1.0.0.zip
-release tag: 1.0.0
-facts the listing publishes:
-  environment:process
-packed 4 files into C:\Users\you\my-repository\notes-1.0.0.zip
-release tag: 1.0.0
-facts the listing publishes:
-  environment:process
-  tool:count
-packed 3 files into C:\Users\you\my-repository\note-tools-1.0.0.zip
-release tag: 1.0.0
-facts the listing publishes:
-  capability:tool:summarize
-  environment:process
-  tool:summarize
-```
-
-All packages must declare the same version, because they share one release whose tag is that version. If they do not, `pack` stops before it writes anything. Each package gets its own listing and can be installed on its own.
-
-If the repository root holds a manifest, the command packs only the root package. It skips hidden folders and `node_modules`.
-
-A connector packs like any app: its zip holds its manifest, its icons and its server's entry. See [Build a connector](/docs/developers/extensions/connectors).
+All packages must have the same version for their shared release tag; a mismatch stops packaging before any zip is written. Each package gets its own listing. A root manifest makes `pack` package only the root.
 
 ## Package a theme {#theme}
 
@@ -143,7 +85,7 @@ A connector packs like any app: its zip holds its manifest, its icons and its se
 hearthscale pack path/to/soft-corners
 ```
 
-A theme has a `manifest.json` and no `app.json`:
+Themes use `manifest.json`, with no `app.json`:
 
 ```json title="manifest.json"
 {
@@ -156,34 +98,17 @@ A theme has a `manifest.json` and no `app.json`:
 }
 ```
 
-The id matches the name of the installed folder. `author` and `payment` are optional for a local theme, and a listing needs `payment`.
+The ID matches the installed folder name. `author` and `payment` are optional locally; listings require `payment`.
 
-The archive holds the manifest, any `theme.css`, `light.css` and `dark.css`, and any `icons/` and `fonts/` folders. `pack` leaves every other file out, and the scan refuses an archive that holds one. A listed theme provides at least one stylesheet, `icons/` or `fonts/`.
+The zip contains only the manifest, `theme.css`, `light.css`, `dark.css`, `icons/` and `fonts/`, where present. A listed theme must supply at least one stylesheet, icons or fonts.
 
-The stylesheets must pass the theme lint:
+Stylesheets must pass [theme lint](/docs/developers/themes/classes#lint). In `light.css` and `dark.css`, any `--bg` or `--capt` declaration must use hex, `rgb()` or `rgba()`; the last declaration is checked. Errors include the file and line and prevent the zip from being written.
 
-- no `@import`,
-- no remote `url()` or quoted address,
-- no `!important`,
-- braces that balance,
-- in `light.css` and `dark.css`, any declared `--bg` or `--capt` must be a plain colour: hex, `rgb()` or `rgba()`. These declarations are optional; the last declaration of each is checked.
-
-The lint ignores letter case in the first three rules. `pack` prints each problem with its file and line, and writes no zip:
-
-```text
-the theme does not pass the lint:
-  theme.css:1: @import — a theme reads nothing off the network
-  theme.css:2: a remote url() — a theme reads nothing off the network
-  theme.css:2: !important — it would outrank the colourway above it
-```
-
-For a theme, `pack` prints the zip and the release tag. A theme asks for no access, so `pack` prints no facts.
-
-See [Make a theme](/docs/developers/themes) for what the files hold, and [Check a theme](/docs/developers/themes/check) before you publish it.
+Themes request no access, so `pack` prints no access facts. [Check your theme](/docs/developers/themes/check) before publishing.
 
 ## Prepare the listing files {#pictures}
 
-Commit these files beside the package's manifest. Hearthscale reads them from the repository at the release tag. They are not release attachments.
+Commit these beside the manifest. The Marketplace reads them at the release tag, rather than from release attachments.
 
 | File           | Requirement                                                                                                                           |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -192,21 +117,21 @@ Commit these files beside the package's manifest. Hearthscale reads them from th
 | `screenshots/` | PNG, JPEG or WebP files, up to 2 MiB each. The first ten by file name are shown. Larger files are skipped with a warning.             |
 | `LICENSE`      | At the repository root, so GitHub can identify it.                                                                                    |
 
-Name screenshots in the order you want them seen, with leading zeros: `01.png`, `02.png`. The first one is the listing's preview picture, on its tile in the Marketplace and when someone shares the page. Show the product clearly, without credentials or private work.
+Name screenshots in display order, such as `01.png`, `02.png`. The first is the listing and shared-link preview. Exclude credentials and private work.
 
-The listing renders the README under **About**, as Markdown without HTML. Relative links and images point into the repository at the release tag. Add a language after each code block's opening fence to enable syntax highlighting.
+README Markdown renders without HTML. Relative links and images resolve at the release tag. Add a language to code fences for highlighting.
 
 ## Check the release archive
 
 Each zip must:
 
-- be 64 MiB or less, packed and unpacked,
-- hold 2000 entries or fewer,
-- keep every path inside the archive, each named once, also when case is ignored,
-- have `app.json`, or a theme's `manifest.json`, at its root.
+- be at most 64 MiB, both packed and unpacked;
+- contain at most 2000 entries;
+- keep paths inside the archive, with case-insensitively unique names;
+- have `app.json` or `manifest.json` at its root.
 
-`hearthscale pack` creates this archive layout and checks the unpacked size and entry count. Check the completed zip against the packed size limit too. Large assets, such as models or fonts, can cause an app to reach these limits.
+`pack` checks unpacked size and entry count. Check the completed zip's packed size too.
 
-Attach one `<id>-<version>.zip` per package to the release, with the name `pack` gives it. The Marketplace finds each package of a release by the id at the start of its zip's name. Never replace an attached zip: publish a new version instead.
+Attach one `<id>-<version>.zip` per package, keeping the generated name. Never replace an attached zip; publish a new version.
 
-Next: [publish the release](/docs/developers/publish#steps).
+Next: [Publish the release](/docs/developers/publish#steps).

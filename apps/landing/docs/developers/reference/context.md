@@ -3,54 +3,17 @@ title: Backend API
 description: Backend exports, JavaScript globals and ctx members, including required uses entries.
 ---
 
-`backend.js` implements the tools declared in your manifest. Hearthscale passes your app's context to `activate(ctx)` so your tool functions can use it. Install the types with `npm install --save-dev @hearthscale/app`.
+Hearthscale passes `ctx` to your backend's `activate` function. Install
+`@hearthscale/app` for types. See [Build a tool](/docs/developers/apps/tools)
+for a complete example.
 
-```javascript title="backend.js"
-let ctx;
+Methods return promises except event subscriptions and `readers.register`
+(unsubscribe functions), and `models.complete` (an async iterable). Values are
+JSON, bytes are `Uint8Array`, and files use mount-relative paths.
 
-export default {
-  activate(context) {
-    ctx = context;
-  },
-  tools: {
-    async remember(input) {
-      await ctx.store.set('last', input.text);
-      return 'Kept.';
-    },
-  },
-};
-```
-
-This example needs a tool `remember` in the manifest and `store` in its `uses`. Written as `backend.ts`, the same backend imports its types from `@hearthscale/app`:
-
-```typescript title="backend.ts"
-import type { AppContext, Backend } from '@hearthscale/app';
-
-let ctx: AppContext;
-
-const backend: Backend = {
-  activate(context) {
-    ctx = context;
-  },
-  tools: {
-    async remember(input) {
-      const { text } = input as { text: string };
-      await ctx.store!.set('last', text);
-      return 'Kept.';
-    },
-  },
-};
-
-export default backend;
-```
-
-A tool function receives its input as `unknown`. Hearthscale checks the input against the tool's `input` schema before the function runs, so you can cast it to the shape the schema declares. Members gated by `uses` are optional in `AppContext`. When your manifest declares the required entry, use a non-null assertion such as `ctx.store!` with strict TypeScript.
-
-The context follows these conventions:
-
-- Every method of `ctx` returns a promise, with three exceptions. Each `on(…)` and `ctx.readers.register` return a function that stops what they started. `ctx.models.complete` returns an async iterable.
-- Values are JSON, bytes are `Uint8Array`, files are paths inside mounts, and blobs are asset ids.
-- A member is present only if your manifest declares the entry in its **Needs** column. Two exceptions: `ctx.assets.import` is always present, but Hearthscale refuses it without `roots`. `ctx.net` is present when the app declares a host in `environment.network` or the user granted it one.
+The **Needs** column names required `uses` entries. Undeclared members are
+absent, except `assets.import`, which remains present but refuses calls
+without `roots`. `net` requires a declared or granted host.
 
 ## Backend exports {#what-the-backend-exports}
 
@@ -60,20 +23,26 @@ The context follows these conventions:
 | `deactivate` | Runs when the backend stops. Optional.                                                                                                                 |
 | `tools`      | One function per tool the manifest declares: `(input, run) => answer`. A declared tool with no function, or a function with no tool, fails activation. |
 
-The backend is the module's default export, or the module itself when it has none. So `export default { … }`, named exports and `module.exports = { … }` all work. `hearthscale dev` and `hearthscale pack` bundle `backend.ts` or `backend.js`, with what it imports, into one ES module. See [What the link does](/docs/developers/start/workflow#what-the-link-does).
+Default exports, named exports and `module.exports` are accepted. Development
+and packaging bundle the backend and its imports into one ES module.
 
 ## JavaScript runtime {#engine}
 
-The backend runs in a JavaScript isolate. It cannot load Node built-ins or additional files. Alongside the JavaScript language, these globals are available: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `queueMicrotask`, `structuredClone`, `Event`, `EventTarget`, `AbortController`, `AbortSignal`, `DOMException`, `TextEncoder` and `TextDecoder` for UTF-8, `atob`, `btoa` and `console`.
+Backends run in separate V8 isolates in one worker. Available globals are
+timers, `queueMicrotask`, `structuredClone`, `Event`, `EventTarget`,
+`AbortController`, `AbortSignal`, `DOMException`, UTF-8 `TextEncoder` and
+`TextDecoder`, `atob`, `btoa` and `console`.
 
-`fetch`, `URL`, `crypto`, `Buffer` and `process` are unavailable. Use `ctx.net` for network access and `Uint8Array` for bytes.
+Node built-ins, additional file imports, `fetch`, `URL`, `crypto`, `Buffer`
+and `process` are unavailable. Use `ctx.net` and `Uint8Array`.
 
-`console.log`, `info` and `debug` write `INFO` lines to the daemon's log, and `console.warn` and `error` write `ERROR` lines. Uncaught exceptions and unhandled promise rejections are logged without stopping the backend.
+`console.log/info/debug` write INFO log lines; `warn/error` write ERROR.
+Uncaught exceptions and rejected promises are logged without stopping the backend.
 
-The backend shares one worker process with the other apps' backends, each in its own isolate. Its heap and array buffers each have a limit of one eighth of the memory available when the backend starts.
-
-- Past the heap cap, the backend ends with `the heap cap was reached`. That counts as a crash. If an app's backend crashes three times in five minutes, Hearthscale quarantines the app, unless it is linked with `hearthscale dev`.
-- Exceeding the array-buffer limit fails that allocation with an error. The backend keeps running.
+Heap and array buffers each have a cap of one eighth of available startup
+memory. Exceeding the heap cap crashes the backend; exceeding the buffer cap
+fails the allocation. Three crashes in five minutes quarantine the app,
+except development-linked apps.
 
 ## App, log and settings {#the-app}
 
@@ -100,11 +69,10 @@ The backend shares one worker process with the other apps' backends, each in its
 
 ### Ask for a folder {#ask-for-a-folder}
 
-`ctx.roots.request` turns the user's pick into a mount:
-
-- The mount is read-write when a `mutating` tool asks, and read-only otherwise.
-- The backend restarts with the new mount after its active calls and folder requests finish. The mount is available on the next call. A request made outside a tool call returns before the restart.
-- A file's mount holds that one file, named by `''`, `.` or its file name.
+`roots.request` grants read-write access for a `mutating` tool, read-only
+otherwise. The backend restarts after active calls and folder requests finish;
+use the new mount on a later call. A single-file mount accepts `''`, `.` or
+the file's name as its path.
 
 ## Assets, store, secrets and sign-in {#assets-and-state}
 
@@ -129,11 +97,12 @@ The backend shares one worker process with the other apps' backends, each in its
 | `ctx.exec.run(argv, cwd, { wall? })`               | `exec`                | Runs a program in the sandbox, inside a mount, as a [run](#runs).                                                                                                  |
 | `ctx.surface.command(op, args)`                    | `surface`             | A command to the app's web page, from an outbound tool; `show` from any tool. Only inside a tool call. See [Surface commands](/docs/developers/reference/surface). |
 
-Outside a tool call, `ctx.surface.command` fails with `capability.denied: surface.command runs inside a tool call`, including for `show`. The call must also belong to a conversation; otherwise it fails with `surface.command runs inside a session`.
+`surface.command`, including `show`, requires a tool call in a conversation.
 
 ### Connections from `ctx.net.connect` {#connections}
 
-`ctx.net.connect` resolves when the stream opens. It delivers a byte stream without message boundaries, so your code must implement the protocol.
+The returned connection is a byte stream without message boundaries. Each
+`on` returns an unsubscribe function.
 
 | Member             | What it is                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
@@ -147,16 +116,16 @@ Outside a tool call, `ctx.surface.command` fails with `capability.denied: surfac
 | `on('error', fn)`  | `fn({ code, message })` when the stream fails, such as `ECONNRESET`. `closed` follows.                             |
 | `on('closed', fn)` | The stream is closed, by either side or by an error. Nothing arrives after it.                                     |
 
-Each `on` returns a function that stops that listener.
-
 ### Programs from `ctx.exec.run` {#runs}
 
-`ctx.exec.run(argv, cwd, { wall? })` starts `argv[0]` with the other items as its arguments, in a folder `cwd` inside a mount. It returns a run at once.
+`exec.run(argv, cwd, { wall? })` starts a program in a mount and returns a run
+immediately. `wall` defaults to 120,000 ms and is clamped to 1,000–600,000 ms.
+Network access follows [program permissions](/docs/developers/apps/environment#running-programs).
+Bypass runs programs outside the sandbox.
 
-- `wall` sets the timeout in milliseconds. It defaults to 120,000 (120 seconds) and is clamped to 1,000–600,000 (1 second–10 minutes).
-- The program reaches the hosts in `environment.network` and the hosts the user granted the app, except when the tool is not declared `outbound`. It also reaches a host already allowed for its conversation, and every address while its level is Full access. See [Running programs](/docs/developers/apps/environment#running-programs).
-- At Bypass all permissions, the program runs outside the sandbox, with the user's own access.
-- The program also stops when the user stops the turn that started it, when its conversation is deleted, and when your backend stops. The backend stops after a minute with no call, unless its `lifetime` is `service`.
+Programs stop when the user stops the turn, deletes the conversation or the
+backend stops. An idle
+backend stops after one minute unless `lifetime` is `service`.
 
 | Member             | What it is                                                                                                                                                                                         |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -200,20 +169,25 @@ Each `on` returns a function that stops that listener.
 
 ## Inside a tool function {#inside-a-tool-body}
 
-`(input, run)` receives `run.callId`, `run.context`, `run.signal` and `run.progress(text)`.
+`(input, run)` receives schema-validated input and `run.callId`, `run.context`,
+`run.signal` and `run.progress(text)`. The context identifies the caller,
+origin, call chain, conversation and turn. For helpers, `authoritySession`
+names the root conversation where cards appear.
 
-`run.context` is `{ principal, origin, chain, session?, turn?, call?, authoritySession? }`: who is calling, from where and through whom, and the conversation, turn and call the tool runs in. For a helper's call, `authoritySession` is the conversation at the root of its helpers, where its cards show. See [Build useful tools](/docs/developers/apps/tools#write-the-body).
+- `net`, `peers.send`, `oauth.login` and surface commands except `show`
+  require `outbound`.
+- File writes, edits and exports, `exec.run`, and `sessions.create/send`
+  require `mutating`.
 
-A tool function's effects must match its tool's declaration:
-
-- `ctx.net`, `ctx.peers.send`, `ctx.oauth.login` and every surface command except `show` need a tool declared `outbound`.
-- `ctx.fs.write`, `edit` and `export`, `ctx.exec.run`, and `ctx.sessions.create` and `send` need a tool declared `mutating`.
-
-Otherwise Hearthscale refuses the call with `capability.denied: this tool is not declared outbound`, or `mutating`. If the manifest omits a required `uses` entry, the corresponding member is absent and a direct request is refused with `capability.denied: the manifest does not use "<entry>"`.
+Missing effects or `uses` declarations fail with `capability.denied`.
 
 ## Types in @hearthscale/app {#types}
 
-`@hearthscale/app` exports a type for everything on this page and on [the view bridge](/docs/developers/reference/bridge). Types exist only while you build: the build makes `@hearthscale/app` an empty module, so your bundle carries none of it.
+The SDK exports types for these APIs and the
+[view bridge](/docs/developers/reference/bridge). Imports are build-time only;
+the packaged module is empty. Tool inputs are `unknown`; cast them to their
+validated schema. Gated members are optional, so strict TypeScript uses
+`ctx.store!` when the manifest declares `store`.
 
 | Type                | What it types                                                                                                                |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -228,15 +202,4 @@ Otherwise Hearthscale refuses the call with `capability.denied: this tool is not
 | `HostSlot`          | A slot a view reserves. See [Host slots](/docs/developers/views/slots).                                                      |
 | `ViewExtensionCall` | One call of the view bridge, typed by its method.                                                                            |
 
-The package also exports these shapes:
-
-- A tool's answer and its caller: `Content`, `Structured`, `ToolAnswer`, `CallContext`, `PrincipalRef` and `Origin`.
-- Folders and the network: `Mount`, `MountPath`, `FetchParams`, `FetchAnswer` and `OAuthLogin`.
-- Models: `CompletionRequest`, `ChatMessage`, `ChatContentPart`, `ToolDefinition`, `Sampling`, `CompletionDelta`, `ToolCall`, `Usage`, `CompletionStop`, `ModelKind`, `ModelListing`, `EffectiveModel` and `ModelSource`.
-- Jobs: `Job`, `JobKind`, `JobInput` and `JobInputs`, which maps each kind to its input.
-- Conversations: `SessionCreate`, `SessionListing`, `OpenedSession`, `TurnOutcome`, `Session`, `SessionStatus`, `SessionRoot`, `StopReason`, `SessionProcess`, `SessionCell` and `ProjectListing`.
-- Apps, settings, rooms and the user: `AppListing`, `AppEvent`, `AppNotice`, `AppQuestion`, `AppAnswer`, `SettingValues` and `Room`.
-- The window: `SurfaceOp`, `SurfaceAnswer`, `SurfaceResult`, `TerminalFrame`, `TerminalSnapshot`, `HostSlotKind`, `HostSlotNotification`, `SlotInsets` and `WebPageState`.
-- The view bridge: `ViewHostMethods`, `ViewExtension`, `ViewExtensionMethod`, `ViewExtensionMethods`, `ViewExtensionNotification`, `ViewHostContext`, `HearthscaleHostCapability`, `ContentBlockMeta`, `ModelContextAnswer`, `MessageOptions`, `ResourceReadOptions`, `ResourceVersion`, `ResourcePath` and `FileInput`.
-
-Use indexed access types for fields without a separate named type, such as a job's status or a mount's mode: `Job['status']`, `Mount['mode']`.
+Use indexed types for unnamed fields, such as `Job['status']` and `Mount['mode']`.

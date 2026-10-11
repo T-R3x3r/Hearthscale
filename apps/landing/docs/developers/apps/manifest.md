@@ -3,21 +3,12 @@ title: Manifest reference
 description: Declare your app's identity, environment, surfaces, agents, tools and requested access in app.json.
 ---
 
-Every app package has an `app.json` manifest at its root. The manifest tells Hearthscale what to show and what the app asks to do, before any of its code runs. `hearthscale dev` and `hearthscale pack` check it and stop with a list of the problems they find.
+Every app needs `app.json` with `id`, `name`, `version`, `api` and `description`.
+Other fields depend on the features used. Unknown fields are rejected.
+`hearthscale dev` and `hearthscale pack` validate the manifest.
 
-The five required fields are `id`, `name`, `version`, `api` and `description`. Other fields are optional at the top level; some become required when your app uses a feature, as described below. Omit features your app doesn't use. An unknown field is refused, as in `Unrecognized key: "colour"`.
-
-```json
-{ "$schema": "https://hearthscale.com/app.schema.json" }
-```
-
-Set `$schema` to enable completion in your editor. For TypeScript, install `@hearthscale/app` and import its `Manifest` type:
-
-```sh
-npm install --save-dev @hearthscale/app
-```
-
-The schema and the type are both generated from the types Hearthscale checks every manifest against.
+Add `"$schema": "https://hearthscale.com/app.schema.json"` for editor completion.
+The `Manifest` type is available from `@hearthscale/app`.
 
 ## Identity fields {#identity}
 
@@ -34,29 +25,20 @@ The schema and the type are both generated from the types Hearthscale checks eve
 | `payment`     | listing  | `free`, `optional` or `paid`.                                                                                                                     |
 | `author`      | no       | Your name or your organisation's.                                                                                                                 |
 
-Fields marked **listing** are optional for a local app and required for a [Marketplace listing](/docs/developers/publish).
-
-```json
-"icon": { "light": "assets/icon-light.svg", "dark": "assets/icon-dark.svg" }
-```
-
-Give one icon file for both colour schemes, or one file per scheme. The `light` file shows on the light scheme, so put a dark glyph in `light` and a white one in `dark`. See [the rail icon](/docs/developers/views/kit#the-rail-icon) for how to draw it.
+**Listing** fields are required only for Marketplace publication. An icon can
+be one path or `{ "light": "assets/icon-light.svg", "dark": "assets/icon-dark.svg" }`.
+Use a dark glyph for the light theme and a light glyph for the dark theme.
 
 ## Package kinds {#the-packages-kind}
 
-Hearthscale determines the package kind from its manifest:
-
-- With a surface placed in the `rail` or a `tab`, it is an **app**. A surface placed in the `rail` gives it a rail button.
-- With `mcp` and no other fields beside the identity fields and `environment`, it is a **connector**, which brings one MCP server. See [Build a connector](/docs/developers/extensions/connectors).
-- Anything else is a **headless app**. Its tools, skills and agents serve the apps it is attached to. Views placed only `inline` or in a `modal` keep it headless. See [Build a headless app](/docs/developers/extensions/headless).
+- A `rail` or `tab` surface makes an app visible in the workspace.
+- `mcp` with only identity and environment fields makes a connector.
+- Other packages are headless apps, including those with only inline or modal views.
 
 ## Environment (`environment`) {#environment}
 
-`environment` declares where the app's code runs.
-
-- A package with a backend, a view in the package, a web surface or a bundled MCP server needs one.
-- A package with none of these must not have one.
-- A package with `tools` needs one for the backend that implements them.
+Required for backends, packaged views, web surfaces and bundled MCP servers;
+forbidden without any of these. Declaring `tools` requires a backend.
 
 | Field      | Value                                                                                                                                                                   |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -64,25 +46,10 @@ Hearthscale determines the package kind from its manifest:
 | `network`  | The hosts the app reaches: its backend, its views, its web pages and its bundled MCP servers. Absent, none.                                                             |
 | `lifetime` | `service`: the backend keeps running with no view and no call. Absent, the backend stops after a minute idle.                                                           |
 
-A `network` entry takes one of these forms:
-
-- `api.example.com`: that host, on any port.
-- `example.com:8443`: that host, on that port only.
-- `*.example.com`: the hosts under `example.com`, but not `example.com` itself.
-- `*`, alone in the list: every host.
-
-See [Environments](/docs/developers/apps/environment) and [the network of a view](/docs/developers/views/context).
+Network entries accept `host`, `host:port`, `*.host` (excluding the host itself),
+or `*` alone. See [Environments](/docs/developers/apps/environment).
 
 ## Surfaces (`surfaces`) {#surfaces}
-
-`surfaces` declares what the app shows: in the rail, in tabs, under tool results and in modals.
-
-```json
-"surfaces": [
-  { "id": "inbox", "kind": "view", "title": "Inbox", "entry": "views/inbox.js", "placements": ["rail", "tab"] },
-  { "id": "site", "kind": "web", "title": "Site", "entry": "https://example.com/", "placements": ["tab"] }
-]
-```
 
 | Field          | Value                                                                                                                                                                                                                                         |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -98,7 +65,7 @@ See [Environments](/docs/developers/apps/environment) and [the network of a view
 | `quickActions` | `[{ title, tool, args? }]`: items in the rail button's menu. Needs the `rail` placement, and a tool the app's views may call.                                                                                                                 |
 | `storage`      | Web page only. `{ key: value }`: local storage the page finds set on the origin of `entry` each time it loads. See [Web pages](/docs/developers/views/web#storage).                                                                           |
 
-See [Surfaces](/docs/developers/apps/surfaces).
+See [Surfaces](/docs/developers/apps/surfaces) for examples.
 
 ## Agents (`agent`, `agents`) {#agents}
 
@@ -107,9 +74,8 @@ See [Surfaces](/docs/developers/apps/surfaces).
 | `agent`  | The app's default agent. Your views display its conversations in a `chat` slot.                                      |
 | `agents` | Additional named agents, `{ "<name>": { … } }`, for helpers and for conversations another app starts. Needs `agent`. |
 
-A key of `agents` is lowercase letters, digits and dashes, and starts with a letter or a digit, such as `researcher` or `code-review`. A helper call or another app selects the agent by this key.
-
-Each agent block takes these fields:
+Named agent keys use lowercase letters, digits and dashes, starting with a
+letter or digit. Each agent accepts:
 
 | Field         | Value                                                                                                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -127,20 +93,19 @@ Each agent block takes these fields:
 
 ## Models the app runs itself (`models`) {#models-the-app-runs-itself}
 
+Declare models used outside agent conversations, for example:
+
 ```json
 "models": { "image": { "required": true } }
 ```
 
-`models` declares the kinds of model the app uses outside its agent's conversations:
-
-- `chat` for the completions its backend and its views ask for
-- `image`, `music`, `speech`, `transcription` or `embedding` for jobs
-
-`required: true` says the app does not work without a model of that kind. The enable card and the Marketplace then say it needs one. Each model entry must include the boolean `required`. Each declared kind gets a row on the app's settings page. See [Run models](/docs/developers/apps/models).
+Kinds: `chat`, `image`, `music`, `speech`, `transcription`, `embedding`.
+Each requires a `required` boolean and gets a settings row. Required models
+appear on the enable card and listing. See [Run models](/docs/developers/apps/models).
 
 ## Tools the backend implements (`tools`) {#tools}
 
-`tools` declares every tool the backend implements. The manifest defines the schema and effects; the backend exports the function.
+Each declared tool needs a matching backend function and an `environment`.
 
 | Field         | Value                                                                                                                                                                                                             |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -156,35 +121,30 @@ Each agent block takes these fields:
 | `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).                                                                                                                                    |
 | `visibility`  | Who may call it. `["app"]`: only the app's views, so no agent sees it and no other app is offered it. `["model"]`: only agents. Absent, both. See [Tools for your views](/docs/developers/apps/tools#visibility). |
 
-A package with `tools` needs a `backend.js` and an `environment`. See [Build a tool](/docs/developers/apps/tools).
+See [Build a tool](/docs/developers/apps/tools).
 
 ## MCP servers (`mcp`) {#mcp-servers}
-
-```json
-"mcp": [{ "entry": "dist/server.mjs", "env": ["API_KEY"] }, { "url": "https://mcp.example.com/mcp" }]
-```
-
-`mcp` lists the MCP servers the app brings. Their tools, `ui://` views and resources belong to the app.
 
 | Entry             | Value                                                                                                                                                                        |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `{ entry, env? }` | A `.js`, `.cjs` or `.mjs` file in the package, run in the app's environment. `env` names the environment variables it reads, in upper case. Each one is a secret of the app. |
 | `{ url }`         | A remote server over Streamable HTTP: an `https:` address, or `http:` on this computer. The enable card lists the address for the user to approve.                           |
 
+Tools, resources and `ui://` views belong to the app.
 See [MCP servers](/docs/developers/apps/mcp).
 
 ## Tools and skills for other apps (`capabilities`) {#what-the-app-offers-other-apps}
-
-`capabilities` names the tools and skills your app shares with other apps' agents. See [Share tools with other apps](/docs/developers/apps/capabilities).
 
 | Field    | Value                                                                                                                                                                                                                                                  |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `tools`  | Names from `tools`, or names the app's MCP servers give their tools. Other apps call them as `<id>_<name>`. A tool that only the app's views may call cannot be offered. An offered tool's `view` shows under its result in the caller's conversation. |
 | `skills` | Folders of skills that other apps' agents may read.                                                                                                                                                                                                    |
 
+See [Share tools](/docs/developers/apps/capabilities).
+
 ## Platform APIs (`uses`) {#what-the-backend-and-the-views-call}
 
-`uses` lists the platform namespaces your app needs. A namespace you omit is unavailable through the backend's `ctx` and the view bridge.
+Undeclared namespaces are unavailable to backends and views.
 
 | Value             | Gives the backend                                                                                         | Gives the views                                       |
 | ----------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -207,7 +167,9 @@ See [MCP servers](/docs/developers/apps/mcp).
 | `catalogue`       | `ctx.capabilities`: the tools other apps offer.                                                           |                                                       |
 | `surface`         | `ctx.surface`: commands to the app's web page.                                                            |                                                       |
 
-An agent's core tools need no entry. Neither do `ctx.assets`, `ctx.apps`, `ctx.settings` or `ctx.ask`, except that `ctx.assets.import` needs `roots`. View UI methods for slots, tab titles, modals, widget state and embedded web pages need no entry. `ctx.net` comes with `environment.network`, not with `uses`. See [Permissions](/docs/developers/apps/permissions#declare-namespaces).
+Core agent tools, `ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask` and basic
+view UI methods need no entry. `assets.import` needs `roots`; `ctx.net` follows
+`environment.network`. See [Permissions](/docs/developers/apps/permissions).
 
 ## Settings, the @ list and sample prompts {#settings-the-list-and-examples}
 
@@ -225,7 +187,8 @@ An agent's core tools need no entry. Neither do `ctx.assets`, `ctx.apps`, `ctx.s
 | `asks`        | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the user. See [Asks at every level](/docs/developers/apps/permissions#asks-at-every-level).         |
 | `formats`     | `[{ id, extensions }]`: file formats the backend reads to text through `ctx.readers`, for the `read` tool.                                                          |
 
-Another app's agent uses a format once the user switches it on for every app, under **File readers** on the app's settings page. Hearthscale reads `.pdf` itself and ignores a claim on it.
+Users can share a reader with other apps under **File readers** in settings.
+Hearthscale handles PDF itself and ignores `.pdf` claims.
 
 ## Recommended packages and introduction cards {#other-packages}
 
@@ -236,32 +199,9 @@ Another app's agent uses a format once the user switches it on for every app, un
 
 ## Introduce the app (`onboarding`) {#onboarding}
 
-`onboarding` declares a short set of cards that Hearthscale shows after the user enables your app.
-
-```json
-"onboarding": {
-  "version": 1,
-  "cards": [
-    {
-      "title": "Plan your week",
-      "text": "Tell Planner what you have to do, and it fits the work around your meetings.",
-      "image": "assets/intro-week.png"
-    },
-    {
-      "title": "Before you start",
-      "rows": [
-        { "icon": "clock", "title": "Your calendar", "text": "Planner reads the events you share." },
-        { "icon": "brain", "title": "A chat model", "text": "Planner thinks on this computer." }
-      ],
-      "download": "hearthscale/qwen3-4b"
-    }
-  ]
-}
-```
-
-- When the user clicks **Done** on the last card, Hearthscale records the onboarding version. Increase `version` to show the cards again, for example to introduce a feature in a later release.
-- If the user closes the cards before finishing, they appear again the next time Hearthscale starts.
-- **Show introduction** on the app's settings page opens the cards at any time.
+Cards appear after enablement. **Done** saves their version; increase it to
+show them again. Unfinished cards reappear at startup. Users can reopen them
+with **Show introduction** in the app's settings.
 
 | Field     | Value                                                                                    |
 | --------- | ---------------------------------------------------------------------------------------- |
@@ -278,4 +218,8 @@ Another app's agent uses a format once the user switches it on for every app, un
 
 ## Transcript icons {#chat-icons}
 
-A tool's `icon` and an onboarding row's `icon` take one of these names: `agent`, `alert`, `back`, `brain`, `camera`, `check`, `chevron-down`, `click`, `clock`, `code`, `compact`, `connector`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `lightbulb`, `music`, `pen`, `question`, `scroll`, `search`, `speech`, `terminal`, `transcript`, `view`, `x`. A tool with no `icon` shows the app icon.
+Tool and onboarding-row icons accept: `agent`, `alert`, `back`, `brain`,
+`camera`, `check`, `chevron-down`, `click`, `clock`, `code`, `compact`,
+`connector`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `lightbulb`, `music`,
+`pen`, `question`, `scroll`, `search`, `speech`, `terminal`, `transcript`,
+`view`, `x`. Tools without an icon use the app icon.

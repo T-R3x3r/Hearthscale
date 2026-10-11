@@ -3,13 +3,11 @@ title: Build a view
 description: Build your app's UI with MCP Apps, use Hearthscale's UI kit, and call the view bridge.
 ---
 
-A view is your app's UI, running in a sandboxed frame. It can fill the app's rail tab or another tab in a tile, appear below a tool result, or open in a modal over its tile. Views use the [MCP Apps](https://modelcontextprotocol.io/) standard through the `@modelcontextprotocol/ext-apps` library.
-
-A view written for ChatGPT runs here too. Hearthscale supports OpenAI's `openai/*` keys under the same names, and adds `hearthscale/*` extensions only where OpenAI has none.
+A view is your app's UI in a sandboxed frame. Use
+`@modelcontextprotocol/ext-apps` to connect it through MCP Apps. Hearthscale
+supports OpenAI's `openai/*` extension keys and adds `hearthscale/*` APIs.
 
 ## Declare a view in app.json {#declare-it}
-
-A view that fills a tab is a surface of kind `view`:
 
 ```json title="app.json"
 "environment": { "kind": "process" },
@@ -18,36 +16,23 @@ A view that fills a tab is a surface of kind `view`:
 ]
 ```
 
-To show a tool's result in a view, place a view surface `inline`. See [Views under a result](/docs/developers/views/display#result). Every view needs an `environment`. [Surfaces](/docs/developers/apps/surfaces) lists the placements.
+A local view needs an `environment`. Use `rail` or `tab` for a full tab,
+`inline` for a [tool result](/docs/developers/views/display#result), or `modal`
+for an overlay. See [Surfaces](/docs/developers/apps/surfaces).
 
 ## Write the entry module {#write-the-entry}
 
-Set `entry` to a single JavaScript module. Hearthscale creates an HTML document and embeds your module in it:
+Build a single JavaScript module into `views/`. Hearthscale embeds it in an
+HTML document with the [UI kit](/docs/developers/views/kit), icons and the
+user's theme and fonts. Theme changes apply automatically.
 
-```html
-<html class="hs-shell hs-view" data-theme="dark">
-  <head>
-    <link rel="stylesheet" href="…/ui/ui.css" />
-    <link rel="stylesheet" href="…/ui/remixicon/remixicon.css" />
-    <script type="importmap">
-      { "imports": { "@modelcontextprotocol/ext-apps": "…/ui/mcp-apps.js" } }
-    </script>
-  </head>
-  <body>
-    <script type="module">
-      /* your module */
-    </script>
-  </body>
-</html>
-```
+Leave `@modelcontextprotocol/ext-apps` external; Hearthscale provides version
+1.7.5. Bundle everything else, including styles and small images. The inline
+module has no URL for resolving package files. See the
+[React build example](/docs/developers/views/kit#draw-with-react).
 
-Your view starts with the [UI kit](/docs/developers/views/kit) loaded, in the user's colour scheme, theme, colourway and fonts. Changes to these settings apply to your view automatically.
-
-The document runs in a sandboxed frame on your app's origin, `hs-view://<app id>.view`. Hearthscale wraps it in a proxy frame on `hs-view://proxy.<app id>.view`.
-
-`@modelcontextprotocol/ext-apps` resolves to Hearthscale's copy of the library, version 1.7.5. It is the only import that resolves without bundling. Your module is inline and has no URL for resolving other package files. Bundle your other modules, styles and small images with esbuild or another bundler, and leave `@modelcontextprotocol/ext-apps` out of the bundle. [Draw with React](/docs/developers/views/kit#draw-with-react) has a build script.
-
-`hearthscale dev` and `hearthscale pack` copy the `views/` folder and every entry the manifest names without changes. Build your bundle into `views/` before you link the app.
+`hearthscale dev` and `pack` copy view files without building them. The frame
+uses `hs-view://<app id>.view`, inside `hs-view://proxy.<app id>.view`.
 
 ## Connect to Hearthscale {#connect}
 
@@ -69,21 +54,19 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 await app.connect(new PostMessageTransport(window.parent, window.parent));
 ```
 
-Turn off `autoResize` for a view that fills a tab; the tab determines its size. Leave `autoResize` on for a view below a tool result so its height follows its content.
+Disable `autoResize` for tab views; leave it enabled under tool results.
+Use `call` for extensions without a library method. The result schema
+preserves all response fields.
 
-Use `call` for requests without a dedicated library method, including Hearthscale extensions. It returns the complete result because `McpUiMessageResultSchema` keeps every field.
-
-If Hearthscale refuses a request, the promise rejects with the MCP SDK's `McpError`. Its message is `MCP error <code>: ` and then Hearthscale's reason, such as `MCP error -32603: the app does not name "store" in "uses"`. Show the user the text after that prefix.
+Rejected requests throw `McpError` with `MCP error <code>: <reason>`.
+Show the reason to the user.
 
 ## Match Hearthscale's appearance {#look}
 
-Use the kit's `hs-*` classes and tokens to match the surrounding window. If your app declares settings, a view reads their values from the host context as `hearthscale/settings`. See [Settings](/docs/developers/apps/settings).
+Use the kit's `hs-*` classes and tokens. App settings are available in
+`hostContext['hearthscale/settings']`.
 
-A view written for any MCP Apps host can use the standard host context instead:
-
-- `theme`: `light` or `dark`.
-- `styles.variables`: the standard variables, such as `--color-background-primary` and `--color-text-primary`.
-- `styles.css.fonts`: the font faces.
+For portable views, apply MCP Apps host styles:
 
 ```javascript
 import {
@@ -102,36 +85,35 @@ await app.connect(new PostMessageTransport(window.parent, window.parent));
 wear(app.getHostContext() ?? {});
 ```
 
-For a `ui://` view served by an MCP server, use these host context styles; Hearthscale does not load the UI kit into it. Hardcoded colours stay the same in both colour schemes and may make the view unreadable in one of them.
+Server-hosted `ui://` views receive these styles but no UI kit. Avoid
+hardcoded colours that become unreadable in another colour scheme.
 
 ## Use the view bridge {#call-the-platform}
 
-Use the bridge to call Hearthscale from your view. It lets your view:
+The [bridge reference](/docs/developers/reference/bridge) lists methods and
+required `uses` entries. It covers files, model context, messages, slots,
+modals, tab state and platform APIs.
 
-- Call its app's tools with `tools/call`, the library's `callServerTool`. See [Call a tool from a view](#tools).
-- Read files and assets with `resources/read`. See [Read files and assets](#resources).
-- Show chips above the composer with `ui/update-model-context`, and send messages with `ui/message`. See [Network, devices and context](/docs/developers/views/context).
-- Reserve slots for the chat, composer, approval cards, terminal and web page. See [Host slots](/docs/developers/views/slots).
-- Set its tab's title, open modals and save its state. See [Where a view shows](/docs/developers/views/display).
-- Call the `hearthscale/*` extensions and `openai/files/open`, each only if the app names its entry in `uses`. See [the view bridge](/docs/developers/reference/bridge).
-
-Bridge requests run as your app, and Hearthscale records that app in its log. App data is scoped to your app, and the view receives no platform token or credential. It cannot call another app's tools or read that app's data; `hearthscale/surfaces/open` can ask the shell to open another app's surface.
+Requests run as your app. Views receive no platform credential and cannot
+read another app's data or call its tools. `hearthscale/surfaces/open` can
+open another app's UI.
 
 ## Requests that need a click {#clicks}
 
-Some requests run only right after the user clicks or presses a key inside the view. The browser engine counts that activation for about five seconds. This applies to requests that send a user message, delete data permanently, open UI, or make an outbound call.
+These requests require a real click or key press in the view within about
+five seconds:
 
-Without a click, Hearthscale refuses the request with an error such as `hearthscale/sessions/send runs only on a click inside the view`. Hearthscale reads the click from the browser engine, so a view cannot fake one.
-
-These need a click:
-
-- A tool that changes something or reaches out.
-- `ui/message` when sending (not when `send: false`), `ui/download-file` and `ui/open-link`.
+- Mutating or outbound tools.
+- Sending `ui/message`, `ui/download-file` and `ui/open-link`.
 - `hearthscale/ui/focus-slot`, `open-modal` and `select-files`.
-- The extensions `sessions/create` with a message, `sessions/send`, `sessions/delete`, `sessions/projects/delete`, `roots/request`, `surfaces/open`, `openai/files/open`, `peers/create` and `peers/join`.
-- The `hearthscale/web/*` methods that print, open a tab, clear, or change a password, a download or a browser setting.
+- `sessions/create` with a message, `sessions/send`, `sessions/delete`,
+  `sessions/projects/delete`, `roots/request`, `surfaces/open`,
+  `openai/files/open`, `peers/create` and `peers/join`.
+- Web methods that print, open tabs, clear data, or change passwords,
+  downloads or browser settings.
 
-Every other request runs without a click.
+Other requests, including `ui/message` with `send: false`, need no click.
+Browser activation cannot be faked by view code.
 
 ## Call a tool from a view {#tools}
 
@@ -143,45 +125,37 @@ const result = await app.callServerTool({
 });
 ```
 
-A view calls the tools of its app: every tool its manifest declares, and every tool of its MCP servers. It cannot call a tool whose `visibility` is `["model"]`, which only agents see. A call to another app's tool fails with `<your app id> offers no tool <name>`.
+Views call their app's manifest and MCP tools, except tools restricted to
+`["model"]`. Read-only tools with no outbound effects run without a click.
+Other tools need one and follow [view permissions](/docs/developers/apps/permissions#a-click-in-a-view).
 
-A tool that neither changes anything nor reaches out runs at once, without a click. Any other tool runs only on a click. Without one, it fails with `<name> changes something or reaches out; it runs on a click inside the view`.
-
-After the click, in a view that fills a tab:
-
-- A tool that only your views may call runs at every level, within what the user accepted for it on the enable card. So does a tool of the app's bundled MCP server.
-- Any other tool follows the app's [permission level](/docs/developers/apps/permissions#levels). **Full access** runs it, **Auto** runs it on the click, and **Supervised** asks the user with a card. An app with no agent runs only what the user granted it.
-
-In a view under a result, the tool runs in that conversation, at the level of the conversation's app, like any other call there. The click is still needed. **Full access** and **Auto** run the tool, and **Supervised** asks with the conversation's card.
-
-For a view that fills a tab, the approval card uses the tool's `title` to name the action. It also quotes the label your view sends in `_meta["hearthscale/label"]`, up to 200 characters: "The button said: Send thanks". The label comes from your view, so the card shows it only as a quote, never as the action's name. Use the name of the control the user clicked.
+In a tab, use the clicked control's label as `hearthscale/label`. Approval
+cards quote up to 200 characters beside the tool's own title.
 
 :::figure{caption="A click in a view under Supervised: the card names the tool and quotes the label the view sent."}
 ![The Board view with its sidebar of buttons, and a card docked on the composer of its chat slot: Remember?, The button said: Remember, the argument text Water the tomatoes, and More, Not now and Allow once.](/docs/images/dev-view-card.jpg)
 :::
 
-A tool's [structured result](/docs/developers/apps/tools#answer-a-useful-result) arrives as `structuredContent`, and its text and assets as `content`.
+Results provide `structuredContent` for structured data and `content` for
+text and assets. See [Tool results](/docs/developers/apps/tools#answer-a-useful-result).
 
 ## Read files and assets {#resources}
 
-`resources/read` reads:
+`resources/read` accepts:
 
-- An asset, by `hearthscale-asset://<id>`, as base64 with its media type. A view under a result reads the assets of its conversation. A view in a tab reads the assets of its app. An asset is, for example, a picture in a tool result or a file the view uploaded.
-- A file the user opened in your app, or picked in your view. See [Open files and links](/docs/developers/apps/files).
-- Any other address that your app's MCP servers serve.
+- `hearthscale-asset://<id>`: base64 bytes and media type. Result views can
+  read their conversation's assets; tab views, their app's assets.
+- Files opened in the app or selected by the user. See [Files](/docs/developers/apps/files).
+- Resources served by the app's MCP servers.
 
 ## Open a link {#links}
 
-`ui/open-link`, the library's `openLink`, opens an `https:` address in the user's browser, on a click inside the view. The address opens in a tab of the browser app the user picked, or else in the system's browser.
-
-A `hearthscale:` link, such as `hearthscale://open?app=<id>&surface=<id>&path=<address>`, opens what it names, also on a click. See [Deep links](/docs/developers/apps/files#links).
-
-Any other scheme fails with `only an https: or a hearthscale: link opens`.
+On a click, `ui/open-link` (`app.openLink`) opens `https:` URLs in the chosen
+browser and `hearthscale:` [deep links](/docs/developers/apps/files#links)
+inside Hearthscale. Other schemes are refused.
 
 ## View restrictions {#what-a-view-cannot-do}
 
-A view cannot:
-
-- Reach the network beyond the hosts its app declares. See [Network](/docs/developers/views/context#network).
-- Run code built from text. Its policy allows WebAssembly and workers from `blob:` addresses, and never `eval` or `new Function`.
-- Read what the user types into a slot, click an approval card, or draw over one.
+Views cannot reach undeclared hosts, run `eval` or `new Function`, read slot
+keystrokes, or cover or click approval cards. WebAssembly and `blob:` workers
+are allowed. See [Network and devices](/docs/developers/views/context).
