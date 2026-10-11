@@ -55,7 +55,7 @@ You need an internet connection to refresh the catalogue or install packages. Of
 
 Opening the Marketplace refreshes the catalogue. While you have packages installed from it, Hearthscale also checks it when it starts and every six hours after that.
 
-App updates install automatically. If a listing has a newer version than your installed copy, it offers **Update to** followed by the version.
+App updates install automatically. If the listed version differs from your installed copy, the listing offers **Update to** followed by the version.
 
 If an update requests more access, the app stops and a notification appears. Click it to open the app's settings, where "This app asks for more than you approved:" lists the additional access, such as "Talks to the network: api.github.com". Choose **Accept and enable** to approve it.
 

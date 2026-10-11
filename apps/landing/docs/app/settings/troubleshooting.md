@@ -44,7 +44,7 @@ Folders that hold credentials or a browser profile stay closed at every level ex
 
 ## An automated task did not finish {#a-task-an-app-ran-on-its-own-did-not-finish}
 
-Open the task's conversation in the app that ran it and check where it stopped. In Schedules, a run's row opens its conversation. Check that the computer was awake, the app was enabled, the model was reachable and every connector the task needs was signed in.
+Open the task's conversation in the app that ran it and check where it stopped. In Schedules, click a run's row to open its conversation, if the run created one. Check that the computer was awake, the app was enabled, the model was reachable and every connector the task needs was signed in.
 
 ## Find the data folder {#data}
 
