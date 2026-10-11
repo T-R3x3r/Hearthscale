@@ -1,9 +1,9 @@
 ---
 title: Build a view
-description: Write your app's screens as MCP Apps views, match Hearthscale's look, and call Hearthscale through the view bridge.
+description: Build your app's UI with MCP Apps, use Hearthscale's UI kit, and call the view bridge.
 ---
 
-A view is a screen of your app. It fills the app's rail tab or a tab of a tile, shows under a tool result, or opens in a modal over its tile. A view is a document that runs in a sandboxed frame and uses the [MCP Apps](https://modelcontextprotocol.io/) standard, through the `@modelcontextprotocol/ext-apps` library.
+A view is your app's UI, running in a sandboxed frame. It can fill the app's rail tab or another tab in a tile, appear below a tool result, or open in a modal over its tile. Views use the [MCP Apps](https://modelcontextprotocol.io/) standard through the `@modelcontextprotocol/ext-apps` library.
 
 A view written for ChatGPT runs here too. Hearthscale supports OpenAI's `openai/*` keys under the same names, and adds `hearthscale/*` extensions only where OpenAI has none.
 
@@ -22,7 +22,7 @@ To show a tool's result in a view, place a view surface `inline`. See [Views und
 
 ## Write the entry module {#write-the-entry}
 
-The `entry` is one JavaScript module. Hearthscale builds the view's document around it and puts the module's text inline:
+Set `entry` to a single JavaScript module. Hearthscale creates an HTML document and embeds your module in it:
 
 ```html
 <html class="hs-shell hs-view" data-theme="dark">
@@ -41,11 +41,11 @@ The `entry` is one JavaScript module. Hearthscale builds the view's document aro
 </html>
 ```
 
-Your view starts with the [UI kit](/docs/developers/views/kit) loaded, in the user's colour scheme, theme, colourway and fonts. It follows each change the user makes.
+Your view starts with the [UI kit](/docs/developers/views/kit) loaded, in the user's colour scheme, theme, colourway and fonts. Changes to these settings apply to your view automatically.
 
-The document runs in a sandboxed frame on your app's origin, `hs-view://<app id>.view`. That frame sits inside a proxy frame of Hearthscale on `hs-view://proxy.<app id>.view`.
+The document runs in a sandboxed frame on your app's origin, `hs-view://<app id>.view`. Hearthscale wraps it in a proxy frame on `hs-view://proxy.<app id>.view`.
 
-`@modelcontextprotocol/ext-apps` resolves to Hearthscale's copy of the library, version 1.7.5. It is the only import that resolves. The module has no address, so it cannot import another file of your package. Bundle your other modules, your styles and your small pictures into it with esbuild or any bundler, and leave `@modelcontextprotocol/ext-apps` out of the bundle. [Draw with React](/docs/developers/views/kit#draw-with-react) has a build script.
+`@modelcontextprotocol/ext-apps` resolves to Hearthscale's copy of the library, version 1.7.5. It is the only import that resolves without bundling. Your module is inline and has no URL for resolving other package files. Bundle your other modules, styles and small images with esbuild or another bundler, and leave `@modelcontextprotocol/ext-apps` out of the bundle. [Draw with React](/docs/developers/views/kit#draw-with-react) has a build script.
 
 `hearthscale dev` and `hearthscale pack` copy the `views/` folder and every entry the manifest names without changes. Build your bundle into `views/` before you link the app.
 
@@ -69,15 +69,15 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 await app.connect(new PostMessageTransport(window.parent, window.parent));
 ```
 
-A view that fills a tab takes the size of its tab, so turn the library's `autoResize` off. A view under a result keeps `autoResize` on, so it grows with its content.
+Turn off `autoResize` for a view that fills a tab; the tab determines its size. Leave `autoResize` on for a view below a tool result so its height follows its content.
 
-`call` sends a request that the library has no method for, such as an extension. It returns the whole result, because `McpUiMessageResultSchema` keeps every field.
+Use `call` for requests without a dedicated library method, including Hearthscale extensions. It returns the complete result because `McpUiMessageResultSchema` keeps every field.
 
 If Hearthscale refuses a request, the promise rejects with the MCP SDK's `McpError`. Its message is `MCP error <code>: ` and then Hearthscale's reason, such as `MCP error -32603: the app does not name "store" in "uses"`. Show the user the text after that prefix.
 
-## Match Hearthscale's look {#look}
+## Match Hearthscale's appearance {#look}
 
-Draw with the kit's `hs-*` classes and tokens, and your view matches the window around it. If your app declares settings, a view reads their values from the host context as `hearthscale/settings`. See [Settings](/docs/developers/apps/settings).
+Use the kit's `hs-*` classes and tokens to match the surrounding window. If your app declares settings, a view reads their values from the host context as `hearthscale/settings`. See [Settings](/docs/developers/apps/settings).
 
 A view written for any MCP Apps host can use the standard host context instead:
 
@@ -102,31 +102,31 @@ await app.connect(new PostMessageTransport(window.parent, window.parent));
 wear(app.getHostContext() ?? {});
 ```
 
-A `ui://` view that an MCP server serves gets no kit, so it takes the look this way. A view that sets its colours itself keeps them in both schemes, and may be unreadable in one of them.
+For a `ui://` view served by an MCP server, use these host context styles; Hearthscale does not load the UI kit into it. Hardcoded colours stay the same in both colour schemes and may make the view unreadable in one of them.
 
 ## Use the view bridge {#call-the-platform}
 
-A view reaches nothing outside its frame except through the bridge. With the bridge, a view can:
+Use the bridge to call Hearthscale from your view. It lets your view:
 
 - Call its app's tools with `tools/call`, the library's `callServerTool`. See [Call a tool from a view](#tools).
 - Read files and assets with `resources/read`. See [Read files and assets](#resources).
 - Show chips above the composer with `ui/update-model-context`, and send messages with `ui/message`. See [Network, devices and context](/docs/developers/views/context).
-- Reserve slots for the chat, the composer, the cards, the terminal and its web page. See [Host slots](/docs/developers/views/slots).
-- Name its tab, open modals and keep its state. See [Where a view shows](/docs/developers/views/display).
+- Reserve slots for the chat, composer, approval cards, terminal and web page. See [Host slots](/docs/developers/views/slots).
+- Set its tab's title, open modals and save its state. See [Where a view shows](/docs/developers/views/display).
 - Call the `hearthscale/*` extensions and `openai/files/open`, each only if the app names its entry in `uses`. See [the view bridge](/docs/developers/reference/bridge).
 
-A view acts as its app. It reads and changes only what belongs to its app, and Hearthscale's log names the app for each act. A view holds no token and no credential, and it cannot reach another app.
+Bridge requests run as your app, and Hearthscale records that app in its log. App data is scoped to your app, and the view receives no platform token or credential. It cannot call another app's tools or read that app's data; `hearthscale/surfaces/open` can ask the shell to open another app's surface.
 
 ## Requests that need a click {#clicks}
 
-Some requests run only right after the user clicks or presses a key inside the view. The browser engine counts that activation for about five seconds. These are the requests that send the user's words, delete what cannot come back, open something on the user's screen, or reach out.
+Some requests run only right after the user clicks or presses a key inside the view. The browser engine counts that activation for about five seconds. This applies to requests that send a user message, delete data permanently, open UI, or make an outbound call.
 
 Without a click, Hearthscale refuses the request with an error such as `hearthscale/sessions/send runs only on a click inside the view`. Hearthscale reads the click from the browser engine, so a view cannot fake one.
 
 These need a click:
 
 - A tool that changes something or reaches out.
-- `ui/message`, `ui/download-file` and `ui/open-link`.
+- `ui/message` when sending (not when `send: false`), `ui/download-file` and `ui/open-link`.
 - `hearthscale/ui/focus-slot`, `open-modal` and `select-files`.
 - The extensions `sessions/create` with a message, `sessions/send`, `sessions/delete`, `sessions/projects/delete`, `roots/request`, `surfaces/open`, `openai/files/open`, `peers/create` and `peers/join`.
 - The `hearthscale/web/*` methods that print, open a tab, clear, or change a password, a download or a browser setting.
@@ -154,7 +154,7 @@ After the click, in a view that fills a tab:
 
 In a view under a result, the tool runs in that conversation, at the level of the conversation's app, like any other call there. The click is still needed. **Full access** and **Auto** run the tool, and **Supervised** asks with the conversation's card.
 
-In a view that fills a tab, the card names the act by the tool's `title`. It also quotes the label your view sends in `_meta["hearthscale/label"]`, up to 200 characters: "The button said: Send thanks". The label comes from your view, so the card shows it only as a quote, never as the act itself. Use the name of the control the user clicked.
+For a view that fills a tab, the approval card uses the tool's `title` to name the action. It also quotes the label your view sends in `_meta["hearthscale/label"]`, up to 200 characters: "The button said: Send thanks". The label comes from your view, so the card shows it only as a quote, never as the action's name. Use the name of the control the user clicked.
 
 :::figure{caption="A click in a view under Supervised: the card names the tool and quotes the label the view sent."}
 ![The Board view with its sidebar of buttons, and a card docked on the composer of its chat slot: Remember?, The button said: Remember, the argument text Water the tomatoes, and More, Not now and Allow once.](/docs/images/dev-view-card.jpg)
@@ -178,7 +178,7 @@ A `hearthscale:` link, such as `hearthscale://open?app=<id>&surface=<id>&path=<a
 
 Any other scheme fails with `only an https: or a hearthscale: link opens`.
 
-## Limits of a view {#what-a-view-cannot-do}
+## View restrictions {#what-a-view-cannot-do}
 
 A view cannot:
 

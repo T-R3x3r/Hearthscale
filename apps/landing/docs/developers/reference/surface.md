@@ -1,18 +1,18 @@
 ---
 title: Surface commands
-description: Drive your app's web page from a tool body.
+description: Control your app's web page from a tool function.
 ---
 
-A surface command lets a tool drive your app's web page in the desktop window the conversation runs in: load an address, run a script, take a screenshot, show the page or close it. The window executes the command and answers what it saw.
+Use surface commands to control your app's web page from a tool: navigate to a URL, run a script, take a screenshot, show the page or close it. The desktop window associated with the conversation executes each command and returns its result.
 
 ## Requirements
 
 - `surface` in the manifest's `uses`, which gives the backend `ctx.surface`.
 - A surface of your app that shows a web page: the first surface, in the manifest's order, placed in the `rail` or a `tab`. A `web` surface is that page itself; a view's tab has its [web page](/docs/developers/views/web) too, which the view shows in its `web` slot. An app with neither is refused: the app places no surface with a web page in a tab.
-- A call of a tool: the command runs inside the tool body that sends it. The tool is declared `outbound`, except for `show`, which reaches no network, so any tool may send it.
-- A desktop window that runs it: the window that posted the conversation's newest message, else the first that read the conversation. A command in a conversation no window has read, such as one your backend started, waits until a window opens it. A window has 120 seconds to answer.
+- A tool call inside a conversation. Commands outside a tool call fail with `capability.denied: surface.command runs inside a tool call`; calls without a conversation fail with `surface.command runs inside a session`. Declare the tool `outbound` for every command except `show`, which any tool may send.
+- A desktop window with an open event stream: the window that posted the conversation's newest message, or the first eligible window that read the conversation if no executor is live. If no window has read the conversation, as can happen when your backend creates it, the command waits for a window until the tool call is cancelled or times out. Once dispatched, the window has 120 seconds to answer.
 
-## Send one
+## Send a command {#send-one}
 
 ```javascript
 const page = await ctx.surface.command('navigate', { url: 'https://example.com/docs' });
@@ -22,28 +22,28 @@ const text = await ctx.surface.command('evaluate', {
 return [{ kind: 'text', text: JSON.parse(String(text.result)) }];
 ```
 
-`ctx.surface.command(op, args)` resolves with the window's answer, or rejects with the error the window met.
+`ctx.surface.command(op, args)` resolves with the window's result or rejects with the error it encountered.
 
-## The commands
+## Commands {#the-commands}
 
-| Command      | Arguments         | Answer                                                                                                                                                                                                                                                                                                                                                |
-| ------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `navigate`   | `{ url }`         | Loads an `http://` or `https://` address whose host the app declares, and waits for the page to load, for up to 20 seconds. An address the page already shows does not load again.                                                                                                                                                                    |
-| `evaluate`   | `{ js, settle? }` | Evaluates `js`, one JavaScript expression, in the page, waits for it when it is a promise, and answers its value in `result` as JSON text, which your tool parses, cut at 20,000 characters with a note of the full length. With `settle`, the command waits up to 8 seconds for the page to settle after the script, for a script that may navigate. |
-| `screenshot` | none              | A picture of the page, as the asset id in `asset`, kept in the conversation.                                                                                                                                                                                                                                                                          |
-| `show`       | none              | Brings the page to the front for the person, as it is: nothing loads again.                                                                                                                                                                                                                                                                           |
-| `close`      | none              | Closes the conversation's page, and answers an empty object.                                                                                                                                                                                                                                                                                          |
+| Command      | Arguments         | Result                                                                                                                                                                                                                                                                                                                                 |
+| ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `navigate`   | `{ url }`         | Loads an `http://` or `https://` address whose host the app declares, and waits for the page to load, for up to 20 seconds. An address the page already shows does not load again.                                                                                                                                                     |
+| `evaluate`   | `{ js, settle? }` | Evaluates the JavaScript expression `js` in the page and awaits promises. Returns the value as JSON text in `result`, truncated at 20,000 characters with a note of the full length. Your tool parses that text. Set `settle` for scripts that may navigate; the command waits up to 8 seconds for loading to settle after the script. |
+| `screenshot` | none              | A screenshot stored in the conversation, with its asset ID in `asset`.                                                                                                                                                                                                                                                                 |
+| `show`       | none              | Brings the loaded page to the front without reloading it. A discarded tab must load again.                                                                                                                                                                                                                                             |
+| `close`      | none              | Closes the conversation's page and returns an empty object.                                                                                                                                                                                                                                                                            |
 
-Every other answer carries `url` and `title`, the page's address and title after the command, and `shown`: whether the person sees the page.
+Every result except `close` includes `url` and `title` after the command, plus `shown` to indicate whether the page is shown.
 
-## Which page a command drives
+## Page selection {#which-page-a-command-drives}
 
-Each conversation has a page of its own. For a `web` surface, the commands drive the surface's tab: the conversation's tab, else a tab of the surface already shown, else the surface opened beside the conversation; the page always shows.
+Each conversation tracks the tab its commands control. For a `web` surface, commands use that tab, then an existing tab of the surface, or open the surface beside the conversation if neither exists. The page is shown.
 
-For a view, the first `navigate` with no page of the conversation opens one that stays hidden and muted until `show`, which opens the view's tab beside the conversation. Before the first `navigate`, `evaluate`, `screenshot` and `show` take the page the person has open in a tab of that view, and with none open, they fail.
+For a view surface, `navigate` creates a hidden, muted page if the conversation has no tab yet. Call `show` to display that same tab beside the conversation. Before the first `navigate`, `evaluate`, `screenshot` and `show` adopt a loaded page from an existing tab of the view, preferring a visible tab. Without one, they fail.
 
-What the person types, clicks or scrolls in a page that shows is what your next command reads, and what your commands do is what the person sees when they look. While a turn runs, the page it drives runs at full speed, also out of sight. A hidden page the agent drives lives in the window, so a restart of Hearthscale ends it.
+The user and your tools interact with the same page: user input is visible to subsequent commands, and command results are visible to the user. During a turn, the page stays loaded and runs at full speed even when hidden. Hidden pages belong to the window and end when Hearthscale restarts.
 
-## Consent
+## Permissions {#consent}
 
-A surface command runs inside the tool that sends it, so the tool's own consent covers it, at the level of the conversation's app: under **Supervised** the tool's card asks, **Auto** sends a tool that changes something or reaches out to the review, and **Full access** runs it. No card asks about the page's site: when a page needs the person, such as for a sign-in, the tool shows the page with `show` and asks with `ctx.ask`.
+Surface commands use the tool call's permission check at the conversation app's permission level. **Supervised** shows the tool's approval card, **Auto** reviews tools that change data or make outbound calls, and **Full access** allows them. There is no separate approval card for the site. If the page needs user input, such as a sign-in, call `show` and ask the user with `ctx.ask`.

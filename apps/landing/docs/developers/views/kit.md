@@ -1,9 +1,9 @@
 ---
-title: Draw a view with the UI kit
-description: Draw a view with Hearthscale's classes, tokens, React parts and the whole Remix Icon set.
+title: Build with the UI kit
+description: Build views with Hearthscale's CSS classes, tokens, React components and Remix Icons.
 ---
 
-The UI kit, `@hearthscale/app-ui`, is the part of Hearthscale's design system that a view can draw with: the tokens, the public `hs-*` classes, React parts built from them, and every icon of [Remix Icon](https://remixicon.com/). A view drawn with it looks like the rest of Hearthscale and follows the user's theme, colourway and colour scheme, and you have nothing to keep in sync.
+The UI kit, `@hearthscale/app-ui`, provides Hearthscale's design tokens, public `hs-*` CSS classes, React components and the full [Remix Icon](https://remixicon.com/) set. Views built with the kit match Hearthscale and follow the user's theme, colourway and colour scheme automatically.
 
 ## Use the classes and tokens {#what-every-view-already-has}
 
@@ -13,13 +13,13 @@ The UI kit, `@hearthscale/app-ui`, is the part of Hearthscale's design system th
 </button>
 ```
 
-Hearthscale loads the kit into every view it builds from your package: the stylesheet with the tokens and the `hs-*` classes, and the Remix Icon font with its `ri-*` classes. The view's document is the theme root, `<html class="hs-shell hs-view" data-theme="dark">`, with `light` in the light scheme. So you bundle no stylesheet of the kit, and you write the classes.
+Hearthscale loads the kit into every view it builds from your package: the stylesheet with the tokens and the `hs-*` classes, and the Remix Icon font with its `ri-*` classes. The view's document is the theme root, `<html class="hs-shell hs-view" data-theme="dark">`, with `light` in the light scheme. Use the classes directly; you don't need to bundle the kit's stylesheet.
 
-`CLASSES.md` in the package's `dist/` folder lists every public class, and `TOKENS.md` beside it lists every token with its dark and light value. After you install the package, they are in `node_modules/@hearthscale/app-ui/dist/`. The [classes](/docs/developers/themes/classes) and [tokens](/docs/developers/themes/tokens) pages list the same. A view may use every class there.
+`CLASSES.md` in the package's `dist/` folder lists every public class, and `TOKENS.md` beside it lists every token with its dark and light value. After you install the package, they are in `node_modules/@hearthscale/app-ui/dist/`. The [classes](/docs/developers/themes/classes) and [tokens](/docs/developers/themes/tokens) pages contain the same references. A view may use every class there.
 
-In your own CSS rules, use tokens for every colour, corner, size and duration, such as `color: var(--mut)` or `border-radius: var(--r-card)`. Then a theme and a colourway reach your view as they reach the rest of the window.
+In your own CSS rules, use tokens for every colour, corner, size and duration, such as `color: var(--mut)` or `border-radius: var(--r-card)`. This lets themes and colourways apply to your view as they do to the rest of the window.
 
-A `ui://` view that an MCP server serves gets no kit. It uses the MCP Apps style variables of the host context instead. See [Match Hearthscale's look](/docs/developers/views#look).
+A `ui://` view that an MCP server serves gets no kit. It uses the MCP Apps style variables of the host context instead. See [Match Hearthscale's appearance](/docs/developers/views#look).
 
 ## Add an icon {#icons}
 
@@ -27,13 +27,13 @@ A `ui://` view that an MCP server serves gets no kit. It uses the MCP Apps style
 <i class="hs-icon ri-mail-line"></i>
 ```
 
-Every Remix Icon is there, by its name on remixicon.com.
+Use any Remix Icon by its name on remixicon.com.
 
-The icon takes the colour and the font size of the text around it. `hs-icon` gives it a box of its size and the states of the design system's icons: the dim colour in a picker or a search field, and the pressed look of the control it sits in. Do not draw an icon by hand. The kit carries Remix Icon 4.8.0, under the Apache License 2.0.
+The icon inherits the surrounding text's colour and font size. `hs-icon` sets its box size and applies the design system's icon states, including the dim colour in pickers and search fields and the pressed state of its control. Do not draw an icon by hand. The kit carries Remix Icon 4.8.0, under the Apache License 2.0.
 
-## Draw with React
+## Use React components {#draw-with-react}
 
-In a React view, install the kit and import its parts:
+For a React view, install the kit and import its components:
 
 ```sh
 npm install @hearthscale/app-ui react react-dom
@@ -60,7 +60,7 @@ await app.connect(new PostMessageTransport(window.parent, window.parent));
 createRoot(document.body.appendChild(document.createElement('div'))).render(<Notes />);
 ```
 
-Bundle the view into one ES module under `views/`. Put React and the kit inside it, and leave the MCP Apps library out, because Hearthscale gives every view a copy:
+Bundle the view into one ES module under `views/`. Include React and the kit in your bundle. Leave the MCP Apps library external because Hearthscale supplies it:
 
 ```javascript title="build.mjs"
 import { build } from 'esbuild';
@@ -79,7 +79,7 @@ await build({
 
 Run `node build.mjs` before `hearthscale dev`, and after each change. `hearthscale dev` copies `views/` without changes. Keep `node_modules` and your sources out of `views/`.
 
-esbuild builds the view but checks no types. With TypeScript and the React types, your editor and `npx tsc` check the parts and the icon names. Use this `tsconfig.json`:
+esbuild bundles the view without type-checking it. Install TypeScript and the React types so your editor and `npx tsc` can check component props and icon names. Use this `tsconfig.json`:
 
 ```json title="tsconfig.json"
 {
@@ -96,7 +96,7 @@ esbuild builds the view but checks no types. With TypeScript and the React types
 }
 ```
 
-| Kind           | Parts                                                                                      |
+| Kind           | Components                                                                                 |
 | -------------- | ------------------------------------------------------------------------------------------ |
 | Actions        | `Button`, `IconButton`                                                                     |
 | Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                          |
@@ -109,24 +109,24 @@ esbuild builds the view but checks no types. With TypeScript and the React types
 | Dialogs        | `ShellConfirm`                                                                             |
 | Icons          | `Icon`                                                                                     |
 
-Each part draws the same `hs-*` classes as the same part in Hearthscale, so a theme reaches it as it reaches the rest of the window. `<Icon name="mail-line" size={16} />` draws the same icon as the class. Its `name` is typed: your editor completes every icon name and refuses one that does not exist.
+Each component uses the same `hs-*` classes as its Hearthscale counterpart, so the same theme rules apply. `<Icon name="mail-line" size={16} />` draws the same icon as the class. Its `name` is typed: your editor completes every icon name and refuses one that does not exist.
 
 Give each action a label that names it. If you need to give a reason, put it in a tooltip with `useFloatingTips`, not in a line of text under the action.
 
 ### How menus close {#menus}
 
-A `MenuSurface` without `keyboard` closes when the pointer leaves it. It stays open while the pointer is on the element it opened from, on the menu, or on the way between the two. The way is the band straight between them, and the triangle from the point where the pointer left the element to the menu's near edge, so the pointer can reach any row.
+A `MenuSurface` without `keyboard` closes when the pointer leaves its safe area. This area includes the trigger element, the menu, the band directly between them, and a triangle from the point where the pointer left the trigger to the menu's near edge. The triangle lets the user move toward any menu row without closing it.
 
 - If the menu opens while the pointer is elsewhere, for example from a key press, it stays open until the pointer has been on the element or on the menu.
 - Escape closes the menu.
-- An `MSub` flyout closes the same way, with its row as the element it opened from. While the pointer is on a flyout or on the way to it, the menu under it stays open too.
-- A row opens its flyout only while no other row of the menu has one open.
+- An `MSub` submenu uses the same rule, with its row as the trigger. Its parent menu stays open while the pointer is in the submenu or on the safe path to it.
+- A row opens its submenu only when no other row in that menu has one open.
 
-A `MenuSurface` with `keyboard` takes the focus instead. The arrow keys, Home and End move between rows. It closes on a click outside it and the element it opened from, on Escape or Tab, and when the window loses the focus.
+A `MenuSurface` with `keyboard` takes keyboard focus. Use the arrow keys, Home and End to move between rows. It closes on Escape or Tab, when the window loses focus, or when the user clicks outside both the menu and its trigger.
 
 ## Preview a view outside Hearthscale {#previews-outside-hearthscale}
 
-For a preview page or a component story, import the two stylesheets. Give the page the root that Hearthscale gives a view, on the background a view sits on:
+For a standalone preview or component story, import both stylesheets. Use the same root classes and background as a hosted view:
 
 ```js
 import '@hearthscale/app-ui/ui.css';

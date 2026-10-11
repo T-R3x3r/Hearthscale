@@ -1,19 +1,19 @@
 ---
 title: Network, devices and model context
-description: Let a view reach the network and devices, give a model context, send messages, ask for completions and save or pick files.
+description: Configure network and device access, add model context, send messages, request completions and work with files.
 ---
 
-A view starts offline, with no devices and no part in any conversation. The manifest grants the network and the devices, and the user sees them on the enable card before enabling the app. Context that a view gives a model shows as a chip the user can remove.
+Views have no network or device access by default. Declare that access in your app's manifest so the user can review it before enabling the app. Any context your view adds to a model appears as a chip the user can remove.
 
 ## Reach the network {#network}
 
 If the app has no `environment.network`, a view reaches only Hearthscale:
 
 - The kit, the MCP Apps library and your app's pictures load from the daemon.
-- Pictures and media also load from `data:` and `blob:` addresses, and fonts from `data:` addresses.
-- The view connects to nothing and frames nothing.
+- Images and media can also load from `data:` and `blob:` addresses, and fonts from `data:` addresses.
+- The view cannot make network connections or embed other pages.
 
-Each host the app declares opens that host to all of the app's views, its web pages, its backend and its bundled MCP servers. The enable card lists each host under **Would allow**.
+Declaring a host allows access from all of your app's views, web pages, backend and bundled MCP servers. The enable card lists each host under **Would allow**.
 
 | `environment.network` entry | What the view reaches                                                                        |
 | --------------------------- | -------------------------------------------------------------------------------------------- |
@@ -39,9 +39,9 @@ The user can switch every view offline with **Keep app views offline** under **S
 
 `permissions` in the manifest names the devices the app's views and web pages may use: `camera`, `microphone`, `geolocation` and `clipboard-write`. The enable card lists each one. A view gets the devices it declares and no others. The browser shows no prompt for them, because the user accepted them on the enable card.
 
-## Give a model context {#chips}
+## Add model context {#chips}
 
-A view gives a model context with `ui/update-model-context`, the library's `updateModelContext`:
+Call `updateModelContext` (`ui/update-model-context`) to add context for the next message:
 
 ```javascript
 await app.updateModelContext({
@@ -55,17 +55,17 @@ await app.updateModelContext({
 });
 ```
 
-Each block shows as a chip above the composer of every chat on screen in the same window. The chip goes with the next message sent there, and then it is gone. No block reaches a model without a chip. The chip is the user's one control: the user removes it with its close mark. A model on this computer and a remote model get the same context.
+Each block appears as a chip above every visible chat composer in the window. The next message sent from one of these composers includes the chips and clears them. Every block must have a visible chip; the user can exclude it with the chip's close button. Local and remote models receive the same context.
 
 A chip shows your app's icon. Its label is the block's `openai/title`, or else the start of its text, or else a word for its kind, such as "Picture".
 
-A block is text, a picture or a sound in base64, a resource link or an embedded resource. A `structuredContent` beside the blocks makes one more chip.
+Blocks can contain text, base64 images or audio, resource links, or embedded resources. Include `structuredContent` alongside the blocks to add another chip.
 
-Each update replaces the view's last one. One update holds at most 8 MiB. The result holds the update's id. The host context's `openai/modelContext` holds what is left of the view's chips, or `null` once none is left.
+Each update replaces the view's previous context and is limited to 8,388,608 UTF-16 code units in the platform request's JSON. The result includes the update ID. The host context's `openai/modelContext` contains the view's remaining chips, or `null` when none remain.
 
 After the user removes a chip, Hearthscale ignores the view's updates, with no error, until the user acts in the view again. An update shows again if it comes right after the user's click or key press in the view, and at least five seconds after the removal.
 
-A chip stays after its view's frame closes, for example when the user closes the view's tab. The chip goes when the user removes it, a message takes it, the window closes, or your app is switched off, updated or removed. Its tooltip names your app and the chip's text.
+Chips persist after their view closes, including when the user closes its tab. They disappear when the user removes them, sends a message that includes them, closes the window, or disables, updates or removes your app. Each chip's tooltip shows your app's name and the chip's text.
 
 ## Send a message {#messages}
 
@@ -78,7 +78,7 @@ await app.sendMessage({
 });
 ```
 
-Untitled text becomes the message's text, and untitled pictures go with it as attachments. Every other block becomes a chip, for example a block with an `openai/title`, a sound or a resource. The message carries the window's chips, as a message from the composer does.
+Text blocks without a title become the message text, and images without a title become attachments. Every other block becomes a chip, for example a block with an `openai/title`, a sound or a resource. The message includes the window's chips, as a message from the composer does.
 
 To choose where the message goes, or to leave it in the composer, give the request `_meta["openai/message"]`. The library's types for `sendMessage` and `app.request` have no `_meta` on this request, so send it with the `call` helper from [Connect to Hearthscale](/docs/developers/views#connect):
 
@@ -99,18 +99,18 @@ await call('ui/message', {
 
 A view in a tab with no `chat` or `composer` slot sends nothing. It puts its draft into the composer of the conversation on screen. A view in a modal sends no message.
 
-## Ask a model for a completion {#sampling}
+## Request a completion {#sampling}
 
-If the app names `models` in `uses`, a view can ask for a completion with MCP's `sampling/createMessage`, the library's `createSamplingMessage`. The completion runs on the model card that the app's chat runs on. It takes text messages and returns text. It takes no tools.
+If the app names `models` in `uses`, a view can ask for a completion with MCP's `sampling/createMessage`, the library's `createSamplingMessage`. The completion runs on the model card that the app's chat runs on. It accepts text messages and returns text, without tools.
 
 For a streamed completion with the full request, call `hearthscale/models/complete`. See [the view bridge](/docs/developers/reference/bridge#models).
 
 ## Save, pick and upload files {#files-the-view-hands-over-and-files-it-asks-for}
 
-| Request                       | What it does                                                                                                                                                                |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ui/download-file`            | Saves the bytes the view sends, as an embedded resource, where the user picks in the system's save dialog. Needs a click.                                                   |
-| `hearthscale/ui/select-files` | Lets the user pick files in the system's dialog, at every level. Filter by extension (`.png`), media type (`image/png`) or family (`image/*`). Needs a click.               |
-| `hearthscale/ui/upload-file`  | Keeps up to 64 MiB of bytes as an asset of the view's conversation, or else of its app. The view reads it back as `hearthscale-asset://<asset>` and passes it to its tools. |
+| Request                       | What it does                                                                                                                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui/download-file`            | Saves the bytes the view sends, as an embedded resource, where the user picks in the system's save dialog. Needs a click.                                                    |
+| `hearthscale/ui/select-files` | Lets the user pick files in the system's dialog, at every level. Filter by extension (`.png`), media type (`image/png`) or family (`image/*`). Needs a click.                |
+| `hearthscale/ui/upload-file`  | Stores up to 64 MiB of bytes as an asset of the view's conversation, or else of its app. The view reads it back as `hearthscale-asset://<asset>` and passes it to its tools. |
 
 `select-files` returns the files, and the view reads them with `resources/read`. Picking files is a handoff that only the user can make, so the picker shows at every permission level. It grants the view the picked files and nothing else.
