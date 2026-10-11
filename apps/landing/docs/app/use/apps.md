@@ -1,87 +1,106 @@
 ---
 title: Apps
-description: What an app brings, how it opens and works with your other apps, and where you manage its access.
+description: Install and set up apps, use their screens in a conversation, and work with another computer in a room.
 ---
 
-An **app** is a package for one kind of work. It can bring its own screens, an agent you talk to, tools and skills for agents, and connections to services. Ash is an app with an agent and a sidebar of its own; Files, Diff and Terminal are apps with a screen and no agent; Schedules runs tasks in your other apps.
+An **app** is a package for a particular kind of work. It can include screens, an agent you talk to, tools and skills for agents, or connections to services. Ash is an app with an agent and its own sidebar. Files, Diff and Terminal have a screen and no agent. Schedules runs tasks in your other apps.
 
-Every app draws its own screens in its tabs, as it wants them to look. Hearthscale draws what has to be trusted: the conversation and its composer, the [requests](/docs/app/use/composer#requests) that ask for your answer, and the frame around everything. No app can cover a request, and no app sees what you type into your own [terminal](/docs/app/use/coding#terminal).
+Each app draws its own screens in its tabs. Hearthscale itself draws the conversation, the composer, the [requests](/docs/app/use/composer#requests) that need your answer, and the rail and tiles around the apps. No app can cover a request, and no app sees what you type in your own [terminal](/docs/app/use/coding#terminal).
 
 ## Kinds of apps {#kinds}
 
-- **An app with a button on the rail** opens in a tab. Ash, the Browser, Files, Diff, Terminal and Schedules are such apps.
-- **A headless app** has no button and no screen of its own. It offers tools, skills or small screens to your other apps; Artifacts is one ([Headless apps](#headless)).
-- **A connector** links your apps to an outside service through an MCP server ([Connectors](/docs/app/extend/connectors)).
+- **An app with a rail button** opens in a tab. Ash, the Browser, Files, Diff, Terminal and Schedules have one.
+- **A headless app** has no rail button or standalone screen. It provides tools, skills or small screens for your other apps. Artifacts is a headless app ([Headless apps](#headless)).
+- **A connector** connects your apps to an outside service through an MCP server ([Connectors](/docs/app/extend/connectors)).
 
-The Marketplace lists apps, headless apps included, under **Apps**, beside **Connectors** and **Themes**.
+The Marketplace lists apps, headless apps included, under **Apps**, next to **Connectors** and **Themes**.
 
-Hearthscale and its own apps are free: Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts.
+Hearthscale and its first-party apps are free: Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts.
 
 ## Install and enable an app {#enable}
 
-Open the app's listing in the [Marketplace](/docs/marketplace) and read what it may do before you choose **Install**. The confirmation lists the same facts, and installing from it enables the app; an app with a screen gets its button on the rail.
+1. Open the app's listing in the [Marketplace](/docs/marketplace) and review its requested access.
+2. Choose **Install**. The confirmation lists the same access.
+3. Confirm to install and enable the app. If it has a screen on the rail, its button appears there.
 
-An app you install from an agent's [suggestion](/docs/app/use/composer#suggestions) is not enabled yet: its settings page and its own tab show what it would allow, under **Would allow**, with **Enable** and the app's name. Read its network addresses, its file access and its tools before you enable it. An app you disabled has **Enable** at the top of its settings page, and an app whose update asks for more than you agreed to has **Accept and enable** ([Get updates](/docs/marketplace#updates)).
+An app you install from an agent's [suggestion](/docs/app/use/composer#suggestions) is not enabled yet. Its settings page and tab list its requested access under **Would allow**, with an **Enable** button that names the app. Check its network addresses, its file access and its tools before you enable it.
 
-If the app needs a model and none fits, its **Model** section says why. Where this computer's Server has a model that fits but has not downloaded it, the section offers it with **Download**; otherwise connect a suitable provider.
+An app you disabled has **Enable** at the top of its settings page. If an update asks for more than you agreed to, the page has **Accept and enable** ([Get updates](/docs/marketplace#updates)).
 
-A developer can also link an app from a folder with [`hearthscale dev`](/docs/developers/start/first-app). Hearthscale asks first, "Link an app in development?", and the linked app's page shows **Linked from** and its folder, with **Unlink** in place of **Remove**.
+If the app needs a model and none is suitable, its **Model** section explains why. If this computer's Server offers a suitable model that hasn't been downloaded, choose **Download**. Otherwise, connect a provider with a suitable model.
 
-## The menu of an app's button {#rail-menu}
+Developers can also link an app from a folder with [`hearthscale dev`](/docs/developers/start/first-app). Hearthscale asks **Link an app in development?** before linking. The linked app's settings page shows its folder under **Linked from**, with **Unlink** in place of **Remove**.
 
-Right-click an app's button on the rail. The menu lists the app's quick actions, if it has any, and **App settings**. A quick action runs as if you had pressed it in the app; when it has something to show, it opens as a tab of the tile you work in.
+## Open an app's menu on the rail {#rail-menu}
 
-:::figure{caption="The menu of Schedules' button on the rail."}
+Right-click an app's rail button. The menu lists the app's quick actions, if it has any, and **App settings**. A quick action runs as if you had clicked it in the app. If it returns a screen, that screen opens as a tab in the active tile. If the action fails, a notice explains why.
+
+:::figure{caption="The menu of the Schedules button on the rail."}
 ![The rail with the menu of the Schedules button open beside it, holding App settings.](/docs/images/rail-menu-light.jpg)
 :::
 
-## An app's screens in a conversation {#views}
+## App screens in a conversation {#views}
 
-An agent can show you a screen of an app under one of its steps, such as a page from [Artifacts](/docs/app/use/artifacts) or a form a service needs. A bar above it names the app. Where the app allows it, **Open in a tab** moves the screen into a tab beside the conversation, and **Open over the chat** shows it large over the tile. Over the chat, **Back to the chat** or **Escape** puts it back under its step; in a tab, closing the tab does. The screen keeps its state through each move.
+An agent can show you an app's screen under one of its steps, such as a page from [Artifacts](/docs/app/use/artifacts) or a form that a service needs. A bar above the screen names the app. If the app allows it, the bar has two buttons:
 
-An app's screens reach only the internet addresses the app declared, which you saw when you enabled it, and **Keep app views offline** in [Permissions](/docs/app/settings/permissions#views) takes even those away. What a screen hands to a conversation shows as a [chip above the composer](/docs/app/use/composer#app-context) first.
+- **Open in a tab** moves the screen into a tab beside the conversation.
+- **Open over the chat** enlarges it over the tile.
 
-## Configure an app {#configure}
+To put the screen back under its step, choose **Back to the chat** or press **Escape** while it is over the chat. In a tab, close the tab. The screen keeps its state through each move.
 
-Every app has a page in Settings, under **Apps**: open it there, or choose **App settings** in the menu of its rail button. The page holds what applies to that app, and its sections depend on what the app brings:
+An app's screens can connect only to the internet addresses listed when you enabled it. **Keep app views offline** in [Permissions](/docs/app/settings/permissions#views) blocks those addresses too. Any context a screen adds to a conversation appears first as a [chip above the composer](/docs/app/use/composer#app-context).
 
-:::figure{caption="The top of Ash's settings page: its model, and its information with the list of what Ash was agreed to do."}
-![Ash's settings page in a Settings tab, with Disable at the top, the Chat model row, and the Information section with the state, the kind, the version and the list of what Ash was agreed to do.](/docs/images/app-settings-page-light.jpg)
+## Change an app's settings {#configure}
+
+Each app has a page in Settings, under **Apps**. Open it there, or choose **App settings** in the app's rail menu. The sections on the page depend on what the app has:
+
+:::figure{caption="The top of Ash's settings page: its model, and its information with the list of what you agreed Ash may do."}
+![Ash's settings page in a Settings tab, with Disable at the top, the Chat model row, and the Information section with the state, the kind, the version and the list of what you agreed Ash may do.](/docs/images/app-settings-page-light.jpg)
 :::
 
-| Section                     | What it holds                                                                                                                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| The app's own settings      | Switches and fields the app offers, under the headings the app gives them. A change saves at once.                                           |
-| Model or Models             | The model for each kind of model the app uses.                                                                                               |
-| Information                 | Its state, kind and version, and what it was agreed to do. **Show introduction** shows the cards an app brings for its first start again.    |
-| Permissions                 | Its [permission level](/docs/app/settings/permissions#level), the folders and files it may use, and **Revoke every permission of this app**. |
-| Sign-ins                    | The services it is signed in to, each with **Sign out**.                                                                                     |
-| Rooms                       | The [rooms](#rooms) it is in.                                                                                                                |
-| Connectors                  | The connectors attached to it.                                                                                                               |
-| Headless apps               | A switch for each [headless app](#headless) it may use.                                                                                      |
-| File readers                | The file formats the app can read for agents, and whether it reads them for every app or only for itself.                                    |
-| Conversations in other apps | For an app that starts conversations, such as Schedules: the apps it may start them in.                                                      |
-| Environment                 | How it is kept apart, the websites and folders it reaches, how long it runs, and whether its backend is running.                             |
-| Offered to other apps       | The tools and skills the app gives other apps' agents.                                                                                       |
-| Archived conversations      | Each archived conversation, with **Restore** and **Delete**.                                                                                 |
-| Conversations               | What its conversations take up, and **Delete every conversation of this app**.                                                               |
+| Section                         | What it contains                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The app's own settings          | Switches and fields the app offers, under the app's headings. Changes save automatically.                                                          |
+| **Model or Models**             | The model for each kind of model the app uses.                                                                                                     |
+| **Information**                 | State, kind and version, and what you agreed the app may do. **Show introduction** shows the app's first-start cards again.                        |
+| **Permissions**                 | The app's [permission level](/docs/app/settings/permissions#level), the folders and files it may use, and **Revoke every permission of this app**. |
+| **Sign-ins**                    | The services the app is signed in to, each with **Sign out**.                                                                                      |
+| **Rooms**                       | The [rooms](#rooms) the app is in.                                                                                                                 |
+| **Connectors**                  | The connectors attached to the app.                                                                                                                |
+| **Headless apps**               | A switch for each [headless app](#headless) the app may use.                                                                                       |
+| **File readers**                | The file formats the app can read for agents, and whether it reads them for every app or only for itself.                                          |
+| **Conversations in other apps** | For an app that starts conversations, such as Schedules: the apps it may start them in.                                                            |
+| **Environment**                 | The app's sandbox, the websites and folders it can access, how long it runs, and whether its backend is running.                                   |
+| **Offered to other apps**       | The tools and skills the app gives to other apps' agents.                                                                                          |
+| **Archived conversations**      | Each archived conversation, with **Restore** and **Delete**.                                                                                       |
+| **Conversations**               | The storage its conversations use, and **Delete every conversation of this app**.                                                                  |
 
-Attach only the connectors relevant to an app's work. You can switch an attached connector off for the app, on its settings page or in the composer's **+** menu, without detaching it.
+Attach only the connectors the app needs for its work. To stop an app from using an attached connector without detaching it, switch the connector off on the app's settings page or in the composer's **+** menu.
 
-At the top, **Disable** stops the app and **Enable** starts it again; what it offered to other apps is unavailable while it is off. At the foot, **Remove** and the app's name uninstalls it after you confirm. Its folder and the access you gave it go at once. Your conversations with it stay, and its own data stays under [Left behind](/docs/app/settings/permissions#left-behind) until you delete it.
+**Disable**, at the top, stops the app, and **Enable** starts it again. While the app is off, the tools and skills it offers are not available to other apps.
+
+To uninstall an app, choose **Remove** followed by its name at the bottom of its settings page, then confirm. This deletes its package folder and revokes its access. Your conversations remain, and its data stays under [Left behind](/docs/app/settings/permissions#left-behind) until you delete it.
 
 ## Headless apps {#headless}
 
-A headless app is attached to every app with an agent as soon as you enable it, so their agents can use its tools and skills. To keep a headless app's tools away from one app, open that app's page and switch it off under **Headless apps**. The headless app's own page shows the same switches under **Attached to**.
+When you enable a headless app, Hearthscale attaches it to every app with an agent, so their agents can use its tools and skills. To stop one app from using a headless app's tools, open that app's settings page and switch the headless app off under **Headless apps**. The headless app's settings page shows the same switches under **Attached to**.
 
-## Rooms with other computers {#rooms}
+## Work with another computer in a room {#rooms}
 
-Some apps let you work together with the same app on another computer, in a **room**. You open a room from inside the app; the app shows a ticket, a `hearthscale://join` link you send to the other person. When they open the link on their computer, Hearthscale opens the app and asks them, at every permission level, whether to join: "Join a room with" and the app's name, the ticket filled in, with **Join** and **Cancel**. They can also choose to join inside the app and paste the ticket in the same sheet. The ticket goes only to Hearthscale, never to the app, so an app cannot pick a room for you.
+Some apps let you work with someone using the same app on another computer. The shared connection is called a **room**:
 
-A room carries only the app's own messages between its copies; it gives the other computer no access to your files, your models or your other apps. The app's page lists its rooms under **Rooms**, such as "With 1 other computer", with **End room** for a room you opened, which ends it for everyone, and **Leave** for one you joined.
+1. Open a room from inside the app. The app shows a ticket: a `hearthscale://join` link.
+2. Send the link to the other person.
+3. The other person opens the link on their computer. Hearthscale opens the app and shows **Join a room with** followed by the app's name, with the ticket filled in. They choose **Join** or **Cancel**.
 
-A computer that joined a room keeps its place until it leaves or the room ends. When its connection drops, or when Hearthscale starts again on it, it joins the room again on its own, and its row reads "Joining again" until it is back. A room you opened ends when you quit Hearthscale.
+Hearthscale asks before a computer joins a room, at every permission level. The other person can also choose to join inside the app, and paste the ticket in the same dialog. The ticket goes only to Hearthscale, never to the app, so an app cannot choose a room for you.
 
-## Build your own
+A room shares only the app's messages between the computers in it. The other computer gets no access to your files, your models or your other apps.
+
+The app's settings page lists its rooms under **Rooms**, such as "With 1 other computer". **End room** ends a room you opened, for everyone. **Leave** disconnects you from a room you joined.
+
+A computer that joined a room stays in it until it leaves or the room ends. If its connection drops, or Hearthscale starts again on it, it joins the room again automatically. Until it is back, its row shows "Joining again". A room you opened ends when you quit Hearthscale.
+
+## Build your own app {#build-your-own}
 
 Start with [Build your first app](/docs/developers/start/first-app) for a complete local example. [Build a headless app](/docs/developers/extensions/headless) explains how to offer tools to your other apps.
