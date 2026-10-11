@@ -60,7 +60,7 @@ The part of a model that does not fit on the graphics card runs in system memory
 
 The Server keeps part of each graphics card free for your other programs. On Windows, when the graphics card is full, the system moves memory off it without an error, and what it moved runs much slower. If another program takes graphics memory and part of a loaded model moves off the card, **Loaded** shows how much moved. If more than 256 MiB has moved and the model isn't kept loaded, the Server unloads it once it is idle. The next request loads it again using the memory then available.
 
-When a mixture-of-experts model does not fit on the graphics card, the Server gives it larger batches, so it reads a long prompt several times faster.
+When a mixture-of-experts model does not fit on the graphics card, the Server can process prompts in larger batches. It increases the batch size only if you have not set one and the larger batch fits the memory budget.
 
 ## See what uses memory {#view}
 
