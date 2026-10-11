@@ -156,7 +156,7 @@ Beyond those programs, this level does not change what protects the user from an
 
 ### Tool calls from a click in a view {#a-click-in-a-view}
 
-A click inside a view counts as a user action. For a tool that changes something or sends data out, Full access and Auto allow the call; Supervised asks once unless an existing grant covers it. Tools with neither effect run without a card. A tool that changes something or sends data out runs only on a click. Without a click, Hearthscale refuses the view's call with an error.
+A click inside a view counts as a user action. For a tool that changes something or sends data out, Full access and Auto allow the call; Supervised asks for each call unless an existing grant covers it. Tools with neither effect run without a card. A tool that changes something or sends data out runs only on a click. Without a click, Hearthscale refuses the view's call with an error.
 
 A tool that only the app's views may call, and a tool of the app's bundled MCP server, run at every level on a click in a view outside a conversation, such as a view that fills a tab. The user accepted these tools with the app.
 

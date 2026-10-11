@@ -402,7 +402,7 @@ export interface ViewHostMethods {
    *  tile dims under the modal, and the modal's view fills the tile on a
    *  clear plate and draws its own box. It takes `input` as its tool
    *  input, `{}` when absent, and the tool its surface names is called
-   *  with it. One modal per tile: another replaces it. The app's
+   *  with it. One modal per tab: another replaces it. The app's
    *  requests draw above the modal. */
   'hearthscale/ui/open-modal': {
     params: { surface: string; input?: Record<string, unknown> };
@@ -412,7 +412,7 @@ export interface ViewHostMethods {
   'hearthscale/ui/close-modal': { params: Empty; result: Empty };
   /** Keeps a JSON value for this view's tab, which the host gives back in
    *  `hearthscale/widgetState`; it never reaches a model. The value takes
-   *  at most 64 KiB as JSON text. */
+   *  at most 65,536 UTF-16 code units as JSON text. */
   'hearthscale/ui/set-widget-state': { params: { state: unknown }; result: Empty };
   /** Lets the person pick files with the system's dialog, on a click
    *  inside the view and at every level, filtered by extension (`.png`),

@@ -145,7 +145,7 @@ Throw an error when the action failed, rather than report success because part o
 
 A view-only tool that changes something or sends data out runs at every level on the user's click inside a view that fills a tab, because the user accepted it with the app. See [Call a tool](/docs/developers/views#tools). The `@` list runs its tool at every level too.
 
-A [quick action](/docs/developers/apps/surfaces#quick-actions) and a [settings button](/docs/developers/apps/settings) are the user's own act as well. They run view-only tools at every level in the same way. They run any other tool at the app's level. A tool that changes something or sends data out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the user allowed it always.
+A [quick action](/docs/developers/apps/surfaces#quick-actions) and a [settings button](/docs/developers/apps/settings) are the user's own act as well. They run view-only tools at every level in the same way. They run any other tool at the app's level. A tool that changes something or sends data out runs at Full access and Auto. Supervised asks for each call unless a lasting grant covers it. In an app with no agent, the tool runs only with a lasting grant.
 
 ## Offer the tool to other apps {#offer-it-to-other-apps}
 
