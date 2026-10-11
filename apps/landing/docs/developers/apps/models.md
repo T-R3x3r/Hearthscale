@@ -1,13 +1,11 @@
 ---
 title: Run models
-description: Complete on the app's chat model, run image, music, speech, transcription and embedding jobs, and read what other apps run.
+description: Get completions from your app's chat model, run image, music, speech, transcription and embedding jobs, and list the other enabled apps.
 ---
 
-An app never names a model the person must have. An agent's `model` block states what a conversation needs; `models` states which kinds the app itself uses; and the backend runs both on the models the person has.
+Declare what your app needs from a model, rather than requiring a specific model. The agent's `model` block defines the requirements for conversations; `models` declares the kinds your backend uses directly. Hearthscale runs both on the user's available models.
 
-## Declare the kinds the app runs
-
-`models` names each kind the app itself runs, and whether the app works without it:
+## Declare the kinds of model your app uses {#declare-the-kinds-the-app-runs}
 
 ```json title="app.json"
 "models": {
@@ -17,29 +15,33 @@ An app never names a model the person must have. An agent's `model` block states
 }
 ```
 
-The kinds are `chat`, for the completions the backend asks for, and `embedding`, `image`, `music`, `speech` and `transcription`, for jobs. `required: true` says the app does not work without a model of that kind: its enable card and its Marketplace listing say it needs one.
+`models` names each kind your app runs itself, and whether the app works without it:
 
-The backend runs completions through `ctx.models` and jobs through `ctx.jobs`, and each is there only when `uses` names it, so name the ones you call:
+- `chat` is for the completions the backend asks for.
+- `embedding`, `image`, `music`, `speech` and `transcription` are for jobs.
+- `required: true` means the app does not work without a model of that kind. The enable card and the Marketplace listing then say that the app needs one.
+
+The backend runs completions through `ctx.models` and jobs through `ctx.jobs`. Each one exists only if `uses` names it, so name the ones you call:
 
 ```json title="app.json"
 "uses": ["models", "jobs"]
 ```
 
-Each declared kind, and the kind of the app's agent, gets a model picker in the composer of the app's chat, and a row on the app's settings page. The settings page chooses the model each kind runs on for the app. In the composer, the picker of the agent's kind chooses the model of the conversation, and every other picker chooses the app's model for its kind.
+Each declared kind, and the kind of the app's agent, gets a model picker in the composer of the app's chat and a row on the app's settings page. The settings page sets the app's model for each kind. In the composer, the picker for the agent's kind sets the model of the conversation, and every other picker sets the app's model for its kind.
 
 ## Which model runs {#effective}
 
-For a kind of the app, Hearthscale takes the first of these that is set:
+For each kind, Hearthscale takes the first of these that is set:
 
-1. For the agent's conversations, the model the person picked for the conversation in the composer.
-2. The model the person chose for the app: on its settings page, or in the composer for a kind other than the agent's.
-3. The default model the person set for the kind under **Settings → Providers**.
-4. For the agent's kind, the first model the manifest's `agent.model.recommend` names that meets the agent's need.
+1. For the agent's conversations, the model the user picked for the conversation in the composer.
+2. The model the user chose for the app: on its settings page, or in the composer for a kind other than the agent's.
+3. The default model the user set for the kind under **Settings → Providers**.
+4. For the agent's kind, the first model in the manifest's `agent.model.recommend` that meets the agent's need.
 5. The first model in the catalogue that meets the need.
 
-Steps 4 and 5 pass over a model that its Hearthscale Server says this computer cannot hold with room left for the person's other programs, so Hearthscale's own pick never crowds the computer. A model the person chose is never replaced: when it is not available, the request fails with the reason. When nothing runs a kind, the request fails with the reason in words, such as that no model on this computer leaves room for its other programs. The picker shows a choice from the last three steps as **Automatic** with the model's name.
+Steps 4 and 5 skip a model if its Hearthscale Server says this computer cannot hold it and still leave room for the user's other programs. This keeps automatic selection within the Server's memory limits. The picker shows a selection from the last three steps as **Automatic** with the model's name.
 
-`ctx.models.effective(kind)` answers the effective choice without running anything:
+Hearthscale never substitutes another model for the user's selection. If that model is unavailable, or no model can run the requested kind, the request fails with an explanation. For example, the error may report that no model leaves enough memory for other programs.
 
 ```javascript
 const chosen = await ctx.models.effective('chat');
@@ -47,11 +49,15 @@ if ('reason' in chosen) console.log(chosen.reason);
 else console.log(chosen.card, chosen.source);
 ```
 
-The answer is `{ card, source }`, where `source` is `session`, `app`, `role` for the person's default, or `automatic` for Hearthscale's own pick; or `{ card: null, reason }` when nothing can run the kind. For the `chat` kind of an app with an agent, a form can show it as "Automatic" with the model's name from `ctx.models.for()`; that list holds chat models only, and it rejects for an app with no agent.
+`ctx.models.effective(kind)` returns the model that would run, without running anything. It returns `{ card, source }`, where `source` is one of these:
 
-## Complete on the chat model
+- `app`: the app's model.
+- `role`: the user's default.
+- `automatic`: Hearthscale's own pick.
 
-`ctx.models.complete(request)` streams one completion on the chat model the person chose for the app; with none chosen, on the default chat model under **Settings → Providers**, and else on Hearthscale's own pick, the first chat model that leaves room for the computer's other programs. It does not use the model picked for a conversation, nor what the agent's `model` block needs, so for an app whose agent runs on `chat` it can run on another model than `models.effective('chat')` names.
+The shared result type also includes `session`, for a conversation's model. This method takes no conversation id, so it does not return that source. If nothing can run the kind, it returns `{ card: null, reason }`. For the `chat` kind of an app with an agent, a form can show the result as "Automatic" with the model's name from `ctx.models.for()`. That list holds chat models only, and `for()` rejects for an app with no agent.
+
+## Get a completion from the chat model {#complete-on-the-chat-model}
 
 ```javascript
 let text = '';
@@ -66,24 +72,33 @@ for await (const delta of ctx.models.complete({
 }
 ```
 
-A delta is `{ text, reasoning? }`, and one with `reasoning: true` carries the model's thinking. The stream ends with one last delta, `{ done: true, stop, usage?, toolCalls?, error? }`, where `stop` is `end_turn`, `tool_calls`, `length`, `cancelled` or `error`. The call never rejects: when no model can run the request, or the model fails, the last delta has `stop: 'error'` and the reason in `error`. Pass an `AbortSignal` as the second argument to cancel the stream; it then ends with `stop: 'cancelled'`.
+`ctx.models.complete(request)` streams one completion. It runs on the first of these:
+
+1. The chat model the user chose for the app.
+2. The default chat model under **Settings → Providers**.
+3. Hearthscale's own pick: the first chat model that leaves room for the computer's other programs.
+
+It does not use the model picked for a conversation, or what the agent's `model` block needs. For an app whose agent uses `chat`, the completion can therefore run on a different model from the one returned by `models.effective('chat')`.
+
+Each delta is `{ text, reasoning? }`. A delta with `reasoning: true` carries the model's thinking. The stream ends with one last delta, `{ done: true, stop, usage?, toolCalls?, error? }`. `stop` is `end_turn`, `tool_calls`, `length`, `cancelled` or `error`.
+
+The call never rejects. If no model can run the request, or the model fails, the last delta has `stop: 'error'` and the reason in `error`. To cancel the stream, pass an `AbortSignal` as the second argument. The stream then ends with `stop: 'cancelled'`. The signal must not already be aborted when you call `complete`; only an abort event after the call requests cancellation.
+
+Model tokens used by completions inside a tool's function count against the calling turn's budget when the function returns successfully. If the function throws, that usage is not charged to the turn.
 
 A request takes these fields:
 
-| Field       | Value                                                                                                                                                                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `messages`  | `{ role, content, toolCalls?, toolCallId? }`, where `role` is `system`, `user`, `assistant` or `tool`, and `content` is text or a list of parts: `{ type: 'text', text }`, and `{ type: 'image', asset, mediaType }` for a picture the app holds. Required. |
-| `tools`     | `{ name, description, parameters }` for each tool the model may call; its calls come back in the last delta's `toolCalls`.                                                                                                                                  |
-| `sampling`  | `{ temperature?, topP?, maxTokens? }`.                                                                                                                                                                                                                      |
-| `reasoning` | `none`, `auto` or `high`.                                                                                                                                                                                                                                   |
-| `format`    | `{ name?, schema }`: asks for JSON against the schema. A runtime that cannot do it refuses in its own words.                                                                                                                                                |
-| `context`   | The tokens of context your request needs at least. A Hearthscale Server loads the model with at least this many, or refuses the request in words before it runs; other providers use the context they have.                                                 |
-
-A call from inside a tool body counts against the budget of the turn that made the call.
+| Field        | Value                                                                                                                                                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `messages`   | Required. Each is `{ role, content, toolCalls?, toolCallId? }`. `role` is `system`, `user`, `assistant` or `tool`. `content` is text, or a list of `{ type: 'text', text }` and `{ type: 'image', asset, mediaType }` parts, for a picture the app holds. |
+| `tools`      | `{ name, description, parameters }` for each tool the model may call. Its calls come back in the last delta's `toolCalls`.                                                                                                                                |
+| `sampling`   | `{ temperature?, topP?, maxTokens? }`.                                                                                                                                                                                                                    |
+| `reasoning`  | `none`, `auto` or `high`.                                                                                                                                                                                                                                 |
+| `repeatable` | `true` asks for the same answer to the same request, as far as the runtime allows: a fixed seed, and on a Hearthscale Server no reuse of an earlier request's prompt cache.                                                                               |
+| `format`     | `{ name?, schema }`: asks for JSON that matches the schema. A runtime that cannot do this refuses with its own error.                                                                                                                                     |
+| `context`    | The minimum context length your request needs, in tokens. A Hearthscale Server loads the model with at least this much, or refuses the request with an error before it runs. Other providers use the context they have.                                   |
 
 ## Run a job
-
-`ctx.jobs.submit(kind, input)` starts one job on the model the app runs that kind on, and answers the job at once:
 
 ```javascript
 const job = await ctx.jobs.submit('embedding', { texts: ['Hello, Hearthscale'] });
@@ -101,37 +116,29 @@ const { bytes } = await ctx.assets.get(done.result[0]);
 const vectors = JSON.parse(new TextDecoder().decode(bytes));
 ```
 
-A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place. A job that a tool body submits in another app's conversation, as an offered tool does, belongs to that conversation, and your app holds its assets too, until it releases them with `ctx.assets.release`.
+`ctx.jobs.submit(kind, input)` starts one job on your app's model for that kind, and returns the job at once. A job can end before `submit` returns, so the listener alone can miss the end. Read the job with `ctx.jobs.get` once the listener is in place, as the example does.
 
-| Kind            | Input                                                   | Result                     |
-| --------------- | ------------------------------------------------------- | -------------------------- |
-| `image`         | `{ prompt, size? }`, such as `size: '1024x1024'`        | One picture asset.         |
-| `music`         | `{ prompt, seconds, lyrics? }`, `seconds` from 1 to 300 | One WAV asset.             |
-| `speech`        | `{ text, voice? }`                                      | One WAV asset.             |
-| `transcription` | `{ audio, language? }`, an asset                        | One text asset.            |
-| `embedding`     | `{ texts }`                                             | One JSON asset of vectors. |
+A job's `result` lists the assets it made. `ctx.jobs.get(id)` reads the job later, and `ctx.jobs.cancel(id)` stops it. See [Run model jobs](/docs/developers/apps/jobs).
 
-A job's `result` lists the assets it made; `ctx.jobs.get(id)` reads it later and `ctx.jobs.cancel(id)` stops it. See [Jobs](/docs/developers/apps/jobs).
+A job that a tool's function submits in another app's conversation, as a tool you offer to other apps does, belongs to that conversation. Your app holds its assets too, until it releases them with `ctx.assets.release`.
 
-An agent whose `tools` name the core `generate` tool makes pictures, music, speech and transcriptions itself, on the person's models; the app needs neither a `models` block nor an entry in `uses` for that.
+| Kind            | Input                                                        | Result                     |
+| --------------- | ------------------------------------------------------------ | -------------------------- |
+| `image`         | `{ prompt, size? }`, such as `size: '1024x1024'`             | One picture asset.         |
+| `music`         | `{ prompt, seconds, lyrics? }`, `seconds` from 1 to 300      | One WAV asset.             |
+| `speech`        | `{ text, voice? }`                                           | One WAV asset.             |
+| `transcription` | `{ audio, language? }`, `audio` a mono, 16-bit PCM WAV asset | One text asset.            |
+| `embedding`     | `{ texts }`                                                  | One JSON asset of vectors. |
 
-## Models for a conversation
+An agent whose `tools` name the core `generate` tool makes pictures, music, speech, transcriptions and embeddings itself, on the user's models. The app needs no `models` block and no entry in `uses` for this.
 
-`ctx.models.for()` lists the chat models Hearthscale can run now, each `{ id, name, provider }`, for an app with an agent. The list does not check them against the agent's `model` block: a conversation on a model that lacks what the agent needs fails with the reason. With `sessions.create`, `ctx.models.for(app)` and `ctx.models.effective(kind, app)` answer the same for another app, for a conversation this app starts there. See [Start conversations](/docs/developers/apps/sessions).
+## List the models for a conversation {#models-for-a-conversation}
 
-## The other apps
+For an app with an agent, `ctx.models.for()` lists the chat models Hearthscale can run now, each as `{ id, name, provider }`. The list does not check them against the agent's `model` block. A conversation on a model that lacks what the agent needs fails with an error that says why.
 
-`ctx.apps.list()` answers the enabled apps, so an app can reason about the others, such as offering a task for each app with an agent:
+With `sessions.create`, `ctx.models.for(app)` and `ctx.models.effective(kind, app)` return the same for another app, for a conversation your app starts there. See [Start conversations](/docs/developers/apps/sessions).
 
-| Field          | Value                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `id`, `name`   | The app's id and the name people see.                                                 |
-| `description`  | The manifest's description.                                                           |
-| `icon`         | `{ light, dark }`: the icon's file per colour scheme; `null` for an app with no icon. |
-| `agent`        | Whether the app has an agent, and so holds conversations.                             |
-| `capabilities` | The names of the tools it offers other apps.                                          |
-
-`ctx.apps.on('changed', fn)` calls `fn` each time the set of enabled apps changes, as when an app is enabled, disabled or removed. Read the list again there. A backend that is not running hears nothing, so read the list when it starts as well. This example keeps the ids in `ctx.store`, which needs `store` in `uses`:
+## List the other apps {#the-other-apps}
 
 ```javascript
 const refresh = async () => {
@@ -143,3 +150,13 @@ const refresh = async () => {
 };
 ctx.apps.on('changed', () => void refresh());
 ```
+
+`ctx.apps.list()` returns the enabled apps, for example to offer a task for each app with an agent. `ctx.apps.on('changed', fn)` calls `fn` each time the set of enabled apps changes, for example when an app is enabled, disabled or removed. Read the list again in `fn`. A backend that is not running receives no change events, so also read the list when the backend starts. The example keeps the ids in `ctx.store`, which needs `store` in `uses`.
+
+| Field          | Value                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------- |
+| `id`, `name`   | The app's id, and the name users see.                                                 |
+| `description`  | The manifest's description.                                                           |
+| `icon`         | `{ light, dark }`: the icon's file per colour scheme. `null` for an app with no icon. |
+| `agent`        | Whether the app has an agent, and so holds conversations.                             |
+| `capabilities` | The names of the tools it offers to other apps.                                       |

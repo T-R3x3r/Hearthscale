@@ -1,13 +1,13 @@
 ---
-title: Settings and mentions
-description: Declare settings that Hearthscale stores and shows on the app's settings page, and answer the composer's @ list with your app's items.
+title: Add settings and @ mentions
+description: Declare settings that Hearthscale stores and shows on your app's settings page, and add your app's items to the composer's @ list.
 ---
 
-Two parts of an app are drawn by Hearthscale from its manifest, so they look and work the same in every app: its settings, on its page in **Settings**, and its items in the composer's `@` list.
+Declare settings and mention search in your manifest. Hearthscale renders the settings on your app's settings page and includes your app's search results in the composer's `@` list, using the same controls across apps.
 
-## Settings
+## Declare settings {#settings}
 
-Declare each setting as a property of a JSON Schema object, with the value it has until the person changes it:
+Each setting is a property of a JSON Schema object, with the value it has until the user changes it.
 
 ```json title="app.json"
 "settings": {
@@ -26,15 +26,36 @@ Declare each setting as a property of a JSON Schema object, with the value it ha
 }
 ```
 
-A setting is a `boolean`, a `string`, a `number` or an `integer`, with a `title`, a `default`, and an optional `description`, which shows in a tooltip of its row. A string may take `enum`, `minLength`, `maxLength` and `pattern`; a number `minimum`, `maximum` and `multipleOf`. A setting's name starts with a letter and holds letters, digits and `_`. Each default must fit its own setting, or the manifest is refused.
+- A setting is a `boolean`, a `string`, a `number` or an `integer`, with a `title`, a `default`, and an optional `description`. The description shows in a tooltip on the setting's row.
+- A string can take `enum`, `minLength`, `maxLength` and `pattern`.
+- A number can take `minimum`, `maximum` and `multipleOf`.
+- A setting's name starts with a letter and has only letters, digits and `_`.
+- Each default must be valid for its setting, or the manifest is refused.
 
-The person finds them on the app's page in **Settings**, which the **App settings** entry of the rail button's menu opens too. The page draws each one with Hearthscale's own controls, in the groups of `layout`, where every setting sits in exactly one group: a switch for a boolean, a picker for a string with `enum`, and a field for any other. Without `layout`, the settings show in one group, in the order the schema declares them. Each change is stored as the person makes it: a switch or a pick at once, a field when it loses the focus or on Enter. A value the schema refuses is not stored: the page says why, such as `The value of "limit" must be <= 50.`, and the field goes back to the value before. Hearthscale stores the values on this computer, and keeps them when the app is removed, until the person deletes what it left behind.
+### Settings controls and layout
 
-A `tool` item of a group is a button that calls one of the app's tools with `{}`: one its views may call, or a tool of its MCP server. A tool whose result names a view opens that view in a modal over the settings; any other shows its text, or the words of its failure, in a tooltip of the button. A tool for the app's views alone, `"visibility": ["app"]`, is the usual choice. A press is the person's own act, as a [quick action](/docs/developers/apps/surfaces#quick-actions) is: a tool for the app's views alone, or a tool of its bundled MCP server, runs at every level, because the person accepted it with the app. Any other tool that changes something or sends data out runs with no card at Auto and above, and Supervised asks once, with a card that names the button.
+The settings are on the app's page in **Settings**. **App settings** in the rail button's menu opens the same page. Hearthscale draws each setting with one of these controls:
 
-### Read them
+- a switch for a boolean;
+- a picker for a string with `enum`;
+- a field for any other setting.
 
-The backend reads every value with `ctx.settings.get()` and hears each change with `ctx.settings.on('changed', fn)`, which needs no entry in `uses`:
+The page shows the settings in the groups of `layout`, and each setting must be in exactly one group. Without `layout`, the settings show in one group titled **Settings**, in the order the schema declares them.
+
+Hearthscale stores each change as the user makes it: a switch or a pick at once, and a field when it loses focus or on Enter. A value the schema refuses is not stored. The page shows the error, such as `The value of "limit" must be <= 50.`, and the field goes back to its earlier value.
+
+Hearthscale stores the values on this computer. It keeps them when the app is removed, until the user deletes what the app left behind.
+
+### Add a button that runs a tool
+
+A `tool` item in a group is a button that calls one of the app's tools with `{}`. The tool can be one the app's views may call, or a tool of the app's MCP server. A tool only for the app's views, `"visibility": ["app"]`, is the usual choice.
+
+- If the tool's result names a view, the view opens in a modal over the settings.
+- Otherwise the button's tooltip shows the result's text, or the error if the tool failed.
+
+A click on the button follows the same rules as a [quick action](/docs/developers/apps/surfaces#quick-actions). A tool only for the app's views, or a tool of the app's bundled MCP server, runs at every level, because the user accepted it with the app. A tool with a lasting grant also runs at every level. Without such a grant, an app with no agent cannot run any other tool that modifies data or makes outbound requests. In an app with an agent, such a tool runs with no card at Auto and above. At Supervised, a tool without a lasting grant shows a card naming the button on each click.
+
+### Read the settings {#read-them}
 
 ```javascript
 let { units, limit } = await ctx.settings.get();
@@ -43,7 +64,7 @@ ctx.settings.on('changed', (values) => {
 });
 ```
 
-A view reads them from the host context as `hearthscale/settings`, and hears each change with the host context's change:
+The backend reads every value with `ctx.settings.get()`, and gets each change with `ctx.settings.on('changed', fn)`. Neither needs an entry in `uses`.
 
 ```javascript
 const settings = app.getHostContext()?.['hearthscale/settings'];
@@ -52,17 +73,17 @@ app.onhostcontextchanged = (changed) => {
 };
 ```
 
-`ctx.settings.get()` rejects, and the host context holds no settings, for an app that declares none.
+A view reads the settings from the host context as `hearthscale/settings`, and gets each change as a change of the host context.
 
-## Mentions {#mentions}
+For an app that declares no settings, `ctx.settings.get()` rejects with `<app name> declares no settings`, and the host context has no settings.
 
-When the person types `@` in the composer, the list shows the items of every enabled app that declares `mentions`: a note, a part, a contact. A picked item rides the message, and the model reads the app, the item's name, its title and media type when you give them, and its address, and reaches it through the app's tools.
+## Add your app's items to the @ list {#mentions}
 
 ```json title="app.json"
 "mentions": { "tool": "search_mentions" }
 ```
 
-The tool takes `{ query }`, the words typed after `@`, empty for none, and answers `{ items }` as its structured result. Each item is an MCP resource link: the `uri` your app resolves it by, its `name`, and optionally the `title` the list shows in place of the name and a `mimeType`.
+When the user types `@` in the composer, the list shows the items of every enabled app that declares `mentions`, such as a note, a part or a contact. The selected item is attached to the message. The model reads the app, the item's name, its title and media type if you give them, and its address. It reaches the item through the app's tools.
 
 ```javascript
 tools: {
@@ -73,4 +94,13 @@ tools: {
 },
 ```
 
-The tool may be a tool of the app's MCP server; `hearthscale import` turns the tool that OpenAI's `mentions/search` extension marks into this field. Declare it with `"visibility": ["app"]` when no agent needs it. The `@` list is a consent fact: once the person enables the app, it runs as they type, at every permission level, so keep the tool to reading. An app whose search fails, or answers no `{ items }`, shows no items, and your app's log says why.
+The tool receives `{ query }`, where `query` is the text typed after `@`, or an empty string if nothing has been typed. It returns `{ items }` as its structured result. Each item is an MCP resource link:
+
+- `uri`: the address your app finds the item by.
+- `name`: the item's name.
+- `title`: optional. The list shows it in place of the name.
+- `mimeType`: optional.
+
+The tool can be a tool of the app's MCP server. `hearthscale import` turns the tool that OpenAI's `mentions/search` extension marks into this field. Declare the tool with `"visibility": ["app"]` if no agent needs it.
+
+The enable card lists the `@` list's tool under **Would allow**. Once the user enables the app, the tool runs as they type, at every permission level, so make it read only. If the search fails, or returns no `{ items }`, the list shows no items from your app. Your app's log then has a line that starts with `the mention search failed:` and gives the reason.

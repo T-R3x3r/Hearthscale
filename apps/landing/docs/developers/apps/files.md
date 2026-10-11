@@ -1,13 +1,13 @@
 ---
 title: Open files and links
-description: Open the person's files in your app's view, read and write them, and open your app on an address with a deep link.
+description: Open the user's files in your app's views, read and write them, and open your app at an address with a deep link.
 ---
 
-An app can be where a kind of file opens: a 3D model, a spreadsheet, a recording. And it can be opened on an address of its own, from a link in a reply, another app's view or the system.
+Your app can open files such as 3D models, spreadsheets and recordings. You can also use deep links to open a specific address in your app from a conversation, another app's view or the operating system.
 
-## Open a kind of file {#opens}
+## Open files by extension {#opens}
 
-A view surface lists the file extensions it opens, and needs the `tab` placement to show them:
+`opens` lists the file extensions a view surface opens. The surface needs the `tab` placement to show them. Only one surface per app can handle a given extension, but other apps can handle the same extension.
 
 ```json title="app.json"
 "surfaces": [
@@ -23,13 +23,15 @@ A view surface lists the file extensions it opens, and needs the `tab` placement
 ]
 ```
 
-When the person opens such a file, such as a file of theirs that a message names, a file of a turn's [changed files](#changed) or a file a view opens, it opens in a tab of your surface beside the conversation, one tab for each file; the same file again brings its tab forward. Where the extension has more than one place to open, a menu asks the person where: each enabled app that opens it and can run, and the system's own app for a kind the system shows without running it, such as a picture, a PDF or a text file. The person can make one choice the default for that extension, and then files of it open there with no menu. The **Files** section of **Settings → General** lists each default, with **Choose each time** to drop it, and a default holds only while its app can open the kind, so it goes when the app is removed, switched off or waiting for a review. One surface of an app opens each extension; another app may open the same one.
+When the user opens such a file, it opens in a tab of your surface beside the conversation, one tab for each file. This includes files mentioned in messages, files in a turn's [changed files](#changed) and files opened from a view. Opening the same file again brings its tab to the front.
 
-The view receives the file as its tool input, `{ file: { name, resourceUri } }` (`FileInput` in `@hearthscale/app`): the file's name, and an address that Hearthscale resolves for your app's views alone. The surface's `tool` is called with the same input as the view starts, with no click, so it must be a tool that changes nothing and sends nothing out. The tab keeps its file through a restart.
+If several apps can open the extension, the user chooses one from a menu. The menu lists each enabled app that opens the extension and can run, and the system's default app for a kind the system shows without running it, such as a picture, a PDF or a text file.
+
+The user can make one choice the default for the extension. Files of that kind then open there with no menu. The **Files** section of **Settings → General** lists each default, with **Choose each time** to remove it. Hearthscale removes the default if the app is removed, disabled, awaiting review, unable to run on this computer or no longer able to open that extension.
+
+The view receives the file as its tool input, `{ file: { name, resourceUri } }` (`FileInput` in `@hearthscale/app`). `name` is the file's name, and `resourceUri` is an address that Hearthscale resolves only for your app's views. Hearthscale calls the surface's `tool` with the same input as the view starts, with no click, so the tool must neither modify data nor make outbound requests. The tab keeps its file after a restart.
 
 ### Read, watch and write the file
-
-The view hears its tool input in `ontoolinput`, and reads the file with `resources/read`, the library's `readServerResource`, on its `resourceUri`:
 
 ```javascript
 app.ontoolinput = async ({ arguments: input }) => {
@@ -40,7 +42,12 @@ app.ontoolinput = async ({ arguments: input }) => {
 };
 ```
 
-A file comes as text, or as base64 in `blob` when it holds a NUL byte; the read's `_meta["openai/resource"]` asks for one or the other with `{ representation: "blob" }` or `{ representation: "text" }`. Text replaces bytes that are not UTF-8, so read a file that may hold such bytes as a blob before you write it back. `etag` names the version read, and `writable` whether the view may replace it. `openai/resources/write` replaces it, with `text` or `blob`, and with `ifMatch` set to the version the view read:
+The view receives its tool input in `ontoolinput`. It reads the file with `resources/read` (`readServerResource` in the library) on the file's `resourceUri`.
+
+- The file comes as text, or as base64 in `blob` if it holds a NUL byte.
+- To ask for one form, set the read's `_meta["openai/resource"]` to `{ representation: "blob" }` or `{ representation: "text" }`.
+- The text form replaces bytes that are not valid UTF-8. If a file can hold such bytes, read it as a blob before you write it back.
+- `etag` names the version you read, and `writable` says whether the view may replace the file.
 
 ```javascript
 const answer = await app.request(
@@ -49,37 +56,65 @@ const answer = await app.request(
 );
 ```
 
-The answer is `{ outcome: "saved", etag }`, `{ outcome: "conflict", etag }` when the file changed on disk since the read, with nothing written, or `{ outcome: "too-large", maxBytes }` past 64 MiB. A write with no `ifMatch` replaces the file whatever it holds, and a write to a read-only file is refused in words. The file keeps its permissions, and a link stays a link. `resources/subscribe` on the address tells the view with `notifications/resources/updated` when the file changes on disk, except by its own write.
+`openai/resources/write` replaces the file with `text` or `blob`. Set `ifMatch` to the version the view read. The response is one of these:
 
-A tool call the view makes to its app's MCP server carries the file's path, on the computer that runs the platform, as `_meta["openai/resource"].path`, which the view itself never sees. A bundled server reaches files only in its own package and its data folder, so for it the path names the file and does not open it.
+- `{ outcome: "saved", etag }`: the file is written.
+- `{ outcome: "conflict", etag }`: the file changed on disk since the read, and nothing is written.
+- `{ outcome: "too-large", maxBytes }`: the file would be larger than 64 MiB.
+
+A write request larger than 128 MiB, such as a blob of more than about 96 MiB, fails with HTTP status 413 instead. A write with no `ifMatch` replaces the file whatever it holds. A write to a read-only file is refused with `this file is read only, so it is not written`. A write preserves the permissions exposed by the operating system's file permissions API. It replaces the file atomically and does not explicitly copy its owner, access control lists or extended attributes. A link stays a link.
+
+`resources/subscribe` on the address sends the view `notifications/resources/updated` each time the file changes on disk, except through the view's own writes.
+
+When the view calls a tool of its app's MCP server, the call carries the file's path as `_meta["openai/resource"].path`. The path is on the computer that runs the platform daemon, and the view never sees it. A bundled server reaches files only in its package and its data folder, so for a bundled server the path names the file but cannot open it.
 
 ### Open a file from a view
-
-A view whose app names `files.open` in `uses` opens a file by its absolute path, on a click, with `openai/files/open`:
 
 ```javascript
 await call('openai/files/open', { path: '/Users/morgan/parts/bracket.stl' });
 ```
 
-The file must lie in a folder of the app's own: one the person gave it, its data folder or a project's folder. Any other is refused with `This file is outside the folders and files the person gave this app and its own.`, and a file or a folder inside a folder that holds credentials or a browser profile is refused too, in an app below Bypass all permissions and in the system's own app and file manager at every level. The file opens as one the person opens: in the person's default for its extension, in its one place, or after the menu asks where, over the view. Its places are the surfaces that open its extension, and the system's own app when the system shows its kind without running it; a kind with no place is refused in words. A folder of the app's own shows in the system's file manager; any other folder is refused in words.
+With `files.open` in `uses`, a view opens a file by its absolute path with `openai/files/open`, on the user's click. The file must be in a folder or file the user gave the app, in the app's data folder or in one of its project folders. Any other file is refused with `This file is outside the folders and files the person gave this app and its own.`
 
-A view also lets the person pick files with `hearthscale/ui/select-files`, on a click, at every level and with no entry in `uses`, which answers them as opened files to read the same way; see [Files the view asks for](/docs/developers/views/context#files-the-view-hands-over-and-files-it-asks-for).
+A path in a folder that holds credentials, a browser profile or a key store, or in Hearthscale's data folder outside the workspaces and memory stores, is refused with `This path holds credentials or another program’s secrets, so it is not opened.` For a file that opens in an app, this applies when that app is below Bypass all permissions. For a file that opens in the system's default app, and for any folder, it applies at every level.
 
-## Deep links {#links}
+Hearthscale uses the default for the extension, opens the file directly if there is only one handler, or shows a menu over the view. Available handlers are app surfaces that declare the extension and, for file types the system can display without executing them, the system's default app.
 
-A link opens a surface of your app on an address of its own:
+- A file with no available handler is refused with `the system runs a file of this kind, so it does not open here`.
+- A missing file is refused with `This file does not exist.`
+- One of the app's folders opens in the system's file manager. Any other folder is refused with `This folder is outside the folders the person gave this app and its own.`
+
+A view can also let the user pick files with `hearthscale/ui/select-files`, on a click. It works at every level and needs no entry in `uses`. It returns the picked files as opened files, which the view reads the same way. See [Files the view asks for](/docs/developers/views/context#files-the-view-hands-over-and-files-it-asks-for).
+
+## Open your app with a deep link {#links}
 
 ```text
 hearthscale://open?app=parts&surface=viewer&path=%2Fparts%2Fbracket
 ```
 
-`path` is percent-encoded and starts with `/`; without it, the surface opens on no address. The surface must be placed in the `rail` or a `tab`, and the app must be enabled and able to run; a link that cannot open says why in a notice, **The link did not open**. A `web` surface opens on no address, so a link to one names no `path`. The surface opens in the focused tile, or a tab that shows it comes forward, and the view reads the address from the host context as `openai/deepLink`, `{ url }`. A view that already shows hears the new address as a change of its host context, in the same document.
+A deep link opens a surface of your app at an address that your app defines. `path` is percent-encoded and starts with `/`. Without `path`, the surface opens with no address. A `web` surface always opens with no address, so a link to one has no `path`.
 
-A link opens this way from the system once Hearthscale is installed, from a reply in a conversation, and from a view, on a click, with `ui/open-link`, which opens only `https:` and `hearthscale:` links. A view whose app names `surfaces.open` in `uses` opens a surface of its app, or of another, beside its tile with `hearthscale/surfaces/open`, on a click; its `path` is the address itself, starting with `/`, not percent-encoded. With a `session` and no `surface`, it opens that conversation in its own app; a `surface` and a `session` together are refused.
+The surface must have the `rail` or `tab` placement, and the app must be enabled and able to run. If the link cannot open, a system notification, **The link did not open**, says why.
 
-## Changed files {#changed}
+The surface opens in the focused tile. If it is already open, Hearthscale brings that tab to the front. The view reads the address from the host context as `openai/deepLink`, `{ url }`. An open view receives the new address through a host context update, without reloading.
 
-Under a reply, the card **Changed N files** lists the files the turn changed, and the person opens each file that has a place to open from it. A view surface placed in the `rail` or a `tab` takes these files by naming what it shows in `shows`:
+Users can open a deep link:
+
+- from the system, once Hearthscale is installed;
+- from a reply in a conversation;
+- from a view, on a click, with `ui/open-link`, which opens only `https:` and `hearthscale:` links.
+
+### Open a surface from a view
+
+With `surfaces.open` in `uses`, a view opens a surface of its own app, or of another app, with `hearthscale/surfaces/open`, on a click.
+
+- `path` is the address itself: it starts with `/` and is not percent-encoded. A `path` with no `surface` is refused.
+- With a `session` and no `surface`, it opens that conversation in its app.
+- A call with both a `surface` and a `session` is refused.
+
+A view under a result in a conversation opens the surface beside the tile that shows the conversation. A view in a tab opens it beside the focused tile.
+
+## Show a turn's changed files {#changed}
 
 ```json
 {
@@ -92,11 +127,20 @@ Under a reply, the card **Changed N files** lists the files the turn changed, an
 }
 ```
 
-- `change`: a file whose change the working tree of its git repository holds opens in the app whose view shows changes.
-- `file`: any other file the turn changed opens in the app whose view shows files, in its folder.
+Under a reply, a card such as **Changed 3 files** lists the files the turn changed. The user can open each file that has an available handler. A view surface with the `rail` or `tab` placement takes these files when `shows` names what it shows:
 
-Each opens in the one enabled app that shows it; with none, or with several, the file opens as the person opens any file, by the rules above. Before the view opens, Hearthscale gives the app read access to the repository or the file's folder, the same lasting grant a folder the person picks for the app makes, which shows under **Settings → Permissions**. The surface opens beside the conversation on the address `/?path=<absolute path>`, the path percent-encoded, which the view reads as `openai/deepLink`, as for a deep link.
+- `change`: the view shows changes. A file with a change in its Git working tree opens here. Hearthscale finds the repository with the access of the app on screen, so a file in a repository that app cannot read counts as `file`.
+- `file`: the view shows files. Any other file the turn changed opens here, in its folder.
 
-## Web links
+If exactly one enabled app declares the matching `shows` value, Hearthscale opens the file there. Otherwise it uses the [file-opening rules above](#opens).
 
-A web link in a reply, or an `https:` link a view opens, opens in a tab of the browser app the person picked under **Open web links in** in **Settings → General**. With no pick, it opens in the one browser app when there is exactly one, and otherwise in the system's browser; a link in the browser app's own view opens in the system's browser too. An app becomes a browser the person may pick when a view surface of it, placed in a `tab`, opens `https:` or `http:`; see [Build a browser](/docs/developers/views/web#browser).
+Before the view opens, Hearthscale gives the app read access to the repository or to the file's folder, if the app cannot read it yet. This is the same lasting grant that a folder the user picks for the app makes, and it shows under **Settings → Permissions**. The surface opens beside the conversation at the address `/?path=<absolute path>`, with the path percent-encoded. The view reads it as `openai/deepLink`, as for a [deep link](#links).
+
+## Open web links in a browser app {#web-links}
+
+A web link in a reply, or an `https:` link that a view opens, opens in a tab of the browser app the user picked under **Open web links in** in **Settings → General**. A reply also opens `http:` links this way.
+
+- With no selection, or if the selected app is unavailable, the link opens in the browser app if there is exactly one, and otherwise in the system's browser.
+- A link from a view of the browser app itself opens in the system's browser.
+
+Your app becomes a browser that the user can pick when one of its view surfaces with the `tab` placement opens `https:` or `http:`. See [Build a browser](/docs/developers/views/web#browser).
