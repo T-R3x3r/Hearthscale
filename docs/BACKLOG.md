@@ -74,6 +74,8 @@ person's decision or on a step outside the repository.
 
 ## Faults in the daemon, the Server and views
 
+- **Importing a remote MCP app with view network hosts.** `hearthscale import` writes an `environment` for the hosts, but package validation rejects it when the app has only remote servers and `ui://` views.
+
 - **The reply of a turn that ended with none.** `wait_agents` and a
   backend's `sessions.wait` answer a turn that ended before its first
   reply, such as a failed or a cancelled one, with the text of an earlier

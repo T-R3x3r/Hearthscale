@@ -31,7 +31,7 @@ Verification starts for the listed version, and new listed releases are checked 
 The runner:
 
 1. Checks out the release tag from the source repository, and finds the folder whose manifest names the listing's id.
-2. Installs dependencies without lifecycle scripts when `pnpm-lock.yaml` or `package-lock.json` is present in the package folder or repository root.
+2. Installs dependencies without lifecycle scripts in the package folder, or the repository root if only that has a `package.json`. It uses `pnpm-lock.yaml` or `package-lock.json` when present, otherwise `npm install`.
 3. Builds the package as `hearthscale pack` does.
 4. Compares every file with the release asset. Line endings are normalized first, so a checkout with CRLF matches one with LF.
 

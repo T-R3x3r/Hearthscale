@@ -58,7 +58,7 @@ server.registerTool(
   'echo',
   {
     title: 'Echo',
-    description: 'Answers the given text back unchanged.',
+    description: 'Returns the text with an echo: prefix.',
     inputSchema: { text: z.string().describe('The text to echo') },
     annotations: { readOnlyHint: true },
   },
