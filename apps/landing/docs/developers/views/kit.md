@@ -1,13 +1,11 @@
 ---
-title: The UI kit
+title: Draw a view with the UI kit
 description: Draw a view with Hearthscale's classes, tokens, React parts and the whole Remix Icon set.
 ---
 
-The UI kit, `@hearthscale/app-ui`, is the part of Hearthscale's design system an app's view may draw with: the tokens, the public `hs-*` classes, React parts built from them, and every icon of [Remix Icon](https://remixicon.com/). A view drawn with it looks like the rest of Hearthscale and follows the person's theme, colourway and colour scheme, with nothing of its own to keep in step.
+The UI kit, `@hearthscale/app-ui`, is the part of Hearthscale's design system that a view can draw with: the tokens, the public `hs-*` classes, React parts built from them, and every icon of [Remix Icon](https://remixicon.com/). A view drawn with it looks like the rest of Hearthscale and follows the user's theme, colourway and colour scheme, and you have nothing to keep in sync.
 
-## What every view already has
-
-Hearthscale loads the kit into every view it builds from your package: the stylesheet with the tokens and the `hs-*` classes, and the Remix Icon font with its `ri-*` classes. The view's document is the theme root, `<html class="hs-shell hs-view" data-theme="dark">`, with `light` in the light scheme, so you bundle no stylesheet of the kit. Write the classes:
+## Use the classes and tokens {#what-every-view-already-has}
 
 ```html
 <button class="hs-button" data-variant="secondary" data-size="sm">
@@ -15,19 +13,23 @@ Hearthscale loads the kit into every view it builds from your package: the style
 </button>
 ```
 
-`CLASSES.md` in the package's `dist/` folder, `node_modules/@hearthscale/app-ui/dist/` once you install it, lists every public class, and `TOKENS.md` beside it every token with its dark and light value, as the [classes](/docs/developers/themes/classes) and [tokens](/docs/developers/themes/tokens) pages do. A view may use every class there. Give your own rules tokens for every colour, corner, size and duration, such as `color: var(--mut)` or `border-radius: var(--r-card)`, so a theme and a colourway reach your view as they reach the rest of the window.
+Hearthscale loads the kit into every view it builds from your package: the stylesheet with the tokens and the `hs-*` classes, and the Remix Icon font with its `ri-*` classes. The view's document is the theme root, `<html class="hs-shell hs-view" data-theme="dark">`, with `light` in the light scheme. So you bundle no stylesheet of the kit, and you write the classes.
 
-A `ui://` view that an MCP server serves gets no kit: it keeps the MCP Apps style variables of the host context instead. See [Wear the host's look](/docs/developers/views#look).
+`CLASSES.md` in the package's `dist/` folder lists every public class, and `TOKENS.md` beside it lists every token with its dark and light value. After you install the package, they are in `node_modules/@hearthscale/app-ui/dist/`. The [classes](/docs/developers/themes/classes) and [tokens](/docs/developers/themes/tokens) pages list the same. A view may use every class there.
 
-## Icons
+In your own CSS rules, use tokens for every colour, corner, size and duration, such as `color: var(--mut)` or `border-radius: var(--r-card)`. Then a theme and a colourway reach your view as they reach the rest of the window.
 
-Every Remix Icon is there by its name on remixicon.com:
+A `ui://` view that an MCP server serves gets no kit. It uses the MCP Apps style variables of the host context instead. See [Match Hearthscale's look](/docs/developers/views#look).
+
+## Add an icon {#icons}
 
 ```html
 <i class="hs-icon ri-mail-line"></i>
 ```
 
-The mark takes the colour of the text around it, and the font size around it. `hs-icon` gives it the box of its size and the states of the design system's drawn marks: the dim ink in a picker or a search field, and the press of the control it sits in. Draw no icon by hand. The kit carries Remix Icon 4.8.0, under the Apache License 2.0.
+Every Remix Icon is there, by its name on remixicon.com.
+
+The icon takes the colour and the font size of the text around it. `hs-icon` gives it a box of its size and the states of the design system's icons: the dim colour in a picker or a search field, and the pressed look of the control it sits in. Do not draw an icon by hand. The kit carries Remix Icon 4.8.0, under the Apache License 2.0.
 
 ## Draw with React
 
@@ -58,7 +60,7 @@ await app.connect(new PostMessageTransport(window.parent, window.parent));
 createRoot(document.body.appendChild(document.createElement('div'))).render(<Notes />);
 ```
 
-Bundle the view into one ES module under `views/`, with React and the kit inside it and the MCP Apps library left out, because Hearthscale gives every view its own copy:
+Bundle the view into one ES module under `views/`. Put React and the kit inside it, and leave the MCP Apps library out, because Hearthscale gives every view a copy:
 
 ```javascript title="build.mjs"
 import { build } from 'esbuild';
@@ -75,9 +77,9 @@ await build({
 });
 ```
 
-Run `node build.mjs` before `hearthscale dev`, or with each change; `hearthscale dev` copies `views/` as it is. Keep `node_modules` and your sources out of `views/`.
+Run `node build.mjs` before `hearthscale dev`, and after each change. `hearthscale dev` copies `views/` without changes. Keep `node_modules` and your sources out of `views/`.
 
-esbuild builds the view and checks no types. TypeScript and the React types let your editor and `npx tsc` check the parts and the icon names, with this `tsconfig.json`:
+esbuild builds the view but checks no types. With TypeScript and the React types, your editor and `npx tsc` check the parts and the icon names. Use this `tsconfig.json`:
 
 ```json title="tsconfig.json"
 {
@@ -107,15 +109,24 @@ esbuild builds the view and checks no types. TypeScript and the React types let 
 | Dialogs        | `ShellConfirm`                                                                             |
 | Icons          | `Icon`                                                                                     |
 
-Each part draws the same `hs-*` classes as the same part in Hearthscale, so a theme reaches it as it reaches the shell. `<Icon name="mail-line" size={16} />` draws the same mark as the class, and its `name` is typed: your editor completes every icon's name and refuses one that does not exist.
+Each part draws the same `hs-*` classes as the same part in Hearthscale, so a theme reaches it as it reaches the rest of the window. `<Icon name="mail-line" size={16} />` draws the same icon as the class. Its `name` is typed: your editor completes every icon name and refuses one that does not exist.
 
-Give each action a label that names it. Where a reason is needed, give it in a tooltip with `useFloatingTips`, not in a line of text under the action.
+Give each action a label that names it. If you need to give a reason, put it in a tooltip with `useFloatingTips`, not in a line of text under the action.
 
-A `MenuSurface` without `keyboard` closes when the pointer leaves both the element it opened from and the menu. On the way between them it stays open: the pointer may cross the triangle from where it left that element to the menu's near edge, so it reaches any row. An `MSub` flyout closes the same way from its row. A `MenuSurface` with `keyboard` takes the focus instead, and closes on a press outside it, Escape or Tab.
+### How menus close {#menus}
 
-## Previews outside Hearthscale
+A `MenuSurface` without `keyboard` closes when the pointer leaves it. It stays open while the pointer is on the element it opened from, on the menu, or on the way between the two. The way is the band straight between them, and the triangle from the point where the pointer left the element to the menu's near edge, so the pointer can reach any row.
 
-For a preview page or a component story, import the two sheets and give the page the root Hearthscale gives a view, on the plate a view sits on:
+- If the menu opens while the pointer is elsewhere, for example from a key press, it stays open until the pointer has been on the element or on the menu.
+- Escape closes the menu.
+- An `MSub` flyout closes the same way, with its row as the element it opened from. While the pointer is on a flyout or on the way to it, the menu under it stays open too.
+- A row opens its flyout only while no other row of the menu has one open.
+
+A `MenuSurface` with `keyboard` takes the focus instead. The arrow keys, Home and End move between rows. It closes on a click outside it and the element it opened from, on Escape or Tab, and when the window loses the focus.
+
+## Preview a view outside Hearthscale {#previews-outside-hearthscale}
+
+For a preview page or a component story, import the two stylesheets. Give the page the root that Hearthscale gives a view, on the background a view sits on:
 
 ```js
 import '@hearthscale/app-ui/ui.css';
@@ -126,17 +137,17 @@ import '@hearthscale/app-ui/remixicon.css';
 <html class="hs-shell hs-view" data-theme="dark" style="background: var(--win)"></html>
 ```
 
-## The rail icon
-
-The rail shows the `icon` of your `app.json` 18 pixels square, beside Hearthscale's own marks. Draw it to sit among them:
-
-- **A 20-pixel grid.** A square `viewBox="0 0 24 24"` with the shape inside the central 20 by 20, with 2 units clear on every side.
-- **One colour.** The weight of Remix Icon's line marks, with no gradient, no shadow and no text.
-- **`currentColor`.** Draw every shape in `currentColor` and set the ink once, on the root. The rail shows the icon as a picture, which takes no colour from the page, so give one file per scheme, the two differing in that one colour: `#111111` in the light file and `#ffffff` in the dark file.
+## Draw the rail icon {#the-rail-icon}
 
 ```json title="app.json"
 "icon": { "light": "assets/icon-light.svg", "dark": "assets/icon-dark.svg" }
 ```
+
+The rail shows the `icon` of your `app.json` at 18 pixels square, beside Hearthscale's icons. Draw it to match them:
+
+- **A 20-pixel grid.** A square `viewBox="0 0 24 24"`, with the shape inside the central 20 by 20 and 2 units clear on every side.
+- **One colour.** The line weight of Remix Icon's line icons, with no gradient, no shadow and no text.
+- **`currentColor`.** Draw every shape in `currentColor` and set the colour once, on the root. The rail shows the icon as a picture, which takes no colour from the page. So give one file per scheme, with only that colour different: `#111111` in the light file and `#ffffff` in the dark file.
 
 ```svg title="assets/icon-light.svg"
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" color="#111111">
