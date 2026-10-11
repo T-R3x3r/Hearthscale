@@ -1,77 +1,87 @@
 ---
 title: Install Hearthscale
-description: Download the desktop app and complete your first setup.
+description: Download the desktop app, install it and set it up.
 ---
 
-Download **Hearthscale** from the [download page](/download) on the computer where you want to work. Choose the desktop app for conversations, files and apps. Choose [Hearthscale Server](/docs/server/start/install) when you only want that computer to run models.
+Download **Hearthscale** from the [download page](/download) on the computer you work on. Choose the desktop app for conversations, files and apps. Choose [Hearthscale Server](/docs/server/start/install) when you only want that computer to run models.
 
 ## Install the desktop app
 
-::::steps
-:::step
-
 ### Choose your download
 
-The download page offers Hearthscale for Windows 10 and 11 and for 64-bit Linux. A platform marked **Coming soon** has no installer to download.
-:::
-:::step
+The download page has Hearthscale for Windows 10 and 11 and for 64-bit Linux. A platform marked **Coming soon** has no installer to download.
 
-### Run the installer
+### Install on Windows {#run-the-installer}
 
-On Windows, open the downloaded installer, choose the install folder and choose **Install**. Keep an internet connection available while it downloads the application. Its **Your setup** step then offers the models that fit this computer: download the ones you want, or choose **Skip** when another computer runs Hearthscale Server for you. You can add models later.
+The Windows downloads are not signed yet, so Windows does not know who made them.
 
-The Windows downloads are not signed yet, so Windows does not know who made them. Your browser may say the file is not commonly downloaded: in Edge, choose **Keep** in the download's **…** menu, then **Show more** and **Keep anyway**; in Chrome, choose **Keep**. When you open the installer, a window says "Windows protected your PC": choose **More info**, check that the app is `Hearthscale-Setup-x64.exe`, and choose **Run anyway**. Smart App Control, when it is on, blocks the installer with no way past.
+1. Download the installer. Your browser may say that the file is not commonly downloaded. In Edge, open the download's **…** menu, choose **Keep**, then **Show more** and **Keep anyway**. In Chrome, choose **Keep**.
+2. Open the installer. A window says "Windows protected your PC". Choose **More info**, check that the app is `Hearthscale-Setup-x64.exe`, and choose **Run anyway**.
+3. Choose the install folder and choose **Install**. The installer downloads Hearthscale, so stay connected to the internet.
+4. The **Your setup** step lists the models that fit this computer. Select the ones you want and choose **Download**. Choose **Skip** when another computer runs Hearthscale Server for you. You can add models later.
 
-On Linux, Hearthscale is an AppImage. It needs FUSE 2, and its sandbox needs bubblewrap:
+If Smart App Control is on, it blocks the installer, and there is no way past it.
+
+### Install on Linux
+
+Hearthscale for Linux is an AppImage. It needs FUSE 2, and its sandbox needs bubblewrap:
 
 ```sh
 sudo apt install libfuse2t64 bubblewrap   # Ubuntu 24.04 and later
 sudo apt install libfuse2 bubblewrap      # Ubuntu 22.04
 ```
 
-On Ubuntu 23.10 or later, also download `hearthscale.apparmor` from the same release and install it, or Hearthscale and its sandbox cannot start:
+On Ubuntu 23.10 or later, also download `hearthscale.apparmor` from the same release and install it. Without it, Hearthscale and its sandbox cannot start.
 
 ```sh
 sudo install -m 644 hearthscale.apparmor /etc/apparmor.d/hearthscale
 sudo apparmor_parser -r /etc/apparmor.d/hearthscale
 ```
 
-Then make the AppImage executable and run the file itself, without extracting it:
+Make the AppImage executable and run the file itself. Do not extract it.
 
 ```sh
 chmod +x Hearthscale-x86_64.AppImage
 ./Hearthscale-x86_64.AppImage
 ```
 
-:::
+## Set up Hearthscale
+
+::::steps
 :::step
 
 ### Complete setup
 
-Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, let you sign in so your computers find one another (you can skip this), explain where your data goes, and ask whether to share performance reports. On Windows, **Enable the sandbox** sets up the [fence](/docs/app/settings/permissions#sandbox) after one administrator prompt, which names `srt-win.exe` from an unknown publisher: choose **Yes**. When a model you chose is still downloading, a step shows its progress. **Finish** closes the steps.
+Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, offer an optional sign-in so your computers can find one another, explain where your data goes, and ask whether to share performance reports.
 
-The steps read what this computer already has, so a step you have completed shows as done. You can see them again from **Settings → General → Show onboarding**.
+On Windows, choose **Enable the sandbox (Needs administrator rights)** to set up the [sandbox](/docs/app/settings/permissions#sandbox). Windows asks once for administrator rights and names `srt-win.exe` from an unknown publisher. Choose **Yes**.
+
+If a model you chose is still downloading, a step shows its progress. **Finish** closes the steps.
+
+Setup checks this computer's current state and marks completed steps as done. To see the steps again, choose **Show** beside **Show onboarding** in **Settings → General**.
 :::
 :::step
 
 ### Install Ash
 
-A fresh Hearthscale has no apps, so the rail on the left of the window is empty and the first tile says "No apps yet". Choose **Marketplace**, there or as the last button on the rail, open **Ash** and choose **Install**. The confirmation lists what Ash may do, and the [Browser](/docs/app/use/browser), which Ash brings along, with a switch to leave it out. Confirm with **Install 2**, or **Install** without the Browser, and Ash's button appears on the rail.
+A new Hearthscale has no apps. The rail on the left of the window is empty, and the first tile says "No apps yet".
+
+Choose **Marketplace** in that tile, or the last button on the rail. Open **Ash** and choose **Install**. The confirmation lists what Ash may do. It also lists the [Browser](/docs/app/use/browser), which is included with Ash. Switch it off if you don't want to install it. Choose **Install 2**, or **Install** without the Browser. Ash's button appears on the rail.
 :::
 :::step
 
 ### Choose a model
 
-Open Ash and click the model's name in the composer's footer, beside **Attach** (**+**). If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
+Open Ash and click the model's name at the bottom of the composer, beside **Attach** (**+**). If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
 :::
 ::::
 
 ## Do I need an account?
 
-You can use local models without signing in to Hearthscale. An account helps your computers find one another when you [connect to another Server](/docs/server/sharing). An external model provider may have its own account requirements.
+You can use local models without signing in to Hearthscale. An account helps your computers find one another when you [connect to another Server](/docs/server/sharing). An external model provider may need its own account.
 
 ## Keep Hearthscale up to date
 
-Hearthscale downloads new versions in the background and installs them when you quit, or at once when you choose **Restart**. [Updates](/docs/app/settings#updates) explains each step.
+Hearthscale downloads new versions in the background. It installs them when you quit, or immediately when you choose **Restart**. [Updates](/docs/app/settings#updates) explains each step.
 
-Continue with [your first conversation](/docs/app/start/first-conversation).
+Next: [your first conversation](/docs/app/start/first-conversation).
