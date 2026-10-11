@@ -3,9 +3,9 @@ title: Find and download models
 description: Search Hugging Face in Explore and download a file that fits your computer.
 ---
 
-Open **Explore** to see what trends on Hugging Face. Search by name, or paste a repository as `owner/name` or as its Hugging Face link to open it directly.
+**Explore** lists trending models from Hugging Face. Search by name, or paste a repository as `owner/name` or as its Hugging Face link to open it.
 
-The first menu filters by task: **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speech synthesis**, **Music generation**, **Speech packs** or **Draft weights**. The second menu sorts the results by trend, downloads, likes or the latest update. Icons on a result show what the model can do, such as see pictures, use tools or reason.
+The first menu filters the results by task: **All models**, **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speech synthesis**, **Music generation**, **Speech packs** or **Draft weights**. The second menu sorts them: **Trending**, **Most downloaded**, **Most liked** or **Recently updated**. Icons on a result show what the model can do, such as see pictures, use tools or reason.
 
 :::figure{caption="Explore with a model open: its downloads, likes, download options and details."}
 ![Explore with Qwen3 0.6B selected, showing Download options with one GGUF file and Full GPU offload possible.](/docs/images/server-explore.jpg)
@@ -16,23 +16,27 @@ The first menu filters by task: **Language & vision**, **Embeddings**, **Reranki
 Under **Download options**:
 
 1. Keep **Original repository**, or choose a converted version under **Download source**.
-2. Choose a file. A smaller quantization needs less memory and disk, and gives slightly lower quality.
-3. Read the mark below the file. Green **Full GPU offload possible** means the file fits your graphics card whole, and blue means part of it runs on the graphics card and the rest in system memory. Red means it likely does not fit this computer. Point at the mark to see the sizes it weighed.
+2. Choose a file. Quantization stores model weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.
+3. Read the mark below the file. Hover over it to see the sizes used in the estimate.
+   - Green **Full GPU offload possible**: the whole file fits on your graphics card.
+   - Blue **Partial GPU offload possible**: part of the model runs on the graphics card and the rest in system memory.
+   - Red **Likely does not fit**: the file likely does not fit this computer.
+   - **CPU execution possible**, on a computer with no graphics card: the file fits in system memory.
 4. Choose **Download**.
 
-The mark is a quick estimate from the file's size. Once the model is downloaded, [My models](/docs/server/models/library) shows how much memory it takes as the Server plans its load.
+The mark estimates memory use from the model files, including companion weights, and an allowance for working memory. Once the model is downloaded, [My models](/docs/server/models/library) shows how much memory the Server plans for its load.
 
-Files the model needs, such as its vision projector, come with it. Where several projectors are offered, choose one first. Follow the download in [My models](/docs/server/models/library#downloads).
+Files the model needs, such as its vision projector, download with it. If the repository offers several projectors, choose one in the projector menu first. Follow the download in [My models](/docs/server/models/library#downloads).
 
-**Model tree** lists the quantizations, finetunes, adapters and merges related to the model. Open one to see its own files.
+**Model tree** lists the quantizations, finetunes, adapters and merges of the model. Choose **View downloads** on one to see its files.
 
 ## When a runtime is missing {#runtime}
 
-If this computer has no runtime build for the model, the button reads **Install runtime and download**. A review shows the runtime build, the files, the download size and the free space. A model can also need a build that is installed but not in use; the review then says that this build becomes the one every model of its runtime runs on. Nothing is written until you choose **Install and download**.
+If this computer has no runtime build for the model, the button is **Install runtime and download**. It opens a review of the runtime build, the files, the download size and the free space. A model can also need a build that is installed but not in use. The review then says that every model of that runtime will run on this build. The runtime and model downloads start only after you choose **Install and download**.
 
-## Gated repositories {#token}
+## Download from a gated repository {#token}
 
-Some repositories need a Hugging Face account that has access. Choose **Hugging Face access token** below the results, enter your token and choose **Save token**. Server keeps it in your system's keychain on Windows and macOS, and in a file only your account can read on Linux. It never shows the token again.
+Some repositories are open only to Hugging Face accounts with access. Choose **Hugging Face access token** below the results, enter your token and choose **Save token**. Server keeps the token in the system keychain on Windows and macOS, and on Linux in a file that only your user can read. It never shows the token again.
 
 ## If no download is offered
 
@@ -56,7 +60,7 @@ A file extension alone is not enough. Server checks the repository's task, tags 
 :::
 
 :::accordion{title="An image model needs extra files"}
-Some image models need a VAE or text encoders beside their weights. Server finds them in the repository or in the model's family and picks one for each role. Change a pick in its menu, or choose **Another repository…** to take a file from any repository.
+Some image models need a VAE or text encoders beside their weights. Server finds them in the repository or in the model's family and picks one for each role. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
 :::
 
 :::accordion{title="The repository could not be read"}

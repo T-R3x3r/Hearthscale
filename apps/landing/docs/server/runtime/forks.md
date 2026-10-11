@@ -1,9 +1,9 @@
 ---
 title: Add a fork
-description: Use builds from a fork of a runtime, such as a llama.cpp that reads a newer file format.
+description: Use builds from a fork of a runtime, such as a version of llama.cpp that supports a newer file format.
 ---
 
-A fork is another project's version of a runtime. Add one when a model needs something the original does not support yet. When a model in [My models](/docs/server/models/library#build) says that no installed build can read it, a fork that can is the way to run it.
+A fork is another project's version of a runtime. Add one when a model needs something the original does not support yet. If a model in [My models](/docs/server/models/library#build) says that no installed build can read it, add a fork that can.
 
 ::::steps
 :::step
@@ -20,6 +20,6 @@ The fork's builds appear in **Build**, marked with the repository they come from
 :::
 ::::
 
-That build then runs every model of the runtime. Server refuses a repository that has no release laid out like the runtime's own for this computer. The music runtime takes no forks.
+That build then runs every model that uses the runtime. Server reads a fork's releases the same way as the runtime's own releases. If no release of the fork has a build for this computer, named the way the runtime names its builds, Server refuses the repository. The music runtime does not support forks.
 
-To remove a fork, choose the delete button beside it. This removes every build it brought and stops the one that runs.
+To remove a fork, choose the delete button beside it. This removes all of the fork's builds. If one of them is in use, the runtime stops.

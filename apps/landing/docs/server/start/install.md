@@ -3,16 +3,16 @@ title: Install Hearthscale Server
 description: Open Server from the desktop app, install it on its own, or run it on a computer with no screen.
 ---
 
-Install Server on the computer that runs the models. It needs free disk space for the downloads and enough memory for the models you choose. On its first start, it downloads a build of each runtime that this computer can run, so it needs a network connection then.
+Install Server on the computer that runs the models. It needs free disk space for the downloads and enough memory for the models you choose. On its first start, it downloads a build of each runtime this computer can run, so it needs a network connection the first time.
 
 ::::tabs
 :::tab{title="With the desktop app"}
-The desktop app includes Server. Click the system button near the foot of the rail and choose **Server** to open its window.
+The desktop app includes Server. To open the Server window, click the system button near the bottom of the rail and choose **Server**.
 
-Hearthscale starts the Server for you while **Settings → General → Start Server automatically** is on. With it off, the window opens with the Server stopped, and you choose **Start Server** at the bottom left.
+If **Settings → General → Start Server automatically** is on, Hearthscale starts the Server for you. If it is off, the window opens with the Server stopped. Choose **Start Server** at the bottom left to start it.
 :::
 :::tab{title="On its own"}
-On the [download page](/download), under **Download Hearthscale Server**, choose the download for your system. Run the installer and open Server. When you close its window, it keeps running in the system tray.
+On the [download page](/download), under **Download Hearthscale Server**, choose the download for your system. Run the installer and open Server. When you close the window, Server keeps running in the system tray.
 :::
 :::tab{title="With no screen"}
 One command installs the Server and `hearthd`, its terminal command. See [Install hearthd](/docs/cli/start/install).
@@ -21,7 +21,7 @@ One command installs the Server and `hearthd`, its terminal command. See [Instal
 
 ## Start and stop the Server {#running}
 
-**Shutdown server** at the bottom left of the window stops the Server and keeps the window open. **Start Server** starts it again. While **Start Server automatically** is on in Hearthscale, the button reads **Restart server**, because Hearthscale starts the Server again at once. Closing the window only hides it.
+**Shutdown server** at the bottom left of the window stops the Server and keeps the window open. **Start Server** starts it again. While **Start Server automatically** is on in Hearthscale, the button is **Restart server**, because Hearthscale starts the Server again at once. Closing the window only hides it.
 
 | Server started by | It stops when                                       |
 | ----------------- | --------------------------------------------------- |
