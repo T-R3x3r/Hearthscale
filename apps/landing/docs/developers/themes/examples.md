@@ -3,7 +3,7 @@ title: 'Examples: Compact and Cupertino'
 description: Two themes explained line by line, one that sets a few tokens and one that changes the whole look.
 ---
 
-Two themes show the range. Compact makes Hearthscale denser with a few tokens and no class rules. Cupertino gives Hearthscale the look of macOS with tokens, rules on public classes, a colourway for each scheme, an icon set and a font. Clone either one and start the [development desktop](/docs/developers/themes#develop) on its folder, to change it and see each save.
+Compact and Cupertino show two ways to build a theme. Compact makes Hearthscale denser using only tokens. Cupertino creates a macOS appearance with tokens, public class rules, light and dark colourways, an icon set and a font stack. Clone either repository and load its folder in the [development desktop](/docs/developers/themes#develop) to see your changes as you save.
 
 ## Compact: tokens only {#compact}
 
@@ -45,8 +45,8 @@ Two themes show the range. Compact makes Hearthscale denser with a few tokens an
 What each part does:
 
 - **`--r: 6px`** makes every corner smaller. The three corner roles default to `--r`, so this one value reaches controls, cards and tiles.
-- **`--space: 3.5px`** is the whole density change. Every padding, gap and control height, the rail and the tabs are multiples of the unit. So they all shrink together, by an eighth, and keep their proportions.
-- **The three row tokens** set one family apart. At a unit of 3.5px, a conversation row would be 25.375px tall. Whole pixels keep a long list on the pixel grid. The list's slots take these heights, and the rows inside follow them.
+- **`--space: 3.5px`** reduces layout lengths based on the spacing unit by an eighth from the default 4px. Padding, gaps, control heights, the rail and tabs scale together and keep their proportions.
+- **The three row tokens** override the scaled heights of conversation lists. At a unit of 3.5px, a conversation row would be 25.375px tall. Whole pixels keep a long list on the pixel grid. The list's slots take these heights, and the rows inside follow them.
 - **The type tokens** make the text smaller to match the density. The user's **Chat text size** setting still applies.
 
 Compact sets no colour, so every colourway works with it. It sets no duration, so it needs no reduced-motion block. Because it has only `theme.css`, Appearance lists it as a theme and nowhere else.
@@ -67,7 +67,7 @@ cupertino/
 
 ### Cupertino's tokens {#tokens-first}
 
-`theme.css` starts with tokens. It splits the corner into its roles, sets type sizes and the rows of a conversation list, and makes the glass more solid. It turns off the blobs, the gloss, the accent's sheen and the grain, and gives the moves longer durations on a springier curve:
+`theme.css` starts with tokens. It splits the corner into its roles, sets type sizes and the rows of a conversation list, and makes the glass more solid. It turns off the blobs, the gloss, the accent's sheen and the grain, and uses longer animation durations with a custom easing curve:
 
 ```css title="theme.css"
 .hs-shell {
@@ -112,7 +112,7 @@ Cupertino builds its shadows differently in each scheme: a white inner bevel ove
 
 ### Continuous corners
 
-Every box gets the continuous corner of macOS, except the frame of an app view. That frame keeps a round corner, so menus and sheets inside views keep their frosted glass. See [Continuous corners and blur](/docs/developers/themes/shape#corner-shape).
+Cupertino applies continuous corners by default. The frame of an app view keeps round corners so menus and sheets inside views retain their frosted glass. Circular controls, switches and slider thumbs also keep round corners. See [Continuous corners and blur](/docs/developers/themes/shape#corner-shape).
 
 ```css title="theme.css"
 .hs-shell,
@@ -128,7 +128,7 @@ Every box gets the continuous corner of macOS, except the frame of an app view. 
 
 ### Rules on public classes
 
-Where no token reaches, Cupertino selects public classes, and its rules read their colours through tokens. A menu item under the pointer takes the selection fill, and its description takes the item's ink:
+Cupertino uses public class rules for changes that tokens alone can't make. The following rules read their colours through tokens: a hovered menu item uses the selection fill, and its description inherits the item's text colour:
 
 ```css title="theme.css"
 .hs-menu .hs-mitem:not([data-disabled='true']):hover {
@@ -152,7 +152,7 @@ In light mode, an off switch draws its track from the text colour, not from `--a
 
 ### Motion and reduced motion
 
-Because the theme sets `--dur` and `--dur-slow`, it repeats them for reduced motion, so a user who asks for no motion gets cuts. It also turns off its press, which shrinks the icon of a pressed button. `0ms` is the same as `0s`:
+Cupertino overrides `--dur` and `--dur-slow`, so it resets them to zero for reduced motion. It also disables its press effect, which shrinks the icon inside a pressed button. `0ms` and `0s` are equivalent:
 
 ```css title="theme.css"
 @media (prefers-reduced-motion: reduce) {
@@ -168,6 +168,6 @@ Because the theme sets `--dur` and `--dur-slow`, it repeats them for reduced mot
 
 - `light.css` and `dark.css` set colours only. `--bg` and `--capt` are plain hex colours. Every blob's colour stop is `transparent`, so no blobs show, even under a theme that draws them.
 - `icons/` holds a Remix Icon line SVG for each interface role and transcript role it restyles. The roles it leaves out keep Hearthscale's icons.
-- `fonts/manifest.json` names a font stack: the system font on a Mac, SF Pro Text on another computer that has it, and the system's interface font everywhere else. It ships no font file, because Apple's fonts may not be redistributed.
+- `fonts/manifest.json` names a font stack: `-apple-system`, `BlinkMacSystemFont`, `SF Pro Text`, `Segoe UI Variable Text`, `Segoe UI`, `system-ui`, then `sans-serif`. It ships no font file, because Apple's fonts may not be redistributed.
 
 A user who chooses Cupertino as a theme gets all of it. They can then keep its shape with another colourway, or use its colourway with another shape.

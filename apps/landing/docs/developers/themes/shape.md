@@ -1,9 +1,9 @@
 ---
 title: Shape, density and motion
-description: Set the corners, the spacing unit, the type, the glass and shadows, and the motion of Hearthscale.
+description: Customize Hearthscale's corners, density, typography, glass, shadows and motion with theme tokens.
 ---
 
-Your `theme.css` sets the shape of Hearthscale: corners, density, type, glass and shadows, and motion. Each has a few tokens that every part reads, so a few values change the whole window. The [token table](/docs/developers/themes/tokens#all) lists every token with its default.
+Use `theme.css` to set Hearthscale's corners, density, typography, glass, shadows and motion. Components share these tokens, so changing a value affects every component that uses it. The [token table](/docs/developers/themes/tokens#all) lists every token with its default.
 
 ## Set the corner radius {#corners}
 
@@ -26,7 +26,7 @@ The three roles default to `var(--r)`, so one value rounds the whole window. You
 }
 ```
 
-Some boxes are shapes, not rounded boxes:
+Pills, circles, icons and switches use separate tokens:
 
 - Tags, badges and avatars are pills (`--r-pill`).
 - Dots and round buttons are circles (`--r-round`).
@@ -43,9 +43,11 @@ Some boxes are shapes, not rounded boxes:
 }
 ```
 
-`--space` is the unit of every length in the window, 4px by default. Every inset, gap, offset, line height and part size is a multiple of it, written `calc(var(--space) * n)`. So are the size tokens: the rows, the controls, the rail, the tabs and the gaps between tiles. A new unit changes the density of the whole app. Everything keeps its proportions, so nothing overlaps.
+`--space` is the base spacing unit, 4px by default. Layout lengths such as insets, gaps, offsets and component sizes use multiples of it, written `calc(var(--space) * n)`. Row and control heights, the rail, tabs and gaps between tiles scale together when you change this unit.
 
-To resize one family of parts without the rest, set the token that sizes it. The **Note** column of the token table gives each value at the default unit:
+Font sizes and the unitless `--lh-body` and `--chat-lh` line heights have separate tokens. Scale typography alongside spacing, and check for overlap in narrow tiles.
+
+To resize one family of components independently, set its size token. The **Note** column of the token table gives each value at the default unit:
 
 | Token                                                                   | Sizes                                                                                                  |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -57,7 +59,7 @@ To resize one family of parts without the rest, set the token that sizes it. The
 | `--h-lane-low`                                                          | The row of tabs over a tile that is not at the top of the window.                                      |
 | `--content-width`, `--w-sidebar`                                        | The column of the chat and Settings, and the navigation of Settings and Help.                          |
 
-A unit such as 3.5px puts some lengths between two pixels. If a list must land on whole pixels, set its tokens to whole values, as [Compact](/docs/developers/themes/examples#compact) does for the rows of a conversation list.
+A unit such as 3.5px produces some fractional pixel lengths. If a list must land on whole pixels, set its tokens to whole values, as [Compact](/docs/developers/themes/examples#compact) does for the rows of a conversation list.
 
 These lengths do not use the unit:
 
@@ -80,7 +82,7 @@ These lengths do not use the unit:
 | `--fs-wordmark`, `--fs-walk-title`, `--fs-code`           | The wordmark, a walkthrough card's title, and the boxes of a sign-in code. |
 | `--fs-docs-*`, `--fs-market-*`                            | The type of Help and of the Marketplace, which the website shares.         |
 
-When you scale the type, scale every size with it, also the sizes used in only one place. Otherwise a title can end up smaller than the text under it.
+When you scale typography, update all relevant sizes, including those used in only one place. Otherwise, a title can become smaller than the text below it.
 
 The chat text size comes from the user's **Chat text size** setting, `--chat-size`, so do not set it. To ship a font with your theme, put it in [`fonts/`](/docs/developers/themes#sets). Do not set `--font-app` to a font the user may not have.
 
@@ -102,9 +104,11 @@ Some of these tokens are built from colours that belong to the [colourway](/docs
 
 ## Set the motion {#motion}
 
-Every small change in Hearthscale moves quickly, on one decelerating curve, `--ease-out`. This includes a hover background, a tooltip or a menu that fades in, and a field's placeholder that moves aside. The hover background of `hs-hovbox` and `hs-hovbox-ink`, used for the buttons in a lane and the rows of a menu, fades in on `--dur` and goes at once. So when the pointer moves quickly down a list, no row stays highlighted.
+Small interface changes animate quickly on the decelerating `--ease-out` curve. This includes hover backgrounds, tooltips and menus fading in, and a field's placeholder moving aside.
 
-These changes are cuts, with no motion:
+The hover backgrounds and text colours of `hs-hovbox` and `hs-hovbox-ink`, used for lane buttons and menu rows, transition in over `--dur` and reset immediately when the pointer leaves. Moving quickly down a list doesn't leave rows highlighted behind the pointer.
+
+These changes happen immediately, with no animation (a cut):
 
 - a menu that closes
 - a tile that closes, swaps, maximizes or restores
@@ -116,14 +120,16 @@ These changes are cuts, with no motion:
 | `--dur-slow`              | A tile or a tab that opens, a meter that fills, the chevron of a work block. 230ms.                                                           |
 | `--dur-stagger`           | The delay between the buttons of the ladder as they rise. The ladder is the column of buttons that unfolds above the rail's system button.    |
 | `--dur-scroll`            | The time a label that is too long for its place takes to scroll by one pixel.                                                                 |
-| `--ease-out`              | The curve of every move.                                                                                                                      |
+| `--ease-out`              | The easing curve for interface transitions and entry animations.                                                                              |
 | `--tab-grow-hover`        | How much wider a hovered tab grows, as a factor.                                                                                              |
 | `--press`, `--press-fade` | What the icon inside a pressed button does: a transform, and its opacity. `none` and `1` by default.                                          |
 | `--hov-lift`              | What a hovered button, row or chip does: a transform. `none` by default.                                                                      |
 
-Looping animations, such as the spinning mark of a working conversation, have separate periods: `--dur-spin`, `--dur-shine` and `--dur-flash`. They stop when the computer asks for reduced motion, whatever period your theme gives them.
+The spinning icon of a working conversation and the shine on a live label loop on separate periods: `--dur-spin` and `--dur-shine`. The one-shot highlight of a settings search result uses `--dur-flash`. Hearthscale disables all three animations when the system requests reduced motion, regardless of the durations your theme sets.
 
-When the computer asks for reduced motion, Hearthscale sets the duration of every move to `0s`: `--dur`, `--dur-slow`, `--dur-stagger` and `--dur-scroll`. Every change is then a cut. A token you set on `.hs-shell` overrides that. So if your theme sets any of these four tokens, set them again for reduced motion, and only those. `--press` and `--hov-lift` are not moves. You can choose to turn them off there too, as Cupertino does with its press:
+For reduced motion, Hearthscale sets `--dur`, `--dur-slow`, `--dur-stagger` and `--dur-scroll` to `0s`, making transitions immediate. Your theme's declarations take precedence over these defaults. If you set any of these four tokens, repeat those tokens with a value of `0s` in a reduced-motion rule. You don't need to repeat tokens your theme doesn't set.
+
+`--press` and `--hov-lift` set transforms rather than durations. You can also disable these effects for reduced motion, as Cupertino does for its press effect:
 
 ```css title="theme.css"
 .hs-shell {

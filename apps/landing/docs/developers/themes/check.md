@@ -1,9 +1,9 @@
 ---
 title: Check a theme
-description: Look at every surface in eight combinations of theme, colourway and scheme, as Hearthscale checks its themes, and know what to look for.
+description: Check your theme across eight combinations of theme, colourway and scheme, including contrast, layout and motion.
 ---
 
-A theme reaches every part of the window, including parts you may not see while you write it: a dialog, a full menu, a sheet inside an app view. Hearthscale's themes are checked on every surface in a set of combinations, and you can check yours the same way.
+Check your theme on surfaces you may not encounter while writing it, including dialogs, full menus and sheets inside app views. Use the same combinations and surface checks as Hearthscale's own themes.
 
 ## Combinations to check {#matrix}
 
@@ -16,9 +16,9 @@ Look at each surface in eight combinations: both schemes, your theme and the bui
 | Hearthscale | Ember     | 5    | 6     |
 | Hearthscale | Ocean     | 7    | 8     |
 
-Ember and Ocean ship with Hearthscale; choose them in **Settings → Appearance**. The built-in theme next to yours shows what your theme changed, and what it should have left alone. If your folder includes a colourway, look at it as a ninth and tenth combination, and look at your colourway with the built-in shape.
+Ember and Ocean ship with Hearthscale; choose them in **Settings → Appearance**. Compare your theme with the built-in theme to check both your changes and the features you intend to preserve. If your folder includes a colourway, check it with your theme in dark and light mode as the ninth and tenth combinations. Also check your colourway with the built-in shape in both schemes.
 
-[Work in the development desktop](/docs/developers/themes#develop), so a fix shows as soon as you save it. To keep the development desktop away from your conversations, start it with `HEARTHSCALE_DATA_ROOT` set to a separate folder, as [Set up your environment](/docs/developers/start/setup) describes. Then link an app or two, such as [your first app](/docs/developers/start/first-app), so you have app views to look at.
+[Work in the development desktop](/docs/developers/themes#develop), so a fix shows as soon as you save it. To keep the development desktop away from your conversations, start it with `HEARTHSCALE_DATA_ROOT` set to a separate folder, as [Set up your environment](/docs/developers/start/setup) describes. Then link an app or two, such as [your first app](/docs/developers/start/first-app), so you have app views to inspect.
 
 ## Surfaces to check {#surfaces}
 
@@ -26,7 +26,7 @@ Open each of these in every combination:
 
 - **The frame**: the rail with an app's tooltip, the system button with its buttons unfolded (the ladder), a tile with several tabs and the card that shows when you hover a tab, the tile menu, and four tiles side by side.
 - **A conversation**: a long answer with a table and code, a tool call opened in the transcript, the composer with an attached file, the model, level and attach menus, and the `@` and `/` lists.
-- **Approvals**: a request on the composer, and one floating over a tile.
+- **Approvals**: a request docked on the composer, and one floating over a tile.
 - **Settings**: every page, Appearance scrolled to the end, and a search.
 - **Help, the Marketplace and Account**.
 - **App views**: a sidebar with a selected row, a row's menu, a sheet or a dialog inside a view, and the Browser's address field over a web page. The web page itself is not themed.
@@ -35,7 +35,7 @@ Open each of these in every combination:
 
 - **Text on every background.** A selected row, a menu item under the pointer, the accent button and a selected chip each put text on a fill. Check each against the [contrast target](#text), in both schemes.
 - **Edges in light mode.** Menus, cards and the composer need a visible edge or shadow on a white page.
-- **Density.** Nothing overlaps and no text is cut off, also in a narrow tile. Split a tile until it is as small as it gets.
+- **Density.** Check for overlaps and clipped text, including in narrow tiles. Split a tile until it is as small as it gets.
 - **Frosted glass inside views.** Open a menu inside an app view. If the rows under it show through, see [Continuous corners and blur](/docs/developers/themes/shape#corner-shape).
 - **States.** Keyboard focus, hover, pressed, disabled, an error message and an empty list.
 - **Motion.** Open and close tabs and tiles, and drag a tab. Then turn on your computer's reduced-motion setting: every change must become a cut.
@@ -57,16 +57,16 @@ Body text needs a contrast of at least 4.5 to 1 against the background under it.
 
 Dim text, a placeholder and the label of a disabled control can be below the target. Check that they are still readable.
 
-The background under the text is everything the window paints there, on top of the window's background, `--bg`: a panel, a glass or translucent fill, a hover background, a selection. Each fill that holds text has a matching ink, such as `--selection-ink` on `--selection` and `--accent-ink` on the accent. [Text colour tokens](/docs/developers/themes/tokens#text) lists them all.
+Measure against the combined background behind the text: the window's `--bg`, panels, glass or translucent fills, hover backgrounds and selections. Each fill has a matching text colour, or ink, such as `--selection-ink` on `--selection` and `--accent-ink` on the accent. [Text colour tokens](/docs/developers/themes/tokens#text) lists them all.
 
 ### Measure a contrast ratio {#ratio}
 
-The development desktop has the Chromium developer tools, which measure contrast for you. Start it with a debugging port, as [Debug a view](/docs/developers/start/workflow#views) describes. Open `chrome://inspect` in Chrome or Edge, and choose **inspect** under the window.
+Use Chromium's developer tools in the development desktop to measure contrast. Start it with a debugging port, as [Debug a view](/docs/developers/start/workflow#views) describes. Open `chrome://inspect` in Chrome or Edge, and choose **inspect** under the window.
 
 1. Choose the element picker, then point at the text. Over a solid background, such as a card or the composer, the **Contrast** line of the tooltip shows the ratio. A check mark shows once the text meets the AA level, which for text of body size is 4.5 to 1.
-2. Over glass, a fade or a gradient, the developer tools cannot compose the background, and the tooltip shows no ratio. Select the text's element, and in **Styles** choose the swatch next to its `color`. Open the contrast details of the colour picker, and pick the background with their eyedropper, right next to the text. The picker shows the ratio and draws the line where the colour reaches 4.5 to 1, so you can see how far a token has to move.
+2. Over glass, a fade or a gradient, the developer tools cannot compose the background, and the tooltip shows no ratio. Select the text's element, and in **Styles** choose the swatch next to its `color`. Open the colour picker's contrast details and use the background eyedropper to sample right next to the text. The picker shows the ratio and draws the line where the colour reaches 4.5 to 1, so you can see how much to adjust the token.
 3. To measure a row under the pointer or a focused control, select its element and force the state with **:hov** in **Styles**. The tooltip and the colour picker follow the forced state.
 
 Over a gradient, such as the accent button, the background changes from one edge of the text to the other. Pick the darkest point under the text for dark ink, and the lightest point for light ink.
 
-If a ratio is too low, change a token value in your `theme.css`, `light.css` or `dark.css`, never a class rule. Move it only as far as it takes to reach the target, so the look stays the same.
+If a ratio is too low, change a token value in your `theme.css`, `light.css` or `dark.css`, never a class rule. Adjust it only enough to meet the target and preserve the intended appearance.
