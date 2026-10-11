@@ -1,13 +1,13 @@
 ---
 title: 'Examples: Compact and Cupertino'
-description: Two themes, one that sets a few tokens and one that changes the whole look, read line by line.
+description: Two themes explained line by line, one that sets a few tokens and one that changes the whole look.
 ---
 
-Two themes show the range. Compact makes Hearthscale denser with a few tokens and no class rules. Cupertino gives it the look of macOS with tokens, rules on the public classes, a colourway for each scheme, an icon set and a font. Clone either one and start the [development desktop](/docs/developers/themes#develop) on its folder to change it and watch each save.
+Compact and Cupertino show two ways to build a theme. Compact makes Hearthscale denser using only tokens. Cupertino creates a macOS appearance with tokens, public class rules, light and dark colourways, an icon set and a font stack. Clone either repository and load its folder in the [development desktop](/docs/developers/themes#develop) to see your changes as you save.
 
-## Compact {#compact}
+## Compact: tokens only {#compact}
 
-[Compact](https://github.com/T-R3x3r/hearthscale-compact) is the reference theme: a `manifest.json` and this `theme.css`, and nothing else.
+[Compact](https://github.com/T-R3x3r/hearthscale-compact) is the reference theme: a `manifest.json` and this `theme.css`, nothing else.
 
 ```css title="theme.css"
 /* Compact: a denser Hearthscale. It sets the shape, space and type tokens
@@ -44,16 +44,16 @@ Two themes show the range. Compact makes Hearthscale denser with a few tokens an
 
 What each part does:
 
-- **`--r: 6px`** rounds every box less. The three corner roles default to `--r`, so this one value reaches controls, cards and tiles alike.
-- **`--space: 3.5px`** is the whole change of density. Every padding, gap, control height, the rail and the tabs are counts of the unit, so they shrink together, by an eighth, and keep their proportions.
-- **The three row tokens** set one family apart. At the unit of 3.5px a conversation row would be 25.375px tall; whole pixels keep a long list on the pixel grid. The rows inside the slots follow their slots.
-- **The type tokens** make the text smaller in step with the density. The person's chat text size stays their own.
+- **`--r: 6px`** makes every corner smaller. The three corner roles default to `--r`, so this one value reaches controls, cards and tiles.
+- **`--space: 3.5px`** reduces layout lengths based on the spacing unit by an eighth from the default 4px. Padding, gaps, control heights, the rail and tabs scale together and keep their proportions.
+- **The three row tokens** override the scaled heights of conversation lists. At a unit of 3.5px, a conversation row would be 25.375px tall. Whole pixels keep a long list on the pixel grid. The list's slots take these heights, and the rows inside follow them.
+- **The type tokens** make the text smaller to match the density. The user's **Chat text size** setting still applies.
 
-Compact sets no colour, so every colourway works with it, and no duration, so it needs no reduced-motion block. Because it has only `theme.css`, Appearance offers it as a theme and nowhere else.
+Compact sets no colour, so every colourway works with it. It sets no duration, so it needs no reduced-motion block. Because it has only `theme.css`, Appearance lists it as a theme and nowhere else.
 
-## Cupertino {#cupertino}
+## Cupertino: a complete theme {#cupertino}
 
-[Cupertino](https://github.com/T-R3x3r/hearthscale-cupertino) changes the whole look and brings everything a theme folder can hold:
+[Cupertino](https://github.com/T-R3x3r/hearthscale-cupertino) changes the whole look and has everything a theme folder can hold:
 
 ```text
 cupertino/
@@ -65,9 +65,9 @@ cupertino/
   fonts/         a font stack, with no font files
 ```
 
-### Tokens first
+### Cupertino's tokens {#tokens-first}
 
-`theme.css` starts with tokens. It splits the corner into its roles, sets its own type sizes, sets the rows of a conversation list, makes the glass more solid and turns the blobs, the gloss, the accent's sheen and the grain off, and gives the moves a longer, springier curve:
+`theme.css` starts with tokens. It splits the corner into its roles, sets type sizes and the rows of a conversation list, and makes the glass more solid. It turns off the blobs, the gloss, the accent's sheen and the grain, and uses longer animation durations with a custom easing curve:
 
 ```css title="theme.css"
 .hs-shell {
@@ -91,11 +91,11 @@ cupertino/
 }
 ```
 
-This is a shortened copy; the theme sets 36 tokens here. `--selection: var(--accent)` fills a selected row with the accent of whichever colourway the person wears, Cupertino's own blue or another.
+This is a shortened copy: the theme sets 36 tokens here. `--selection: var(--accent)` fills a selected row with the accent of the active colourway, Cupertino's blue or another one.
 
-### Depth per scheme
+### Shadows per scheme {#depth-per-scheme}
 
-The shadows are built differently in each scheme: a white inner bevel over a soft drop in light mode, and a white hairline over a black drop in dark mode. Each sits under its own `data-theme`; here is one of the five shadows:
+Cupertino builds its shadows differently in each scheme: a white inner bevel over a soft drop in light mode, and a white hairline over a black drop in dark mode. Each scheme's values sit under its `data-theme` selector. Here is one of the five shadows:
 
 ```css title="theme.css"
 .hs-shell[data-theme='light'] {
@@ -112,7 +112,7 @@ The shadows are built differently in each scheme: a white inner bevel over a sof
 
 ### Continuous corners
 
-Every box takes the continuous corner of macOS, except the frame of an app's view, which keeps a round corner so that menus and sheets inside views keep their frosted glass. See [Corner shape and blur](/docs/developers/themes/shape#corner-shape).
+Cupertino applies continuous corners by default. The frame of an app view keeps round corners so menus and sheets inside views retain their frosted glass. Circular controls, switches and slider thumbs also keep round corners. See [Continuous corners and blur](/docs/developers/themes/shape#corner-shape).
 
 ```css title="theme.css"
 .hs-shell,
@@ -128,7 +128,7 @@ Every box takes the continuous corner of macOS, except the frame of an app's vie
 
 ### Rules on public classes
 
-Where no token reaches, Cupertino selects public classes, and the rules below read their colours through tokens. A menu item under the pointer takes the selection fill, and its description follows the item's ink:
+Cupertino uses public class rules for changes that tokens alone can't make. The following rules read their colours through tokens: a hovered menu item uses the selection fill, and its description inherits the item's text colour:
 
 ```css title="theme.css"
 .hs-menu .hs-mitem:not([data-disabled='true']):hover {
@@ -142,7 +142,7 @@ Where no token reaches, Cupertino selects public classes, and the rules below re
 }
 ```
 
-In light mode, an off switch draws its track from the ink rather than from `--act`, which some colourways set to white:
+In light mode, an off switch draws its track from the text colour, not from `--act`, which some colourways set to white:
 
 ```css title="theme.css"
 .hs-shell[data-theme='light'] :is(.hs-tog:not([data-on='true']), .hs-range) {
@@ -152,7 +152,7 @@ In light mode, an off switch draws its track from the ink rather than from `--ac
 
 ### Motion and reduced motion
 
-Because the theme sets `--dur` and `--dur-slow`, it repeats them for reduced motion, so a person who asks for no motion gets cuts. It also turns off its press, which shrinks a pressed mark; `0ms` is the same as `0s`:
+Cupertino overrides `--dur` and `--dur-slow`, so it resets them to zero for reduced motion. It also disables its press effect, which shrinks the icon inside a pressed button. `0ms` and `0s` are equivalent:
 
 ```css title="theme.css"
 @media (prefers-reduced-motion: reduce) {
@@ -166,6 +166,8 @@ Because the theme sets `--dur` and `--dur-slow`, it repeats them for reduced mot
 
 ### Colourways, icons and font
 
-`light.css` and `dark.css` set colours only, with `--bg` and `--capt` as plain hex colours, and every blob's colour stop `transparent`, so no blobs show even under a theme that draws them. `icons/` holds a Remix Icon line SVG for each interface role and transcript role it restyles; the roles it leaves out keep Hearthscale's marks. `fonts/manifest.json` names a stack that starts with SF Pro where it is installed, and ships no font file, because Apple's fonts may not be redistributed.
+- `light.css` and `dark.css` set colours only. `--bg` and `--capt` are plain hex colours. Every blob's colour stop is `transparent`, so no blobs show, even under a theme that draws them.
+- `icons/` holds a Remix Icon line SVG for each interface role and transcript role it restyles. The roles it leaves out keep Hearthscale's icons.
+- `fonts/manifest.json` names a font stack: `-apple-system`, `BlinkMacSystemFont`, `SF Pro Text`, `Segoe UI Variable Text`, `Segoe UI`, `system-ui`, then `sans-serif`. It ships no font file, because Apple's fonts may not be redistributed.
 
-A person who chooses Cupertino as a theme wears all of it. They can then keep its shape with another colourway, or wear its colourway over another shape.
+A user who chooses Cupertino as a theme gets all of it. They can then keep its shape with another colourway, or use its colourway with another shape.

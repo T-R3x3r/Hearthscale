@@ -1,9 +1,9 @@
 ---
-title: Tokens
-description: Every token a theme or a colourway may set, with its default and its light value, generated from Hearthscale's own style sheet.
+title: Token reference
+description: Every token a theme or a colourway can set, with its default and its light value, generated from Hearthscale's built-in stylesheet.
 ---
 
-Every length, colour, shadow, blur and duration in Hearthscale is a token: a CSS custom property set on `.hs-shell`, the root of the window and of every view that an app packages. Hearthscale's own rules read these tokens, so when your theme sets one, every part that reads it follows, inside the views of apps as well.
+Tokens are CSS custom properties for Hearthscale's lengths, colours, shadows, blur and durations. Set them on `.hs-shell`, the theme root of the window and of each view packaged by an app. Every component that reads a token uses the value your theme sets, including components in those views.
 
 ```css title="theme.css"
 .hs-shell {
@@ -13,22 +13,39 @@ Every length, colour, shadow, blur and duration in Hearthscale is a token: a CSS
 }
 ```
 
-Set tokens first. Select a [class](/docs/developers/themes/classes) only for what no token reaches, or to set one family of parts apart.
+Start with tokens. Use a [class rule](/docs/developers/themes/classes) when a token can't make the change you need, or when you want to style one family of components separately.
 
-## Who may set a token {#who}
+## Theme and colourway tokens {#who}
 
-- **A theme**, in `theme.css`, may set every token except two kinds. Hearthscale writes some as it runs, such as `--gs` for the person's glass opacity and `--chat-size` for their chat text size. Others are built from `--gs`, such as `--glass`, `--pane` and `--tipbg`: set their inputs instead, `--glassrgb` and `--glassa` for `--glass`, `--panergb` for `--pane`, and `--tiprgb` and `--tipa` for `--tipbg`.
-- **A colourway**, in `light.css` and `dark.css`, sets colours only, some of them with their own transparency, and the accent's gradients. How opaque the glass is, the shadows, the grain and the layout of the background belong to the theme, so your theme's glass and depth stay when a person wears another colourway with it. See [Colourways, light and dark](/docs/developers/themes/colourways).
+- **A theme** sets tokens in `theme.css`. Leave these two kinds to Hearthscale:
+  - Tokens that Hearthscale writes while it runs, such as `--gs` for the user's glass opacity and `--chat-size` for their chat text size.
+  - Tokens built from `--gs`, such as `--glass`, `--pane` and `--tipbg`. Set their inputs instead: `--glassrgb` and `--glassa` for `--glass`, `--panergb` for `--pane`, and `--tiprgb` and `--tipa` for `--tipbg`.
+- **A colourway**, in `light.css` and `dark.css`, sets colours only, some of them with transparency, and the accent's gradients. How opaque the glass is, the shadows, the grain and the layout of the background belong to the theme. This keeps your theme's glass and depth consistent when users choose another colourway. See [Make a colourway](/docs/developers/themes/colourways).
 
-A token you set on `.hs-shell` holds in both schemes. To give a token one value in light mode and another in dark mode, see [Light and dark in a theme](/docs/developers/themes/colourways#schemes).
+A token you set on `.hs-shell` applies in both schemes. To give a token one value in light mode and another in dark mode, see [Set theme tokens for each scheme](/docs/developers/themes/colourways#schemes).
 
-## The text tokens {#text}
+## Text colour tokens {#text}
 
-`--text`, `--mut` and `--dim` colour text on the window's surfaces, and `--link` colours a link in that text, which a light scheme darkens from the accent where the accent reads too faintly. Each fill that carries text has its own ink: `--selection-ink` on `--selection`, `--accent-ink` on the accent, `--bubut` on `--bubu`, `--bad-ink` on `--bad`, `--scrim-ink` on a scrim, and `--market-hero-ink` on the picture of a Marketplace kind or category, which `--market-hero-brightness` can dim. Body text in `--text`, `--mut`, `--link` or an ink keeps a contrast of at least 4.5 to 1 against the plate under it; `--dim` is for text that may sit below that. [Text on every plate](/docs/developers/themes/check#text) says which text that is and how to read a ratio.
+`--text`, `--mut` and `--dim` colour text on the window's surfaces. `--link` colours links in that text. A light scheme sets `--link` darker than the accent where the accent is too faint to read.
 
-## Every token {#all}
+Each background fill that contains text has a matching text colour, called an ink:
 
-This table is written from Hearthscale's own style sheet at each build, and this page shows it as it is written. Your checkout holds the same table in `packages/ui/TOKENS.md`, and every value whole, where the table cuts one short with `…`, in `packages/ui/src/theme.css`. The UI kit, `@hearthscale/app-ui`, ships the table as `dist/TOKENS.md`. A value that reads `var(--space)` is a count of the spacing unit; see [Density](/docs/developers/themes/shape#density). [Shape, density and motion](/docs/developers/themes/shape) and [Colourways, light and dark](/docs/developers/themes/colourways#names) say what the tokens whose names say little are for.
+| Fill                                               | Ink                                                                  |
+| -------------------------------------------------- | -------------------------------------------------------------------- |
+| `--selection`                                      | `--selection-ink`                                                    |
+| The accent                                         | `--accent-ink`                                                       |
+| `--bubu`                                           | `--bubut`                                                            |
+| `--bad`                                            | `--bad-ink`                                                          |
+| A scrim                                            | `--scrim-ink`                                                        |
+| The banner image of a Marketplace kind or category | `--market-hero-ink`. `--market-hero-brightness` can dim the picture. |
+
+Body text in `--text`, `--mut`, `--link` or an ink needs a contrast of at least 4.5 to 1 against the background under it. `--dim` is for text that can be below that. [Check text contrast](/docs/developers/themes/check#text) lists which text that is and shows how to measure a ratio.
+
+## All tokens {#all}
+
+The UI package build generates this table from the built-in stylesheet. This page includes the generated table directly. Your checkout has the same table in `packages/ui/TOKENS.md`. Where the table cuts a value short with `…`, `packages/ui/src/theme.css` has the whole value. The UI kit, `@hearthscale/app-ui`, ships the table as `dist/TOKENS.md`.
+
+A value that reads `var(--space)` is a multiple of the spacing unit; see [Set the density](/docs/developers/themes/shape#density). [Shape, density and motion](/docs/developers/themes/shape) and [Colour token reference](/docs/developers/themes/colourways#names) explain the less obvious tokens.
 
 ::include{file="packages/ui/TOKENS.md" section="Every token"}
 

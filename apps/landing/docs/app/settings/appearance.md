@@ -3,40 +3,42 @@ title: Change the appearance
 description: Choose your colours, theme, font and interface size.
 ---
 
-Open **Settings → Appearance**. Changes apply as you make them, including to app views and the Hearthscale Server window.
+Open **Settings → Appearance**. Changes apply immediately, including to app screens and the Hearthscale Server window.
 
-:::figure{caption="Choose a colour scheme, then a theme and colourway."}
+:::figure{caption="The Appearance page: the colour scheme, the theme and the colourways."}
 ![The Appearance page in a Settings tab, with the colour scheme previews, the Hearthscale theme and the colourway orbs.](/docs/images/appearance-light.jpg)
 :::
 
-## Light, dark or system {#scheme}
+## Choose light or dark mode {#scheme}
 
-Under **Colour scheme**, choose **Light** or **Dark** to keep that appearance, or **System** to follow your computer. Light and dark can use different colourways.
+Under **Colour scheme**, choose **Light** or **Dark**, or **System** to follow your computer's setting. Light and dark can use different colourways.
 
 ## Choose a theme {#theme}
 
-A theme can change shapes, typography and motion, and may include colours, icons or fonts. Under **Theme**, each tile lists what it supplies and who made it. Hover a tile to preview it, then select it to apply its whole look: its own colourway, icons and font where it supplies them, and the built-in ones where it does not. You can then change the colourway, the icon set or the font on their own. **Hearthscale** is the built-in theme, and selecting it brings back the built-in look on every axis.
+A theme can change shapes, typography and motion. It can also include colours, icons or fonts. Under **Theme**, each tile shows what the theme includes and who made it.
 
-Install themes from the [Marketplace](/docs/marketplace), or use **Themes folder** to open the folder for themes and extract a theme's folder there. If Hearthscale rejects a stylesheet, its tile explains why. A theme you added has a **Remove** button on its tile.
+Hover over a tile to preview it, then select it to apply its colourway, icons and font. For anything the theme doesn't include, Hearthscale uses the built-in option. After that, you can change the colourway, the icon set or the font separately. **Hearthscale** is the built-in theme. Select it to restore the built-in appearance.
 
-## Choose colours {#colourway}
+Install themes from the [Marketplace](/docs/marketplace). To add a theme by hand, choose **Themes folder** and extract the theme's folder there. If Hearthscale rejects a theme's stylesheet, the theme's tile shows why. A theme you added has a **Remove** button on its tile.
 
-Colourways change the palette while keeping the current theme's shapes. Under **Colourways**, each tile has a light and a dark orb; choose them independently.
+## Choose a colourway {#colourway}
 
-To make your own, use the **New colourway** tile: pick a light colour and a dark colour, give it a **Name** and select **Save colourway**. A colourway you made or installed has a **Remove** button on its tile.
+A colourway changes the colours and keeps the current theme's shapes. Under **Colourways**, each tile has a light orb and a dark orb. Choose the light and dark colours separately.
 
-## Fonts and icons {#font}
+To make your own, use the **New colourway** tile. Pick a light colour and a dark colour, enter a **Name** and choose **Save colourway**. A colourway you made or installed has a **Remove** button on its tile.
 
-Under **Interface**, choose an **Icon set** and a **Font**, or **Default** for Hearthscale's own. **Icons folder** and **Fonts folder** open the folders to install them in. The **System** font uses your computer's interface font.
+## Choose fonts and icons {#font}
+
+Under **Interface**, choose an **Icon set** and a **Font**. **Default** selects Hearthscale's built-in option. To install icons or fonts, choose **Icons folder** or **Fonts folder** and put them in that folder. The **System** font is your computer's interface font.
 
 ## Adjust size and glass {#size}
 
 | Setting        | Changes                                                                              |
 | -------------- | ------------------------------------------------------------------------------------ |
-| Glass opacity  | How solid the frosted surfaces appear, from 40% to 100%. At 100%, they are opaque.   |
-| Interface size | The scale of the whole interface, including app views, from 80% to 130%.             |
+| Glass opacity  | How solid the frosted surfaces look, from 40% to 100%. At 100%, they are opaque.     |
+| Interface size | The scale of the whole interface, including app screens, from 80% to 130%.           |
 | Chat text size | The conversation text, including its headings, code and tables, from 12 px to 19 px. |
 
-If a colour or font makes reading difficult, select the built-in Hearthscale theme, then adjust sizing separately.
+If a colour or a font is hard to read, select the built-in **Hearthscale** theme, then adjust the sizes.
 
 To create a theme, see [Make a theme](/docs/developers/themes).

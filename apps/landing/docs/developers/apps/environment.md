@@ -1,58 +1,122 @@
 ---
 title: Environments
-description: Where an app's code runs, what its environment enforces, services, network, and what an app cannot be.
+description: Choose an app environment, declare network access and run services or programs from your backend.
 ---
 
-An app's backend and its bundled MCP servers run in an environment: a boundary Hearthscale enforces around the app's code. A manifest declares `environment` when its package holds a backend, views, web surfaces or bundled MCP servers, and only then. The manifest declares the kind; the platform states what the environment enforces on this computer, and an app whose manifest relies on more than the environment enforces is unavailable with the reason.
+An app's backend and its bundled MCP servers run in an environment: a boundary Hearthscale enforces around the app's code. Declare `environment` if your package includes a backend, a local view file, a web surface or a bundled MCP server. Omit it otherwise; a remote MCP `ui://` view alone does not require one.
 
-## The kinds
+```json
+"environment": { "kind": "process", "network": ["api.example.com"] }
+```
 
-| Kind      | What it is                                                                                                                                   |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `process` | On this computer, inside the sandbox fence, reaching the app's mounts and the hosts the manifest names.                                      |
-| `vm`      | A virtual machine of its own. No release runs it: an app that declares it is unavailable, with the reason `the vm environment is not built`. |
+Your manifest selects the environment kind. Hearthscale checks what that environment can enforce on the current computer. If it cannot meet the manifest's requirements, Hearthscale marks the app unavailable and shows the reason.
+
+## Environment kinds {#the-kinds}
+
+| Kind      | What it is                                                                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `process` | On this computer, inside the sandbox where it is configured. The code reaches the app's mounts and the hosts the manifest names.                        |
+| `vm`      | A separate virtual machine. Not implemented in this release: an app that declares it is unavailable, with the reason `the vm environment is not built`. |
 
 Every release runs `process`.
 
-In the `process` kind, Hearthscale runs every app's backend and bundled MCP servers in one worker process inside the fence, each in an isolated JavaScript engine of its own, and never in the daemon. An isolate reaches nothing but the platform: no file, no socket and no program of its own. See [the engine](/docs/developers/reference/context#engine) for what a backend runs with, and [a bundled server](/docs/developers/apps/mcp#bundled) for what a server runs with. The app's views run in sandboxed frames of the desktop window, and their network is the same list; see [the network of a view](/docs/developers/views/context#network).
+In `process`, Hearthscale runs every app's backend and bundled MCP servers in one worker process inside the fence. Each runs in a separate isolated JavaScript engine, never in the daemon. Each isolate accesses files, sockets and programs through the platform APIs rather than opening them directly. See [the engine](/docs/developers/reference/context#engine) for what a backend runs with, and [a bundled server](/docs/developers/apps/mcp#bundled) for what a server runs with.
 
-## What the environment enforces
+Views run in sandboxed frames in the desktop window and use the same declared network hosts. See [the network of a view](/docs/developers/views/context#network).
 
-`hearthscale doctor` reports what the environment enforces on this computer:
+## Check what the environment enforces {#what-the-environment-enforces}
+
+```sh
+hearthscale doctor
+```
 
 ```text
 environment process: files true, network true, children true, listen false
 ```
 
-Where the network is not enforced, the line ends with the reason, such as `no fence is enforced on this machine`. The app's settings page says the same in words, in its **Sandbox** row.
+`hearthscale doctor` reports what the environment enforces on this computer. Where the network is not enforced, the line ends with the reason, such as `no fence is enforced on this machine`. The **Sandbox** row on the app's settings page shows the same in plain words.
 
-| Enforcement | Meaning                                                                                                                 |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `files`     | The app's code reaches files only in its own package, to read, and in its mounts; it writes only its read-write mounts. |
-| `network`   | The backend reaches only the hosts in `environment.network`, through the platform's relay.                              |
-| `children`  | A program the backend runs is fenced too.                                                                               |
-| `listen`    | The backend may open a listening port. No release enforces it, so no manifest may rely on it.                           |
+| Enforcement | Meaning                                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `files`     | The app's code reaches files only in its package, to read, and in its mounts. It writes only its read-write mounts.              |
+| `network`   | The backend reaches only the hosts in `environment.network`, through Hearthscale's relay.                                        |
+| `children`  | A program the backend runs is fenced too.                                                                                        |
+| `listen`    | Whether the environment supports opening a listening port. This release reports `false`; backends cannot listen for connections. |
 
-On Windows the fence runs every process as Hearthscale's sandbox account, with file permissions and a network fence. The account comes from one elevated step, which the person takes during onboarding, under **Settings → Permissions** or with `hearthscale sandbox setup`; Hearthscale applies it when it starts again. The folders a process gets stay with that account until their app or conversation is removed, so on Windows a fenced process reaches the folders any other one was given. On Linux the fence is bubblewrap with Landlock and seccomp, and on macOS it is the system's `sandbox-exec`. There a process reads the system's own folders, but in the people's home folders, the temporary folders and other drives it reaches only the folders it was given. A computer where the fence is not set up runs backends unfenced, and the settings page says so. There, an app that lists hosts in `environment.network`, and a connector that runs from a folder, are unavailable, and an app's bundled MCP server does not start.
+## The sandbox on Windows, Linux and macOS
 
-## Network
+On Windows, the fence runs every process as Hearthscale's sandbox account, with file permissions and a network fence. The user creates the sandbox account in a single setup step requiring administrator access, during onboarding, under **Settings → Permissions**, or with `hearthscale sandbox setup`. Restart Hearthscale to apply it. Folder permissions remain on that account until the corresponding app or conversation is removed. As a result, a sandboxed process on Windows can access folders granted to other sandboxed processes.
 
-`environment.network` lists the hosts the app may reach: its backend, its bundled MCP servers, its views and its web pages. Each host is a consent fact. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host, and Hearthscale's own port on this computer even when you list `localhost`. Inside a tool body they need the tool declared `outbound`. A program the backend runs reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for its conversation, and every address while its level is Full access. A backend with no `network` reaches nothing through the relay, and `ctx.net` is absent.
+On Linux, the fence is bubblewrap with Landlock and seccomp. On macOS, it is the system's `sandbox-exec`. On both, a process reads the system's folders. In the users' home folders, the temporary folders and other drives, it reaches only the folders it was given.
 
-Declare a host by its name or its IPv4 address, with no scheme and no path: `api.example.com` for every port of it, `example.com:8443` for one port, or `*.example.com` for its subdomains at any depth; list `example.com` as well as `*.example.com` to reach the domain itself. `*` covers every host, for an app such as a browser, and stands alone in the list. A host that resolves to an address on this computer or the local network is reached only when the list names that host itself; `*` and `*.example.com` never reach one.
+On a computer where the fence is not set up, backends run unfenced, and the settings page says so. There, an app that lists hosts in `environment.network` is unavailable, and so is a connector that runs from a folder. An app's bundled MCP server does not start.
 
-## Services
+## Declare network hosts {#network}
 
-`lifetime: "service"` keeps the backend running with no view open and no call in flight: for a watcher, a scheduler, or anything that acts on its own clock. It is a consent fact. A service starts when the app is enabled and each time the daemon starts. It stops when the app is disabled or quarantined for crashing and when the daemon shuts down. It also stops when a changed grant changes its mounts, and when its process exits; it then starts again on the next need, or at the next change of an app's state. Without it, a backend stops after a minute with no call in flight and starts again on the next need. A backend that ends on its own counts as a crash, and three crashes in five minutes quarantine the app, unless it is linked with `hearthscale dev`.
+`environment.network` lists the hosts the app may reach: its backend, its bundled MCP servers, its views and its web pages. Each host appears on the enable card for the user to approve.
 
-## Running programs
+- `ctx.net.fetch` and `ctx.net.connect` go through Hearthscale's relay. The relay refuses any other host. It also refuses Hearthscale's port on this computer, even when you list `localhost`.
+- Calls inside a tool function require `outbound: true`.
+- A backend with no `network` reaches nothing through the relay, and `ctx.net` is absent.
 
-With `exec` in `uses`, `ctx.exec.run(argv, cwd, { wall })` runs a program in the sandbox, in a folder `cwd` inside a mount, and answers a run with `wait()`, `cancel()` and its output; see [Runs](/docs/developers/reference/context#runs). Inside a tool body, the tool must be declared `mutating`. The program sees the mounts the backend sees, and writes the `data` mount and the read-write ones. It reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for its conversation, and every address while its level is Full access, but never the platform's own port. What the sandbox kept it from is decided at its level when it ends: Supervised asks the person, Auto sends it to the review, and Full access allows it; a folder that holds credentials or a browser profile stays refused at every level below Bypass all permissions. What is allowed reaches the later programs of the same conversation, or of the app outside one; run the program again. While the person has your app at Bypass all permissions, its programs run outside the sandbox, with the person's own access and environment.
+Programs started by the backend can reach the declared hosts unless the calling tool has `outbound: false`. They can also reach hosts already allowed for their conversation. At Full access, they can contact any address except the platform's own port.
 
-The program runs through `bash`, with each item of `argv` quoted; on Windows that is the `bash` of Git for Windows. It starts with a small environment of its own: Hearthscale's `PATH` and locale, a home folder and a temporary folder of its own (`HOME` and `TMPDIR`), and the proxy that holds its network to its hosts. Both folders go when the run ends, so keep what must last in the `data` mount. On Windows, `TEMP` and `TMP` name one folder that every fenced program shares, which is `/tmp` in Git Bash, and Hearthscale removes what has been in it for more than a day when the fence starts.
+Declare a host by its name or its IPv4 address, with no scheme and no path:
 
-## What an app cannot be
+- `api.example.com`: every port of that host.
+- `example.com:8443`: one port.
+- `*.example.com`: its subdomains at any depth. List `example.com` as well to reach the domain itself.
+- `*`: every host, for an app such as a browser. It stands alone in the list.
 
-- **A server.** No release enforces `listen`, so a backend cannot open a port other programs connect to.
-- **A native binary.** A backend and a bundled MCP server are JavaScript on Hearthscale's own engine; a manifest cannot name a program to install.
-- **A way around the person.** A backend never receives the platform's tokens or a path outside its mounts; it asks through `ctx.roots.request` and `ctx.ask`, and the platform decides.
+For addresses on this computer or the local network, list the host explicitly. Wildcards such as `*` and `*.example.com` do not grant access to those addresses.
+
+## Keep the backend running (`lifetime`) {#services}
+
+```json
+"environment": { "kind": "process", "lifetime": "service" }
+```
+
+`lifetime: "service"` keeps the backend running with no view open and no call in flight. Use it for a watcher, a scheduler, or anything that acts on a timer. The enable card lists this lifetime for the user to approve.
+
+- A service starts when the app is enabled, and each time the daemon starts.
+- It stops when the app is disabled or quarantined for crashing, and when the daemon shuts down.
+- Changes to its mounted folders and process exits also stop it. It restarts when next needed or when an app's state changes.
+
+Without `lifetime`, Hearthscale stops the backend after a minute with no call in flight, and starts it again when it is next needed.
+
+An unexpected backend exit counts as a crash. Three crashes in five minutes quarantine the app, unless you linked it with `hearthscale dev`.
+
+## Run programs from the backend (`exec`) {#running-programs}
+
+```javascript
+const run = await ctx.exec.run(['ls', '-l'], { root: 'data', path: '' }, { wall: 30000 });
+const { exitCode, output } = await run.wait();
+```
+
+Add `exec` to `uses` to call `ctx.exec.run(argv, cwd, { wall })`. It starts a program in the sandbox, with `cwd` identifying a folder inside a mount. `wall` is a time limit in milliseconds; the example uses 30,000 ms (30 seconds). The returned run provides `wait()`, `cancel()` and output events. See [Runs](/docs/developers/reference/context#runs). Inside a tool's function, the tool must be declared `mutating`.
+
+The program can access the backend's mounts and write to `data` and other read-write mounts. It can contact:
+
+- hosts in `environment.network`, unless the calling tool has `outbound: false`
+- hosts already allowed for its conversation
+- every address while its level is Full access
+
+Sandboxed programs cannot reach the platform's own port, including at Full access.
+
+After the program ends, Hearthscale handles any access blocked by the sandbox according to the permission level: Supervised asks the user, Auto reviews the request, and Full access allows it. A folder that holds credentials or a browser profile stays refused at every level below Bypass all permissions. Allowed access applies to later programs in the same conversation, or to the app's later programs when there is no conversation. Run the program again to use it.
+
+While the user has your app at Bypass all permissions, its programs run outside the sandbox, with the user's own access and environment.
+
+Programs run through `bash`, with each item of `argv` quoted. On Windows, that is the `bash` of Git for Windows. Sandboxed programs start with a limited environment:
+
+- Hearthscale's `PATH` and locale
+- a home folder and a temporary folder for this run (`HOME` and `TMPDIR`)
+- a proxy that restricts network access to allowed hosts
+
+The per-run home and temporary folders are removed when the run ends. Save persistent files in the `data` mount. On Windows, `TEMP` and `TMP` name one folder that every fenced program shares, which is `/tmp` in Git Bash. Hearthscale removes what has been in it for more than a day when the fence starts.
+
+## Limits of an environment {#what-an-app-cannot-be}
+
+- **No server.** The environment does not support `listen`, so a backend cannot open a port for other programs to connect to.
+- **No native binary.** A backend and a bundled MCP server are JavaScript on Hearthscale's engine. A manifest cannot name a program to install.
+- **Access requires a grant.** A backend never receives Hearthscale's tokens or a path outside its mounts. It asks through `ctx.roots.request` and `ctx.ask`, and Hearthscale decides.

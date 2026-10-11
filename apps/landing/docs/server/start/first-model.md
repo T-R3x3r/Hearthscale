@@ -14,13 +14,13 @@ Open **Explore** and search for a chat model by name. Choose a result to see its
 
 ### Download it
 
-Under **Download options**, choose a file in the menu. The mark below it says whether the file fits your graphics card: **Full GPU offload possible** means it fits there whole. Choose **Download**.
+Under **Download options**, choose a file in the menu. The mark below it shows whether the file fits your graphics card. **Full GPU offload possible** means the whole file fits there. Choose **Download**.
 :::
 :::step
 
 ### Load it
 
-Open **My models** and wait for the download to complete. The mark beside the model, such as **1.2 GB in memory**, is how much memory it takes once loaded; point at it to read the details. Choose **Load**.
+Open **My models** and wait for the download to finish. The mark beside the model, such as **1.2 GB in memory**, estimates how much memory it will use once loaded. Hover over it to see the details. Choose **Load**.
 :::
 :::step
 
@@ -34,7 +34,7 @@ Hover over the model, choose the gear, then **Try model**. Type a prompt and cho
 ![Explore with Qwen3 0.6B selected, its Q8_0 file of 610 MB, a Download button and Full GPU offload possible.](/docs/images/server-explore.jpg)
 :::
 
-If **Load** is refused, the model's row says why and what to do. See [Loaded models and memory](/docs/server/models/memory#plan).
+If the Server refuses the load, the model's row shows why and what to do. See [Loaded models and memory](/docs/server/models/memory#plan).
 
 ## Use the model
 

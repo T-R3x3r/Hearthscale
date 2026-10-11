@@ -1,9 +1,9 @@
 ---
 title: Permissions and approvals
-description: Choose how much an app's agent may do without asking, and what it may reach.
+description: Choose what apps can access and when their agents need approval.
 ---
 
-Open **Settings → Permissions** to see the fence that holds the agent's commands, the permission level every app follows, the network of app screens, the access each app has, the file readers, and what removed apps left behind.
+Open **Settings → Permissions** to manage app access and permission levels. This page also shows the sandbox status, network access for app screens, file readers, and data left by removed apps.
 
 :::figure{caption="The fence and its checks, the global permission level, and the access of each app."}
 ![The Permissions page in a Settings tab with The fence section and its three checks, the Permission level row set to Supervised, Keep app views offline, the Grant access button and the access grouped by app.](/docs/images/permissions-page-light.jpg)
@@ -11,18 +11,18 @@ Open **Settings → Permissions** to see the fence that holds the agent's comman
 
 ## Choose a permission level {#level}
 
-Every app with an agent runs at a permission level. The level decides what its agent does without asking you. Everything an agent calls in a conversation runs at the level of that conversation's app, also a tool that comes from another app, a headless app or a connector.
+Each app's permission level determines what its agent can do without asking you. Every tool call in a conversation uses that app's level, including calls to tools from another app, a headless app or a connector.
 
-| Level                  | What the agent does                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Supervised             | Works without asking inside what you gave it: it reads the folders it reaches, changes files where it may write, runs commands inside the fence, and uses the tools you allowed always. Before anything else, it asks you ([Answer a request](/docs/app/use/composer#requests)).                                                                                                                                                                           |
-| Auto                   | Never asks. It works without a review inside what you gave it, as at **Supervised**. What **Supervised** would ask you about goes to a [review](#review) instead; what fails the review is refused, and the agent gets the reason.                                                                                                                                                                                                                         |
-| Full access            | Never asks and reviews nothing: it allows what **Supervised** would ask you about. Where the fence is enforced, commands run inside it: they reach any address, this computer and your local network included, and what the fence kept a command from is allowed for the conversation's later commands. Where no fence is enforced, a command runs with your own access. The [limits that remain](#floor) hold for the file tools and for fenced commands. |
-| Bypass all permissions | No sandbox, no checks and no limits. See [Bypass all permissions](#bypass).                                                                                                                                                                                                                                                                                                                                                                                |
+| Level                  | What the agent does                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supervised             | Reads folders it can access, changes files where it has write access, runs commands inside the sandbox, and uses tools you always allow. Other actions need your approval ([Answer a request](/docs/app/use/composer#requests)).                                                                                                                                                                                     |
+| Auto                   | Uses the same access as **Supervised** without a review. Actions that would need your approval go to a [review](#review) instead. If the review refuses an action, the agent receives the reason. Auto never asks for approval.                                                                                                                                                                                      |
+| Full access            | Allows actions that **Supervised** would ask about, without a review. Commands still run inside the sandbox where it is enforced. They can reach any address, including this computer and your local network; blocked paths become available to later commands in the conversation. Without a sandbox, commands run with your own access. The [remaining limits](#floor) apply to file tools and sandboxed commands. |
+| Bypass all permissions | No sandbox, no checks and no limits. See [Bypass all permissions](#bypass).                                                                                                                                                                                                                                                                                                                                          |
 
-Each level allows at least what the level before it allows, and a permission you gave with a lasting answer holds at every level.
+Each level allows at least what the previous level allows. Permissions you grant with a lasting answer apply at every level.
 
-A fresh install uses **Supervised**. The level on this page is the global one, which every app follows until it has a level of its own. You set an app's own level in three places:
+A fresh install uses **Supervised**. Apps follow the global level on this page unless you set a level for an individual app. You can do that in three places:
 
 - On the app's settings page, under **Permissions**: **Follow the global level**, one of the three levels, or **Bypass all permissions**.
 - On this page, under **Access**: open the app's group and use the menu in its **Permission level** row, which offers **Follow the global level** and the three levels.
@@ -32,73 +32,90 @@ A fresh install uses **Supervised**. The level on this page is the global one, w
 ![The Permission level menu open on Ash's settings page, listing Follow the global level, Supervised, Auto and Full access with a line on each, and Bypass all permissions last in the error colour.](/docs/images/permission-levels-light.jpg)
 :::
 
-**Auto** needs a model for its reviews, the [Utility model](/docs/app/extend/models#defaults). While no Utility model is available, **Auto** shows as unavailable, with the reason.
+**Auto** uses the [Utility model](/docs/app/extend/models#defaults) to review actions. If no Utility model is available, **Auto** is unavailable and shows the reason.
 
-These are the things **Supervised** asks you about. **Auto** sends the same things to the review; **Full access** allows them:
+These actions need approval at **Supervised**, a review at **Auto**, and neither at **Full access**:
 
-- A file or folder outside the folders it reaches: **Open a file outside Ash’s reach?** or **Open a folder outside Ash’s reach?**
-- A change to a file where it may not write: **Change a file?**
-- A command when no fence is enforced, a command that wants to reach a new address, or a command the fence stopped: **Run a command?**, **The sandbox holds a command**, **The sandbox stopped a command**.
-- A tool that changes something or sends data out, also one of another app or a connector: **Let Ash use** and the tool's name, such as **Let Ash use Search the web?**
-- An app's screen that opens your own shell, or types a line into it: **Use your own shell?**
+- Opening a file or folder outside the app's accessible folders: **Open a file outside Ash’s reach?** or **Open a folder outside Ash’s reach?**
+- Changing a file without write access: **Change a file?**
+- Running a command without a sandbox, connecting to a new address, or retrying a command the sandbox blocked: **Run a command?**, **The sandbox holds a command**, **The sandbox stopped a command**.
+- Using a tool that changes something or sends data out, including tools from another app or connector: **Let Ash use** and the tool's name, such as **Let Ash use Search the web?**
+- Opening your own shell or typing a line into it from an app's screen: **Use your own shell?**
 
-When a command wants to reach an address it may not reach yet, the fence holds the connection and asks while the command runs: **The sandbox holds a command**. **Allow** lets the command go on to that address, and the conversation's later commands reach it too, also one on this computer or your local network. The review at **Auto** gives the same while the command waits.
+When a command tries to reach an address it cannot access yet, the sandbox holds the connection while the command runs. At **Supervised**, the card **The sandbox holds a command** asks for approval. **Allow** lets the connection continue and gives later commands in the conversation access to that address, including addresses on this computer or your local network. At **Auto**, the review decides while the command waits.
 
-**Allow** on **The sandbox stopped a command** lets the conversation's later commands write the path it names, or create it if it does not exist yet, and reach an address the command tried after the agent stopped waiting for it. The review at **Auto** and **Full access** give the same, and the agent runs the command again. A command the fence kept from reading a file asks nothing: the agent is told to read that file with its file tools.
+On **The sandbox stopped a command**, **Allow** gives later commands in the conversation permission to write to the named path, or create it if it does not exist. It also allows an address the command tried after the agent stopped waiting for it. An approval at **Auto** or **Full access** gives the same access, and the agent runs the command again. If the sandbox blocked a file read, it raises no request: the agent is told to use its file tools instead.
 
-A lasting answer on a request, such as **Always allow** a tool, becomes a permission. The agent does not ask again for what it covers, at any level.
+A lasting answer, such as **Always allow** for a tool, saves a permission. The agent does not ask again for actions that permission covers, at any level.
 
-Some cards are not permission requests: you act on them yourself, such as a sign-in to a service, the folder an app asks you to pick, or the invitation you paste to [join a room](/docs/app/use/apps#rooms). They show at every level.
+Cards that need you to complete a step appear at every level. These include signing in to a service, choosing a folder, or pasting an invitation to [join a room](/docs/app/use/apps#rooms). They are separate from permission requests.
 
-A click of yours inside an app's own screen is your act too: the app's tools that only its screens may use, such as Schedules' **Run now**, run at every level within what the app was agreed to do. Any other tool your click calls, also in a screen inside a conversation, runs at **Auto** and **Full access** with no review, and **Supervised** asks you.
+When you click a control in an app's screen, tools reserved for that app's screens, such as Schedules' **Run now**, run at every level within the app's approved access. Other tools called by your click run without a review at **Auto** and **Full access**, and ask you at **Supervised**. This also applies to app screens inside conversations.
 
 ## Bypass all permissions {#bypass}
 
-**Bypass all permissions** removes every protection for one app. Its agent runs every command, and its backend every program, with no sandbox and with your own access. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it.
+**Bypass all permissions** removes every protection for one app. Its agent's commands and its backend's programs run without a sandbox, with your own access. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it.
 
 :::callout{type="warn" title="Use it only with an app and a model you trust"}
-Nothing asks, nothing is reviewed, and the [limits that remain](#floor) at every other level are gone. A mistake of the model, or an instruction hidden in something it reads, runs with everything you can do on this computer.
+No action needs approval or review, and the [remaining limits](#floor) are removed. A model mistake or a hidden instruction can trigger an action with your full access to this computer.
 :::
 
-You choose it only for one app, never as the global level. On the app's settings page, open **Permission level**, choose **Bypass all permissions**, read the warning, and confirm with **Bypass all permissions**. The app's group under **Access** on this page and the composer never offer it; they show an app at this level with the warning mark, and choosing another level there lowers it at once. The [`hearthscale level`](/docs/developers/reference/cli#level) command prints the same warning, and sets the level when you run it again with `--confirm`.
+You can set this level for an individual app, but not globally:
+
+1. Open the app's settings page.
+2. Under **Permission level**, choose **Bypass all permissions**.
+3. Read the warning and confirm with **Bypass all permissions**.
+
+The composer and the app's group under **Access** show a warning mark at this level, but cannot enable it. Choosing another level there lowers it immediately. The [`hearthscale level`](/docs/developers/reference/cli#level) command prints the same warning; run it again with `--confirm` to set the level.
 
 :::figure{caption="The warning you read before an app goes to Bypass all permissions."}
 ![The dialog "Bypass all permissions for Ash?" over Ash's settings page, with the warning text and the Cancel and Bypass all permissions buttons.](/docs/images/bypass-warning-light.jpg)
 :::
 
-While an app is at this level, the composer's switch shows the level in the error colour. To leave it, choose any other level in the composer, on the app's settings page or in its group on this page. The change applies at once.
+While an app is at this level, the composer's switch shows the level in the error colour. To leave it, choose any other level in the composer, on the app's settings page or in its group on this page. The change applies immediately.
 
 ## Understand Auto review {#review}
 
-At **Auto**, what **Supervised** would ask you about goes to a review by the Utility model instead: a file outside the folders the app reaches, a change where it may not write, a path or an address the fence kept a command from, a tool that changes something or sends data out, and an app screen's use of your own shell. What runs without a card at **Supervised** runs without a review here, such as a command inside the fence or a tool that only reads. When no fence is enforced, a command that reads the keychain, reaches Hearthscale or runs `hearthscale` is refused at once. Any other command first meets a quick built-in check, which lets common harmless commands run at once, and every other command goes to the review.
+At **Auto**, the Utility model reviews actions that would need approval at **Supervised**: opening files outside the app's accessible folders, changing files without write access, accessing a path or address blocked by the sandbox, using tools that change something or send data out, and using your own shell from an app screen.
 
-- A low risk runs, unless you said in the conversation that you do not want it.
-- A high risk runs only when your latest message asks for it. Reaching an address on this computer or your local network counts as a high risk, as does reading or sending out credentials. An act that starts in an app's screen has no message to point to, so a high risk there does not run.
+Actions allowed without a card at **Supervised** run without a review, such as commands inside the sandbox or tools that only read.
+
+Without an enforced sandbox, commands that read the keychain, reach Hearthscale or run `hearthscale` are refused immediately. Other commands first pass through a built-in check. Common harmless commands run immediately; the rest go to the Utility model for review.
+
+- Low-risk actions run unless you refused them in the conversation.
+- High-risk actions run only when your latest message asks for them. Connecting to this computer or your local network, reading credentials and sending credentials count as high risk. An action started from an app screen has no message to authorize it, so a high-risk action there is refused.
 - An action the review finds too destructive never runs.
 
-A refused action does not stop the conversation. The agent gets the reason, and the transcript marks the step "Refused by the review". When no review could be made, the action is refused too, with the advice to choose another Utility model in **Settings → Providers** or to switch the app to **Supervised**. A failed review is never an approval.
+A refusal does not stop the conversation. The agent receives the reason, and the transcript marks the step "Refused by the review". If the review cannot complete, the action is also refused. Choose another Utility model in **Settings → Providers**, or switch the app to **Supervised**. A failed review never counts as approval.
 
-When the fence keeps a command from a path or an address, the review decides whether the conversation's later commands may reach it, and the agent runs the command again.
+If the sandbox blocks a path or address, the review decides whether later commands in the conversation may access it. After approval, the agent runs the command again.
 
 Give the agent a clear task and the folders it needs. When a review refuses an action, read its reason before you change the request or the access.
 
 ## Manage access {#access}
 
-The access each app has is grouped by app on this page. Remove a permission when the app no longer needs it.
+Permissions are grouped by app on this page. Remove a permission when the app no longer needs it.
 
-To give access yourself, choose **Grant access**, then **File** or **Folder**, and pick it. Choose the apps that may use it and **Read only** or **Read and write**, then **Grant access**.
+1. Choose **Grant access**, then **File** or **Folder**.
+2. Select the file or folder.
+3. Choose which apps may use it, and **Read only** or **Read and write**.
+4. Choose **Grant access**.
 
 An app's settings page shows the same permissions for that app, with **Revoke every permission of this app**. The app asks again when it next needs something.
 
-Access to files and folders, to websites, to the tools of a connector or another app, to your terminal, and to start conversations in another app are separate permissions, each under its own heading in an app's group. Giving one does not give the others. **Filter access** finds a permission by its name.
+Files and folders, websites, tools from connectors or other apps, your terminal, and starting conversations in another app each have separate permissions. Each appears under its own heading in the app's group. Granting one does not grant the others. **Filter access** finds a permission by its name.
 
 ### Sign-ins {#sign-ins}
 
-An app that works with an online account of yours, such as a calendar, asks you to sign in to that service. The card names the service and what the app asks for there, at every permission level. **Sign in** opens your browser at the service; for some services the card shows a code to enter at the service's address instead, and stays open as long as that code is valid. The app's settings page lists the services it is signed in to under **Sign-ins**. **Sign out** asks the service to end the app's access, when the service offers that, and Hearthscale forgets the access either way. If the service does not confirm it, the page says so: the service may then still hold the access, and you end it in that service's own account settings. A service that offers no such step is not told; end the access there in the same way. When you delete what a removed app left behind, Hearthscale first signs it out of each service in the same way, and **Left behind** says so when a service does not confirm it.
+An app that uses an online account, such as your calendar, asks you to sign in to that service. At every permission level, the card names the service and the access the app requests. **Sign in** opens the service in your browser. Some services instead show a code and an address where you enter it; the card stays open while the code is valid.
 
-## Check the fence {#sandbox}
+The app's settings page lists connected services under **Sign-ins**. **Sign out** asks the service to revoke access, if it supports revocation, and removes the saved access from Hearthscale either way. If the service does not confirm revocation, the page says so. Revoke any remaining access in the service's own account settings. If the service does not support revocation, Hearthscale sends no request; remove access in that service's settings yourself.
 
-The fence is Hearthscale's sandbox for the agent's commands. A command inside the fence cannot read your keychain or reach Hearthscale itself. **The fence** section says whether it is enforced on this computer, "Enforced through" and how, or "Not enforced" and why, and shows three checks it runs once per start:
+Deleting data left by a removed app signs it out of each service in the same way. **Left behind** reports any service that does not confirm revocation.
+
+## Check the sandbox {#sandbox}
+
+Hearthscale calls its command sandbox the fence. A command inside it cannot read your keychain or reach Hearthscale itself. Under **The fence**, the status shows "Enforced through" with the method, or "Not enforced" with the reason. Three checks run once each time Hearthscale starts:
 
 | Check               | What it shows                                                |
 | ------------------- | ------------------------------------------------------------ |
@@ -108,17 +125,33 @@ The fence is Hearthscale's sandbox for the agent's commands. A command inside th
 
 A check that fails reads **Not blocked** or **Fails** instead. On Windows, the fence needs a one-time setup: while it is not enforced, **Set up (administrator)** runs it after one administrator prompt. Restart Hearthscale to apply it.
 
-On Windows, a command writes only the folders it works in: the workspace, the project folder, the folders you attached and the app's own data. It reaches nothing else in your home folder; the agent reads files there with its file tools. Outside your home folder, a command can read the folders Windows opens to every user, such as `C:\temp` or the folders of a second drive, and write the few that an installer opened to everyone. The fence gives these folders to one sandbox account and keeps them until you remove the conversation or the app that got them, so a command of one app can reach a folder that a command of another app was given. Windows sets the permission on every file of a folder the first time it is given, which takes a few seconds for a project; that starts when you attach the folder or file the conversation in a project, and later commands start at once.
+On Windows, a command writes only the folders it works in: the workspace, the project folder, the folders you attached and the app's own data. It reaches nothing else in your home folder; the agent reads files there with its file tools. Outside your home folder, a command can read the folders Windows opens to every user, such as `C:\temp` or the folders of a second drive, and write the few that an installer opened to everyone.
 
-A fenced command reaches only the addresses allowed for it: at **Supervised** the ones you allow on **The sandbox holds a command** or **The sandbox stopped a command**, at **Auto** the ones the review allows, and at **Full access** every address, this computer's own services and your local network included. No fenced command reaches Hearthscale itself, at any level below **Bypass all permissions**. What was allowed stays allowed for the conversation's later commands when you change the level. A lower level applies at once to the new connections of a command that still runs: when you leave **Full access**, it opens new connections only to the addresses allowed for it, and a connection it opened before stays open until it ends.
+The sandbox uses one account for these folder grants. Grants remain until you remove the conversation or app that received them, so one app's command can access a folder granted to another app's command.
 
-Read that status rather than assuming a command is fenced. A request for a command that no fence holds says so: "No sandbox holds this command: it runs with your own access."
+Windows sets permissions on every file when a folder is first granted. This takes a few seconds for a project and starts when you attach the folder or move the conversation into a project. Later commands start immediately.
+
+Network access for a sandboxed command depends on its level:
+
+- **Supervised**: addresses you approve on **The sandbox holds a command** or **The sandbox stopped a command**.
+- **Auto**: addresses the review approves.
+- **Full access**: every address, including this computer's services and your local network.
+
+Below **Bypass all permissions**, sandboxed commands can never reach Hearthscale itself. Approved addresses remain available to later commands in the conversation after a level change. Lowering the level immediately affects new connections from a running command: after leaving **Full access**, it can open connections only to approved addresses. Existing connections stay open until they end.
+
+Check the status to confirm whether commands are sandboxed. A request for an unsandboxed command says: "No sandbox holds this command: it runs with your own access."
 
 The [Terminal app](/docs/app/use/coding#terminal) is your own shell and runs outside the fence.
 
 ## Limits that remain {#floor}
 
-At every level below **Bypass all permissions**, three limits hold for the agent's file tools and for every command and program inside the fence: nothing writes into Hearthscale's own state in its data folder, nothing reads a folder that holds credentials or a browser profile, and nothing reaches Hearthscale itself. The agent's workspace is inside Hearthscale's data folder too, and it is written as usual; a fenced command also reaches its app's own data folder, which the file tools do not. The transcript marks a refused step "Refused: this is never allowed", and a command that tried to reach Hearthscale says so in its output.
+Below **Bypass all permissions**, file tools and sandboxed commands and programs cannot:
+
+- Write to Hearthscale's own state in its data folder.
+- Read folders containing credentials or browser profiles.
+- Connect to Hearthscale itself.
+
+The agent can still write to its workspace, even though it is inside Hearthscale's data folder. A sandboxed command can also access its app's own data folder; file tools cannot. The transcript marks a refused step "Refused: this is never allowed". A command that tried to reach Hearthscale reports that in its output.
 
 Where no fence is enforced, a command runs with your own access, and these limits do not hold for it: **Supervised** asks before it runs, **Auto** refuses a command that reads the keychain or reaches Hearthscale and checks the rest as [Understand Auto review](#review) describes, and **Full access** runs it.
 
@@ -126,16 +159,26 @@ A permission level also does not replace enabling an app, approving a computer t
 
 ## App screens and the network {#views}
 
-An app's own screens, in its tabs and in conversations, reach only the internet addresses the app declares; you saw them on its card when you enabled it. An app that declares none keeps its screens offline. **Keep app views offline** takes every address away from every app's screens at once, until you switch it off. It does not change the pages you open in the [Browser](/docs/app/use/browser).
+An app's screens, in tabs and conversations, can connect only to the addresses it declares. These appear on the card when you enable the app. If it declares no addresses, its screens stay offline.
+
+**Keep app views offline** blocks network access for every app's screens until you turn it off. It does not affect pages you open in the [Browser](/docs/app/use/browser).
 
 ## File readers {#readers}
 
-Some apps can read file formats that the agents cannot read on their own. **File readers** lists them, one row per app and file extension. Its switch lets that reader serve every app, or only the app that brings it.
+Some apps can read file formats that the agents cannot read on their own. **File readers** lists them, one row per app and file extension. Use its switch to make the reader available to every app, or only to the app that provides it.
 
 ## Left behind {#left-behind}
 
-When you remove an app, the access you gave it goes at once. Its data folder, what its pages keep in Hearthscale (site data, cookies and saved passwords), the secrets and sign-ins it kept in the system keychain, its own level, the models you chose for it and the record of what you approved stay behind, in case you install it again. **Left behind** lists each removed app with what it left, and **Delete** removes all of it for good, after you confirm.
+Removing an app revokes its access immediately. Hearthscale keeps the following in case you reinstall it:
 
-## Work that runs on its own
+- Its data folder.
+- Site data, cookies and saved passwords from its pages.
+- Secrets and sign-ins stored in the system keychain.
+- Its permission level and model choices.
+- The record of what you approved.
 
-An app that starts a conversation on its own, such as one that runs a task on a schedule, runs it at the permission level of the app the conversation belongs to. When the run needs your answer and no window is open, it waits until one is. Give the app the access it needs before you rely on such a run.
+**Left behind** lists this data for each removed app. Choose **Delete** and confirm to remove it permanently.
+
+## Automated tasks {#work-that-runs-on-its-own}
+
+When an app starts a conversation automatically, such as for a scheduled task, the conversation uses its app's permission level. If it needs your answer while no window is open, it waits until you open one. Give the app the access it needs before relying on automated tasks.

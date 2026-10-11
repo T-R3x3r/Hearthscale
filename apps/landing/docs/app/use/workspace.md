@@ -3,53 +3,68 @@ title: Tiles, tabs and the rail
 description: Open apps from the rail, put up to four tiles side by side, and move tabs between them.
 ---
 
-Hearthscale's window has two parts. The **rail** on the left holds a button for each of your apps. The **workspace** beside it holds one to four **tiles**, and each tile shows tabs: a conversation, an app's screen, a web page, or a page such as Settings.
+The Hearthscale window has two parts. The **rail** on the left has a button for each of your apps. The **workspace** beside it contains one to four **tiles**, each with tabs for a conversation, an app's screen, a web page, or a page such as Settings.
 
 :::figure{caption="Four tiles: Ash, the Browser, Files and Terminal. Each tile has its own lane, with its tabs and buttons, above its panel."}
 ![The Hearthscale window with the rail on the left and four tiles: an Ash conversation, a web page about tomatoes in the Browser, the Files app showing a garden plan, and the Terminal app with the output of git status.](/docs/images/tiles-light.jpg)
 :::
 
-## The rail {#rail}
+## Open an app from the rail {#rail}
 
-The rail lists every enabled app that has a button of its own. Click a button to open the app: its tab comes to the front where it is already open, and otherwise it opens in the tile you work in. Drag a button up or down to change the order; **Escape** cancels the drag.
+The rail shows enabled apps that have a rail button. Click one to open the app in the active tile. If the app is already open, Hearthscale switches to its tab.
 
-Right-click an app's button for its menu. It lists the app's quick actions, if it has any, and **App settings**, which opens the app's page in Settings. A quick action runs at once, as if you had pressed it in the app, and a result it shows opens as a tab.
+Drag a button up or down to change the order. **Escape** cancels the drag.
 
-At the foot of the rail:
+Right-click an app's button for its menu. The menu lists the app's quick actions, if it has any, and **App settings**, which opens the app's page in Settings. Quick actions run immediately, as if clicked inside the app. If an action returns a screen, it opens in a tab.
 
-- The **system button**, with two arrows. Press it and its buttons unfold above it: **Server** opens the Hearthscale Server window, **Help and docs** opens this documentation, **Account** opens your [account](/docs/app/start/account), and **Settings** opens [Settings](/docs/app/settings), or closes it when it is in front. When a newer version is found, an **Update** button joins them at the top ([Updates](/docs/app/settings#updates)). Press the button again, press **Escape** or click elsewhere to fold them away.
+Two buttons sit at the bottom of the rail:
+
+- **System**, marked with two arrows, expands a group of buttons above it. **Server** opens the Hearthscale Server window, **Help and docs** opens this documentation, and **Account** opens your [account](/docs/app/start/account). **Settings** opens [Settings](/docs/app/settings), or closes it when it is in front. When a newer version is found, an **Update** button shows at the top ([Updates](/docs/app/settings#updates)). To collapse the group, click **System** again, press **Escape** or click elsewhere.
 - **Marketplace**, the last button, opens the [Marketplace](/docs/marketplace) as a tab.
 
-:::figure{caption="The system button's buttons, unfolded: Server, Help and docs, Account and Settings."}
+:::figure{caption="The buttons above System, unfolded: Server, Help and docs, Account and Settings."}
 ![The lower part of the rail with the buttons unfolded above the system button: Server, Help and docs with its tip, Account and Settings, and Marketplace below.](/docs/images/ladder-light.jpg)
 :::
 
 ## Tiles and their lanes {#tiles}
 
-Each tile has a **lane** on top of its panel. The lane holds only the tile's own controls: its tabs, the **+** for a new tab, and at the right **Maximize** (with two or more tiles), **Split** and **More**, the tile menu. Below the lane, the app in the tab draws its own screens: Ash's sidebar, for example, is part of Ash. The conversation, its composer and its requests are the ones Hearthscale draws for every app ([Apps](/docs/app/use/apps)). The lanes along the top of the window are also its title bar: drag their empty part to move the window.
+The bar above a tile's panel is called its **lane**. It contains the tile controls:
 
-The tile you clicked last is the one you work in. A page you open, a new tab and the keyboard shortcuts act on it.
+- the tabs, and **+** for a new tab;
+- at the right, **Maximize** (with two or more tiles), **Split**, and **More**, which opens the tile menu.
 
-## Tabs {#tabs}
+Apps provide the screens below the lane, including controls such as Ash's sidebar. Hearthscale draws the conversation, composer and requests consistently across apps. See [Apps](/docs/app/use/apps).
 
-With one tab, the lane shows a breadcrumb: the app's name and the tab's title, such as "Ash / Dinner from what's in the fridge". The **+** beside it opens a [new tab](#launcher), and from the second tab on the lane shows the tabs as a strip. Point at a tab in the strip to see a small picture of it.
+The lanes along the top of the window are also its title bar. Drag their empty part to move the window.
 
-- Click a tab to bring it to the front, and its **×** to close it. **Ctrl+W** closes the tab in front. When a tile's last tab closes, the tile closes too; the window's only tile shows a new tab instead.
-- Double-click the title of a conversation's tab or an app's tab to rename it, then press **Enter** to keep the name or **Escape** to keep the old one. Renaming a conversation's tab renames the conversation. Settings, Help and the other pages keep their names.
-- Drag a tab to another place in the strip, or onto another tile to move it there. While fewer than four tiles are open, drop it near the edge of a tile to open it in a new tile on that side. **Escape** cancels a drag.
-- A tab an agent works in shows a dot in the strip, "An agent is driving this tab".
+The last tile you clicked is the **active tile**. New pages, new tabs and keyboard shortcuts use that tile.
 
-When the strip runs out of room, the titles shorten, then only the marks show, and then the strip scrolls.
+## Close, rename and move tabs {#tabs}
 
-## A new tab {#launcher}
+With one tab, the lane shows a breadcrumb: the app's name and the tab's title, such as "Ash / Dinner from what's in the fridge". With two or more tabs, the lane shows a tab strip. Hover over a tab to preview it. Click **+** after the breadcrumb or tab strip to open a [new tab](#launcher).
 
-A new tab offers what it can become:
+- Click a tab to select it.
+- Click **×** to close a tab. In a strip, **×** appears on the active tab and on the tab you hover over. With one tab, the **×** is at the end of the breadcrumb. **Ctrl+W** closes the tab in front, and **Delete** closes the tab that has the keyboard focus.
+- When a tile's last tab closes, the tile closes too. In the only tile of the window, a new tab takes its place. A lone new tab in the last tile has no **×**.
+- Double-click the title of a conversation's tab or an app's tab to rename it. Press **Enter** to keep the new name, or **Escape** to keep the old one. Renaming a conversation's tab renames the conversation. Settings, Help and other built-in pages cannot be renamed.
+- Drag a tab to another place in the strip, or onto another tile to move it there. While fewer than four tiles are open, drop the tab near the edge of a tile to open it in a new tile on that side. **Escape** cancels a drag.
+- A tab controlled by an agent shows a dot in the strip with the tooltip **An agent is driving this tab**.
 
-- **Search or enter an address** opens a web page in your [browser app](/docs/app/use/browser), or searches Google for any other words.
+As the strip fills, tab titles shorten, then only icons remain, and finally the strip scrolls.
+
+## Open a new tab {#launcher}
+
+A new tab offers these options:
+
+- **Search or enter an address** opens a web page in your [browser app](/docs/app/use/browser). Words that are not an address search Google.
 - **New page** opens an empty page of your browser app.
-- **More tools** lists the screens your apps can open in a tab, such as Files, Diff or Terminal: those of the app on screen first, then the rest under **From other apps**.
+- **More tools** lists the screens your apps can open in a tab, such as Files, Diff or Terminal. The current app's screens appear first, followed by **From other apps**.
 
-**New page** shows while a browser app is installed, and **More tools** while an app offers a screen for a tab. You can also click an app's button on the rail, or open Settings, while a new tab is in front: the new tab becomes that app or page. When the app or Settings is already open in a tile, its tab comes to the front instead. With no app on the rail, the new tab says "No apps yet" and offers **Marketplace**.
+**New page** appears when a browser app is selected. **More tools** appears when an app offers a screen for a tab.
+
+With a new tab selected, click an app's rail button or open Settings to use that tab for the app or page. If it is already open elsewhere, Hearthscale switches to the existing tab.
+
+With no app on the rail, the new tab shows "No apps yet" and a **Marketplace** button.
 
 :::figure{caption="A new tab beside Ash: the address field, New page and the tools of your apps."}
 ![A new tab in the right tile with the field Search or enter an address, the New page row with Ctrl+T, and More tools open with Browser, Diff, Files and Terminal under From other apps.](/docs/images/launcher-light.jpg)
@@ -57,23 +72,25 @@ A new tab offers what it can become:
 
 ## Split a tile {#split}
 
-**Split** in the lane opens a new tile beside this one, on a new tab: to the right when the tile is wide enough, otherwise below. Then pick an app on the rail, or a tool under **More tools**, for the new tile. The tile menu splits in each direction: **Split right**, **Split left**, **Split up** and **Split down**. **Ctrl+\\** splits to the right.
+Click **Split** in the lane to open a new tile with a new tab. It appears to the right if the current tile is wide enough, or below it otherwise. Choose an app on the rail or a tool under **More tools** for the new tile.
 
-A window shows at most four tiles, and nothing closes to make room. With four tiles, or in a tile too small to halve, Split opens the new tab in the tile that lies in that direction instead, or in this tile when there is none.
+The tile menu splits in each direction: **Split right**, **Split left**, **Split up** and **Split down**. **Ctrl+\\** splits to the right.
+
+A window can contain at most four tiles. Splitting never closes existing work to make room. With four tiles, or in a tile too small to halve, Split opens the new tab in the next tile in that direction. If no tile lies that way, the new tab opens in this tile.
 
 ## The tile menu {#menu}
 
-**More**, the last button of the lane, opens the tile menu:
+**More**, the last button in the lane, opens the tile menu. The menu stays open as you move the pointer from the button into it.
 
-| Item                                          | What it does                                                                      |
-| --------------------------------------------- | --------------------------------------------------------------------------------- |
-| Split right, Split left, Split up, Split down | Opens a new tile on that side, as [Split](#split) does.                           |
-| Swap left, Swap right, Swap up, Swap down     | Changes places with the tile on that side. Shows only where a tile lies that way. |
-| Maximize or Restore                           | Shows only with two or more tiles; see [Maximize](#maximize).                     |
-| Rename tab                                    | Renames the tab in front, as a double-click on its title does.                    |
-| Close tile                                    | Closes the tile and every tab in it.                                              |
+| Item                                              | What it does                                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Split right, Split left, Split up, Split down** | Opens a new tile on that side, as [Split](#split) does.                              |
+| **Swap left, Swap right, Swap up, Swap down**     | Changes places with the tile on that side. Shows only when a tile lies on that side. |
+| **Maximize or Restore**                           | Maximizes a tile or restores the earlier layout. See [Maximize](#maximize).          |
+| **Rename tab**                                    | Renames the tab in front, as a double-click on its title does.                       |
+| **Close tile**                                    | Closes the tile and every tab in it.                                                 |
 
-A swap keeps each tile's tabs and the tab in front, and no page loads again.
+Swapping preserves each tile's tabs and active tab without reloading any pages.
 
 :::figure{caption="The tile menu of the Browser's tile in a layout of four: the tiles to its left and below it can swap with it."}
 ![The tile menu open from the More button of the top-right tile, listing Split right, Split left, Split up, Split down, Swap left, Swap down, Maximize, Rename tab and Close tile.](/docs/images/tile-menu-light.jpg)
@@ -81,9 +98,11 @@ A swap keeps each tile's tabs and the tab in front, and no page loads again.
 
 ## Maximize and restore {#maximize}
 
-With two or more tiles, **Maximize** in the lane, or **Ctrl+Shift+M**, lets this tile fill the workspace. The tabs of every other tile join its strip, after its own tabs, and nothing closes or loads again. The button turns into **Restore**, which puts every tab back in its tile and every tile back in its place. A tab you opened while maximized stays in the maximized tile, and a tab you closed stays closed.
+With two or more tiles, click **Maximize** in the lane or press **Ctrl+Shift+M** to fill the workspace with the active tile. Other tiles' tabs move to the end of its strip. Nothing closes or reloads.
 
-When you split a maximized tile, or open something beside it, such as an app, a web link or a changed file, Hearthscale starts a new layout: the maximized tile, with every tab it gathered, and the new tile beside it. The layout from before is gone, so there is no **Restore** after that.
+The button changes to **Restore**. Click it to return the tabs and tiles to their original positions. Tabs opened while maximized stay in that tile; closed tabs stay closed.
+
+If you split a maximized tile, or open something beside it, such as an app, a web link or a changed file, Hearthscale starts a new layout: the maximized tile, with every tab it gathered, and the new tile beside it. This replaces the earlier layout, so **Restore** is no longer available.
 
 :::figure{caption="A maximized tile: the tabs of the other tiles joined its strip, and Restore puts them back."}
 ![Ash's tile filling the workspace, with the tabs of the Browser, Files and Terminal in its strip after Ash's own, and the Restore button in its lane.](/docs/images/maximized-light.jpg)
@@ -91,14 +110,27 @@ When you split a maximized tile, or open something beside it, such as an app, a 
 
 ## Resize tiles {#resize}
 
-The gap between two tiles is the handle: point at it until the pointer turns into the resize arrows, then drag. Double-click the gap to share the space evenly. With the keyboard, move to the gap with **Tab** and use the arrow keys. A tile never gets smaller than its least size.
+Hover over the gap between two tiles until the resize arrows appear, then drag to resize. Double-click the gap to share the space evenly. With the keyboard, move to the gap with **Tab** and use the arrow keys. A tile never gets smaller than its minimum size.
 
-## Settings, Help, the Marketplace and Account {#pages}
+## Open Settings, Help, the Marketplace and Account {#pages}
 
-Settings, Help and docs, the Marketplace and Account open as tabs in the tile you work in, and each has one tab at most: opening it again brings its tab to the front. In a narrow tile, the column of Settings pages folds to their icons, and the documentation shows the page alone. Close the tab, or press **Ctrl+W**, when you are done.
+Settings, Help and docs, the Marketplace and Account open as tabs in the tile you work in. Each has one tab at most: if it is already open, its tab comes to the front. In a narrow tile, the list of Settings pages folds to icons, and the documentation shows only the page. Close the tab, or press **Ctrl+W**, when you are done.
 
-**Help and docs** opens this documentation in a tab named after the page it shows, at the page about what is in front: the page of the Settings page you have open, or the Marketplace's page when the Marketplace is in front, and otherwise the start page. At the top right of a page, **Ask in** and an app's name, such as **Ask in Ash**, starts a new conversation in that app with the page ready in the composer, so you can ask about it. With more than one app that has an agent, **Ask in…** lists them.
+**Help and docs** opens this documentation at the page about what is in front:
 
-## What Hearthscale keeps {#restart}
+- with a Settings page in front, the documentation of that Settings page;
+- with the Marketplace in front, the Marketplace's page;
+- otherwise, the start page.
 
-Your tiles, their tabs, the tab in front, the sizes and a maximized tile are all there again after a restart. So are the order of the rail, the folded Settings navigation, the address of each web page, and the drafts of the 100 conversations you wrote in last. A tab of an app you removed closes, and the tab of a conversation you archived or deleted turns into a new conversation.
+The tab takes the name of the page it shows. At the top right of a page, **Ask in** and an app's name, such as **Ask in Ash**, starts a new conversation in that app with the page ready in the composer, so you can ask about it. With more than one app that has an agent, **Ask in…** lists them.
+
+## What stays after a restart {#restart}
+
+Hearthscale restores the following after a restart:
+
+- your tiles, their tabs, the tab in front, the tile sizes and a maximized tile;
+- the order of the rail and the folded Settings list;
+- the address of each web page;
+- the drafts of the last 100 conversations you used.
+
+A tab of an app you removed closes. The tab of a conversation you archived or deleted becomes a new conversation.

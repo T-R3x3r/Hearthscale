@@ -3,7 +3,7 @@ title: Connect an app
 description: Use Server's models from another application through its OpenAI-compatible API.
 ---
 
-Server has a local API in the shape of OpenAI's Chat Completions. Any application that can talk to OpenAI can use your local models. Open **API & access** to copy the address and the token.
+Server provides an OpenAI-compatible Chat Completions API. You can use your local models in applications that support this API and let you set a custom base URL. Open **API & access** to copy the address and the token.
 
 :::figure{caption="API & access: the local address and token, the computers connected, and this device's endpoint id."}
 ![The API & access page with the address http://127.0.0.1:7283/v1, Copy address, Copy token, the connected Hearthscale app and the endpoint id.](/docs/images/server-access.jpg)
@@ -19,11 +19,11 @@ Server has a local API in the shape of OpenAI's Chat Completions. Any applicatio
 
 The address works only on this computer. To use the models from another computer, see [Other computers](/docs/server/sharing).
 
-A model's id is not the name the Server window shows. `GET /v1/models` lists the id of every model in your **My models**.
+A model's id is not the name the Server window shows. `GET /v1/models` lists the ids of downloaded models, excluding draft weights and incomplete downloads.
 
 ## Send a request
 
-Load a chat model first, or keep **Just-in-time model loading** on under **API behavior**, which it is unless you turn it off. In the examples, replace `YOUR_MODEL_ID` with your model's id. The curl example reads the token from the environment variable `HEARTHSCALE_TOKEN`, which you set first.
+Load a chat model first, or keep **Just-in-time model loading** on under **API behavior**. It is on by default. In the examples, replace `YOUR_MODEL_ID` with your model's id. The curl example reads the token from the environment variable `HEARTHSCALE_TOKEN`, so set it first.
 
 ```sh tab="curl"
 curl http://127.0.0.1:7283/v1/chat/completions \
@@ -49,15 +49,15 @@ The token also protects the Server's settings. Do not put it in a web page, a sh
 
 ## If a request fails
 
-A refused request answers with an `error` object that holds a `code` and a `message`. The message is written for a person: show it as it is.
+A refused request returns an `error` object with a `code` and a `message`. Show the message unchanged so the user can read the reason.
 
-| Status and `code`       | What it means, and what to do                                                                                                                                                             |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No answer               | The Server is not running. Start it.                                                                                                                                                      |
-| 401 `not_approved`      | The key is not the token from **Copy token**. Another app's key does not work here.                                                                                                       |
-| 404 `model_unknown`     | No model has this id. Check it against `GET /v1/models`.                                                                                                                                  |
-| 409 `model_unavailable` | The model cannot run at the moment, and the message says why: it is not downloaded, it is not loaded and just-in-time loading is off, it needs another runtime build, or memory is short. |
-| 400 `context_overflow`  | The request is longer than the model's context. Send less text, or give the model a longer context.                                                                                       |
-| 400 `invalid_request`   | The request asks for something this model or route does not do, such as chat from an embedding model.                                                                                     |
+| Status and `code`       | What it means, and what to do                                                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No answer               | The Server is not running. Start it.                                                                                                                                        |
+| 401 `not_approved`      | The key is not the token from **Copy token**. Another app's key does not work here.                                                                                         |
+| 404 `model_unknown`     | No model has this id. Check it against `GET /v1/models`.                                                                                                                    |
+| 409 `model_unavailable` | The model cannot run now. The message says why: it is not downloaded, it is not loaded and just-in-time loading is off, it needs another runtime build, or memory is short. |
+| 400 `context_overflow`  | The request is longer than the model's context. Send less text, or give the model a longer context.                                                                         |
+| 400 `invalid_request`   | The request asks for something this model or route does not do, such as chat from an embedding model.                                                                       |
 
 Next: [endpoints](/docs/server/api/endpoints), [images, audio and music](/docs/server/api/media), or [logs](/docs/server/api/logs).

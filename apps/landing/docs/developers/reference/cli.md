@@ -1,34 +1,44 @@
 ---
-title: The hearthscale command
-description: Every command of the CLI, and what each one prints.
+title: hearthscale CLI
+description: hearthscale commands, arguments, output and exit status.
 ---
 
-`hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which need none: `logs` and `fsck` read the data root themselves, and `pack`, `publish` and `import` work on your folder. Run the build of your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command). The bundler travels beside the program, so the `hearthscale` command of an installed Hearthscale packs, publishes and imports as well; `dev` needs a daemon started with `--dev`.
+`hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs` and `fsck` read the data root, while `pack`, `publish` and `import` work on your folder.
 
-| Command                                                      | What it does                                                                                                                                          |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Runs the daemon on a data root. `--dev` admits development links.                                                                                     |
-| `hearthscale stop`                                           | Asks the daemon to close.                                                                                                                             |
-| `hearthscale doctor`                                         | The daemon and what it holds: attachments, the environment, every app, the providers, what each kind runs on, the engine.                             |
-| `hearthscale authority`                                      | Prints the authority log, one line per act with the answering principal, then follows it until Ctrl-C.                                                |
-| `hearthscale model role <kind> [card]`                       | Shows what a kind runs on and the cards of that kind, or sets its role.                                                                               |
-| `hearthscale level [app] [level] [--confirm]`                | Shows the permission levels, or one app's, or sets one. See [level](#level).                                                                          |
-| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer; `cancel` stops a link that waits for approval.                                      |
-| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window. See [connector login](#connector-login).                                                 |
-| `hearthscale chat <text>`                                    | One completion on the chat model this computer runs, streamed to the terminal.                                                                        |
-| `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                                                                     |
-| `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Alone.**                                                            |
-| `hearthscale pack [folder]`                                  | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Alone.**                                  |
-| `hearthscale publish [folder]`                               | Packs, tags the commit and creates the GitHub release. **Alone.**                                                                                     |
-| `hearthscale import <folder>`                                | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry. See [Port an OpenAI app](/docs/developers/start/port). **Alone.**  |
-| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or by its own checks when none runs. `setup` runs the one elevated Windows step, **alone**. |
-| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs it. **Alone.**                                                                                    |
+Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-the-hearthscale-command). Installed copies include the bundler and JavaScript host, so you can also pack, publish and import with the installed `hearthscale` command. `dev` needs a daemon started with `--dev`.
 
-`folder` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root every command uses. A command that needs the daemon and finds none prints `no daemon is running on …`.
+| Command                                                      | What it does                                                                                                                                                   |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Starts the daemon using the selected data root. Uses a free port unless you set `--port`. `--dev` allows development links.                                    |
+| `hearthscale stop`                                           | Asks the daemon to close.                                                                                                                                      |
+| `hearthscale doctor`                                         | Reports the daemon's state: attachments, the sandbox, each environment, every app, the providers, what each kind runs on, and the engine.                      |
+| `hearthscale authority`                                      | Prints the authority log, one line per act and who did it, then follows it until Ctrl-C.                                                                       |
+| `hearthscale model role <kind> [card]`                       | Lists the model role and available cards for a kind, or assigns a card to that role.                                                                           |
+| `hearthscale level [app] [level] [--confirm]`                | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                               |
+| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer. `cancel` stops a link that waits for approval.                                               |
+| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window. See [connector login](#connector-login).                                                          |
+| `hearthscale chat <text>`                                    | Runs one completion on the model of the chat role, and streams it to the terminal.                                                                             |
+| `hearthscale dev [dir]`                                      | Links an app folder into the daemon, and links it again on every save.                                                                                         |
+| `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Standalone.**                                                                |
+| `hearthscale pack [dir]`                                     | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Standalone.**                                      |
+| `hearthscale publish [dir]`                                  | Packs, tags the commit and creates the GitHub release. **Standalone.**                                                                                         |
+| `hearthscale import <dir>`                                   | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.** |
+| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or from its own checks when none runs. `setup` runs the one elevated Windows step, **Standalone**.   |
+| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                     |
 
-`hearthscale` alone, `hearthscale help` and `--help` after any command print the usage line, which lists every command. A command that fails prints its reason and exits with status 1; so does a word that names no command, after the usage line.
+`dir` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root for every command that uses one, and `serve --data-root` overrides it.
 
-## dev
+If a command needs the daemon and finds none, it fails with ``no daemon is running on <data root>; start one with `hearthscale serve` ``. If the daemon that the data root names does not answer, it fails with `the daemon named in <data root> does not answer on <url>: <reason>`.
+
+## Usage and exit status {#usage}
+
+- `hearthscale` alone, `hearthscale help`, and `--help` or `-h` after any command print the usage line, which lists every command. They exit with status 0.
+- An unknown command prints the usage line and exits with status 1. Rejected command arguments also exit with status 1.
+- A flag with no value fails with `<flag> needs a value`, such as `--port needs a value`.
+- A command that fails prints its reason on standard error and exits with status 1.
+- These commands also exit with status 1 when they report a problem: `doctor` when the data root is in a synced folder, `fsck` when it finds a problem, `level <app> bypass` without `--confirm`, `sandbox status` when the sandbox is not enforced, `sandbox setup` when you dismiss the administrator prompt, `account link` when the link ends without approval, `import` when the new `app.json` needs fixes, and `serve` when another daemon holds the data root (it prints `refused: <holder>`).
+
+## Link an app for development (`dev`) {#dev}
 
 ```text
 Link C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68 as an app on this daemon? [y/N] y
@@ -39,9 +49,11 @@ rebuilt
 hello-hearthscale: enabled
 ```
 
-It builds the folder into your temp directory, asks once, and links the build. The first link of a path raises a card in the desktop window as well; whichever answers first counts. It needs a daemon started with `--dev`, which the development desktop starts. See [Develop and debug](/docs/developers/start/workflow).
+`dev` builds the folder into your temp directory, asks once, and links the build. The first link of a path also shows a card in the desktop window, and the first answer counts. If a rebuild fails, the command prints `build failed: <reason>` and keeps watching.
 
-## connector login
+`dev` needs a daemon started with `--dev`, which the development desktop starts. Any other daemon refuses with `the daemon refused the link: the daemon was not started with --dev`. See [Develop and debug](/docs/developers/start/workflow).
+
+## Sign in to a connector (`connector login`) {#connector-login}
 
 ```text
 Sign in to scratch-vault at https://auth.example.com? [y/N] y
@@ -49,9 +61,12 @@ sign in at https://auth.example.com/authorize?response_type=code&client_id=…
 scratch-vault is signed in
 ```
 
-It asks in the terminal what the sign-in card asks; an open desktop window shows the card as well, and whichever answers first counts. It then opens your browser at the sign-in page and waits ten minutes for the browser to come back to this computer. A server that gives a code instead prints the address and the code, and the daemon finishes the sign-in once you have entered the code there.
+Only HTTP connectors support this command. It uses the sign-in flow offered by the connector's server:
 
-## pack
+- **In the browser.** The terminal displays the same approval request as the sign-in card. An open desktop window shows the card as well, and the first answer counts. Then the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this computer. If the redirect never arrives, the command fails with `the browser never came back`.
+- **With a code.** If the server offers a device code, the command asks nothing and opens no browser. It prints `open <address> and enter the code <code>` and `the daemon finishes the sign-in when the server confirms the code`, and exits. The daemon finishes the sign-in once you enter the code at that address.
+
+## Package a release (`pack`) {#pack}
 
 ```text
 packed 2 files into C:\Users\you\greeting-tools-0.1.0.zip
@@ -62,30 +77,42 @@ facts the listing publishes:
   tool:greet
 ```
 
-It builds the package as `dev` does and writes `<id>-<version>.zip` beside the package's folder; a folder of packages gets each package's zip inside it. The facts are the consent facts the listing will show. A folder with no manifest of its own is packed package by package. See [Package an app](/docs/developers/publish/packaging).
+`pack` builds an app as `dev` does and writes `<id>-<version>.zip` beside the package's folder. The facts describe your app's requested access and contributions as shown in the Marketplace listing. See [Package an app](/docs/developers/publish/packaging).
 
-## publish
+A theme folder contains `manifest.json` and no `app.json`. `pack` validates each stylesheet with the theme linter without building it. The zip contains `manifest.json`, the sheets, `icons/` and `fonts/`. A theme's output has no facts.
 
-It needs the [GitHub CLI](https://cli.github.com/), signed in, and a repository with no uncommitted changes. In order, it:
+A folder with no manifest of its own is packed package by package, and each package's zip goes inside that folder:
 
-1. packs the folder;
-2. stops if the tag already exists;
-3. pushes the current branch to `origin`;
-4. tags the commit with the version and pushes the tag;
-5. creates the GitHub release with the zips attached.
+- `pack` takes each child folder that holds an `app.json` or a `manifest.json`, and each such grandchild under a child that holds neither. It skips hidden folders and `node_modules`.
+- Every package must have the same version. Otherwise `pack` fails with `the packages carry different versions (…); one release has one tag`.
+- If it finds no package, it fails with `<dir> holds no app.json, no manifest.json, and no folder with one`.
+
+## Publish a release (`publish`) {#publish}
 
 ```text
 published https://github.com/you/greeting-tools/releases/tag/0.1.0
 the Marketplace reads it within five minutes
 ```
 
-The Marketplace reads the releases of the repositories submitted to it, every five minutes, so the last line holds once you have [submitted the repository](/docs/developers/publish). A zip written inside the repository is an uncommitted change for the next run: add `*.zip` to `.gitignore`.
+`publish` needs the [GitHub CLI](https://cli.github.com/), signed in, and a repository with no uncommitted changes. In order, it:
 
-## logs
+1. Packs the folder and prints the `pack` output.
+2. Stops if the tag already exists locally.
+3. Pushes the current branch to `origin`.
+4. Tags the commit with the version and pushes the tag.
+5. Creates the GitHub release with the zips attached.
 
-Lines look like `2026-10-09T21:30:20.316Z INFO  [app:hello-hearthscale] host started (pid 43528)`. The source in brackets is `app:<id>` for an app, `connector:<id>` for a connector, and a part's name for the daemon's own parts. It prints the day's lines so far, then follows the file, also across midnight UTC. A control character in a line, which an app or a page may have written, prints escaped, so it cannot act on your terminal; `authority` prints its lines the same way.
+The command checks only that `gh` is installed. If `gh` is not signed in, step 5 fails after the branch and the tag are pushed, so run `gh auth login` first. An existing tag fails with `the tag <tag> exists; raise the version in the manifest`.
 
-## doctor
+The Marketplace checks submitted repositories for releases every five minutes. The final output line applies once you have [submitted the repository](/docs/developers/publish). A zip written inside the repository is an uncommitted change for the next run, so add `*.zip` to `.gitignore`.
+
+## Follow the log (`logs`) {#logs}
+
+Lines look like `2026-10-09T21:30:20.316Z INFO  [app:hello-hearthscale] host started (pid 43528)`. The source in brackets is `app:<id>` for an app, `connector:<id>` for a connector, and a part's name for the daemon's own parts.
+
+`logs` prints the day's lines so far, then follows the file, also across midnight UTC. A control character in a line, which an app or a page may have written, prints escaped, so it cannot act on your terminal. `authority` prints its lines the same way.
+
+## Check the daemon (`doctor`) {#doctor}
 
 ```text
 daemon http://127.0.0.1:64455: api 3, seq 8010, 0 running
@@ -101,11 +128,15 @@ utility: automatic (Qwen3 4B)
 engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 ```
 
-An app that is not available shows the reason at the end of its line. A kind the daemon picks a model for on its own reads `automatic` with the model's name; a kind you set a role for names its model; a kind nothing can run gives the reason.
+- An app that is not available shows the reason at the end of its line.
+- A kind the daemon picks a model for reads `automatic` with the model's name. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
+- `doctor` lists its own attachment as `commands false`.
 
-Each check waits at most ten seconds for the daemon or the engine to answer. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s)`, and a daemon that does not answer ends the command with a line that says what did not answer. A data root whose path names Dropbox, OneDrive, Google Drive or iCloud adds a last line, `PROBLEM the data root … sits inside a synced folder`, and the command exits with status 1.
+Each check waits up to ten seconds for a response from the daemon or engine. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s); log …`, and one that refuses reads `engine hearthd answered HTTP <status>: <reason>; log …`. A daemon that does not answer ends the command with a line that says what did not answer. An unavailable app or an engine error is printed but does not by itself make `doctor` exit with status 1.
 
-## model role
+If the data root's path names Dropbox, OneDrive, Google Drive or iCloud, the last line is `PROBLEM the data root … sits inside a synced folder`, and the command exits with status 1.
+
+## Choose the model for a kind (`model role`) {#model-role}
 
 ```text
 chat: automatic (Qwen3 4B)
@@ -113,26 +144,30 @@ chat: automatic (Qwen3 4B)
   Qwen3 0.6B (hearthd/hearthscale/qwen3-0.6b): ready, 8192 tokens, tools
 ```
 
-Each card shows its name, its id, and what it can do. Give a card's id to set the role; `utility` is the model the daemon's own work runs on, and it reads `automatic` with the chat model's name while you set none.
+Each card line shows the card's name, its id, its state, its context window and what it can do. Give a card's id to set the role, and the command then prints only the role line.
 
-## level
+The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `automatic` with the chat model's name. An unknown kind fails with `no role "<kind>"; one of chat, embedding, image, music, speech, transcription, utility`.
 
-With no argument, `level` prints the level every app follows and each app that sets its own; with an app, that app's level. A level after the app sets it: `supervised`, `auto`, `full` or `bypass`, or `global` to make the app follow the global level again.
+## Set a permission level (`level`) {#level}
 
 ```text
 global: Supervised
 ash: Auto
 ```
 
-`bypass` prints the warning the window shows before Bypass all permissions and changes nothing; run it again with `--confirm` to set it. See [the permission levels](/docs/developers/apps/permissions#levels).
+- With no argument, `level` prints the global level and each app that sets its own. If Auto cannot run, it adds `Auto is unavailable: <reason>`.
+- With an app, it prints that app's level, or `<level> (the global level)` for an app that follows the global level.
+- A level after the app sets it: `supervised`, `auto`, `full` or `bypass`, or `global` to make the app follow the global level again. The command cannot set the global level.
 
-## chat
+`bypass` prints the warning the window shows before Bypass all permissions, changes nothing, and exits with status 1. Run it again with `--confirm` to set it. See [the permission levels](/docs/developers/apps/permissions#levels).
 
-While the Server loads the model, `chat` prints `Loading Qwen3 4B into memory, 40 %` on one line, then the answer as it streams, and last the tokens it used and why it stopped:
+## Chat from the terminal (`chat`) {#chat}
 
 ```text
 Two plus two is four.
 (100 in, 10 out, end_turn)
 ```
 
-A chat role that nothing can run ends the command with the reason, as `doctor` gives it.
+While the Server loads the model, `chat` prints `Loading Qwen3 4B into memory, 40 %` on one line. The percentage is omitted if the Server doesn't report one. While loading waits for memory, the line displays the Server's message instead. Then `chat` streams the answer without the model's reasoning. The final line reports token usage and the stop reason.
+
+The model is the card of the chat role, which may run on another computer or provider. If nothing can run the chat role, the command fails with the reason.

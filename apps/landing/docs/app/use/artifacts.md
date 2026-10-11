@@ -1,13 +1,15 @@
 ---
-title: Pages an agent makes
-description: Let an agent show you a small web page it wrote, such as a chart, a calculator or a quiz, right in the conversation.
+title: Use Artifacts
+description: Ask an agent to create an interactive page, such as a chart, calculator or quiz, in your conversation.
 ---
 
-The **Artifacts** app lets an agent show you a page it wrote: a chart of your numbers, a small calculator, a checklist you can tick, a quiz. Install it from the [Marketplace](/docs/marketplace). Artifacts has no button on the rail: it is a [headless app](/docs/app/use/apps#headless) that every app with an agent can use.
+The **Artifacts** app lets an agent create interactive web pages in your conversation: a chart of your numbers, a calculator, a checklist or a quiz. Install it from the [Marketplace](/docs/marketplace), then ask the agent for a page.
+
+Artifacts is a [headless app](/docs/app/use/apps#headless). It has no rail button, and every app with an agent can use it.
 
 > Make me a page with a tip calculator: the bill, the tip in percent and the number of people.
 
-The transcript shows the step as "Show a page you wrote", and the page appears under it, ready to use.
+The page appears under the **Show a page you wrote** step in the conversation, ready to use.
 
 :::figure{caption="A tip calculator under its step. Hearthscale's bar names Artifacts and holds Open in a tab and Open over the chat; the page's own bar holds Run again."}
 ![An Ash conversation with a tip calculator page under the reply's step, the bar with Artifacts and two buttons above it, and the page's bar with its title and Run again, then a card with the fields for the bill, the tip and the number of people.](/docs/images/artifact-light.jpg)
@@ -15,8 +17,13 @@ The transcript shows the step as "Show a page you wrote", and the page appears u
 
 ## Use the page {#use}
 
-The page works like any web page, but it is kept apart from everything else: it cannot reach the internet, your files or the conversation, and nothing on it goes back to the agent. **Run again** starts it from the beginning.
+You can interact with the page as you would with any web page. It runs separately from the rest of Hearthscale: it cannot access the internet, your files or the conversation, and it sends nothing back to the agent. Choose **Run again** to reset the page.
 
-The bar above the page offers **Open in a tab**, which moves the page into a tab of its own beside the conversation, named after the page, and **Open over the chat**, which shows it large over the tile. Over the chat, **Back to the chat** or **Escape** puts it back under its step; in a tab, closing the tab does. The page keeps its state through each move.
+The bar above the page offers two ways to open it:
 
-To change the page, ask the agent: it writes the whole page again, and the new one appears under the new step. Earlier pages stay where they were.
+- **Open in a tab** moves it into a tab beside the conversation, named after the page. Close the tab to return it to its step.
+- **Open over the chat** enlarges it over the tile. Choose **Back to the chat** or press **Escape** to return it to its step.
+
+The page keeps its state when you move it.
+
+To change the page, ask the agent to revise it. The agent writes the whole page again, and the result appears under a new step. Earlier versions remain in the conversation.
