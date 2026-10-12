@@ -19,6 +19,7 @@ export {
 } from './Button.js';
 
 export { Notice } from './Notice.js';
+export { ConsentBanner, type ConsentBannerProps } from './ConsentBanner.js';
 
 export { Card, type CardProps } from './Card.js';
 export { EmptyState, type EmptyStateProps } from './EmptyState.js';
@@ -182,6 +183,9 @@ export { percentWords, sizeWords } from './chat/tool-words.js';
 export { TextInput, type TextInputProps } from './TextInput.js';
 export { Lightbox, type LightboxItem, type LightboxProps } from './Lightbox.js';
 export { Meter, type MeterProps } from './Meter.js';
+export { Figures, type Figure } from './Figures.js';
+export { BarSeries, type BarSeriesProps } from './BarSeries.js';
+export { DataTable, type DataTableProps } from './DataTable.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
 export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';

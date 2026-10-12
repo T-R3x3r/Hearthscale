@@ -96,10 +96,12 @@ export function Docs({
   path,
   scheme,
   onScheme,
+  onCookies,
 }: {
   path: string;
   scheme: Scheme;
   onScheme: (scheme: Scheme) => void;
+  onCookies: () => void;
 }) {
   const [current, setCurrent] = useState<DocsPage>(() => docsPageAt(path) ?? roots[0]!.pages[0]!);
   const [query, setQuery] = useState('');
@@ -281,6 +283,9 @@ export function Docs({
             )}
           </nav>
           <div className="docs-sidebar-foot">
+            <button type="button" className="docs-cookies" onClick={onCookies}>
+              Cookie settings
+            </button>
             <IconButton
               size="sm"
               aria-label="Switch between light and dark"
@@ -594,7 +599,10 @@ function Hits({
   go: (href: string) => void;
 }) {
   const groups = useMemo(() => search(query, rootSlug), [query, rootSlug]);
-  if (groups.length === 0) return <div className="docs-empty">Nothing found for “{query}”.</div>;
+  // The query is the reader's own typing, which analytics never read.
+  if (groups.length === 0) {
+    return <div className="docs-empty ph-no-capture">Nothing found for “{query}”.</div>;
+  }
   return (
     <>
       {groups.map(({ page, headings }) => (

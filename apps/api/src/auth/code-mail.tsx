@@ -11,7 +11,7 @@ import { sendMail } from '../mail.js';
 import {
   authHash,
   CODE_SECONDS,
-  deviceReturn,
+  returnTarget,
   seal,
   unseal,
   withCodeLock,
@@ -30,7 +30,7 @@ export async function queueCodeMail(email: string, otp: string, returnTo: unknow
   if (!db || !hasMail()) throw new Error('Sign-in mail is unavailable');
   const expiresAt = Date.now() + CODE_SECONDS * 1000;
   const emailHash = authHash(`email:${email}`);
-  const details = { email, otp, expiresAt, returnTo: deviceReturn(returnTo) };
+  const details = { email, otp, expiresAt, returnTo: returnTarget(returnTo) };
   const url = `${config.publicUrl}/account#login=${seal(details, 'link')}`;
   await db.delete(signInMail).where(eq(signInMail.emailHash, emailHash));
   await db.insert(signInMail).values({

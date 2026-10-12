@@ -6,7 +6,7 @@ import { and, count, eq, gte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { config, hasMail, socialProviders } from '../config.js';
 import { auth } from '../auth/auth.js';
-import { authHash, deviceReturn, unseal, withCodeLock } from '../auth/code-security.js';
+import { authHash, returnTarget, unseal, withCodeLock } from '../auth/code-security.js';
 import { getDb } from '../db/client.js';
 
 export const signInRouter: Router = Router();
@@ -33,7 +33,7 @@ function readLink(value: unknown): { email: string; otp: string; returnTo: strin
       data.expiresAt <= Date.now()
     )
       return null;
-    return { email, otp: data.otp, returnTo: deviceReturn(data.returnTo) };
+    return { email, otp: data.otp, returnTo: returnTarget(data.returnTo) };
   } catch {
     return null;
   }
@@ -149,7 +149,7 @@ signInRouter.post('/sign-in/code', async (req, res) => {
       if (!allowed) return 'mail';
       await db.delete(verification).where(eq(verification.identifier, `sign-in-otp-${email}`));
       const headers = new Headers({
-        'x-hearthscale-return-to': deviceReturn(req.body?.returnTo) ?? '',
+        'x-hearthscale-return-to': returnTarget(req.body?.returnTo) ?? '',
       });
       await instance.api.sendVerificationOTP({ body: { email, type: 'sign-in' }, headers });
       return null;
@@ -235,7 +235,7 @@ signInRouter.post('/sign-in/verify', async (req, res) => {
       });
     const cookies = response.headers.getSetCookie();
     if (cookies.length) res.setHeader('Set-Cookie', cookies);
-    return res.json({ ok: true, returnTo: link?.returnTo ?? deviceReturn(req.body?.returnTo) });
+    return res.json({ ok: true, returnTo: link?.returnTo ?? returnTarget(req.body?.returnTo) });
   } catch {
     console.error('[api] sign-in verification failed');
     return res.status(503).json({ ok: false, message: 'Sign-in could not finish. Try again.' });

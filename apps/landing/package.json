@@ -14,8 +14,10 @@
     "@hearthscale/contract": "workspace:*",
     "@hearthscale/ui": "workspace:*",
     "minisearch": "^7.2.0",
+    "posthog-js": "1.438.7",
     "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "react-dom": "^19.3.0",
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@hearthscale/client": "workspace:*",

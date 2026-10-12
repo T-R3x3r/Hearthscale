@@ -12,7 +12,7 @@ export interface DiagramProps {
 /**
  * A Mermaid diagram drawn from fenced source.
  *
- * The source is author-supplied text of unknown origin and the documents that
+ * The source is author-supplied text of unknown origin and some documents that
  * hold this component carry no Content-Security-Policy, so Mermaid runs at
  * `securityLevel: 'strict'` and the SVG string it returns is sanitised before
  * it reaches the DOM. Source that does not parse is shown unchanged in a

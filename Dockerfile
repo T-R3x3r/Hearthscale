@@ -18,6 +18,11 @@ COPY . .
 # module, so no install script has work to do here.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
+# The PostHog host and project token the site's analytics send to, written
+# into the site's build.
+ARG POSTHOG_HOST
+ARG POSTHOG_PROJECT_TOKEN
+
 # Five filtered builds in dependency order, never `pnpm -r run build`: the
 # Electron client and the Rust workspace are outside this image and cannot be
 # built inside it. The site's `build:site` skips the step that dates the
