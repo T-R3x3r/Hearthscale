@@ -32,15 +32,16 @@ pub struct AccountDevice {
     pub name: String,
 }
 
-/// The account's own name.
+/// The account: its database id, never its email, and its own name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct AccountName {
+pub struct AccountIdentity {
+    pub id: String,
     pub name: String,
 }
 
 /// `GET /account/directory`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AccountDirectory {
-    pub account: AccountName,
+    pub account: AccountIdentity,
     pub devices: Vec<AccountDevice>,
 }

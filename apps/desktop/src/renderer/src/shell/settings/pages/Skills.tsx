@@ -22,6 +22,7 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
+import { settingChanged } from '../../telemetry.ts';
 import { problemWords } from '../../words.ts';
 
 /** The text of a `SKILL.md` after its leading `---` block, whose name and
@@ -81,7 +82,10 @@ export function SkillsPage({
       setNotice(null);
       void client.skills
         .setEnabled(from, skill.name, !skill.enabled)
-        .then(() => client.skills.get(from, skill.name))
+        .then(() => {
+          settingChanged({ setting: 'skill', value: !skill.enabled });
+          return client.skills.get(from, skill.name);
+        })
         .then((next) => {
           setDetail(next);
           load();

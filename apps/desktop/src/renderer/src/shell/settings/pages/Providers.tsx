@@ -43,6 +43,7 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
+import { settingChanged } from '../../telemetry.ts';
 import { plural, problemWords } from '../../words.ts';
 
 const STATUS_WORDS: Record<ProviderSummary['status'], string> = {
@@ -227,6 +228,16 @@ export function ProvidersPage() {
       .catch((e: unknown) => setFailure(problemWords(e)));
   };
   const patch = (id: string, body: ProviderPatch) => act(() => client.providers.update(id, body));
+  /** A switch of what a provider's models take, recorded once it is kept. */
+  const takes = (id: string, body: { tools: boolean } | { vision: boolean }) =>
+    act(async () => {
+      await client.providers.update(id, body);
+      settingChanged(
+        'tools' in body
+          ? { setting: 'provider_tools', value: body.tools }
+          : { setting: 'provider_vision', value: body.vision },
+      );
+    });
 
   const cards = models?.cards ?? [];
   const device = providers.find((p) => p.kind === 'hearthd' && !p.remote);
@@ -297,6 +308,7 @@ export function ProvidersPage() {
       : [];
   const signIn = () =>
     act(async () => {
+      window.hearthscale.telemetry.account('providers');
       const { linking } = await client.account.link();
       setLinking(linking);
       await window.hearthscale.openExternal(linking);
@@ -712,13 +724,13 @@ export function ProvidersPage() {
                   id={`${p.id}-tools`}
                   title="Its models can use tools"
                   on={p.tools ?? false}
-                  onFlip={() => patch(p.id, { tools: !p.tools })}
+                  onFlip={() => takes(p.id, { tools: !p.tools })}
                 />
                 <ToggleRow
                   id={`${p.id}-vision`}
                   title="Its models can read pictures"
                   on={p.vision ?? false}
-                  onFlip={() => patch(p.id, { vision: !p.vision })}
+                  onFlip={() => takes(p.id, { vision: !p.vision })}
                 />
                 <SettingsActions>
                   {checkButton(p)}
@@ -781,7 +793,15 @@ export function ProvidersPage() {
                   <SettingsSelect
                     value={models?.roles[role.kind] ?? ''}
                     options={[{ value: '', label: unset }, ...options]}
-                    onPick={(card) => act(() => client.models.setRole(role.kind, card || null))}
+                    onPick={(card) =>
+                      act(async () => {
+                        await client.models.setRole(role.kind, card || null);
+                        settingChanged({
+                          setting: 'role_model',
+                          value: card ? 'chosen' : 'automatic',
+                        });
+                      })
+                    }
                     minWidth={240}
                     menuWidth={360}
                   />

@@ -14,6 +14,7 @@ import {
   modifierNames,
   type KeyPress,
 } from '../../../shared/commands.ts';
+import { settingChanged } from './telemetry.ts';
 
 /** A DOM keydown in the shared shape. */
 function pressOf(e: KeyboardEvent): KeyPress {
@@ -90,6 +91,7 @@ export function commandFor(combo: string): string | null {
 function write(next: Record<string, string | null>): void {
   overrides = next;
   window.hearthscale.setKeybindings(next);
+  settingChanged({ setting: 'keybinding' });
   for (const listener of listeners) listener();
 }
 

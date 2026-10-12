@@ -2,7 +2,8 @@
  * The window's workspace as the shell holds it: the model's state, kept
  * across restarts in `localStorage`, the layout the workspace reported
  * last, the actions the lanes, the rail, the menus and the keys run, the
- * report of what the window shows to the platform on each change, and the
+ * report of what the window shows to the platform on each change, the
+ * usage events of the tabs it opens and the splits the person makes, and the
  * surfaces an agent's `workspace_open` or a view opens beside the
  * conversation that asked.
  */
@@ -12,6 +13,7 @@ import type { Direction, TabDrop, TabName, WorkspaceLayout } from '@hearthscale/
 import { client } from '../../platform.ts';
 import { onRail, railSurface, type PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
+import { record, tabKind } from '../telemetry.ts';
 import {
   activate,
   addTab,
@@ -361,9 +363,19 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     for (const id of shellsOf(tab)) void client.terminals.close(id).catch(() => {});
   };
 
+  /** A split the person makes, by a press or by dropping a tab on a
+   *  tile's edge: the tile it adds is recorded. */
+  const splitWith = (change: (s: WorkspaceState) => WorkspaceState) => {
+    const s = stateRef.current;
+    if (tilesOf(change(s).tree).length > tilesOf(s.tree).length) {
+      record({ event: 'tile_split', properties: {} });
+    }
+    setState(change);
+  };
+
   const actions = {
     split: (tile: string, direction: Direction) =>
-      setState((s) => openBeside(s, rules(s), tile, direction, makeTab({ kind: 'launcher' }))),
+      splitWith((s) => openBeside(s, rules(s), tile, direction, makeTab({ kind: 'launcher' }))),
     maximize: (tile: string) => setState((s) => maximize(s, rules(s), tile)),
     restore: () => setState(restore),
     swap: (tile: string, side: Direction) => setState((s) => swap(s, rules(s), tile, side)),
@@ -408,7 +420,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     front: (tab: string) => setState((s) => activate(s, tab, false)),
     focusTile: (tile: string) => setState((s) => focusTile(s, tile)),
     resize: (split: string, ratio: number) => setState((s) => resize(s, split, ratio)),
-    drop: (at: TabDrop) => setState((s) => drop(s, rules(s), at)),
+    drop: (at: TabDrop) => splitWith((s) => drop(s, rules(s), at)),
     laidOut: (layout: WorkspaceLayout) => {
       layoutRef.current = layout;
       report.current();
@@ -452,12 +464,18 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   // are gone and of conversations that are; a first start opens the first
   // app with a window on its newest conversation.
   const booted = useRef(false);
+  /** The tabs as the last change left them, from the workspace the boot
+   *  opens on; null before the boot. */
+  const seenTabs = useRef<Record<string, Tab> | null>(null);
   const boot = useCallback((catalogue: AppRecord[], first: string | null, list: Session[]) => {
     booted.current = true;
+    seenTabs.current = stateRef.current.tabs;
     if (!kept.current) {
       if (first) {
         const session = list.find((s) => s.app === first)?.id ?? null;
-        setState(single(makeTab({ kind: 'app', app: first, session })));
+        const opened = single(makeTab({ kind: 'app', app: first, session }));
+        seenTabs.current = opened.tabs;
+        setState(opened);
       }
       return;
     }
@@ -474,6 +492,20 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       );
     }
   }, []);
+
+  // A tab that opens after the boot is recorded, and so is a launcher that
+  // becomes another tab.
+  useEffect(() => {
+    const before = seenTabs.current;
+    if (!before) return;
+    seenTabs.current = state.tabs;
+    for (const tab of Object.values(state.tabs)) {
+      const was = before[tab.id];
+      if (!was || (was.kind === 'launcher' && tab.kind !== 'launcher')) {
+        record({ event: 'tab_opened', properties: { kind: tabKind(tab) } });
+      }
+    }
+  }, [state.tabs]);
 
   // A catalogue that changes lets go of the tabs of an app that left; the
   // first app the rail shows that arrives in a window with no app opens in
