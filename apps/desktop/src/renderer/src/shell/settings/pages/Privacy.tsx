@@ -8,7 +8,7 @@ import type { TelemetryState } from '@hearthscale/contract';
 import { UsageData, type UsageSender } from '@hearthscale/ui';
 import type { UsageState } from '../../../../../shared/telemetry.ts';
 import { client } from '../../../platform.ts';
-import { engineWords } from '../../words.ts';
+import { engineWords, problemWords } from '../../words.ts';
 
 export function PrivacyPage() {
   const [usage, setUsage] = useState<UsageState | null>(null);
@@ -52,10 +52,13 @@ export function PrivacyPage() {
       help="Which features you use, how models run, and what hardware they run on. Never your conversations, files or anything you type. This switch also sets the Server on this computer."
       sharing={usage?.sharing ?? null}
       onShare={(on) =>
-        void window.hearthscale.telemetry.share(on).then((state) => {
-          setUsage(state);
-          read();
-        })
+        void window.hearthscale.telemetry.share(on).then(
+          (state) => {
+            setUsage(state);
+            read();
+          },
+          (e: unknown) => setFailure(problemWords(e)),
+        )
       }
       senders={senders}
       failure={failure}

@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { release } from 'node:os';
 import { join } from 'node:path';
-import { app, session } from 'electron';
+import { app, powerMonitor, session } from 'electron';
 import { ClientError, type Client } from '@hearthscale/client';
 import {
   TELEMETRY_BACKOFF_SECONDS,
@@ -165,6 +165,8 @@ export class Telemetry {
   private telling: Promise<void> = Promise.resolve();
   /** The running and foreground time since the last `app_usage`. */
   private usage = { since: Date.now(), focused: 0, focusedSince: null as number | null };
+  /** The computer sleeps: from its suspend to its resume. */
+  private asleep = false;
   private changed: () => void = () => {};
 
   private constructor(
@@ -245,6 +247,18 @@ export class Telemetry {
     window.on('focus', focus);
     window.on('blur', blur);
     if (window.isFocused()) focus();
+    // Time asleep is neither running nor in front: the usage up to the
+    // sleep is recorded, and the count starts again at the wake.
+    powerMonitor.on('suspend', () => {
+      this.recordUsage();
+      this.asleep = true;
+    });
+    powerMonitor.on('resume', () => {
+      this.asleep = false;
+      const now = Date.now();
+      const { focusedSince } = this.usage;
+      this.usage = { since: now, focused: 0, focusedSince: focusedSince === null ? null : now };
+    });
     this.hourly = setInterval(() => this.recordUsage(), USAGE_MS);
     void (async () => {
       await this.readAccount();
@@ -468,6 +482,7 @@ export class Telemetry {
   }
 
   private recordUsage(): void {
+    if (this.asleep) return;
     const now = Date.now();
     const { since, focusedSince } = this.usage;
     const focused = this.usage.focused + (focusedSince === null ? 0 : now - focusedSince);

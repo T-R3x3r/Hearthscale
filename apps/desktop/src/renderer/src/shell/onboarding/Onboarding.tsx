@@ -332,6 +332,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [showModels, setShowModels] = useState(false);
   // Null until the main process has answered.
   const [sharing, setSharing] = useState<boolean | null>(null);
+  const [shareProblem, setShareProblem] = useState<string | null>(null);
   /** The cards the walkthrough recorded leaving. */
   const left = useRef(new Set<OnboardingStep>());
 
@@ -360,7 +361,12 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   }, []);
 
   const share = async (on: boolean) => {
-    setSharing((await window.hearthscale.telemetry.share(on)).sharing);
+    setShareProblem(null);
+    try {
+      setSharing((await window.hearthscale.telemetry.share(on)).sharing);
+    } catch (e) {
+      setShareProblem(problemWords(e));
+    }
   };
 
   useEffect(() => {
@@ -601,6 +607,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
             on={sharing}
             onFlip={() => void share(!sharing)}
           />
+          {shareProblem && <Problem>{shareProblem}</Problem>}
         </div>
       ),
   });
