@@ -13,10 +13,6 @@
 export { renderToStaticMarkup, renderToString } from 'react-dom/server';
 
 export { ThemeRoot, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
-export { Mark, type MarkProps } from './Logo.js';
-export { Button, type ButtonProps } from './Button.js';
-export { Card, type CardProps } from './Card.js';
-export { PageTitle, type PageTitleProps } from './Typography.js';
 export { SignInEmail, type SignInEmailProps } from './SignInEmail.js';
 export { Figures, type Figure } from './Figures.js';
 export { BarSeries, type BarSeriesProps } from './BarSeries.js';

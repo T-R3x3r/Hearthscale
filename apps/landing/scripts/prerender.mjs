@@ -24,7 +24,8 @@ const dist = new URL('../dist/', import.meta.url);
  *  front page's head is the one written in `index.html`; the others rewrite
  *  it, with the title the page names for itself. A page marked `index:
  *  false` asks not to be indexed, names no canonical address, and is left
- *  out of the sitemap. */
+ *  out of the sitemap. A page marked `frame: true` gets its content when it
+ *  is read, so it has no Markdown twin and no date. */
 const PAGES = [
   { page: 'home', file: 'index', path: '/' },
   {
@@ -54,6 +55,16 @@ const PAGES = [
     path: '/account/publishing',
     description: 'List an app, a connector or a theme on the Hearthscale Marketplace.',
     index: false,
+  },
+  // A device link's approval: one file for every `/link/<id>`, whose page
+  // reads the link from the api in the browser.
+  {
+    page: 'link',
+    file: 'link',
+    path: '/link',
+    description: 'Approve a computer for your Hearthscale account.',
+    index: false,
+    frame: true,
   },
   // The two frames the api fills on every request from the live catalogue:
   // their head and their slot are written then, so neither is dated here.

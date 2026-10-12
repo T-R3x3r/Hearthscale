@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { config } from './config.js';
 
 /**
- * The Content Security Policy of the site's pages: the built pages, the
- * Marketplace's live pages and the device-link page. Scripts are the
- * site's own files and the page's inline scripts by hash; styles are the
- * site's own and inline, which the server render's `style` attributes, the
- * highlighted code and the Mermaid diagrams need; pictures also come from
- * `data:` addresses in the stylesheet and from any `https:` host, where a
- * listing's icon, screenshots and README pictures live. Requests go to the
- * api and to the PostHog host the website analytics send to.
+ * The Content Security Policy of the site's pages: the built pages and the
+ * Marketplace's live pages. Scripts are the site's own files and the page's
+ * inline scripts by hash; styles are the site's own and inline, which the
+ * server render's `style` attributes, the highlighted code and the Mermaid
+ * diagrams need; pictures also come from `data:` addresses in the
+ * stylesheet and from any `https:` host, where a listing's icon, screenshots
+ * and README pictures live. Requests go to the api and to the PostHog host
+ * the website analytics send to.
  */
 export function contentSecurityPolicy(inlineScripts: string[]): string {
   const hashes = inlineScripts.map(

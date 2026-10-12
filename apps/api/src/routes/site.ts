@@ -42,7 +42,11 @@ export function prefersMarkdown(accept: string | undefined): boolean {
 
 /** The router over one built site, whose folder must hold the build. */
 export function siteRouter(dist: string): Router {
-  const files = ['404.html', ...PAGES.flatMap(({ file }) => [`${file}.html`, `${file}.md`])];
+  const files = [
+    '404.html',
+    'link.html',
+    ...PAGES.flatMap(({ file }) => [`${file}.html`, `${file}.md`]),
+  ];
   for (const file of files) {
     if (!existsSync(join(dist, file))) {
       throw new Error(`FRONTEND_DIST holds no built site: ${join(dist, file)} is missing`);
@@ -62,6 +66,10 @@ export function siteRouter(dist: string): Router {
     const aliases = path === '/' ? ['/index.html'] : [`${path}/`, `${path}.html`];
     for (const alias of aliases) router.get(alias, (_req, res) => res.redirect(301, path));
   }
+
+  // A device link's approval: one page for every link, which reads the
+  // link's id from its address.
+  router.get(/^\/link\/[A-Za-z0-9_-]{22}$/, (_req, res) => res.sendFile(join(dist, 'link.html')));
 
   // The documentation: `/docs/<page>` is a file under `docs/` in the
   // build, with its Markdown beside it, and a page's name is lowercase

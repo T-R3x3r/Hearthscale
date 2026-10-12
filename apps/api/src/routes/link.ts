@@ -5,9 +5,7 @@ import {
   verify as edVerify,
   createPublicKey,
 } from 'node:crypto';
-import type { ReactNode } from 'react';
-import { Router } from 'express';
-import { Button } from '@hearthscale/ui/server';
+import { Router, type Request, type Response } from 'express';
 import { linkedDevice, type LinkedDeviceKind } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { resolveUser } from '../auth/session.js';
@@ -15,18 +13,18 @@ import { perMinute } from '../throttle.js';
 import { config } from '../config.js';
 import { countryOf } from '../telemetry/posthog.js';
 import { recordApiEvent } from '../telemetry/outbox.js';
-import { contentSecurityPolicy } from '../csp.js';
-import { SCHEME, messagePage } from '../page.js';
 
 /**
- * Device approval requires a signed-in account. Completion requires the
- * initiating device's code verifier and ed25519 signature.
+ * Device linking. A device starts a link, a signed-in account with a name
+ * approves it on the site's `/link/<id>` page, and the device completes it
+ * with its code verifier and ed25519 signature. The page reads and approves
+ * the link through `state` and `approve`, whose `state` word names what the
+ * page shows: `pending`, `approved`, `expired`, `signed-out` or `refused`.
  */
 export const linkRouter: Router = Router();
 
 linkRouter.use('/link', (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Content-Security-Policy', POLICY);
   next();
 });
 
@@ -101,68 +99,55 @@ linkRouter.post('/link/start', (req, res) => {
   return res.json({ ok: true, linkId, nonce, expiresInSeconds: LINK_TTL_MS / 1000 });
 });
 
-/** The approval page, rendered from `@hearthscale/ui`. */
-linkRouter.get('/link/:id', async (req, res) => {
-  sweep();
-  const link = pending.get(req.params.id);
-  if (!link) {
-    return res
-      .status(410)
-      .send(
-        linkPage(
-          'Link expired',
-          'This link is no longer valid. Start again from the Hearthscale app on your computer.',
-        ),
-      );
-  }
-  const user = await resolveUser(req);
-  if (!user || !user.name.trim()) {
-    return res.redirect(`/account?returnTo=${encodeURIComponent(`/api/link/${req.params.id}`)}`);
-  }
-  const fingerprint = `${link.endpointId.slice(0, 8)}…${link.endpointId.slice(-8)}`;
-  return res.send(
-    linkPage(
-      'Link this computer?',
-      <>
-        <strong>{link.name}</strong> asks to join your account&apos;s list of computers. Its key
-        fingerprint is <code>{fingerprint}</code>. Linking only makes it visible to your other
-        computers — connecting still asks for approval on the computer itself.
-      </>,
-      <form method="post" action={`/api/link/${encodeURIComponent(req.params.id)}/approve`}>
-        <Button variant="primary" size="lg" type="submit">
-          Link computer
-        </Button>
-      </form>,
-    ),
-  );
+/** The address the device opens and the sign-in returns to: it leads to
+ *  the site's approval page for the link. */
+linkRouter.get('/link/:id', (req, res) => {
+  res.redirect(`/link/${encodeURIComponent(req.params.id)}`);
 });
 
-linkRouter.post('/link/:id/approve', async (req, res) => {
-  if (!config.trustedOrigins.includes(req.get('origin') ?? '')) {
-    return res
-      .status(403)
-      .send(linkPage('Approval refused', 'Open the link from the Hearthscale app to approve it.'));
-  }
+/** The pending link and the account asking for it. Where there is none,
+ *  answers 410 for an unknown or expired link, or 401 for a caller with no
+ *  session or no name yet, whom the page sends to the sign-in. */
+async function linkFor(id: string, req: Request, res: Response) {
   sweep();
-  const link = pending.get(req.params.id);
+  const link = pending.get(id);
   if (!link) {
-    return res.status(410).send(linkPage('Link expired', 'Start again from the Hearthscale app.'));
+    res.status(410).json({ ok: false, state: 'expired' });
+    return null;
   }
   const user = await resolveUser(req);
-  if (!user) return res.status(401).send(linkPage('Not signed in', 'Sign in and try again.'));
-  if (!user.name.trim()) {
-    return res.redirect(
-      303,
-      `/account?returnTo=${encodeURIComponent(`/api/link/${req.params.id}`)}`,
-    );
+  if (!user?.name.trim()) {
+    res.status(401).json({ ok: false, state: 'signed-out' });
+    return null;
   }
-  if (link.approvedBy) {
-    return res.status(409).send(linkPage('Already approved', 'Return to the Hearthscale app.'));
+  return { link, user };
+}
+
+/** What the approval page shows: the computer's name and key fingerprint,
+ *  and whether the link is approved. */
+linkRouter.get('/link/:id/state', async (req, res) => {
+  const found = await linkFor(req.params.id, req, res);
+  if (!found) return;
+  const { endpointId, name, approvedBy } = found.link;
+  res.json({
+    ok: true,
+    state: approvedBy ? 'approved' : 'pending',
+    name,
+    fingerprint: `${endpointId.slice(0, 8)}…${endpointId.slice(-8)}`,
+  });
+});
+
+/** The approval. The Origin check refuses a request that another site
+ *  makes from the visitor's browser. */
+linkRouter.post('/link/:id/approve', async (req, res) => {
+  if (!config.trustedOrigins.includes(req.get('origin') ?? '')) {
+    return res.status(403).json({ ok: false, state: 'refused' });
   }
-  link.approvedBy = user.id;
-  return res.send(
-    linkPage('Computer linked', 'You can close this tab and return to the Hearthscale app.'),
-  );
+  const found = await linkFor(req.params.id, req, res);
+  if (!found) return;
+  if (found.link.approvedBy) return res.status(409).json({ ok: false, state: 'approved' });
+  found.link.approvedBy = found.user.id;
+  return res.json({ ok: true, state: 'approved' });
 });
 
 linkRouter.post('/link/complete', async (req, res) => {
@@ -215,15 +200,3 @@ linkRouter.post('/link/complete', async (req, res) => {
   );
   return res.json({ ok: true, status: 'linked', deviceToken });
 });
-
-const POLICY = contentSecurityPolicy([SCHEME]);
-
-/** A page of the link flow. It names a device, so its content carries
- *  PostHog's `ph-no-capture`; `/link-page.js`, from the site's build,
- *  counts its page view when the visitor allowed analytics. */
-function linkPage(title: string, body: ReactNode, action?: ReactNode): string {
-  return messagePage(title, body, action, {
-    rootClassName: 'ph-no-capture',
-    modules: ['/link-page.js'],
-  });
-}

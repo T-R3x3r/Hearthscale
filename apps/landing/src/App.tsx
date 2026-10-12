@@ -1,4 +1,5 @@
 import { Account } from './Account';
+import { DeviceLink } from './DeviceLink';
 import { api, field } from './api';
 import { track } from './analytics.ts';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -1129,6 +1130,7 @@ export type Page =
   | 'about'
   | 'contact'
   | 'docs'
+  | 'link'
   | 'not-found';
 
 /** Each page's title, shown on the tab and written into the built page. */
@@ -1146,6 +1148,7 @@ export const PAGE_TITLE: Record<Page, string> = {
   about: 'About - Hearthscale',
   contact: 'Contact - Hearthscale',
   docs: 'Docs - Hearthscale',
+  link: 'Link this computer - Hearthscale',
   'not-found': 'Page not found - Hearthscale',
 };
 
@@ -1161,16 +1164,20 @@ const PAGE_AT: Record<string, Page> = {
   '/contact': 'contact',
 };
 
-/** The pages that show the visitor's own email address, name or
- *  repositories. Analytics count their page views and read nothing of
- *  their content. */
-const PERSONAL: Page[] = ['account', 'publishing', 'enterprise'];
+/** The pages that show the visitor's own email address, name,
+ *  repositories or devices. Analytics count their page views and read
+ *  nothing of their content. */
+const PERSONAL: Page[] = ['account', 'publishing', 'enterprise', 'link'];
+
+/** The pages that stand alone, with the lockup in the corner and no nav. */
+const ALONE: Page[] = ['account', 'link', 'privacy', 'terms'];
 
 /** The page at a path, for the dev server, which serves every path the
  *  same shell. */
 export function pageAt(pathname: string): Page {
   const clean = pathname.replace(/\/+$/, '');
   if (clean === '/docs' || clean.startsWith('/docs/')) return 'docs';
+  if (/^\/link\/[A-Za-z0-9_-]{22}$/.test(clean)) return 'link';
   if (clean === '/marketplace') return 'marketplace';
   if (KIND_SEGMENTS.some((k) => clean === `/marketplace/${k}`)) return 'marketplace';
   if (entryAt(clean)) return 'marketplace-entry';
@@ -1209,7 +1216,7 @@ function App({
         <div className="site-tint" />
       </div>
       <div className="site-grain" aria-hidden="true" />
-      {page === 'account' || page === 'privacy' || page === 'terms' ? (
+      {ALONE.includes(page) ? (
         <a href="/" className="site-signin-brand" aria-label="Hearthscale">
           <Lockup />
         </a>
@@ -1228,6 +1235,7 @@ function App({
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
         {page === 'account' && <Account />}
+        {page === 'link' && <DeviceLink path={path} />}
         {page === 'publishing' && <Publishing />}
         {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
         {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
@@ -1238,7 +1246,7 @@ function App({
         {page === 'contact' && <Contact />}
         {page === 'not-found' && <NotFound />}
       </main>
-      {page !== 'account' && <Footer scheme={scheme} onScheme={onScheme} />}
+      {page !== 'account' && page !== 'link' && <Footer scheme={scheme} onScheme={onScheme} />}
     </>
   );
 }

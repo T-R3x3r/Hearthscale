@@ -79,10 +79,11 @@ async function load(): Promise<PostHog> {
   return posthog;
 }
 
-/** A device link's id, in an address or in the address of a page that
- *  returns to one: an id lets its holder approve the link for a while, so
- *  it never leaves the browser. */
-const LINK_ID = /(\/api\/link\/|%2Fapi%2Flink%2F)[A-Za-z0-9_-]{22}/gi;
+/** A device link's id, in an address (the approval page's `/link/<id>`,
+ *  the api's `/api/link/<id>`) or in the address of a page that returns to
+ *  one: an id lets its holder approve the link for a while, so it never
+ *  leaves the browser. */
+const LINK_ID = /(\/link\/|%2Flink%2F)[A-Za-z0-9_-]{22}/gi;
 
 /** An event with every link id replaced, in its values and its keys, at
  *  any depth: a heatmap keys its points by the page's address. */
