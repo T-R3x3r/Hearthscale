@@ -42,7 +42,12 @@ export function DeviceLink({ path }: { path: string }) {
       location.replace(`/account?returnTo=${encodeURIComponent(`/api/link/${id}`)}`);
     } else if (state === 'pending' && name && fingerprint) {
       setShown({ state, name, fingerprint });
-    } else if (state === 'approved' || state === 'expired' || state === 'refused') {
+    } else if (
+      state === 'approved' ||
+      state === 'linked' ||
+      state === 'expired' ||
+      state === 'refused'
+    ) {
       setShown({ state });
     } else {
       throw new Error('The api answered no state of the link');

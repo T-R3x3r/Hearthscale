@@ -19,7 +19,8 @@ import { recordApiEvent } from '../telemetry/outbox.js';
  * approves it on the site's `/link/<id>` page, and the device completes it
  * with its code verifier and ed25519 signature. The page reads and approves
  * the link through `state` and `approve`, whose `state` word names what the
- * page shows: `pending`, `approved`, `expired`, `signed-out` or `refused`.
+ * page shows: `pending`, `approved`, `linked`, `expired`, `signed-out` or
+ * `refused`.
  */
 export const linkRouter: Router = Router();
 
@@ -32,7 +33,7 @@ const LINK_TTL_MS = 10 * 60 * 1000;
 const ENDPOINT_ID = /^[0-9a-f]{64}$/;
 const KINDS: readonly LinkedDeviceKind[] = ['platform', 'inference'];
 
-interface PendingLink {
+interface Link {
   endpointId: string;
   kind: LinkedDeviceKind;
   name: string;
@@ -40,16 +41,19 @@ interface PendingLink {
   nonce: string;
   createdAt: number;
   approvedBy: string | null;
+  /** Set when the device completes the link; no call changes it after. */
+  linked: boolean;
 }
 
-/** Pending links live in memory: single-use, ten-minute lifetime, one api
- *  process. A restart mid-flow just means the device retries from start. */
-const pending = new Map<string, PendingLink>();
+/** Links live in memory, in one api process, for ten minutes from their
+ *  start: pending, approved, then linked, which the approval page still
+ *  reads. A restart mid-flow just means the device retries from start. */
+const links = new Map<string, Link>();
 
 function sweep(): void {
   const now = Date.now();
-  for (const [id, link] of pending) {
-    if (now - link.createdAt > LINK_TTL_MS) pending.delete(id);
+  for (const [id, link] of links) {
+    if (now - link.createdAt > LINK_TTL_MS) links.delete(id);
   }
 }
 
@@ -87,7 +91,7 @@ linkRouter.post('/link/start', (req, res) => {
 
   const linkId = randomBytes(16).toString('base64url');
   const nonce = randomBytes(32).toString('base64url');
-  pending.set(linkId, {
+  links.set(linkId, {
     endpointId,
     kind,
     name,
@@ -95,6 +99,7 @@ linkRouter.post('/link/start', (req, res) => {
     nonce,
     createdAt: Date.now(),
     approvedBy: null,
+    linked: false,
   });
   return res.json({ ok: true, linkId, nonce, expiresInSeconds: LINK_TTL_MS / 1000 });
 });
@@ -105,12 +110,12 @@ linkRouter.get('/link/:id', (req, res) => {
   res.redirect(`/link/${encodeURIComponent(req.params.id)}`);
 });
 
-/** The pending link and the account asking for it. Where there is none,
- *  answers 410 for an unknown or expired link, or 401 for a caller with no
- *  session or no name yet, whom the page sends to the sign-in. */
+/** The link and the account asking for it. Where there is none, answers
+ *  410 for an unknown or expired link, or 401 for a caller with no session
+ *  or no name yet, whom the page sends to the sign-in. */
 async function linkFor(id: string, req: Request, res: Response) {
   sweep();
-  const link = pending.get(id);
+  const link = links.get(id);
   if (!link) {
     res.status(410).json({ ok: false, state: 'expired' });
     return null;
@@ -124,14 +129,14 @@ async function linkFor(id: string, req: Request, res: Response) {
 }
 
 /** What the approval page shows: the computer's name and key fingerprint,
- *  and whether the link is approved. */
+ *  and whether the link is approved or linked. */
 linkRouter.get('/link/:id/state', async (req, res) => {
   const found = await linkFor(req.params.id, req, res);
   if (!found) return;
-  const { endpointId, name, approvedBy } = found.link;
+  const { endpointId, name, approvedBy, linked } = found.link;
   res.json({
     ok: true,
-    state: approvedBy ? 'approved' : 'pending',
+    state: linked ? 'linked' : approvedBy ? 'approved' : 'pending',
     name,
     fingerprint: `${endpointId.slice(0, 8)}…${endpointId.slice(-8)}`,
   });
@@ -145,6 +150,7 @@ linkRouter.post('/link/:id/approve', async (req, res) => {
   }
   const found = await linkFor(req.params.id, req, res);
   if (!found) return;
+  if (found.link.linked) return res.status(409).json({ ok: false, state: 'linked' });
   if (found.link.approvedBy) return res.status(409).json({ ok: false, state: 'approved' });
   found.link.approvedBy = found.user.id;
   return res.json({ ok: true, state: 'approved' });
@@ -161,8 +167,12 @@ linkRouter.post('/link/complete', async (req, res) => {
   const codeVerifier = typeof body?.codeVerifier === 'string' ? body.codeVerifier : '';
   const signature = typeof body?.signature === 'string' ? body.signature : '';
 
-  const link = pending.get(linkId);
-  if (!link) return res.status(410).json({ ok: false, error: 'Unknown or expired link' });
+  // A completed link answers the device as an unknown one: one completion
+  // per link.
+  const link = links.get(linkId);
+  if (!link || link.linked) {
+    return res.status(410).json({ ok: false, error: 'Unknown or expired link' });
+  }
   if (!link.approvedBy) return res.json({ ok: true, status: 'pending' });
 
   // Any failed proof burns the link: retrying means starting over.
@@ -175,10 +185,12 @@ linkRouter.post('/link/complete', async (req, res) => {
     signature,
   );
   if (!verifierOk || !signatureOk) {
-    pending.delete(linkId);
+    links.delete(linkId);
     return res.status(403).json({ ok: false, error: 'Proof failed; start again' });
   }
-  pending.delete(linkId);
+  // Marked before the first await, so a second call cannot complete it too.
+  // A failed write forgets the link, and the device starts over.
+  link.linked = true;
 
   const deviceToken = randomBytes(32).toString('base64url');
   const device = {
@@ -188,10 +200,15 @@ linkRouter.post('/link/complete', async (req, res) => {
     tokenHash: sha256(deviceToken),
   };
   // Re-linking rotates the token and moves the device to the approver.
-  await db
-    .insert(linkedDevice)
-    .values({ id: randomBytes(12).toString('base64url'), endpointId: link.endpointId, ...device })
-    .onConflictDoUpdate({ target: linkedDevice.endpointId, set: { ...device, revokedAt: null } });
+  try {
+    await db
+      .insert(linkedDevice)
+      .values({ id: randomBytes(12).toString('base64url'), endpointId: link.endpointId, ...device })
+      .onConflictDoUpdate({ target: linkedDevice.endpointId, set: { ...device, revokedAt: null } });
+  } catch (error) {
+    links.delete(linkId);
+    throw error;
+  }
   await recordApiEvent(
     'device_linked',
     link.approvedBy,

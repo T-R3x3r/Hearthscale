@@ -95,14 +95,15 @@ resolved client address; without this, tunnel users share the proxy's IP limit.
 
 A device links itself with `POST /api/link/start`, opens
 `/account?returnTo=/api/link/<id>` in the browser and polls
-`POST /api/link/complete` with its code verifier and signature. A pending link
-lives ten minutes in the api's memory. `GET /api/link/<id>` leads to the site's
-approval page, `/link/<id>`, which reads the link from
-`GET /api/link/<id>/state` and approves it with `POST /api/link/<id>/approve`.
-Both answer a `state`: `pending`, `approved`, `expired`, `signed-out` or
-`refused`. Only an account with a name reads or approves a link. The approval
-checks the browser origin, disables caching, and refuses to overwrite an
-existing approval.
+`POST /api/link/complete` with its code verifier and signature. A link lives
+ten minutes from its start in the api's memory; once completed, it stays
+`linked` for the rest of that time and can be neither approved nor completed
+again. `GET /api/link/<id>` leads to the site's approval page, `/link/<id>`,
+which reads the link from `GET /api/link/<id>/state` and approves it with
+`POST /api/link/<id>/approve`. Both answer a `state`: `pending`, `approved`,
+`linked`, `expired`, `signed-out` or `refused`. Only an account with a name
+reads or approves a link. The approval checks the browser origin, disables
+caching, and refuses to overwrite an existing approval.
 
 Verify through the real `/account` UI and a real mailbox. Never print codes,
 encrypted links, queue payloads, session cookies or provider credentials in
