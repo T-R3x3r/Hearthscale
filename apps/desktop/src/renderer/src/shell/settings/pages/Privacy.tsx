@@ -31,11 +31,14 @@ export function PrivacyPage() {
   }, [read]);
 
   const senders: UsageSender[] = [
-    { name: 'Hearthscale', queue: usage?.queue ?? [], sent: usage?.sent ?? [] },
+    ...(usage
+      ? [{ name: 'Hearthscale', sharing: usage.sharing, queue: usage.queue, sent: usage.sent }]
+      : []),
     ...(server
       ? [
           {
             name: 'Server',
+            sharing: server.sharing,
             queue: server.queue,
             sent: server.sent,
             reports: { next: server.nextReport, sent: server.sentReports },

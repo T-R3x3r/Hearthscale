@@ -267,7 +267,13 @@ const desktopEvents = [
   desktop('package_removed', packageChange),
   desktop('package_enabled', packageChange),
   desktop('package_disabled', packageChange),
+  /** A conversation's first message, by the rule of `message_sent`: a
+   *  conversation starts at its first message, not when it is created. */
   desktop('conversation_started', { app_id: packageId }),
+  /** One message to a conversation, while the client is attached: from the
+   *  person, from a view, or from an app such as a schedule's run. A
+   *  message an agent sends, and any message to an agent's helper, is not
+   *  one. */
   desktop('message_sent', {
     app_id: packageId,
     /** A Hearthscale Server on this computer or on another, or any other

@@ -41,6 +41,7 @@ export function PrivacyPage() {
           ? [
               {
                 name: 'Server',
+                sharing: telemetry.sharing,
                 queue: telemetry.queue,
                 sent: telemetry.sent,
                 reports: { next: telemetry.nextReport, sent: telemetry.sentReports },

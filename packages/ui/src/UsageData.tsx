@@ -178,6 +178,9 @@ function ReportWords({ report }: { report: PerformanceReport }) {
 export interface UsageSender {
   /** Its name on the dialog's tab: "Hearthscale", "Server". */
   name: string;
+  /** Its own switch. While it is off, the dialog says so in place of the
+   *  sender's lists. */
+  sharing: boolean;
   /** The events that wait to be sent, oldest first, as they will leave. */
   queue: TelemetryEvent[];
   /** The last events sent, newest first, as they left. */
@@ -198,9 +201,11 @@ function Events({ events, none }: { events: TelemetryEvent[]; none: string }) {
   );
 }
 
-/** What one sender sends: its events, and a Server's weekly reports. */
+/** What one sender sends: its events, and a Server's weekly reports; or,
+ *  while its own switch is off, that it sends nothing. */
 function SenderData({ sender }: { sender: UsageSender }) {
   const { reports } = sender;
+  if (!sender.sharing) return <SettingsNote>Sharing is off.</SettingsNote>;
   return (
     <>
       <SettingsSection first>Waiting to be sent ({sender.queue.length})</SettingsSection>
