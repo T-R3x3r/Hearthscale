@@ -2502,6 +2502,15 @@ button.site-glass-link:disabled {
   max-width: 60ch;
 }
 
+.site-publishing-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: center;
+}
+
 .site-publishing-form {
   display: flex;
   flex-direction: column;
