@@ -96,12 +96,10 @@ export function Docs({
   path,
   scheme,
   onScheme,
-  onCookies,
 }: {
   path: string;
   scheme: Scheme;
   onScheme: (scheme: Scheme) => void;
-  onCookies: () => void;
 }) {
   const [current, setCurrent] = useState<DocsPage>(() => docsPageAt(path) ?? roots[0]!.pages[0]!);
   const [query, setQuery] = useState('');
@@ -283,9 +281,6 @@ export function Docs({
             )}
           </nav>
           <div className="docs-sidebar-foot">
-            <button type="button" className="docs-cookies" onClick={onCookies}>
-              Cookie settings
-            </button>
             <IconButton
               size="sm"
               aria-label="Switch between light and dark"

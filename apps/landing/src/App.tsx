@@ -1,6 +1,6 @@
 import { Account } from './Account';
 import { api, field } from './api';
-import { setConsent, startAnalytics, storedConsent, track, type Consent } from './analytics.ts';
+import { track } from './analytics.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   BrandMark,
@@ -9,7 +9,6 @@ import {
   CheckGlyph,
   ChevronDownGlyph,
   Chip,
-  ConsentBanner,
   DownloadGlyph,
   IconButton,
   CloseGlyph,
@@ -422,15 +421,7 @@ function Close({ os }: { os: Os | null }) {
   );
 }
 
-function Footer({
-  scheme,
-  onScheme,
-  onCookies,
-}: {
-  scheme: Scheme;
-  onScheme: (scheme: Scheme) => void;
-  onCookies: () => void;
-}) {
+function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Scheme) => void }) {
   return (
     <footer className="site-footer">
       <div className="site-wrap site-footer-grid">
@@ -462,9 +453,6 @@ function Footer({
           <strong>Legal</strong>
           <a href="/legal/privacy">Privacy</a>
           <a href="/legal/terms">Terms</a>
-          <button type="button" onClick={onCookies}>
-            Cookie settings
-          </button>
         </div>
       </div>
       <div className="site-wrap site-footer-note">
@@ -1174,8 +1162,8 @@ const PAGE_AT: Record<string, Page> = {
 };
 
 /** The pages that show the visitor's own email address, name or
- *  repositories. Analytics count their page views, record no replay of
- *  them, and read nothing of their content. */
+ *  repositories. Analytics count their page views and read nothing of
+ *  their content. */
 const PERSONAL: Page[] = ['account', 'publishing', 'enterprise'];
 
 /** The page at a path, for the dev server, which serves every path the
@@ -1194,13 +1182,11 @@ function App({
   path,
   scheme,
   onScheme,
-  onCookies,
 }: {
   page: Page;
   path: string;
   scheme: Scheme;
   onScheme: (scheme: Scheme) => void;
-  onCookies: () => void;
 }) {
   const [os] = useState<Os | null>(visitorOs);
   // The Marketplace's bar, stuck under the floating nav, joins it.
@@ -1213,7 +1199,7 @@ function App({
     return (
       <>
         <div className="site-grain" aria-hidden="true" />
-        <Docs path={path} scheme={scheme} onScheme={onScheme} onCookies={onCookies} />
+        <Docs path={path} scheme={scheme} onScheme={onScheme} />
       </>
     );
   }
@@ -1252,51 +1238,16 @@ function App({
         {page === 'contact' && <Contact />}
         {page === 'not-found' && <NotFound />}
       </main>
-      {page !== 'account' && <Footer scheme={scheme} onScheme={onScheme} onCookies={onCookies} />}
+      {page !== 'account' && <Footer scheme={scheme} onScheme={onScheme} />}
     </>
   );
 }
 
 export function Site({ page, path }: { page: Page; path: string }) {
   const [scheme, choose] = useScheme();
-  const [asking, setAsking] = useState(false);
-  const personal = PERSONAL.includes(page);
-  // The build renders no banner, so the stored answer is read once the
-  // page is hydrated.
-  useEffect(() => {
-    const consent = storedConsent();
-    if (consent === null) setAsking(true);
-    if (consent === 'allowed') void startAnalytics(personal);
-  }, [personal]);
-  const answer = (consent: Consent) => {
-    setAsking(false);
-    setConsent(consent, personal);
-  };
   return (
     <ThemeRoot theme={scheme} className="site" style={{ minHeight: '100dvh' }}>
-      <App
-        page={page}
-        path={path}
-        scheme={scheme}
-        onScheme={choose}
-        onCookies={() => setAsking(true)}
-      />
-      {/* The answers themselves are never recorded. */}
-      {asking && (
-        <div className="ph-no-capture">
-          <ConsentBanner
-            label="Cookies"
-            allowLabel="Allow analytics"
-            declineLabel="No thanks"
-            onAllow={() => answer('allowed')}
-            onDecline={() => answer('declined')}
-          >
-            May we use PostHog to record how you use this site: the pages you visit, your clicks and
-            a replay of each visit, with everything you type hidden?{' '}
-            <a href="/legal/privacy">Privacy policy</a>
-          </ConsentBanner>
-        </div>
-      )}
+      <App page={page} path={path} scheme={scheme} onScheme={choose} />
     </ThemeRoot>
   );
 }

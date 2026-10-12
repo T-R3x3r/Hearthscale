@@ -23,7 +23,8 @@ scope outline, not an implementation design.
   reports, on by default and available to everyone. Disabling it stops
   collection and sending, clears unsent telemetry and persists across
   restarts. Do not backfill activity from periods when telemetry was disabled.
-- Give the website its own analytics consent choice and a way to change it.
+- Run the website's analytics in PostHog's cookieless mode, with nothing
+  stored on the visitor's device and no banner (owner, 2026-10-12).
 - Keep events explicit and validated, with reliable delivery during offline
   use. Show exactly what is recorded and sent. Exclude conversations, prompts,
   outputs, files, credentials and arbitrary user text. Disable session replay

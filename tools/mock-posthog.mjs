@@ -33,16 +33,23 @@ const json = (res, status, body) => {
 // ---------- posthog-js routes ----------
 //
 // The site's `posthog-js` (built with POSTHOG_HOST at this stand-in and
-// POSTHOG_PROJECT_TOKEN at its token) reads its remote settings from
-// `GET /array/<token>/config`, which here are the project's: autocapture,
-// session replay with console logs and network timing, heatmaps, dead
-// clicks, web vitals and exceptions on, surveys and feature flags off. It
-// sends its events to `/e/` and its replay to `/s/`, gzip-compressed, or
-// form-encoded base64 from a page-leave beacon whose gzip failed. Each event
-// lands in `events` beside the api's, replay as `$snapshot` events, and
-// `GET /requests` lists every request posthog-js made, oldest first: its
-// method, its address, its encoding and the names of the events it carried.
-// An event with another project token is refused with 401.
+// POSTHOG_PROJECT_TOKEN at its token) runs in its cookieless mode. It reads
+// its remote settings from `GET /array/<token>/config`, which here are the
+// project's: autocapture, heatmaps, dead clicks, web vitals and exceptions
+// on; session replay, surveys and feature flags off. It sends its events to
+// `/e/`, gzip-compressed, or form-encoded base64 from a page-leave beacon
+// whose gzip failed. A cookieless event arrives with the distinct id
+// `$posthog_cookieless`, and the stand-in treats it as a project with
+// cookieless tracking on does: the distinct id becomes a hash of the
+// request's IP address, the user agent, the site's domain and the project,
+// salted for the event's calendar day; the session id is kept for the hash
+// until 30 minutes pass with no event; the user agent is dropped, and the
+// IP address is never kept. An event that lacks the user agent or the host
+// is not kept, as PostHog drops it. Each event lands in `events` beside the
+// api's, and `GET /requests` lists every request posthog-js made, oldest
+// first: its method, its address, its encoding and the names of the events
+// it carried. An event with another project token is refused with 401.
+import { createHmac, randomBytes } from 'node:crypto';
 
 /** Every request posthog-js made. */
 const requests = [];
@@ -54,16 +61,52 @@ const remoteConfig = () => ({
   autocapture_opt_out: false,
   autocaptureExceptions: true,
   captureDeadClicks: true,
-  capturePerformance: { network_timing: true, web_vitals: true },
+  capturePerformance: { network_timing: false, web_vitals: true },
   heatmaps: true,
   surveys: false,
-  sessionRecording: { endpoint: '/s/', consoleLogRecordingEnabled: true },
+  sessionRecording: false,
 });
 
 /** Whether a request is one of posthog-js's, or the list of them. */
 function isPostHogJs(req) {
   const path = new URL(req.url ?? '/', 'http://stand-in').pathname;
-  return path === '/requests' || path.startsWith('/array/') || ['/e/', '/s/'].includes(path);
+  return path === '/requests' || path.startsWith('/array/') || path === '/e/';
+}
+
+/** The salt of each calendar day, made at the day's first event. */
+const salts = new Map();
+/** Each hash's session: its id and the time of its last event. */
+const sessions = new Map();
+const SESSION_IDLE_MS = 30 * 60_000;
+
+/** A cookieless event as PostHog keeps it, or null where it drops it.
+ *  The day is the event's own, in the visitor's time zone; the domain is
+ *  the host's last two labels with its port. */
+function cookieless(event, ip, received) {
+  const { $raw_user_agent: agent, $host: host, $timezone: zone } = event.properties;
+  if (!agent || !host) return null;
+  const time = Date.parse(event.timestamp ?? received);
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone ?? 'UTC' }).format(time);
+  if (!salts.has(day)) salts.set(day, randomBytes(16));
+  const [name, port] = host.split(':');
+  const domain = name.split('.').slice(-2).join('.') + (port ? `:${port}` : '');
+  const hash = createHmac('sha256', salts.get(day))
+    .update(`${token}-${ip}-${domain}-${agent}`)
+    .digest()
+    .subarray(0, 16)
+    .toString('base64')
+    .replace(/=+$/, '');
+  const session = sessions.get(hash);
+  const sessionId = session && time - session.last <= SESSION_IDLE_MS ? session.id : randomUUID();
+  sessions.set(hash, { id: sessionId, last: time });
+  const properties = {
+    ...event.properties,
+    distinct_id: `cookieless_${hash}`,
+    $device_id: `cookielessd_${hash}`,
+    $session_id: sessionId,
+  };
+  delete properties.$raw_user_agent;
+  return { ...event, properties };
 }
 
 /** The JSON a posthog-js body carries, gzip or the base64 `data` field. */
@@ -88,8 +131,12 @@ function answerPostHogJs(req, res, raw) {
   const batch = Array.isArray(parsed) ? parsed : (parsed.batch ?? [parsed]);
   Object.assign(request, { encoding, events: batch.map((event) => event.event) });
   if (batch.some((event) => event.properties?.token !== token)) return json(res, 401, {});
-  for (const event of batch) events.push({ received, ...event });
-  console.log(`${received} kept ${batch.length} posthog-js events from ${url.pathname}`);
+  const ip = req.socket.remoteAddress;
+  const kept = batch
+    .map((event) => (event.properties.$cookieless_mode ? cookieless(event, ip, received) : event))
+    .filter((event) => event !== null);
+  for (const event of kept) events.push({ received, ...event });
+  console.log(`${received} kept ${kept.length} of ${batch.length} posthog-js events`);
   return json(res, 200, { status: 1 });
 }
 // ---------- end of posthog-js routes ----------
