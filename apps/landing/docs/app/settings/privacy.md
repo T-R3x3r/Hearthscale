@@ -1,6 +1,6 @@
 ---
 title: Where your data goes
-description: See where models, tools and the Marketplace send data, and choose whether to share performance reports.
+description: See where models, tools and the Marketplace send data, what usage data Hearthscale shares, and how to turn it off.
 ---
 
 Where your data goes depends on the model and the tools you use. A local model does its work on this computer. A browsing task or a connector can still send data elsewhere.
@@ -42,11 +42,58 @@ Opening the Marketplace downloads its catalogue from hearthscale.com. While you 
 
 A listing's images and README load from GitHub. Installing an app, a connector or a theme downloads the publisher's release from GitHub. These requests go to GitHub, not to hearthscale.com.
 
-## Performance reports {#share-reports}
+## Usage data {#share-reports}
 
-Performance reports are off until you turn them on. The switch, **Share performance reports**, is in the first-run steps, in **Settings → Privacy**, and on the **Privacy** page of the Server window. On a computer with no screen, run `hearthd reports on`. Each switch belongs to the Server on its own computer.
+Hearthscale and the Server send usage data: which features you use, how models run, and what hardware they run on. It goes to hearthscale.com, which passes it on to PostHog. Sharing is on from the first start until you turn off **Share usage data**. The switch is in these places:
 
-While sharing is on, the Server sends one report to hearthscale.com for each week in which a model ran. A week runs from Monday to Monday in UTC. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each computer.
+- The first-run steps and **Settings → Privacy**. This switch also sets the Server on this computer.
+- The **Privacy** page of the Server window. It sets only that Server.
+- `hearthd telemetry off` on a computer with no screen. It also sets only that Server.
+
+A Server on another computer has its own switch.
+
+Turning the switch off deletes the events that wait to be sent and stops sending. Nothing is recorded while it is off, so turning it on again starts from that moment. Your choice stays across restarts and updates.
+
+The switch does not cover your account. hearthscale.com records when you create an account, sign in or link a computer, as the [privacy policy](/legal/privacy) describes.
+
+### What the app sends {#app-events}
+
+Each event is one of a fixed list, and hearthscale.com refuses anything else. Hearthscale sends:
+
+- when it is installed, started and updated, with the versions
+- every hour, how long it ran and how long its window was in front
+- which first-run steps you completed or skipped
+- when it is linked to your account or unlinked from it
+- which apps you open, and whether you opened them from the rail, a tab or the launcher
+- which packages you install, remove, turn on or turn off, with their Marketplace id, kind, version and where they came from; a package the Marketplace does not list is sent without its id or version
+- when a conversation starts and when a message is sent, with the app and whether the model ran on this computer, on another computer or at a provider
+- your answers to approval requests, with the permission level
+- each tab you open, with its kind, and each tile you split
+- which settings you change, with the new value only for a switch or a choice
+
+Each event also carries the app's version, your operating system and its version, and your processor's architecture.
+
+### What the Server sends {#server-events}
+
+The Server sends:
+
+- when it is installed, started and updated, with the versions
+- at each start, its processor model and thread count, its memory in whole gigabytes, and each graphics device with its memory and driver version
+- each model download and load when it ends: the model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics devices, how long it took, and whether it succeeded, with the kind of error when it failed
+- every hour, for each model: the number of requests and tokens, the median reading and writing speeds, and whether the requests came from this computer or another one
+- when a runtime fails, with its build and the kind of error
+
+Each event also carries the Server's version, the operating system and its version, and the processor's architecture.
+
+### Identifiers {#identifiers}
+
+Each event carries a random ID made at the first start: one for Hearthscale on this computer, and one for each Server. The Server's events also carry the ID of Hearthscale on the same computer, and a message answered by a Hearthscale Server carries that Server's ID. While a computer is linked to your account, its events also carry your account's ID. They never carry your name or email address. hearthscale.com adds the country the request came from and stores no IP address.
+
+Usage data never contains your conversations, prompts, answers, files or file names, passwords, keys or tokens, or anything you type. Hearthscale and the Server record no screen and no replay.
+
+### Weekly performance reports {#weekly-reports}
+
+While sharing is on, the Server also sends one performance report to hearthscale.com for each week in which a model ran. Reports stay with Hearthscale and do not go to PostHog. A week runs from Monday to Monday in UTC. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each computer.
 
 Each report contains:
 
@@ -62,10 +109,18 @@ Each report contains:
   - for image, music, speech and transcription jobs, how many ran, how many failed and the median time they took
 - A random number that identifies the report.
 
-A report names a model from the catalogue, from Hugging Face or from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your computer's name.
+Usage events and reports name a model from the catalogue, from Hugging Face or from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your computer's name.
 
-**Read** beside **Next report** shows a readable summary of the report. **Show the details** under it shows the report exactly as it will be sent. **Read** beside **Sent reports** shows the last 26 reports this computer sent, in the same way. `hearthd reports` and `hearthd reports sent` print the same.
+### See what is sent {#see-what-is-sent}
 
-Turning sharing off stops the next report. When you turn it on again, reports include only activity from that point onwards.
+**See what is sent** under the switch shows the data exactly as it leaves. In **Settings → Privacy** it has a tab for **Hearthscale** and one for **Server**; the Server window's **Privacy** page shows only the Server.
 
-The [privacy policy](/legal/privacy) covers the website and the service. This page describes what the product does.
+- **Waiting to be sent** lists the events in the order they will leave.
+- **Sent** lists the last 200 events sent, newest first.
+- On the Server's tab, **Next weekly report** shows the report the Server sends next, in words. Each **Sent weekly report** below it shows one of the last 26 reports this computer sent. **Show the details** shows a report exactly as it is sent.
+
+While a sender's switch is off, the dialog shows **Sharing is off.** in place of its lists.
+
+On a computer with no screen, `hearthd telemetry` prints whether the Server shares usage data and its ID. While sharing is on, it also prints the events not sent yet and the next weekly report. `hearthd telemetry sent` prints the sent events and reports as JSON.
+
+The [privacy policy](/legal/privacy) covers the website and the service, including where usage data is kept and for how long. This page describes what the product does.

@@ -1,6 +1,6 @@
-//! Usage data: whether this computer shares it, the Server's events not
-//! sent yet and the next weekly report, and what it sent, each printed
-//! exactly as it leaves.
+//! Usage data: whether this Server shares it, and while it does, the
+//! events not sent yet and the next weekly report; and what it sent. Each
+//! is printed exactly as it leaves.
 
 use anyhow::Result;
 use clap::Subcommand;
@@ -13,12 +13,12 @@ use super::{ask, get, print_json};
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Share usage data: the Server's usage events and a weekly report of
-    /// how models ran here.
+    /// Share this Server's usage data.
     On,
-    /// Share no usage data, and delete the events not sent yet.
+    /// Stop sharing this Server's usage data, and delete the events not sent
+    /// yet.
     Off,
-    /// Print the events and the reports this computer sent.
+    /// Print the events and the weekly reports this Server sent, as JSON.
     Sent,
 }
 
@@ -29,15 +29,18 @@ pub async fn run(command: Option<Command>) -> Result<()> {
             println!(
                 "{}",
                 if telemetry.sharing {
-                    "Sharing usage data is on: this computer sends what is below."
+                    "Sharing usage data is on. This Server sends what is below."
                 } else {
-                    "Sharing usage data is off. `hearthd telemetry on` sends what is below."
+                    "Sharing usage data is off. This Server sends nothing; `hearthd telemetry on` turns it on."
                 }
             );
             println!(
                 "{}",
                 out::dim(&format!("Server id {}", telemetry.server_id))
             );
+            if !telemetry.sharing {
+                return Ok(());
+            }
             println!();
             println!("{}", out::bold("Events not sent yet"));
             if telemetry.queue.is_empty() {
@@ -73,9 +76,9 @@ async fn share(on: bool) -> Result<()> {
         "{} {}",
         out::good("✓"),
         if on {
-            "This computer shares usage data."
+            "This Server shares usage data."
         } else {
-            "This computer shares no usage data."
+            "This Server shares no usage data. The events not sent yet are deleted."
         }
     );
     Ok(())

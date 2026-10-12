@@ -20,7 +20,7 @@ use **Search settings**. **Ctrl+W** closes the tab.
 | [Connectors](/docs/app/extend/connectors)     | Tool servers and their attached apps.                    |
 | [Memory](/docs/app/settings/memory)           | Notes kept between conversations.                        |
 | [Skills](/docs/app/extend/skills)             | Available instructions.                                  |
-| [Privacy](/docs/app/settings/privacy)         | Performance-report sharing and sent reports.             |
+| [Privacy](/docs/app/settings/privacy)         | Usage data sharing, and what is sent.                    |
 
 ## App settings {#apps}
 

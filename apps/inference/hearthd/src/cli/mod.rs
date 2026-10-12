@@ -108,8 +108,8 @@ enum Command {
         #[command(subcommand)]
         command: Option<huggingface::Command>,
     },
-    /// The usage data this computer shares while the switch is on: the
-    /// Server's usage events and a weekly report of how models ran here.
+    /// Whether this Server shares usage data, and what it sends: its usage
+    /// events and a weekly report of how models ran here.
     Telemetry {
         #[command(subcommand)]
         command: Option<telemetry::Command>,

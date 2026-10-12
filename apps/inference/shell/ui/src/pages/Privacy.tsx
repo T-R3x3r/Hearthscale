@@ -34,6 +34,7 @@ export function PrivacyPage() {
   return (
     <UsageData
       first
+      help="How models run on this Server, and what hardware they run on. Never your conversations, files or anything you type."
       sharing={telemetry?.sharing ?? null}
       onShare={(on) => void share(on)}
       senders={

@@ -89,7 +89,7 @@ const PAGES = [
     file: 'legal-privacy',
     path: '/legal/privacy',
     description:
-      'What Hearthscale processes and what it never sees: the app runs on your computer, an account is optional, and this page names every third party involved.',
+      'What Hearthscale processes and what it never sees: the usage data the app and the Server send by default and how to turn it off, the website’s analytics, and every third party involved.',
   },
   {
     page: 'terms',

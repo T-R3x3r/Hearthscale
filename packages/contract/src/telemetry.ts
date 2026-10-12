@@ -447,9 +447,8 @@ export interface TelemetryState {
    *  they left. */
   sent: ServerEvent[];
   /** The report the Server sends next: a finished week that waits to be
-   *  sent, else the week so far, from the moment the switch turned on or,
-   *  while it is off, from the week's start. Null while there is nothing
-   *  to report. */
+   *  sent, else the week so far, from the moment the switch turned on.
+   *  Null while the switch is off or there is nothing to report. */
   nextReport: PerformanceReport | null;
   /** Every report sent from this computer that it still keeps, newest
    *  first, exactly as sent. */

@@ -27,7 +27,8 @@ export function Cookies() {
         onAllow={() => {}}
         onDecline={() => {}}
       >
-        May we measure how you use this site? <a href="#privacy">Privacy policy</a>
+        May we use PostHog to record how you use this site: the pages you visit, your clicks and a
+        replay of each visit, with everything you type hidden? <a href="#privacy">Privacy policy</a>
       </ConsentBanner>
     </div>
   );

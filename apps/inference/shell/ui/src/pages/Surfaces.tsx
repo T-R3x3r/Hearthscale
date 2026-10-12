@@ -102,7 +102,8 @@ export function SurfacesPage({
         <Modal title="What this device serves" onClose={() => setHelp(false)} width={500}>
           <div className="hs-server-help">
             <p>
-              Your models run on this computer and serve other apps. Nothing leaves your devices.
+              Your models run on this computer and serve other apps. Prompts and answers never leave
+              your devices.
             </p>
             <p>
               The endpoint id is this device's address and key in one. Enter it in a Hearthscale app

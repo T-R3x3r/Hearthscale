@@ -246,12 +246,15 @@ function SenderData({ sender }: { sender: UsageSender }) {
 export function UsageData({
   sharing,
   onShare,
+  help,
   senders,
   failure,
   first,
 }: {
   sharing: boolean | null;
   onShare: (on: boolean) => void;
+  /** What the switch shares, behind its question mark. */
+  help: string;
   senders: UsageSender[];
   failure?: string | null;
   /** The section opens its page. */
@@ -267,7 +270,7 @@ export function UsageData({
         <ToggleRow
           id="share-reports"
           title="Share usage data"
-          help="What you do in Hearthscale and how models run on your computers, without your conversations, files or anything you type."
+          help={help}
           on={sharing ?? false}
           {...(sharing !== null && { onFlip: () => onShare(!sharing) })}
         />

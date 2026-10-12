@@ -590,7 +590,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
 
   add('sharing', {
     title: 'Help us improve Hearthscale.',
-    text: 'Hearthscale sends which features you use and how models run on your computers. Never your conversations, files or what you type.',
+    text: 'Hearthscale sends which features you use, how models run, and what hardware they run on. Never your conversations, files or anything you type.',
     rowLayout: 'open',
     body:
       sharing === null ? undefined : (
