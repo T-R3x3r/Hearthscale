@@ -1,6 +1,7 @@
 import { Figures } from '@hearthscale/ui';
 
-// Headline numbers in a row of plates, each a number over the name of what it counts.
+// Headline numbers in a row of plates, each a number over the name of what it counts, and on hover
+// how a number is counted where the name cannot say it.
 
 const stage: React.CSSProperties = {
   width: 520,
@@ -17,7 +18,11 @@ export function Counts() {
       <Figures
         figures={[
           { label: 'Installations', value: '1,284' },
-          { label: 'Active in 24 hours', value: '312' },
+          {
+            label: 'Active in 24 hours',
+            value: '312',
+            tip: 'Active: the window was in the foreground at some time in the period.',
+          },
           { label: 'Active in 7 days', value: '806' },
           { label: 'Active in 30 days', value: '1,045' },
         ]}

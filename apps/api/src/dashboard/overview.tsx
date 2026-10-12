@@ -18,6 +18,10 @@ import {
   type Page,
 } from './parts.js';
 
+/** The rule of an active installation, in the words of its figures' tip. */
+const ACTIVE =
+  'Active: the window of the installation was in the foreground at some time in the period. Running in the background only does not count.';
+
 /** The weeks of the retention table: this week and the seven before it. */
 const WEEKS = 8;
 const FIRST_WEEK = `subtractWeeks(toMonday(now()), ${WEEKS - 1})`;
@@ -83,9 +87,9 @@ export async function overview(): Promise<Page> {
           <Figures
             figures={[
               { label: 'Installations', value: count(installations[0]) },
-              { label: 'Active in 24 hours', value: count(active[0]) },
-              { label: 'Active in 7 days', value: count(active[1]) },
-              { label: 'Active in 30 days', value: count(seenThirty) },
+              { label: 'Active in 24 hours', value: count(active[0]), tip: ACTIVE },
+              { label: 'Active in 7 days', value: count(active[1]), tip: ACTIVE },
+              { label: 'Active in 30 days', value: count(seenThirty), tip: ACTIVE },
             ]}
           />
         </Section>

@@ -9611,6 +9611,7 @@ a.hs-docs-card:hover {
   gap: var(--gap-stack);
 }
 .hs-figure {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--gap-label);
@@ -9629,6 +9630,14 @@ a.hs-docs-card:hover {
 .hs-figure-label {
   font-size: var(--fs-sm);
   color: var(--mut);
+}
+/* How a figure is counted, under its plate, in lines as wide as a sentence. */
+.hs-figure > .hs-tip {
+  top: calc(100% + var(--space));
+  left: 0;
+  width: max-content;
+  max-width: calc(var(--space) * 70);
+  white-space: normal;
 }
 
 /* Counts over time: the largest count, the bars, and the first and last

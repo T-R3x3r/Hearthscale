@@ -29,6 +29,19 @@ export const INSTALLATIONS = `SELECT count(), countIf(first_seen > subtractDays(
  *  an installation active. */
 export const IN_USE = `event = 'app_usage' AND toFloat(properties.foreground_seconds) > 0`;
 
+/** The graphics device with the most memory in the `gpus` of a
+ *  `server_started` event, as a tuple of its memory in GB and its name, and
+ *  (0, '') for a Server with none: the last of the devices sorted by
+ *  memory. HogQL's arrayReverseSort sorts upward too, so the largest is the
+ *  last element of arraySort. */
+const LARGEST_GPU = `arrayElement(arraySort(JSONExtract(properties, 'gpus', 'Array(Tuple(memory_gb Float64, name String))')), -1)`;
+
+/** The name of a Server's graphics device with the most memory. */
+export const GPU_NAME = `tupleElement(${LARGEST_GPU}, 2)`;
+
+/** The memory of a Server's graphics device with the most memory, in GB. */
+export const GPU_MEMORY = `tupleElement(${LARGEST_GPU}, 1)`;
+
 /** A page of the dashboard: its title and what it shows. */
 export interface Page {
   title: string;

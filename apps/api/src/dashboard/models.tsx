@@ -1,6 +1,8 @@
 import { Figures } from '@hearthscale/ui/server';
 import { hogql } from './read.js';
 import {
+  GPU_MEMORY,
+  GPU_NAME,
   LAST_30_DAYS,
   Section,
   Table,
@@ -47,14 +49,13 @@ const USAGE = `SELECT uuid,
   WHERE event = 'model_usage' AND ${LAST_30_DAYS}
   GROUP BY uuid`;
 
-/** Each Server's first graphics device, its name and memory, as its last
- *  start told it: JSONExtract counts the devices from 1, and gives '' and 0
- *  for a Server with none. `known` is 1 for every Server that sent a
- *  start. */
+/** Each Server's graphics device with the most memory, its name and
+ *  memory, as its last start told it. `known` is 1 for every Server that
+ *  sent a start. */
 const GRAPHICS = `SELECT distinct_id,
     1 AS known,
-    argMax(JSONExtractString(properties, 'gpus', 1, 'name'), timestamp) AS gpu,
-    argMax(JSONExtractFloat(properties, 'gpus', 1, 'memory_gb'), timestamp) AS gpu_memory
+    argMax(${GPU_NAME}, timestamp) AS gpu,
+    argMax(${GPU_MEMORY}, timestamp) AS gpu_memory
   FROM events
   WHERE event = 'server_started'
   GROUP BY distinct_id`;
@@ -221,7 +222,7 @@ export async function models(): Promise<Page> {
         </Section>
         <Section title="Loads by graphics device">
           <Table
-            label="Model loads by the Server's first graphics device"
+            label="Model loads by the Server's graphics device with the most memory"
             columns={[
               { label: 'Graphics device' },
               { label: 'Graphics memory', numeric: true },
@@ -242,7 +243,7 @@ export async function models(): Promise<Page> {
         </Section>
         <Section title="Loads by graphics memory">
           <Table
-            label="Model loads by the memory of the Server's first graphics device"
+            label="Model loads by the most graphics memory one device of the Server has"
             columns={[{ label: 'Graphics memory' }, ...outcomes]}
             rows={byMemory.map(([known, memory, done, failed]) => ({
               key: `${num(known)} ${num(memory)}`,
@@ -320,7 +321,7 @@ export async function models(): Promise<Page> {
         </Section>
         <Section title="Speeds by graphics device">
           <Table
-            label="Tokens a second by the Server's first graphics device, the hourly medians weighed by their requests"
+            label="Tokens a second by the Server's graphics device with the most memory, the hourly medians weighed by their requests"
             columns={[
               { label: 'Graphics device' },
               { label: 'Graphics memory', numeric: true },

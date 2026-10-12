@@ -125,20 +125,43 @@ for (const [name, fn] of Object.entries({
   store.function(name, fn);
 }
 
-/** ClickHouse's JSONExtract walk: keys by name, array elements from 1. */
-function extract(json, path) {
+// The array functions pass an array or a tuple to each other as JSON text,
+// the one form a SQLite function returns that holds either; a tuple is a
+// JSON array of its elements.
+
+/** JSONExtract into `Array(Tuple(<name> Float64|String, …))`: each object of
+ *  the array at the keys, its named values in the tuple's order, 0 or ''
+ *  where one is missing. */
+store.function('JSONExtract', { varargs: true }, (json, ...args) => {
+  const type = args.pop();
+  const fields = /^Array\(Tuple\((.+)\)\)$/
+    .exec(type)?.[1]
+    .split(', ')
+    .map((f) => f.split(' '));
+  if (!fields) throw new Error(`JSONExtract into ${type} is not known here`);
   let value = JSON.parse(json);
-  for (const key of path) value = typeof key === 'number' ? value?.[key - 1] : value?.[key];
-  return value;
-}
-store.function('JSONExtractString', { varargs: true }, (json, ...path) => {
-  const value = extract(json, path);
-  return typeof value === 'string' ? value : '';
+  for (const key of args) value = value?.[key];
+  const rows = Array.isArray(value) ? value : [];
+  return JSON.stringify(
+    rows.map((row) => fields.map(([name, kind]) => row?.[name] ?? (kind === 'Float64' ? 0 : ''))),
+  );
 });
-store.function('JSONExtractFloat', { varargs: true }, (json, ...path) => {
-  const value = extract(json, path);
-  return typeof value === 'number' ? value : 0;
+/** Tuples in ascending order, element by element. */
+const compare = (a, b) => {
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+  return 0;
+};
+store.function('arraySort', (array) => JSON.stringify(JSON.parse(array).sort(compare)));
+/** An element by its place from 1, or from the end for a negative one;
+ *  NULL where there is none. */
+store.function('arrayElement', (array, place) => {
+  const items = JSON.parse(array);
+  const item = items[place > 0 ? place - 1 : items.length + place];
+  return item === undefined ? null : JSON.stringify(item);
 });
+store.function('tupleElement', (tuple, place) =>
+  tuple === null ? null : JSON.parse(tuple)[place - 1],
+);
 
 const distinct = (step) => ({ start: () => new Set(), step, result: (seen) => seen.size });
 for (const [name, aggregate] of Object.entries({

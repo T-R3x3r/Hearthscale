@@ -3,6 +3,8 @@ import { hogql } from './read.js';
 import {
   DAYS,
   Daily,
+  GPU_MEMORY,
+  GPU_NAME,
   LAST_30_DAYS,
   SYSTEMS,
   Section,
@@ -20,13 +22,12 @@ const ORIGINS: Record<string, string> = {
 };
 
 /** Each Server's hardware as its last start in the last 30 days told it:
- *  its system, its memory, and its first graphics device, which JSONExtract
- *  counts from 1 and gives as '' and 0 where the Server has none. */
+ *  its system, its memory, and its graphics device with the most memory. */
 const HARDWARE = `SELECT distinct_id,
     argMax(properties.os, timestamp) AS os,
     argMax(toFloat(properties.memory_gb), timestamp) AS memory,
-    argMax(JSONExtractString(properties, 'gpus', 1, 'name'), timestamp) AS gpu,
-    argMax(JSONExtractFloat(properties, 'gpus', 1, 'memory_gb'), timestamp) AS gpu_memory
+    argMax(${GPU_NAME}, timestamp) AS gpu,
+    argMax(${GPU_MEMORY}, timestamp) AS gpu_memory
   FROM events
   WHERE event = 'server_started' AND ${LAST_30_DAYS}
   GROUP BY distinct_id`;
@@ -176,7 +177,7 @@ export async function servers(): Promise<Page> {
         </Section>
         <Section title="Graphics, last 30 days">
           <Table
-            label="Servers by their first graphics device, as they last started"
+            label="Servers by their graphics device with the most memory, as they last started"
             columns={[
               { label: 'Graphics device' },
               { label: 'Graphics memory', numeric: true },
