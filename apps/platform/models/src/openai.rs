@@ -262,20 +262,10 @@ async fn refusal(answer: Answer, provider: &str, sent_tools: bool) -> ModelError
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default();
     let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-    let raw = parsed.get("error");
-    let error = raw.filter(|r| r.is_object());
-    let message = error
-        .and_then(|e| e.get("message"))
-        .and_then(Value::as_str)
-        .filter(|m| !m.is_empty())
-        .or_else(|| raw.and_then(Value::as_str).filter(|r| !r.is_empty()))
-        .map(String::from)
+    let (named, message) = parsed.get("error").map(stated).unwrap_or_default();
+    let message = message
         .or_else(|| Some(text.trim().to_string()).filter(|t| !t.is_empty()))
         .unwrap_or_else(|| format!("HTTP {status}"));
-    let named = error
-        .and_then(|e| e.get("code"))
-        .and_then(Value::as_str)
-        .and_then(|code| CONTRACT_CODES.into_iter().find(|c| *c == code));
     let code = named.unwrap_or(match status {
         401 | 403 => "upstream_auth",
         429 => "upstream_rate_limit",
@@ -284,6 +274,29 @@ async fn refusal(answer: Answer, provider: &str, sent_tools: bool) -> ModelError
         s if s >= 500 => "upstream_unavailable",
         _ => "engine_failed",
     });
+    failure(code, message, provider)
+}
+
+/// What an `error` member states: the contract's code where it names one,
+/// and its words, from an object's `message` or the member itself.
+fn stated(raw: &Value) -> (Option<&'static str>, Option<String>) {
+    let error = Some(raw).filter(|r| r.is_object());
+    let message = error
+        .and_then(|e| e.get("message"))
+        .and_then(Value::as_str)
+        .filter(|m| !m.is_empty())
+        .or_else(|| raw.as_str().filter(|r| !r.is_empty()))
+        .map(String::from);
+    let named = error
+        .and_then(|e| e.get("code"))
+        .and_then(Value::as_str)
+        .and_then(|code| CONTRACT_CODES.into_iter().find(|c| *c == code));
+    (named, message)
+}
+
+/// A failure under a code; one whose code names a passing state is worth a
+/// retry before any token.
+fn failure(code: &'static str, message: String, provider: &str) -> ModelError {
     ModelError {
         transient: matches!(
             code,
@@ -662,8 +675,11 @@ pub type Progress<'a> = &'a (dyn Fn(PromptProgress) + Send + Sync);
 
 /// Streams one completion of a checked request into `out`, ending with
 /// the `done` frame, and how far the engine has read its prompt into
-/// `progress`. The idle deadline is off while the hold is held, and waits
-/// on while another stream on the same model receives frames.
+/// `progress`. An event that states an `error` ends the stream with that
+/// failure, and a stream that ends with neither `[DONE]` nor a choice's
+/// `finish_reason` was cut and fails. The idle deadline is off while the
+/// hold is held, and waits on while another stream on the same model
+/// receives frames.
 pub async fn stream_chat(
     endpoint: &Endpoint,
     request: &Value,
@@ -714,6 +730,11 @@ pub async fn stream_chat(
             .feed(&chunk)
             .map_err(|words| ModelError::new("upstream_unavailable", words, provider))?;
         for frame in parsed {
+            if let Some(raw) = frame.get("error") {
+                let (named, message) = stated(raw);
+                let message = message.unwrap_or_else(|| raw.to_string());
+                return Err(failure(named.unwrap_or("engine_failed"), message, provider));
+            }
             hold.beat(model);
             idle.arm();
             if let (Some(progress), Some(read)) = (progress, frame.get("prompt_progress")) {
@@ -793,6 +814,12 @@ pub async fn stream_chat(
                 stop = Some(finish_reason(reason));
             }
         }
+    }
+    if !frames.done() && stop.is_none() {
+        return Err(ModelError::unreachable(
+            "The answer stopped before it finished. Send the request again.",
+            provider,
+        ));
     }
     let complete: Vec<ToolCall> = calls.into_values().collect();
     let stop = match stop {

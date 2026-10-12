@@ -675,8 +675,10 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
 /// needed. The engine's response streams through untouched, except that
 /// its final timings are read for the catalogue; the model's active count
 /// drops when the stream ends. The engine's own overflow answer becomes
-/// `context_overflow`. `reasoning_effort: "none"` turns a thinking
-/// template's thinking off over the model's thinking setting; an
+/// `context_overflow`. A runtime that stops before it answers fails in
+/// words a person reads, and an event stream it ends part way closes with
+/// that failure as its last event. `reasoning_effort: "none"` turns a
+/// thinking template's thinking off over the model's thinking setting; an
 /// `enable_thinking` in the request's own template parameters still wins.
 async fn chat(
     State(state): State<SharedState>,
@@ -753,7 +755,7 @@ async fn chat(
 
     let resp = match upstream {
         Ok(resp) => resp,
-        Err(e) => return error(StatusCode::BAD_GATEWAY, e.into()),
+        Err(e) => return error(StatusCode::BAD_GATEWAY, crate::router::stopped(e)),
     };
 
     let status = resp.status();
@@ -781,12 +783,15 @@ async fn chat(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/json")
         .to_string();
+    let events = content_type.starts_with("text/event-stream");
 
     let stream = futures_util::stream::unfold(
-        (resp, lease, state, model),
-        move |(mut resp, lease, state, model)| async move {
-            match resp.chunk().await {
+        Some((resp, lease, state, model, Closing::default())),
+        move |open| async move {
+            let (mut resp, lease, state, model, mut closing) = open?;
+            let cut = match resp.chunk().await {
                 Ok(Some(chunk)) => {
+                    closing.feed(&chunk);
                     if let Some(timings) = timings(&chunk) {
                         state.touch(&model, |r| {
                             r.tokens_per_second = Some(timings.predicted_per_second)
@@ -804,10 +809,26 @@ async fn chat(
                         crate::measurements::append(&completion);
                         crate::telemetry::count(&state, origin, &completion);
                     }
-                    Some((Ok::<_, std::io::Error>(chunk), (resp, lease, state, model)))
+                    return Some((
+                        Ok::<_, std::io::Error>(chunk),
+                        Some((resp, lease, state, model, closing)),
+                    ));
                 }
-                _ => None,
-            }
+                Ok(None) if closing.done || !events => return None,
+                Ok(None) => crate::router::stopped(anyhow::anyhow!(
+                    "the event stream ended before its closing event"
+                )),
+                Err(_) if !events => return None,
+                Err(e) => crate::router::stopped(e),
+            };
+            let failure = json!({
+                "error": {
+                    "code": crate::fail::code(&cut),
+                    "message": crate::fail::message(&cut),
+                }
+            });
+            // A blank line first ends whatever the runtime left of an event.
+            Some((Ok(format!("\n\ndata: {failure}\n\n").into()), None))
         },
     );
 
@@ -816,6 +837,29 @@ async fn chat(
         .header("content-type", content_type)
         .body(Body::from_stream(stream))
         .unwrap()
+}
+
+/// Watches an event stream for the engine's closing `[DONE]` event, which
+/// the transport may split across chunks. A line break never stands inside
+/// a JSON string, so the event's line start marks it.
+#[derive(Default)]
+struct Closing {
+    /// The last bytes of the stream so far, which may hold the event's
+    /// start.
+    tail: Vec<u8>,
+    done: bool,
+}
+
+impl Closing {
+    const DONE: &'static [u8] = b"\ndata: [DONE]";
+
+    fn feed(&mut self, chunk: &[u8]) {
+        let mut window = std::mem::take(&mut self.tail);
+        window.extend_from_slice(chunk);
+        self.done |= window.windows(Self::DONE.len()).any(|w| w == Self::DONE);
+        let keep = window.len().saturating_sub(Self::DONE.len() - 1);
+        self.tail = window.split_off(keep);
+    }
 }
 
 /// The engine's own timings of a completion, as its final chunk states

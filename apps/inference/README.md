@@ -255,6 +255,16 @@ start/status/shutdown to the dashboard, which stays open when inference is
 stopped. Engine children get a null stdin so they cannot inherit the
 ownership pipe.
 
+A router that ends on its own takes its models with it: the Server sees
+the end within a quarter of a second, records the family's models out of
+memory (which ends their pins), records `runtime_failed`, and reports the
+runtime failed until the next model load starts the router again. A model
+whose own process ends while its router runs on is recorded the same way,
+and its next request loads it again. A request that a runtime stopped
+before it answered fails as `engine_failed`, "The runtime stopped before
+it answered. Send the request again."; an event stream it ended part way
+closes with that failure as an `error` event, which the platform reads.
+
 ## Development
 
 A separate Cargo workspace, which builds into its own `target/`:

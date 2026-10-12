@@ -171,6 +171,16 @@ fn load_fraction(progress: &serde_json::Value) -> Option<f64> {
     Some((index as f64 + value) / stages.len() as f64)
 }
 
+/// The failure of a request the runtime did not answer: its process, or
+/// the model's, ended before the answer. The transport's own words stay
+/// beneath the person's.
+pub fn stopped(error: impl Into<anyhow::Error>) -> anyhow::Error {
+    error.into().context(crate::fail::Fail {
+        code: "engine_failed",
+        message: "The runtime stopped before it answered. Send the request again.".into(),
+    })
+}
+
 /// The catalogue state a router status stands for.
 pub fn catalog_state(status: RouterStatus) -> CatalogModelState {
     match status {
@@ -189,7 +199,7 @@ pub struct Router {
     api_key: String,
     http: reqwest::Client,
     /// The router's own status per model id, kept current by the event
-    /// stream and by every listing.
+    /// stream and by every listing, and emptied once its process ends.
     pub models: Arc<Mutex<HashMap<String, RouterModel>>>,
     /// Woken on every status change, so a load can wait without polling.
     pub changed: Arc<tokio::sync::Notify>,
@@ -427,7 +437,8 @@ impl Router {
             .get(url)
             .header("authorization", self.bearer())
             .send()
-            .await?
+            .await
+            .map_err(stopped)?
             .error_for_status()?
             .json()
             .await?;
@@ -474,11 +485,21 @@ impl Router {
     }
 
     pub fn loaded_ids(&self) -> Vec<String> {
+        self.ids(RouterStatus::Loaded)
+    }
+
+    /// The models whose own process ended with a failure, as the router
+    /// reports them.
+    pub fn failed_ids(&self) -> Vec<String> {
+        self.ids(RouterStatus::Failed)
+    }
+
+    fn ids(&self, status: RouterStatus) -> Vec<String> {
         self.models
             .lock()
             .unwrap()
             .iter()
-            .filter(|(_, m)| m.status == RouterStatus::Loaded)
+            .filter(|(_, m)| m.status == status)
             .map(|(id, _)| id.clone())
             .collect()
     }
@@ -491,7 +512,8 @@ impl Router {
             .header("authorization", self.bearer())
             .json(&json!({ "model": id }))
             .send()
-            .await?;
+            .await
+            .map_err(stopped)?;
         if !res.status().is_success() {
             let text = res.text().await.unwrap_or_default();
             if !text.contains("already running") {
@@ -588,7 +610,8 @@ impl Router {
             .query(&[("model", id)])
             .header("authorization", self.bearer())
             .send()
-            .await?
+            .await
+            .map_err(stopped)?
             .error_for_status()?
             .json()
             .await?;
@@ -602,7 +625,8 @@ impl Router {
             .header("authorization", self.bearer())
             .json(&json!({ "model": id }))
             .send()
-            .await?;
+            .await
+            .map_err(stopped)?;
         if !res.status().is_success() {
             let text = res.text().await.unwrap_or_default();
             if !text.contains("not running") {
@@ -707,6 +731,32 @@ impl Router {
     /// The child's exit status once it has ended, or none while it runs.
     pub fn exited(&self) -> Option<std::process::ExitStatus> {
         self.child.lock().unwrap().try_wait().ok().flatten()
+    }
+
+    /// Empties the status map of a router whose process has ended: every
+    /// model it held or was loading left memory with the process, and a
+    /// frame says so for each.
+    pub fn ended(&self) {
+        let held: Vec<String> = self
+            .models
+            .lock()
+            .unwrap()
+            .drain()
+            .filter(|(_, model)| {
+                matches!(model.status, RouterStatus::Loaded | RouterStatus::Loading)
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for id in held {
+            let _ = self.events.send(ControlEvent::ModelResidency {
+                model_id: id,
+                state: catalog_state(RouterStatus::Unloaded),
+                progress: None,
+                load: None,
+                waiting: None,
+            });
+        }
+        self.changed.notify_waiters();
     }
 
     pub fn kill(&self) {

@@ -99,11 +99,13 @@ person's decision or on a step outside the repository.
   crashes below the quarantine limit, or stops for a changed mount, starts
   again only at its next call or at the next change of an app's state, so a
   service that works from its own timer stays down until then.
-- **A llama.cpp router that dies stays dead until the next load.** hearthd
-  replaces the router process only on a load, a runtime selection or a
-  settings restart; a completion on a model it lists as resident answers
-  502, so the platform's three retries end the turn, and the 15-second
-  sweeper keeps warning against the dead router.
+- **Plain words for an unstreamed chat when a model's process ends.** When
+  only a model's own process ends during a chat that is not streamed,
+  hearthd answers 502 `engine_failed` with the router's own words ("proxy
+  error: Failed to read connection") rather than "The runtime stopped
+  before it answered. Send the request again.", because it cannot tell
+  that answer from another failure the router reports. The desktop always
+  streams, so only an API caller that does not stream sees these words.
 - **Render jobs nobody follows.** A platform daemon that stops while a
   render job runs leaves the job on the Server, which finishes it for nobody
   and holds the GPU until then; the daemon keeps the job id only in memory,

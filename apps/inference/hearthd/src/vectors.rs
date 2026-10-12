@@ -265,7 +265,8 @@ async fn upstream(
         .header("authorization", bearer)
         .json(&body)
         .send()
-        .await?;
+        .await
+        .map_err(crate::router::stopped)?;
     if !response.status().is_success() {
         let message = response.text().await?;
         return Err(fail("engine_failed", message));

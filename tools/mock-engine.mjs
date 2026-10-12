@@ -3,12 +3,15 @@
 // to the daemon as an OpenAI-compatible provider record, it makes the
 // failure paths of compaction reproducible on demand.
 //
-//   node tools/mock-engine.mjs [--port 8766] [--mode normal|empty|overflow|overflow-once]
+//   node tools/mock-engine.mjs [--port 8766] [--mode normal|empty|overflow|overflow-once|cut|unclosed]
 //
 // `normal` streams a short answer with token counts; `empty` streams a
 // reply with no text; `overflow` refuses with `context_overflow`, as a
 // runtime does when the prompt is larger than its window; `overflow-once`
-// refuses one request and answers normally from then on. `POST /mode`
+// refuses one request and answers normally from then on; `cut` stops the
+// stream part way through the answer, with no `finish_reason` and no
+// `[DONE]`, as a provider whose connection drops does; `unclosed` streams the
+// normal answer but leaves out `[DONE]`. `POST /mode`
 // with `{ "mode": "…" }` switches the mode while it runs, and
 // `GET /requests` lists the prompt sizes it was sent.
 import { createServer } from 'node:http';
@@ -58,16 +61,21 @@ createServer((req, res) => {
     }
     res.setHeader('content-type', 'text/event-stream');
     const send = (frame) => res.write(`data: ${JSON.stringify(frame)}\n\n`);
-    if (mode === 'normal') {
+    if (mode === 'cut') {
+      send({ choices: [{ delta: { content: 'A short answer ' } }] });
+      return res.end();
+    }
+    if (mode === 'normal' || mode === 'unclosed') {
       send({ choices: [{ delta: { content: 'A short answer ' } }] });
       send({ choices: [{ delta: { content: 'from the stand-in.' }, finish_reason: 'stop' }] });
     } else {
       send({ choices: [{ delta: { content: '' }, finish_reason: 'stop' }] });
     }
     send({
-      usage: { prompt_tokens: Math.ceil(chars / 4), completion_tokens: mode === 'normal' ? 6 : 0 },
+      usage: { prompt_tokens: Math.ceil(chars / 4), completion_tokens: mode === 'empty' ? 0 : 6 },
       choices: [],
     });
+    if (mode === 'unclosed') return res.end();
     res.end('data: [DONE]\n\n');
   });
 }).listen(port, '127.0.0.1', () =>

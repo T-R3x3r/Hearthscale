@@ -218,6 +218,10 @@ pub struct PeerLink {
 /// up, as long as a load itself may take.
 const WAIT_LIMIT: Duration = Duration::from_secs(600);
 
+/// The longest a router's watch waits between two checks of the router's
+/// process and of its models'; a status change of a model wakes it sooner.
+const ROUTER_WATCH: Duration = Duration::from_millis(250);
+
 /// Graphics memory a model's process has lost from the device since it
 /// loaded, past which the driver has moved part of the model off it, in
 /// MiB; less is the driver's own movement of small buffers.
@@ -880,7 +884,7 @@ impl AppState {
     /// why it cannot. Called at boot and again by every load, so a router
     /// whose process has ended is replaced by the next load rather than
     /// served.
-    pub async fn router_start(&self, kind: &str) -> Result<()> {
+    pub async fn router_start(self: &Arc<Self>, kind: &str) -> Result<()> {
         let mut routers = self.routers.lock().await;
         if self.stopping.load(Ordering::Acquire) {
             return Err(fail("no_capacity", "The inference server is shutting down"));
@@ -888,16 +892,7 @@ impl AppState {
         if let Some(router) = routers.get(kind) {
             match router.exited() {
                 None => return Ok(()),
-                Some(status) => {
-                    tracing::warn!("{kind} router ended with {status}; starting it again");
-                    let build = self.engines.lock().unwrap().selected.get(kind).cloned();
-                    crate::telemetry::runtime_failed(
-                        self,
-                        &build.unwrap_or_default(),
-                        "engine_failed",
-                    );
-                    routers.remove(kind);
-                }
+                Some(status) => self.router_ended(&mut routers, kind, status),
             }
         }
         let started: Result<Router> = async {
@@ -930,7 +925,12 @@ impl AppState {
         .await;
         match started {
             Ok(router) => {
-                routers.insert(kind.to_owned(), Arc::new(router));
+                let router = Arc::new(router);
+                tokio::spawn(
+                    self.clone()
+                        .watch_router(kind.to_owned(), Arc::downgrade(&router)),
+                );
+                routers.insert(kind.to_owned(), router);
                 self.router_errors.lock().unwrap().remove(kind);
             }
             Err(e) => {
@@ -981,12 +981,108 @@ impl AppState {
         Ok(())
     }
 
+    /// Follows a family's router until its process ends, and the process of
+    /// each model it holds. A router that ends while the family still runs
+    /// on it ended on its own.
+    async fn watch_router(self: Arc<Self>, kind: String, router: Weak<Router>) {
+        let Some(changed) = router.upgrade().map(|router| router.changed.clone()) else {
+            return;
+        };
+        let (router, status) = loop {
+            let _ = tokio::time::timeout(ROUTER_WATCH, changed.notified()).await;
+            let Some(router) = router.upgrade() else {
+                return;
+            };
+            if let Some(status) = router.exited() {
+                break (router, status);
+            }
+            self.models_ended(&kind, &router).await;
+        };
+        let _plan = self.residency.lock().await;
+        let mut routers = self.routers.lock().await;
+        if !routers
+            .get(&kind)
+            .is_some_and(|serving| Arc::ptr_eq(serving, &router))
+        {
+            return;
+        }
+        self.router_ended(&mut routers, &kind, status);
+        drop(routers);
+        self.events.control(ControlEvent::EngineState {
+            engines: self.engine_states().await,
+        });
+    }
+
+    /// Forgets a family's router whose process ended on its own. Every
+    /// model it held left memory with the process, and its pin with it;
+    /// the next load starts the router again.
+    fn router_ended(
+        &self,
+        routers: &mut HashMap<String, Arc<Router>>,
+        kind: &str,
+        status: std::process::ExitStatus,
+    ) {
+        tracing::warn!("{kind} router ended with {status}");
+        let build = self.engines.lock().unwrap().selected.get(kind).cloned();
+        crate::telemetry::runtime_failed(self, &build.unwrap_or_default(), "engine_failed");
+        if let Some(router) = routers.remove(kind) {
+            router.ended();
+        }
+        self.router_errors.lock().unwrap().insert(
+            kind.to_owned(),
+            format!("ended with {status}; the next model load starts it again"),
+        );
+        self.family_unloaded(kind);
+        self.freed.notify_waiters();
+    }
+
+    /// Records out of memory each model whose own process ended on its own
+    /// while its router runs on: the router reports it failed while the
+    /// Server holds it resident. Its pin ends with it.
+    async fn models_ended(&self, kind: &str, router: &Router) {
+        let ended = || -> Vec<String> {
+            let runtime = self.runtime.lock().unwrap();
+            router
+                .failed_ids()
+                .into_iter()
+                .filter(|id| runtime.get(id).is_some_and(|r| r.loaded_at.is_some()))
+                .collect()
+        };
+        if ended().is_empty() {
+            return;
+        }
+        let _plan = self.residency.lock().await;
+        let build = self.engines.lock().unwrap().selected.get(kind).cloned();
+        for id in ended() {
+            tracing::warn!("{id} ended on its own");
+            crate::telemetry::runtime_failed(
+                self,
+                build.as_deref().unwrap_or_default(),
+                "engine_failed",
+            );
+            self.touch(&id, Runtime::unloaded);
+            self.events.control(ControlEvent::ModelResidency {
+                model_id: id,
+                state: CatalogModelState::Present,
+                progress: None,
+                load: None,
+                waiting: None,
+            });
+        }
+        self.freed.notify_waiters();
+    }
+
     /// Stops a family's router; every resident model of the family goes
     /// with it.
     pub async fn router_stop(&self, kind: &str) {
         if let Some(router) = self.routers.lock().await.remove(kind) {
             router.kill();
         }
+        self.family_unloaded(kind);
+    }
+
+    /// Records every model of a family out of memory.
+    fn family_unloaded(&self, kind: &str) {
         let family = self.family_ids(kind);
         let mut runtime = self.runtime.lock().unwrap();
         for (id, r) in runtime.iter_mut() {
@@ -998,7 +1094,7 @@ impl AppState {
 
     /// Starts the router of every server family that has a selected build;
     /// a family that cannot start is logged and left to the next load.
-    pub async fn router_start_all(&self) {
+    pub async fn router_start_all(self: &Arc<Self>) {
         let kinds: Vec<String> = {
             let engines = self.engines.lock().unwrap();
             engines
@@ -2501,7 +2597,8 @@ impl AppState {
             self.admit()?;
             // The router reports a load done before the plan has checked
             // it and recorded it resident.
-            // A resident instance serves a request whose context it holds.
+            // A resident instance serves a request whose context it holds,
+            // on a router whose process still runs.
             let recorded = self.runtime.lock().unwrap().get(id).is_some_and(|r| {
                 r.loaded_at.is_some()
                     && r.least_context
@@ -2513,7 +2610,8 @@ impl AppState {
                 .await
                 .get(&model.engine)
                 .is_some_and(|router| {
-                    router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded)
+                    router.exited().is_none()
+                        && router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded)
                 });
             if recorded && loaded {
                 return Ok(self.lease(id));
@@ -2732,7 +2830,7 @@ impl AppState {
     /// runtime a plan installed serves its model without a visit to the
     /// Runtime page. Unasked, a family with a selection keeps it; asked,
     /// the build takes over once the family's requests have ended.
-    pub async fn adopt_runtime(&self, spec: &EngineSpec, select: bool) {
+    pub async fn adopt_runtime(self: &Arc<Self>, spec: &EngineSpec, select: bool) {
         if select {
             while let Err(error) = self.ensure_runtime_idle(&spec.engine) {
                 tracing::info!("{}: waits to become the active build: {error:#}", spec.name);
