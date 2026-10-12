@@ -19,12 +19,14 @@ const ORIGINS: Record<string, string> = {
   another_computer: 'Another computer',
 };
 
-/** Each Server's hardware as its last start in the last 30 days told it. */
+/** Each Server's hardware as its last start in the last 30 days told it:
+ *  its system, its memory, and its first graphics device, which JSONExtract
+ *  counts from 1 and gives as '' and 0 where the Server has none. */
 const HARDWARE = `SELECT distinct_id,
     argMax(properties.os, timestamp) AS os,
     argMax(toFloat(properties.memory_gb), timestamp) AS memory,
-    argMax(properties.gpus.1.name, timestamp) AS gpu,
-    argMax(toFloat(properties.gpus.1.memory_gb), timestamp) AS gpu_memory
+    argMax(JSONExtractString(properties, 'gpus', 1, 'name'), timestamp) AS gpu,
+    argMax(JSONExtractFloat(properties, 'gpus', 1, 'memory_gb'), timestamp) AS gpu_memory
   FROM events
   WHERE event = 'server_started' AND ${LAST_30_DAYS}
   GROUP BY distinct_id`;

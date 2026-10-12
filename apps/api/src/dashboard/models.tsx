@@ -47,12 +47,14 @@ const USAGE = `SELECT uuid,
   WHERE event = 'model_usage' AND ${LAST_30_DAYS}
   GROUP BY uuid`;
 
-/** Each Server's first graphics device as its last start told it. `known`
- *  is 1 for every Server that sent a start. */
+/** Each Server's first graphics device, its name and memory, as its last
+ *  start told it: JSONExtract counts the devices from 1, and gives '' and 0
+ *  for a Server with none. `known` is 1 for every Server that sent a
+ *  start. */
 const GRAPHICS = `SELECT distinct_id,
     1 AS known,
-    argMax(properties.gpus.1.name, timestamp) AS gpu,
-    argMax(toFloat(properties.gpus.1.memory_gb), timestamp) AS gpu_memory
+    argMax(JSONExtractString(properties, 'gpus', 1, 'name'), timestamp) AS gpu,
+    argMax(JSONExtractFloat(properties, 'gpus', 1, 'memory_gb'), timestamp) AS gpu_memory
   FROM events
   WHERE event = 'server_started'
   GROUP BY distinct_id`;

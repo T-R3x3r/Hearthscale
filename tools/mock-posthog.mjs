@@ -125,6 +125,21 @@ for (const [name, fn] of Object.entries({
   store.function(name, fn);
 }
 
+/** ClickHouse's JSONExtract walk: keys by name, array elements from 1. */
+function extract(json, path) {
+  let value = JSON.parse(json);
+  for (const key of path) value = typeof key === 'number' ? value?.[key - 1] : value?.[key];
+  return value;
+}
+store.function('JSONExtractString', { varargs: true }, (json, ...path) => {
+  const value = extract(json, path);
+  return typeof value === 'string' ? value : '';
+});
+store.function('JSONExtractFloat', { varargs: true }, (json, ...path) => {
+  const value = extract(json, path);
+  return typeof value === 'number' ? value : 0;
+});
+
 const distinct = (step) => ({ start: () => new Set(), step, result: (seen) => seen.size });
 for (const [name, aggregate] of Object.entries({
   uniqExact: distinct((seen, value) => (value === null ? seen : seen.add(value))),
@@ -172,14 +187,14 @@ function storeNew() {
   }
 }
 
-/** HogQL's property access as SQLite's: `properties.gpus.1.name` is
- *  `json_extract(properties, '$."gpus"[0]."name"')`. */
+/** HogQL's property access as SQLite's: `properties.$pathname` is
+ *  `json_extract(properties, '$."$pathname"')`. */
 const toSqlite = (hogql) =>
   hogql.replace(/\b((?:\w+\.)?)properties((?:\.\$?\w+)+)/g, (_match, table, path) => {
     const keys = path
       .slice(1)
       .split('.')
-      .map((key) => (/^\d+$/.test(key) ? `[${Number(key) - 1}]` : `."${key}"`));
+      .map((key) => `."${key}"`);
     return `json_extract(${table}properties, '$${keys.join('')}')`;
   });
 
