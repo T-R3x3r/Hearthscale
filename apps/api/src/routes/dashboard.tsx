@@ -108,6 +108,10 @@ function refuse(req: Request, res: Response, status: AdminRefusal): void {
   }
 }
 
+// The site's icons, which every page names, for any caller.
+dashboardRouter.get(['/favicon.svg', '/favicon.ico'], (req, res) => {
+  res.sendFile(req.path.slice(1), { root: config.frontendDist, maxAge: '1d' });
+});
 dashboardRouter.use((_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Security-Policy', PAGE_POLICY);

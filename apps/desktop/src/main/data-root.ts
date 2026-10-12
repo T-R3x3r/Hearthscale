@@ -2,7 +2,8 @@
  * Where the platform daemon keeps its state, as the client needs it: the
  * discovery file to find a running daemon, the keychain service the
  * bootstrap token lives under, and the inference Server's root beside it.
- * The daemon owns these folders; the client only reads their names.
+ * The daemons own these folders. The client writes only one file there:
+ * the usage-data switch it leaves for the Server (`telemetry.ts`).
  */
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
