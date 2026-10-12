@@ -1,11 +1,12 @@
 /**
  * The sequences the client draws in the walkthrough: its own first run,
- * the account, the sandbox, the performance reports, this device's models
- * and the apps, and an
+ * the account, the sandbox, the sharing of usage data, this device's
+ * models and the apps, and an
  * app's introduction, whose cards its manifest declares. Every card draws
  * the control its own surface draws and asks the daemon whether it is
  * already done, so a sequence holds no step of its own and can be left at
- * any point. The one thing it writes is that it reached its end.
+ * any point. It writes that it reached its end, and the client's first
+ * run records each card the person leaves forward as a usage event.
  */
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppsPicture, HeatmapPicture, ServerPicture } from '@hearthscale/ui/shaders';
@@ -14,14 +15,12 @@ import type {
   AppRecord,
   CatalogModel,
   ModelCatalog,
-  ReportsState,
   SandboxReport,
 } from '@hearthscale/contract';
 import {
   ChartGlyph,
   ChatIcon,
   CheckGlyph,
-  EyeGlyph,
   InfoRow,
   LockClosedGlyph,
   Mark,
@@ -38,10 +37,15 @@ import {
   sizeWords,
   type WalkthroughCard,
 } from '@hearthscale/ui';
+import type { DesktopRecord } from '../../../../shared/telemetry.ts';
 import { client } from '../../platform.ts';
 import { useAppPicture } from '../appPicture.ts';
+import { record } from '../telemetry.ts';
 import { accountWords, engineWords, problemWords } from '../words.ts';
 import { PlatformEvents } from '../../events.ts';
+
+/** A card of the client's first run, as `onboarding_step` names it. */
+type OnboardingStep = Extract<DesktopRecord, { event: 'onboarding_step' }>['properties']['step'];
 
 /** The states that mean the file is on this computer. */
 const HELD = new Set<CatalogModel['state']>(['present', 'loading', 'resident']);
@@ -326,9 +330,10 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [sandboxNote, setSandboxNote] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
-  // Undefined until this computer's Server has answered.
-  const [reports, setReports] = useState<ReportsState | undefined>(undefined);
-  const [reportsProblem, setReportsProblem] = useState<string | null>(null);
+  // Null until the main process has answered.
+  const [sharing, setSharing] = useState<boolean | null>(null);
+  /** The cards the walkthrough recorded leaving. */
+  const left = useRef(new Set<OnboardingStep>());
 
   const readSandbox = useCallback(() => {
     void client
@@ -354,27 +359,15 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       .catch(() => setAccount((held) => held ?? null));
   }, []);
 
-  const readReports = useCallback(() => {
-    setReportsProblem(null);
-    void client.models
-      .reports()
-      .then(setReports)
-      .catch((e: unknown) => setReportsProblem(engineWords(e)));
-  }, []);
   const share = async (on: boolean) => {
-    try {
-      setReports(await client.models.shareReports(on));
-      setReportsProblem(null);
-    } catch (e) {
-      setReportsProblem(engineWords(e));
-    }
+    setSharing((await window.hearthscale.telemetry.share(on)).sharing);
   };
 
   useEffect(() => {
     readSandbox();
     readAccount();
-    readReports();
-  }, [readSandbox, readAccount, readReports]);
+    void window.hearthscale.telemetry.state().then((state) => setSharing(state.sharing));
+  }, [readSandbox, readAccount]);
 
   const linked = account?.linked === true;
   useEffect(() => {
@@ -402,6 +395,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
 
   const link = async () => {
     try {
+      window.hearthscale.telemetry.account('onboarding');
       const started = await client.account.link();
       setAccountProblem(null);
       void window.hearthscale.openExternal(started.linking);
@@ -420,8 +414,14 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   };
 
   const steps: WalkthroughCard[] = [];
+  /** The step each card is, in the cards' order. */
+  const ids: OnboardingStep[] = [];
+  const add = (id: OnboardingStep, card: WalkthroughCard) => {
+    ids.push(id);
+    steps.push(card);
+  };
 
-  steps.push({
+  add('welcome', {
     image: <HeatmapPicture scale={0.83} />,
     imageTheme: 'dark',
     title: 'Make it Hearthscale.',
@@ -435,7 +435,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       { icon: <TuneGlyph size={28} />, title: 'Models matched to your machine' },
     ],
   });
-  steps.push({
+  add('remote', {
     image: <ServerPicture />,
     imageTheme: 'dark',
     title: 'Encrypted, anywhere.',
@@ -467,7 +467,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     ],
   });
 
-  steps.push({
+  add('account', {
     title: 'Link your computers.',
     text: 'Sign in and your computers will find each other.',
     rowLayout: 'open',
@@ -521,7 +521,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     ),
   });
 
-  steps.push({
+  add('security', {
     title: 'Privacy and security.',
     text: 'Hearthscale is built with privacy & security at its core.',
     rowLayout: 'open',
@@ -588,40 +588,21 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     ),
   });
 
-  steps.push({
+  add('sharing', {
     title: 'Help us improve Hearthscale.',
-    text: 'Sharing performance data on how local models run on your device helps us better pick and suggest which model you and everyone else should run.',
+    text: 'Hearthscale sends which features you use and how models run on your computers. Never your conversations, files or what you type.',
     rowLayout: 'open',
-    rows: [
-      {
-        icon: <ChartGlyph size={24} />,
-        title: 'Data',
-        text: 'Weekly: your hardware, the models you used and their speed.',
-      },
-      {
-        icon: <LockClosedGlyph size={24} />,
-        title: 'Privacy',
-        text: 'Your conversations, files and anything you do are never sent.',
-      },
-      {
-        icon: <EyeGlyph size={24} />,
-        title: 'Transparency',
-        text: 'Read each report in Settings › Privacy before it is sent.',
-      },
-    ],
-    body: reports ? (
-      <div className="hs-onboarding-body">
-        <SwitchRow
-          icon={<ChartGlyph size={20} />}
-          label="Share performance reports"
-          on={reports.sharing}
-          onFlip={() => void share(!reports.sharing)}
-        />
-        {reportsProblem !== null && <Problem>{reportsProblem}</Problem>}
-      </div>
-    ) : reportsProblem !== null ? (
-      <Retry message={reportsProblem} onRetry={readReports} />
-    ) : undefined,
+    body:
+      sharing === null ? undefined : (
+        <div className="hs-onboarding-body">
+          <SwitchRow
+            icon={<ChartGlyph size={20} />}
+            label="Share usage data"
+            on={sharing}
+            onFlip={() => void share(!sharing)}
+          />
+        </div>
+      ),
   });
 
   const rows = (library?.models ?? []).filter((m) => library?.tierModels.includes(m.id));
@@ -636,7 +617,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     return () => clearInterval(timer);
   }, [installing, readLibrary]);
   if (showModels)
-    steps.push({
+    add('models', {
       title: 'Getting your models ready.',
       text: modelsReady
         ? 'Your local models are ready.'
@@ -674,7 +655,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       ),
     });
 
-  steps.push({
+  add('apps', {
     image: <AppsPicture />,
     imageTheme: 'dark',
     title: 'Make it yours.',
@@ -704,6 +685,18 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   }, [at, allRead, needsModels]);
 
   if (at === null) return null;
+  /** Records leaving the card on screen forward, once for each card: by
+   *  its Skip press it is skipped, by any other way forward completed. */
+  const leave = () => {
+    const step = ids[at];
+    const card = steps[at];
+    if (!step || !card || left.current.has(step)) return;
+    left.current.add(step);
+    record({
+      event: 'onboarding_step',
+      properties: { step, outcome: card.nextLabel === 'Skip' ? 'skipped' : 'completed' },
+    });
+  };
   return (
     <Walkthrough
       cards={steps}
@@ -711,10 +704,15 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       // taller than the plate a settings walkthrough draws.
       size={{ width: 520, height: 660 }}
       index={at}
-      onIndex={setAt}
+      onIndex={(next) => {
+        if (next > at) leave();
+        setAt(next);
+      }}
       onClose={onClose}
       doneLabel="Finish"
       onDone={() => {
+        leave();
+        record({ event: 'onboarding_finished', properties: {} });
         window.hearthscale.markOnboardingSeen('client', true);
         onClose();
       }}

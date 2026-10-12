@@ -14,6 +14,7 @@ import {
 } from '@hearthscale/contract';
 import type { ModelPickerKind } from '@hearthscale/ui';
 import { client } from '../platform.ts';
+import { levelChanged, settingChanged } from './telemetry.ts';
 import { problemWords } from './words.ts';
 import type { MemoryState } from './memory.ts';
 import type { PlatformState } from './platform.ts';
@@ -62,6 +63,7 @@ export function useComposer({
     const from = levels && (levels.apps[app] ?? levels.global);
     void client.levels
       .set(app, next)
+      .then(() => levelChanged(true, next))
       .catch((e: unknown) => setLevelRefused({ app, session, from, words: problemWords(e) }));
   };
   useEffect(() => {
@@ -108,7 +110,10 @@ export function useComposer({
       } else {
         void client.models
           .setAppCard(app.id, kind, card)
-          .then(() => refreshModels())
+          .then(() => {
+            settingChanged({ setting: 'app_model', value: card ? 'chosen' : 'automatic' });
+            return refreshModels();
+          })
           .catch(() => {});
       }
     };

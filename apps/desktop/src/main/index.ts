@@ -46,6 +46,8 @@ import { BrowserChoice } from './browser-choice.ts';
 import { FileDefaults } from './file-defaults.ts';
 import { SYSTEM_APP } from '../shared/system-app.ts';
 import { WebSurfaces } from './web-surfaces.ts';
+import { Telemetry } from './telemetry.ts';
+import type { DesktopRecord } from '../shared/telemetry.ts';
 import { answer, hear, setShellPage } from './window-channels.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
@@ -334,6 +336,24 @@ async function start(): Promise<void> {
   });
 
   await daemon.setWindow(win.webContents);
+  const telemetry = await Telemetry.load(join(dataDir, 'telemetry'), () => daemon.windowClient());
+  answer('hs:telemetry:state', () => telemetry.state());
+  answer('hs:telemetry:share', (_event, on: unknown) => telemetry.setSharing(on === true));
+  hear('hs:telemetry:record', (_event, recorded: unknown) => {
+    if (typeof recorded === 'object' && recorded !== null)
+      telemetry.record(recorded as DesktopRecord);
+  });
+  hear('hs:telemetry:account', (_event, hint: unknown) => {
+    telemetry.accountMoved(
+      hint === 'onboarding' || hint === 'account' || hint === 'providers' || hint === 'signed_out'
+        ? hint
+        : null,
+    );
+  });
+  telemetry.onChange(() => {
+    if (!quitting && !win.isDestroyed()) win.webContents.send('hs:telemetry:changed');
+  });
+  telemetry.start(win);
   const browser = new BrowserChoice({ sharedDir });
   await browser.start();
   const fileDefaults = new FileDefaults({ sharedDir });
@@ -522,7 +542,18 @@ async function start(): Promise<void> {
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
   // A theme from the Marketplace, checked and put under the themes folder.
-  answer('hs:theme-install', (_event, entry: ThemeInstall) => installTheme(themesDir, entry));
+  answer('hs:theme-install', async (_event, entry: ThemeInstall) => {
+    await installTheme(themesDir, entry);
+    telemetry.record({
+      event: 'package_installed',
+      properties: {
+        package_id: entry.id,
+        kind: 'theme',
+        version: entry.version,
+        source: 'marketplace',
+      },
+    });
+  });
   // The surface's half of a connector's or an app's sign-in: this process
   // owns the loopback listeners the browser comes back to, one per
   // sign-in, by its redirect address; the daemon owns discovery, the
@@ -978,9 +1009,12 @@ async function start(): Promise<void> {
     quitting = true;
     for (const halt of halts) halt();
     updates.stop();
-    await daemon
-      .stop(options.onDraining)
-      .catch((e: unknown) => console.error('shutdown: the platform did not close cleanly', e));
+    await Promise.all([
+      daemon
+        .stop(options.onDraining)
+        .catch((e: unknown) => console.error('shutdown: the platform did not close cleanly', e)),
+      telemetry.close(),
+    ]);
     await serverApp
       .stop()
       .catch((e: unknown) => console.error('shutdown: the Server did not close cleanly', e));

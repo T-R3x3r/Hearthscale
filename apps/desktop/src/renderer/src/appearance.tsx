@@ -3,7 +3,8 @@
  * with the theme, the colourway of each scheme, the icon set and the font
  * it wears already read from disk. A change writes the shared file — the
  * main process watches it to recolour the window frame — and re-renders the
- * theme root, so switching anything never reloads the window. A change
+ * theme root, so switching anything never reloads the window; the person's
+ * own change is also recorded as a usage event. A change
  * another surface or program writes to the file is worn the same way. A
  * change under the themes folder arrives from the main process and is
  * re-read the same way; a folder that has gone clears the preference that
@@ -13,6 +14,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import type { ViewAppearance } from '@hearthscale/contract';
 import { useScheme } from '@hearthscale/ui';
 import { fontFaces } from './font-faces.ts';
+import { settingChanged } from './shell/telemetry.ts';
 import { glassFactor } from '../../shared/palette.ts';
 
 type Prefs = Window['hearthscale']['appearance'];
@@ -113,13 +115,54 @@ export function previewPick(pick: Partial<Prefs>): void {
   previewAppearance(window.hearthscale.theme({ ...current.prefs, ...pick }));
 }
 
+/** The colourways that ship with the client, by their folders. */
+const BUNDLED_COLOURWAYS = ['ember', 'moss', 'ocean'] as const;
+
+/** How long the glass slider rests before its change is recorded. */
+const GLASS_REST_MS = 1000;
+let glassRest: ReturnType<typeof setTimeout> | undefined;
+
+/** Records the person's change of each axis that moved: the built-in look
+ *  or another for a folder, a bundled colourway by its name, and the
+ *  glass once its slider rests. */
+function recordAppearance(before: Prefs, after: Prefs): void {
+  const moved = (key: keyof Prefs) => before[key] !== after[key];
+  const look = (folder: string | null) => (folder === null ? 'default' : 'other');
+  if (moved('scheme')) settingChanged({ setting: 'scheme', value: after.scheme });
+  if (moved('theme')) settingChanged({ setting: 'theme', value: look(after.theme) });
+  if (moved('light') || moved('dark')) {
+    const way = moved('light') ? after.light : after.dark;
+    const bundled = BUNDLED_COLOURWAYS.find((name) => name === way);
+    settingChanged({
+      setting: 'colourway',
+      value: way === null ? 'default' : (bundled ?? 'other'),
+    });
+  }
+  if (moved('icons')) settingChanged({ setting: 'icons', value: look(after.icons) });
+  if (moved('font')) settingChanged({ setting: 'font', value: look(after.font) });
+  if (moved('uiSize')) settingChanged({ setting: 'ui_size' });
+  if (moved('chatSize')) settingChanged({ setting: 'chat_size' });
+  if (moved('glass')) {
+    clearTimeout(glassRest);
+    glassRest = setTimeout(() => settingChanged({ setting: 'glass' }), GLASS_REST_MS);
+  }
+}
+
 /** Persists the changed fields and applies them in place. A null folder is
  *  the built-in look on that axis. */
-export function applyAppearance(patch: Partial<Prefs>): void {
+function writeAppearance(patch: Partial<Prefs>): void {
   const prefs = { ...current.prefs, ...patch };
   window.hearthscale.setAppearance(prefs);
   current = { prefs, ...window.hearthscale.theme(prefs) };
   announce();
+}
+
+/** The person's change of the appearance: written, applied in place and
+ *  recorded. */
+export function applyAppearance(patch: Partial<Prefs>): void {
+  const before = current.prefs;
+  writeAppearance(patch);
+  recordAppearance(before, current.prefs);
 }
 
 // The file as another surface or program wrote it; this window's own
@@ -139,7 +182,7 @@ window.hearthscale.onThemesChanged(() => {
   const { theme, light, dark } = current.prefs;
   const gone = (folder: string | null) => folder !== null && !window.hearthscale.readTheme(folder);
   if (gone(theme) || gone(light) || gone(dark)) {
-    applyAppearance({
+    writeAppearance({
       ...(gone(theme) && { theme: null }),
       ...(gone(light) && { light: null }),
       ...(gone(dark) && { dark: null }),

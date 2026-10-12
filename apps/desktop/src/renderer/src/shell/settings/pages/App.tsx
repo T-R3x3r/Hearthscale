@@ -65,6 +65,7 @@ import {
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark } from '../../AppMark.tsx';
+import { settingChanged } from '../../telemetry.ts';
 import { kindWords, listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
 import { AppSettings } from '../AppSettings.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
@@ -416,11 +417,12 @@ export function AppPage({
                 on={r.promoted}
                 {...(!busy && {
                   onFlip: () =>
-                    void act(() =>
-                      r.promoted
+                    void act(async () => {
+                      await (r.promoted
                         ? client.readers.demote(id, r.extension)
-                        : client.readers.promote(id, r.extension),
-                    ),
+                        : client.readers.promote(id, r.extension));
+                      settingChanged({ setting: 'file_reader', value: !r.promoted });
+                    }),
                 })}
               />
             ))}
@@ -646,7 +648,10 @@ function ModelSection({
     setNotice(null);
     void client.models
       .setAppCard(app.id, kind, card)
-      .then(onRead)
+      .then(() => {
+        settingChanged({ setting: 'app_model', value: card ? 'chosen' : 'automatic' });
+        onRead();
+      })
       .catch((e: unknown) => setNotice(problemWords(e)));
   };
   const download = (card: string) => {
@@ -912,7 +917,12 @@ function HeadlessSection({
                 checked={on}
                 disabled={busy}
                 aria-label={`${target.manifest.name} uses ${offerer.manifest.name}`}
-                onChange={(next) => void act(() => client.apps.attach(offerer.id, target.id, next))}
+                onChange={(next) =>
+                  void act(async () => {
+                    await client.apps.attach(offerer.id, target.id, next);
+                    settingChanged({ setting: 'headless_attached', value: next });
+                  })
+                }
               />
             }
           />
@@ -968,6 +978,11 @@ function ConnectorSection({
   if (!uses && attached.length === 0 && hints.length === 0) return null;
   const tools = (c: ConnectorInfo) =>
     plural(c.tools.filter((t) => t.pinned).length, 'tool', 'tools');
+  /** Attaches a connector to the app or detaches it, and records it. */
+  const attach = async (connector: string, on: boolean) => {
+    await (on ? client.connectors.attach(connector, id) : client.connectors.detach(connector, id));
+    settingChanged({ setting: 'connector_attached', value: on });
+  };
 
   return (
     <>
@@ -983,7 +998,7 @@ function ConnectorSection({
                 label: c.config.name,
                 sub: tools(c),
               }))}
-              onPick={(connector) => void act(() => client.connectors.attach(connector, id))}
+              onPick={(connector) => void act(() => attach(connector, true))}
               minWidth={220}
             />
           ) : undefined
@@ -1010,7 +1025,7 @@ function ConnectorSection({
                     variant="ghost"
                     icon={<CloseGlyph size={11} />}
                     disabled={busy}
-                    onClick={() => void act(() => client.connectors.detach(c.config.id, id))}
+                    onClick={() => void act(() => attach(c.config.id, false))}
                   >
                     Detach
                   </Button>
@@ -1019,7 +1034,10 @@ function ConnectorSection({
                     disabled={busy}
                     aria-label={`${app.manifest.name} uses ${c.config.name}`}
                     onChange={(on) =>
-                      void act(() => client.connectors.setDisabled(c.config.id, id, !on))
+                      void act(async () => {
+                        await client.connectors.setDisabled(c.config.id, id, !on);
+                        settingChanged({ setting: 'connector_attached', value: on });
+                      })
                     }
                   />
                 </>
@@ -1046,10 +1064,7 @@ function ConnectorSection({
             }
             actions={
               hint.installed ? (
-                <Button
-                  disabled={busy}
-                  onClick={() => void act(() => client.connectors.attach(hint.other, id))}
-                >
+                <Button disabled={busy} onClick={() => void act(() => attach(hint.other, true))}>
                   Attach
                 </Button>
               ) : (

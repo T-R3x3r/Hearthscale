@@ -4,7 +4,8 @@
  * appearance, theme, keybinding and onboarding files, and what only the
  * main process can do: the pickers, file icons and saves, notifications,
  * a connector sign-in's loopback, a browser page's capture and waking,
- * the updates, the quit, and the window's caption and zoom.
+ * the usage events, the updates, the quit, and the window's caption and
+ * zoom.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -25,6 +26,7 @@ import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import type { ThemeInstall } from '../main/theme-install.ts';
 import type { Notice } from '../shared/notice.ts';
+import type { DesktopRecord, LinkPlace, UsageState } from '../shared/telemetry.ts';
 import {
   MARKET_MARK,
   brokenMarketThemes,
@@ -288,6 +290,21 @@ const bridge = {
   serverAutomatic: (): Promise<boolean> => ipcRenderer.invoke('hs:server:automatic'),
   setServerAutomatic: (on: boolean): Promise<boolean> =>
     ipcRenderer.invoke('hs:server:set-automatic', on),
+  /** This installation's usage events, which the main process records,
+   *  queues and sends: the switch with what waits and what left, a record
+   *  of the window's own, and what the window tells of the account. */
+  telemetry: {
+    state: (): Promise<UsageState> => ipcRenderer.invoke('hs:telemetry:state'),
+    share: (on: boolean): Promise<UsageState> => ipcRenderer.invoke('hs:telemetry:share', on),
+    record: (recorded: DesktopRecord): void => ipcRenderer.send('hs:telemetry:record', recorded),
+    /** A link the person started at a place, their sign-out, or null for
+     *  a change of the authority log. */
+    account: (hint: LinkPlace | 'signed_out' | null): void =>
+      ipcRenderer.send('hs:telemetry:account', hint),
+    /** Every move of the switch, the queue or the sent events. Returns the
+     *  way to stop listening. */
+    onChanged: (fn: () => void): (() => void) => subscribe('hs:telemetry:changed', () => fn()),
+  },
   /** The update flow, whose whole state the main process holds: the
    *  standing answer, the three actions, and the automatic check's
    *  toggle. Each action answers with the state it left behind; an

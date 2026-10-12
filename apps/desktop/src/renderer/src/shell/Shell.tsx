@@ -29,6 +29,7 @@ import { QuitSheet } from './QuitSheet.tsx';
 import { TicketSheet, useTickets } from './rooms.tsx';
 import { useSessions } from './sessions.tsx';
 import { Side } from './Side.tsx';
+import { useUsageEvents } from './telemetry.ts';
 import { useWorkspace } from './workspace/useWorkspace.ts';
 
 export function Shell() {
@@ -57,6 +58,7 @@ export function Shell() {
     tickets,
   });
   usePlatformStream({ platform, sessions, memory, panels, workspace });
+  useUsageEvents(platform);
 
   const { sdrag } = frame;
   return (
