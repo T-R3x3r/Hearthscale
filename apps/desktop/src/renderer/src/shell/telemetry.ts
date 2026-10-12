@@ -224,7 +224,7 @@ function connectorChanges(
   for (const c of now) {
     const was = before.get(c.config.id);
     if (!was) changes.push(of(c, 'package_installed'));
-    if (c.config.enabled && was && !was.config.enabled) changes.push(of(c, 'package_enabled'));
+    if (c.config.enabled && !was?.config.enabled) changes.push(of(c, 'package_enabled'));
     if (!c.config.enabled && was?.config.enabled) changes.push(of(c, 'package_disabled'));
   }
   for (const [id, was] of before) {
