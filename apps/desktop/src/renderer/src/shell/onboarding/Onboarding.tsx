@@ -14,8 +14,8 @@ import type {
   AppRecord,
   CatalogModel,
   ModelCatalog,
-  ReportsState,
   SandboxReport,
+  TelemetryState,
 } from '@hearthscale/contract';
 import {
   ChartGlyph,
@@ -327,7 +327,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
   // Undefined until this computer's Server has answered.
-  const [reports, setReports] = useState<ReportsState | undefined>(undefined);
+  const [reports, setReports] = useState<TelemetryState | undefined>(undefined);
   const [reportsProblem, setReportsProblem] = useState<string | null>(null);
 
   const readSandbox = useCallback(() => {
@@ -357,13 +357,13 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const readReports = useCallback(() => {
     setReportsProblem(null);
     void client.models
-      .reports()
+      .telemetry()
       .then(setReports)
       .catch((e: unknown) => setReportsProblem(engineWords(e)));
   }, []);
   const share = async (on: boolean) => {
     try {
-      setReports(await client.models.shareReports(on));
+      setReports(await client.models.shareTelemetry(on));
       setReportsProblem(null);
     } catch (e) {
       setReportsProblem(engineWords(e));

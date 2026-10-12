@@ -84,6 +84,8 @@ pub struct HelloResponse {
     /// Set when the requester's major version differs from the server's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outdated: Option<String>,
+    /// The Server's id, the `distinct_id` of its usage events.
+    pub server_id: String,
 }
 
 #[derive(Clone, Serialize)]

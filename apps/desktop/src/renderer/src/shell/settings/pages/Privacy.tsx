@@ -4,18 +4,18 @@
  * leave.
  */
 import { useEffect, useState } from 'react';
-import type { ReportsState } from '@hearthscale/contract';
+import type { TelemetryState } from '@hearthscale/contract';
 import { PerformanceReports } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { engineWords } from '../../words.ts';
 
 export function PrivacyPage() {
-  const [reports, setReports] = useState<ReportsState | null>(null);
+  const [reports, setReports] = useState<TelemetryState | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     client.models
-      .reports()
+      .telemetry()
       .then(setReports)
       .catch((e: unknown) => setFailure(engineWords(e)));
   }, []);
@@ -23,7 +23,7 @@ export function PrivacyPage() {
   const share = async (on: boolean) => {
     setFailure(null);
     try {
-      setReports(await client.models.shareReports(on));
+      setReports(await client.models.shareTelemetry(on));
     } catch (e) {
       setFailure(engineWords(e));
     }

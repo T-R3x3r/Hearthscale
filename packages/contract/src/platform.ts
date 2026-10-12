@@ -2452,6 +2452,12 @@ export interface ProviderSummary {
    * This machine's own Server reports its iroh endpoint id.
    */
   endpointId?: string;
+  /**
+   * A Server's id, from its greeting, local or paired: the `distinct_id`
+   * of its usage events and the `server_id` of a desktop's message it
+   * answered. Other providers have none.
+   */
+  serverId?: string;
 }
 /**
  * A paired Server: the endpoint id dialled over iroh, and the machine

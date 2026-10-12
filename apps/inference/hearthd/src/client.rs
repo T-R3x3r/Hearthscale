@@ -66,6 +66,7 @@ async fn loopback_request(
     let req = match method {
         "GET" => client.get(url),
         "POST" => client.post(url).json(&body),
+        "PUT" => client.put(url).json(&body),
         "DELETE" => client.delete(url),
         other => anyhow::bail!("the local plane answers no {other} request"),
     }
