@@ -537,6 +537,12 @@ person's decision or on a step outside the repository.
   dialling this machine's own Server, and an app's rooms only between two
   daemons on this machine; pairing, proxying, remote plan approval and
   rooms between two real machines are untested.
+- **A signed DPA with PostHog.** The privacy policy names PostHog Cloud EU
+  as the processor of the usage data and of the website's analytics, and
+  Art. 28 GDPR asks for a data processing agreement between the controller
+  and its processor; none is signed. It is signed in the operator's own
+  name at `posthog.com/dpa` (or on the project's legal page in PostHog),
+  and again in the company's name once a company is registered.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The site, the
   documentation, the Marketplace's migrations and the store's live pages
   of `main` are not deployed.
