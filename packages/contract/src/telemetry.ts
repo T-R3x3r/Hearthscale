@@ -10,7 +10,8 @@
  *
  * In PostHog an event keeps its `id` as `uuid`, its `time` as `timestamp`
  * and its `distinct_id`; its properties gain `source` and, where Cloudflare
- * names one, `country`, which a sender never sends.
+ * names one, `country`, which a sender never sends, so no event has a
+ * property of either name.
  */
 import { z } from 'zod';
 import { INFERENCE_ERROR_CODES } from './control.ts';
@@ -156,7 +157,7 @@ const packageChange = {
     .exactOptional(),
   /** Installed from the Marketplace, linked with `hearthscale dev`, placed
    *  in or added from a folder, or a connector added by its address. */
-  source: z.enum(['marketplace', 'dev', 'folder', 'address']),
+  package_source: z.enum(['marketplace', 'dev', 'folder', 'address']),
 };
 
 /** The level of an app's conversation, by the words of the CLI. */

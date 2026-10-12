@@ -5960,8 +5960,9 @@ html.hs-view .hs-tooltip {
   font-weight: var(--fw-semi);
 }
 
-/* A dialog of performance reports, each in words with the text that is
-   sent behind a press; the reports scroll inside the dialog. */
+/* A dialog of what is sent: usage events as they leave, and performance
+   reports in words with the text that is sent behind a press; it scrolls
+   inside the dialog. */
 .hs-report-body {
   max-height: 70vh;
   overflow-y: auto;
