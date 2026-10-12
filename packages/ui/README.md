@@ -456,7 +456,9 @@ and that labeled detail presentation.
 
 `ModelPicker` is the picker of a conversation's model, `ModelMemory` the
 memory a model takes, and `PerformanceReports` the Server's opt-in
-performance reports.
+performance reports. `UsageData` is the Share usage data switch and the
+dialog of what each sender sends: its queued and sent events exactly as
+they leave, and a Server's weekly reports.
 
 `ModelFit`, `ModelExecution` and `ServerLog` provide shared memory estimates,
 live inference progress and bounded diagnostic views. Unknown progress does

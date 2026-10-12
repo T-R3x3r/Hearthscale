@@ -1,9 +1,9 @@
 /**
  * Performance reports: one week of how models ran on one computer, which
- * its Server sends to hearthscale.com once a week when the person has
- * turned sharing on. A report names no person, account, device or file;
- * a model imported from disk is only `custom`. The Server's
- * `/local/reports` shows the next report and every sent one, and the
+ * its Server sends to hearthscale.com once a week while the person's Share
+ * usage data switch is on. A report names no person, account, device or
+ * file; a model imported from disk is only `custom`. The Server's
+ * `/local/telemetry` shows the next report and every sent one, and the
  * api's `POST /api/reports` takes them.
  */
 
@@ -99,17 +99,4 @@ export interface ReportJobs {
   ok: number;
   failed: number;
   seconds?: number;
-}
-
-/** What `/local/reports` answers. */
-export interface ReportsState {
-  sharing: boolean;
-  /** The report the Server sends next: a finished week that waits to be
-   *  sent, else the week so far, from the moment sharing was turned on or,
-   *  while it is off, from the week's start. Null while there is nothing
-   *  to report. */
-  next: PerformanceReport | null;
-  /** Every report sent from this computer that it still keeps, newest
-   *  first, exactly as sent. */
-  sent: PerformanceReport[];
 }

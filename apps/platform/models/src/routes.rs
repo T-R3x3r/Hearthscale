@@ -1,5 +1,5 @@
 //! The model routes: the merged catalogue with its roles and app cards,
-//! this device's library and performance reports, the role per kind and
+//! this device's library and its Server's usage data, the role per kind and
 //! the card per app and kind, a download, the provider records and their
 //! four writes, one streaming completion answered as server-sent events,
 //! and the jobs.
@@ -56,8 +56,9 @@ pub fn routes(models: Shared) -> Router {
     Router::new()
         .route("/", get(list))
         .route("/device", get(device))
-        .route("/reports", get(reports))
-        .route("/reports/sharing", put(sharing))
+        .route("/telemetry", get(telemetry))
+        .route("/telemetry/sharing", put(sharing))
+        .route("/telemetry/installation", put(installation))
         .route("/roles/{kind}", put(set_role))
         .route("/apps/{app}/{kind}", put(set_app_card))
         .route("/pull", post(pull))
@@ -148,10 +149,11 @@ async fn device(State(models): State<Shared>, method: Method, uri: Uri) -> Respo
     from_server(&models, &method, &uri, Call::get("/control/models")).await
 }
 
-/// The performance reports of this device's Server: whether it shares
-/// them, the one it sends next and every one it sent.
-async fn reports(State(models): State<Shared>, method: Method, uri: Uri) -> Response {
-    from_server(&models, &method, &uri, Call::get("/local/reports")).await
+/// The usage data of this device's Server: its Share usage data switch,
+/// its id, its events not sent yet and the last ones sent, the weekly
+/// report it sends next and every one it sent.
+async fn telemetry(State(models): State<Shared>, method: Method, uri: Uri) -> Response {
+    from_server(&models, &method, &uri, Call::get("/local/telemetry")).await
 }
 
 async fn sharing(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
@@ -163,7 +165,28 @@ async fn sharing(State(models): State<Shared>, method: Method, uri: Uri, body: B
         &models,
         &method,
         &uri,
-        Call::put("/local/reports/sharing", &body),
+        Call::put("/local/telemetry/sharing", &body),
+    )
+    .await
+}
+
+/// Tells this device's Server the installation id of the desktop client,
+/// which its usage events then carry.
+async fn installation(
+    State(models): State<Shared>,
+    method: Method,
+    uri: Uri,
+    body: Bytes,
+) -> Response {
+    let Some(id) = named(&body_of(&body), "installationId").map(str::to_owned) else {
+        return refused(ErrorCode::Invalid, "installationId is required");
+    };
+    let body = json!({ "installationId": id });
+    from_server(
+        &models,
+        &method,
+        &uri,
+        Call::put("/local/telemetry/installation", &body),
     )
     .await
 }

@@ -142,8 +142,12 @@ pub fn local_router(state: SharedState) -> Router {
         )
         .route("/local/surfaces", get(local_surfaces))
         .route("/local/memory", get(local_memory))
-        .route("/local/reports", get(local_reports))
-        .route("/local/reports/sharing", put(local_reports_sharing))
+        .route("/local/telemetry", get(local_telemetry))
+        .route("/local/telemetry/sharing", put(local_telemetry_sharing))
+        .route(
+            "/local/telemetry/installation",
+            put(local_telemetry_installation),
+        )
         .route(
             "/local/settings",
             get(local_settings).patch(local_settings_patch),
@@ -164,7 +168,10 @@ pub fn local_router(state: SharedState) -> Router {
         .with_state(state)
 }
 
-async fn hello(Json(req): Json<HelloRequest>) -> Json<HelloResponse> {
+async fn hello(
+    State(state): State<SharedState>,
+    Json(req): Json<HelloRequest>,
+) -> Json<HelloResponse> {
     let outdated = (req.contract_version.split('.').next() != CONTRACT_VERSION.split('.').next())
         .then(|| {
             format!(
@@ -175,6 +182,7 @@ async fn hello(Json(req): Json<HelloRequest>) -> Json<HelloResponse> {
     Json(HelloResponse {
         contract_version: CONTRACT_VERSION.to_owned(),
         outdated,
+        server_id: state.telemetry.server_id(),
     })
 }
 
@@ -1736,8 +1744,8 @@ async fn local_memory(State(state): State<SharedState>) -> Response {
     .into_response()
 }
 
-async fn local_reports(State(state): State<SharedState>) -> Response {
-    Json(crate::reports::state(&state)).into_response()
+async fn local_telemetry(State(state): State<SharedState>) -> Response {
+    Json(crate::telemetry::state(&state)).into_response()
 }
 
 #[derive(serde::Deserialize)]
@@ -1745,12 +1753,42 @@ struct Sharing {
     on: bool,
 }
 
-async fn local_reports_sharing(
+async fn local_telemetry_sharing(
     State(state): State<SharedState>,
     Json(sharing): Json<Sharing>,
 ) -> Response {
-    match crate::reports::share(&state, sharing.on).await {
-        Ok(reports) => Json(reports).into_response(),
+    match crate::telemetry::share(&state, sharing.on).await {
+        Ok(telemetry) => Json(telemetry).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Installation {
+    installation_id: String,
+}
+
+/// The installation id of this computer's desktop client, which its
+/// events carry from now on, as the contract's events check it: an RFC
+/// 9562 UUID.
+async fn local_telemetry_installation(
+    State(state): State<SharedState>,
+    Json(installation): Json<Installation>,
+) -> Response {
+    let id = uuid::Uuid::parse_str(&installation.installation_id)
+        .ok()
+        .filter(|id| {
+            id.get_variant() == uuid::Variant::RFC4122 && (1..=8).contains(&id.get_version_num())
+        });
+    let Some(id) = id else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            fail("invalid_request", "installationId is a UUID"),
+        );
+    };
+    match crate::telemetry::tell_installation(&state, id) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }

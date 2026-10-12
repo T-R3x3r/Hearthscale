@@ -90,8 +90,9 @@ the change.
   api's own, the envelope of one event, the batch of
   `POST /api/telemetry` and its answer, and the numbers every sender
   shares (the queue cap, the send period and its backoff, the batch size,
-  the sent events kept). The desktop imports it as it is; the Server's
-  events, the envelope, the batch, the answer and the numbers are mirrored
+  the sent events kept), and the Server's state that `/local/telemetry`
+  answers. The desktop imports it as it is; the Server's events, the
+  envelope, the batch, the answer, the numbers and the state are mirrored
   by hand in `apps/inference/hearthd`, as the reports are. A change to an
   event changes every side that sends it in the same commit.
 
@@ -264,10 +265,11 @@ alone as `workspace.open`.
 - The Rust types in `apps/inference/hearthd/src/contract.rs` mirror the
   inference half of this package by hand: `control.ts` and the constants of
   `index.ts`. The model settings, the plans, the runtime spec, the render
-  jobs, the Hub tasks and the reports are mirrored where the Server uses
-  them, in `load.rs`, `model_settings.rs`, `music.rs`, `plans.rs`,
-  `engines.rs` (`EngineSpec`), `render.rs`, `model_tasks.rs` and
-  `reports.rs`. The platform speaks the same half from its own copy: the
+  jobs, the Hub tasks, the reports and the Server's half of the usage
+  events (`telemetry.ts`) are mirrored where the Server uses them, in
+  `load.rs`, `model_settings.rs`, `music.rs`, `plans.rs`, `engines.rs`
+  (`EngineSpec`), `render.rs`, `model_tasks.rs`, `reports.rs` and
+  `telemetry.rs`. The platform speaks the same half from its own copy: the
   constants and the handshake in `apps/platform/models/src/hearthd.rs`, the
   render jobs in `models/src/jobs.rs`, and the catalogue's shapes in
   `apps/platform/contract/src/models.rs`. Change every side in the same

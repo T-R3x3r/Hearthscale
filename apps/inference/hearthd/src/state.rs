@@ -160,8 +160,11 @@ pub struct AppState {
     freed: tokio::sync::Notify,
     /// The memory decisions the Memory view lists.
     pub journal: crate::memory::Journal,
-    /// Serialises turning performance reports on or off with sending them.
+    /// Serialises the Share usage data switch with sending the weekly
+    /// reports.
     pub reports: tokio::sync::Mutex<()>,
+    /// The Server's id and the Share usage data switch.
+    pub telemetry: crate::telemetry::Telemetry,
     /// The graphics memory a llama.cpp process has taken of its own on each
     /// device, beside its buffers, at most, as loads measured it.
     contexts: std::sync::Mutex<std::collections::BTreeMap<String, u64>>,
@@ -408,6 +411,7 @@ impl AppState {
             freed: tokio::sync::Notify::new(),
             journal: crate::memory::Journal::default(),
             reports: tokio::sync::Mutex::new(()),
+            telemetry: crate::telemetry::Telemetry::open()?,
             contexts: std::sync::Mutex::new(Default::default()),
             bases: std::sync::Mutex::new(last_bases()),
             jobs: std::sync::Mutex::new(HashMap::new()),

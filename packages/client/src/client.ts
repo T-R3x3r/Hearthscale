@@ -58,7 +58,6 @@ import type {
   PlatformEvent,
   PrincipalRef,
   ProviderPatch,
-  ReportsState,
   ProviderSummary,
   ProjectRecord,
   MemoryState,
@@ -80,6 +79,7 @@ import type {
   SettingsPatch,
   SurfaceAttachment,
   SurfaceResult,
+  TelemetryState,
   TerminalFrame,
   TerminalSnapshot,
   UserPart,
@@ -321,10 +321,14 @@ export interface Client {
     list(): Promise<ModelsAnswer>;
     /** This device's library as its Server holds it, every row in every state. */
     device(): Promise<ModelCatalog>;
-    /** Whether this device's Server shares performance reports, the one it
-     *  sends next and every one it sent. */
-    reports(): Promise<ReportsState>;
-    shareReports(on: boolean): Promise<ReportsState>;
+    /** This device's Server's usage data: its Share usage data switch, its
+     *  id, its events not sent yet and the last ones sent, the weekly
+     *  report it sends next and every one it sent. */
+    telemetry(): Promise<TelemetryState>;
+    shareTelemetry(on: boolean): Promise<TelemetryState>;
+    /** Tells this device's Server the installation id of this client,
+     *  which its usage events then carry. */
+    tellInstallation(installationId: string): Promise<void>;
     setRole(kind: ModelKind | 'utility', card: string | null): Promise<Roles>;
     setAppCard(
       app: string,
@@ -747,8 +751,10 @@ export function connect(
     models: {
       list: () => call('GET', '/models'),
       device: () => call('GET', '/models/device'),
-      reports: () => call('GET', '/models/reports'),
-      shareReports: (on) => call('PUT', '/models/reports/sharing', { on }),
+      telemetry: () => call('GET', '/models/telemetry'),
+      shareTelemetry: (on) => call('PUT', '/models/telemetry/sharing', { on }),
+      tellInstallation: (installationId) =>
+        act('PUT', '/models/telemetry/installation', { installationId }),
       setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
       pull: (card) => act('POST', '/models/pull', { card }),

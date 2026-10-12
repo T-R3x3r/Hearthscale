@@ -10,11 +10,13 @@
  *
  * In PostHog an event keeps its `id` as `uuid`, its `time` as `timestamp`
  * and its `distinct_id`; its properties gain `source` and, where Cloudflare
- * names one, `country`, which a sender never sends.
+ * names one, `country`, which a sender never sends, so no event has a
+ * property of either name.
  */
 import { z } from 'zod';
 import { INFERENCE_ERROR_CODES } from './control.ts';
 import { APP_ID_PATTERN } from './manifest.ts';
+import type { PerformanceReport } from './reports.ts';
 
 /** A sender drops a queued event older than this, and the api refuses it. */
 export const TELEMETRY_QUEUE_DAYS = 30;
@@ -155,7 +157,7 @@ const packageChange = {
     .exactOptional(),
   /** Installed from the Marketplace, linked with `hearthscale dev`, placed
    *  in or added from a folder, or a connector added by its address. */
-  source: z.enum(['marketplace', 'dev', 'folder', 'address']),
+  package_source: z.enum(['marketplace', 'dev', 'folder', 'address']),
 };
 
 /** The cards of the desktop's first-start walkthrough, in order. */
@@ -416,4 +418,34 @@ export interface TelemetryRefusal {
 export interface TelemetryAnswer {
   ok: true;
   refused: TelemetryRefusal[];
+}
+
+// ---------- The Server's state ----------
+
+/**
+ * What the Server's `GET /local/telemetry` answers, and
+ * `PUT /local/telemetry/sharing` with `{ on }` after it sets the switch.
+ * `PUT /local/telemetry/installation` with `{ installationId }` tells the
+ * Server the installation of this computer's desktop client, which its
+ * events then carry.
+ */
+export interface TelemetryState {
+  /** The Share usage data switch: the Server's usage events and its weekly
+   *  performance reports. */
+  sharing: boolean;
+  /** The Server's id, the `distinct_id` of its events. */
+  serverId: string;
+  /** The events not sent yet, newest first. */
+  queue: ServerEvent[];
+  /** The last `TELEMETRY_SENT_KEPT` events sent, newest first, exactly as
+   *  they left. */
+  sent: ServerEvent[];
+  /** The report the Server sends next: a finished week that waits to be
+   *  sent, else the week so far, from the moment the switch turned on or,
+   *  while it is off, from the week's start. Null while there is nothing
+   *  to report. */
+  nextReport: PerformanceReport | null;
+  /** Every report sent from this computer that it still keeps, newest
+   *  first, exactly as sent. */
+  sentReports: PerformanceReport[];
 }

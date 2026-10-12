@@ -1,10 +1,10 @@
 //! Performance reports: one calendar week (Monday to Monday, UTC) of the
 //! measurement record, summed up per model with the computer's hardware,
-//! and sent to the api once the week is over while the person has sharing
-//! on. A report names no person, account, device or file, and a model
-//! imported from disk is only `custom`. Every report sent is kept in
-//! `<data>/reports/` exactly as it left, and the next one can be read
-//! before it leaves.
+//! and sent to the api once the week is over while the person's Share
+//! usage data switch is on. A report names no person, account, device or
+//! file, and a model imported from disk is only `custom`. Every report sent
+//! is kept in `<data>/reports/` exactly as it left, and the next one can be
+//! read before it leaves.
 //!
 //! The shapes mirror `packages/contract/src/reports.ts`.
 
@@ -120,21 +120,11 @@ pub struct Jobs {
     pub seconds: Option<f64>,
 }
 
-/// What `/local/reports` answers.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReportsState {
-    pub sharing: bool,
-    pub next: Option<Report>,
-    pub sent: Vec<Report>,
-}
-
-/// `<data>/reports.json`, present only while sharing is on.
+/// `<data>/telemetry/reports.json`, present only while the switch is on.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Sharing {
-    /// When the person turned sharing on: nothing measured before it is
-    /// sent.
+    /// When the switch turned on: nothing measured before it is sent.
     since: u64,
     /// The end of the last week reported, or 0 before the first.
     through: u64,
@@ -152,7 +142,7 @@ struct Pending {
 }
 
 fn sharing_file() -> std::path::PathBuf {
-    crate::paths::data_dir().join("reports.json")
+    crate::telemetry::dir().join("reports.json")
 }
 
 fn sent_dir() -> std::path::PathBuf {
@@ -184,46 +174,41 @@ fn date(at: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-pub fn state(state: &SharedState) -> ReportsState {
-    let sharing = sharing();
+/// The report the Server sends next: a finished week that waits to be
+/// sent, else the week so far, from the moment the switch turned on or,
+/// while it is off, from the week's start.
+pub fn next(state: &SharedState) -> Option<Report> {
     let now = unix_now();
-    let next = match &sharing {
+    match sharing() {
         Some(Sharing {
             pending: Some(pending),
             ..
-        }) => Some(pending.report.clone()),
+        }) => Some(pending.report),
         Some(on) => build(state, on.since.max(on.through).max(monday(now)), now + 1),
         None => build(state, monday(now), now + 1),
-    };
-    ReportsState {
-        sharing: sharing.is_some(),
-        next,
-        sent: sent(),
     }
 }
 
-/// Turns sharing on from now, or off; off drops a report not yet sent.
-pub async fn share(state: &SharedState, on: bool) -> Result<ReportsState> {
-    {
-        let _turn = state.reports.lock().await;
-        match (on, sharing().is_some()) {
-            (true, false) => crate::atomic::write_json(
-                &sharing_file(),
-                &Sharing {
-                    since: unix_now(),
-                    through: 0,
-                    pending: None,
-                },
-            )?,
-            (false, true) => std::fs::remove_file(sharing_file())?,
-            _ => {}
-        }
+/// Follows the switch: on starts the reports from now where they had not
+/// started, off drops a report not yet sent. The caller holds
+/// `state.reports`, or runs before the daemon serves.
+pub fn follow(on: bool) -> Result<()> {
+    match (on, sharing_file().exists()) {
+        (true, false) => crate::atomic::write_json(
+            &sharing_file(),
+            &Sharing {
+                since: unix_now(),
+                through: 0,
+                pending: None,
+            },
+        ),
+        (false, true) => Ok(std::fs::remove_file(sharing_file())?),
+        _ => Ok(()),
     }
-    Ok(self::state(state))
 }
 
 /// Every report kept, newest first.
-fn sent() -> Vec<Report> {
+pub fn sent() -> Vec<Report> {
     let mut reports: Vec<Report> = std::fs::read_dir(sent_dir())
         .into_iter()
         .flatten()
