@@ -48,6 +48,6 @@ The pages are listed on the left of the window, with the selected page beside th
 | **Runtime**      | [The programs that run models](/docs/server/runtime), and the defaults for every model.                   |
 | **API & access** | [The local API](/docs/server/api), connected computers and the Server log.                                |
 | **Account**      | [Link this computer](/docs/server/sharing) to your Hearthscale account.                                   |
-| **Privacy**      | Share [performance reports](/docs/app/settings/privacy#share-reports) and read each one.                  |
+| **Privacy**      | Share [usage data](/docs/app/settings/privacy#share-reports), and see what is sent.                       |
 
 On a computer with no screen, run the same Server from a terminal. See [Command line](/docs/cli).

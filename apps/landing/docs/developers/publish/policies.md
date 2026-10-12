@@ -10,7 +10,7 @@ Accept these policies when submitting a repository. Automated scans enforce some
 - **Concealed code.** Minification is allowed. Hiding code behind escapes, character codes or decoded strings is not.
 - **Dynamic code execution in a backend.** Do not use `eval`, `new Function`, the `Function` constructor reached through `.constructor`, Node's `vm` module, `import()` of any kind, or a `require` whose name is computed. No module may run code downloaded at runtime.
 - **Undisclosed network access.** Declare the hosts your code reaches in `environment.network`.
-- **Client-side telemetry.** A package must not send usage telemetry. Explain any server-side telemetry behind a disclosed host in the README and a linked privacy policy.
+- **Client-side telemetry.** A package must not send usage telemetry. Explain any server-side telemetry behind a disclosed host in the README and a linked privacy policy. Hearthscale's own [usage data](/docs/app/settings/privacy#share-reports) names a package only by its Marketplace id, and a package cannot add to it.
 - **Dynamic ads.** Do not load ads over the network. Static ads must stay inside the app's views.
 - **Self-updating code.** Publish updates as releases. Dependencies must not update themselves.
 - **Network-loaded themes.** Theme stylesheets must not use `@import` or remote URLs, in any letter case. They also cannot use `!important`, and a theme holds only its manifest, stylesheets, `icons/` and `fonts/`.
