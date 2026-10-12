@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { config } from './config.js';
 
 /**
- * The Content Security Policy of the site's pages: the built pages and the
- * Marketplace's live pages. Scripts are the site's own files and the page's
+ * The Content Security Policy of every page the api serves: the site's
+ * built pages, the Marketplace's live pages and the pages the api draws
+ * itself. Scripts are the site's own files and the page's
  * inline scripts by hash; styles are the site's own and inline, which the
  * server render's `style` attributes, the highlighted code and the Mermaid
  * diagrams need; pictures also come from `data:` addresses in the

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { ThemeRoot, renderToStaticMarkup } from '@hearthscale/ui/server';
+import { contentSecurityPolicy } from './csp.js';
 
 /** Sets the page's scheme from the system's, and follows a change of it;
  *  the one inline script of every page the api draws. */
@@ -10,6 +11,9 @@ const scheme = () => { root.dataset.theme = dark.matches ? 'dark' : 'light'; };
 scheme();
 dark.addEventListener('change', scheme);
 `;
+
+/** The Content Security Policy of every page `htmlPage` draws. */
+export const PAGE_POLICY = contentSecurityPolicy([SCHEME]);
 
 /** A page the api draws, as a whole document: the design system's
  *  stylesheet, and `body` inside the theme's root in the system's scheme. */

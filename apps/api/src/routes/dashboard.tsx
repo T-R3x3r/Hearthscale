@@ -22,7 +22,7 @@ import type { Page } from '../dashboard/parts.js';
 import { Unread } from '../dashboard/read.js';
 import { servers } from '../dashboard/servers.js';
 import { website } from '../dashboard/website.js';
-import { htmlPage } from '../page.js';
+import { htmlPage, PAGE_POLICY } from '../page.js';
 
 /**
  * The usage dashboard, which the api serves to every request for the
@@ -110,6 +110,7 @@ function refuse(req: Request, res: Response, status: AdminRefusal): void {
 
 dashboardRouter.use((_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Security-Policy', PAGE_POLICY);
   next();
 });
 dashboardRouter.use(admitAdmin(refuse));
