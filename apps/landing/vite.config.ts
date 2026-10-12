@@ -1,8 +1,7 @@
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { SSR_DIR } from './scripts/ssr-dir.mjs';
 import { docsPlugin } from './vite-docs.ts';
 
 // The build-time render bundles every dependency, so the bundle runs from
@@ -34,7 +33,7 @@ export default defineConfig(({ isSsrBuild }) => ({
           ],
         },
         build: {
-          outDir: join(tmpdir(), 'hearthscale-landing-ssr'),
+          outDir: SSR_DIR,
           // The ui package reaches these through dynamic imports the page never
           // takes, so they stay as bare imports instead of being bundled.
           rollupOptions: { external: [/^vega/, 'mermaid', 'dompurify', 'canvas'] },
