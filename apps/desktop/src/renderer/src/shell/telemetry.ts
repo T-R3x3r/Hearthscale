@@ -133,7 +133,7 @@ function packageRecord(
     properties: {
       package_id: packageId,
       kind,
-      source,
+      package_source: source,
       ...(packageId === id && version && { version }),
     },
   };
@@ -154,8 +154,13 @@ export function themeChanged(event: 'package_installed' | 'package_removed', fol
   record({
     event,
     properties: listed
-      ? { package_id: folder, kind: 'theme', source: 'marketplace', version: listed.version }
-      : { package_id: UNLISTED, kind: 'theme', source: 'folder' },
+      ? {
+          package_id: folder,
+          kind: 'theme',
+          package_source: 'marketplace',
+          version: listed.version,
+        }
+      : { package_id: UNLISTED, kind: 'theme', package_source: 'folder' },
   });
 }
 
@@ -229,16 +234,20 @@ function connectorChanges(
   return changes;
 }
 
-/** Where the card a turn runs on answers: this computer's Server,
- *  another computer's, or any other provider; null for a card the
- *  models answer does not hold. */
-function locationOf(card: string, models: ModelsAnswer | null) {
+/** Where the card a turn runs on answers, as `message_sent` names it:
+ *  this computer's Server or another computer's, with the Server's id
+ *  where it gave one, or any other provider; null for a card the models
+ *  answer does not hold. */
+function placeOf(card: string, models: ModelsAnswer | null) {
   const provider = models?.providers.find(
     (p) => p.id === models.cards.find((c) => c.id === card)?.provider,
   );
   if (!provider) return null;
-  if (provider.kind !== 'hearthd') return 'provider' as const;
-  return provider.remote ? ('another_computer' as const) : ('this_computer' as const);
+  if (provider.kind !== 'hearthd') return { model_location: 'provider' as const };
+  return {
+    model_location: provider.remote ? ('another_computer' as const) : ('this_computer' as const),
+    ...(provider.serverId && { server_id: provider.serverId }),
+  };
 }
 
 /** Records what the event stream reports while the window is attached. */
@@ -304,10 +313,8 @@ export function useUsageEvents(platform: PlatformState): void {
         record({ event: 'conversation_started', properties: { app_id } });
       }
       const card = session.effective.card;
-      const location = card && locationOf(card, live.current.models);
-      if (location) {
-        record({ event: 'message_sent', properties: { app_id, model_location: location } });
-      }
+      const place = card && placeOf(card, live.current.models);
+      if (place) record({ event: 'message_sent', properties: { app_id, ...place } });
     };
     return subscribeTurn((event) => {
       if (event.type === 'entry') void entered(event.entry);

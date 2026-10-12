@@ -150,6 +150,8 @@ export class Telemetry {
    *  within `SIGN_OUT_MS` of it is theirs. */
   private signedOut = 0;
   private reading: Promise<void> | null = null;
+  /** This start told this computer's Server the installation's id. */
+  private told = false;
   /** The running and foreground time since the last `app_usage`. */
   private usage = { since: Date.now(), focused: 0, focusedSince: null as number | null };
   private changed: () => void = () => {};
@@ -250,12 +252,32 @@ export class Telemetry {
     return { sharing: this.sharing, queue: [...this.queue], sent: [...this.sent] };
   }
 
-  /** The switch. Off deletes the queue at once and stops the sends; on
-   *  starts recording from now. */
+  /** Tells this computer's Server the installation's id, once each start:
+   *  now, when the Server comes up, and at each send until it answered. */
+  serverUp(): void {
+    void this.tell();
+  }
+
+  private async tell(): Promise<void> {
+    const client = this.client();
+    if (this.told || !client) return;
+    try {
+      await client.models.tellInstallation(this.installation);
+      this.told = true;
+    } catch (e) {
+      console.log(`usage events: the Server did not hear the installation: ${words(e)}`);
+    }
+  }
+
+  /** The switch, and this computer's Server's with it. Off deletes the
+   *  queue at once and stops the sends; on starts recording from now. */
   async setSharing(on: boolean): Promise<UsageState> {
     if (on === this.sharing) return this.state();
     await writeSetting(join(this.dir, 'sharing.json'), 'on', on);
     this.sharing = on;
+    await this.client()
+      ?.models.shareTelemetry(on)
+      .catch((e: unknown) => console.log(`usage events: the Server's switch stays: ${words(e)}`));
     if (on) {
       this.usage = {
         since: Date.now(),
@@ -465,6 +487,7 @@ export class Telemetry {
   private flush(): Promise<void> {
     this.sending ??= (async () => {
       await this.readAccount();
+      await this.tell();
       const sent = await this.round();
       this.wait = sent
         ? TELEMETRY_SEND_SECONDS

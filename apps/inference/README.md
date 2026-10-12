@@ -4,10 +4,11 @@ The Rust inference plane: `hearthd`, the daemon, and `shell`, the Tauri
 program that embeds it and draws the tray and the dashboard (`shell/ui`, the
 pnpm member `@hearthscale/inference-ui`, on `@hearthscale/ui` and
 `@hearthscale/contract`). The platform reaches it through the contract in
-`hearthd/src/contract.rs` and three routes of its local plane: model pulls
-(`/local/models/pull`) and the performance reports (`/local/reports`,
-`/local/reports/sharing`). The desktop only starts it and probes
-`/control/health`. It never runs model-generated tools.
+`hearthd/src/contract.rs` and four routes of its local plane: model pulls
+(`/local/models/pull`) and the usage data (`/local/telemetry`,
+`/local/telemetry/sharing`, `/local/telemetry/installation`). The desktop
+only starts it and probes `/control/health`. It never runs model-generated
+tools.
 
 ## Runtimes
 
@@ -134,13 +135,21 @@ process held. No prompt, answer, file name or path. The broker weighs an evictio
 hardware (`sysinfo`, the probe, the driver versions), and per model its
 public identity (a catalogue id or its Hub or GitHub source, else
 `custom`), load counts and medians, prompt and answer speed, and job times.
-Nothing is sent until the person turns sharing on (`<data>/reports.json`
-holds when, the last week reported and a report the api has not taken
-yet); the Server then posts each finished week, Monday to Monday in UTC,
-to the api's `/api/reports`, tries again within the hour when it cannot,
-and keeps every sent report in `<data>/reports/`. `/local/reports` shows
-the next report and the sent ones, and `PUT /local/reports/sharing`
-switches sharing.
+The reports follow the Share usage data switch (`telemetry.rs`): while it
+is on, `<data>/telemetry/reports.json` holds when it turned on, the last
+week reported and a report the api has not taken yet; the Server posts
+each finished week, Monday to Monday in UTC, to the api's `/api/reports`,
+tries again within the hour when it cannot, and keeps every sent report in
+`<data>/reports/`.
+
+`telemetry.rs` keeps the Server's id (a random UUID made at the first
+start, never the iroh key), the switch (on from the first start) and the
+installation id the desktop on this computer tells it, in
+`<data>/telemetry/server.json`. `/hello` names the Server's id, so a
+platform knows which Server a model runs on. `/local/telemetry` shows the
+switch, the id, the events not sent yet, the last ones sent, the next
+report and the sent ones; `PUT /local/telemetry/sharing` sets the switch,
+and off deletes what was not sent yet.
 
 ## Plans
 
@@ -192,7 +201,7 @@ the local plane of the daemon already running, so the terminal and the
 Server's window do one thing in one way — a revoked grant drops the peer's
 connection, an approved plan is the plan the window would have approved.
 `status`, `models`, `runtime`, `requests` (the daemon's plans), `access`
-(its grants and knocks), `account`, `huggingface`, `reports`, `logs` and `stop` cover a
+(its grants and knocks), `account`, `huggingface`, `telemetry`, `logs` and `stop` cover a
 machine with no screen, named with the Server window's words; each listing takes
 `--json`, and anything that downloads, deletes or replaces asks first
 unless `--yes` is given. A verb whose argument is left out offers what fits

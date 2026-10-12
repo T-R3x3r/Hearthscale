@@ -1,27 +1,60 @@
 /**
- * The Privacy page: the Share usage data switch, and what this
- * installation sends while it is on, readable here before and after it
- * leaves.
+ * The Privacy page: the Share usage data switch, which also sets this
+ * computer's Server's, and what this installation and that Server send
+ * while it is on, readable here before and after it leaves.
  */
-import { useEffect, useState } from 'react';
-import { UsageData } from '@hearthscale/ui';
+import { useCallback, useEffect, useState } from 'react';
+import type { TelemetryState } from '@hearthscale/contract';
+import { UsageData, type UsageSender } from '@hearthscale/ui';
 import type { UsageState } from '../../../../../shared/telemetry.ts';
+import { client } from '../../../platform.ts';
+import { engineWords } from '../../words.ts';
 
 export function PrivacyPage() {
   const [usage, setUsage] = useState<UsageState | null>(null);
+  const [server, setServer] = useState<TelemetryState | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
 
+  const read = useCallback(() => {
+    void window.hearthscale.telemetry.state().then(setUsage);
+    client.models
+      .telemetry()
+      .then((state) => {
+        setServer(state);
+        setFailure(null);
+      })
+      .catch((e: unknown) => setFailure(engineWords(e)));
+  }, []);
   useEffect(() => {
-    const read = () => void window.hearthscale.telemetry.state().then(setUsage);
     read();
     return window.hearthscale.telemetry.onChanged(read);
-  }, []);
+  }, [read]);
 
+  const senders: UsageSender[] = [
+    { name: 'Hearthscale', queue: usage?.queue ?? [], sent: usage?.sent ?? [] },
+    ...(server
+      ? [
+          {
+            name: 'Server',
+            queue: server.queue,
+            sent: server.sent,
+            reports: { next: server.nextReport, sent: server.sentReports },
+          },
+        ]
+      : []),
+  ];
   return (
     <UsageData
       first
       sharing={usage?.sharing ?? null}
-      onShare={(on) => void window.hearthscale.telemetry.share(on).then(setUsage)}
-      senders={[{ name: 'Hearthscale', queue: usage?.queue ?? [], sent: usage?.sent ?? [] }]}
+      onShare={(on) =>
+        void window.hearthscale.telemetry.share(on).then((state) => {
+          setUsage(state);
+          read();
+        })
+      }
+      senders={senders}
+      failure={failure}
     />
   );
 }

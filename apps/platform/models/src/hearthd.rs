@@ -4,8 +4,9 @@
 //! the engine's own event stream; each row of the catalogue becomes one
 //! card per kind with the publisher the Server resolved for it, and a
 //! `vision` row raises no card because it is the core's image describer.
-//! Every connect starts with the contract's handshake: a Server of another
-//! major serves nothing here and is not dialled again.
+//! Every connect starts with the contract's handshake, which names the
+//! Server's id: a Server of another major serves nothing here and is not
+//! dialled again.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -197,11 +198,11 @@ impl From<ModelError> for LinkError {
     }
 }
 
-/// `POST /hello`: refused when the Server calls this computer outdated or
-/// states another major. The refusal is worded here: the Server's own
-/// sentence always tells the requester to update, also when the Server is
-/// the older side.
-pub async fn hello(endpoint: &Endpoint) -> Result<(), LinkError> {
+/// `POST /hello`, answered with the Server's id: refused when the Server
+/// calls this computer outdated or states another major. The refusal is
+/// worded here: the Server's own sentence always tells the requester to
+/// update, also when the Server is the older side.
+pub async fn hello(endpoint: &Endpoint) -> Result<String, LinkError> {
     let body = json!({ "contractVersion": CONTRACT_VERSION });
     let res = send(
         endpoint,
@@ -226,7 +227,11 @@ pub async fn hello(endpoint: &Endpoint) -> Result<(), LinkError> {
             "The Server speaks contract {version} and this computer speaks {CONTRACT_VERSION}. Update the older of the two."
         )));
     }
-    Ok(())
+    answer
+        .get("serverId")
+        .and_then(Value::as_str)
+        .map(String::from)
+        .ok_or_else(|| LinkError::Other("the Server's greeting names no Server id".into()))
 }
 
 /// This Server's iroh endpoint id, read from its own control route.
@@ -243,6 +248,8 @@ pub async fn endpoint_id_of(endpoint: &Endpoint) -> Option<String> {
 
 /// What one Server's link reports to the registry.
 pub trait LinkEvents: Send + Sync + 'static {
+    /// The Server greeted this computer with its id.
+    fn greeted(&self, server_id: String);
     fn catalog(&self, catalog: &ModelCatalog);
     fn lost(&self, message: String);
     /// The Server refused this computer's contract; the link has ended.
@@ -307,7 +314,7 @@ impl Link {
     /// a document fetched after the stream is live cannot miss a change the
     /// stream announced.
     async fn connect(self: &Arc<Self>) -> Result<Answer, LinkError> {
-        hello(&self.endpoint).await?;
+        self.sink.greeted(hello(&self.endpoint).await?);
         let res = send(
             &self.endpoint,
             Call::get("/control/events").cancel(&self.closed),

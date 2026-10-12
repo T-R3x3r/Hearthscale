@@ -331,12 +331,13 @@ async function start(): Promise<void> {
     win.webContents.reload();
   });
 
-  serverApp.onChange((state) => {
-    if (!quitting && !win.isDestroyed()) win.webContents.send('hs:server:changed', state);
-  });
-
   await daemon.setWindow(win.webContents);
   const telemetry = await Telemetry.load(join(dataDir, 'telemetry'), () => daemon.windowClient());
+  // A Server that comes up hears the installation's id.
+  serverApp.onChange((state) => {
+    if (state.kind === 'running' || state.kind === 'attached') telemetry.serverUp();
+    if (!quitting && !win.isDestroyed()) win.webContents.send('hs:server:changed', state);
+  });
   answer('hs:telemetry:state', () => telemetry.state());
   answer('hs:telemetry:share', (_event, on: unknown) => telemetry.setSharing(on === true));
   hear('hs:telemetry:record', (_event, recorded: unknown) => {
@@ -550,7 +551,7 @@ async function start(): Promise<void> {
         package_id: entry.id,
         kind: 'theme',
         version: entry.version,
-        source: 'marketplace',
+        package_source: 'marketplace',
       },
     });
   });
