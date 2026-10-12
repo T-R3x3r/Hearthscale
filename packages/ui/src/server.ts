@@ -18,10 +18,17 @@ export { Button, type ButtonProps } from './Button.js';
 export { Card, type CardProps } from './Card.js';
 export { PageTitle, type PageTitleProps } from './Typography.js';
 export { SignInEmail, type SignInEmailProps } from './SignInEmail.js';
-export { NavHeader, NavRow, SettingsCard, SettingsSection, SettingsTitle } from './settings.js';
 export { Figures, type Figure } from './Figures.js';
 export { BarSeries, type BarSeriesProps } from './BarSeries.js';
 export { DataTable, type DataTableProps } from './DataTable.js';
+export { Bento, BentoTile, type BentoTileProps } from './Bento.js';
+export {
+  DashboardFrame,
+  DashboardNote,
+  type DashboardFrameProps,
+  type DashboardPage,
+} from './Dashboard.js';
+export { WorldMap } from './WorldMap.js';
 export {
   BrainGlyph,
   ChartGlyph,

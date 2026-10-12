@@ -13,9 +13,10 @@ export interface DataTableProps {
 }
 
 /**
- * A table of figures: a head row and a row per thing listed, set inside a
- * card. With no rows it keeps its head and says so in `empty`.
- * @category Status
+ * A table of figures: a head row and a row per thing listed, flush with
+ * the edges of the tile it stands in. With no rows it keeps its head and
+ * says so in `empty`.
+ * @category Dashboard
  */
 export function DataTable({ label, columns, rows, empty }: DataTableProps) {
   return (

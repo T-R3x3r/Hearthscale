@@ -249,13 +249,16 @@ export default tseslint.config(
   },
   {
     // The files that draw marks: the icon table, the brand mark, the
-    // animated mark, and the meter's ring, which draws a measured share as
-    // an arc.
+    // animated mark, the meter's ring, which draws a measured share as an
+    // arc, the world map, which draws the countries, and the dashboard's
+    // frame, which holds the gold its marks are filled with.
     files: [
       'packages/ui/src/shell-icons.tsx',
       'packages/ui/src/Logo.tsx',
       'packages/ui/src/HearthPulse.tsx',
       'packages/ui/src/Meter.tsx',
+      'packages/ui/src/WorldMap.tsx',
+      'packages/ui/src/Dashboard.tsx',
     ],
     rules: {
       'no-restricted-syntax': designSystem(NO_RAW_SVG),

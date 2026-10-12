@@ -3,13 +3,14 @@ import { Router, type Request, type Response } from 'express';
 import {
   BrainGlyph,
   ChartGlyph,
+  DashboardFrame,
+  DashboardNote,
   GlobeGlyph,
   LaptopGlyph,
-  NavHeader,
-  NavRow,
   NetworkGlyph,
   PersonGlyph,
-  SettingsTitle,
+  type DashboardFrameProps,
+  type DashboardPage,
 } from '@hearthscale/ui/server';
 import { admitAdmin, type AdminRefusal } from '../auth/admin.js';
 import { config, missingPostHogQuery } from '../config.js';
@@ -21,7 +22,7 @@ import type { Page } from '../dashboard/parts.js';
 import { Unread } from '../dashboard/read.js';
 import { servers } from '../dashboard/servers.js';
 import { website } from '../dashboard/website.js';
-import { htmlPage, messagePage } from '../page.js';
+import { htmlPage } from '../page.js';
 
 /**
  * The usage dashboard, which the api serves to every request for the
@@ -52,6 +53,29 @@ const PAGES: { path: string; name: string; icon: ReactNode; read: () => Promise<
   { path: '/website', name: 'Website', icon: <GlobeGlyph size={14} />, read: website },
 ];
 
+/** The links of the dashboard's bar, one per page. */
+const LINKS: DashboardPage[] = PAGES.map(({ path, name, icon }) => ({ href: path, name, icon }));
+
+/** A page of the dashboard as a whole document, in the dashboard's frame. */
+function dashboardPage(frame: DashboardFrameProps): string {
+  return htmlPage(frame.title, <DashboardFrame {...frame} />, { minHeight: '100dvh' });
+}
+
+/** A page that says one thing: its title and a sentence in the middle of
+ *  the window, under the bar with the dashboard's links where the visitor
+ *  is an admin, and under the bar alone, its lockup leading to the site,
+ *  where not. */
+function notice(title: string, words: string, links: DashboardPage[], current?: string): string {
+  return dashboardPage({
+    home: links.length > 0 ? '/' : config.publicUrl,
+    pages: links,
+    current,
+    title,
+    centered: true,
+    children: <DashboardNote>{words}</DashboardNote>,
+  });
+}
+
 const REFUSALS: Record<Exclude<AdminRefusal, 401>, [string, string]> = {
   503: ['Not available', 'The api has no database, so it cannot tell who may see this page.'],
   403: ['Not for this account', 'This page is for the people who run Hearthscale.'],
@@ -65,7 +89,7 @@ const cookieReaches = config.siteDomain !== '' && host.endsWith(`.${config.siteD
 function refuse(req: Request, res: Response, status: AdminRefusal): void {
   if (status !== 401) {
     const [title, words] = REFUSALS[status];
-    res.status(status).send(messagePage(title, words));
+    res.status(status).send(notice(title, words, []));
   } else if (cookieReaches) {
     const back = `${config.dashboardOrigin}${req.originalUrl}`;
     res.redirect(`${config.publicUrl}/account?returnTo=${encodeURIComponent(back)}`);
@@ -75,9 +99,10 @@ function refuse(req: Request, res: Response, status: AdminRefusal): void {
     res
       .status(503)
       .send(
-        messagePage(
+        notice(
           'No sign-in here',
           `The site's sign-in does not reach ${host} until SITE_DOMAIN names the domain both lie under.`,
+          [],
         ),
       );
   }
@@ -96,13 +121,15 @@ for (const page of PAGES) {
       return res
         .status(503)
         .send(
-          messagePage(
+          notice(
             'No usage data',
             `The api reads no usage data from PostHog until ${
               missing.length === 1
                 ? `${missing[0]} is`
                 : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)} are`
             } set.`,
+            LINKS,
+            page.path,
           ),
         );
     }
@@ -111,39 +138,22 @@ for (const page of PAGES) {
       shown = await page.read();
     } catch (error) {
       if (!(error instanceof Unread)) throw error;
-      return res.status(error.status).send(messagePage('No usage data', error.message));
+      return res
+        .status(error.status)
+        .send(notice('No usage data', error.message, LINKS, page.path));
     }
     return res.send(
-      htmlPage(
-        shown.title,
-        <div className="hs-page" style={{ height: '100%' }}>
-          <nav className="hs-nav-column" aria-label="Usage">
-            <NavHeader first>Usage</NavHeader>
-            {PAGES.map((entry) => (
-              <NavRow
-                key={entry.path}
-                icon={entry.icon}
-                name={entry.name}
-                selected={entry === page}
-                href={entry.path}
-              />
-            ))}
-          </nav>
-          <main className="hs-page-main">
-            <div className="hs-scroll hs-settings-scroll">
-              <div className="hs-settings-content">
-                <SettingsTitle title={shown.title} />
-                {shown.body}
-              </div>
-            </div>
-          </main>
-        </div>,
-        { height: '100dvh' },
-      ),
+      dashboardPage({
+        home: '/',
+        pages: LINKS,
+        current: page.path,
+        title: shown.title,
+        children: shown.body,
+      }),
     );
   });
 }
 
 dashboardRouter.use((_req, res) => {
-  res.status(404).send(messagePage('Not found', 'The usage dashboard has no such page.'));
+  res.status(404).send(notice('Not found', 'The usage dashboard has no such page.', LINKS));
 });

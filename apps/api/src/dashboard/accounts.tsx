@@ -1,9 +1,9 @@
 import { count as rowCount, countDistinct, desc, isNull, sql } from 'drizzle-orm';
-import { Figures } from '@hearthscale/ui/server';
+import { Bento, Figures } from '@hearthscale/ui/server';
 import { linkedDevice, user } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { hogql, kept } from './read.js';
-import { Daily, LAST_30_DAYS, Section, Table, count, named, text, type Page } from './parts.js';
+import { Daily, LAST_30_DAYS, Table, count, named, text, type Page } from './parts.js';
 
 const KINDS: Record<string, string> = { platform: 'Desktop', inference: 'Server' };
 
@@ -68,54 +68,53 @@ export async function accounts(): Promise<Page> {
   return {
     title: 'Accounts',
     body: (
-      <>
-        <Section title="Accounts" first>
-          <Figures
-            figures={[
-              { label: 'Accounts', value: count(totals?.accounts) },
-              { label: 'New in 30 days', value: count(totals?.recent) },
-              { label: 'With a linked computer', value: count(linked?.accounts) },
-              { label: 'Used on a desktop in 30 days', value: count(desktop[0]) },
-            ]}
-          />
-        </Section>
-        <Section title="New accounts per day">
-          <Daily
-            label="New accounts per day, last 30 days"
-            rows={perDay.map((row) => [row.day, row.accounts])}
-          />
-        </Section>
-        <Section title="Linked computers">
-          <Table
-            label="Linked computers by kind"
-            columns={[
-              { label: 'Kind' },
-              { label: 'Computers', numeric: true },
-              { label: 'Accounts', numeric: true },
-            ]}
-            rows={devices.map((row) => ({
-              key: row.kind,
-              cells: [KINDS[row.kind] ?? row.kind, count(row.devices), count(row.accounts)],
-            }))}
-            empty="No computer is linked to an account"
-          />
-        </Section>
-        <Section title="Sign-ins, last 30 days">
-          <Table
-            label="Sign-ins by method"
-            columns={[
-              { label: 'Method' },
-              { label: 'Sign-ins', numeric: true },
-              { label: 'Accounts', numeric: true },
-            ]}
-            rows={methods.map(([method, signIns, n]) => ({
-              key: text(method),
-              cells: [METHODS[text(method)] ?? named(method, 'Unknown'), count(signIns), count(n)],
-            }))}
-            empty="Nobody signed in in the last 30 days"
-          />
-        </Section>
-      </>
+      <Bento>
+        <Figures
+          figures={[
+            { label: 'Accounts', value: count(totals?.accounts) },
+            { label: 'New in 30 days', value: count(totals?.recent) },
+            { label: 'With a linked computer', value: count(linked?.accounts) },
+            { label: 'Used on a desktop in 30 days', value: count(desktop[0]) },
+          ]}
+        />
+        <Daily
+          title="New accounts per day"
+          label="New accounts per day, last 30 days"
+          rows={perDay.map((row) => [row.day, row.accounts])}
+          span={8}
+          tall
+        />
+        <Table
+          title="Linked computers"
+          span={4}
+          label="Linked computers by kind"
+          columns={[
+            { label: 'Kind' },
+            { label: 'Computers', numeric: true },
+            { label: 'Accounts', numeric: true },
+          ]}
+          rows={devices.map((row) => ({
+            key: row.kind,
+            cells: [KINDS[row.kind] ?? row.kind, count(row.devices), count(row.accounts)],
+          }))}
+          empty="No computer is linked to an account"
+        />
+        <Table
+          title="Sign-ins, last 30 days"
+          span={4}
+          label="Sign-ins by method"
+          columns={[
+            { label: 'Method' },
+            { label: 'Sign-ins', numeric: true },
+            { label: 'Accounts', numeric: true },
+          ]}
+          rows={methods.map(([method, signIns, n]) => ({
+            key: text(method),
+            cells: [METHODS[text(method)] ?? named(method, 'Unknown'), count(signIns), count(n)],
+          }))}
+          empty="Nobody signed in in the last 30 days"
+        />
+      </Bento>
     ),
   };
 }

@@ -1,4 +1,4 @@
-import { Figures } from '@hearthscale/ui/server';
+import { Bento, Figures } from '@hearthscale/ui/server';
 import { hogql } from './read.js';
 import {
   DAYS,
@@ -7,7 +7,6 @@ import {
   INSTALLATIONS,
   IN_USE,
   LAST_30_DAYS,
-  Section,
   Table,
   count,
   dayWords,
@@ -82,59 +81,59 @@ export async function overview(): Promise<Page> {
   return {
     title: 'Overview',
     body: (
-      <>
-        <Section title="Installations" first>
-          <Figures
-            figures={[
-              { label: 'Installations', value: count(installations[0]) },
-              { label: 'Active in 24 hours', value: count(active[0]), tip: ACTIVE },
-              { label: 'Active in 7 days', value: count(active[1]), tip: ACTIVE },
-              { label: 'Active in 30 days', value: count(seenThirty), tip: ACTIVE },
-            ]}
-          />
-        </Section>
-        <Section title="Active installations per day">
-          <Daily label="Active installations per day, last 30 days" rows={perDay} />
-        </Section>
-        <Section title="Retention by week of first start">
-          <Table
-            label="Share of each week's new installations active in each later week"
-            columns={[
-              { label: 'Week of' },
-              { label: 'New', numeric: true },
-              ...weeks.map((_, after) => ({ label: `Week ${after}`, numeric: true })),
-            ]}
-            rows={weeks
-              .filter((week) => (sizes.get(week) ?? 0) > 0)
-              .map((week) => {
-                const size = sizes.get(week)!;
-                const age = weeks.length - 1 - weeks.indexOf(week);
-                return {
-                  key: week,
-                  cells: [
-                    dayWords(week),
-                    count(size),
-                    ...weeks.map((_, after) =>
-                      after > age ? '' : percent(back.get(`${week} ${after}`) ?? 0, size),
-                    ),
-                  ],
-                };
-              })}
-            empty="No installation started in the last 8 weeks"
-          />
-        </Section>
-        <Section title="Versions, last 30 days">
-          <Table
-            label="Installations by the version they ran last"
-            columns={[{ label: 'Version' }, { label: 'Installations', numeric: true }]}
-            rows={versions.map(([version, n]) => ({
-              key: text(version),
-              cells: [named(version, 'Unknown'), count(n)],
-            }))}
-            empty="No installation sent an event in the last 30 days"
-          />
-        </Section>
-      </>
+      <Bento>
+        <Figures
+          figures={[
+            { label: 'Installations', value: count(installations[0]) },
+            { label: 'Active in 24 hours', value: count(active[0]), tip: ACTIVE },
+            { label: 'Active in 7 days', value: count(active[1]), tip: ACTIVE },
+            { label: 'Active in 30 days', value: count(seenThirty), tip: ACTIVE },
+          ]}
+        />
+        <Daily
+          title="Active installations per day"
+          label="Active installations per day, last 30 days"
+          rows={perDay}
+          span={8}
+        />
+        <Table
+          title="Versions, last 30 days"
+          span={4}
+          label="Installations by the version they ran last"
+          columns={[{ label: 'Version' }, { label: 'Installations', numeric: true }]}
+          rows={versions.map(([version, n]) => ({
+            key: text(version),
+            cells: [named(version, 'Unknown'), count(n)],
+          }))}
+          empty="No installation sent an event in the last 30 days"
+        />
+        <Table
+          title="Retention by week of first start"
+          label="Share of each week's new installations active in each later week"
+          columns={[
+            { label: 'Week of' },
+            { label: 'New', numeric: true },
+            ...weeks.map((_, after) => ({ label: `Week ${after}`, numeric: true })),
+          ]}
+          rows={weeks
+            .filter((week) => (sizes.get(week) ?? 0) > 0)
+            .map((week) => {
+              const size = sizes.get(week)!;
+              const age = weeks.length - 1 - weeks.indexOf(week);
+              return {
+                key: week,
+                cells: [
+                  dayWords(week),
+                  count(size),
+                  ...weeks.map((_, after) =>
+                    after > age ? '' : percent(back.get(`${week} ${after}`) ?? 0, size),
+                  ),
+                ],
+              };
+            })}
+          empty="No installation started in the last 8 weeks"
+        />
+      </Bento>
     ),
   };
 }

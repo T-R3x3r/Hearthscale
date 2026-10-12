@@ -1,7 +1,7 @@
-import { Card, DataTable } from '@hearthscale/ui';
+import { BentoTile, DataTable } from '@hearthscale/ui';
 
-// A table of figures inside a card: a head row, a row per thing listed, and figures set to the
-// right. With no rows it keeps its head and says so.
+// A table of figures flush with its tile: a head row, a row per thing listed, and figures set to
+// the right. With no rows it keeps its head and says so.
 
 const COLUMNS = [
   { label: 'Graphics device' },
@@ -12,8 +12,8 @@ const COLUMNS = [
 /** Rows of figures. */
 export function Rows() {
   return (
-    <div className="hs-shell" style={{ width: 520 }}>
-      <Card>
+    <div className="hs-shell" style={{ width: 560, padding: 16 }}>
+      <BentoTile title="Loads by graphics device">
         <DataTable
           label="Model loads by graphics device"
           columns={COLUMNS}
@@ -24,7 +24,7 @@ export function Rows() {
           ]}
           empty="No model load ended in the last 30 days"
         />
-      </Card>
+      </BentoTile>
     </div>
   );
 }
@@ -32,15 +32,15 @@ export function Rows() {
 /** No rows. */
 export function Empty() {
   return (
-    <div className="hs-shell" style={{ width: 520 }}>
-      <Card>
+    <div className="hs-shell" style={{ width: 560, padding: 16 }}>
+      <BentoTile title="Loads by graphics device">
         <DataTable
           label="Model loads by graphics device"
           columns={COLUMNS}
           rows={[]}
           empty="No model load ended in the last 30 days"
         />
-      </Card>
+      </BentoTile>
     </div>
   );
 }

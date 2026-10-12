@@ -211,22 +211,19 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-unknown-part`                                                                                             | a transcript part no registered view claims                                                                                                             |
 | `hs-unknown-part-head`, `hs-unknown-part-context`, `hs-unknown-part-data`                                     | its disclosure line; the text it fed the model; its raw data                                                                                            |
 
-| Primitive                                                                                                                   | Marks                                                                                                                      |
-| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `hs-status`                                                                                                                 | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim`                                  |
-| `hs-meter`, `hs-meter-track`, `hs-meter-fill`                                                                               | how much of something is done or used; `data-variant` is `bar` or `ring`, `data-tone` `bad` near its limit                 |
-| `hs-figures`, `hs-figure`, `hs-figure-value`, `hs-figure-label`                                                             | headline numbers: their row, one plate, its number and the name of what it counts                                          |
-| `hs-bar-series`, `hs-bar-series-top`, `hs-bar-series-plot`, `hs-bar-series-bar`, `hs-bar-series-fill`, `hs-bar-series-axis` | counts over time: the chart, its largest count, the bars, one period's bar and its fill, the first and last periods        |
-| `hs-data-table`, `hs-data-table-empty`                                                                                      | a table of figures in a card, `data-numeric` on the cells of a column of figures; the words in place of no rows            |
-| `hs-kbd`                                                                                                                    | a key the person can press                                                                                                 |
-| `hs-input`                                                                                                                  | a one-line field with a box; `data-variant` is `text`, `number` or `password`                                              |
-| `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                                                                   | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`; a choice chip carries `data-sel` and no tone |
-| `hs-app-icon`                                                                                                               | an app's own icon, or the mark of an app or a plugin                                                                       |
-| `hs-system-icon`                                                                                                            | the machine's own icon for a file or a folder                                                                              |
-| `hs-file-kind`                                                                                                              | a file's kind as a coloured mark until its system icon arrives; `data-kind` names the kind                                 |
-| `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                                                      | pictures over the window, its bar, a control on it                                                                         |
-| `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                                                                 | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                                            |
-| `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread`                                       | a picture that did not load, the caption, the note under it, "Read the picture again"                                      |
+| Primitive                                                                             | Marks                                                                                                                      |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `hs-status`                                                                           | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim`                                  |
+| `hs-meter`, `hs-meter-track`, `hs-meter-fill`                                         | how much of something is done or used; `data-variant` is `bar` or `ring`, `data-tone` `bad` near its limit                 |
+| `hs-kbd`                                                                              | a key the person can press                                                                                                 |
+| `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text`, `number` or `password`                                              |
+| `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`; a choice chip carries `data-sel` and no tone |
+| `hs-app-icon`                                                                         | an app's own icon, or the mark of an app or a plugin                                                                       |
+| `hs-system-icon`                                                                      | the machine's own icon for a file or a folder                                                                              |
+| `hs-file-kind`                                                                        | a file's kind as a coloured mark until its system icon arrives; `data-kind` names the kind                                 |
+| `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                                                         |
+| `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                           | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                                            |
+| `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread` | a picture that did not load, the caption, the note under it, "Read the picture again"                                      |
 
 ## Documentation
 
@@ -316,6 +313,30 @@ and add these:
 | `hs-installer-offer`, `hs-installer-specs`, `hs-installer-spec`, `hs-installer-spec-mark` | the set-up's offer, the machine's facts, one fact, its mark                               |
 | `hs-installer-picks`, `hs-installer-pick`, `hs-installer-tick`                            | the receipt's rows, one row (`data-ticked`, `data-fixed`), its tick box                   |
 
+## The usage dashboard
+
+The pages the api draws at `admin.` (`DashboardFrame`, `Bento`, `BentoTile`,
+`Figures`, `BarSeries`, `DataTable`, `WorldMap`):
+
+| Class                                                                                                                       | Marks                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hs-dashboard`                                                                                                              | a dashboard page on the shell's colour field, with the frame's grain over it                                                                                   |
+| `hs-dashboard-defs`, `hs-dashboard-gold-hi`, `hs-dashboard-gold-lo`                                                         | the gradient the page's gold marks are filled with, and its two stops                                                                                          |
+| `hs-dashboard-bar`, `hs-dashboard-plate`                                                                                    | the bar at the top of the window, and its floating glass plate                                                                                                 |
+| `hs-dashboard-brand`                                                                                                        | the lockup at the start of the bar                                                                                                                             |
+| `hs-dashboard-nav`, `hs-dashboard-link`                                                                                     | the links to the pages, and one link; `aria-current="page"` on the page on screen, whose plate shows and whose mark is gold                                    |
+| `hs-dashboard-menu-toggle`, `hs-dashboard-menu`, `hs-dashboard-menu-open`, `hs-dashboard-menu-close`                        | on a narrow screen: the box that holds whether the sheet of links is open, the menu button, and its two marks                                                  |
+| `hs-dashboard-main`, `hs-dashboard-title`, `hs-dashboard-note`                                                              | the page under the bar (`data-centered` on a page that says one thing), its title, a sentence that says why it shows no figures                                |
+| `hs-bento`                                                                                                                  | the grid of tiles: twelve columns on a wide screen, one on a narrow one                                                                                        |
+| `hs-bento-tile`                                                                                                             | a glass tile; `data-span` is its share of the twelve columns, `data-tall` two rows high, `data-aside` with a part beside what it holds                         |
+| `hs-bento-title`, `hs-bento-body`, `hs-bento-aside`                                                                         | a tile's name, what it holds, and the narrower part beside that, which scrolls                                                                                 |
+| `hs-figures`, `hs-figure`, `hs-figure-value`, `hs-figure-label`                                                             | headline numbers: their row of glass tiles, one tile, its number in gold, the name of what it counts; inside a tile, the figures lie on it one under the other |
+| `hs-bar-series`, `hs-bar-series-top`, `hs-bar-series-plot`, `hs-bar-series-bar`, `hs-bar-series-fill`, `hs-bar-series-axis` | counts over time: the chart, its largest count, the bars, one period's bar and its gold fill, the first and last periods                                       |
+| `hs-data-table`, `hs-data-table-empty`                                                                                      | a table of figures flush with its tile, `data-numeric` on the cells of a column of figures; the words in place of no rows                                      |
+| `hs-world-map`, `hs-world-map-plot`, `hs-world-map-country`                                                                 | a map of counts by country, its picture, one country (`data-counted` where it has a count, its strength in `--share`)                                          |
+| `hs-world-map-hi`, `hs-world-map-lo`                                                                                        | the stops of the gold a counted country is filled with                                                                                                         |
+| `hs-world-map-scale`, `hs-world-map-ramp`                                                                                   | the scale under the map: the smallest and largest counts, and the gold between them                                                                            |
+
 ## Rules
 
 - A theme overrides token values and selects on these names; it never
@@ -348,6 +369,7 @@ named shell presentation hooks. They follow these component families:
 | Marketplace         | `hs-market*`                                                                                                                            |
 | Models              | `hs-model-*`, `hs-picker-*`                                                                                                             |
 | Server dashboard    | `hs-server-*`                                                                                                                           |
+| Usage dashboard     | `hs-dashboard-*`, `hs-bento-*`, `hs-figure*`, `hs-bar-series-*`, `hs-data-table*`, `hs-world-map-*`                                     |
 | Forms               | `hs-select*`, `hs-toggle-*`, `hs-code-*` (a code block, and the one-time code's slots)                                                  |
 | Overlays            | `hs-menu-*`, `hs-submenu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip*`                                                                |
 

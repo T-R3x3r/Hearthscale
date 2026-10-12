@@ -64,14 +64,15 @@ installer.
 
 ## Libraries in the cloud service and the site
 
-| Component                                    | Licence    |
-| -------------------------------------------- | ---------- |
-| Better Auth and @better-auth/drizzle-adapter | MIT        |
-| Drizzle ORM                                  | Apache-2.0 |
-| Express                                      | MIT        |
-| MiniSearch                                   | MIT        |
-| node-postgres (pg)                           | MIT        |
-| Zod                                          | MIT        |
+| Component                                               | Licence                                      |
+| ------------------------------------------------------- | -------------------------------------------- |
+| Better Auth and @better-auth/drizzle-adapter            | MIT                                          |
+| Drizzle ORM                                             | Apache-2.0                                   |
+| Express                                                 | MIT                                          |
+| MiniSearch                                              | MIT                                          |
+| node-postgres (pg)                                      | MIT                                          |
+| world-atlas, the countries of the usage dashboard's map | ISC; the shapes Natural Earth, public domain |
+| Zod                                                     | MIT                                          |
 
 ## Rust crates in the Server, its shell, the installer and the sandbox helper
 
@@ -329,6 +330,27 @@ Larry Ewing, from https://commons.wikimedia.org/wiki/File:Tux.svg.
 four squares in Microsoft's colours, as `@lobehub/icons-static-svg` carries
 them (MIT, noticed above under LobeHub vendor logos), on a white square with an
 edge one unit wide, the width of the gap between the squares.
+
+### world-atlas
+
+`packages/ui/src/world-paths.ts`, the map of the usage dashboard, holds the
+countries of `world-atlas` 2.0.2, projected and written as paths by
+`scripts/world-map.mjs`. Their shapes are Natural Earth's 1:110m Admin 0
+countries, which are in the public domain (https://www.naturalearthdata.com).
+
+> Copyright 2013-2019 Michael Bostock
+>
+> Permission to use, copy, modify, and/or distribute this software for any
+> purpose with or without fee is hereby granted, provided that the above
+> copyright notice and this permission notice appear in all copies.
+>
+> THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+> WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+> MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+> SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER
+> RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
+> CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+> CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ### Paper Shaders
 

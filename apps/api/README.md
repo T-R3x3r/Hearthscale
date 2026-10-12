@@ -47,7 +47,10 @@ api draws from `@hearthscale/ui/server` (`src/routes/dashboard.tsx`, one
 module per page in `src/dashboard/`), for admins only. Each page reads
 PostHog's query API with HogQL (`POSTHOG_APP_HOST`, `POSTHOG_PROJECT_ID`,
 `POSTHOG_PERSONAL_API_KEY`, which no response carries) and the accounts
-from Postgres, and keeps each answer five minutes. A setting unset, the
+from Postgres, and keeps each answer five minutes. The Website page shows
+the site's visitors, and the Installations page the installations, on a
+world map by country; a count of visitors over more than a day adds up
+each day's visitors, since the site gives a visitor a new id each day. A setting unset, the
 pages answer 503 in words; PostHog unreachable or refusing, 502 with its
 reason. A visitor with no session goes to the site's `/account`, which
 returns to the dashboard after the sign-in: the session cookie reaches the

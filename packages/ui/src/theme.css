@@ -350,6 +350,13 @@
     /* The mark's two gradient stops, which a colourway recolours. */
     --mark-hi: #ffd074;
     --mark-lo: #ff9d2e;
+    /* The strength of the gold of the least counted country on a map, so
+       that it still stands apart from the countries with no count. */
+    --map-floor: 0.3;
+    /* The gold a headline number is set in, top to bottom: the mark's own
+       on the dark window. */
+    --figure-hi: var(--mark-hi);
+    --figure-lo: var(--mark-lo);
     /* The plate of a drawn caption's close button under the pointer: the
        system's red, the same in both schemes. */
     --capt-close: #c42b1c;
@@ -442,6 +449,8 @@
     --fs-page: 26px;
     --fs-code: 22px;
     --fs-page-hero: 28px;
+    /* A headline number on a dashboard's tile. */
+    --fs-figure: 30px;
     /* The wordmark beside the mark, and a walkthrough card's title, which
        is larger than any other text: the plate is drawn around it. */
     --fs-wordmark: 16.5px;
@@ -485,10 +494,13 @@
     --market-hero-ink: #fff;
     --market-hero-brightness: 0.82;
     /* Set at run time on the element that reads them: the hue of a
-       Marketplace plate, and the four blobs of an entry's banner, each its
-       swatch's hue, lightness and chroma, its width and height, its offset
-       from the centre, its height on the banner and its strength. */
+       Marketplace plate, the strength of a counted country's gold on a
+       map and of the start of its scale, and the four blobs of an entry's
+       banner, each its swatch's hue, lightness and chroma, its width and
+       height, its offset from the centre, its height on the banner and its
+       strength. */
     --hue: 0;
+    --share: 1;
     --b1-h: 0;
     --b1-l: 0;
     --b1-c: 0;
@@ -573,6 +585,10 @@
     --act: rgba(255, 255, 255, 0.55);
     --accent: #ff9d2e;
     --link: #b66000;
+    /* On the light window the mark's gold is too pale to read as text, so
+       a headline number deepens it toward the link's ink. */
+    --figure-hi: color-mix(in srgb, var(--mark-lo) 40%, var(--link));
+    --figure-lo: var(--link);
     --info: #1867c0;
     --bad: #c2452e;
     --ok: #2f9e44;
