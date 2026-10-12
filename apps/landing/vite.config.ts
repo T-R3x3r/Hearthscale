@@ -21,38 +21,21 @@ export default defineConfig(({ isSsrBuild }) => ({
   // on one origin, as it does in production behind the api. `API_ORIGIN`
   // names an api on another port.
   server: { proxy: { '/api': process.env.API_ORIGIN ?? 'http://localhost:3001' } },
-  ...(isSsrBuild
-    ? {
-        ssr: { noExternal: true },
-        resolve: {
-          alias: [
-            {
-              find: /^@xterm\/.*$/,
-              replacement: fileURLToPath(new URL('./src/xterm-stub.ts', import.meta.url)),
-            },
-          ],
+  ...(isSsrBuild && {
+    ssr: { noExternal: true },
+    resolve: {
+      alias: [
+        {
+          find: /^@xterm\/.*$/,
+          replacement: fileURLToPath(new URL('./src/xterm-stub.ts', import.meta.url)),
         },
-        build: {
-          outDir: SSR_DIR,
-          // The ui package reaches these through dynamic imports the page never
-          // takes, so they stay as bare imports instead of being bundled.
-          rollupOptions: { external: [/^vega/, 'mermaid', 'dompurify', 'canvas'] },
-        },
-      }
-    : {
-        // Beside the site's pages, the script the api's device-link page
-        // loads, under a name that does not change between builds.
-        build: {
-          rollupOptions: {
-            input: {
-              index: fileURLToPath(new URL('./index.html', import.meta.url)),
-              'link-page': fileURLToPath(new URL('./src/link-page.ts', import.meta.url)),
-            },
-            output: {
-              entryFileNames: (chunk: { name: string }) =>
-                chunk.name === 'link-page' ? '[name].js' : 'assets/[name]-[hash].js',
-            },
-          },
-        },
-      }),
+      ],
+    },
+    build: {
+      outDir: SSR_DIR,
+      // The ui package reaches these through dynamic imports the page never
+      // takes, so they stay as bare imports instead of being bundled.
+      rollupOptions: { external: [/^vega/, 'mermaid', 'dompurify', 'canvas'] },
+    },
+  }),
 }));

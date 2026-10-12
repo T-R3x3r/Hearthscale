@@ -38,11 +38,11 @@ project does, then serve the build from the api with the same
 `POSTHOG_HOST`, which its Content Security Policy allows.
 
 The pages that show the visitor's email address, name or devices
-(`/account`, `/account/publishing`, `/enterprise` and the api's device-link
-page) count their page views and carry `ph-no-capture` on their content.
-The device-link page loads `link-page.js`, a second entry of the build
-under a fixed name. Text a reader typed that a page shows again carries
-`ph-no-capture` too.
+(`/account`, `/account/publishing`, `/enterprise` and the device-link
+approval `/link/<id>`) count their page views and carry `ph-no-capture` on
+their content. A link's id never leaves the browser: the analytics replace
+it in every address they send. Text a reader typed that a page shows again
+carries `ph-no-capture` too.
 
 ## Authoring
 
@@ -91,7 +91,11 @@ Developers and listed in `developers/reference/cli.md`.
 
 `/account` uses email codes for both signup and login. The optional email link
 lands in a URL fragment, clears it and asks for confirmation before signing
-in. `returnTo` accepts only a pending `/api/link/<id>` device approval.
+in. `returnTo` accepts a device link's `/api/link/<id>`, which leads to its
+approval at `/link/<id>`, or a page of the usage dashboard. The approval page
+is the sign-in's column with the link's computer and key fingerprint; it sends
+a visitor with no session, or with no name yet, back to the sign-in. The api
+serves one built `link.html` for every `/link/<id>`.
 Six code slots share one native input for typing, paste and autofill. After
 verification, accounts without a name must add one before continuing. The
 device return path stays in the URL until that step completes.

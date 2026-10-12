@@ -8,11 +8,11 @@ origin. Set `FRONTEND_DIST` to the built landing site to serve the site,
 `/account`, `/openapi.json` and the Marketplace's pages, which are filled
 from the live catalogue on every request.
 
-Every page of the site, the Marketplace's pages and the device-link page
-carry the Content Security Policy of `src/csp.ts`: the site's own scripts
-and its inline scripts by hash, inline styles, pictures from `data:` and any
-`https:` host, and requests to the api and to `POSTHOG_HOST` (with its
-assets host for PostHog Cloud EU), where the site's analytics send.
+Every page of the site and the Marketplace's pages carry the Content
+Security Policy of `src/csp.ts`: the site's own scripts and its inline
+scripts by hash, inline styles, pictures from `data:` and any `https:` host,
+and requests to the api and to `POSTHOG_HOST` (with its assets host for
+PostHog Cloud EU), where the site's analytics send.
 
 `src/market/` is the Marketplace's registry: a five-minute poll of each
 publisher's GitHub releases (`GITHUB_TOKEN`), the scan that withholds a
@@ -92,8 +92,18 @@ until unlinked or revoked; web sign-out does not unlink the device.
 The API trusts only loopback proxies. Caddy trusts the local Cloudflare Tunnel
 for `CF-Connecting-IP` and replaces the upstream `X-Forwarded-For` with the
 resolved client address; without this, tunnel users share the proxy's IP limit.
-Device approval checks the browser origin, disables caching, and refuses to
-overwrite an existing approval.
+
+A device links itself with `POST /api/link/start`, opens
+`/account?returnTo=/api/link/<id>` in the browser and polls
+`POST /api/link/complete` with its code verifier and signature. A link lives
+ten minutes from its start in the api's memory; once completed, it stays
+`linked` for the rest of that time and can be neither approved nor completed
+again. `GET /api/link/<id>` leads to the site's approval page, `/link/<id>`,
+which reads the link from `GET /api/link/<id>/state` and approves it with
+`POST /api/link/<id>/approve`. Both answer a `state`: `pending`, `approved`,
+`linked`, `expired`, `signed-out` or `refused`. Only an account with a name
+reads or approves a link. The approval checks the browser origin, disables
+caching, and refuses to overwrite an existing approval.
 
 Verify through the real `/account` UI and a real mailbox. Never print codes,
 encrypted links, queue payloads, session cookies or provider credentials in
