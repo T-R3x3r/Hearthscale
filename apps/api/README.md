@@ -18,7 +18,7 @@ assets host for PostHog Cloud EU), where the site's analytics send.
 publisher's GitHub releases (`GITHUB_TOKEN`), the scan that withholds a
 failing version, and build verification in `GITHUB_VERIFY_REPO` through
 the GitHub App (`GITHUB_APP_SLUG`, `GITHUB_VERIFY_TOKEN`). `/api/reports`
-stores the Servers' opt-in performance reports, one row per model.
+stores the Servers' weekly performance reports, one row per model.
 
 `/api/telemetry` takes batches of usage events from the desktop clients
 and the Servers, checks each against `@hearthscale/contract`'s

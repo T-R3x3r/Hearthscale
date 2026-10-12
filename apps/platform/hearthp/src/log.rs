@@ -1,7 +1,7 @@
 //! The daemon's local log under `<data>/logs`, one line per event, grouped
 //! by month and day: the daemon's own events, and the lines an app's
 //! backend, its programs and its servers write. `hearthscale logs` follows
-//! it. There is no telemetry and no crash reporter.
+//! it. The log stays on this computer, and there is no crash reporter.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;

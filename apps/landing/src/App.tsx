@@ -554,7 +554,7 @@ export const FAQ: { question: string; answer: string }[] = [
   {
     question: 'Do you store, access or process my data?',
     answer:
-      'No. Hearthscale runs on your computer and your data stays there: no account, and nothing leaves unless you send it. If you turn on performance reports, your Server sends a weekly summary of your hardware, the models you used and how fast they ran on it, never your conversations or files. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
+      'We never see your conversations, prompts or files: Hearthscale runs on your computers, and they stay there. By default, the app and the Server send us usage data: which features you use, how models run, and what hardware they run on. You can read each event before it leaves, and turn it off in Settings → Privacy. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
   },
 ];
 
@@ -1289,7 +1289,8 @@ export function Site({ page, path }: { page: Page; path: string }) {
             onAllow={() => answer('allowed')}
             onDecline={() => answer('declined')}
           >
-            May we measure how this site is used, with PostHog?{' '}
+            May we use PostHog to record how you use this site: the pages you visit, your clicks and
+            a replay of each visit, with everything you type hidden?{' '}
             <a href="/legal/privacy">Privacy policy</a>
           </ConsentBanner>
         </div>

@@ -164,8 +164,9 @@ const FIXED: SettingsHit[] = [
     id: 'share-reports',
     page: 'privacy',
     title: 'Share usage data',
-    sub: 'Which features you use and how models run, and what is sent',
-    keywords: 'telemetry data statistics usage share send report analytics benchmark speed',
+    sub: 'Which features you use and how models run, and see what is sent',
+    keywords:
+      'telemetry data statistics usage share send report weekly performance hardware analytics benchmark speed off',
   },
   {
     id: 'skills-list',

@@ -52,7 +52,7 @@ chmod +x Hearthscale-x86_64.AppImage
 
 ### Complete setup
 
-Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, offer an optional sign-in so your computers can find one another, explain where your data goes, and ask whether to share performance reports.
+Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, offer an optional sign-in so your computers can find one another, and explain where your data goes. One step shows the **Share usage data** switch, which is on. Turn it off there if you don't want to [share usage data](/docs/app/settings/privacy#share-reports).
 
 On Windows, choose **Enable the sandbox (Needs administrator rights)** to set up the [sandbox](/docs/app/settings/permissions#sandbox). Windows asks once for administrator rights and names `srt-win.exe` from an unknown publisher. Choose **Yes**.
 
