@@ -3,7 +3,7 @@ import type {
   PerformanceReport,
   ReportJobs,
   ReportModel,
-  ReportsState,
+  TelemetryState,
 } from '@hearthscale/contract';
 import { CodeBlock } from './CodeBlock.js';
 import { Modal } from './Modal.js';
@@ -186,15 +186,15 @@ export function PerformanceReports({
   failure,
   first,
 }: {
-  reports: ReportsState | null;
+  reports: TelemetryState | null;
   onShare: (on: boolean) => void;
   failure?: string | null;
   /** The section opens its page. */
   first?: boolean;
 }) {
   const [shown, setShown] = useState<'next' | 'sent' | null>(null);
-  const next = reports?.next ?? null;
-  const sent = reports?.sent ?? [];
+  const next = reports?.nextReport ?? null;
+  const sent = reports?.sentReports ?? [];
   return (
     <>
       <SettingsSection first={first === true}>Performance reports</SettingsSection>

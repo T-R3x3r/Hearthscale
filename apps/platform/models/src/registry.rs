@@ -221,6 +221,8 @@ struct State {
     link: Option<EngineLink>,
     dial: Option<Arc<EngineDial>>,
     endpoint_id: Option<String>,
+    /// The id a Server named in its last greeting.
+    server_id: Option<String>,
     /// The hold a provider's requests wait under: held while its Server
     /// reports a load, and kept by the frames its streams receive.
     hold: Arc<Hold>,
@@ -284,6 +286,7 @@ impl State {
             vision: record.vision,
             remote: record.remote.clone(),
             endpoint_id: self.endpoint_id.clone().filter(|e| !e.is_empty()),
+            server_id: self.server_id.clone(),
         }
     }
 
@@ -937,6 +940,7 @@ impl Registry {
             link: None,
             dial: None,
             endpoint_id: record.remote.as_ref().map(|r| r.endpoint_id.clone()),
+            server_id: None,
             hold: Arc::new(Hold::default()),
             vision_model: None,
             vision_rows: Vec::new(),
@@ -1950,7 +1954,7 @@ impl Registry {
             return false;
         };
         match hello(&endpoint).await {
-            Ok(()) => true,
+            Ok(_) => true,
             Err(LinkError::Refused(message)) => {
                 self.with_state(id, serial, |s| s.refuse(message));
                 false
@@ -2059,6 +2063,20 @@ struct Sink {
 }
 
 impl LinkEvents for Sink {
+    fn greeted(&self, server_id: String) {
+        let Some(registry) = self.registry.upgrade() else {
+            return;
+        };
+        let moved = registry.with_state(&self.id, self.serial, |s| {
+            let before = s.seen();
+            s.server_id = Some(server_id);
+            s.seen() != before
+        });
+        if moved == Some(true) {
+            registry.changed(&self.id);
+        }
+    }
+
     fn catalog(&self, catalog: &ModelCatalog) {
         let Some(registry) = self.registry.upgrade() else {
             return;

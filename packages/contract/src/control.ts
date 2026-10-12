@@ -15,6 +15,9 @@ export interface HelloResponse {
    *  human-readable statement of the mismatch. The requester surfaces it;
    *  it does not retry. */
   outdated?: string;
+  /** The Server's id: a random UUID made at its first start, the
+   *  `distinct_id` of its usage events. */
+  serverId: string;
 }
 
 export interface HealthStatus {
