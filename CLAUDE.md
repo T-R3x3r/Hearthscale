@@ -205,9 +205,10 @@ packages/
                same build.
 tools/         Person-run scripts: release/ (the version stamp, the resources
                link and staging, the catalogue staging, the Windows package,
-               the mock update server, a local release rehearsal) and
+               the mock update server, a local release rehearsal),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
-               compaction failure paths).
+               compaction failure paths) and mock-posthog.mjs (a stand-in
+               for PostHog's capture, for local runs of the usage events).
 docs/          BACKLOG.md, the one list of what is not built.
 integration-tests/  The integration tests of the daemon and the desktop client
                (rule 4), run against the built programs.

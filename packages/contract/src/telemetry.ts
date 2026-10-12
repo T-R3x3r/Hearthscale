@@ -47,9 +47,14 @@ const accountId = z.string().regex(/^[A-Za-z0-9]{32}$/);
  *  driver: `Windows 11 (26200)`, `AMD Ryzen 9 7950X 16-Core Processor`. */
 const systemName = z.string().regex(/^[A-Za-z0-9 ()[\]@.,:;+/_#*!~-]{1,128}$/);
 
-/** The id of a package the Marketplace lists; `dev` for an app linked from
- *  a folder for development with `hearthscale dev`; `unlisted` for any
- *  other package. */
+/** The ids a package event sends for a package the Marketplace does not
+ *  list: `dev` for an app linked from a folder for development with
+ *  `hearthscale dev`, `unlisted` for any other. The Marketplace lists no
+ *  package under them. */
+export const UNLISTED_PACKAGE_IDS = ['dev', 'unlisted'] as const;
+
+/** The id of a package the Marketplace lists, or one of
+ *  `UNLISTED_PACKAGE_IDS`. */
 const packageId = z.string().max(64).regex(APP_ID_PATTERN);
 
 /** A model as the performance reports name it: `catalogue:<id>`,

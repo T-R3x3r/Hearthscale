@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { account, marketEntry, marketScan, user, type ScanFinding } from '@hearthscale/db';
-import { MANIFEST_API, type MarketEntry } from '@hearthscale/contract';
+import { MANIFEST_API, UNLISTED_PACKAGE_IDS, type MarketEntry } from '@hearthscale/contract';
 import { hasMail } from '../config.js';
 import { getDb } from '../db/client.js';
 import { sendMail } from '../mail.js';
@@ -160,6 +160,14 @@ async function listPackage(
   const firstPublished = new Date().toISOString();
   const scan = await scanApart({ repo, release, asset, folder, firstPublished });
   if (!scan.named) return { id: null, findings: scan.findings };
+  if ((UNLISTED_PACKAGE_IDS as readonly string[]).includes(scan.named.id)) {
+    scan.findings.push({
+      section: 'manifest',
+      level: 'error',
+      message: `the id "${scan.named.id}" is reserved`,
+    });
+    return { id: null, findings: scan.findings };
+  }
   const [claimed] = await db
     .select({ repo: marketEntry.repo })
     .from(marketEntry)
