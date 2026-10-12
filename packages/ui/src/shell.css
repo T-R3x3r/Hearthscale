@@ -10015,7 +10015,7 @@ a.hs-docs-card:hover {
 .hs-data-table td {
   padding: calc(var(--space) * 2.25) calc(var(--space) * 3);
   border-top: var(--bw) solid var(--tipline);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .hs-data-table :is(th, td):first-child {
