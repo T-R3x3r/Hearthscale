@@ -27,8 +27,7 @@ export interface DashboardFrameProps {
  * A page of a dashboard on the shell's colour field, under a floating glass
  * bar that carries the lockup and the links to the other pages, as the
  * site's navigation does. The link of the page on screen rests on a glass
- * plate with its mark in the mark's gold, and the links keep a gap between
- * their plates. On a narrow screen the links fold into a sheet the bar's
+ * plate, and the links keep a gap between their plates. On a narrow screen the links fold into a sheet the bar's
  * menu button opens, with no script.
  * @category Dashboard
  */
@@ -42,14 +41,6 @@ export function DashboardFrame({
 }: DashboardFrameProps) {
   return (
     <div className="hs-dashboard">
-      <svg className="hs-dashboard-defs" aria-hidden="true">
-        <defs>
-          <linearGradient id="hs-dashboard-gold" x1="0" y1="0" x2="0" y2="1">
-            <stop className="hs-dashboard-gold-hi" offset="0" />
-            <stop className="hs-dashboard-gold-lo" offset="1" />
-          </linearGradient>
-        </defs>
-      </svg>
       <header className="hs-dashboard-bar">
         <div className="hs-dashboard-plate">
           <a className="hs-dashboard-brand" href={home} aria-label="Hearthscale">

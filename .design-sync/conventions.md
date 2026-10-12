@@ -59,7 +59,7 @@ read the tokens:
 | Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--link` (a link in text), `--capt` (caption symbols)                                                                                                                                  |
 | States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                                                       |
 | Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button)                                   |
-| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent); `--figure-hi`, `--figure-lo` (a dashboard's headline number: the mark's stops, deepened on the light window)              |
+| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent)              |
 | Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                                                  |
 | Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                                                         |
 | Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                                                  |
@@ -340,11 +340,10 @@ Two places do not read a token, and neither is an oversight:
 - **The gold is reserved.** The accent (`--accent`, `--accent-grad`) is for
   the mark, the primary action of a view (`<Button variant="primary">`: Send,
   Allow once, the main button of a dialog), the update marks, links, a
-  switch in its on state, and the figures of a dashboard: its headline
-  numbers, its bars, the countries a map counts and the mark of the page on
-  screen, each in the mark's gradient (`--mark-hi` to `--mark-lo`, and
-  `--figure-hi` to `--figure-lo` for a number), never a flat fill. Nothing
-  else. Everything else is
+  switch in its on state, and on a dashboard its bars and the countries a
+  map counts, in the mark's gradient (`--mark-hi` to `--mark-lo`), never a
+  flat fill. A dashboard's numbers, its navigation and its icons keep the
+  text's ink. Nothing else. Everything else is
   `variant="secondary"` or `"ghost"`; a destructive action is
   `variant="danger"` and carries a mark. The composer's Stop is `--bad`.
 - **Status has its own colours.** `--ok` for done, `--bad` for failed and

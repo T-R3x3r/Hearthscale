@@ -9594,7 +9594,8 @@ a.hs-docs-card:hover {
  * The usage dashboard: a page on the shell's colour field under a floating
  * glass bar, as the site's navigation floats once its page scrolls, and its
  * figures, charts, tables and maps on glass tiles in a bento grid. The
- * accent is the mark's gold, top to bottom, never a flat fill.
+ * mark's gold, top to bottom and never a flat fill, colours only the bars
+ * and the map.
  * ------------------------------------------------------------------------- */
 
 .hs-dashboard {
@@ -9616,19 +9617,10 @@ a.hs-docs-card:hover {
   background-size: 140px 140px;
 }
 
-/* The gradient a page's gold marks are filled with; it takes no room. */
-.hs-dashboard-defs {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-.hs-dashboard-gold-hi,
 .hs-world-map-hi {
   stop-color: var(--mark-hi);
 }
 
-.hs-dashboard-gold-lo,
 .hs-world-map-lo {
   stop-color: var(--mark-lo);
 }
@@ -9716,10 +9708,6 @@ a.hs-docs-card:hover {
 
 .hs-dashboard-link > .hs-glyph {
   flex: none;
-}
-
-.hs-dashboard-link[aria-current='page'] > .hs-glyph path {
-  fill: url('#hs-dashboard-gold');
 }
 
 .hs-dashboard-link:focus-visible {
@@ -9896,10 +9884,7 @@ a.hs-docs-card:hover {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: transparent;
-  background: linear-gradient(180deg, var(--figure-hi), var(--figure-lo));
-  -webkit-background-clip: text;
-  background-clip: text;
+  color: var(--text);
 }
 
 /* Figures inside a tile lie on the tile itself, one under the other, a

@@ -122,10 +122,9 @@ through a checkbox, with no script. `Bento` lays `BentoTile`s on twelve
 columns, a quarter or a third tile taking half the row under 1100px and
 every tile the whole row under 720px; `Figures` are glass tiles of
 headline numbers across the grid, and lie flat on a tile they stand in.
-The accent is the mark's gold, top to bottom: the bars of `BarSeries`, a
-headline number (`--figure-hi`, `--figure-lo`, deeper on the light window
-so it reads), the counted countries of `WorldMap` and its scale, and the
-mark of the link on screen. Nothing is filled with the flat accent.
+The mark's gold, top to bottom, colours only the bars of `BarSeries` and the
+counted countries of `WorldMap` and its scale; headline numbers and the
+link on screen keep the text's ink. Nothing is filled with the flat accent.
 
 `WorldMap` draws `src/world-paths.ts`, which `scripts/world-map.mjs`
 writes at each build: Natural Earth's 1:110m countries (public domain) from
@@ -181,7 +180,7 @@ one for `[data-theme='light']`:
 | Surfaces | `--bg` `--fadeL` `--glassrgb` `--glassa` `--glass` `--wino` `--panergb` `--pane` `--gloss` `--glossline` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg` `--tiprgb` `--tipa` `--tipbg` `--tipline` `--glimmer` `--plate` `--plate-menu` |
 | Text     | `--text` `--mut` `--dim` `--link` `--capt` `--capt-close`                                                                                                                                                                                                |
 | States   | `--hov` `--hov-page` `--act` `--btnhov` `--focus` `--selection` `--selection-ink` `--ok` `--warn` `--bad` `--bad-ink` `--info`                                                                                                                           |
-| Accent   | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow` `--accent-shadow-off` `--accent-glow` `--accent-sheen` `--accent-bevel` `--accent-glimmer` `--mark-hi` `--mark-lo` `--figure-hi` `--figure-lo` `--map-floor`             |
+| Accent   | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow` `--accent-shadow-off` `--accent-glow` `--accent-sheen` `--accent-bevel` `--accent-glimmer` `--mark-hi` `--mark-lo` `--map-floor`                                         |
 | Chat     | `--bubu` `--bubut` `--chip-*` `--diff-*` `--chat-size` `--chat-lh`                                                                                                                                                                                       |
 | Overlays | `--scrim` `--scrim-ink` `--scrim-soft` `--drop-border` `--scrim-dialog` `--scrim-walk` `--avatar-plate` `--scroll` `--scrollhov` `--scroll-size`                                                                                                         |
 | Corners  | `--r` `--r-ctl` `--r-card` `--r-tile` `--r-sm` `--r-round` `--r-pill` `--r-icon` `--switch-radius` `--switch-thumb-radius`                                                                                                                               |
