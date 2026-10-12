@@ -189,7 +189,7 @@ pub struct Router {
     api_key: String,
     http: reqwest::Client,
     /// The router's own status per model id, kept current by the event
-    /// stream and by every listing.
+    /// stream and by every listing, and emptied once its process ends.
     pub models: Arc<Mutex<HashMap<String, RouterModel>>>,
     /// Woken on every status change, so a load can wait without polling.
     pub changed: Arc<tokio::sync::Notify>,
@@ -707,6 +707,32 @@ impl Router {
     /// The child's exit status once it has ended, or none while it runs.
     pub fn exited(&self) -> Option<std::process::ExitStatus> {
         self.child.lock().unwrap().try_wait().ok().flatten()
+    }
+
+    /// Empties the status map of a router whose process has ended: every
+    /// model it held or was loading left memory with the process, and a
+    /// frame says so for each.
+    pub fn ended(&self) {
+        let held: Vec<String> = self
+            .models
+            .lock()
+            .unwrap()
+            .drain()
+            .filter(|(_, model)| {
+                matches!(model.status, RouterStatus::Loaded | RouterStatus::Loading)
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for id in held {
+            let _ = self.events.send(ControlEvent::ModelResidency {
+                model_id: id,
+                state: catalog_state(RouterStatus::Unloaded),
+                progress: None,
+                load: None,
+                waiting: None,
+            });
+        }
+        self.changed.notify_waiters();
     }
 
     pub fn kill(&self) {
