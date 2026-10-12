@@ -395,16 +395,14 @@ export class Telemetry {
     this.changed();
   }
 
-  /** Takes a batch out of the queue: the api took it, or can never take
-   *  it. A batch it took joins the sent events. */
-  private async settle(batch: DesktopEvent[], sent: boolean): Promise<void> {
+  /** Moves a batch that left this computer from the queue to the sent
+   *  events: the api took it, or can never take it. */
+  private async settle(batch: DesktopEvent[]): Promise<void> {
     const ids = new Set(batch.map((e) => e.id));
     this.queue = this.queue.filter((e) => !ids.has(e.id));
     await writeLines(this.file('queue'), this.queue);
-    if (sent) {
-      this.sent = [...[...batch].reverse(), ...this.sent].slice(0, TELEMETRY_SENT_KEPT);
-      await writeLines(this.file('sent'), this.sent);
-    }
+    this.sent = [...[...batch].reverse(), ...this.sent].slice(0, TELEMETRY_SENT_KEPT);
+    await writeLines(this.file('sent'), this.sent);
     this.changed();
   }
 
@@ -538,10 +536,10 @@ export class Telemetry {
         const refused = (answer as TelemetryAnswer | null)?.refused ?? [];
         for (const r of refused)
           console.error(`usage events: the api refused ${r.id}: ${r.reason} ${r.field ?? ''}`);
-        await this.serial(() => this.settle(batch, true));
+        await this.serial(() => this.settle(batch));
       } else if (status === 400 || status === 413) {
         console.error(`usage events: the api can never take a batch (HTTP ${status}); dropped`);
-        await this.serial(() => this.settle(batch, false));
+        await this.serial(() => this.settle(batch));
       } else {
         console.log(`usage events: the api did not take the batch (HTTP ${status})`);
         return false;
