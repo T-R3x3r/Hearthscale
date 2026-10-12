@@ -47,7 +47,6 @@ import { FileDefaults } from './file-defaults.ts';
 import { SYSTEM_APP } from '../shared/system-app.ts';
 import { WebSurfaces } from './web-surfaces.ts';
 import { Telemetry } from './telemetry.ts';
-import type { DesktopRecord } from '../shared/telemetry.ts';
 import { answer, hear, setShellPage } from './window-channels.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
@@ -340,10 +339,7 @@ async function start(): Promise<void> {
   });
   answer('hs:telemetry:state', () => telemetry.state());
   answer('hs:telemetry:share', (_event, on: unknown) => telemetry.setSharing(on === true));
-  hear('hs:telemetry:record', (_event, recorded: unknown) => {
-    if (typeof recorded === 'object' && recorded !== null)
-      telemetry.record(recorded as DesktopRecord);
-  });
+  hear('hs:telemetry:record', (_event, recorded: unknown) => telemetry.fromWindow(recorded));
   hear('hs:telemetry:account', (_event, hint: unknown) => {
     telemetry.accountMoved(
       hint === 'onboarding' || hint === 'account' || hint === 'providers' || hint === 'signed_out'

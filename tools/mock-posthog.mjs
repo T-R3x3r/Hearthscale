@@ -144,9 +144,9 @@ function answerPostHogJs(req, res, raw) {
 createServer((req, res) => {
   const raw = [];
   req.on('data', (chunk) => raw.push(chunk));
-  let body = '';
-  req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
+    // Decoded whole: a character can lie across two chunks.
+    const body = Buffer.concat(raw).toString();
     if (req.url?.startsWith('/api/projects/')) return answerQuery(req, res, body);
     if (req.url === '/mode' && req.method === 'POST') {
       mode = JSON.parse(body).mode;

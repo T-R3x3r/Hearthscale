@@ -30,8 +30,13 @@ export async function readSettings(file: string): Promise<Record<string, unknown
 }
 
 export async function writeSettings(file: string, settings: object): Promise<void> {
+  await writeWhole(file, `${JSON.stringify(settings, null, 2)}\n`);
+}
+
+/** Writes the file through a temporary file and a rename. */
+export async function writeWhole(file: string, text: string): Promise<void> {
   const temp = join(dirname(file), `.${basename(file)}.${randomBytes(4).toString('hex')}.tmp`);
-  await writeFile(temp, `${JSON.stringify(settings, null, 2)}\n`);
+  await writeFile(temp, text);
   await rename(temp, file).catch(async (e: unknown) => {
     await rm(temp, { force: true });
     throw e;

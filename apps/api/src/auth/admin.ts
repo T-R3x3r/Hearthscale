@@ -46,7 +46,7 @@ export async function resolveActor(req: Request): Promise<AdminActor | null> {
   };
 }
 
-/** Attached by `requireAdmin` so handlers don't resolve the actor twice. */
+/** Attached by `admitAdmin` so handlers don't resolve the actor twice. */
 interface AdminRequest extends Request {
   actor?: AdminActor;
 }

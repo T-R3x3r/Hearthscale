@@ -7,7 +7,20 @@
 import type { DesktopEvent } from '@hearthscale/contract';
 
 /** The properties the main process sets on every desktop event. */
-type Common = 'app_version' | 'os' | 'os_version' | 'arch' | 'account_id';
+export const COMMON_PROPERTIES = ['app_version', 'os', 'os_version', 'arch', 'account_id'] as const;
+type Common = (typeof COMMON_PROPERTIES)[number];
+
+/** The events only the main process records: the installation, its starts
+ *  and its time, and the account's links, which it reads from the
+ *  platform. */
+export const MAIN_EVENTS = [
+  'installation_created',
+  'app_started',
+  'app_updated',
+  'app_usage',
+  'account_linked',
+  'account_unlinked',
+] as const;
 
 type Own<P> = P extends unknown ? Omit<P, Common> : never;
 

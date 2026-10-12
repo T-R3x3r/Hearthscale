@@ -39,8 +39,8 @@ const BATCH_EVENTS: usize = 100;
 /// The sent events kept for the person to read.
 const SENT_KEPT: usize = 200;
 
-/// How long one batch waits for the api, which waits up to 10 seconds for
-/// PostHog before it answers.
+/// How long a call to the api waits: a batch, which the api answers after
+/// it waited up to 10 seconds for PostHog, or a read of the directory.
 const ANSWER_SECONDS: u64 = 15;
 /// How long the send at quit may hold the Server's exit.
 const QUIT_SECONDS: u64 = 20;
@@ -509,6 +509,7 @@ pub async fn run(state: crate::state::SharedState) {
     });
     let mut wait = SEND_SECONDS;
     loop {
+        learn_account(&state).await;
         match send(&state).await {
             Ok(()) => wait = SEND_SECONDS,
             Err(e) => {
@@ -520,6 +521,28 @@ pub async fn run(state: crate::state::SharedState) {
             }
         }
         tokio::time::sleep(Duration::from_secs(wait)).await;
+    }
+}
+
+/// Reads the account's usage id from the directory while the switch is on
+/// and this Server keeps a token with no usage id beside it, so that its
+/// events carry `account_id` while it is linked. A read that fails is
+/// logged and made again before the next send.
+async fn learn_account(state: &AppState) {
+    if !state.telemetry.sharing()
+        || crate::link::stored_token().is_none_or(|stored| stored.account_id.is_some())
+    {
+        return;
+    }
+    let read = tokio::time::timeout(
+        Duration::from_secs(ANSWER_SECONDS),
+        crate::link::directory(&state.http),
+    )
+    .await;
+    match read {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => tracing::warn!("the account of the usage events not read: {e:#}"),
+        Err(_) => tracing::warn!("the account of the usage events not read: no answer in time"),
     }
 }
 
@@ -807,7 +830,7 @@ fn format(text: &str) -> Option<&'static str> {
 
 /// Whether a model name fits the contract: `custom`,
 /// `catalogue:<a>/<b>`, `huggingface:<owner>/<repo>` with the path of a
-/// file, or `github:<owner>/<repo>/<release>`.
+/// file, or `github:<owner>/<repo>/<release>` with the name of a file.
 fn fits_model(name: &str) -> bool {
     let path_part = |part: &str| {
         !part.is_empty()
@@ -824,9 +847,12 @@ fn fits_model(name: &str) -> bool {
             || name
                 .strip_prefix("catalogue:")
                 .is_some_and(|rest| words(rest, 2))
-            || name
-                .strip_prefix("github:")
-                .is_some_and(|rest| words(rest, 3))
+            || name.strip_prefix("github:").is_some_and(|rest| {
+                let parts: Vec<&str> = rest.split('/').collect();
+                matches!(parts.len(), 3 | 4)
+                    && parts[..3].iter().all(|part| word(part, 200))
+                    && parts[3..].iter().all(|part| path_part(part))
+            })
             || name.strip_prefix("huggingface:").is_some_and(|rest| {
                 let parts: Vec<&str> = rest.split('/').collect();
                 parts.len() >= 2
@@ -837,17 +863,23 @@ fn fits_model(name: &str) -> bool {
 }
 
 /// A model as the weekly reports name it, where that fits the contract;
-/// else its Hugging Face repository alone, else `custom`.
+/// else its source alone, the Hugging Face repository or the GitHub
+/// release, without the file; else `custom`.
 fn model_name(state: &AppState, model: &ModelRecord) -> String {
     let name = crate::reports::identity(state, model);
     if fits_model(&name) {
         return name;
     }
-    let repository = name.strip_prefix("huggingface:").and_then(|rest| {
-        let mut parts = rest.split('/');
-        Some(format!("huggingface:{}/{}", parts.next()?, parts.next()?))
-    });
-    repository
-        .filter(|repository| fits_model(repository))
+    let source = [("huggingface:", 2), ("github:", 3)]
+        .into_iter()
+        .find_map(|(kind, parts)| {
+            let rest = name.strip_prefix(kind)?;
+            Some(format!(
+                "{kind}{}",
+                rest.split('/').take(parts).collect::<Vec<_>>().join("/")
+            ))
+        });
+    source
+        .filter(|source| fits_model(source))
         .unwrap_or_else(|| "custom".to_owned())
 }

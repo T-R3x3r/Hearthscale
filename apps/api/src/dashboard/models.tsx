@@ -7,6 +7,7 @@ import {
   Table,
   count,
   decimal,
+  gigabytes,
   named,
   num,
   percent,
@@ -140,7 +141,6 @@ export async function models(): Promise<Page> {
       LIMIT 20`),
   ]);
 
-  const gigabytes = (value: unknown) => `${count(value)} GB`;
   /** A graphics device's words: none where the Server has none, and not
    *  known where no start of the Server was seen. */
   const device = (known: unknown, gpu: unknown) =>

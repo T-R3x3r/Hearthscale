@@ -1,5 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ThemeRoot, renderToStaticMarkup } from '@hearthscale/ui/server';
+import { contentSecurityPolicy } from './csp.js';
 
 /** Sets the page's scheme from the system's, and follows a change of it;
  *  the one inline script of every page the api draws. */
@@ -11,9 +12,12 @@ scheme();
 dark.addEventListener('change', scheme);
 `;
 
+/** The Content Security Policy of every page `htmlPage` draws. */
+export const PAGE_POLICY = contentSecurityPolicy([SCHEME]);
+
 /** A page the api draws, as a whole document: the design system's
  *  stylesheet, and `body` inside the theme's root in the system's scheme. */
-export function htmlPage(title: string, body: ReactNode, rootStyle: CSSProperties): string {
+export function htmlPage(title: string, body: ReactNode): string {
   return `<!doctype html>${renderToStaticMarkup(
     <html lang="en">
       <head>
@@ -23,7 +27,7 @@ export function htmlPage(title: string, body: ReactNode, rootStyle: CSSPropertie
         <link rel="stylesheet" href="/ui/ui.css" />
       </head>
       <body style={{ margin: 0 }}>
-        <ThemeRoot style={rootStyle}>{body}</ThemeRoot>
+        <ThemeRoot>{body}</ThemeRoot>
         <script dangerouslySetInnerHTML={{ __html: SCHEME }} />
       </body>
     </html>,

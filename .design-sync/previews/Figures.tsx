@@ -1,8 +1,8 @@
 import { BentoTile, Figures } from '@hearthscale/ui';
 
-// Headline numbers on glass tiles, each the name of what it counts over the number in the mark's
-// gold, and on hover how a number is counted where the name cannot say it. Inside a tile they lie
-// on it, one under the other.
+// Headline numbers on glass tiles, each the name of what it counts over the number, and on hover
+// how a number is counted where the name cannot say it. Inside a tile they lie on it, one under
+// the other.
 
 /** Four counts side by side. */
 export function Counts() {

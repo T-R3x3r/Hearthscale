@@ -9,7 +9,7 @@ import {
 } from '@hearthscale/ui';
 
 // A dashboard's page: the floating glass bar with the lockup and the links, the page on screen on
-// a glass plate with its mark in gold, and the page's title over what it shows.
+// a glass plate, and the page's title over what it shows.
 
 const PAGES = [
   { href: '/', name: 'Overview', icon: <ChartGlyph size={14} /> },

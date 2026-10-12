@@ -730,7 +730,7 @@ pub async fn stream_chat(
             .feed(&chunk)
             .map_err(|words| ModelError::new("upstream_unavailable", words, provider))?;
         for frame in parsed {
-            if let Some(raw) = frame.get("error") {
+            if let Some(raw) = frame.get("error").filter(|raw| !raw.is_null()) {
                 let (named, message) = stated(raw);
                 let message = message.unwrap_or_else(|| raw.to_string());
                 return Err(failure(named.unwrap_or("engine_failed"), message, provider));

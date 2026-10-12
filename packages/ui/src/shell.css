@@ -324,7 +324,8 @@
   box-shadow: var(--gloss-edge);
 }
 
-.hs-frame-grain {
+.hs-frame-grain,
+.hs-dashboard::after {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -9605,16 +9606,11 @@ a.hs-docs-card:hover {
   background-attachment: fixed;
 }
 
-/* The grain the frame lays over its colour field. */
+/* The frame's grain over the dashboard's colour field, fixed to the
+   window. */
 .hs-dashboard::after {
   content: '';
   position: fixed;
-  inset: 0;
-  z-index: 90;
-  pointer-events: none;
-  opacity: var(--grain);
-  background-image: var(--grain-image);
-  background-size: 140px 140px;
 }
 
 .hs-world-map-hi {
@@ -9776,10 +9772,6 @@ a.hs-docs-card:hover {
   gap: calc(var(--space) * 4);
   min-width: 0;
   padding: calc(var(--space) * 5);
-}
-
-.hs-bento-tile[data-span='3'] {
-  grid-column: span 3;
 }
 
 .hs-bento-tile[data-span='4'] {
@@ -10104,12 +10096,11 @@ a.hs-docs-card:hover {
   );
 }
 
-/* A middle screen: quarter and third tiles take half the grid, two-third
-   tiles the whole row, a tile's aside goes under what it holds, and the
-   links, which no longer fit beside the lockup, fold into a sheet under
-   the bar that the menu button opens. */
+/* A middle screen: tiles of four to seven columns take half the grid,
+   eight-column tiles the whole row, a tile's aside goes under what it
+   holds, and the links, which do not fit beside the lockup, fold into a
+   sheet under the bar that the menu button opens. */
 @media (width < 1100px) {
-  .hs-bento-tile[data-span='3'],
   .hs-bento-tile[data-span='4'],
   .hs-bento-tile[data-span='5'],
   .hs-bento-tile[data-span='6'],

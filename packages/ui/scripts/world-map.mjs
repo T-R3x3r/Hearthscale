@@ -17,7 +17,7 @@ import countries from 'i18n-iso-countries';
 import { format, resolveConfig } from 'prettier';
 import { feature } from 'topojson-client';
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, 'src/world-paths.ts');
 // Resolved rather than joined: a hoisted install puts the package in the
 // workspace root's node_modules, not this one's.
