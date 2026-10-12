@@ -12,8 +12,13 @@ interface Session {
   user: { email: string; name: string };
 }
 
-function returnPath(value: unknown): string | null {
-  return typeof value === 'string' && /^\/api\/link\/[A-Za-z0-9_-]{22}$/.test(value) ? value : null;
+/** Where a sign-in may return to: a device link's approval page, or a page
+ *  of the usage dashboard, which this site's `admin.` host serves. */
+function returnTarget(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  if (/^\/api\/link\/[A-Za-z0-9_-]{22}$/.test(value)) return value;
+  const dashboard = `${location.protocol}//admin.${location.host}`;
+  return URL.canParse(value) && new URL(value).origin === dashboard ? value : null;
 }
 
 export function Account() {
@@ -44,7 +49,7 @@ export function Account() {
   };
 
   useEffect(() => {
-    const target = returnPath(new URLSearchParams(location.search).get('returnTo'));
+    const target = returnTarget(new URLSearchParams(location.search).get('returnTo'));
     setReturnTo(target);
     const token = new URLSearchParams(location.hash.slice(1)).get('login');
     if (token) {
@@ -133,7 +138,7 @@ export function Account() {
     setCode('');
     setLink('');
     setView('email');
-    const target = returnPath(field(result.data, 'returnTo'));
+    const target = returnTarget(field(result.data, 'returnTo'));
     setReturnTo(target);
     history.replaceState(
       null,
