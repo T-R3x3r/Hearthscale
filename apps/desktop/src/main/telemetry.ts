@@ -11,8 +11,8 @@
  * quit. A send that fails doubles the wait up to
  * `TELEMETRY_BACKOFF_SECONDS`, and the queue keeps the events.
  */
-import { randomBytes, randomUUID } from 'node:crypto';
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { appendFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { app, session } from 'electron';
@@ -28,8 +28,14 @@ import {
   type DesktopEvent,
   type TelemetryAnswer,
 } from '@hearthscale/contract';
-import type { DesktopRecord, LinkPlace, UsageState } from '../shared/telemetry.ts';
-import { readSetting, readSettings, writeSetting, writeSettings } from './setting-file.ts';
+import {
+  COMMON_PROPERTIES,
+  MAIN_EVENTS,
+  type DesktopRecord,
+  type LinkPlace,
+  type UsageState,
+} from '../shared/telemetry.ts';
+import { readSettings, writeSettings, writeWhole } from './setting-file.ts';
 
 /** How long one send may wait for the api's answer: longer than the api's
  *  own 10 seconds before it answers 503. */
@@ -119,15 +125,18 @@ async function writeLines(file: string, events: DesktopEvent[]): Promise<void> {
     await rm(file, { force: true });
     return;
   }
-  const temp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
-  await writeFile(temp, events.map((e) => `${JSON.stringify(e)}\n`).join(''));
-  await rename(temp, file).catch(async (e: unknown) => {
-    await rm(temp, { force: true });
-    throw e;
-  });
+  await writeWhole(file, events.map((e) => `${JSON.stringify(e)}\n`).join(''));
 }
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const isAnswer = (body: unknown): body is TelemetryAnswer =>
+  typeof body === 'object' &&
+  body !== null &&
+  'ok' in body &&
+  body.ok === true &&
+  'refused' in body &&
+  Array.isArray(body.refused);
 
 export class Telemetry {
   private queue: DesktopEvent[] = [];
@@ -153,6 +162,7 @@ export class Telemetry {
   private reading: Promise<void> | null = null;
   /** This start told this computer's Server the installation's id. */
   private told = false;
+  private telling: Promise<void> = Promise.resolve();
   /** The running and foreground time since the last `app_usage`. */
   private usage = { since: Date.now(), focused: 0, focusedSince: null as number | null };
   private changed: () => void = () => {};
@@ -166,6 +176,9 @@ export class Telemetry {
     private readonly previous: string | null,
     private account: string | null,
     private sharing: boolean,
+    /** The switch this computer's Server is to take, while it has not taken
+     *  it yet. */
+    private serverSwitch: boolean | null,
     private readonly osVersion: string | null,
     /** The platform on the window's attachment, while it answers. */
     private readonly client: () => Client | null,
@@ -182,19 +195,26 @@ export class Telemetry {
     const previous = typeof held?.version === 'string' ? held.version : null;
     const account = typeof held?.account === 'string' ? held.account : null;
     await writeSettings(file, { id, version: app.getVersion(), ...(account && { account }) });
+    const switchFile = join(dir, 'sharing.json');
+    const switches = await readSettings(switchFile);
+    const sharing = switches === null ? true : switches.on;
+    if (typeof sharing !== 'boolean') throw new Error(`${switchFile} holds no on setting.`);
     const telemetry = new Telemetry(
       dir,
       id,
       held === null,
       previous,
       account,
-      (await readSetting(join(dir, 'sharing.json'), 'on')) ?? true,
+      sharing,
+      typeof switches?.server === 'boolean' ? switches.server : null,
       await systemVersion(),
       client,
     );
     if (telemetry.sharing) {
       telemetry.queue = await readLines(telemetry.file('queue'));
       telemetry.capQueue();
+    } else {
+      await rm(telemetry.file('queue'), { force: true });
     }
     telemetry.sent = await readLines(telemetry.file('sent'));
     return telemetry;
@@ -253,15 +273,36 @@ export class Telemetry {
     return { sharing: this.sharing, queue: [...this.queue], sent: [...this.sent] };
   }
 
-  /** Tells this computer's Server the installation's id, once each start:
+  /** Tells this computer's Server the installation's id, once each start,
+   *  and the switch the person set here while the Server has not taken it:
    *  now, when the Server comes up, and at each send until it answered. */
   serverUp(): void {
     void this.tell();
   }
 
-  private async tell(): Promise<void> {
+  /** One telling at a time, so the Server takes the switches in the order
+   *  the person set them. */
+  private tell(): Promise<void> {
+    this.telling = this.telling.then(() => this.tellNow());
+    return this.telling;
+  }
+
+  private async tellNow(): Promise<void> {
     const client = this.client();
-    if (this.told || !client) return;
+    if (!client) return;
+    if (this.serverSwitch !== null) {
+      const on = this.serverSwitch;
+      try {
+        await client.models.shareTelemetry(on);
+        if (this.serverSwitch === on) {
+          this.serverSwitch = null;
+          await this.saveSwitches();
+        }
+      } catch (e) {
+        console.log(`usage events: the Server's switch waits: ${words(e)}`);
+      }
+    }
+    if (this.told) return;
     try {
       await client.models.tellInstallation(this.installation);
       this.told = true;
@@ -270,15 +311,21 @@ export class Telemetry {
     }
   }
 
+  /** `sharing.json`: the switch, and the Server's switch while it waits. */
+  private saveSwitches(sharing = this.sharing, server = this.serverSwitch): Promise<void> {
+    return writeSettings(join(this.dir, 'sharing.json'), {
+      on: sharing,
+      ...(server !== null && { server }),
+    });
+  }
+
   /** The switch, and this computer's Server's with it. Off deletes the
    *  queue at once and stops the sends; on starts recording from now. */
   async setSharing(on: boolean): Promise<UsageState> {
     if (on === this.sharing) return this.state();
-    await writeSetting(join(this.dir, 'sharing.json'), 'on', on);
+    await this.saveSwitches(on, on);
     this.sharing = on;
-    await this.client()
-      ?.models.shareTelemetry(on)
-      .catch((e: unknown) => console.log(`usage events: the Server's switch stays: ${words(e)}`));
+    this.serverSwitch = on;
     if (on) {
       this.usage = {
         since: Date.now(),
@@ -298,6 +345,7 @@ export class Telemetry {
       await this.serial(() => rm(this.file('queue'), { force: true }));
     }
     this.changed();
+    await this.tell();
     return this.state();
   }
 
@@ -322,6 +370,19 @@ export class Telemetry {
       return;
     }
     void this.serial(() => this.enqueue(checked.data as DesktopEvent));
+  }
+
+  /** Records an event the window sends: not one of `MAIN_EVENTS`, and
+   *  without the properties this process sets. */
+  fromWindow(sent: unknown): void {
+    if (typeof sent !== 'object' || sent === null) return;
+    const { event, properties } = sent as { event?: unknown; properties?: unknown };
+    if (typeof event !== 'string' || (MAIN_EVENTS as readonly string[]).includes(event)) return;
+    if (typeof properties !== 'object' || properties === null) return;
+    const own = Object.entries(properties).filter(
+      ([key]) => !(COMMON_PROPERTIES as readonly string[]).includes(key),
+    );
+    this.record({ event, properties: Object.fromEntries(own) } as DesktopRecord);
   }
 
   /** What the window tells of the account: a link the person started
@@ -423,9 +484,10 @@ export class Telemetry {
   }
 
   /** Reads the platform's account: its service's origin, whether it is
-   *  linked, and the account's id while it is, from the account service at
-   *  the first read and after each new link. A change seen here records a
-   *  link the person started in this window, and the end of a link. */
+   *  linked, and the account's usage id while it is, from the account
+   *  service at the first read and after each new link. A change seen here
+   *  records a link the person started in this window, and the end of a
+   *  link. */
   private readAccount(): Promise<void> {
     this.reading ??= (async () => {
       const client = this.client();
@@ -533,8 +595,13 @@ export class Telemetry {
         return false;
       }
       if (status === 200) {
-        const refused = (answer as TelemetryAnswer | null)?.refused ?? [];
-        for (const r of refused)
+        // A 200 that is not the api's answer, from anything between this
+        // computer and the api, took nothing.
+        if (!isAnswer(answer)) {
+          console.log(`usage events: ${this.origin} answered 200 with no answer of the api`);
+          return false;
+        }
+        for (const r of answer.refused)
           console.error(`usage events: the api refused ${r.id}: ${r.reason} ${r.field ?? ''}`);
         await this.serial(() => this.settle(batch));
       } else if (status === 400 || status === 413) {
