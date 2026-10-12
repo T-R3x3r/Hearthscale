@@ -16,6 +16,10 @@ pub enum LocalEvent {
     /// A plan record was written or removed; readers fetch the plans.
     #[serde(rename = "plan/changed")]
     PlanChanged { digest: String },
+    /// The usage data switch, the events not sent yet or the sent ones
+    /// changed; readers fetch `/local/telemetry`.
+    #[serde(rename = "telemetry/changed")]
+    TelemetryChanged,
 }
 
 pub struct Events {

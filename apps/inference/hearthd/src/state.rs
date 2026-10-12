@@ -392,6 +392,8 @@ impl AppState {
             }
         }
         let reloads = last_loads(&models);
+        let events = Events::default();
+        let telemetry = crate::telemetry::Telemetry::open(events.local.clone())?;
         Ok(Arc::new(AppState {
             catalog_version: catalog.catalog_version.clone(),
             tiers: catalog.tiers.clone(),
@@ -411,13 +413,13 @@ impl AppState {
             freed: tokio::sync::Notify::new(),
             journal: crate::memory::Journal::default(),
             reports: tokio::sync::Mutex::new(()),
-            telemetry: crate::telemetry::Telemetry::open()?,
+            telemetry,
             contexts: std::sync::Mutex::new(Default::default()),
             bases: std::sync::Mutex::new(last_bases()),
             jobs: std::sync::Mutex::new(HashMap::new()),
             media: std::sync::Mutex::new(crate::memory::media::History::read()),
             reloads: std::sync::Mutex::new(reloads),
-            events: Events::default(),
+            events,
             token,
             http: reqwest::Client::new(),
             endpoint_id: key.public(),
@@ -888,6 +890,12 @@ impl AppState {
                 None => return Ok(()),
                 Some(status) => {
                     tracing::warn!("{kind} router ended with {status}; starting it again");
+                    let build = self.engines.lock().unwrap().selected.get(kind).cloned();
+                    crate::telemetry::runtime_failed(
+                        self,
+                        &build.unwrap_or_default(),
+                        "engine_failed",
+                    );
                     routers.remove(kind);
                 }
             }
@@ -926,6 +934,12 @@ impl AppState {
                 self.router_errors.lock().unwrap().remove(kind);
             }
             Err(e) => {
+                let build = self.engines.lock().unwrap().selected.get(kind).cloned();
+                crate::telemetry::runtime_failed(
+                    self,
+                    &build.unwrap_or_default(),
+                    crate::fail::code(&e),
+                );
                 self.router_errors
                     .lock()
                     .unwrap()
@@ -1398,6 +1412,20 @@ impl AppState {
                 Attempt::Loaded(loaded) => return Ok(*loaded),
                 Attempt::Wait(reason) => {
                     if since.elapsed() > WAIT_LIMIT {
+                        let build = self
+                            .engines
+                            .lock()
+                            .unwrap()
+                            .selected
+                            .get(&model.engine)
+                            .cloned();
+                        crate::telemetry::load_finished(
+                            self,
+                            &model,
+                            &build.unwrap_or_default(),
+                            since.elapsed().as_secs_f64(),
+                            Err("no_capacity"),
+                        );
                         self.events.control(ControlEvent::ModelResidency {
                             model_id: id.to_owned(),
                             state: CatalogModelState::Present,
@@ -1508,6 +1536,7 @@ impl AppState {
             router.unload(id).await?;
             self.touch(id, Runtime::unloaded);
         }
+        let began = Instant::now();
         let (server, build, spacing) = {
             let engines = self.engines.lock().unwrap();
             (
@@ -1595,10 +1624,26 @@ impl AppState {
                 let reason =
                     crate::memory::crowded_words(&label, need_mib, free_mib, commit, least);
                 self.journal.note(format!("Refused {label}: {reason}"));
+                let seconds = began.elapsed().as_secs_f64();
+                crate::telemetry::load_finished(
+                    self,
+                    model,
+                    &build,
+                    seconds,
+                    Err("model_unavailable"),
+                );
                 return Err(fail("model_unavailable", reason));
             }
             Decision::Refuse { reason } => {
                 self.journal.note(format!("Refused {label}: {reason}"));
+                let seconds = began.elapsed().as_secs_f64();
+                crate::telemetry::load_finished(
+                    self,
+                    model,
+                    &build,
+                    seconds,
+                    Err("model_unavailable"),
+                );
                 return Err(fail("model_unavailable", reason));
             }
         };
@@ -1727,6 +1772,7 @@ impl AppState {
         let _plan = self.residency.lock().await;
         if outcome.status == RouterStatus::Failed {
             record(false, None, None);
+            crate::telemetry::load_finished(self, model, &build, seconds, Err("model_unavailable"));
             let reason = router.failure(id, outcome.exit_code);
             self.touch(id, |r| {
                 r.unloaded();
@@ -1747,6 +1793,13 @@ impl AppState {
                     r.failed = Some(reason.clone());
                 });
                 self.freed.notify_waiters();
+                crate::telemetry::load_finished(
+                    self,
+                    model,
+                    &build,
+                    seconds,
+                    Err("invalid_config"),
+                );
                 return Err(fail("invalid_config", reason));
             }
         }
@@ -1756,7 +1809,19 @@ impl AppState {
             0
         };
         let measured = self.measure(id, &router, &build, &claim, projector_mib, &before);
-        record(true, router.status(id).and_then(|m| m.n_ctx), measured);
+        let context = router.status(id).and_then(|m| m.n_ctx);
+        crate::telemetry::load_finished(
+            self,
+            model,
+            &build,
+            seconds,
+            Ok(crate::telemetry::Loaded {
+                context,
+                layers: router.layers(id),
+                measured: measured.as_ref().map(|(claim, _)| claim.clone()),
+            }),
+        );
+        record(true, context, measured);
         self.reloads
             .lock()
             .unwrap()
@@ -2900,6 +2965,8 @@ impl AppState {
     ) {
         let total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
         let id = model.id.clone();
+        let began = Instant::now();
+        let downloaded = local.is_none();
         let mut ended = if let Some(local) = local {
             let outcome = tokio::task::block_in_place(|| {
                 crate::local_import::copy(model.clone(), &local, &cancel, |received| {
@@ -2935,7 +3002,8 @@ impl AppState {
         if cancel.load(Ordering::Acquire) {
             ended = Ok(Fetched::Cancelled);
         }
-        let (state, failure) = match ended {
+        let finished = model.clone();
+        let (state, failure, error_kind) = match ended {
             Ok(Fetched::Landed) => match library::write_record(model) {
                 Ok(record) => {
                     self.put(record);
@@ -2945,12 +3013,20 @@ impl AppState {
                         );
                         self.download_intents.lock().unwrap().remove(&id);
                     }
-                    (CatalogModelState::Present, None)
+                    (CatalogModelState::Present, None, None)
                 }
-                Err(e) => (CatalogModelState::Absent, Some(format!("{e:#}"))),
+                Err(e) => (
+                    CatalogModelState::Absent,
+                    Some(format!("{e:#}")),
+                    Some(crate::fail::code(&e)),
+                ),
             },
-            Ok(Fetched::Cancelled) => (CatalogModelState::Absent, None),
-            Err(e) => (CatalogModelState::Absent, Some(format!("{e:#}"))),
+            Ok(Fetched::Cancelled) => (CatalogModelState::Absent, None, None),
+            Err(e) => (
+                CatalogModelState::Absent,
+                Some(format!("{e:#}")),
+                Some(crate::fail::code(&e)),
+            ),
         };
         if let Some(reason) = &failure {
             let intent = self.download_intents.lock().unwrap().get(&id).cloned();
@@ -2970,10 +3046,23 @@ impl AppState {
         // The router reads the new section on the next load, which is
         // where the re-read's cost is already weighed against what is
         // running; a finished download unloads nothing by itself.
-        match &failure {
-            Some(reason) => tracing::error!("download of {id} failed: {reason}"),
-            None if state == CatalogModelState::Present => tracing::info!("model {id} ready"),
-            None => tracing::info!("download of {id} cancelled"),
+        let outcome = match &failure {
+            Some(reason) => {
+                tracing::error!("download of {id} failed: {reason}");
+                crate::telemetry::DownloadOutcome::Failed
+            }
+            None if state == CatalogModelState::Present => {
+                tracing::info!("model {id} ready");
+                crate::telemetry::DownloadOutcome::Completed
+            }
+            None => {
+                tracing::info!("download of {id} cancelled");
+                crate::telemetry::DownloadOutcome::Cancelled
+            }
+        };
+        if downloaded {
+            let seconds = began.elapsed().as_secs_f64();
+            crate::telemetry::download_finished(self, &finished, seconds, outcome, error_kind);
         }
         self.events.control(ControlEvent::ModelResidency {
             model_id: id,
