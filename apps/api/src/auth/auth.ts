@@ -1,12 +1,25 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { account, session, user, verification } from '@hearthscale/db';
-import { betterAuth } from 'better-auth';
+import { betterAuth, type GenericEndpointContext } from 'better-auth';
 import { emailOTP, lastLoginMethod } from 'better-auth/plugins';
-import { config, hasAuth, socialProviders } from '../config.js';
+import { config, hasAuth, socialProviders, type SocialProvider } from '../config.js';
 import { getDb } from '../db/client.js';
 import { removePublisher } from '../market/registry.js';
+import { countryOf } from '../telemetry/posthog.js';
+import { recordApiEvent } from '../telemetry/outbox.js';
 import { queueCodeMail } from './code-mail.js';
 import { authHash, CODE_SECONDS } from './code-security.js';
+
+/** The sign-in method of the endpoint that made a session: the email code,
+ *  or the social provider whose callback it is. */
+function signInMethod(ctx: GenericEndpointContext | null): SocialProvider | 'email' | null {
+  if (ctx?.path === '/sign-in/email-otp') return 'email';
+  if (ctx?.path !== '/callback/:id') return null;
+  return socialProviders().find((provider) => provider === ctx.params?.id) ?? null;
+}
+
+const countryOfRequest = (ctx: GenericEndpointContext | null) =>
+  countryOf(ctx?.headers?.get('cf-ipcountry'));
 
 function buildAuth() {
   const db = getDb();
@@ -26,6 +39,24 @@ function buildAuth() {
       socialProviders().map((provider) => [provider, config.auth[provider]]),
     ),
     user: { deleteUser: { enabled: true, beforeDelete: (user) => removePublisher(user.id) } },
+    databaseHooks: {
+      user: {
+        create: {
+          after: (user, ctx) =>
+            recordApiEvent('account_created', user.id, {}, countryOfRequest(ctx)),
+        },
+      },
+      session: {
+        create: {
+          after: async (session, ctx) => {
+            const method = signInMethod(ctx);
+            if (method) {
+              await recordApiEvent('signed_in', session.userId, { method }, countryOfRequest(ctx));
+            }
+          },
+        },
+      },
+    },
     plugins: [
       emailOTP({
         otpLength: 6,

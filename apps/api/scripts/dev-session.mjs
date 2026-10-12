@@ -11,8 +11,10 @@
 import { makeSignature } from 'better-auth/crypto';
 import { createDatabase, createPool, migrateToLatest } from '@hearthscale/db';
 
+// The id has Better Auth's form, 32 letters and digits, which the usage
+// events' `account_id` requires.
 const USER = {
-  id: 'local-dev-user',
+  id: 'LocalDevUser00000000000000000000',
   name: 'Local Dev',
   email: 'local-dev@hearthscale.test',
 };

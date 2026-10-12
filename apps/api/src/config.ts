@@ -65,6 +65,14 @@ export const config = {
     appSlug: (process.env.GITHUB_APP_SLUG ?? 'hearthscale').trim(),
   },
 
+  /** PostHog, where the api forwards usage events: the ingest host and the
+   *  project token. Either unset, `/api/telemetry` answers 503 and the api
+   *  records no events of its own. */
+  posthog: {
+    host: (process.env.POSTHOG_HOST ?? '').trim().replace(/\/+$/, ''),
+    projectToken: (process.env.POSTHOG_PROJECT_TOKEN ?? '').trim(),
+  },
+
   /**
    * Bootstrap for `/admin`. The `user.role` column is the real source of
    * truth; this exists because the first admin cannot be granted through the
@@ -94,6 +102,10 @@ export const hasMail = (): boolean => config.mail.resendApiKey !== '' && config.
 
 /** Whether the api can pass a request on to the inbox. */
 export const hasInbox = (): boolean => hasMail() && config.mail.to !== '';
+
+/** Whether the api can forward usage events to PostHog. */
+export const hasPostHog = (): boolean =>
+  config.posthog.host !== '' && config.posthog.projectToken !== '';
 
 /** Better Auth needs the database and a secret; without them the api serves
  *  no sign-in at all. Email codes also require mail credentials. */

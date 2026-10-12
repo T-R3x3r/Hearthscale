@@ -16,6 +16,7 @@ import { directoryRouter } from './routes/directory.js';
 import { signInRouter } from './routes/sign-in.js';
 import { docsFeedbackRouter } from './routes/docs-feedback.js';
 import { reportsRouter } from './routes/reports.js';
+import { telemetryRouter } from './routes/telemetry.js';
 import { enterpriseRouter } from './routes/enterprise.js';
 import { marketRouter } from './routes/market.js';
 import { marketSiteRouter } from './routes/market-site.js';
@@ -55,7 +56,9 @@ export function createApp(): Express {
   }
 
   // JSON body parsing for the product routes. Mounted here rather than
-  // globally so the static-site path stays untouched.
+  // globally so the static-site path stays untouched. A full batch of usage
+  // events is larger than any other body.
+  app.use('/api/telemetry', express.json({ limit: '512kb' }));
   app.use('/api', express.json({ limit: '64kb' }));
 
   app.use('/api', healthRouter);
@@ -66,6 +69,7 @@ export function createApp(): Express {
   app.use('/api', enterpriseRouter);
   app.use('/api', docsFeedbackRouter);
   app.use('/api', reportsRouter);
+  app.use('/api', telemetryRouter);
   app.use('/api', marketRouter);
 
   // Unknown /api routes → JSON 404.

@@ -47,7 +47,7 @@ directoryRouter.get('/directory/devices', async (req, res) => {
 
   return res.json({
     ok: true,
-    account: { name: self.accountName },
+    account: { id: self.userId, name: self.accountName },
     devices: rows.map((row) => ({
       endpointId: row.endpointId,
       kind: row.kind,
