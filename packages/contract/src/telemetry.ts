@@ -426,6 +426,25 @@ export interface TelemetryAnswer {
   refused: TelemetryRefusal[];
 }
 
+// ---------- Deletion ----------
+
+/** The most ids one deletion request names. */
+export const TELEMETRY_DELETION_IDS = 10;
+
+/**
+ * The body of `POST /api/telemetry/deletion`: the distinct ids whose usage
+ * data PostHog deletes, with their events and replays. Each sender names
+ * its own id: the desktop its installation id, the Server its Server id,
+ * the website its visitor id. The api answers 202 once it has recorded the
+ * request and keeps asking PostHog until PostHog takes it; 400 for a body
+ * that is not this shape, which the sender drops; 429 or 503, which the
+ * sender sends again later.
+ */
+export const telemetryDeletion = z.strictObject({
+  distinct_ids: z.array(uuid).min(1).max(TELEMETRY_DELETION_IDS),
+});
+export type TelemetryDeletion = z.output<typeof telemetryDeletion>;
+
 // ---------- The Server's state ----------
 
 /**
