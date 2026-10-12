@@ -1,10 +1,10 @@
 /**
- * A per-address throttle for an unauthenticated write: at most ten calls a
- * minute from one IP address. Each caller keeps its own count, and drops
- * the counts of past minutes once a minute, so it holds only the
- * addresses of the last two minutes.
+ * A per-address throttle for an unauthenticated write: at most `limit`
+ * calls a minute from one IP address, ten unless a caller names another.
+ * Each caller keeps its own count, and drops the counts of past minutes
+ * once a minute, so it holds only the addresses of the last two minutes.
  */
-export function perMinute(): (ip: string) => boolean {
+export function perMinute(limit = 10): (ip: string) => boolean {
   const seen = new Map<string, { count: number; windowStart: number }>();
   let swept = Date.now();
   return (ip) => {
@@ -21,6 +21,6 @@ export function perMinute(): (ip: string) => boolean {
       return false;
     }
     entry.count += 1;
-    return entry.count > 10;
+    return entry.count > limit;
   };
 }

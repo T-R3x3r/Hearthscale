@@ -8,6 +8,7 @@ import { runMigrations } from './db/client.js';
 import { startCodeMail } from './auth/code-mail.js';
 import { startWatch } from './market/registry.js';
 import { startReportSweep } from './routes/reports.js';
+import { startTelemetryOutbox } from './telemetry/outbox.js';
 
 // Auth and product routes need the shared schema, but a database outage must
 // not stop the process: the health check still answers.
@@ -20,6 +21,7 @@ startWatch();
 
 const stopCodeMail = startCodeMail();
 const stopReportSweep = startReportSweep();
+const stopTelemetryOutbox = startTelemetryOutbox();
 const app = createApp();
 const server = app.listen(config.port, '0.0.0.0', () => {
   console.log(`[api] listening on ${config.port} (${config.nodeEnv})`);
@@ -29,6 +31,7 @@ const shutdown = (sig: string): void => {
   console.log(`[api] ${sig} received, shutting down`);
   stopCodeMail();
   stopReportSweep();
+  stopTelemetryOutbox();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(1), 10_000).unref(); // hard-exit if close hangs
 };

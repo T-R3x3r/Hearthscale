@@ -9,6 +9,7 @@ export {
   session,
   signInMail,
   signInRequest,
+  telemetryOutbox,
   user,
   verification,
   type DocsOpinion,

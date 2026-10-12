@@ -13,6 +13,18 @@ publisher's GitHub releases (`GITHUB_TOKEN`), the scan that withholds a
 failing version, and build verification in `GITHUB_VERIFY_REPO` through
 the GitHub App (`GITHUB_APP_SLUG`, `GITHUB_VERIFY_TOKEN`). `/api/reports`
 stores the Servers' opt-in performance reports, one row per model.
+
+`/api/telemetry` takes batches of usage events from the desktop clients
+and the Servers, checks each against `@hearthscale/contract`'s
+`telemetry.ts`, refuses the ones that do not fit by id, and forwards the
+rest to PostHog's batch capture (`POSTHOG_HOST`, `POSTHOG_PROJECT_TOKEN`)
+with the event's id as PostHog's `uuid`, the country from Cloudflare's
+`CF-IPCountry` and no address. It answers 503 when PostHog is not
+configured, cannot be reached, fails or takes more than 10 seconds, and the
+sender keeps its batch. The api's own events (`account_created`,
+`signed_in`, `device_linked`) wait in `telemetry_outbox` until PostHog
+takes them, across an outage and a restart. For a local run,
+`node tools/mock-posthog.mjs` stands in for PostHog.
 `/api/enterprise/request` mails an organisation's request to `MAIL_TO`, and
 `/api/docs/feedback` keeps a reader's vote on a page. The `/api/admin`
 routes list accounts and roles for `ADMIN_EMAILS`. Social sign-in reads the

@@ -20,6 +20,8 @@ import { getDb } from '../db/client.js';
 import { resolveUser } from '../auth/session.js';
 import { perMinute } from '../throttle.js';
 import { config } from '../config.js';
+import { countryOf } from '../telemetry/posthog.js';
+import { recordApiEvent } from '../telemetry/outbox.js';
 
 /**
  * Device approval requires a signed-in account. Completion requires the
@@ -209,6 +211,12 @@ linkRouter.post('/link/complete', async (req, res) => {
     .insert(linkedDevice)
     .values({ id: randomBytes(12).toString('base64url'), endpointId: link.endpointId, ...device })
     .onConflictDoUpdate({ target: linkedDevice.endpointId, set: { ...device, revokedAt: null } });
+  await recordApiEvent(
+    'device_linked',
+    link.approvedBy,
+    { kind: link.kind },
+    countryOf(req.get('cf-ipcountry')),
+  );
   return res.json({ ok: true, status: 'linked', deviceToken });
 });
 

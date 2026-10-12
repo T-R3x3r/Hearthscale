@@ -1,4 +1,10 @@
-import type { ReportAnswers, ReportDevice, ReportJobs, ReportLoads } from '@hearthscale/contract';
+import type {
+  ApiEvent,
+  ReportAnswers,
+  ReportDevice,
+  ReportJobs,
+  ReportLoads,
+} from '@hearthscale/contract';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -335,4 +341,24 @@ export const modelPerformance = hs.table(
     index('model_performance_model_idx').on(table.model),
     index('model_performance_week_idx').on(table.week),
   ],
+);
+
+// ---------- Usage events ----------
+
+/**
+ * The api's own usage events (an account made, a sign-in, a device linked)
+ * until PostHog takes them. A row is deleted once PostHog took its event,
+ * or 30 days after it was recorded.
+ */
+export const telemetryOutbox = hs.table(
+  'telemetry_outbox',
+  {
+    /** The event's own id, which PostHog keeps as its `uuid`. */
+    id: text('id').primaryKey(),
+    event: jsonb('event').notNull().$type<ApiEvent>(),
+    /** The caller's country as Cloudflare named it, when it named one. */
+    country: text('country'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('telemetry_outbox_created_idx').on(table.createdAt)],
 );
