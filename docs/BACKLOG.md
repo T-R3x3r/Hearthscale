@@ -543,6 +543,10 @@ person's decision or on a step outside the repository.
   and its processor; none is signed. It is signed in the operator's own
   name at `posthog.com/dpa` (or on the project's legal page in PostHog),
   and again in the company's name once a company is registered.
+- **The controller's identity and the legal notice.** The privacy policy
+  names no controller with a postal address, as Art. 13 GDPR asks, and the
+  site has no legal notice (an Impressum where German law applies). Both
+  wait for the company; its country decides which notice the site needs.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The site, the
   documentation, the Marketplace's migrations and the store's live pages
   of `main` are not deployed.

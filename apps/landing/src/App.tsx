@@ -32,6 +32,7 @@ import {
   LEGAL_UPDATED,
   OPERATOR,
   PRIVACY,
+  PRIVACY_EMAIL,
   TERMS,
   type LegalText,
 } from './legal.tsx';
@@ -932,7 +933,8 @@ function Legal({ text }: { text: LegalText }) {
         <h2>{text.contactHeading}</h2>
         <p>
           Hearthscale is operated by {OPERATOR}. Questions? Find us on{' '}
-          <a href={CONTACT_URL}>{CONTACT_NAME}</a>.
+          <a href={CONTACT_URL}>{CONTACT_NAME}</a>. For your data, write to{' '}
+          <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>.
         </p>
       </section>
     </article>

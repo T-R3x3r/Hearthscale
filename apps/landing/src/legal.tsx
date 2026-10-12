@@ -9,6 +9,7 @@ export const LEGAL_UPDATED = '12 October 2026';
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
 export const CONTACT_NAME = 'X / Twitter';
+export const PRIVACY_EMAIL = 'privacy@hearthscale.com';
 
 interface LegalSection {
   heading: string;
@@ -91,7 +92,7 @@ export const PRIVACY: LegalText = {
         'A report never holds your conversations, prompts, AI outputs, files or file names, your name, your account, a device identifier or your computer’s name. It travels encrypted with TLS. We store each model of a report as its own record, with the week and the hardware, not linked to an account or an address. A random number that lets us store a report sent twice only once is kept for 30 days. Because a report holds nothing that identifies you, we cannot find the reports of one person, and they stay with us to improve our recommendations.',
         'You can read every event and report exactly as it leaves, before and after it is sent: See what is sent in Settings › Privacy and on the Server’s Privacy page shows them, and so do the commands hearthd telemetry and hearthd telemetry sent. Your computer keeps the last 200 events that the app and the Server each sent, and the Server’s last 26 weekly reports.',
         'Usage events travel encrypted with TLS, through Cloudflare, to our server, which checks each one and passes it on to PostHog. PostHog processes them for us, as our processor, on its EU cloud, with servers in Frankfurt, Germany. Our server uses your IP address only to limit repeated requests: it does not store the address, and PostHog never receives it. The weekly reports go only to our own database. Only the people who run Hearthscale read usage data, in PostHog and on a page of our own that only they can open.',
-        'Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, Google, GitHub or Hugging Face), and each computer linked to the account, with whether it is the app or a Server. These events carry your account’s usage identifier and the country of the request, and go to PostHog in the same way. We record them on the basis of our legitimate interest in counting accounts and sign-ins and fixing faults in them (Art. 6(1)(f) GDPR); to object, contact us (section 16).',
+        `Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, Google, GitHub or Hugging Face), and each computer linked to the account, with whether it is the app or a Server. These events carry your account’s usage identifier and the country of the request, and go to PostHog in the same way. We record them on the basis of our legitimate interest in counting accounts and sign-ins and fixing faults in them (Art. 6(1)(f) GDPR); to object, write to ${PRIVACY_EMAIL}.`,
         'Events that wait to be sent stay on your computer for at most 30 days; older ones are dropped. Our database keeps the account events only until PostHog has taken them, at most 30 days. PostHog keeps usage events for 1 year.',
         'Usage data holds no name, email address or IP address. The only link from it to you is your account’s usage identifier, which our account service keeps for your account. When you delete your account, we delete that identifier and the account events that still wait to be sent, so the usage data already sent can no longer be linked to you and stays only as anonymous statistics. Turning off Share usage data stops the sending and deletes the events that wait to be sent.',
       ],
@@ -106,7 +107,7 @@ export const PRIVACY: LegalText = {
     {
       heading: '5. Website Visits',
       body: [
-        'Our servers may log your IP address, browser and OS information, and the pages visited, for troubleshooting and abuse prevention. The website is served through Cloudflare, which processes the same information. The website sets no cookies unless you sign in.',
+        'Our servers may log your IP address, browser and OS information, and the pages visited, for troubleshooting and abuse prevention. The website is served through Cloudflare, which processes the same information. We do this on the basis of our legitimate interest in running the website and the account service securely (Art. 6(1)(f) GDPR). The website sets no cookies unless you sign in.',
         'The website asks before it records how you use it. Until you choose Allow analytics, it loads no analytics code, sends nothing for analytics, and stores nothing but your answer, in your browser’s local storage. The website’s analytics run only with your consent (Art. 6(1)(a) GDPR and § 25(1) TDDDG), which you can withdraw at any time with Cookie settings.',
         'After Allow analytics, PostHog’s script records, for us and on PostHog’s EU cloud:',
         [
@@ -143,7 +144,7 @@ export const PRIVACY: LegalText = {
     {
       heading: '7. Email',
       body: [
-        'When you request an email sign-in, Resend processes your email address and delivers a one-time code and sign-in link. Pending messages are encrypted in our delivery queue and removed after delivery or expiry. We retain keyed hashes of email addresses and IP addresses, request times and delivery reservations for up to 32 days to enforce abuse limits and email allowances. These records are separate from your account and expire even after account deletion. No newsletters or marketing.',
+        'When you request an email sign-in, Resend processes your email address and delivers a one-time code and sign-in link. Pending messages are encrypted in our delivery queue and removed after delivery or expiry. We retain keyed hashes of email addresses and IP addresses, request times and delivery reservations for up to 32 days to enforce abuse limits and email allowances. These records are separate from your account and expire even after account deletion. We send the sign-in email under our contract with you (Art. 6(1)(b) GDPR), and keep the abuse records on the basis of our legitimate interest in preventing abuse of the sign-in (Art. 6(1)(f) GDPR). No newsletters or marketing.',
       ],
     },
     {
@@ -181,7 +182,8 @@ export const PRIVACY: LegalText = {
       body: [
         'You may access, correct, export or delete the personal data we hold about you. Deleting your account on the account page deletes your account data and its usage identifier, so your usage data can no longer be linked to you (sections 3 and 6).',
         'You may object to usage data at any time by turning off Share usage data, which stops the sending and deletes the events that wait to be sent. You may withdraw your consent to the website’s analytics at any time with Cookie settings: No thanks stops the recording and deletes the identifier the website kept for you in your browser.',
-        'For anything else, contact us (section 16). We respond within one month.',
+        `For anything else, write to ${PRIVACY_EMAIL}. We respond within one month.`,
+        'You also have the right to complain to a data protection supervisory authority, in particular in the EU country where you live or work.',
       ],
     },
     {
