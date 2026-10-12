@@ -1,21 +1,53 @@
-//! Usage data: the Server's identity and the person's Share usage data
-//! switch, which covers the Server's usage events and the weekly
-//! performance reports. The switch is on from the first start and stays as
-//! the person set it across restarts. `<data>/telemetry/` holds the record,
-//! the events not sent yet (`queue.jsonl`) and the last ones sent
-//! (`sent.jsonl`), each line the bytes it was queued as.
+//! Usage data: the Server's identity, the person's Share usage data switch
+//! and the Server's usage events. The switch covers the events and the
+//! weekly performance reports; it is on from the first start and stays as
+//! the person set it across restarts. An event is recorded only while it is
+//! on, into `<data>/telemetry/queue.jsonl`, and sent in batches to the
+//! api's `POST /api/telemetry` at start, every few minutes and at quit;
+//! the last ones sent stay in `sent.jsonl`. Each line is the bytes it was
+//! queued as, so what the person reads is what leaves. Turning the switch
+//! off deletes the queue at once.
 //!
-//! The shapes mirror `packages/contract/src/telemetry.ts`.
+//! The shapes and the numbers mirror `packages/contract/src/telemetry.ts`.
 
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
+use crate::events::LocalEvent;
+use crate::library::ModelRecord;
+use crate::measurements::Record as Measured;
+use crate::memory::Claim;
 use crate::reports::Report;
-use crate::state::SharedState;
+use crate::state::AppState;
+
+/// A queued event older than this is dropped.
+const QUEUE_DAYS: u64 = 30;
+/// The most events the queue holds; above it the oldest are dropped.
+const QUEUE_EVENTS: usize = 10_000;
+/// The queue is sent at start, at quit and this often between.
+const SEND_SECONDS: u64 = 300;
+/// After a send fails the wait doubles from `SEND_SECONDS` up to this.
+const BACKOFF_SECONDS: u64 = 3600;
+/// The most events in one batch.
+const BATCH_EVENTS: usize = 100;
+/// The sent events kept for the person to read.
+const SENT_KEPT: usize = 200;
+
+/// How long one batch waits for the api, which waits up to 10 seconds for
+/// PostHog before it answers.
+const ANSWER_SECONDS: u64 = 15;
+/// How long the send at quit may hold the Server's exit.
+const QUIT_SECONDS: u64 = 20;
+/// How often each model's chat requests are summed up.
+const USAGE_SECONDS: u64 = 3600;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What `/local/telemetry` answers.
 #[derive(Serialize, Deserialize)]
@@ -23,12 +55,145 @@ use crate::state::SharedState;
 pub struct TelemetryState {
     pub sharing: bool,
     pub server_id: String,
-    /// The events not sent yet, newest first.
+    /// The events not sent yet, oldest first, as they will leave.
     pub queue: Vec<Box<RawValue>>,
     /// The last events sent, newest first, exactly as they left.
     pub sent: Vec<Box<RawValue>>,
     pub next_report: Option<Report>,
     pub sent_reports: Vec<Report>,
+}
+
+/// One graphics device of `server_started`.
+#[derive(Serialize)]
+struct Gpu {
+    name: String,
+    memory_gb: u64,
+    unified: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    driver: Option<String>,
+}
+
+/// Where a chat request came from: this computer, or another over iroh.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    ThisComputer,
+    AnotherComputer,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadOutcome {
+    Completed,
+    Failed,
+    /// The person paused it.
+    Cancelled,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum LoadOutcome {
+    Completed,
+    Failed,
+}
+
+/// Whether all, some or none of a model's layers are on graphics devices.
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Offload {
+    Full,
+    Partial,
+    None,
+}
+
+/// The Server's events, each with its own properties.
+#[derive(Serialize)]
+#[serde(tag = "event", content = "properties", rename_all = "snake_case")]
+enum ServerEvent {
+    ServerInstalled {},
+    ServerStarted {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cpu: Option<String>,
+        threads: u32,
+        memory_gb: u64,
+        gpus: Vec<Gpu>,
+    },
+    ServerUpdated {
+        from: String,
+        to: String,
+    },
+    ModelDownloadFinished {
+        model: String,
+        format: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        quantization: Option<String>,
+        size_gb: f64,
+        seconds: f64,
+        outcome: DownloadOutcome,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error_kind: Option<&'static str>,
+    },
+    ModelLoadFinished {
+        model: String,
+        build: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        quantization: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        context: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        offload: Option<Offload>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        device_mib: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        host_mib: Option<u64>,
+        seconds: f64,
+        outcome: LoadOutcome,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error_kind: Option<&'static str>,
+    },
+    ModelUsage {
+        model: String,
+        origin: Origin,
+        requests: u64,
+        prompt_tokens: u64,
+        answer_tokens: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        prompt_per_second: Option<f64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answer_per_second: Option<f64>,
+    },
+    RuntimeFailed {
+        build: String,
+        error_kind: &'static str,
+    },
+}
+
+/// The properties every Server event carries.
+#[derive(Serialize)]
+struct Common {
+    app_version: &'static str,
+    os: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    os_version: Option<String>,
+    arch: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    account_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    installation_id: Option<String>,
+}
+
+/// The answer of `POST /api/telemetry` with status 200.
+#[derive(Deserialize)]
+struct TelemetryAnswer {
+    refused: Vec<TelemetryRefusal>,
+}
+
+/// One event of a batch the api refused.
+#[derive(Deserialize)]
+struct TelemetryRefusal {
+    id: String,
+    reason: String,
+    field: Option<String>,
 }
 
 /// `<data>/telemetry/server.json`.
@@ -46,8 +211,28 @@ struct Record {
     version: String,
 }
 
+/// One model's chat requests from one origin since the last sum.
+#[derive(Default)]
+struct Usage {
+    requests: u64,
+    prompt_tokens: u64,
+    answer_tokens: u64,
+    prompt_speeds: Vec<f64>,
+    answer_speeds: Vec<f64>,
+}
+
 pub struct Telemetry {
     record: Mutex<Record>,
+    /// Serialises every change of the queue and the sent events with the
+    /// switch, so no event is queued once the switch is off.
+    files: Mutex<()>,
+    /// Serialises the sends, so a batch never leaves twice at once.
+    sending: tokio::sync::Mutex<()>,
+    /// The system's release, as an event names it.
+    os_version: Option<String>,
+    usage: Mutex<BTreeMap<(String, Origin), Usage>>,
+    /// Where `telemetry/changed` goes.
+    local: tokio::sync::broadcast::Sender<LocalEvent>,
 }
 
 pub fn dir() -> PathBuf {
@@ -66,31 +251,105 @@ fn sent_file() -> PathBuf {
     dir().join("sent.jsonl")
 }
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The id and the time every queued line opens with.
+#[derive(Deserialize)]
+struct Head {
+    id: String,
+    time: String,
+}
+
+/// The lines of a JSON Lines file whose event reads, oldest first.
+fn read_lines(path: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    text.lines()
+        .filter(|line| serde_json::from_str::<Head>(line).is_ok())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn write_lines(path: &Path, lines: &[String]) -> Result<()> {
+    if lines.is_empty() {
+        return remove(path);
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    crate::atomic::write(path, text.as_bytes())
+}
+
+fn remove(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+fn id_of(line: &str) -> Option<String> {
+    serde_json::from_str::<Head>(line).ok().map(|head| head.id)
+}
+
+/// The queue without the events past its age and its size, oldest first.
+fn capped(mut lines: Vec<String>) -> Vec<String> {
+    let oldest =
+        crate::clock::iso(crate::clock::unix_millis().saturating_sub(QUEUE_DAYS * 86_400_000));
+    lines.retain(|line| serde_json::from_str::<Head>(line).is_ok_and(|head| head.time >= oldest));
+    let over = lines.len().saturating_sub(QUEUE_EVENTS);
+    lines.drain(..over);
+    lines
+}
+
+fn raw(lines: impl Iterator<Item = String>) -> Vec<Box<RawValue>> {
+    lines
+        .filter_map(|line| RawValue::from_string(line).ok())
+        .collect()
+}
 
 impl Telemetry {
     /// The record, made at the first start with a new Server id and the
-    /// switch on. The weekly reports follow the switch.
-    pub fn open() -> Result<Telemetry> {
+    /// switch on. A first start records `server_installed`, a start of
+    /// another version `server_updated`. The weekly reports follow the
+    /// switch.
+    pub fn open(local: tokio::sync::broadcast::Sender<LocalEvent>) -> Result<Telemetry> {
         std::fs::create_dir_all(dir())?;
         let path = record_file();
-        let mut record = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice::<Record>(&bytes)
-                .with_context(|| format!("reading {}", path.display()))?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Record {
-                server_id: uuid::Uuid::new_v4().to_string(),
-                sharing: true,
-                installation_id: None,
-                version: VERSION.to_owned(),
-            },
+        let (record, began) = match std::fs::read(&path) {
+            Ok(bytes) => (
+                serde_json::from_slice::<Record>(&bytes)
+                    .with_context(|| format!("reading {}", path.display()))?,
+                None,
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (
+                Record {
+                    server_id: uuid::Uuid::new_v4().to_string(),
+                    sharing: true,
+                    installation_id: None,
+                    version: VERSION.to_owned(),
+                },
+                Some(ServerEvent::ServerInstalled {}),
+            ),
             Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
         };
-        record.version = VERSION.to_owned();
-        crate::atomic::write_json(&path, &record)?;
+        let began = began.or_else(|| {
+            (record.version != VERSION).then(|| ServerEvent::ServerUpdated {
+                from: record.version.clone(),
+                to: VERSION.to_owned(),
+            })
+        });
         crate::reports::follow(record.sharing)?;
-        Ok(Telemetry {
+        let telemetry = Telemetry {
             record: Mutex::new(record),
-        })
+            files: Mutex::new(()),
+            sending: tokio::sync::Mutex::new(()),
+            os_version: crate::reports::os_version().and_then(|v| system_name(&v)),
+            usage: Mutex::new(BTreeMap::new()),
+            local,
+        };
+        telemetry.change(|record| record.version = VERSION.to_owned())?;
+        if let Some(event) = began {
+            telemetry.record(event);
+        }
+        Ok(telemetry)
     }
 
     pub fn server_id(&self) -> String {
@@ -109,50 +368,486 @@ impl Telemetry {
         *record = changed;
         Ok(())
     }
+
+    fn changed(&self) {
+        let _ = self.local.send(LocalEvent::TelemetryChanged);
+    }
+
+    /// Queues one event while the switch is on. An event that cannot be
+    /// queued is logged and dropped: usage data is never a reason for
+    /// anything else to fail.
+    fn record(&self, event: ServerEvent) {
+        let _files = self.files.lock().unwrap();
+        let queued = (|| -> Result<()> {
+            let Some(line) = self.line(event)? else {
+                return Ok(());
+            };
+            let mut lines = read_lines(&queue_file());
+            lines.push(line);
+            write_lines(&queue_file(), &capped(lines))?;
+            self.changed();
+            Ok(())
+        })();
+        if let Err(e) = queued {
+            tracing::warn!("usage event not recorded: {e:#}");
+        }
+    }
+
+    /// The event as it leaves, with the envelope and the common properties;
+    /// none while the switch is off.
+    fn line(&self, event: ServerEvent) -> Result<Option<String>> {
+        let record = self.record.lock().unwrap().clone();
+        if !record.sharing {
+            return Ok(None);
+        }
+        let mut event = serde_json::to_value(event)?;
+        let common = serde_json::to_value(Common {
+            app_version: VERSION,
+            os: std::env::consts::OS,
+            os_version: self.os_version.clone(),
+            arch: crate::reports::arch(),
+            account_id: crate::link::stored_token()
+                .and_then(|stored| stored.account_id)
+                .filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_alphanumeric())),
+            installation_id: record.installation_id,
+        })?;
+        let (Some(properties), serde_json::Value::Object(common)) =
+            (event["properties"].as_object_mut(), common)
+        else {
+            anyhow::bail!("an event serialises as an object");
+        };
+        properties.extend(common);
+        let envelope = serde_json::json!({
+            "id": uuid::Uuid::new_v4().to_string(),
+            "time": crate::clock::iso(crate::clock::unix_millis()),
+            "source": "server",
+            "distinct_id": record.server_id,
+            "event": event["event"],
+            "properties": event["properties"],
+        });
+        Ok(Some(serde_json::to_string(&envelope)?))
+    }
+
+    /// The next batch, oldest first; none while the switch is off. The queue
+    /// loses what is past its age and its size first.
+    fn batch(&self) -> Result<Vec<String>> {
+        let _files = self.files.lock().unwrap();
+        if !self.sharing() {
+            return Ok(Vec::new());
+        }
+        let lines = read_lines(&queue_file());
+        let kept = capped(lines.clone());
+        if kept.len() != lines.len() {
+            write_lines(&queue_file(), &kept)?;
+        }
+        Ok(kept.into_iter().take(BATCH_EVENTS).collect())
+    }
+
+    /// Takes a batch the api answered out of the queue and keeps it among
+    /// the sent events.
+    fn sent(&self, batch: &[String]) -> Result<()> {
+        let _files = self.files.lock().unwrap();
+        let ids: HashSet<String> = batch.iter().filter_map(|line| id_of(line)).collect();
+        let mut queue = read_lines(&queue_file());
+        queue.retain(|line| id_of(line).is_none_or(|id| !ids.contains(&id)));
+        write_lines(&queue_file(), &queue)?;
+        let mut sent = read_lines(&sent_file());
+        sent.extend(batch.iter().cloned());
+        let over = sent.len().saturating_sub(SENT_KEPT);
+        sent.drain(..over);
+        write_lines(&sent_file(), &sent)?;
+        self.changed();
+        Ok(())
+    }
 }
 
-/// The lines of a JSON Lines file that parse, newest first.
-fn lines(path: &std::path::Path) -> Vec<Box<RawValue>> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    text.lines()
-        .rev()
-        .filter_map(|line| serde_json::from_str(line).ok())
-        .collect()
-}
-
-pub fn state(state: &SharedState) -> TelemetryState {
+pub fn state(state: &AppState) -> TelemetryState {
     TelemetryState {
         sharing: state.telemetry.sharing(),
         server_id: state.telemetry.server_id(),
-        queue: lines(&queue_file()),
-        sent: lines(&sent_file()),
+        queue: raw(read_lines(&queue_file()).into_iter()),
+        sent: raw(read_lines(&sent_file()).into_iter().rev()),
         next_report: crate::reports::next(state),
         sent_reports: crate::reports::sent(),
     }
 }
 
 /// Turns the switch on from now, or off: off deletes the events not sent
-/// yet and a weekly report not sent yet.
-pub async fn share(state: &SharedState, on: bool) -> Result<TelemetryState> {
+/// yet, the requests not summed up yet and a weekly report not sent yet.
+pub async fn share(state: &AppState, on: bool) -> Result<TelemetryState> {
     {
         let _turn = state.reports.lock().await;
+        let _files = state.telemetry.files.lock().unwrap();
         state.telemetry.change(|record| record.sharing = on)?;
         crate::reports::follow(on)?;
         if !on {
-            match std::fs::remove_file(queue_file()) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            }
+            state.telemetry.usage.lock().unwrap().clear();
+            remove(&queue_file())?;
         }
     }
+    state.telemetry.changed();
     Ok(self::state(state))
 }
 
 /// Keeps the installation id this computer's desktop client told.
-pub fn tell_installation(state: &SharedState, installation_id: uuid::Uuid) -> Result<()> {
+pub fn tell_installation(state: &AppState, installation_id: uuid::Uuid) -> Result<()> {
     state
         .telemetry
         .change(|record| record.installation_id = Some(installation_id.to_string()))
+}
+
+/// Sends the queue at start, then every `SEND_SECONDS`, waiting twice as
+/// long after each send that fails, up to `BACKOFF_SECONDS`; and sums up
+/// each model's chat requests every `USAGE_SECONDS`.
+pub async fn run(state: crate::state::SharedState) {
+    let summing = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(USAGE_SECONDS)).await;
+            sum_usage(&summing);
+        }
+    });
+    let mut wait = SEND_SECONDS;
+    loop {
+        match send(&state).await {
+            Ok(()) => wait = SEND_SECONDS,
+            Err(e) => {
+                wait = (wait * 2).min(BACKOFF_SECONDS);
+                tracing::warn!(
+                    "usage events not sent, tried again in {}: {e:#}",
+                    crate::clock::duration_words(wait)
+                );
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(wait)).await;
+    }
+}
+
+/// At quit: the requests not summed up yet become events, and the queue
+/// is sent once more, for at most `QUIT_SECONDS`.
+pub async fn quit(state: &AppState) {
+    sum_usage(state);
+    match tokio::time::timeout(Duration::from_secs(QUIT_SECONDS), send(state)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => tracing::warn!("usage events not sent at quit: {e:#}"),
+        Err(_) => tracing::warn!("usage events not sent at quit: the api did not answer in time"),
+    }
+}
+
+/// Sends batch after batch until the queue is empty. A batch the api
+/// answered leaves the queue for the sent events: with 200 every event it
+/// did not refuse went on, and with 400 or 413 the batch can never be
+/// taken. Any other answer keeps the batch, and the send fails.
+async fn send(state: &AppState) -> Result<()> {
+    let telemetry = &state.telemetry;
+    let _turn = telemetry.sending.lock().await;
+    let base = crate::link::api_base();
+    loop {
+        let batch = telemetry.batch()?;
+        if batch.is_empty() {
+            return Ok(());
+        }
+        let body = format!("{{\"events\":[{}]}}", batch.join(","));
+        let answer = state
+            .http
+            .post(format!("{base}/api/telemetry"))
+            .timeout(Duration::from_secs(ANSWER_SECONDS))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .await
+            .context("reaching the api")?;
+        let status = answer.status();
+        match status.as_u16() {
+            200 => {
+                let answer: TelemetryAnswer =
+                    answer.json().await.context("reading the api's answer")?;
+                for refused in answer.refused {
+                    tracing::warn!(
+                        "the api refused usage event {}: {}{}",
+                        refused.id,
+                        refused.reason,
+                        refused
+                            .field
+                            .map(|f| format!(" at {f}"))
+                            .unwrap_or_default()
+                    );
+                }
+            }
+            400 | 413 => tracing::warn!(
+                "the api refused a batch of {} usage events ({status}); it is dropped",
+                batch.len()
+            ),
+            _ => anyhow::bail!("the api answered {status}"),
+        }
+        telemetry.sent(&batch)?;
+    }
+}
+
+/// `server_started`: this computer's hardware, as the weekly reports state
+/// it. The caller waits until the default runtimes are in, so the
+/// graphics devices are known.
+pub fn started(state: &AppState) {
+    if !state.telemetry.sharing() {
+        return;
+    }
+    let system = crate::reports::system(state);
+    let gpus = system
+        .devices
+        .into_iter()
+        .filter_map(|device| {
+            Some(Gpu {
+                name: system_name(&device.name)?,
+                memory_gb: device.memory_gb.min(65_536),
+                unified: device.unified,
+                driver: device.driver.as_deref().and_then(system_name),
+            })
+        })
+        .take(16)
+        .collect();
+    state.telemetry.record(ServerEvent::ServerStarted {
+        cpu: system.cpu.as_deref().and_then(system_name),
+        threads: system.threads.clamp(1, 1024),
+        memory_gb: system.memory_gb.min(65_536),
+        gpus,
+    });
+}
+
+/// `model_download_finished`, for a download from the model's source.
+pub fn download_finished(
+    state: &AppState,
+    model: &ModelRecord,
+    seconds: f64,
+    outcome: DownloadOutcome,
+    error_kind: Option<&'static str>,
+) {
+    let Some(format) = format(&model.format) else {
+        return;
+    };
+    let bytes: u64 = model.files.iter().map(|file| file.size_bytes).sum();
+    state.telemetry.record(ServerEvent::ModelDownloadFinished {
+        model: model_name(state, model),
+        format,
+        quantization: quantization(&model.quantization),
+        size_gb: crate::reports::tenths(bytes as f64 / crate::reports::GIB).min(10_000.0),
+        seconds: crate::reports::tenths(seconds),
+        outcome,
+        error_kind,
+    });
+}
+
+/// What a load that ran to its end left: the context the runtime
+/// allocated, the layers it placed on graphics devices of all the model's
+/// layers, and the memory the model holds.
+pub struct Loaded {
+    pub context: Option<u32>,
+    pub layers: Option<(u32, u32)>,
+    pub measured: Option<Claim>,
+}
+
+/// `model_load_finished`: a load that ran to its end, or the code it
+/// failed with.
+pub fn load_finished(
+    state: &AppState,
+    model: &ModelRecord,
+    build: &str,
+    seconds: f64,
+    outcome: std::result::Result<Loaded, &'static str>,
+) {
+    let Some(build) = runtime_build(build) else {
+        return;
+    };
+    let (loaded, error_kind) = match outcome {
+        Ok(loaded) => (Some(loaded), None),
+        Err(code) => (None, Some(code)),
+    };
+    let measured = loaded.as_ref().and_then(|l| l.measured.as_ref());
+    state.telemetry.record(ServerEvent::ModelLoadFinished {
+        model: model_name(state, model),
+        build,
+        quantization: quantization(&model.quantization),
+        context: loaded.as_ref().and_then(|l| l.context),
+        offload: loaded
+            .as_ref()
+            .and_then(|l| l.layers)
+            .map(|(on, all)| match on {
+                0 => Offload::None,
+                on if on >= all => Offload::Full,
+                _ => Offload::Partial,
+            }),
+        device_mib: measured.map(|claim| claim.devices.values().sum()),
+        host_mib: measured.map(|claim| claim.host_mib),
+        seconds: crate::reports::tenths(seconds),
+        outcome: if loaded.is_some() {
+            LoadOutcome::Completed
+        } else {
+            LoadOutcome::Failed
+        },
+        error_kind,
+    });
+}
+
+/// `runtime_failed`: a runtime's process that did not start, ended on its
+/// own, or failed a media job.
+pub fn runtime_failed(state: &AppState, build: &str, error_kind: &'static str) {
+    let Some(build) = runtime_build(build) else {
+        return;
+    };
+    state
+        .telemetry
+        .record(ServerEvent::RuntimeFailed { build, error_kind });
+}
+
+/// Counts one chat request toward its model's next `model_usage`, while
+/// the switch is on. Its speeds count as the weekly reports count them.
+pub fn count(state: &AppState, origin: Origin, completion: &Measured) {
+    let Measured::Completion {
+        model,
+        prompt_tokens,
+        cached_tokens,
+        prompt_per_second,
+        answer_tokens,
+        answer_per_second,
+        ..
+    } = completion
+    else {
+        return;
+    };
+    if !state.telemetry.sharing() {
+        return;
+    }
+    let mut usage = state.telemetry.usage.lock().unwrap();
+    let sum = usage.entry((model.clone(), origin)).or_default();
+    sum.requests += 1;
+    sum.prompt_tokens += u64::from(*prompt_tokens);
+    sum.answer_tokens += u64::from(*answer_tokens);
+    if prompt_tokens.saturating_sub(*cached_tokens) >= crate::reports::PROMPT_TOKENS {
+        sum.prompt_speeds.push(*prompt_per_second);
+    }
+    if *answer_tokens >= crate::reports::ANSWER_TOKENS {
+        sum.answer_speeds.push(*answer_per_second);
+    }
+}
+
+/// One `model_usage` for each model and origin that answered since the
+/// last sum.
+fn sum_usage(state: &AppState) {
+    let usage = std::mem::take(&mut *state.telemetry.usage.lock().unwrap());
+    for ((id, origin), sum) in usage {
+        let Some(model) = state.model(&id) else {
+            continue;
+        };
+        let speed = |speeds| {
+            crate::reports::median(speeds).map(|s| crate::reports::tenths(s).min(1_000_000.0))
+        };
+        state.telemetry.record(ServerEvent::ModelUsage {
+            model: model_name(state, &model),
+            origin,
+            requests: sum.requests,
+            prompt_tokens: sum.prompt_tokens,
+            answer_tokens: sum.answer_tokens,
+            prompt_per_second: speed(sum.prompt_speeds),
+            answer_per_second: speed(sum.answer_speeds),
+        });
+    }
+}
+
+/// A name the system gives, in the characters the contract allows and at
+/// most 128 of them; none where nothing of it is left.
+fn system_name(text: &str) -> Option<String> {
+    let kept: String = text
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || " ()[]@.,:;+/_#*!~-".contains(c) {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let name: String = kept
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(128)
+        .collect();
+    let name = name.trim_end().to_owned();
+    (!name.is_empty()).then_some(name)
+}
+
+/// A run of the characters `[\w.-]`, as long as the contract allows.
+fn word(text: &str, most: usize) -> bool {
+    (1..=most).contains(&text.len())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+/// A runtime build as the engine set names it: `<name>@<build>`.
+fn runtime_build(build: &str) -> Option<String> {
+    let (name, at) = build.split_once('@')?;
+    (word(name, 100) && word(at, 100)).then(|| build.to_owned())
+}
+
+/// A quantization as the model states it: `Q4_K_M`.
+fn quantization(text: &str) -> Option<String> {
+    ((1..=32).contains(&text.len())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
+    .then(|| text.to_owned())
+}
+
+fn format(text: &str) -> Option<&'static str> {
+    ["gguf", "safetensors", "ckpt", "ggml", "onnx", "diffusers"]
+        .into_iter()
+        .find(|format| *format == text)
+}
+
+/// Whether a model name fits the contract: `custom`,
+/// `catalogue:<a>/<b>`, `huggingface:<owner>/<repo>` with the path of a
+/// file, or `github:<owner>/<repo>/<release>`.
+fn fits_model(name: &str) -> bool {
+    let path_part = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.()+=,@~ -".contains(c))
+    };
+    let words = |rest: &str, count: usize| {
+        let parts: Vec<&str> = rest.split('/').collect();
+        parts.len() == count && parts.iter().all(|part| word(part, 200))
+    };
+    name.len() <= 200
+        && (name == "custom"
+            || name
+                .strip_prefix("catalogue:")
+                .is_some_and(|rest| words(rest, 2))
+            || name
+                .strip_prefix("github:")
+                .is_some_and(|rest| words(rest, 3))
+            || name.strip_prefix("huggingface:").is_some_and(|rest| {
+                let parts: Vec<&str> = rest.split('/').collect();
+                parts.len() >= 2
+                    && word(parts[0], 200)
+                    && word(parts[1], 200)
+                    && parts[2..].iter().all(|part| path_part(part))
+            }))
+}
+
+/// A model as the weekly reports name it, where that fits the contract;
+/// else its Hugging Face repository alone, else `custom`.
+fn model_name(state: &AppState, model: &ModelRecord) -> String {
+    let name = crate::reports::identity(state, model);
+    if fits_model(&name) {
+        return name;
+    }
+    let repository = name.strip_prefix("huggingface:").and_then(|rest| {
+        let mut parts = rest.split('/');
+        Some(format!("huggingface:{}/{}", parts.next()?, parts.next()?))
+    });
+    repository
+        .filter(|repository| fits_model(repository))
+        .unwrap_or_else(|| "custom".to_owned())
 }

@@ -435,7 +435,7 @@ export interface TelemetryState {
   sharing: boolean;
   /** The Server's id, the `distinct_id` of its events. */
   serverId: string;
-  /** The events not sent yet, newest first. */
+  /** The events not sent yet, oldest first, as they will leave. */
   queue: ServerEvent[];
   /** The last `TELEMETRY_SENT_KEPT` events sent, newest first, exactly as
    *  they left. */

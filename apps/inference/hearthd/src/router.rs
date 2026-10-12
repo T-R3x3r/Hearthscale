@@ -63,6 +63,16 @@ struct Printed {
     /// The buffers the child allocated, in MiB, by buffer type: a device's
     /// own name for memory on it, any other name for system memory.
     buffers: BTreeMap<String, u64>,
+    /// The model's layers the child placed on graphics devices, and all of
+    /// its layers.
+    layers: Option<(u32, u32)>,
+}
+
+/// A `<stage>: offloaded <on>/<all> layers to GPU` line's two counts.
+fn offloaded(text: &str) -> Option<(u32, u32)> {
+    let (_, tail) = text.split_once("offloaded ")?;
+    let (on, all) = tail.strip_suffix(" layers to GPU")?.split_once('/')?;
+    Some((on.parse().ok()?, all.parse().ok()?))
 }
 
 /// A `<stage>: <buffer type> <kind> buffer size = <n> MiB` line's type and
@@ -110,6 +120,9 @@ impl Output {
         printed.unknown_type |= text.contains("invalid ggml type");
         if let Some((kind, mib)) = buffer(text) {
             *printed.buffers.entry(kind).or_insert(0) += mib;
+        }
+        if let Some(layers) = offloaded(text) {
+            printed.layers = Some(layers);
         }
         printed.last = words(text).to_owned();
     }
@@ -523,6 +536,17 @@ impl Router {
                     .unwrap_or_default()
             ),
         }
+    }
+
+    /// The layers a model's child placed on graphics devices and all of its
+    /// layers, as the child printed them.
+    pub fn layers(&self, id: &str) -> Option<(u32, u32)> {
+        self.output
+            .lock()
+            .unwrap()
+            .printed
+            .get(id)
+            .and_then(|printed| printed.layers)
     }
 
     /// The buffers a model's child has allocated since it was spawned, in

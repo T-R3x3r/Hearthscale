@@ -729,6 +729,11 @@ async fn chat(
     };
     let (principal, kind) = principal_of(&peer);
     state.note_surface(principal, kind, &model);
+    let origin = if peer.is_some() {
+        crate::telemetry::Origin::AnotherComputer
+    } else {
+        crate::telemetry::Origin::ThisComputer
+    };
     let (url, bearer) = match state
         .router_target(&record.engine, "/v1/chat/completions")
         .await
@@ -779,14 +784,14 @@ async fn chat(
 
     let stream = futures_util::stream::unfold(
         (resp, lease, state, model),
-        |(mut resp, lease, state, model)| async move {
+        move |(mut resp, lease, state, model)| async move {
             match resp.chunk().await {
                 Ok(Some(chunk)) => {
                     if let Some(timings) = timings(&chunk) {
                         state.touch(&model, |r| {
                             r.tokens_per_second = Some(timings.predicted_per_second)
                         });
-                        crate::measurements::append(&crate::measurements::Record::Completion {
+                        let completion = crate::measurements::Record::Completion {
                             at: crate::clock::unix_now(),
                             model: model.clone(),
                             prompt_tokens: timings.prompt_n,
@@ -795,7 +800,9 @@ async fn chat(
                             answer_tokens: timings.predicted_n,
                             answer_per_second: timings.predicted_per_second,
                             first_token_ms: timings.prompt_ms,
-                        });
+                        };
+                        crate::measurements::append(&completion);
+                        crate::telemetry::count(&state, origin, &completion);
                     }
                     Some((Ok::<_, std::io::Error>(chunk), (resp, lease, state, model)))
                 }

@@ -143,13 +143,28 @@ tries again within the hour when it cannot, and keeps every sent report in
 `<data>/reports/`.
 
 `telemetry.rs` keeps the Server's id (a random UUID made at the first
-start, never the iroh key), the switch (on from the first start) and the
-installation id the desktop on this computer tells it, in
-`<data>/telemetry/server.json`. `/hello` names the Server's id, so a
-platform knows which Server a model runs on. `/local/telemetry` shows the
-switch, the id, the events not sent yet, the last ones sent, the next
-report and the sent ones; `PUT /local/telemetry/sharing` sets the switch,
-and off deletes what was not sent yet.
+start, never the iroh key), the switch (on from the first start), the
+installation id the desktop on this computer tells it and the version
+that ran last, in `<data>/telemetry/server.json`. `/hello` names the
+Server's id, so a platform knows which Server a model runs on. While the
+switch is on, the Server records the usage events of
+`packages/contract/src/telemetry.ts`: `server_installed` and
+`server_updated` when the record is read, `server_started` once the
+default runtimes are in (their survey names the graphics devices), a
+download's and a load's end where they end (a load also where the broker
+refuses it), `model_usage` per model and origin every hour and at quit,
+and `runtime_failed` for a router that does not start or ends on its own
+and for a failed media job. Names the system gives keep only the
+characters the contract allows; a model is named as the reports name it.
+Each event is one line of `<data>/telemetry/queue.jsonl` (30 days, 10,000
+events), sent in batches of 100 to the api's `/api/telemetry` at start,
+every five minutes and at quit, with the wait doubling to an hour after a
+failed send; a batch the api answered moves to `sent.jsonl` (the last
+200), byte for byte. `/local/telemetry` shows the switch, the id, the
+queue (oldest first), the sent events (newest first), the next report and
+the sent ones, and `/local/events` says `telemetry/changed` when they
+move; `PUT /local/telemetry/sharing` sets the switch, and off deletes the
+queue at once.
 
 ## Plans
 
