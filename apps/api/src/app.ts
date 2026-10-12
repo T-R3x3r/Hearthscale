@@ -1,7 +1,8 @@
 /**
- * The Express app factory: the auth handler, the product routes under /api,
- * the design system's stylesheet the link page loads, and the site. An
- * unknown /api route answers a JSON 404; every other path is the site's.
+ * The Express app factory: the design system's stylesheet the api's pages
+ * load, the usage dashboard on its own host, and on every other host the
+ * auth handler, the product routes under /api and the site. An unknown
+ * /api route answers a JSON 404; every other path is the site's.
  */
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -11,6 +12,7 @@ import { auth } from './auth/auth.js';
 import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
 import { adminRouter } from './routes/admin.js';
+import { dashboardRouter } from './routes/dashboard.js';
 import { linkRouter } from './routes/link.js';
 import { directoryRouter } from './routes/directory.js';
 import { signInRouter } from './routes/sign-in.js';
@@ -35,6 +37,21 @@ export function createApp(): Express {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
+
+  // The design system's stylesheet, and the font files it names relatively,
+  // for the api's own pages on every host. The whole folder is served
+  // because `@hearthscale/ui` exports no subpath that would reach
+  // `dist/fonts/` on its own.
+  app.use(
+    '/ui',
+    express.static(path.dirname(createRequire(import.meta.url).resolve('@hearthscale/ui/ui.css'))),
+  );
+
+  // The dashboard's host gets the usage dashboard and nothing else.
+  const dashboardHost = new URL(config.dashboardOrigin).hostname;
+  app.use((req, res, next) =>
+    req.hostname === dashboardHost ? dashboardRouter(req, res, next) : next(),
+  );
 
   // Better Auth reads the raw body. Mounting this after express.json() leaves
   // the client stuck in a permanent pending state.
@@ -74,14 +91,6 @@ export function createApp(): Express {
 
   // Unknown /api routes → JSON 404.
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'Not found' }));
-
-  // The design system's stylesheet, and the font files it names relatively.
-  // The whole folder is served because `@hearthscale/ui` exports no subpath
-  // that would reach `dist/fonts/` on its own.
-  app.use(
-    '/ui',
-    express.static(path.dirname(createRequire(import.meta.url).resolve('@hearthscale/ui/ui.css'))),
-  );
 
   // The Marketplace's pages are the site's frames filled from the live
   // catalogue on every request; then the site takes every path the api does

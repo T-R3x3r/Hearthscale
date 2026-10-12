@@ -145,6 +145,9 @@ jobs:
           # PostHog's project token: write-only and public by design, so a
           # variable, not a secret.
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
+          # A personal API key with query read access to the project, which
+          # the usage dashboard reads PostHog with.
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
         run: |
           set -euo pipefail
@@ -167,6 +170,7 @@ jobs:
             --arg mail_to "$MAIL_TO" \
             --arg admin_emails "$ADMIN_EMAILS" \
             --arg posthog_project_token "$POSTHOG_PROJECT_TOKEN" \
+            --arg posthog_personal_api_key "$POSTHOG_PERSONAL_API_KEY" \
             --arg tunnel_token "$CLOUDFLARE_TUNNEL_TOKEN" \
             '{
               caddy: {
@@ -198,7 +202,10 @@ jobs:
                   MAIL_TO: $mail_to,
                   ADMIN_EMAILS: $admin_emails,
                   POSTHOG_HOST: "https://eu.i.posthog.com",
-                  POSTHOG_PROJECT_TOKEN: $posthog_project_token
+                  POSTHOG_PROJECT_TOKEN: $posthog_project_token,
+                  POSTHOG_APP_HOST: "https://eu.posthog.com",
+                  POSTHOG_PROJECT_ID: "302407",
+                  POSTHOG_PERSONAL_API_KEY: $posthog_personal_api_key
                 }
               },
               cloudflared: {

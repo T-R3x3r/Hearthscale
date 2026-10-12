@@ -7,8 +7,10 @@ import { getDb } from '../db/client.js';
 export const adminRouter: Router = Router();
 
 /**
- * The operator surface behind `/admin`: accounts and roles, nothing else.
- * It reports on accounts, never on activity or content.
+ * The operator's routes under `/api/admin`: accounts and roles. Activity is
+ * the usage dashboard's (`routes/dashboard.tsx`), which reads the usage
+ * events and the accounts behind the same gate; no operator surface
+ * reports on content.
  *
  * **Every route is gated server-side.** `requireAdmin` is the control, and it
  * re-reads the role from Postgres on every request.

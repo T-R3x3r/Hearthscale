@@ -30,6 +30,22 @@ takes them, across an outage and a restart. For a local run,
 routes list accounts and roles for `ADMIN_EMAILS`. Social sign-in reads the
 `GOOGLE_*`, `GITHUB_*` and `HUGGINGFACE_*` client ids and secrets.
 
+The usage dashboard is every request for `admin.` + `PUBLIC_URL`'s host
+(`admin.hearthscale.com`), and that host gets nothing else: six pages the
+api draws from `@hearthscale/ui/server` (`src/routes/dashboard.tsx`, one
+module per page in `src/dashboard/`), for admins only. Each page reads
+PostHog's query API with HogQL (`POSTHOG_APP_HOST`, `POSTHOG_PROJECT_ID`,
+`POSTHOG_PERSONAL_API_KEY`, which no response carries) and the accounts
+from Postgres, and keeps each answer five minutes. A setting unset, the
+pages answer 503 in words; PostHog unreachable or refusing, 502 with its
+reason. A visitor with no session goes to the site's `/account`, which
+returns to the dashboard after the sign-in: the session cookie reaches the
+dashboard only through `SITE_DOMAIN`, so without it the dashboard says so
+instead of sending the visitor round. Browsers keep no cookie for
+`Domain=localhost`; locally, run the site as `hearthscale.localhost` with
+that `SITE_DOMAIN` (`.env.example`). The stand-in `tools/mock-posthog.mjs`
+answers the dashboard's queries over the events it keeps.
+
 The public email routes are `/api/sign-in/code`, `/api/sign-in/verify` and
 `/api/sign-in/link` (link inspection only). Better Auth's raw email OTP and
 password routes are not public. Codes expire in ten minutes, allow three

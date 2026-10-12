@@ -5,16 +5,8 @@ import {
   verify as edVerify,
   createPublicKey,
 } from 'node:crypto';
-import type { ReactNode } from 'react';
 import { Router } from 'express';
-import {
-  Button,
-  Card,
-  Mark,
-  PageTitle,
-  ThemeRoot,
-  renderToStaticMarkup,
-} from '@hearthscale/ui/server';
+import { Button } from '@hearthscale/ui/server';
 import { linkedDevice, type LinkedDeviceKind } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { resolveUser } from '../auth/session.js';
@@ -22,6 +14,7 @@ import { perMinute } from '../throttle.js';
 import { config } from '../config.js';
 import { countryOf } from '../telemetry/posthog.js';
 import { recordApiEvent } from '../telemetry/outbox.js';
+import { messagePage } from '../page.js';
 
 /**
  * Device approval requires a signed-in account. Completion requires the
@@ -113,7 +106,7 @@ linkRouter.get('/link/:id', async (req, res) => {
     return res
       .status(410)
       .send(
-        page(
+        messagePage(
           'Link expired',
           'This link is no longer valid. Start again from the Hearthscale app on your computer.',
         ),
@@ -125,7 +118,7 @@ linkRouter.get('/link/:id', async (req, res) => {
   }
   const fingerprint = `${link.endpointId.slice(0, 8)}…${link.endpointId.slice(-8)}`;
   return res.send(
-    page(
+    messagePage(
       'Link this computer?',
       <>
         <strong>{link.name}</strong> asks to join your account&apos;s list of computers. Its key
@@ -145,15 +138,19 @@ linkRouter.post('/link/:id/approve', async (req, res) => {
   if (!config.trustedOrigins.includes(req.get('origin') ?? '')) {
     return res
       .status(403)
-      .send(page('Approval refused', 'Open the link from the Hearthscale app to approve it.'));
+      .send(
+        messagePage('Approval refused', 'Open the link from the Hearthscale app to approve it.'),
+      );
   }
   sweep();
   const link = pending.get(req.params.id);
   if (!link) {
-    return res.status(410).send(page('Link expired', 'Start again from the Hearthscale app.'));
+    return res
+      .status(410)
+      .send(messagePage('Link expired', 'Start again from the Hearthscale app.'));
   }
   const user = await resolveUser(req);
-  if (!user) return res.status(401).send(page('Not signed in', 'Sign in and try again.'));
+  if (!user) return res.status(401).send(messagePage('Not signed in', 'Sign in and try again.'));
   if (!user.name.trim()) {
     return res.redirect(
       303,
@@ -161,11 +158,11 @@ linkRouter.post('/link/:id/approve', async (req, res) => {
     );
   }
   if (link.approvedBy) {
-    return res.status(409).send(page('Already approved', 'Return to the Hearthscale app.'));
+    return res.status(409).send(messagePage('Already approved', 'Return to the Hearthscale app.'));
   }
   link.approvedBy = user.id;
   return res.send(
-    page('Computer linked', 'You can close this tab and return to the Hearthscale app.'),
+    messagePage('Computer linked', 'You can close this tab and return to the Hearthscale app.'),
   );
 });
 
@@ -219,45 +216,3 @@ linkRouter.post('/link/complete', async (req, res) => {
   );
   return res.json({ ok: true, status: 'linked', deviceToken });
 });
-
-const SCRIPT = `
-const root = document.querySelector('.hs-shell');
-const dark = window.matchMedia('(prefers-color-scheme: dark)');
-const scheme = () => { root.dataset.theme = dark.matches ? 'dark' : 'light'; };
-scheme();
-dark.addEventListener('change', scheme);
-`;
-
-function page(title: string, body: ReactNode, action?: ReactNode): string {
-  return `<!doctype html>${renderToStaticMarkup(
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{`${title} — Hearthscale`}</title>
-        <link rel="stylesheet" href="/ui/ui.css" />
-      </head>
-      <body style={{ margin: 0 }}>
-        <ThemeRoot
-          style={{
-            minHeight: '100dvh',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Card style={{ maxWidth: 420, margin: 16, padding: '32px 28px', textAlign: 'center' }}>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-              <Mark width={40} height={31} />
-            </div>
-            <PageTitle hero lead={body}>
-              {title}
-            </PageTitle>
-            {action}
-          </Card>
-        </ThemeRoot>
-        <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />
-      </body>
-    </html>,
-  )}`;
-}

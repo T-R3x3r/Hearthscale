@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { user, type UserRole } from '@hearthscale/db';
-import type { Request, RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import { resolveUserId } from './session.js';
@@ -51,16 +51,37 @@ interface AdminRequest extends Request {
   actor?: AdminActor;
 }
 
-export const requireAdmin: RequestHandler = async (req, res, next) => {
-  if (!getDb()) return res.status(503).json({ ok: false, error: 'Database not configured' });
+/** Why a caller is turned away: no database to read the role from (503),
+ *  no session (401), or an account that is not an admin (403). */
+export type AdminRefusal = 503 | 401 | 403;
 
-  const actor = await resolveActor(req);
-  if (!actor) return res.status(401).json({ ok: false, error: 'Not signed in' });
+/** Lets an admin through with the actor attached, and answers every other
+ *  caller with `refuse`. */
+export function admitAdmin(
+  refuse: (req: Request, res: Response, status: AdminRefusal) => void,
+): RequestHandler {
+  return async (req, res, next) => {
+    if (!getDb()) return refuse(req, res, 503);
+
+    const actor = await resolveActor(req);
+    if (!actor) return refuse(req, res, 401);
+    if (!actor.admin) return refuse(req, res, 403);
+
+    (req as AdminRequest).actor = actor;
+    return next();
+  };
+}
+
+const REFUSALS: Record<AdminRefusal, string> = {
+  503: 'Database not configured',
+  401: 'Not signed in',
   // 403, not 404: the existence of `/api/admin` is not a secret.
-  if (!actor.admin) return res.status(403).json({ ok: false, error: 'Admin access required' });
-
-  (req as AdminRequest).actor = actor;
-  return next();
+  403: 'Admin access required',
 };
+
+/** The gate of the `/api/admin` routes, which refuse in JSON. */
+export const requireAdmin = admitAdmin((_req, res, status) =>
+  res.status(status).json({ ok: false, error: REFUSALS[status] }),
+);
 
 export const actorOf = (req: unknown): AdminActor => (req as AdminRequest).actor!;

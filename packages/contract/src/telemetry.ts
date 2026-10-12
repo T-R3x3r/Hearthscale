@@ -158,6 +158,17 @@ const packageChange = {
   source: z.enum(['marketplace', 'dev', 'folder', 'address']),
 };
 
+/** The cards of the desktop's first-start walkthrough, in order. */
+export const ONBOARDING_STEPS = [
+  'welcome',
+  'remote',
+  'account',
+  'security',
+  'sharing',
+  'models',
+  'apps',
+] as const;
+
 /** The level of an app's conversation, by the words of the CLI. */
 const level = z.enum(['supervised', 'auto', 'full', 'bypass']);
 
@@ -237,8 +248,7 @@ const desktopEvents = [
     running_seconds: z.int().min(0).max(3600),
   }),
   desktop('onboarding_step', {
-    /** The walkthrough's cards, in order. */
-    step: z.enum(['welcome', 'remote', 'account', 'security', 'sharing', 'models', 'apps']),
+    step: z.enum(ONBOARDING_STEPS),
     outcome: z.enum(['completed', 'skipped']),
   }),
   desktop('onboarding_finished', {}),
