@@ -68,6 +68,9 @@ export const count = (value: unknown): string => Math.round(num(value)).toLocale
 export const decimal = (value: unknown): string =>
   num(value).toLocaleString('en', { maximumFractionDigits: 1 });
 
+/** A memory in whole gigabytes: "12 GB". */
+export const gigabytes = (value: unknown): string => `${count(value)} GB`;
+
 /** The systems of the usage events, as their makers write them. */
 export const SYSTEMS: Record<string, string> = {
   windows: 'Windows',

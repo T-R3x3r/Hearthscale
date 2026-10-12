@@ -58,7 +58,7 @@ const LINKS: DashboardPage[] = PAGES.map(({ path, name, icon }) => ({ href: path
 
 /** A page of the dashboard as a whole document, in the dashboard's frame. */
 function dashboardPage(frame: DashboardFrameProps): string {
-  return htmlPage(frame.title, <DashboardFrame {...frame} />, { minHeight: '100dvh' });
+  return htmlPage(frame.title, <DashboardFrame {...frame} />);
 }
 
 /** A page that says one thing: its title and a sentence in the middle of

@@ -16,7 +16,9 @@ export function kept<T>(key: string, read: () => Promise<T>): Promise<T> {
   for (const [held, answer] of answers) if (now - answer.at >= KEEP_MS) answers.delete(held);
   const held = answers.get(key);
   if (held) return held.value as Promise<T>;
-  const value = read();
+  // A query of the database runs again at each `then`, so the answer kept
+  // is the one promise of its first run.
+  const value = Promise.resolve(read());
   answers.set(key, { at: now, value });
   value.catch(() => {
     if (answers.get(key)?.value === value) answers.delete(key);

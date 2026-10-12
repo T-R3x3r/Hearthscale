@@ -9,6 +9,7 @@ import {
   SYSTEMS,
   Table,
   count,
+  gigabytes,
   named,
   num,
   text,
@@ -104,8 +105,6 @@ export async function servers(): Promise<Page> {
         ORDER BY failures DESC, build, kind
         LIMIT 20`),
   ]);
-
-  const gigabytes = (value: unknown) => `${count(value)} GB`;
 
   return {
     title: 'Servers',

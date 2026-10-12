@@ -87,10 +87,14 @@ export async function website(): Promise<Page> {
       GROUP BY utm_source, utm_campaign
       ORDER BY visits DESC, utm_source, utm_campaign
       LIMIT 20`),
+    // PostHog answers 100 rows unless a query names a limit; every time
+    // zone fits in this one.
     hogql(`SELECT properties.$timezone AS zone, count(DISTINCT distinct_id) AS visitors
       FROM events
       WHERE event = '$pageview' AND ${LAST_30_DAYS}
-      GROUP BY zone`),
+      GROUP BY zone
+      ORDER BY visitors DESC, zone
+      LIMIT 1000`),
     hogql(`SELECT properties.file AS file, count(DISTINCT uuid) AS clicks, count(DISTINCT distinct_id)
       FROM events
       WHERE event = 'download_clicked' AND ${LAST_30_DAYS}
