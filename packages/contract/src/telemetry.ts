@@ -401,9 +401,6 @@ export const telemetryBatch = z.strictObject({
     .min(1)
     .max(TELEMETRY_BATCH_EVENTS),
 });
-export interface TelemetryBatch {
-  events: TelemetryEvent[];
-}
 
 /** Why the api refused one event of a batch: it does not fit its shape,
  *  it is older than `TELEMETRY_QUEUE_DAYS`, or later than
