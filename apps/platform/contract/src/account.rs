@@ -32,7 +32,9 @@ pub struct AccountDevice {
     pub name: String,
 }
 
-/// The account: its database id, never its email, and its own name.
+/// The account: its usage id and its own name. The usage id is a random id
+/// that the account's usage events carry as `account_id`, never the
+/// account's own id or its email.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AccountIdentity {
     pub id: String,

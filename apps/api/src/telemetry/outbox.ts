@@ -10,6 +10,7 @@ import { asc, inArray, lt } from 'drizzle-orm';
 import { hasPostHog } from '../config.js';
 import { getDb } from '../db/client.js';
 import { forward } from './posthog.js';
+import { usageIdOf } from './usage-id.js';
 
 /** How often the outbox is read while it is empty or PostHog failed. */
 const PERIOD_MS = 60_000;
@@ -18,33 +19,37 @@ const PERIOD_MS = 60_000;
 let wake: (() => void) | undefined;
 
 /**
- * Keeps one of the api's own events in the outbox, from where PostHog gets
- * it: at once while PostHog answers, else on a later round, also after a
- * restart. Nothing is recorded while PostHog is not configured. A failure
- * is logged and never reaches the caller, whose sign-in or link goes on.
+ * Keeps one of the api's own events of an account in the outbox, from
+ * where PostHog gets it under the account's usage id: at once while
+ * PostHog answers, else on a later round, also after a restart. Nothing is
+ * recorded while PostHog is not configured. A failure is logged and never
+ * reaches the caller, whose sign-in or link goes on.
  */
 export async function recordApiEvent<E extends ApiEvent['event']>(
   event: E,
-  accountId: string,
+  userId: string,
   properties: Extract<ApiEvent, { event: E }>['properties'],
   country: string | null,
 ): Promise<void> {
   const db = getDb();
   if (!db || !hasPostHog()) return;
-  const parsed = apiEvent.safeParse({
-    id: randomUUID(),
-    time: new Date().toISOString(),
-    source: 'api',
-    distinct_id: accountId,
-    event,
-    properties,
-  });
-  if (!parsed.success) {
-    console.error(`[telemetry] the api's ${event} event does not fit the contract`);
-    return;
-  }
   try {
-    await db.insert(telemetryOutbox).values({ id: parsed.data.id, event: parsed.data, country });
+    const usage = await usageIdOf(db, userId);
+    const parsed = apiEvent.safeParse({
+      id: randomUUID(),
+      time: new Date().toISOString(),
+      source: 'api',
+      distinct_id: usage,
+      event,
+      properties,
+    });
+    if (!parsed.success) {
+      console.error(`[telemetry] the api's ${event} event does not fit the contract`);
+      return;
+    }
+    await db
+      .insert(telemetryOutbox)
+      .values({ id: parsed.data.id, usageId: usage, event: parsed.data, country });
     wake?.();
   } catch {
     console.error(`[telemetry] the api's ${event} event was not recorded`);

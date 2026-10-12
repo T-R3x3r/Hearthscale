@@ -346,15 +346,35 @@ export const modelPerformance = hs.table(
 // ---------- Usage events ----------
 
 /**
+ * The usage id of an account: the random id that the account's usage
+ * events carry in place of the account's own id, and the only record of
+ * which account they belong to. The row is deleted with its account, which
+ * leaves the events already sent with nothing that names the account.
+ */
+export const usageId = hs.table('usage_id', {
+  /** 32 letters and digits, as Better Auth makes an id. */
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: 'cascade' }),
+});
+
+/**
  * The api's own usage events (an account made, a sign-in, a device linked)
  * until PostHog takes them. A row is deleted once PostHog took its event,
- * or 30 days after it was recorded.
+ * 30 days after it was recorded, or with its account, through the usage id
+ * its event carries.
  */
 export const telemetryOutbox = hs.table(
   'telemetry_outbox',
   {
     /** The event's own id, which PostHog keeps as its `uuid`. */
     id: text('id').primaryKey(),
+    /** The event's `distinct_id`. */
+    usageId: text('usage_id')
+      .notNull()
+      .references(() => usageId.id, { onDelete: 'cascade' }),
     event: jsonb('event').notNull().$type<ApiEvent>(),
     /** The caller's country as Cloudflare named it, when it named one. */
     country: text('country'),
