@@ -85,6 +85,15 @@ the change.
   compaction, which the transcript marks. It mirrors
   `apps/platform/harness/src/projection.rs` by hand, so a change to the
   rule or its constants changes both files in the same commit.
+- **Telemetry** (`src/telemetry.ts`): the usage events, as zod schemas the
+  api checks every event with: the desktop's and the Server's events, the
+  api's own, the envelope of one event, the batch of
+  `POST /api/telemetry` and its answer, and the numbers every sender
+  shares (the queue cap, the send period and its backoff, the batch size,
+  the sent events kept). The desktop imports it as it is; the Server's
+  events, the envelope, the batch, the answer and the numbers are mirrored
+  by hand in `apps/inference/hearthd`, as the reports are. A change to an
+  event changes every side that sends it in the same commit.
 
 These are values and functions, which a JSON Schema document cannot carry,
 and the inference half, which `hearthd` owns.
