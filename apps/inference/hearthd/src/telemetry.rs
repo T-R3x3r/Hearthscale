@@ -807,7 +807,7 @@ fn format(text: &str) -> Option<&'static str> {
 
 /// Whether a model name fits the contract: `custom`,
 /// `catalogue:<a>/<b>`, `huggingface:<owner>/<repo>` with the path of a
-/// file, or `github:<owner>/<repo>/<release>`.
+/// file, or `github:<owner>/<repo>/<release>` with the name of a file.
 fn fits_model(name: &str) -> bool {
     let path_part = |part: &str| {
         !part.is_empty()
@@ -824,9 +824,12 @@ fn fits_model(name: &str) -> bool {
             || name
                 .strip_prefix("catalogue:")
                 .is_some_and(|rest| words(rest, 2))
-            || name
-                .strip_prefix("github:")
-                .is_some_and(|rest| words(rest, 3))
+            || name.strip_prefix("github:").is_some_and(|rest| {
+                let parts: Vec<&str> = rest.split('/').collect();
+                matches!(parts.len(), 3 | 4)
+                    && parts[..3].iter().all(|part| word(part, 200))
+                    && parts[3..].iter().all(|part| path_part(part))
+            })
             || name.strip_prefix("huggingface:").is_some_and(|rest| {
                 let parts: Vec<&str> = rest.split('/').collect();
                 parts.len() >= 2
@@ -837,17 +840,23 @@ fn fits_model(name: &str) -> bool {
 }
 
 /// A model as the weekly reports name it, where that fits the contract;
-/// else its Hugging Face repository alone, else `custom`.
+/// else its source alone, the Hugging Face repository or the GitHub
+/// release, without the file; else `custom`.
 fn model_name(state: &AppState, model: &ModelRecord) -> String {
     let name = crate::reports::identity(state, model);
     if fits_model(&name) {
         return name;
     }
-    let repository = name.strip_prefix("huggingface:").and_then(|rest| {
-        let mut parts = rest.split('/');
-        Some(format!("huggingface:{}/{}", parts.next()?, parts.next()?))
-    });
-    repository
-        .filter(|repository| fits_model(repository))
+    let source = [("huggingface:", 2), ("github:", 3)]
+        .into_iter()
+        .find_map(|(kind, parts)| {
+            let rest = name.strip_prefix(kind)?;
+            Some(format!(
+                "{kind}{}",
+                rest.split('/').take(parts).collect::<Vec<_>>().join("/")
+            ))
+        });
+    source
+        .filter(|source| fits_model(source))
         .unwrap_or_else(|| "custom".to_owned())
 }

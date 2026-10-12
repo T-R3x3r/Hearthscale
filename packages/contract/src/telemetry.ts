@@ -68,7 +68,7 @@ const model = z
   .string()
   .max(200)
   .regex(
-    /^(custom|catalogue:[\w.-]+\/[\w.-]+|huggingface:[\w.-]+\/[\w.-]+(\/[\w.()+=,@~ -]+)*|github:[\w.-]+\/[\w.-]+\/[\w.-]+)$/,
+    /^(custom|catalogue:[\w.-]+\/[\w.-]+|huggingface:[\w.-]+\/[\w.-]+(\/[\w.()+=,@~ -]+)*|github:[\w.-]+\/[\w.-]+\/[\w.-]+(\/[\w.()+=,@~ -]+)?)$/,
   );
 
 /** A runtime build as the engine set names it:
