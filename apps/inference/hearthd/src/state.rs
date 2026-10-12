@@ -1848,7 +1848,15 @@ impl AppState {
         let before = self.devices_now();
         tracing::info!("loading {id}");
         let started = Instant::now();
-        let outcome = router.load(id).await?;
+        let outcome = match router.load(id).await {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                let seconds = started.elapsed().as_secs_f64();
+                let code = crate::fail::code(&e);
+                crate::telemetry::load_finished(self, model, &build, seconds, Err(code));
+                return Err(e);
+            }
+        };
         let seconds = started.elapsed().as_secs_f64();
         let record = |ok: bool, context: Option<u32>, measured: Option<(Claim, Option<u64>)>| {
             let (measured, base_mib) =
