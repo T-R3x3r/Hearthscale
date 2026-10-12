@@ -140,7 +140,10 @@ async fn request(
     let mut out = Vec::new();
     match node {
         Some(node) => {
-            let mut stream = Box::pin(iroh_request(node, method, path, body).await?);
+            // The dial's future stays on the heap: inline, it would make
+            // every request's future, a loopback one too, six times larger.
+            let dial = Box::pin(iroh_request(node, method, path, body));
+            let mut stream = Box::pin(dial.await?);
             while let Some(chunk) = stream.next().await {
                 out.extend_from_slice(&chunk?);
             }
@@ -207,8 +210,8 @@ pub async fn chat(node: Option<&str>, model: &str, prompt: &str) -> Result<()> {
 
     match node {
         Some(node) => {
-            let mut stream =
-                Box::pin(iroh_request(node, "POST", "/v1/chat/completions", body).await?);
+            let dial = Box::pin(iroh_request(node, "POST", "/v1/chat/completions", body));
+            let mut stream = Box::pin(dial.await?);
             while let Some(chunk) = stream.next().await {
                 print_events(&chunk?, &mut buf);
             }
