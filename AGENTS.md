@@ -186,7 +186,8 @@ apps/
   api/         Express — the cloud service: sign-in and the account, the
                device directory and link approval, the Marketplace's
                registry, scan, verified builds and catalogue, the enterprise
-               and feedback inboxes, and the site from `FRONTEND_DIST` with
+               and feedback inboxes, the usage events and the usage dashboard
+               at the `admin.` host, and the site from `FRONTEND_DIST` with
                the store's pages rendered live.
   landing/     hearthscale.com and the documentation under `landing/docs/`
                (a root folder per documentation, `meta.json` the order),
@@ -208,7 +209,8 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                the mock update server, a local release rehearsal),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
                compaction failure paths) and mock-posthog.mjs (a stand-in
-               for PostHog's capture, for local runs of the usage events).
+               for PostHog's capture and query API, for local runs of the
+               usage events and the usage dashboard).
 docs/          BACKLOG.md, the one list of what is not built.
 integration-tests/  The integration tests of the daemon and the desktop client
                (rule 4), run against the built programs.

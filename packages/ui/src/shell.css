@@ -32,6 +32,19 @@
   flex: none;
 }
 
+/* A nav row that links to its page wears the ink of a row, not of a
+   link. */
+.hs-shell a.hs-navrow {
+  color: var(--mut);
+  text-decoration: none;
+}
+.hs-shell a.hs-navrow:hover {
+  color: var(--text);
+}
+.hs-shell a.hs-navrow[data-sel='true'] {
+  color: var(--selection-ink);
+}
+
 .hs-settings-title {
   font-size: var(--fs-title);
   font-weight: var(--fw-strong);
@@ -9588,4 +9601,113 @@ a.hs-docs-card:hover {
   flex: 1;
   font-size: var(--fs-md);
   color: var(--text);
+}
+
+/* Headline numbers: plates that share a row and wrap below it, each a
+   value over the name of what it counts. */
+.hs-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space) * 40), 1fr));
+  gap: var(--gap-stack);
+}
+.hs-figure {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-label);
+  min-width: 0;
+  padding: var(--pad-card);
+  background: var(--plate);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-card);
+}
+.hs-figure-value {
+  font-size: var(--fs-page);
+  font-weight: var(--fw-strong);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.hs-figure-label {
+  font-size: var(--fs-sm);
+  color: var(--mut);
+}
+/* How a figure is counted, under its plate, in lines as wide as a sentence. */
+.hs-figure > .hs-tip {
+  top: calc(100% + var(--space));
+  left: 0;
+  width: max-content;
+  max-width: calc(var(--space) * 70);
+  white-space: normal;
+}
+
+/* Counts over time: the largest count, the bars, and the first and last
+   periods under them. */
+.hs-bar-series {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  margin: 0;
+  padding: var(--pad-card);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.hs-bar-series-plot {
+  display: flex;
+  gap: calc(var(--space) * 0.5);
+  height: calc(var(--space) * 30);
+  border-bottom: var(--bw) solid var(--line);
+}
+.hs-bar-series-bar {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+}
+.hs-bar-series-bar > .hs-tip {
+  bottom: calc(100% + var(--space));
+  left: 50%;
+  transform: translateX(-50%);
+}
+.hs-bar-series-bar:hover {
+  background: var(--hov);
+}
+.hs-bar-series-fill {
+  width: 100%;
+  background: var(--accent);
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+.hs-bar-series-axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* A table of figures inside a card: a head row in the muted ink, a
+   hairline between rows, and figures set to the right. */
+.hs-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+  color: var(--text);
+}
+.hs-data-table th {
+  padding: calc(var(--space) * 2.5) var(--pad-row-x);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--mut);
+  text-align: left;
+}
+.hs-data-table td {
+  padding: calc(var(--space) * 2.5) var(--pad-row-x);
+  border-top: var(--bw) solid var(--line);
+  overflow-wrap: anywhere;
+}
+.hs-data-table :is(th, td)[data-numeric='true'] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hs-data-table-empty {
+  color: var(--mut);
 }

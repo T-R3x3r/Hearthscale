@@ -27,8 +27,12 @@ export function unseal(value: string, purpose: 'link' | 'mail'): unknown {
   return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString());
 }
 
-export function deviceReturn(value: unknown): string | null {
-  return typeof value === 'string' && /^\/api\/link\/[A-Za-z0-9_-]{22}$/.test(value) ? value : null;
+/** Where a sign-in may return to: a device link's approval page, or a page
+ *  of the usage dashboard. */
+export function returnTarget(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  if (/^\/api\/link\/[A-Za-z0-9_-]{22}$/.test(value)) return value;
+  return URL.canParse(value) && new URL(value).origin === config.dashboardOrigin ? value : null;
 }
 
 // A separate one-connection pool leaves the auth adapter's pool available
