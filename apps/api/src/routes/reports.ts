@@ -8,8 +8,8 @@ import { getDb } from '../db/client.js';
 import { perMinute } from '../throttle.js';
 
 /**
- * The weekly performance reports of the Servers whose person turned sharing
- * on. Each model of a report is stored as a row of its own that names no
+ * The weekly performance reports of the Servers whose Share usage data
+ * switch is on. Each model of a report is stored as a row of its own that names no
  * report and no sender; the nonce is kept apart, for 30 days, only so that a
  * report sent twice is stored once. The caller's address feeds the throttle
  * and is never stored.
