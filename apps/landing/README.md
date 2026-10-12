@@ -19,8 +19,10 @@ The site's analytics are PostHog's own script, `posthog-js` pinned and
 bundled, in `src/analytics.ts`. Nothing of it loads, sends or stores before
 the visitor answers **Allow analytics** in the cookie banner; the answer is
 kept in `localStorage`, and **Cookie settings** in the footer and the docs
-sidebar opens the banner again. **No thanks** stops capture and replay at
-once and deletes PostHog's cookie and storage keys. The build writes the
+sidebar opens the banner again. PostHog keeps its state in `localStorage`
+and `sessionStorage` and sets no cookie. **No thanks** stops capture and
+replay at once and deletes every PostHog key, and any `ph_` cookie. The
+build writes the
 PostHog host and project token from its environment, `POSTHOG_HOST` and
 `POSTHOG_PROJECT_TOKEN`; a build without them shows the same banner, and
 analytics fail to start after a yes. For a local check, build with

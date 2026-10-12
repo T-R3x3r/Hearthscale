@@ -59,6 +59,9 @@ async function load(personal: boolean): Promise<PostHog> {
   posthog.init(__POSTHOG_PROJECT_TOKEN__, {
     api_host: __POSTHOG_HOST__,
     defaults: '2026-08-30',
+    // No cookie: nothing of it goes with a request to the api or to
+    // another subdomain.
+    persistence: 'localStorage',
     // PostHog captures and stores nothing until `opt_in_capturing`, and
     // nothing again once the visitor's answer turns to no and its keys are
     // deleted.
@@ -100,13 +103,24 @@ function stopAnalytics(): void {
   });
 }
 
-/** Deletes every PostHog key of this origin's storage. The opt-out removes
- *  PostHog's cookie and its state; its consent and window keys stay. */
+/** Deletes every PostHog key of this origin's storage, and every `ph_`
+ *  cookie on this host or a parent domain. The opt-out removes PostHog's
+ *  state; its consent and window keys stay. */
 function forgetPostHog(): void {
   for (const storage of [localStorage, sessionStorage]) {
     for (const key of Object.keys(storage)) {
       if (/^(ph_|__ph_)/.test(key)) storage.removeItem(key);
     }
+  }
+  const parts = location.hostname.split('.');
+  const domains = [
+    '',
+    ...parts.slice(0, -1).map((_, at) => `; Domain=.${parts.slice(at).join('.')}`),
+  ];
+  for (const cookie of document.cookie.split('; ')) {
+    const name = cookie.slice(0, cookie.indexOf('='));
+    if (!name.startsWith('ph_')) continue;
+    for (const domain of domains) document.cookie = `${name}=; Max-Age=0; Path=/${domain}`;
   }
 }
 
