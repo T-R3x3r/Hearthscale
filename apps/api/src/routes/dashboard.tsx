@@ -98,7 +98,11 @@ for (const page of PAGES) {
         .send(
           messagePage(
             'No usage data',
-            `The api reads no usage data from PostHog until ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} set.`,
+            `The api reads no usage data from PostHog until ${
+              missing.length === 1
+                ? `${missing[0]} is`
+                : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)} are`
+            } set.`,
           ),
         );
     }

@@ -52,10 +52,14 @@ export function hogql(query: string): Promise<unknown[][]> {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (error) {
-      throw new Unread(
-        502,
-        `PostHog was not reached: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      // fetch names the network's own failure only in its cause.
+      const reason =
+        error instanceof Error
+          ? error.cause instanceof Error
+            ? error.cause.message
+            : error.message
+          : String(error);
+      throw new Unread(502, `PostHog was not reached: ${reason}`);
     }
     const body = (await response.json().catch(() => null)) as {
       results?: unknown;
