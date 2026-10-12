@@ -146,8 +146,9 @@ export class Telemetry {
   private linked: boolean | null = null;
   /** Where a link the person started in this window began. */
   private linking: LinkPlace | null = null;
-  /** When the person last signed out in this window: an end of the link
-   *  within `SIGN_OUT_MS` of it is theirs. */
+  /** When the person last signed out in this window: the first end of the
+   *  link within `SIGN_OUT_MS` of it is theirs; any other is a
+   *  revocation. */
   private signedOut = 0;
   private reading: Promise<void> | null = null;
   /** This start told this computer's Server the installation's id. */
@@ -424,8 +425,9 @@ export class Telemetry {
   }
 
   /** Reads the platform's account: its service's origin, whether it is
-   *  linked, and the account's id while it is. A change seen here records
-   *  a link the person started in this window, and the end of a link. */
+   *  linked, and the account's id while it is, from the account service at
+   *  the first read and after each new link. A change seen here records a
+   *  link the person started in this window, and the end of a link. */
   private readAccount(): Promise<void> {
     this.reading ??= (async () => {
       const client = this.client();
@@ -434,7 +436,7 @@ export class Telemetry {
       if (!state) return;
       this.origin = state.origin;
       let linked = state.linked;
-      if (linked && (this.account === null || this.linked === false)) {
+      if (linked && (this.account === null || this.linked !== true)) {
         try {
           await this.keepAccount((await client.account.directory()).account.id);
         } catch (e) {
@@ -450,6 +452,7 @@ export class Telemetry {
       if (!linked) {
         if (was === true) {
           const theirs = Date.now() - this.signedOut < SIGN_OUT_MS;
+          this.signedOut = 0;
           this.record({
             event: 'account_unlinked',
             properties: { method: theirs ? 'signed_out' : 'revoked' },

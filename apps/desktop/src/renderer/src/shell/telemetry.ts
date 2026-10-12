@@ -64,7 +64,7 @@ export function appOpened(app: string, from: 'rail' | 'tab' | 'launcher', apps: 
 }
 
 /** A level by the words of the CLI. */
-export function levelWord(level: PermissionLevel): 'supervised' | 'auto' | 'full' | 'bypass' {
+function levelWord(level: PermissionLevel): 'supervised' | 'auto' | 'full' | 'bypass' {
   return level === 'manual' ? 'supervised' : level === 'skip' ? 'full' : level;
 }
 
