@@ -130,13 +130,15 @@ export function Publishing() {
   if (signedIn === false) {
     return (
       <section className="site-wrap site-publishing">
-        <h1 className="site-h2 site-publishing-title">Publishing</h1>
-        <p className="site-tier-lead">
-          Sign in to list an app, a connector or a theme on the Marketplace.
-        </p>
-        <a href="/account" className="site-glass-link">
-          Sign in
-        </a>
+        <header className="site-publishing-head">
+          <h1 className="site-h2">Publishing</h1>
+          <p className="site-tier-lead">
+            Sign in to list an app, a connector or a theme on the Marketplace.
+          </p>
+          <a href="/account" className="site-glass-link">
+            Sign in
+          </a>
+        </header>
       </section>
     );
   }
@@ -294,12 +296,14 @@ export function Publishing() {
 
   return (
     <section className="site-wrap site-publishing">
-      <h1 className="site-h2 site-publishing-title">Publishing</h1>
-      <p className="site-tier-lead">
-        List your apps, connectors and themes from a public GitHub repository that you or your
-        organisation owns. Add the repository once, and each new release tagged with the manifest's
-        version is picked up within a few minutes.
-      </p>
+      <header className="site-publishing-head">
+        <h1 className="site-h2">Publishing</h1>
+        <p className="site-tier-lead">
+          List your apps, connectors and themes from a public GitHub repository that you or your
+          organisation owns. Add the repository once, and each new release tagged with the
+          manifest's version is picked up within a few minutes.
+        </p>
+      </header>
       {login === null ? (
         <div className="site-publishing-form site-glass">
           <p className="site-note">

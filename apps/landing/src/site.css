@@ -1399,13 +1399,10 @@ button.site-glass-link:disabled {
   padding: 140px 0 120px;
 }
 
-/* A short page under the nav: the legal column with a centred title, and
-   less room above because the nav stands there. */
+/* A short page under the nav: the legal column, centred, with less room
+   above because the nav stands there. */
 .site-plain {
   padding-top: 120px;
-}
-
-.site-plain .site-tier-title {
   text-align: center;
 }
 
@@ -2513,8 +2510,13 @@ button.site-glass-link:disabled {
   max-width: 60ch;
 }
 
-.site-publishing-title {
-  align-self: center;
+.site-publishing-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  width: 100%;
+  margin-bottom: 26px;
   text-align: center;
 }
 
