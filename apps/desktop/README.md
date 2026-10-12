@@ -35,7 +35,8 @@ scripts/after-pack.mjs  the packaging pass that signs a macOS build
 src/
   main/                 Electron main process: the daemon supervisor, the
                         Server supervisor, the updater, the views' origins
-                        and network, the apps' web pages; windows, IPC
+                        and network, the apps' web pages, the usage
+                        events; windows, IPC
     platform/           the client's folder and its start at sign-in, one
                         module per OS behind one interface
       platform.ts         the interface every OS module implements
@@ -56,6 +57,9 @@ it return, and hands their results to the parts through `ShellContext`
 ```
 platform.ts      the daemon's data and readers; usePlatformStream reads the
                  event stream and the first catalogue
+telemetry.ts     the window's side of the usage events: what the event
+                 stream reports, and the rules the person's own acts
+                 share where they are recorded
 workspace/       the tiles: the split tree, its tabs and rules (model.ts);
                  the window's workspace, kept in localStorage and reported
                  to the platform (useWorkspace.ts); what each tab draws
@@ -238,9 +242,11 @@ stored pick that names no usable app reads as no pick.
 Ad blocking acts only in that app's pages (`src/main/ad-blocking.ts`):
 `@ghostery/adblocker-electron` with EasyList, its engine kept in the
 profile's `ad-blocking/` and built again once the list's own `Expires`
-time has passed. The list comes through `net.fetch`: Node's fetch, reading
-it on a busy machine, can fail an assertion that no `catch` takes, and the
-main process then stops on Electron's error dialog with no window.
+time has passed. The list comes through Chromium's network stack, on a
+session of its own (`ad-blocking-list`), since the default session's
+request filter admits no request of no frame: Node's fetch, reading it on
+a busy machine, can fail an assertion that no `catch` takes, and the main
+process then stops on Electron's error dialog with no window.
 Electron keeps one request listener per event, so the partition's own
 filter in `web-surfaces.ts` hands each request it admits to the engine. The switch is the Browser's Block ads row, kept in
 `ad-blocking.json`; it is on until the person turns it off.
@@ -291,10 +297,11 @@ or the address the page showed.
 
 - **What differs per OS lives under `src/main/platform/`**, behind
   `platform.ts`, where it can: the client's folder and its start at
-  sign-in. Six other files branch on `process.platform` in place:
+  sign-in. Seven other files branch on `process.platform` in place:
   `data-root.ts` (the product's folder), `inference-token.ts` (where the
   token is kept), `kill-tree.ts` (a child's process tree),
-  `folder-icon.ts` (the system's icon for a folder), `index.ts`
+  `folder-icon.ts` (the system's icon for a folder), `telemetry.ts` (the
+  system and its release in a usage event), `index.ts`
   (the platform's and the Server's program names, the caption buttons,
   the tray icon and the notification id) and `src/preload/index.ts` (the
   caption area on Windows). The preload hands the renderer `platformName`,
@@ -346,6 +353,10 @@ or the address the page showed.
 - Keys pressed in a guest page never reach the shell's DOM; main reads them
   with `before-input-event` against `src/shared/commands.ts` and the
   bindings file, and sends the command on `hs:command`.
+- The usage events leave on a session of their own, held in memory
+  (`usage-events` in `src/main/telemetry.ts`): the default session's
+  request filter holds the views' network and refuses a request of no
+  frame (`net::ERR_BLOCKED_BY_CLIENT`).
 
 ## Themes
 

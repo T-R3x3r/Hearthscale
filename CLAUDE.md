@@ -189,13 +189,14 @@ apps/
                and feedback inboxes, the usage events and the usage dashboard
                at the `admin.` host, and the site from `FRONTEND_DIST` with
                the store's pages rendered live.
-  landing/     hearthscale.com and the documentation under `landing/docs/`
-               (a root folder per documentation, `meta.json` the order),
-               prerendered to HTML with Markdown twins.
+  landing/     hearthscale.com with its cookieless analytics, the account
+               and device-link approval pages, and the documentation under
+               `landing/docs/` (a root folder per documentation, `meta.json`
+               the order), prerendered to HTML with Markdown twins.
 packages/
   ui/          @hearthscale/ui — the design system: theme + components.
   contract/    The shared contracts: inference, the session API, the app
-               manifest, the Marketplace's entries.
+               manifest, the Marketplace's entries, the usage events.
   client/      @hearthscale/client — the typed client of the session API
                for the desktop and any surface.
   db/          The Drizzle/Postgres layer behind apps/api.
@@ -208,9 +209,10 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                link and staging, the catalogue staging, the Windows package,
                the mock update server, a local release rehearsal),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
-               compaction failure paths) and mock-posthog.mjs (a stand-in
-               for PostHog's capture and query API, for local runs of the
-               usage events and the usage dashboard).
+               failure paths of compaction and of a stream cut short) and
+               mock-posthog.mjs (a stand-in for PostHog's capture and query
+               API, for local runs of the usage events, the website's
+               analytics and the usage dashboard).
 docs/          BACKLOG.md, the one list of what is not built.
 integration-tests/  The integration tests of the daemon and the desktop client
                (rule 4), run against the built programs.
