@@ -5995,6 +5995,39 @@ html.hs-view .hs-tooltip {
   color: var(--mut);
 }
 
+/* A visitor's consent, asked from a glass card at the foot of the page,
+   above the page's own bars. */
+.hs-consent {
+  position: fixed;
+  left: calc(var(--space) * 4);
+  bottom: calc(var(--space) * 4);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 3);
+  width: min(calc(var(--space) * 100), calc(100% - var(--space) * 8));
+  padding: calc(var(--space) * 4);
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-card);
+  background: var(--tipbg);
+  box-shadow: var(--gloss-edge), var(--shadow-float);
+  backdrop-filter: var(--blur-overlay);
+  -webkit-backdrop-filter: var(--blur-overlay);
+  font-size: var(--fs-row);
+  color: var(--text);
+}
+
+.hs-consent-text {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.hs-consent-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gap-stack);
+}
+
 /* A chart or a diagram drawn in a reply: a card the picture scrolls
    across. */
 .hs-chart,
