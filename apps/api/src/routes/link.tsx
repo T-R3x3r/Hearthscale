@@ -5,6 +5,7 @@ import {
   verify as edVerify,
   createPublicKey,
 } from 'node:crypto';
+import type { ReactNode } from 'react';
 import { Router } from 'express';
 import { Button } from '@hearthscale/ui/server';
 import { linkedDevice, type LinkedDeviceKind } from '@hearthscale/db';
@@ -14,7 +15,8 @@ import { perMinute } from '../throttle.js';
 import { config } from '../config.js';
 import { countryOf } from '../telemetry/posthog.js';
 import { recordApiEvent } from '../telemetry/outbox.js';
-import { messagePage } from '../page.js';
+import { contentSecurityPolicy } from '../csp.js';
+import { SCHEME, messagePage } from '../page.js';
 
 /**
  * Device approval requires a signed-in account. Completion requires the
@@ -24,6 +26,7 @@ export const linkRouter: Router = Router();
 
 linkRouter.use('/link', (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Security-Policy', POLICY);
   next();
 });
 
@@ -106,7 +109,7 @@ linkRouter.get('/link/:id', async (req, res) => {
     return res
       .status(410)
       .send(
-        messagePage(
+        linkPage(
           'Link expired',
           'This link is no longer valid. Start again from the Hearthscale app on your computer.',
         ),
@@ -118,7 +121,7 @@ linkRouter.get('/link/:id', async (req, res) => {
   }
   const fingerprint = `${link.endpointId.slice(0, 8)}…${link.endpointId.slice(-8)}`;
   return res.send(
-    messagePage(
+    linkPage(
       'Link this computer?',
       <>
         <strong>{link.name}</strong> asks to join your account&apos;s list of computers. Its key
@@ -138,19 +141,15 @@ linkRouter.post('/link/:id/approve', async (req, res) => {
   if (!config.trustedOrigins.includes(req.get('origin') ?? '')) {
     return res
       .status(403)
-      .send(
-        messagePage('Approval refused', 'Open the link from the Hearthscale app to approve it.'),
-      );
+      .send(linkPage('Approval refused', 'Open the link from the Hearthscale app to approve it.'));
   }
   sweep();
   const link = pending.get(req.params.id);
   if (!link) {
-    return res
-      .status(410)
-      .send(messagePage('Link expired', 'Start again from the Hearthscale app.'));
+    return res.status(410).send(linkPage('Link expired', 'Start again from the Hearthscale app.'));
   }
   const user = await resolveUser(req);
-  if (!user) return res.status(401).send(messagePage('Not signed in', 'Sign in and try again.'));
+  if (!user) return res.status(401).send(linkPage('Not signed in', 'Sign in and try again.'));
   if (!user.name.trim()) {
     return res.redirect(
       303,
@@ -158,11 +157,11 @@ linkRouter.post('/link/:id/approve', async (req, res) => {
     );
   }
   if (link.approvedBy) {
-    return res.status(409).send(messagePage('Already approved', 'Return to the Hearthscale app.'));
+    return res.status(409).send(linkPage('Already approved', 'Return to the Hearthscale app.'));
   }
   link.approvedBy = user.id;
   return res.send(
-    messagePage('Computer linked', 'You can close this tab and return to the Hearthscale app.'),
+    linkPage('Computer linked', 'You can close this tab and return to the Hearthscale app.'),
   );
 });
 
@@ -216,3 +215,15 @@ linkRouter.post('/link/complete', async (req, res) => {
   );
   return res.json({ ok: true, status: 'linked', deviceToken });
 });
+
+const POLICY = contentSecurityPolicy([SCHEME]);
+
+/** A page of the link flow. It names a device, so its content carries
+ *  PostHog's `ph-no-capture`; `/link-page.js`, from the site's build,
+ *  counts its page view when the visitor allowed analytics. */
+function linkPage(title: string, body: ReactNode, action?: ReactNode): string {
+  return messagePage(title, body, action, {
+    rootClassName: 'ph-no-capture',
+    modules: ['/link-page.js'],
+  });
+}

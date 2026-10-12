@@ -12,6 +12,7 @@
 // `{ "mode": "…" }` switches the mode while it runs, and `GET /events`
 // lists every event kept, oldest first, with the time it came.
 import { createServer } from 'node:http';
+import { gunzipSync } from 'node:zlib';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -29,7 +30,73 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
+// ---------- posthog-js routes ----------
+//
+// The site's `posthog-js` (built with POSTHOG_HOST at this stand-in and
+// POSTHOG_PROJECT_TOKEN at its token) reads its remote settings from
+// `GET /array/<token>/config`, which here are the project's: autocapture,
+// session replay with console logs and network timing, heatmaps, dead
+// clicks, web vitals and exceptions on, surveys and feature flags off. It
+// sends its events to `/e/` and its replay to `/s/`, gzip-compressed, or
+// form-encoded base64 from a page-leave beacon whose gzip failed. Each event
+// lands in `events` beside the api's, replay as `$snapshot` events, and
+// `GET /requests` lists every request posthog-js made, oldest first: its
+// method, its address, its encoding and the names of the events it carried.
+// An event with another project token is refused with 401.
+
+/** Every request posthog-js made. */
+const requests = [];
+
+/** The remote settings of the website's project. */
+const remoteConfig = () => ({
+  supportedCompression: ['gzip', 'gzip-js'],
+  hasFeatureFlags: false,
+  autocapture_opt_out: false,
+  autocaptureExceptions: true,
+  captureDeadClicks: true,
+  capturePerformance: { network_timing: true, web_vitals: true },
+  heatmaps: true,
+  surveys: false,
+  sessionRecording: { endpoint: '/s/', consoleLogRecordingEnabled: true },
+});
+
+/** Whether a request is one of posthog-js's, or the list of them. */
+function isPostHogJs(req) {
+  const path = new URL(req.url ?? '/', 'http://stand-in').pathname;
+  return path === '/requests' || path.startsWith('/array/') || ['/e/', '/s/'].includes(path);
+}
+
+/** The JSON a posthog-js body carries, gzip or the base64 `data` field. */
+function decodePostHogJs(raw) {
+  if (raw[0] === 0x1f && raw[1] === 0x8b) return { encoding: 'gzip', data: gunzipSync(raw) };
+  const data = new URLSearchParams(raw.toString()).get('data') ?? '';
+  return { encoding: 'base64', data: Buffer.from(data, 'base64') };
+}
+
+function answerPostHogJs(req, res, raw) {
+  const url = new URL(req.url ?? '/', 'http://stand-in');
+  // The site's pages read the answers across origins, with no credentials.
+  res.setHeader('access-control-allow-origin', '*');
+  if (url.pathname === '/requests') return json(res, 200, requests);
+  const received = new Date().toISOString();
+  const request = { received, method: req.method, url: req.url };
+  requests.push(request);
+  const config = /^\/array\/([^/]+)\/config$/.exec(url.pathname);
+  if (config) return config[1] === token ? json(res, 200, remoteConfig()) : json(res, 401, {});
+  const { encoding, data } = decodePostHogJs(raw);
+  const parsed = JSON.parse(data.toString() || '[]');
+  const batch = Array.isArray(parsed) ? parsed : (parsed.batch ?? [parsed]);
+  Object.assign(request, { encoding, events: batch.map((event) => event.event) });
+  if (batch.some((event) => event.properties?.token !== token)) return json(res, 401, {});
+  for (const event of batch) events.push({ received, ...event });
+  console.log(`${received} kept ${batch.length} posthog-js events from ${url.pathname}`);
+  return json(res, 200, { status: 1 });
+}
+// ---------- end of posthog-js routes ----------
+
 createServer((req, res) => {
+  const raw = [];
+  req.on('data', (chunk) => raw.push(chunk));
   let body = '';
   req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
@@ -39,6 +106,7 @@ createServer((req, res) => {
       return json(res, 200, { mode });
     }
     if (req.url === '/events' && req.method === 'GET') return json(res, 200, events);
+    if (isPostHogJs(req)) return answerPostHogJs(req, res, Buffer.concat(raw));
     if (!['/batch', '/batch/'].includes(req.url ?? '') || req.method !== 'POST') {
       return json(res, 404, { error: 'no such route' });
     }

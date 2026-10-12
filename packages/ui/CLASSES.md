@@ -257,7 +257,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 ## Product components (`packages/ui/src`)
 
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
-`hs-code-block`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
+`hs-code-block`, `hs-consent`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
 `hs-label`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
 `hs-mono`, `hs-notice`, `hs-page-title`,
 `hs-terminal`, `hs-text-field`.
@@ -291,6 +291,7 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-report-body`                                                                                                    | a dialog of what is sent: usage events as they leave, and performance reports in words with the text that is sent behind a press          |
 | `hs-report-exact`                                                                                                   | the press of a report that shows the text that is sent, and that text                                                                     |
 | `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint`                                                | a text field's label, input, the note beside the label, the line under the input                                                          |
+| `hs-consent-text`, `hs-consent-actions`                                                                             | a consent banner's sentence and the row of its two answers                                                                                |
 
 ## Server dashboard and installer
 
