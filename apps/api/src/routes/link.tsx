@@ -22,6 +22,7 @@ import { perMinute } from '../throttle.js';
 import { config } from '../config.js';
 import { countryOf } from '../telemetry/posthog.js';
 import { recordApiEvent } from '../telemetry/outbox.js';
+import { contentSecurityPolicy } from '../csp.js';
 
 /**
  * Device approval requires a signed-in account. Completion requires the
@@ -31,6 +32,7 @@ export const linkRouter: Router = Router();
 
 linkRouter.use('/link', (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Security-Policy', POLICY);
   next();
 });
 
@@ -228,6 +230,11 @@ scheme();
 dark.addEventListener('change', scheme);
 `;
 
+const POLICY = contentSecurityPolicy([SCRIPT]);
+
+/** A page of the link flow. It names a device, so its content carries
+ *  PostHog's `ph-no-capture`; `/link-page.js`, from the site's build,
+ *  counts its page view when the visitor allowed analytics. */
 function page(title: string, body: ReactNode, action?: ReactNode): string {
   return `<!doctype html>${renderToStaticMarkup(
     <html lang="en">
@@ -239,6 +246,7 @@ function page(title: string, body: ReactNode, action?: ReactNode): string {
       </head>
       <body style={{ margin: 0 }}>
         <ThemeRoot
+          className="ph-no-capture"
           style={{
             minHeight: '100dvh',
             display: 'flex',
@@ -257,6 +265,7 @@ function page(title: string, body: ReactNode, action?: ReactNode): string {
           </Card>
         </ThemeRoot>
         <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />
+        <script type="module" src="/link-page.js" />
       </body>
     </html>,
   )}`;

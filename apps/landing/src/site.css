@@ -1811,8 +1811,23 @@ button.site-glass-link:disabled {
 .docs-sidebar-foot {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   padding: 8px 16px 16px;
+}
+
+.docs-cookies {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color var(--dur) var(--ease-out);
+}
+
+.docs-cookies:hover {
+  color: var(--mut);
 }
 
 /* The page. */
@@ -2306,15 +2321,31 @@ button.site-glass-link:disabled {
   color: var(--text);
 }
 
-.site-footer-col a {
+.site-footer-col a,
+.site-footer-col button {
   color: var(--mut);
   text-decoration: none;
   font-size: 14px;
   transition: color var(--dur) var(--ease-out);
 }
 
-.site-footer-col a:hover {
+.site-footer-col button {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.site-footer-col a:hover,
+.site-footer-col button:hover {
   color: var(--text);
+}
+
+/* The consent banner wears the page's scale, as the footer does. */
+.site .hs-consent {
+  zoom: var(--z);
 }
 
 .site-when-light,

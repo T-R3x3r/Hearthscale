@@ -4,11 +4,13 @@
  * unknown /api route answers a JSON 404; every other path is the site's.
  */
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import express, { type Express } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './auth/auth.js';
 import { config } from './config.js';
+import { contentSecurityPolicy, inlineScriptsOf } from './csp.js';
 import { healthRouter } from './routes/health.js';
 import { adminRouter } from './routes/admin.js';
 import { linkRouter } from './routes/link.js';
@@ -85,8 +87,16 @@ export function createApp(): Express {
 
   // The Marketplace's pages are the site's frames filled from the live
   // catalogue on every request; then the site takes every path the api does
-  // not: its pages, its files, and its own 404.
+  // not: its pages, its files, and its own 404. Every page is cut from the
+  // built `index.html`, so its inline scripts are the ones of every page.
   if (config.frontendDist) {
+    const policy = contentSecurityPolicy(
+      inlineScriptsOf(readFileSync(path.join(config.frontendDist, 'index.html'), 'utf8')),
+    );
+    app.use((_req, res, next) => {
+      res.setHeader('Content-Security-Policy', policy);
+      next();
+    });
     app.use(openapiRouter);
     app.use(marketSiteRouter(config.frontendDist));
     app.use(siteRouter(config.frontendDist));

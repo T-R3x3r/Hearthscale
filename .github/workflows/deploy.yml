@@ -83,9 +83,16 @@ jobs:
           echo "Containers in this deployment: caddy, app, cloudflared."
 
       - name: Build images
+        env:
+          # PostHog's project token, which the site's analytics send with
+          # every event: write-only and public by design, so a variable.
+          POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
         run: |
           set -euo pipefail
-          docker build -t app:latest .
+          docker build \
+            --build-arg POSTHOG_HOST=https://eu.i.posthog.com \
+            --build-arg POSTHOG_PROJECT_TOKEN="$POSTHOG_PROJECT_TOKEN" \
+            -t app:latest .
           docker build -t caddy:latest infra/caddy
 
       - name: Prune old Lightsail images (keep latest 4)

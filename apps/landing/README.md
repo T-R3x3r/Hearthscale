@@ -13,6 +13,28 @@ Run pnpm --filter @hearthscale/landing build for HTML, Markdown twins, the help
 manifest, search content, sitemap and llms files. The build dates pages from
 git history before rendering; a checkout needs its history.
 
+## Analytics
+
+The site's analytics are PostHog's own script, `posthog-js` pinned and
+bundled, in `src/analytics.ts`. Nothing of it loads, sends or stores before
+the visitor answers **Allow analytics** in the cookie banner; the answer is
+kept in `localStorage`, and **Cookie settings** in the footer and the docs
+sidebar opens the banner again. **No thanks** stops capture and replay at
+once and deletes PostHog's cookie and storage keys. The build writes the
+PostHog host and project token from its environment, `POSTHOG_HOST` and
+`POSTHOG_PROJECT_TOKEN`; a build without them shows the same banner, and
+analytics fail to start after a yes. For a local check, build with
+`POSTHOG_HOST=http://127.0.0.1:8767 POSTHOG_PROJECT_TOKEN=phc_local` and run
+`node tools/mock-posthog.mjs`, then serve the build from the api with the
+same `POSTHOG_HOST`, which its Content Security Policy allows.
+
+The pages that show the visitor's email address, name or devices
+(`/account`, `/account/publishing`, `/enterprise` and the api's device-link
+page) count their page views, record no replay, and carry `ph-no-capture` on
+their content. The device-link page loads `link-page.js`, a second entry of
+the build under a fixed name. Text a reader typed that a page shows again
+carries `ph-no-capture` too.
+
 ## Authoring
 
 Group sidebar pages in folders with `meta.json`. Do not use separator headings

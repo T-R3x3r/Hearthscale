@@ -8,6 +8,12 @@ origin. Set `FRONTEND_DIST` to the built landing site to serve the site,
 `/account`, `/openapi.json` and the Marketplace's pages, which are filled
 from the live catalogue on every request.
 
+Every page of the site, the Marketplace's pages and the device-link page
+carry the Content Security Policy of `src/csp.ts`: the site's own scripts
+and its inline scripts by hash, inline styles, pictures from `data:` and any
+`https:` host, and requests to the api and to `POSTHOG_HOST` (with its
+assets host for PostHog Cloud EU), where the site's analytics send.
+
 `src/market/` is the Marketplace's registry: a five-minute poll of each
 publisher's GitHub releases (`GITHUB_TOKEN`), the scan that withholds a
 failing version, and build verification in `GITHUB_VERIFY_REPO` through
