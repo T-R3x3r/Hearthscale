@@ -16,10 +16,10 @@ Click the **System** button near the bottom of the rail and choose **Account**. 
 :::
 
 1. Choose **Sign in** to open the approval page in your browser.
-2. Sign in using one of the methods on that page.
-3. Under "Link this computer?", choose **Link computer**.
+2. If you aren't signed in, sign in using one of the methods on that page. If your account has no name yet, the page asks for one.
+3. Under "Link this computer?", check the computer's name and choose **Link computer**. The page then says "Computer linked".
 
-While you complete these steps, the Account tab says "Waiting for the approval in your browser…". Choose **Open the approval page** to reopen it, or **Cancel** to stop linking.
+While you complete these steps, the Account tab says "Waiting for the approval in your browser…". Choose **Open the approval page** to reopen it, or **Cancel** to stop linking. The link is valid for ten minutes after you choose **Sign in**. After that, the approval page says "Link expired", and you start again with **Sign in**.
 
 After you approve, the tab shows your account's name and "Signed in". **Your computers** lists each linked computer and what it runs: Hearthscale or the Server. **Manage your account** opens your account on hearthscale.com in your browser.
 

@@ -64,15 +64,17 @@ installer.
 
 ## Libraries in the cloud service and the site
 
-| Component                                               | Licence                                      |
-| ------------------------------------------------------- | -------------------------------------------- |
-| Better Auth and @better-auth/drizzle-adapter            | MIT                                          |
-| Drizzle ORM                                             | Apache-2.0                                   |
-| Express                                                 | MIT                                          |
-| MiniSearch                                              | MIT                                          |
-| node-postgres (pg)                                      | MIT                                          |
-| world-atlas, the countries of the usage dashboard's map | ISC; the shapes Natural Earth, public domain |
-| Zod                                                     | MIT                                          |
+| Component                                                             | Licence                                      |
+| --------------------------------------------------------------------- | -------------------------------------------- |
+| Better Auth and @better-auth/drizzle-adapter                          | MIT                                          |
+| countries-and-timezones, the usage dashboard's countries by time zone | MIT                                          |
+| Drizzle ORM                                                           | Apache-2.0                                   |
+| Express                                                               | MIT                                          |
+| MiniSearch                                                            | MIT                                          |
+| node-postgres (pg)                                                    | MIT                                          |
+| posthog-js, the website's analytics                                   | Apache-2.0 and MIT                           |
+| world-atlas, the countries of the usage dashboard's map               | ISC; the shapes Natural Earth, public domain |
+| Zod                                                                   | MIT                                          |
 
 ## Rust crates in the Server, its shell, the installer and the sandbox helper
 

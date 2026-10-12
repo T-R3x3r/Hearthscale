@@ -52,7 +52,8 @@ apps/        the manifest read and checked against the generated schema
 models/      the model registry (providers.json, this device's Server, a
              paired Server dialled over iroh, Ollama and LM Studio found on
              their ports, OpenAI-compatible records), roles and app cards,
-             the OpenAI v1 client, jobs, and the routes under /models
+             the OpenAI v1 client, jobs, and the routes under /models,
+             this device's Server's usage data among them
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
              and SOCKS5) every fenced process reaches the network through,
@@ -260,6 +261,11 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   `other side closed` whether a close, a reset or an abort reached this
   side: which one arrives is a race with the request, and a row's words
   that moved with it would send `provider.changed` while nothing changed.
+- A completion stream that ends with neither `[DONE]` nor a choice's
+  `finish_reason` was cut, and fails as `upstream_unavailable`, "The
+  answer stopped before it finished. Send the request again.": a stand-in
+  provider ends its stream with one of the two. An event that states an
+  `error` ends the stream with that failure (`stream_chat`).
 - A paired Server is reached through a loopback proxy that pipes each
   socket through one iroh bi-stream, so the one HTTP client serves every
   provider. The dial waits until this machine's endpoint reaches its relay.

@@ -156,6 +156,9 @@ refuses it), `model_usage` per model and origin every hour and at quit,
 and `runtime_failed` for a router that does not start or ends on its own
 and for a failed media job. Names the system gives keep only the
 characters the contract allows; a model is named as the reports name it.
+An event carries that installation id once told and, while the Server is
+linked, the account's usage id: the directory's `account.id`, which
+`link.rs` keeps beside the device token.
 Each event is one line of `<data>/telemetry/queue.jsonl` (30 days, 10,000
 events), sent in batches of 100 to the api's `/api/telemetry` at start,
 every five minutes and at quit, with the wait doubling to an hour after a
@@ -218,8 +221,8 @@ connection, an approved plan is the plan the window would have approved.
 `status`, `models`, `runtime`, `requests` (the daemon's plans), `access`
 (its grants and knocks), `account`, `huggingface`, `telemetry`, `logs` and `stop` cover a
 machine with no screen, named with the Server window's words; each listing takes
-`--json`, and anything that downloads, deletes or replaces asks first
-unless `--yes` is given. A verb whose argument is left out offers what fits
+`--json` (`telemetry` prints its lists as JSON), and `models install`,
+`models delete` and `runtime remove` ask first unless `--yes` is given. A verb whose argument is left out offers what fits
 in an `inquire` picker, but only when stdin and stdout are both a terminal;
 a script gets an error naming what to pass. `hello` checks a device's
 handshake and `chat` streams one prompt's answer, over loopback or, with
