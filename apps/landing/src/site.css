@@ -1392,10 +1392,11 @@ button.site-glass-link:disabled {
   padding: 140px 0 120px;
 }
 
-/* A short page under the nav: the legal column, with less room above
-   because the nav stands there. */
+/* A short page under the nav: the legal column, centred, with less room
+   above because the nav stands there. */
 .site-plain {
   padding-top: 120px;
+  text-align: center;
 }
 
 .site-plain .site-legal-lead {
