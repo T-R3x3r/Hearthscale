@@ -87,7 +87,7 @@ Each event also carries the Server's version, the operating system and its versi
 
 ### Identifiers {#identifiers}
 
-Each event carries a random ID made at the first start: one for Hearthscale on this computer, and one for each Server. The Server's events also carry the ID of Hearthscale on the same computer, and a message answered by a Hearthscale Server carries that Server's ID. While a computer is linked to your account, its events also carry your account's ID. They never carry your name or email address. hearthscale.com adds the country the request came from and stores no IP address.
+Each event carries a random ID made at the first start: one for Hearthscale on this computer, and one for each Server. The Server's events also carry the ID of Hearthscale on the same computer, and a message answered by a Hearthscale Server carries that Server's ID. While a computer is linked to your account, its events also carry your account's usage ID. This is a random ID that hearthscale.com keeps for your account, not the account's own ID. Events never carry your name or email address. hearthscale.com adds the country the request came from and stores no IP address.
 
 Usage data never contains your conversations, prompts, answers, files or file names, passwords, keys or tokens, or anything you type. Hearthscale and the Server record no screen and no replay.
 
@@ -122,5 +122,13 @@ Usage events and reports name a model from the catalogue, from Hugging Face or f
 While a sender's switch is off, the dialog shows **Sharing is off.** in place of its lists.
 
 On a computer with no screen, `hearthd telemetry` prints whether the Server shares usage data and its ID. While sharing is on, it also prints the events not sent yet and the next weekly report. `hearthd telemetry sent` prints the sent events and reports as JSON.
+
+### Deleting your data {#deleting-your-data}
+
+Turning off **Share usage data** deletes the events that wait to be sent.
+
+When you delete your account on hearthscale.com, its usage ID is deleted with it. The usage data already sent then has nothing that links it to you, and it stays only as anonymous statistics.
+
+On hearthscale.com, **Cookie settings** shows the analytics choice again. **No thanks** deletes the random ID the website kept for you in your browser.
 
 The [privacy policy](/legal/privacy) covers the website and the service, including where usage data is kept and for how long. This page describes what the product does.

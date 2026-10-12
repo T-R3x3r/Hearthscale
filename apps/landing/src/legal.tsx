@@ -55,6 +55,7 @@ export const PRIVACY: LegalText = {
       body: [
         'Hearthscale and Hearthscale Server send us usage data. This is on by default, from the first start, until you turn off Share usage data. The switch is in the app’s first-run steps and in Settings › Privacy, where it also sets the Server on the same computer; on the Privacy page of Hearthscale Server; and in the command hearthd telemetry off. Turning it off stops the sending and deletes the events that wait to be sent. Nothing is recorded while it is off, and nothing from that time is sent later. Your choice stays across restarts and updates.',
         'We use usage data to count installations and active use, to see which features and apps are used, and to learn how models run on which hardware, so we can fix what fails and recommend models that fit each computer.',
+        'We process usage data, the weekly reports included, on the basis of our legitimate interest in fixing faults and recommending models that fit each computer (Art. 6(1)(f) GDPR). You can object at any time by turning off Share usage data.',
         'The app sends:',
         [
           'When it is installed, started and updated, with the versions',
@@ -79,7 +80,7 @@ export const PRIVACY: LegalText = {
           'With each event: the Server’s version, the operating system and its version, and the processor’s architecture',
         ],
         'A model is named by its public source: our catalogue, Hugging Face or a GitHub release. A model you imported from your own disk is named only “custom”, because a file name can be personal. The kind of an error is one code from a fixed list, never an error message.',
-        'Each event carries a random identifier made at the first start: one for the app’s installation, and one for each Server. A Server’s events also carry the identifier of the app’s installation on the same computer, and a message answered by a Server carries that Server’s identifier. While a computer is linked to your account, its events also carry your account’s identifier, never your name or email address. Our server adds the country the request comes from, as Cloudflare reports it.',
+        'Each event carries a random identifier made at the first start: one for the app’s installation, and one for each Server. A Server’s events also carry the identifier of the app’s installation on the same computer, and a message answered by a Server carries that Server’s identifier. While a computer is linked to your account, its events also carry your account’s usage identifier: a random identifier that our account service keeps for your account, not the account’s own identifier, and never your name or email address. Our server adds the country the request comes from, as Cloudflare reports it.',
         'Usage data never holds your conversations, prompts, AI outputs, files or file names, passwords, keys or tokens, or anything you type. The app and the Server record no screen and no replay, and capture nothing automatically: every event is one of the kinds above, and our server refuses an event that does not match its kind.',
         'Under the same switch, your Server also sends us one performance report for each week in which a model ran. We use the reports to learn which models run well on which hardware, so we can recommend better models for each computer. A report holds:',
         [
@@ -90,8 +91,9 @@ export const PRIVACY: LegalText = {
         'A report never holds your conversations, prompts, AI outputs, files or file names, your name, your account, a device identifier or your computer’s name. It travels encrypted with TLS. We store each model of a report as its own record, with the week and the hardware, not linked to an account or an address. A random number that lets us store a report sent twice only once is kept for 30 days. Because a report holds nothing that identifies you, we cannot find the reports of one person, and they stay with us to improve our recommendations.',
         'You can read every event and report exactly as it leaves, before and after it is sent: See what is sent in Settings › Privacy and on the Server’s Privacy page shows them, and so do the commands hearthd telemetry and hearthd telemetry sent. Your computer keeps the last 200 events that the app and the Server each sent, and the Server’s last 26 weekly reports.',
         'Usage events travel encrypted with TLS, through Cloudflare, to our server, which checks each one and passes it on to PostHog. PostHog processes them for us, as our processor, on its EU cloud, with servers in Frankfurt, Germany. Our server uses your IP address only to limit repeated requests: it does not store the address, and PostHog never receives it. The weekly reports go only to our own database. Only the people who run Hearthscale read usage data, in PostHog and on a page of our own that only they can open.',
-        'Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, Google, GitHub or Hugging Face), and each computer linked to the account, with whether it is the app or a Server. These events carry your account’s identifier and the country of the request, and go to PostHog in the same way.',
+        'Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, Google, GitHub or Hugging Face), and each computer linked to the account, with whether it is the app or a Server. These events carry your account’s usage identifier and the country of the request, and go to PostHog in the same way. We record them on the basis of our legitimate interest in counting accounts and sign-ins and fixing faults in them (Art. 6(1)(f) GDPR); to object, contact us (section 16).',
         'Events that wait to be sent stay on your computer for at most 30 days; older ones are dropped. Our database keeps the account events only until PostHog has taken them, at most 30 days. PostHog keeps usage events for 1 year.',
+        'Usage data holds no name, email address or IP address. The only link from it to you is your account’s usage identifier, which our account service keeps for your account. When you delete your account, we delete that identifier and the account events that still wait to be sent, so the usage data already sent can no longer be linked to you and stays only as anonymous statistics. Turning off Share usage data stops the sending and deletes the events that wait to be sent.',
       ],
     },
     {
@@ -105,7 +107,7 @@ export const PRIVACY: LegalText = {
       heading: '5. Website Visits',
       body: [
         'Our servers may log your IP address, browser and OS information, and the pages visited, for troubleshooting and abuse prevention. The website is served through Cloudflare, which processes the same information. The website sets no cookies unless you sign in.',
-        'The website asks before it records how you use it. Until you choose Allow analytics, it loads no analytics code, sends nothing for analytics, and stores nothing but your answer, in your browser’s local storage.',
+        'The website asks before it records how you use it. Until you choose Allow analytics, it loads no analytics code, sends nothing for analytics, and stores nothing but your answer, in your browser’s local storage. The website’s analytics run only with your consent (Art. 6(1)(a) GDPR and § 25(1) TDDDG), which you can withdraw at any time with Cookie settings.',
         'After Allow analytics, PostHog’s script records, for us and on PostHog’s EU cloud:',
         [
           'The pages you open and leave, the website that sent you, and any campaign tags in the page address',
@@ -116,8 +118,8 @@ export const PRIVACY: LegalText = {
         ],
         'PostHog works out your country from your IP address and then discards the address. The website does not tell PostHog who you are: you are a random identifier kept in your browser, apart from the app’s identifiers and your account.',
         'On the pages that show your email address, your name or a device’s name, PostHog records the page view, the positions of clicks and of the mouse, and loading times, but no replay and no text of the page. These are the account and sign-in page, the publishing page, the enterprise form and the page that links a device.',
-        'PostHog keeps its data in your browser’s local storage and session storage, not in a cookie. Cookie settings, in the website’s footer and in the documentation’s sidebar, shows the choice again. No thanks, at first or later, stops the recording at once and deletes what PostHog stored in your browser.',
-        'PostHog keeps website events for 1 year and replays for 30 days.',
+        'PostHog keeps its data in your browser’s local storage and session storage, not in a cookie. Cookie settings, in the website’s footer and in the documentation’s sidebar, shows the choice again. No thanks, at first or later, stops the recording at once and deletes what PostHog stored in your browser, with the random identifier it kept for you, so the website’s data can no longer be connected to you.',
+        'PostHog keeps website events for 1 year and deletes replays after 30 days.',
       ],
     },
     {
@@ -129,11 +131,13 @@ export const PRIVACY: LegalText = {
           'Your sign-in method: an email code, Google, GitHub or Hugging Face',
           'Your sessions, with the time, IP address and browser they came from',
           'The computers you link: their names, types and public keys',
+          'Your account’s usage identifier (section 3)',
         ],
+        'We process this data to provide your account and the services you ask for through it, under our contract with you (Art. 6(1)(b) GDPR).',
         'Signing in with Google, GitHub or Hugging Face shares your name, email address and account identifier with us. We never receive your password for that provider.',
         'Creating an account, each sign-in and each computer you link are also recorded as account events (section 3).',
         'Signing in sets a session cookie and a cookie that remembers your last sign-in method. Account data is stored on servers rented from Amazon Web Services.',
-        'You can delete your account at any time from the account page. Deletion is immediate and removes everything listed above.',
+        'You can delete your account at any time from the account page. Deletion is immediate and removes everything in the list above, with the account events that still wait to be sent. The usage events already sent stay with PostHog, with nothing that links them to you (section 3).',
       ],
     },
     {
@@ -145,7 +149,7 @@ export const PRIVACY: LegalText = {
     {
       heading: '8. Purchases',
       body: [
-        'Payments for a Supporter plan or a licence are processed by a payment provider. We never see your card details. We keep a record of what was purchased, when, and for which account.',
+        'Payments for a Supporter plan or a licence are processed by a payment provider. We never see your card details. We keep a record of what was purchased, when, and for which account, to provide what you bought, under our contract with you (Art. 6(1)(b) GDPR).',
       ],
     },
     {
@@ -175,7 +179,9 @@ export const PRIVACY: LegalText = {
     {
       heading: '13. Your Rights',
       body: [
-        'You may access, correct, export or delete the personal data we hold about you. Deletion is available from the account page; for anything else, contact us. We respond within one month.',
+        'You may access, correct, export or delete the personal data we hold about you. Deleting your account on the account page deletes your account data and its usage identifier, so your usage data can no longer be linked to you (sections 3 and 6).',
+        'You may object to usage data at any time by turning off Share usage data, which stops the sending and deletes the events that wait to be sent. You may withdraw your consent to the website’s analytics at any time with Cookie settings: No thanks stops the recording and deletes the identifier the website kept for you in your browser.',
+        'For anything else, contact us (section 16). We respond within one month.',
       ],
     },
     {
