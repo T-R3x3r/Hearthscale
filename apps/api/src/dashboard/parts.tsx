@@ -103,7 +103,7 @@ const REGIONS = new Intl.DisplayNames(['en'], { type: 'region' });
 
 /** A country's code (`DE`) as its name: "Germany". An empty cell is
  *  "Unknown", and a code the list does not hold shows as it came. */
-export function countryName(value: unknown): string {
+function countryName(value: unknown): string {
   const code = text(value);
   if (code === '') return 'Unknown';
   try {

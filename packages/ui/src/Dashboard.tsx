@@ -27,8 +27,8 @@ export interface DashboardFrameProps {
  * A page of a dashboard on the shell's colour field, under a floating glass
  * bar that carries the lockup and the links to the other pages, as the
  * site's navigation does. The link of the page on screen rests on a glass
- * plate, and the links keep a gap between their plates. On a narrow screen the links fold into a sheet the bar's
- * menu button opens, with no script.
+ * plate, and the links keep a gap between their plates. On a narrow screen
+ * the links fold into a sheet the bar's menu button opens, with no script.
  * @category Dashboard
  */
 export function DashboardFrame({
