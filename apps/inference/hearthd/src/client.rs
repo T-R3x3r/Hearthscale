@@ -177,7 +177,8 @@ pub async fn hello(node: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-/// Stream a chat completion, printing content deltas as they arrive.
+/// Stream a chat completion, printing content deltas as they arrive; an
+/// event that states an error ends it with that error.
 pub async fn chat(node: Option<&str>, model: &str, prompt: &str) -> Result<()> {
     handshake(node).await?;
     let body = json!({
@@ -187,7 +188,7 @@ pub async fn chat(node: Option<&str>, model: &str, prompt: &str) -> Result<()> {
     });
 
     let mut buf = String::new();
-    let print_events = |data: &[u8], buf: &mut String| {
+    let print_events = |data: &[u8], buf: &mut String| -> Result<()> {
         buf.push_str(&String::from_utf8_lossy(data));
         while let Some(pos) = buf.find('\n') {
             let line = buf[..pos].trim().to_string();
@@ -199,6 +200,10 @@ pub async fn chat(node: Option<&str>, model: &str, prompt: &str) -> Result<()> {
                 continue;
             }
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(payload) {
+                if let Some(message) = v["error"]["message"].as_str() {
+                    println!();
+                    anyhow::bail!("{message}");
+                }
                 if let Some(token) = v["choices"][0]["delta"]["content"].as_str() {
                     print!("{token}");
                     use std::io::Write;
@@ -206,6 +211,7 @@ pub async fn chat(node: Option<&str>, model: &str, prompt: &str) -> Result<()> {
                 }
             }
         }
+        Ok(())
     };
 
     match node {
@@ -213,14 +219,14 @@ pub async fn chat(node: Option<&str>, model: &str, prompt: &str) -> Result<()> {
             let dial = Box::pin(iroh_request(node, "POST", "/v1/chat/completions", body));
             let mut stream = Box::pin(dial.await?);
             while let Some(chunk) = stream.next().await {
-                print_events(&chunk?, &mut buf);
+                print_events(&chunk?, &mut buf)?;
             }
         }
         None => {
             let mut stream =
                 Box::pin(loopback_request("POST", "/v1/chat/completions", body).await?);
             while let Some(chunk) = stream.next().await {
-                print_events(&chunk?, &mut buf);
+                print_events(&chunk?, &mut buf)?;
             }
         }
     }

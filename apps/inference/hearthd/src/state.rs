@@ -218,7 +218,8 @@ pub struct PeerLink {
 /// up, as long as a load itself may take.
 const WAIT_LIMIT: Duration = Duration::from_secs(600);
 
-/// How often a router's process is checked for its end.
+/// The longest a router's watch waits between two checks of the router's
+/// process and of its models'; a status change of a model wakes it sooner.
 const ROUTER_WATCH: Duration = Duration::from_millis(250);
 
 /// Graphics memory a model's process has lost from the device since it
@@ -980,17 +981,22 @@ impl AppState {
         Ok(())
     }
 
-    /// Follows a family's router until its process ends. A router that ends
-    /// while the family still runs on it ended on its own.
+    /// Follows a family's router until its process ends, and the process of
+    /// each model it holds. A router that ends while the family still runs
+    /// on it ended on its own.
     async fn watch_router(self: Arc<Self>, kind: String, router: Weak<Router>) {
+        let Some(changed) = router.upgrade().map(|router| router.changed.clone()) else {
+            return;
+        };
         let (router, status) = loop {
-            tokio::time::sleep(ROUTER_WATCH).await;
+            let _ = tokio::time::timeout(ROUTER_WATCH, changed.notified()).await;
             let Some(router) = router.upgrade() else {
                 return;
             };
             if let Some(status) = router.exited() {
                 break (router, status);
             }
+            self.models_ended(&kind, &router).await;
         };
         let _plan = self.residency.lock().await;
         let mut routers = self.routers.lock().await;
@@ -1027,6 +1033,42 @@ impl AppState {
             format!("ended with {status}; the next model load starts it again"),
         );
         self.family_unloaded(kind);
+        self.freed.notify_waiters();
+    }
+
+    /// Records out of memory each model whose own process ended on its own
+    /// while its router runs on: the router reports it failed while the
+    /// Server holds it resident. Its pin ends with it.
+    async fn models_ended(&self, kind: &str, router: &Router) {
+        let ended = || -> Vec<String> {
+            let runtime = self.runtime.lock().unwrap();
+            router
+                .failed_ids()
+                .into_iter()
+                .filter(|id| runtime.get(id).is_some_and(|r| r.loaded_at.is_some()))
+                .collect()
+        };
+        if ended().is_empty() {
+            return;
+        }
+        let _plan = self.residency.lock().await;
+        let build = self.engines.lock().unwrap().selected.get(kind).cloned();
+        for id in ended() {
+            tracing::warn!("{id} ended on its own");
+            crate::telemetry::runtime_failed(
+                self,
+                build.as_deref().unwrap_or_default(),
+                "engine_failed",
+            );
+            self.touch(&id, Runtime::unloaded);
+            self.events.control(ControlEvent::ModelResidency {
+                model_id: id,
+                state: CatalogModelState::Present,
+                progress: None,
+                load: None,
+                waiting: None,
+            });
+        }
         self.freed.notify_waiters();
     }
 
