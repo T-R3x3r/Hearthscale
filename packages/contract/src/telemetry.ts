@@ -42,7 +42,9 @@ const version = z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)
 /** A random UUID: an installation, a Server, an event. */
 const uuid = z.uuid();
 
-/** An account's database id, never its email. */
+/** An account's usage id: random, made by the api, and never the account's
+ *  own id or its email. The api deletes it with the account, which leaves
+ *  the events that carry it with nothing that names the account. */
 const accountId = z.string().regex(/^[A-Za-z0-9]{32}$/);
 
 /** A name the system gives a release, a processor, a graphics device or a
@@ -138,7 +140,7 @@ function api<E extends string, P extends z.ZodRawShape>(event: E, properties: P)
   return z.strictObject({
     ...envelope,
     source: z.literal('api'),
-    /** The account's database id. */
+    /** The account's usage id. */
     distinct_id: accountId,
     event: z.literal(event),
     properties: z.strictObject(properties),
@@ -425,25 +427,6 @@ export interface TelemetryAnswer {
   ok: true;
   refused: TelemetryRefusal[];
 }
-
-// ---------- Deletion ----------
-
-/** The most ids one deletion request names. */
-export const TELEMETRY_DELETION_IDS = 10;
-
-/**
- * The body of `POST /api/telemetry/deletion`: the distinct ids whose usage
- * data PostHog deletes, with their events and replays. Each sender names
- * its own id: the desktop its installation id, the Server its Server id,
- * the website its visitor id. The api answers 202 once it has recorded the
- * request and keeps asking PostHog until PostHog takes it; 400 for a body
- * that is not this shape, which the sender drops; 429 or 503, which the
- * sender sends again later.
- */
-export const telemetryDeletion = z.strictObject({
-  distinct_ids: z.array(uuid).min(1).max(TELEMETRY_DELETION_IDS),
-});
-export type TelemetryDeletion = z.output<typeof telemetryDeletion>;
 
 // ---------- The Server's state ----------
 

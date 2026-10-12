@@ -29,7 +29,12 @@ with the event's id as PostHog's `uuid`, the country from Cloudflare's
 configured, cannot be reached, fails or takes more than 10 seconds, and the
 sender keeps its batch. The api's own events (`account_created`,
 `signed_in`, `device_linked`) wait in `telemetry_outbox` until PostHog
-takes them, across an outage and a restart. For a local run,
+takes them, across an outage and a restart. An account's events, and the
+`account.id` the directory answers its devices, carry the account's usage
+id (`usage_id`, made at its first read by `src/telemetry/usage-id.ts`),
+never the account's own id. Deleting the account deletes its usage id and
+its events still in the outbox, so nothing links the sent events to the
+account. For a local run,
 `node tools/mock-posthog.mjs` stands in for PostHog.
 `/api/enterprise/request` mails an organisation's request to `MAIL_TO`, and
 `/api/docs/feedback` keeps a reader's vote on a page. The `/api/admin`

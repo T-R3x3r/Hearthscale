@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { eq, and, isNull } from 'drizzle-orm';
 import { linkedDevice, user } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
+import { usageIdOf } from '../telemetry/usage-id.js';
 
 /**
  * The directory, read with a device token.
@@ -47,7 +48,7 @@ directoryRouter.get('/directory/devices', async (req, res) => {
 
   return res.json({
     ok: true,
-    account: { id: self.userId, name: self.accountName },
+    account: { id: await usageIdOf(db, self.userId), name: self.accountName },
     devices: rows.map((row) => ({
       endpointId: row.endpointId,
       kind: row.kind,

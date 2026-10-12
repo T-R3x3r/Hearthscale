@@ -25,7 +25,7 @@ fn token_file() -> std::path::PathBuf {
 pub struct StoredToken {
     pub token: String,
     pub api_base: String,
-    /// The account's database id, the `account_id` of the Server's usage
+    /// The account's usage id, the `account_id` of the Server's usage
     /// events, once the directory has named it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
@@ -62,7 +62,7 @@ pub struct Directory {
 
 #[derive(Serialize, Deserialize)]
 pub struct DirectoryAccount {
-    /// The account's database id, never its email.
+    /// The account's usage id: random, never its own id or its email.
     pub id: String,
     pub name: String,
 }

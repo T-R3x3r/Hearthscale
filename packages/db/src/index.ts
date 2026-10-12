@@ -10,6 +10,7 @@ export {
   signInMail,
   signInRequest,
   telemetryOutbox,
+  usageId,
   user,
   verification,
   type DocsOpinion,
