@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '10 October 2026';
+export const LEGAL_UPDATED = '12 October 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -24,14 +24,15 @@ export interface LegalText {
 
 export const PRIVACY: LegalText = {
   title: 'Privacy Policy',
-  lead: 'Local-first by design. Hearthscale runs entirely on your device. Your conversations, prompts, files and AI outputs never leave your machine. This page explains what data is and is not collected.',
+  lead: 'Local-first by design. Hearthscale runs AI on your own computers, and your conversations, prompts, files and AI outputs never reach us. The app and the Server do send us usage data by default, until you turn it off. This page explains what data is and is not collected.',
   sections: [
     {
       heading: '1. Our Principles',
       body: [
         'Local-first privacy. All AI inference happens on your machine, or on a machine you own running Hearthscale Server. No conversation data is ever transmitted to us.',
         'No account required. An account is optional. It lets your computers find each other and holds a Supporter plan or a licence.',
-        'No telemetry unless you turn it on. The app sends no usage statistics, crash reports or error logs. Only if you turn on performance reports does it send a weekly summary of how fast models run on your hardware (section 3). No analytics and no advertising on the website.',
+        'Usage data, on by default. The app and the Server send us usage data: which features you use, how models run, and what hardware they run on. It never holds your conversations, prompts, AI outputs, files or anything you type. You can read every event before it leaves, and turn it off at any time (section 3).',
+        'Website analytics only if you allow them. The website records how you use it only after you choose Allow analytics (section 5). There is no advertising.',
       ],
     },
     {
@@ -40,28 +41,57 @@ export const PRIVACY: LegalText = {
         'We do not collect, log, store or transmit:',
         [
           'Your conversations, prompts or AI outputs',
-          'Files you open or create',
+          'Files you open or create, or their names',
           'Your name, email address or any contact information',
-          'Device identifiers or IP addresses from within the app',
-          'Usage analytics, crash reports or error logs',
+          'IP addresses from within the app',
+          'Crash reports or error logs',
         ],
         'The application works offline after models are downloaded. It checks for updates against the release feed on GitHub; GitHub may log the request according to its own privacy policy.',
-        'The one thing the app can send us is a performance report, and only after you turn it on (section 3).',
+        'While Share usage data is on, the app and the Server send us the usage data of section 3.',
       ],
     },
     {
-      heading: '3. Performance Reports',
+      heading: '3. Usage Data',
       body: [
-        'Performance reports are off until you turn them on: in the app’s first-run steps, in Settings › Privacy, on the Privacy page of Hearthscale Server, or with the command hearthd reports on. We send reports only with this consent, and you withdraw it by turning the switch off. While it is on, your Server sends us one report for each week in which a model ran. We use the reports to learn which models run well on which hardware, so we can recommend better models for each computer.',
-        'A report holds:',
+        'Hearthscale and Hearthscale Server send us usage data. This is on by default, from the first start, until you turn off Share usage data. The switch is in the app’s first-run steps and in Settings › Privacy, where it also sets the Server on the same computer; on the Privacy page of Hearthscale Server; and in the command hearthd telemetry off. Turning it off stops the sending and deletes the events that wait to be sent. Nothing is recorded while it is off, and nothing from that time is sent later. Your choice stays across restarts and updates.',
+        'We use usage data to count installations and active use, to see which features and apps are used, and to learn how models run on which hardware, so we can fix what fails and recommend models that fit each computer.',
+        'The app sends:',
+        [
+          'When it is installed, started and updated, with the versions',
+          'Each hour, how long it ran and how long its window was in front',
+          'Which first-run steps you completed or skipped',
+          'When the app is linked to your account or unlinked from it',
+          'Which apps you open, and whether from the rail, a tab or the launcher',
+          'Which packages you install, remove, turn on or turn off: their name in the Marketplace, their kind and version, and where they came from. A package that the Marketplace does not list is sent without its name or version.',
+          'When a conversation starts and when a message is sent: in which app, and whether the model ran on this computer, on another computer or at a provider. The text of a message is never sent.',
+          'Your answers to approval requests: the permission level and the answer',
+          'When you open a tab, with the kind of tab, and when you split a tile',
+          'Which settings you change, with the new value only for a switch or a choice',
+          'With each event: the app’s version, your operating system and its version, and your processor’s architecture',
+        ],
+        'The Server sends:',
+        [
+          'When it is installed, started and updated, with the versions',
+          'At each start, its hardware: the processor model and number of threads, the system memory in whole gigabytes, and each graphics device with its memory and driver version',
+          'Each model download and load when it ends: which model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics devices, how long it took, and whether it succeeded, with the kind of error when it failed',
+          'Each hour, for each model it ran: the number of requests and tokens, the median reading and writing speeds, and whether the requests came from this computer or another one',
+          'When a runtime fails, with its build and the kind of error',
+          'With each event: the Server’s version, the operating system and its version, and the processor’s architecture',
+        ],
+        'A model is named by its public source: our catalogue, Hugging Face or a GitHub release. A model you imported from your own disk is named only “custom”, because a file name can be personal. The kind of an error is one code from a fixed list, never an error message.',
+        'Each event carries a random identifier made at the first start: one for the app’s installation, and one for each Server. A Server’s events also carry the identifier of the app’s installation on the same computer, and a message answered by a Server carries that Server’s identifier. While a computer is linked to your account, its events also carry your account’s identifier, never your name or email address. Our server adds the country the request comes from, as Cloudflare reports it.',
+        'Usage data never holds your conversations, prompts, AI outputs, files or file names, passwords, keys or tokens, or anything you type. The app and the Server record no screen and no replay, and capture nothing automatically: every event is one of the kinds above, and our server refuses an event that does not match its kind.',
+        'Under the same switch, your Server also sends us one performance report for each week in which a model ran. We use the reports to learn which models run well on which hardware, so we can recommend better models for each computer. A report holds:',
         [
           'Your hardware: each graphics device with its memory and driver version, your processor model and number of threads, your system memory in whole gigabytes, and your operating system and its version',
           'The Hearthscale Server version and the runtime build each model ran with',
-          'For each model that ran that week: which model it is, its format and size, how many loads succeeded and failed, the median load time and memory used, the median reading and writing speed, and for image, music and speech jobs how many ran and the median time they took',
+          'For each model that ran that week: which model it is, its format and size, how many loads succeeded and failed, the median load time and memory used, the median reading and writing speed, and for image, music, speech and transcription jobs how many ran and the median time they took',
         ],
-        'A model is named by its public source: our catalogue, Hugging Face or a GitHub release. A model you imported from your own disk is named only “custom”, because a file name can be personal. A report never holds your conversations, prompts, AI outputs, files or file names, your name, your account, a device identifier or your computer’s name.',
-        'You can read each report exactly as it will be sent before it leaves, and every report your computer sent stays readable on it for six months.',
-        'A report travels encrypted with TLS. Our server uses your IP address only to limit repeated requests and does not store it. We store each model of a report as its own record, with the week and the hardware, not linked to an account or an address. A random number that lets us store a report sent twice only once is kept for 30 days. Because a report holds nothing that identifies you, we cannot find the reports of one person, and they stay with us to improve our recommendations.',
+        'A report never holds your conversations, prompts, AI outputs, files or file names, your name, your account, a device identifier or your computer’s name. It travels encrypted with TLS. We store each model of a report as its own record, with the week and the hardware, not linked to an account or an address. A random number that lets us store a report sent twice only once is kept for 30 days. Because a report holds nothing that identifies you, we cannot find the reports of one person, and they stay with us to improve our recommendations.',
+        'You can read every event and report exactly as it leaves, before and after it is sent: See what is sent in Settings › Privacy and on the Server’s Privacy page shows them, and so do the commands hearthd telemetry and hearthd telemetry sent. Your computer keeps the last 200 events that the app and the Server each sent, and the Server’s last 26 weekly reports.',
+        'Usage events travel encrypted with TLS, through Cloudflare, to our server, which checks each one and passes it on to PostHog. PostHog processes them for us, as our processor, on its EU cloud, with servers in Frankfurt, Germany. Our server uses your IP address only to limit repeated requests: it does not store the address, and PostHog never receives it. The weekly reports go only to our own database. Only the people who run Hearthscale read usage data, in PostHog and on a page of our own that only they can open.',
+        'Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, Google, GitHub or Hugging Face), and each computer linked to the account, with whether it is the app or a Server. These events carry your account’s identifier and the country of the request, and go to PostHog in the same way.',
+        'Events that wait to be sent stay on your computer for at most 30 days; older ones are dropped. Our database keeps the account events only until PostHog has taken them, at most 30 days. PostHog keeps usage events for 1 year.',
       ],
     },
     {
@@ -75,6 +105,19 @@ export const PRIVACY: LegalText = {
       heading: '5. Website Visits',
       body: [
         'Our servers may log your IP address, browser and OS information, and the pages visited, for troubleshooting and abuse prevention. The website is served through Cloudflare, which processes the same information. The website sets no cookies unless you sign in.',
+        'The website asks before it records how you use it. Until you choose Allow analytics, it loads no analytics code, sends nothing for analytics, and stores nothing but your answer, in your browser’s local storage.',
+        'After Allow analytics, PostHog’s script records, for us and on PostHog’s EU cloud:',
+        [
+          'The pages you open and leave, the website that sent you, and any campaign tags in the page address',
+          'Your clicks, with the text of what you click, and the movement of your mouse, for heatmaps',
+          'Which file you download, and which Marketplace entry you open in the app',
+          'How fast the pages load, and errors on the page',
+          'A replay of each visit, with the page’s console messages and the timing of its network requests. Everything you type is hidden in the replay.',
+        ],
+        'PostHog works out your country from your IP address and then discards the address. The website does not tell PostHog who you are: you are a random identifier kept in your browser, apart from the app’s identifiers and your account.',
+        'On the pages that show your email address, your name or a device’s name, PostHog records the page view, the positions of clicks and of the mouse, and loading times, but no replay and no text of the page. These are the account and sign-in page, the publishing page, the enterprise form and the page that links a device.',
+        'PostHog keeps its data in your browser’s local storage and session storage, not in a cookie. Cookie settings, in the website’s footer and in the documentation’s sidebar, shows the choice again. No thanks, at first or later, stops the recording at once and deletes what PostHog stored in your browser.',
+        'PostHog keeps website events for 1 year and replays for 30 days.',
       ],
     },
     {
@@ -88,6 +131,7 @@ export const PRIVACY: LegalText = {
           'The computers you link: their names, types and public keys',
         ],
         'Signing in with Google, GitHub or Hugging Face shares your name, email address and account identifier with us. We never receive your password for that provider.',
+        'Creating an account, each sign-in and each computer you link are also recorded as account events (section 3).',
         'Signing in sets a session cookie and a cookie that remembers your last sign-in method. Account data is stored on servers rented from Amazon Web Services.',
         'You can delete your account at any time from the account page. Deletion is immediate and removes everything listed above.',
       ],
@@ -111,9 +155,9 @@ export const PRIVACY: LegalText = {
       ],
     },
     {
-      heading: '10. No Tracking or Advertising',
+      heading: '10. No Advertising',
       body: [
-        'Hearthscale is ad-free. We do not share data with third parties for advertising or tracking, and we do not build user profiles.',
+        'Hearthscale is ad-free. We do not sell data or share it for advertising, and we do not follow you on other websites.',
       ],
     },
     {
@@ -152,7 +196,7 @@ export const PRIVACY: LegalText = {
 
 export const TERMS: LegalText = {
   title: 'Terms of Service',
-  lead: 'Hearthscale runs on your own device, requires no account, and collects no data about your work. Please read these Terms carefully. By downloading or using Hearthscale, you agree to be bound by them.',
+  lead: 'Hearthscale runs on your own device, requires no account, and never sends us your conversations, prompts, files or AI outputs. Please read these Terms carefully. By downloading or using Hearthscale, you agree to be bound by them.',
   sections: [
     {
       heading: 'Our Agreement',
