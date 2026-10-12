@@ -9,6 +9,13 @@ import type { CaptureResult, PostHog } from 'posthog-js';
  * page view counts and its text is never read.
  */
 
+declare global {
+  interface Navigator {
+    /** Global Privacy Control: true where the person turned it on. */
+    readonly globalPrivacyControl?: boolean;
+  }
+}
+
 /** The two events the dashboard reads, with their properties. */
 interface NamedEvents {
   download_clicked: { file: string };
@@ -17,8 +24,12 @@ interface NamedEvents {
 
 let loading: Promise<PostHog> | null = null;
 
-/** Loads PostHog and starts its capture on this page. */
+/** Loads PostHog and starts its capture on this page, except in a browser
+ *  that sends Do Not Track or Global Privacy Control, which the site takes
+ *  as an objection. PostHog's own `respect_dnt` does not act in its
+ *  cookieless mode. */
 export function startAnalytics(): void {
+  if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true) return;
   loading = load();
 }
 
@@ -31,7 +42,15 @@ async function load(): Promise<PostHog> {
   if (!__POSTHOG_HOST__ || !__POSTHOG_PROJECT_TOKEN__) {
     throw new Error('This build names no PostHog host or project token');
   }
-  const { default: posthog } = await import('posthog-js/full/no-external');
+  // The core that never loads a script from PostHog, and the parts it would
+  // otherwise load, each of which must run before `init`. The session
+  // recorder is left out.
+  const [{ default: posthog }] = await Promise.all([
+    import('posthog-js/no-external'),
+    import('posthog-js/dist/exception-autocapture'),
+    import('posthog-js/dist/dead-clicks-autocapture'),
+    import('posthog-js/dist/web-vitals'),
+  ]);
   posthog.init(__POSTHOG_PROJECT_TOKEN__, {
     api_host: __POSTHOG_HOST__,
     defaults: '2026-08-30',
@@ -51,7 +70,8 @@ async function load(): Promise<PostHog> {
     capture_heatmaps: true,
     capture_dead_clicks: true,
     capture_exceptions: true,
-    capture_performance: { web_vitals: true },
+    // Without attribution, which is what `posthog-js/dist/web-vitals` holds.
+    capture_performance: { web_vitals: true, web_vitals_attribution: false },
     disable_surveys: true,
     advanced_disable_feature_flags: true,
     before_send: withoutLinkIds,

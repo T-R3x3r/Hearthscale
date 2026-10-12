@@ -16,16 +16,19 @@ git history before rendering; a checkout needs its history.
 ## Analytics
 
 The site's analytics are PostHog's own script, `posthog-js` pinned and
-bundled, in `src/analytics.ts`. It runs on every page in PostHog's
-cookieless mode with its state in memory: no cookie, no key left in
-`localStorage` or `sessionStorage`, and no banner. At each start
-posthog-js still writes two test keys to `localStorage` and removes them
-at once, to see that the storage works. PostHog makes each visitor's
-identifier on its servers from a hash of the IP address, the user agent
-and the site's domain, salted per day, so the PostHog project needs
-**Cookieless tracking** on (Settings → Web analytics); without it PostHog
-drops every event of the site. Session replay needs storage and does not
-run in this mode. The build writes the
+bundled, in `src/analytics.ts`: the `no-external` core with the exception,
+dead-click and web-vitals parts PostHog ships in `dist/`, and no session
+recorder. It runs on every page in PostHog's cookieless mode with its
+state in memory: no cookie, no key left in `localStorage` or
+`sessionStorage`, and no banner. At each start posthog-js still writes two
+test keys to `localStorage` and removes them at once, to see that the
+storage works. A browser that sends Do Not Track or Global Privacy Control
+does not load it; PostHog's own `respect_dnt` does nothing in cookieless
+mode. PostHog makes each visitor's identifier on its servers from a hash
+of the IP address, the user agent and the site's domain, salted per day,
+so the PostHog project needs **Cookieless tracking** on (Settings → Web
+analytics); without it PostHog drops every event of the site. Session
+replay needs storage and does not run in this mode. The build writes the
 PostHog host and project token from its environment, `POSTHOG_HOST` and
 `POSTHOG_PROJECT_TOKEN`; in a build without them, analytics fail to start
 on each page and send nothing. For a local check, build with
