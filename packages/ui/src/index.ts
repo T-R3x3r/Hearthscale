@@ -186,6 +186,14 @@ export { Meter, type MeterProps } from './Meter.js';
 export { Figures, type Figure } from './Figures.js';
 export { BarSeries, type BarSeriesProps } from './BarSeries.js';
 export { DataTable, type DataTableProps } from './DataTable.js';
+export { Bento, BentoTile, type BentoTileProps } from './Bento.js';
+export {
+  DashboardFrame,
+  DashboardNote,
+  type DashboardFrameProps,
+  type DashboardPage,
+} from './Dashboard.js';
+export { WorldMap, type WorldMapProps } from './WorldMap.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
 export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';

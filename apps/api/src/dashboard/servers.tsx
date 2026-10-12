@@ -1,4 +1,4 @@
-import { Figures } from '@hearthscale/ui/server';
+import { Bento, Figures } from '@hearthscale/ui/server';
 import { hogql } from './read.js';
 import {
   DAYS,
@@ -7,7 +7,6 @@ import {
   GPU_NAME,
   LAST_30_DAYS,
   SYSTEMS,
-  Section,
   Table,
   count,
   named,
@@ -111,102 +110,103 @@ export async function servers(): Promise<Page> {
   return {
     title: 'Servers',
     body: (
-      <>
-        <Section title="Servers" first>
-          <Figures
-            figures={[
-              { label: 'Servers', value: count(all[0]) },
-              { label: 'Running in 30 days', value: count(recent[0]) },
-              { label: 'Owned in 30 days', value: count(recent[1]) },
-              { label: 'Used in 30 days', value: count(used[0]) },
-              { label: 'Used from another computer in 30 days', value: count(used[1]) },
-            ]}
-          />
-        </Section>
-        <Section title="Servers running per day">
-          <Daily label="Servers that sent an event, per day, last 30 days" rows={perDay} />
-        </Section>
-        <Section title="Requests, last 30 days">
-          <Table
-            label="Chat requests by where they came from"
-            columns={[
-              { label: 'From' },
-              { label: 'Requests', numeric: true },
-              { label: 'Prompt tokens', numeric: true },
-              { label: 'Answer tokens', numeric: true },
-              { label: 'Servers', numeric: true },
-            ]}
-            rows={origins.map(([origin, requests, prompt, answer, n]) => ({
-              key: text(origin),
-              cells: [
-                ORIGINS[text(origin)] ?? named(origin, 'Unknown'),
-                count(requests),
-                count(prompt),
-                count(answer),
-                count(n),
-              ],
-            }))}
-            empty="No Server answered a request in the last 30 days"
-          />
-        </Section>
-        <Section title="Versions, last 30 days">
-          <Table
-            label="Servers by the version they ran last"
-            columns={[{ label: 'Version' }, { label: 'Servers', numeric: true }]}
-            rows={versions.map(([version, n]) => ({
-              key: text(version),
-              cells: [named(version, 'Unknown'), count(n)],
-            }))}
-            empty="No Server sent an event in the last 30 days"
-          />
-        </Section>
-        <Section title="Systems, last 30 days">
-          <Table
-            label="Servers by system and memory, as they last started"
-            columns={[
-              { label: 'System' },
-              { label: 'Memory', numeric: true },
-              { label: 'Servers', numeric: true },
-            ]}
-            rows={systems.map(([os, memory, n]) => ({
-              key: `${text(os)} ${num(memory)}`,
-              cells: [SYSTEMS[text(os)] ?? named(os, 'Unknown'), gigabytes(memory), count(n)],
-            }))}
-            empty="No Server started in the last 30 days"
-          />
-        </Section>
-        <Section title="Graphics, last 30 days">
-          <Table
-            label="Servers by their graphics device with the most memory, as they last started"
-            columns={[
-              { label: 'Graphics device' },
-              { label: 'Graphics memory', numeric: true },
-              { label: 'Servers', numeric: true },
-            ]}
-            rows={graphics.map(([gpu, memory, n]) => ({
-              key: `${text(gpu)} ${num(memory)}`,
-              cells: [named(gpu, 'None'), text(gpu) ? gigabytes(memory) : '', count(n)],
-            }))}
-            empty="No Server started in the last 30 days"
-          />
-        </Section>
-        <Section title="Runtime failures, last 30 days">
-          <Table
-            label="Runtime failures by build and kind"
-            columns={[
-              { label: 'Build' },
-              { label: 'Kind' },
-              { label: 'Failures', numeric: true },
-              { label: 'Servers', numeric: true },
-            ]}
-            rows={failures.map(([build, kind, n, servers]) => ({
-              key: `${text(build)} ${text(kind)}`,
-              cells: [text(build), text(kind), count(n), count(servers)],
-            }))}
-            empty="No runtime failed in the last 30 days"
-          />
-        </Section>
-      </>
+      <Bento>
+        <Figures
+          figures={[
+            { label: 'Servers', value: count(all[0]) },
+            { label: 'Running in 30 days', value: count(recent[0]) },
+            { label: 'Owned in 30 days', value: count(recent[1]) },
+            { label: 'Used in 30 days', value: count(used[0]) },
+            { label: 'Used from another computer in 30 days', value: count(used[1]) },
+          ]}
+        />
+        <Daily
+          title="Servers running per day"
+          label="Servers that sent an event, per day, last 30 days"
+          rows={perDay}
+          span={8}
+        />
+        <Table
+          title="Versions, last 30 days"
+          span={4}
+          label="Servers by the version they ran last"
+          columns={[{ label: 'Version' }, { label: 'Servers', numeric: true }]}
+          rows={versions.map(([version, n]) => ({
+            key: text(version),
+            cells: [named(version, 'Unknown'), count(n)],
+          }))}
+          empty="No Server sent an event in the last 30 days"
+        />
+        <Table
+          title="Requests, last 30 days"
+          span={7}
+          label="Chat requests by where they came from"
+          columns={[
+            { label: 'From' },
+            { label: 'Requests', numeric: true },
+            { label: 'Prompt tokens', numeric: true },
+            { label: 'Answer tokens', numeric: true },
+            { label: 'Servers', numeric: true },
+          ]}
+          rows={origins.map(([origin, requests, prompt, answer, n]) => ({
+            key: text(origin),
+            cells: [
+              ORIGINS[text(origin)] ?? named(origin, 'Unknown'),
+              count(requests),
+              count(prompt),
+              count(answer),
+              count(n),
+            ],
+          }))}
+          empty="No Server answered a request in the last 30 days"
+        />
+        <Table
+          title="Runtime failures, last 30 days"
+          span={5}
+          label="Runtime failures by build and kind"
+          columns={[
+            { label: 'Build' },
+            { label: 'Kind' },
+            { label: 'Failures', numeric: true },
+            { label: 'Servers', numeric: true },
+          ]}
+          rows={failures.map(([build, kind, n, servers]) => ({
+            key: `${text(build)} ${text(kind)}`,
+            cells: [text(build), text(kind), count(n), count(servers)],
+          }))}
+          empty="No runtime failed in the last 30 days"
+        />
+        <Table
+          title="Systems, last 30 days"
+          span={6}
+          label="Servers by system and memory, as they last started"
+          columns={[
+            { label: 'System' },
+            { label: 'Memory', numeric: true },
+            { label: 'Servers', numeric: true },
+          ]}
+          rows={systems.map(([os, memory, n]) => ({
+            key: `${text(os)} ${num(memory)}`,
+            cells: [SYSTEMS[text(os)] ?? named(os, 'Unknown'), gigabytes(memory), count(n)],
+          }))}
+          empty="No Server started in the last 30 days"
+        />
+        <Table
+          title="Graphics, last 30 days"
+          span={6}
+          label="Servers by their graphics device with the most memory, as they last started"
+          columns={[
+            { label: 'Graphics device' },
+            { label: 'Graphics memory', numeric: true },
+            { label: 'Servers', numeric: true },
+          ]}
+          rows={graphics.map(([gpu, memory, n]) => ({
+            key: `${text(gpu)} ${num(memory)}`,
+            cells: [named(gpu, 'None'), text(gpu) ? gigabytes(memory) : '', count(n)],
+          }))}
+          empty="No Server started in the last 30 days"
+        />
+      </Bento>
     ),
   };
 }

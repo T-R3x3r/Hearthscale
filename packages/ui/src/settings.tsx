@@ -26,48 +26,31 @@ export function NavHeader({ children, first }: { children: ReactNode; first?: bo
   );
 }
 
-/** One nav row: an icon and a name. With `onClick` it is a button the
- *  keyboard reaches and presses with Enter or Space; with `href` it is a
- *  link to its page, for a page drawn on a server. `selected` paints the
- *  plate. @category Settings */
+/** One nav row: an icon and a name, a button the keyboard reaches and
+ *  presses with Enter or Space; `selected` paints the plate. @category Settings */
 export function NavRow({
   icon,
   name,
   selected,
-  ...target
+  onClick,
 }: {
   icon: ReactNode;
   name: string;
   selected: boolean;
-} & ({ onClick: () => void } | { href: string })) {
-  const sel = selected ? 'true' : 'false';
-  const current = selected ? 'page' : undefined;
-  const body = (
-    <>
-      <span className="hs-nav-icon">{icon}</span>
-      {name}
-    </>
-  );
-  return 'href' in target ? (
-    <a
-      className="hs-mitem hs-hovbox-ink hs-navrow"
-      data-sel={sel}
-      aria-current={current}
-      href={target.href}
-    >
-      {body}
-    </a>
-  ) : (
+  onClick: () => void;
+}) {
+  return (
     <div
       className="hs-mitem hs-hovbox-ink hs-inkmut hs-navrow"
-      data-sel={sel}
+      data-sel={selected ? 'true' : 'false'}
       role="button"
       tabIndex={0}
-      aria-current={current}
-      onClick={target.onClick}
+      aria-current={selected ? 'page' : undefined}
+      onClick={onClick}
       onKeyDown={pressOnKey}
     >
-      {body}
+      <span className="hs-nav-icon">{icon}</span>
+      {name}
     </div>
   );
 }

@@ -8,10 +8,11 @@ export interface BarSeriesProps {
 }
 
 /**
- * Counts over time as a row of bars, each as tall as its share of the
- * largest. The largest count stands over the bars and the first and last
- * periods under them; a bar names its period and count on hover.
- * @category Status
+ * Counts over time as a row of bars in the mark's gold, each as tall as its
+ * share of the largest. The largest count stands over the bars and the
+ * first and last periods under them; a bar names its period and count on
+ * hover. The plot fills the height its tile gives it.
+ * @category Dashboard
  */
 export function BarSeries({ label, bars }: BarSeriesProps) {
   const top = Math.max(0, ...bars.map((bar) => bar.value));

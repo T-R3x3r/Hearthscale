@@ -1,12 +1,12 @@
-import { Figures } from '@hearthscale/ui/server';
+import { Bento, BentoTile, Figures } from '@hearthscale/ui/server';
 import { ONBOARDING_STEPS } from '@hearthscale/contract';
 import { hogql } from './read.js';
 import {
+  Countries,
   Daily,
   FIRST_SEEN,
   INSTALLATIONS,
   LAST_30_DAYS,
-  Section,
   Table,
   count,
   decimal,
@@ -116,21 +116,22 @@ export async function installations(): Promise<Page> {
   return {
     title: 'Installations',
     body: (
-      <>
-        <Section title="Installations" first>
-          <Figures
-            figures={[
-              { label: 'Installations', value: count(totals[0]) },
-              { label: 'New in 30 days', value: count(totals[1]) },
-              { label: 'Linked to an account in 30 days', value: count(linked[0]) },
-              { label: 'Finished the first start in 30 days', value: count(linked[1]) },
-            ]}
-          />
-        </Section>
-        <Section title="New installations per day">
-          <Daily label="New installations per day, last 30 days" rows={perDay} />
-        </Section>
-        <Section title="Time in use, last 30 days">
+      <Bento>
+        <Figures
+          figures={[
+            { label: 'Installations', value: count(totals[0]) },
+            { label: 'New in 30 days', value: count(totals[1]) },
+            { label: 'Linked to an account in 30 days', value: count(linked[0]) },
+            { label: 'Finished the first start in 30 days', value: count(linked[1]) },
+          ]}
+        />
+        <Daily
+          title="New installations per day"
+          label="New installations per day, last 30 days"
+          rows={perDay}
+          span={8}
+        />
+        <BentoTile title="Time in use, last 30 days" span={4}>
           <Figures
             figures={[
               { label: 'Hours in use', value: hours(usage[0]) },
@@ -138,96 +139,91 @@ export async function installations(): Promise<Page> {
               { label: 'Installations that reported', value: count(usage[2]) },
             ]}
           />
-        </Section>
-        <Section title="Systems, last 30 days">
-          <Table
-            label="Installations by system and processor architecture"
-            columns={[
-              { label: 'System' },
-              { label: 'Architecture' },
-              { label: 'Installations', numeric: true },
-            ]}
-            rows={systems.map(([os, arch, n]) => ({
-              key: `${text(os)} ${text(arch)}`,
-              cells: [SYSTEMS[text(os)] ?? named(os, 'Unknown'), named(arch, 'Unknown'), count(n)],
-            }))}
-            empty="No installation sent an event in the last 30 days"
-          />
-        </Section>
-        <Section title="Countries, last 30 days">
-          <Table
-            label="Installations by country"
-            columns={[{ label: 'Country' }, { label: 'Installations', numeric: true }]}
-            rows={countries.map(([country, n]) => ({
-              key: text(country),
-              cells: [named(country, 'Unknown'), count(n)],
-            }))}
-            empty="No installation sent an event in the last 30 days"
-          />
-        </Section>
-        <Section title="First start, last 30 days">
-          <Table
-            label="Installations that completed or skipped each card of the first start"
-            columns={[
-              { label: 'Card' },
-              { label: 'Completed', numeric: true },
-              { label: 'Skipped', numeric: true },
-            ]}
-            rows={ONBOARDING_STEPS.map((step) => ({
-              key: step,
-              cells: [step, count(byStep.get(step)?.[0]), count(byStep.get(step)?.[1])],
-            }))}
-            empty=""
-          />
-        </Section>
-        <Section title="Apps opened, last 30 days">
-          <Table
-            label="Apps by the times they were opened"
-            columns={[
-              { label: 'App' },
-              { label: 'Opened', numeric: true },
-              { label: 'Installations', numeric: true },
-            ]}
-            rows={opened.map(([app, opens, n]) => ({
-              key: text(app),
-              cells: [text(app), count(opens), count(n)],
-            }))}
-            empty="No app was opened in the last 30 days"
-          />
-        </Section>
-        <Section title="Messages, last 30 days">
-          <Table
-            label="Messages by where the model ran"
-            columns={[
-              { label: 'Model on' },
-              { label: 'Messages', numeric: true },
-              { label: 'Installations', numeric: true },
-            ]}
-            rows={messages.map(([place, sent, n]) => ({
-              key: text(place),
-              cells: [PLACES[text(place)] ?? named(place, 'Unknown'), count(sent), count(n)],
-            }))}
-            empty="No message was sent in the last 30 days"
-          />
-        </Section>
-        <Section title="Packages, last 30 days">
-          <Table
-            label="Packages by the times they were installed, removed, enabled and disabled"
-            columns={[
-              { label: 'Package' },
-              { label: 'Installed', numeric: true },
-              { label: 'Removed', numeric: true },
-              { label: 'Enabled', numeric: true },
-              { label: 'Disabled', numeric: true },
-            ]}
-            rows={packages.map(([id, installed, removed, enabled, disabled]) => ({
-              key: text(id),
-              cells: [text(id), count(installed), count(removed), count(enabled), count(disabled)],
-            }))}
-            empty="No package changed in the last 30 days"
-          />
-        </Section>
-      </>
+        </BentoTile>
+        <Countries
+          title="Countries, last 30 days"
+          label="Installations by country"
+          column="Installations"
+          rows={countries}
+          empty="No installation sent an event in the last 30 days"
+        />
+        <Table
+          title="Systems, last 30 days"
+          span={6}
+          label="Installations by system and processor architecture"
+          columns={[
+            { label: 'System' },
+            { label: 'Architecture' },
+            { label: 'Installations', numeric: true },
+          ]}
+          rows={systems.map(([os, arch, n]) => ({
+            key: `${text(os)} ${text(arch)}`,
+            cells: [SYSTEMS[text(os)] ?? named(os, 'Unknown'), named(arch, 'Unknown'), count(n)],
+          }))}
+          empty="No installation sent an event in the last 30 days"
+        />
+        <Table
+          title="First start, last 30 days"
+          span={6}
+          label="Installations that completed or skipped each card of the first start"
+          columns={[
+            { label: 'Card' },
+            { label: 'Completed', numeric: true },
+            { label: 'Skipped', numeric: true },
+          ]}
+          rows={ONBOARDING_STEPS.map((step) => ({
+            key: step,
+            cells: [step, count(byStep.get(step)?.[0]), count(byStep.get(step)?.[1])],
+          }))}
+          empty=""
+        />
+        <Table
+          title="Apps opened, last 30 days"
+          span={6}
+          label="Apps by the times they were opened"
+          columns={[
+            { label: 'App' },
+            { label: 'Opened', numeric: true },
+            { label: 'Installations', numeric: true },
+          ]}
+          rows={opened.map(([app, opens, n]) => ({
+            key: text(app),
+            cells: [text(app), count(opens), count(n)],
+          }))}
+          empty="No app was opened in the last 30 days"
+        />
+        <Table
+          title="Messages, last 30 days"
+          span={6}
+          label="Messages by where the model ran"
+          columns={[
+            { label: 'Model on' },
+            { label: 'Messages', numeric: true },
+            { label: 'Installations', numeric: true },
+          ]}
+          rows={messages.map(([place, sent, n]) => ({
+            key: text(place),
+            cells: [PLACES[text(place)] ?? named(place, 'Unknown'), count(sent), count(n)],
+          }))}
+          empty="No message was sent in the last 30 days"
+        />
+        <Table
+          title="Packages, last 30 days"
+          label="Packages by the times they were installed, removed, enabled and disabled"
+          columns={[
+            { label: 'Package' },
+            { label: 'Installed', numeric: true },
+            { label: 'Removed', numeric: true },
+            { label: 'Enabled', numeric: true },
+            { label: 'Disabled', numeric: true },
+          ]}
+          rows={packages.map(([id, installed, removed, enabled, disabled]) => ({
+            key: text(id),
+            cells: [text(id), count(installed), count(removed), count(enabled), count(disabled)],
+          }))}
+          empty="No package changed in the last 30 days"
+        />
+      </Bento>
     ),
   };
 }

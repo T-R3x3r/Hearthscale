@@ -1,10 +1,9 @@
-import { Figures } from '@hearthscale/ui/server';
+import { Bento, Figures } from '@hearthscale/ui/server';
 import { hogql } from './read.js';
 import {
   GPU_MEMORY,
   GPU_NAME,
   LAST_30_DAYS,
-  Section,
   Table,
   count,
   decimal,
@@ -159,192 +158,184 @@ export async function models(): Promise<Page> {
   return {
     title: 'Models and hardware',
     body: (
-      <>
-        <Section title="Last 30 days" first>
-          <Figures
-            figures={[
-              { label: 'Downloads completed', value: count(downloads[0]) },
-              { label: 'Downloads failed', value: count(downloads[1]) },
-              { label: 'Downloads cancelled', value: count(downloads[2]) },
-              { label: 'Gigabytes downloaded', value: count(downloads[3]) },
-              { label: 'Loads completed', value: count(loads[0]) },
-              { label: 'Loads failed', value: count(loads[1]) },
-            ]}
-          />
-        </Section>
-        <Section title="Downloads by model">
-          <Table
-            label="Model downloads by model"
-            columns={[
-              { label: 'Model' },
-              { label: 'Format' },
-              { label: 'Completed', numeric: true },
-              { label: 'Failed', numeric: true },
-              { label: 'Cancelled', numeric: true },
-              { label: 'Servers', numeric: true },
-            ]}
-            rows={downloaded.map(([model, format, done, failed, cancelled, n]) => ({
-              key: `${text(model)} ${text(format)}`,
-              cells: [
-                text(model),
-                text(format),
-                count(done),
-                count(failed),
-                count(cancelled),
-                count(n),
-              ],
-            }))}
-            empty="No model download ended in the last 30 days"
-          />
-        </Section>
-        <Section title="Loads by model">
-          <Table
-            label="Model loads by model"
-            columns={[
-              { label: 'Model' },
-              ...outcomes,
-              { label: 'Seconds to load', numeric: true },
-              { label: 'Servers', numeric: true },
-            ]}
-            rows={loaded.map(([model, done, failed, seconds, n]) => ({
-              key: text(model),
-              cells: [
-                text(model),
-                count(done),
-                count(failed),
-                success(done, failed),
-                num(done) === 0 ? '' : decimal(seconds),
-                count(n),
-              ],
-            }))}
-            empty="No model load ended in the last 30 days"
-          />
-        </Section>
-        <Section title="Loads by graphics device">
-          <Table
-            label="Model loads by the Server's graphics device with the most memory"
-            columns={[
-              { label: 'Graphics device' },
-              { label: 'Graphics memory', numeric: true },
-              ...outcomes,
-            ]}
-            rows={byDevice.map(([known, gpu, memory, done, failed]) => ({
+      <Bento>
+        <Figures
+          figures={[
+            { label: 'Downloads completed', value: count(downloads[0]) },
+            { label: 'Downloads failed', value: count(downloads[1]) },
+            { label: 'Downloads cancelled', value: count(downloads[2]) },
+            { label: 'Gigabytes downloaded', value: count(downloads[3]) },
+            { label: 'Loads completed', value: count(loads[0]) },
+            { label: 'Loads failed', value: count(loads[1]) },
+          ]}
+        />
+        <Table
+          title="Downloads by model"
+          label="Model downloads by model"
+          columns={[
+            { label: 'Model' },
+            { label: 'Format' },
+            { label: 'Completed', numeric: true },
+            { label: 'Failed', numeric: true },
+            { label: 'Cancelled', numeric: true },
+            { label: 'Servers', numeric: true },
+          ]}
+          rows={downloaded.map(([model, format, done, failed, cancelled, n]) => ({
+            key: `${text(model)} ${text(format)}`,
+            cells: [
+              text(model),
+              text(format),
+              count(done),
+              count(failed),
+              count(cancelled),
+              count(n),
+            ],
+          }))}
+          empty="No model download ended in the last 30 days"
+        />
+        <Table
+          title="Loads by model"
+          label="Model loads by model"
+          columns={[
+            { label: 'Model' },
+            ...outcomes,
+            { label: 'Seconds to load', numeric: true },
+            { label: 'Servers', numeric: true },
+          ]}
+          rows={loaded.map(([model, done, failed, seconds, n]) => ({
+            key: text(model),
+            cells: [
+              text(model),
+              count(done),
+              count(failed),
+              success(done, failed),
+              num(done) === 0 ? '' : decimal(seconds),
+              count(n),
+            ],
+          }))}
+          empty="No model load ended in the last 30 days"
+        />
+        <Table
+          title="Loads by graphics device"
+          span={7}
+          label="Model loads by the Server's graphics device with the most memory"
+          columns={[
+            { label: 'Graphics device' },
+            { label: 'Graphics memory', numeric: true },
+            ...outcomes,
+          ]}
+          rows={byDevice.map(([known, gpu, memory, done, failed]) => ({
+            key: `${num(known)} ${text(gpu)} ${num(memory)}`,
+            cells: [
+              device(known, gpu),
+              text(gpu) ? gigabytes(memory) : '',
+              count(done),
+              count(failed),
+              success(done, failed),
+            ],
+          }))}
+          empty="No model load ended in the last 30 days"
+        />
+        <Table
+          title="Loads by graphics memory"
+          span={5}
+          label="Model loads by the most graphics memory one device of the Server has"
+          columns={[{ label: 'Graphics memory' }, ...outcomes]}
+          rows={byMemory.map(([known, memory, done, failed]) => ({
+            key: `${num(known)} ${num(memory)}`,
+            cells: [
+              num(known) === 0 ? 'Not known' : num(memory) === 0 ? 'None' : gigabytes(memory),
+              count(done),
+              count(failed),
+              success(done, failed),
+            ],
+          }))}
+          empty="No model load ended in the last 30 days"
+        />
+        <Table
+          title="Loads by quantization"
+          span={5}
+          label="Model loads by quantization"
+          columns={[{ label: 'Quantization' }, ...outcomes]}
+          rows={byQuantization.map(([quantization, done, failed]) => ({
+            key: text(quantization),
+            cells: [
+              named(quantization, 'None given'),
+              count(done),
+              count(failed),
+              success(done, failed),
+            ],
+          }))}
+          empty="No model load ended in the last 30 days"
+        />
+        <Table
+          title="Failures by kind"
+          span={7}
+          label="Failed downloads and loads by kind of error"
+          columns={[
+            { label: 'Step' },
+            { label: 'Kind' },
+            { label: 'Failures', numeric: true },
+            { label: 'Servers', numeric: true },
+          ]}
+          rows={failures.map(([event, kind, n, servers]) => ({
+            key: `${text(event)} ${text(kind)}`,
+            cells: [
+              STEPS[text(event)] ?? text(event),
+              named(kind, 'Not given'),
+              count(n),
+              count(servers),
+            ],
+          }))}
+          empty="No download or load failed in the last 30 days"
+        />
+        <Table
+          title="Speeds by model"
+          label="Tokens a second by model, the hourly medians weighed by their requests"
+          columns={[
+            { label: 'Model' },
+            { label: 'Requests', numeric: true },
+            { label: 'Answer tokens a second', numeric: true },
+            { label: 'Prompt tokens a second', numeric: true },
+            { label: 'Servers', numeric: true },
+          ]}
+          rows={speeds.map(([model, requests, answer, answerWeight, prompt, promptWeight, n]) => ({
+            key: text(model),
+            cells: [
+              text(model),
+              count(requests),
+              speed(answer, answerWeight),
+              speed(prompt, promptWeight),
+              count(n),
+            ],
+          }))}
+          empty="No Server answered a request in the last 30 days"
+        />
+        <Table
+          title="Speeds by graphics device"
+          label="Tokens a second by the Server's graphics device with the most memory, the hourly medians weighed by their requests"
+          columns={[
+            { label: 'Graphics device' },
+            { label: 'Graphics memory', numeric: true },
+            { label: 'Requests', numeric: true },
+            { label: 'Answer tokens a second', numeric: true },
+            { label: 'Prompt tokens a second', numeric: true },
+          ]}
+          rows={deviceSpeeds.map(
+            ([known, gpu, memory, requests, answer, answerWeight, prompt, promptWeight]) => ({
               key: `${num(known)} ${text(gpu)} ${num(memory)}`,
               cells: [
                 device(known, gpu),
                 text(gpu) ? gigabytes(memory) : '',
-                count(done),
-                count(failed),
-                success(done, failed),
+                count(requests),
+                speed(answer, answerWeight),
+                speed(prompt, promptWeight),
               ],
-            }))}
-            empty="No model load ended in the last 30 days"
-          />
-        </Section>
-        <Section title="Loads by graphics memory">
-          <Table
-            label="Model loads by the most graphics memory one device of the Server has"
-            columns={[{ label: 'Graphics memory' }, ...outcomes]}
-            rows={byMemory.map(([known, memory, done, failed]) => ({
-              key: `${num(known)} ${num(memory)}`,
-              cells: [
-                num(known) === 0 ? 'Not known' : num(memory) === 0 ? 'None' : gigabytes(memory),
-                count(done),
-                count(failed),
-                success(done, failed),
-              ],
-            }))}
-            empty="No model load ended in the last 30 days"
-          />
-        </Section>
-        <Section title="Loads by quantization">
-          <Table
-            label="Model loads by quantization"
-            columns={[{ label: 'Quantization' }, ...outcomes]}
-            rows={byQuantization.map(([quantization, done, failed]) => ({
-              key: text(quantization),
-              cells: [
-                named(quantization, 'None given'),
-                count(done),
-                count(failed),
-                success(done, failed),
-              ],
-            }))}
-            empty="No model load ended in the last 30 days"
-          />
-        </Section>
-        <Section title="Failures by kind">
-          <Table
-            label="Failed downloads and loads by kind of error"
-            columns={[
-              { label: 'Step' },
-              { label: 'Kind' },
-              { label: 'Failures', numeric: true },
-              { label: 'Servers', numeric: true },
-            ]}
-            rows={failures.map(([event, kind, n, servers]) => ({
-              key: `${text(event)} ${text(kind)}`,
-              cells: [
-                STEPS[text(event)] ?? text(event),
-                named(kind, 'Not given'),
-                count(n),
-                count(servers),
-              ],
-            }))}
-            empty="No download or load failed in the last 30 days"
-          />
-        </Section>
-        <Section title="Speeds by model">
-          <Table
-            label="Tokens a second by model, the hourly medians weighed by their requests"
-            columns={[
-              { label: 'Model' },
-              { label: 'Requests', numeric: true },
-              { label: 'Answer tokens a second', numeric: true },
-              { label: 'Prompt tokens a second', numeric: true },
-              { label: 'Servers', numeric: true },
-            ]}
-            rows={speeds.map(
-              ([model, requests, answer, answerWeight, prompt, promptWeight, n]) => ({
-                key: text(model),
-                cells: [
-                  text(model),
-                  count(requests),
-                  speed(answer, answerWeight),
-                  speed(prompt, promptWeight),
-                  count(n),
-                ],
-              }),
-            )}
-            empty="No Server answered a request in the last 30 days"
-          />
-        </Section>
-        <Section title="Speeds by graphics device">
-          <Table
-            label="Tokens a second by the Server's graphics device with the most memory, the hourly medians weighed by their requests"
-            columns={[
-              { label: 'Graphics device' },
-              { label: 'Graphics memory', numeric: true },
-              { label: 'Requests', numeric: true },
-              { label: 'Answer tokens a second', numeric: true },
-              { label: 'Prompt tokens a second', numeric: true },
-            ]}
-            rows={deviceSpeeds.map(
-              ([known, gpu, memory, requests, answer, answerWeight, prompt, promptWeight]) => ({
-                key: `${num(known)} ${text(gpu)} ${num(memory)}`,
-                cells: [
-                  device(known, gpu),
-                  text(gpu) ? gigabytes(memory) : '',
-                  count(requests),
-                  speed(answer, answerWeight),
-                  speed(prompt, promptWeight),
-                ],
-              }),
-            )}
-            empty="No Server answered a request in the last 30 days"
-          />
-        </Section>
-      </>
+            }),
+          )}
+          empty="No Server answered a request in the last 30 days"
+        />
+      </Bento>
     ),
   };
 }

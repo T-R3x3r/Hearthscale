@@ -96,6 +96,11 @@
     "Figures": "src/Figures.tsx",
     "BarSeries": "src/BarSeries.tsx",
     "DataTable": "src/DataTable.tsx",
+    "Bento": "src/Bento.tsx",
+    "BentoTile": "src/Bento.tsx",
+    "DashboardFrame": "src/Dashboard.tsx",
+    "DashboardNote": "src/Dashboard.tsx",
+    "WorldMap": "src/WorldMap.tsx",
     "Modal": "src/Modal.tsx",
     "ModelAvatar": "src/ModelAvatar.tsx",
     "ModelBrowser": "src/ModelBrowser.tsx",
@@ -268,6 +273,22 @@
       "viewport": "560x520"
     },
     "PermissionLevelControl": {
+      "cardMode": "column"
+    },
+    "Bento": {
+      "cardMode": "single",
+      "primaryStory": "Overview",
+      "viewport": "1140x620"
+    },
+    "BentoTile": {
+      "cardMode": "column"
+    },
+    "DashboardFrame": {
+      "cardMode": "single",
+      "primaryStory": "Page",
+      "viewport": "940x480"
+    },
+    "WorldMap": {
       "cardMode": "column"
     }
   },

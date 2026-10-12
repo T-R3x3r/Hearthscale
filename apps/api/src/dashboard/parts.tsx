@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
+import { getCountryForTimezone } from 'countries-and-timezones';
 import {
   BarSeries,
+  BentoTile,
   DataTable,
-  SettingsCard,
-  SettingsSection,
+  WorldMap,
+  type BentoTileProps,
   type DataTableProps,
 } from '@hearthscale/ui/server';
 
@@ -96,38 +98,103 @@ function daily(rows: unknown[][]): { label: string; value: number }[] {
   });
 }
 
-/** A heading over its part of a page. */
-export function Section({
+/** The English names of the regions of ISO 3166-1. */
+const REGIONS = new Intl.DisplayNames(['en'], { type: 'region' });
+
+/** A country's code (`DE`) as its name: "Germany". An empty cell is
+ *  "Unknown", and a code the list does not hold shows as it came. */
+export function countryName(value: unknown): string {
+  const code = text(value);
+  if (code === '') return 'Unknown';
+  try {
+    return REGIONS.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** Rows of `[time zone, count]` summed by the country of each zone, as
+ *  rows of `[code, count]`, the largest first. The country is the one the
+ *  time zone database names for the zone; a zone of no country (`UTC`,
+ *  `Etc/GMT+2`) or none sums under '', unknown. */
+export function byZoneCountry(rows: unknown[][]): [string, number][] {
+  const sums = new Map<string, number>();
+  for (const [zone, n] of rows) {
+    const code = getCountryForTimezone(text(zone))?.id ?? '';
+    sums.set(code, (sums.get(code) ?? 0) + num(n));
+  }
+  return [...sums].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
+}
+
+/** A table of figures on a tile of `span` columns. */
+export function Table({
   title,
-  first,
-  children,
+  span,
+  ...table
+}: DataTableProps & { title: string; span?: BentoTileProps['span'] }) {
+  return (
+    <BentoTile title={title} span={span}>
+      <DataTable {...table} />
+    </BentoTile>
+  );
+}
+
+/** Counts per day of `DAYS` on a tile, from rows of `[day, count]`. */
+export function Daily({
+  title,
+  label,
+  rows,
+  span,
+  tall,
 }: {
   title: string;
-  first?: boolean;
-  children: ReactNode;
+  label: string;
+  rows: unknown[][];
+  span?: BentoTileProps['span'];
+  tall?: boolean;
 }) {
   return (
-    <>
-      <SettingsSection first={first === true}>{title}</SettingsSection>
-      {children}
-    </>
-  );
-}
-
-/** A table of figures in a card. */
-export function Table(props: DataTableProps) {
-  return (
-    <SettingsCard>
-      <DataTable {...props} />
-    </SettingsCard>
-  );
-}
-
-/** Counts per day of `DAYS` in a card, from rows of `[day, count]`. */
-export function Daily({ label, rows }: { label: string; rows: unknown[][] }) {
-  return (
-    <SettingsCard>
+    <BentoTile title={title} span={span} tall={tall}>
       <BarSeries label={label} bars={daily(rows)} />
-    </SettingsCard>
+    </BentoTile>
+  );
+}
+
+/** Counts by country on a tile: the world map shaded by them, and beside
+ *  it the countries with their counts, from rows of `[code, count]`. */
+export function Countries({
+  title,
+  label,
+  column,
+  rows,
+  empty,
+}: {
+  title: string;
+  label: string;
+  /** The head of the column of counts. */
+  column: string;
+  rows: unknown[][];
+  empty: string;
+}) {
+  return (
+    <BentoTile
+      title={title}
+      aside={
+        <DataTable
+          label={label}
+          columns={[{ label: 'Country' }, { label: column, numeric: true }]}
+          rows={rows.map(([code, n]) => ({
+            key: text(code),
+            cells: [countryName(code), count(n)],
+          }))}
+          empty={empty}
+        />
+      }
+    >
+      <WorldMap
+        label={label}
+        counts={rows.map(([code, n]) => ({ code: text(code), value: num(n) }))}
+      />
+    </BentoTile>
   );
 }

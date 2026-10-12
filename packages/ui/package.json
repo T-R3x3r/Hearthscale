@@ -34,7 +34,7 @@
   ],
   "scripts": {
     "icons": "node scripts/remix-icons.mjs && node scripts/brand-marks.mjs",
-    "build": "pnpm --filter @hearthscale/contract build && node scripts/remix-icons.mjs && node scripts/brand-marks.mjs && node ../../web/brand/generate-shader-mark.mjs && tsc -p tsconfig.build.json && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/tokens.mjs && node scripts/vendor-fonts.mjs && node scripts/bundles.mjs",
+    "build": "pnpm --filter @hearthscale/contract build && node scripts/remix-icons.mjs && node scripts/brand-marks.mjs && node scripts/world-map.mjs && node ../../web/brand/generate-shader-mark.mjs && tsc -p tsconfig.build.json && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/tokens.mjs && node scripts/vendor-fonts.mjs && node scripts/bundles.mjs",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
@@ -47,12 +47,16 @@
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "d3-geo": "3.1.1",
+    "i18n-iso-countries": "7.14.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "remixicon": "4.8.0",
     "simple-icons": "16.30.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "^5.6.0"
+    "topojson-client": "3.1.0",
+    "typescript": "^5.6.0",
+    "world-atlas": "2.0.2"
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.0",

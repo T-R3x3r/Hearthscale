@@ -32,19 +32,6 @@
   flex: none;
 }
 
-/* A nav row that links to its page wears the ink of a row, not of a
-   link. */
-.hs-shell a.hs-navrow {
-  color: var(--mut);
-  text-decoration: none;
-}
-.hs-shell a.hs-navrow:hover {
-  color: var(--text);
-}
-.hs-shell a.hs-navrow[data-sel='true'] {
-  color: var(--selection-ink);
-}
-
 .hs-settings-title {
   font-size: var(--fs-title);
   font-weight: var(--fw-strong);
@@ -9636,111 +9623,644 @@ a.hs-docs-card:hover {
   color: var(--text);
 }
 
-/* Headline numbers: plates that share a row and wrap below it, each a
-   value over the name of what it counts. */
+/* ---------------------------------------------------------------------------
+ * The usage dashboard: a page on the shell's colour field under a floating
+ * glass bar, as the site's navigation floats once its page scrolls, and its
+ * figures, charts, tables and maps on glass tiles in a bento grid. The
+ * accent is the mark's gold, top to bottom, never a flat fill.
+ * ------------------------------------------------------------------------- */
+
+.hs-dashboard {
+  position: relative;
+  min-height: 100dvh;
+  background: var(--fadeL);
+  background-attachment: fixed;
+}
+
+/* The grain the frame lays over its colour field. */
+.hs-dashboard::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: var(--grain);
+  background-image: var(--grain-image);
+  background-size: 140px 140px;
+}
+
+/* The gradient a page's gold marks are filled with; it takes no room. */
+.hs-dashboard-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.hs-dashboard-gold-hi,
+.hs-world-map-hi {
+  stop-color: var(--mark-hi);
+}
+
+.hs-dashboard-gold-lo,
+.hs-world-map-lo {
+  stop-color: var(--mark-lo);
+}
+
+.hs-dashboard-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding: calc(var(--space) * 3);
+}
+
+/* Glass, as the site's floating bar and the tiles below wear it. */
+.hs-dashboard-plate,
+.hs-bento-tile,
+.hs-figure {
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-card);
+  background: var(--tipbg);
+  box-shadow: var(--gloss-edge), var(--shadow-pop);
+  backdrop-filter: var(--blur-overlay);
+  -webkit-backdrop-filter: var(--blur-overlay);
+}
+
+/* The lockup at the start, the links in the middle of the bar. */
+.hs-dashboard-plate {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  max-width: calc(var(--space) * 310);
+  min-height: calc(var(--space) * 14);
+  margin: 0 auto;
+  padding: 0 calc(var(--space) * 2.5) 0 var(--space);
+}
+
+.hs-shell .hs-dashboard-brand {
+  justify-self: start;
+  display: inline-flex;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hs-dashboard-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+
+/* A link rests in the muted ink; under the pointer, and on the page on
+   screen, it stands on a glass plate. Plates never touch: the links keep
+   their gap. */
+.hs-shell .hs-dashboard-link {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space) * 1.75);
+  padding: calc(var(--space) * 1.75) calc(var(--space) * 3.25);
+  border: var(--bw) solid transparent;
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-med);
+  white-space: nowrap;
+  color: var(--mut);
+  text-decoration: none;
+  transition:
+    color var(--dur) var(--ease-out),
+    background-color var(--dur) var(--ease-out);
+}
+
+.hs-shell .hs-dashboard-link:hover {
+  color: var(--text);
+  background: var(--hov);
+  box-shadow: var(--gloss-edge);
+}
+
+.hs-shell .hs-dashboard-link[aria-current='page'] {
+  color: var(--text);
+  background: var(--hov);
+  border-color: var(--tipline);
+  box-shadow: var(--gloss-edge);
+}
+
+.hs-shell .hs-dashboard-link[aria-current='page']:hover {
+  background: var(--btnhov);
+}
+
+.hs-dashboard-link > .hs-glyph {
+  flex: none;
+}
+
+.hs-dashboard-link[aria-current='page'] > .hs-glyph path {
+  fill: url('#hs-dashboard-gold');
+}
+
+.hs-dashboard-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* The menu button and the box behind it show on a narrow screen only. */
+.hs-dashboard-menu,
+.hs-dashboard-menu-toggle {
+  display: none;
+}
+
+.hs-dashboard-main {
+  max-width: calc(var(--space) * 316);
+  margin: 0 auto;
+  padding: calc(var(--space) * 5) calc(var(--space) * 3) calc(var(--space) * 16);
+}
+
+.hs-dashboard-title {
+  margin: calc(var(--space) * 2) 0 calc(var(--space) * 5);
+  font-size: var(--fs-page);
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+/* A page that says one thing says it in the middle of the window. */
+.hs-dashboard-main[data-centered='true'] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space) * 3);
+  min-height: calc(100dvh - var(--space) * 20);
+  padding-top: 0;
+  text-align: center;
+}
+
+.hs-dashboard-main[data-centered='true'] > .hs-dashboard-title {
+  margin: 0;
+}
+
+.hs-dashboard-note {
+  margin: 0;
+  max-width: calc(var(--space) * 140);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-body);
+  color: var(--mut);
+  text-wrap: pretty;
+}
+
+/* Twelve columns; a tile spans its share of them. */
+.hs-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: calc(var(--space) * 4);
+}
+
+.hs-bento-tile {
+  grid-column: span 12;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 4);
+  min-width: 0;
+  padding: calc(var(--space) * 5);
+}
+
+.hs-bento-tile[data-span='3'] {
+  grid-column: span 3;
+}
+
+.hs-bento-tile[data-span='4'] {
+  grid-column: span 4;
+}
+
+.hs-bento-tile[data-span='5'] {
+  grid-column: span 5;
+}
+
+.hs-bento-tile[data-span='6'] {
+  grid-column: span 6;
+}
+
+.hs-bento-tile[data-span='7'] {
+  grid-column: span 7;
+}
+
+.hs-bento-tile[data-span='8'] {
+  grid-column: span 8;
+}
+
+.hs-bento-tile[data-tall='true'] {
+  grid-row: span 2;
+}
+
+.hs-bento-title {
+  margin: 0;
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.hs-bento-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A table wider than its tile scrolls inside it. */
+.hs-bento-body:has(> .hs-data-table) {
+  overflow-x: auto;
+}
+
+.hs-bento-tile[data-aside='true'] > .hs-bento-body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  align-items: start;
+  gap: calc(var(--space) * 8);
+}
+
+/* The aside takes the height of what it stands beside, not its own, and
+   scrolls past it; its foot fades where more lies below, and it scrolls a
+   little past its last row, out of the fade. */
+.hs-bento-aside {
+  align-self: stretch;
+  min-width: 0;
+  contain: size;
+  overflow: hidden auto;
+  padding-bottom: calc(var(--space) * 8);
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - var(--space) * 8), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - var(--space) * 8), transparent);
+}
+
+/* Headline numbers: glass tiles that share a row, each the name of what it
+   counts over the number. In a bento the row spans the whole grid. */
 .hs-figures {
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(calc(var(--space) * 40), 1fr));
-  gap: var(--gap-stack);
+  gap: calc(var(--space) * 4);
 }
+
 .hs-figure {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-label);
+  justify-content: space-between;
+  gap: calc(var(--space) * 3);
   min-width: 0;
-  padding: var(--pad-card);
-  background: var(--plate);
-  border: var(--bw) solid var(--line);
-  border-radius: var(--r-card);
+  padding: calc(var(--space) * 4.5) calc(var(--space) * 5);
 }
-.hs-figure-value {
-  font-size: var(--fs-page);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
+
+/* The figure under the pointer stands over its neighbours, so its tip
+   does. */
+.hs-figure:hover {
+  z-index: 1;
 }
+
 .hs-figure-label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
+  line-height: 1.35;
   color: var(--mut);
 }
-/* How a figure is counted, under its plate, in lines as wide as a sentence. */
+
+.hs-figure-value {
+  font-size: var(--fs-figure);
+  font-weight: var(--fw-semi);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: transparent;
+  background: linear-gradient(180deg, var(--figure-hi), var(--figure-lo));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* Figures inside a tile lie on the tile itself, one under the other, a
+   hairline between them, each name at the start and its number at the
+   end. */
+.hs-bento-body > .hs-figures {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.hs-bento-body .hs-figure {
+  flex-direction: row;
+  align-items: baseline;
+  padding: calc(var(--space) * 3.5) 0;
+  border: 0;
+  border-top: var(--bw) solid var(--tipline);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.hs-bento-body .hs-figure:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* How a figure is counted, under its tile, in lines as wide as a sentence
+   and never wider than the tile, so it stays in the window; the first
+   figure stands at the start of its row, so its tip may reach past it. */
 .hs-figure > .hs-tip {
   top: calc(100% + var(--space));
   left: 0;
   width: max-content;
-  max-width: calc(var(--space) * 70);
+  max-width: min(calc(var(--space) * 70), 100%);
   white-space: normal;
 }
 
-/* Counts over time: the largest count, the bars, and the first and last
-   periods under them. */
+.hs-figure:first-child > .hs-tip {
+  max-width: calc(var(--space) * 70);
+}
+
+/* A tip of the dashboard floats over other tiles and their words, and the
+   glass of its own tile keeps it from blurring them, so it takes the
+   window's solid fill. */
+.hs-dashboard .hs-tooltip {
+  background: var(--win);
+}
+
+/* Counts over time: the largest count, the bars in the mark's gold, and
+   the first and last periods under them. The plot takes the height its
+   tile has left. */
 .hs-bar-series {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space);
+  gap: calc(var(--space) * 1.5);
   margin: 0;
-  padding: var(--pad-card);
+  overflow-x: clip;
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
+
 .hs-bar-series-plot {
+  flex: 1;
   display: flex;
-  gap: calc(var(--space) * 0.5);
-  height: calc(var(--space) * 30);
-  border-bottom: var(--bw) solid var(--line);
+  gap: calc(var(--space) * 0.75);
+  min-height: calc(var(--space) * 36);
+  border-bottom: var(--bw) solid var(--tipline);
 }
+
 .hs-bar-series-bar {
   position: relative;
   flex: 1;
   display: flex;
   align-items: flex-end;
   min-width: 0;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
 }
+
 .hs-bar-series-bar > .hs-tip {
   bottom: calc(100% + var(--space));
   left: 50%;
   transform: translateX(-50%);
 }
+
+/* The tips of the bars at either end start or end where their bar does,
+   so none reaches past the chart. */
+.hs-bar-series-bar:nth-child(-n + 5) > .hs-tip {
+  left: 0;
+  transform: none;
+}
+
+.hs-bar-series-bar:nth-last-child(-n + 5) > .hs-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 .hs-bar-series-bar:hover {
   background: var(--hov);
 }
+
 .hs-bar-series-fill {
   width: 100%;
-  background: var(--accent);
   border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: linear-gradient(180deg, var(--mark-hi), var(--mark-lo));
+  box-shadow: var(--gloss-edge);
 }
+
 .hs-bar-series-axis {
   display: flex;
   justify-content: space-between;
 }
 
-/* A table of figures inside a card: a head row in the muted ink, a
-   hairline between rows, and figures set to the right. */
+/* A table of figures, flush with its tile's edges: a head row in the
+   muted ink, a hairline over each row, and figures set to the right. */
 .hs-data-table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--fs-body);
   color: var(--text);
 }
+
 .hs-data-table th {
-  padding: calc(var(--space) * 2.5) var(--pad-row-x);
+  padding: 0 calc(var(--space) * 3) calc(var(--space) * 2.5);
   font-size: var(--fs-sm);
   font-weight: 400;
   color: var(--mut);
   text-align: left;
+  vertical-align: bottom;
 }
+
 .hs-data-table td {
-  padding: calc(var(--space) * 2.5) var(--pad-row-x);
-  border-top: var(--bw) solid var(--line);
+  padding: calc(var(--space) * 2.25) calc(var(--space) * 3);
+  border-top: var(--bw) solid var(--tipline);
   overflow-wrap: anywhere;
 }
+
+.hs-data-table :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.hs-data-table :is(th, td):last-child {
+  padding-right: 0;
+}
+
 .hs-data-table :is(th, td)[data-numeric='true'] {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
 .hs-data-table-empty {
   color: var(--mut);
+}
+
+/* The world, each country with a count in the mark's gold, from the
+   floor's strength for the least to the whole for the most, the others in
+   the plate's grey, a hairline between them. */
+.hs-world-map {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 3);
+  min-width: 0;
+  margin: 0;
+}
+
+.hs-world-map-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hs-world-map-country {
+  stroke: var(--tipline);
+  stroke-width: 0.5;
+  stroke-linejoin: round;
+}
+
+.hs-world-map-country:not([data-counted='true']) {
+  fill: var(--hov);
+}
+
+.hs-world-map-country[data-counted='true'] {
+  fill-opacity: calc(var(--map-floor) + (1 - var(--map-floor)) * var(--share));
+}
+
+/* The scale: the smallest count, the gold from that strength to the
+   whole, and the largest count. */
+.hs-world-map-scale {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-stack);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.hs-world-map-ramp {
+  flex: none;
+  width: calc(var(--space) * 30);
+  height: calc(var(--space) * 2);
+  border-radius: var(--r-pill);
+  background: linear-gradient(180deg, var(--mark-hi), var(--mark-lo));
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    rgb(0 0 0 / calc(var(--map-floor) + (1 - var(--map-floor)) * var(--share))),
+    #000
+  );
+  mask-image: linear-gradient(
+    90deg,
+    rgb(0 0 0 / calc(var(--map-floor) + (1 - var(--map-floor)) * var(--share))),
+    #000
+  );
+}
+
+/* A middle screen: quarter and third tiles take half the grid, two-third
+   tiles the whole row, a tile's aside goes under what it holds, and the
+   links, which no longer fit beside the lockup, fold into a sheet under
+   the bar that the menu button opens. */
+@media (width < 1100px) {
+  .hs-bento-tile[data-span='3'],
+  .hs-bento-tile[data-span='4'],
+  .hs-bento-tile[data-span='5'],
+  .hs-bento-tile[data-span='6'],
+  .hs-bento-tile[data-span='7'] {
+    grid-column: span 6;
+  }
+
+  .hs-bento-tile[data-span='8'] {
+    grid-column: span 12;
+  }
+
+  .hs-bento-tile[data-aside='true'] > .hs-bento-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hs-bento-aside {
+    contain: none;
+    padding-bottom: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .hs-dashboard-plate {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .hs-dashboard-menu-toggle {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .hs-dashboard-menu {
+    display: grid;
+    place-items: center;
+    width: calc(var(--space) * 11);
+    height: calc(var(--space) * 11);
+    border-radius: var(--r-ctl);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .hs-dashboard-menu-toggle:focus-visible + .hs-dashboard-menu {
+    box-shadow: var(--focus);
+  }
+
+  .hs-dashboard-menu-close,
+  .hs-dashboard-menu-toggle:checked + .hs-dashboard-menu > .hs-dashboard-menu-open {
+    display: none;
+  }
+
+  .hs-dashboard-menu-toggle:checked + .hs-dashboard-menu > .hs-dashboard-menu-close {
+    display: grid;
+  }
+
+  .hs-dashboard-nav {
+    display: none;
+    grid-column: 1 / -1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space);
+    padding: var(--space) 0 calc(var(--space) * 2.5) var(--space);
+    border-top: var(--bw) solid var(--tipline);
+  }
+
+  .hs-dashboard-menu-toggle:checked ~ .hs-dashboard-nav {
+    display: flex;
+  }
+
+  .hs-shell .hs-dashboard-link {
+    padding: calc(var(--space) * 2.75) calc(var(--space) * 3);
+    font-size: var(--fs-lead);
+  }
+}
+
+/* A narrow screen: every tile takes the one column. */
+@media (width < 720px) {
+  .hs-bento-tile,
+  .hs-bento-tile[data-span] {
+    grid-column: 1 / -1;
+  }
+
+  .hs-bento-tile[data-tall='true'] {
+    grid-row: auto;
+  }
+
+  .hs-figures {
+    grid-template-columns: repeat(auto-fit, minmax(calc(var(--space) * 38), 1fr));
+  }
+
+  .hs-dashboard-bar {
+    padding: calc(var(--space) * 2.5);
+  }
+
+  .hs-dashboard-main {
+    padding: calc(var(--space) * 3) calc(var(--space) * 2.5) calc(var(--space) * 12);
+  }
+
+  .hs-bento-tile,
+  .hs-figure {
+    padding: calc(var(--space) * 4);
+  }
 }
