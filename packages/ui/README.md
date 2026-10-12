@@ -12,7 +12,7 @@ implements is defined in `.design-sync/`.
 | --------------- | ------------------------------------------------------------------------------------------------------------- |
 | `.`             | Every component, the frame, the chat, the view host and the icons                                             |
 | `./shaders`     | The Paper shaders and the pictures drawn with them (`HeatmapPicture`, `ServerPicture`, `AppsPicture`)         |
-| `./server`      | What `apps/api` renders on the server: the Marketplace's pages and the sign-in mail                           |
+| `./server`      | What `apps/api` renders on the server: the Marketplace's pages, the sign-in mail and the usage dashboard      |
 | `./docs`        | The documentation content tools without React, for the site's build and its search index                      |
 | `./kit`         | The parts a view may draw, which `@hearthscale/app-ui` publishes                                              |
 | `./ui.css`      | The stylesheet: the tokens, the `hs-*` classes and the layers                                                 |

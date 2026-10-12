@@ -18,6 +18,18 @@ export { Button, type ButtonProps } from './Button.js';
 export { Card, type CardProps } from './Card.js';
 export { PageTitle, type PageTitleProps } from './Typography.js';
 export { SignInEmail, type SignInEmailProps } from './SignInEmail.js';
+export { NavHeader, NavRow, SettingsCard, SettingsSection, SettingsTitle } from './settings.js';
+export { Figures, type Figure } from './Figures.js';
+export { BarSeries, type BarSeriesProps } from './BarSeries.js';
+export { DataTable, type DataTableProps } from './DataTable.js';
+export {
+  BrainGlyph,
+  ChartGlyph,
+  GlobeGlyph,
+  LaptopGlyph,
+  NetworkGlyph,
+  PersonGlyph,
+} from './shell-icons.js';
 
 export { MARKET_KINDS, MarketBrowse } from './market/MarketBrowse.js';
 export { MarketDetail, information as entryInformation } from './market/MarketDetail.js';
