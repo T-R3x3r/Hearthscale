@@ -129,6 +129,6 @@ Turning off **Share usage data** deletes the events that wait to be sent.
 
 When you delete your account on hearthscale.com, its usage ID is deleted with it. The usage data already sent then has nothing that links it to you, and it stays only as anonymous statistics.
 
-On hearthscale.com, **Cookie settings** shows the analytics choice again. **No thanks** deletes the random ID the website kept for you in your browser.
+hearthscale.com keeps nothing in your browser for its analytics, so there is nothing to delete there. To object to the website's analytics, write to the address in the [privacy policy](/legal/privacy).
 
 The [privacy policy](/legal/privacy) covers the website and the service, including where usage data is kept and for how long. This page describes what the product does.
