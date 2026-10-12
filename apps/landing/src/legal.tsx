@@ -118,7 +118,7 @@ export const PRIVACY: LegalText = {
         ],
         'To count visitors without keeping anything on your device, PostHog makes an identifier on its servers: a hash of your IP address, your browser’s user agent and the website’s domain, with a random value that PostHog changes each day and then deletes. PostHog keeps the identifier and discards your IP address. The same browser therefore gets a new identifier each day, and its visits on different days cannot be connected. The website does not tell PostHog who you are, and the identifier is apart from the app’s identifiers and your account.',
         'On the pages that show your email address, your name or a device’s name, PostHog records the page view, the positions of clicks and of the mouse, and loading times, but no text of the page. These are the account and sign-in page, the publishing page, the enterprise form and the page that links a device.',
-        `We record how the website is used on the basis of our legitimate interest in knowing how it is used and fixing what does not work (Art. 6(1)(f) GDPR). To object, write to ${PRIVACY_EMAIL}.`,
+        `We record how the website is used on the basis of our legitimate interest in knowing how it is used and fixing what does not work (Art. 6(1)(f) GDPR). To object, write to ${PRIVACY_EMAIL}. The website’s analytics do not record a browser that sends Do Not Track or Global Privacy Control: the website does not load PostHog’s script in it.`,
         'PostHog keeps website events for 1 year.',
       ],
     },
