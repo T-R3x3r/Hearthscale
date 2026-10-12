@@ -676,8 +676,10 @@ pub type Progress<'a> = &'a (dyn Fn(PromptProgress) + Send + Sync);
 /// Streams one completion of a checked request into `out`, ending with
 /// the `done` frame, and how far the engine has read its prompt into
 /// `progress`. An event that states an `error` ends the stream with that
-/// failure. The idle deadline is off while the hold is held, and waits on
-/// while another stream on the same model receives frames.
+/// failure, and a stream that ends with neither `[DONE]` nor a choice's
+/// `finish_reason` was cut and fails. The idle deadline is off while the
+/// hold is held, and waits on while another stream on the same model
+/// receives frames.
 pub async fn stream_chat(
     endpoint: &Endpoint,
     request: &Value,
@@ -812,6 +814,12 @@ pub async fn stream_chat(
                 stop = Some(finish_reason(reason));
             }
         }
+    }
+    if !frames.done() && stop.is_none() {
+        return Err(ModelError::unreachable(
+            "The answer stopped before it finished. Send the request again.",
+            provider,
+        ));
     }
     let complete: Vec<ToolCall> = calls.into_values().collect();
     let stop = match stop {
