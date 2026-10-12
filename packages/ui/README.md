@@ -115,13 +115,15 @@ edges in a view still differ from the same text in the shell.
 The api draws the dashboard at `admin.` from the server entry, with no
 script but the scheme's. `DashboardFrame` is a page on the shell's colour
 field under a floating glass bar, as the site's navigation floats: the
-lockup, and the links to the pages, the one on screen on a glass plate with
-its mark in gold. The links keep a gap, so no two plates touch. Under
+lockup, and the links to the pages, the one on screen on a glass plate.
+The links keep a gap, so no two plates touch. Under
 1100px the links fold into a sheet that the bar's menu button opens
 through a checkbox, with no script. `Bento` lays `BentoTile`s on twelve
 columns, a quarter or a third tile taking half the row under 1100px and
 every tile the whole row under 720px; `Figures` are glass tiles of
 headline numbers across the grid, and lie flat on a tile they stand in.
+`DataTable` is a table of figures flush with its tile, and `DashboardNote`
+the sentence that says why a page shows no figures.
 The mark's gold, top to bottom, colours only the bars of `BarSeries` and the
 counted countries of `WorldMap` and its scale; headline numbers and the
 link on screen keep the text's ink. Nothing is filled with the flat accent.
@@ -303,9 +305,9 @@ selectable from `theme.css` for shape, density and motion. `TOKENS.md`
 marks who may set each token:
 
 - A theme's `theme.css` may set every token but those written at run time
-  (`--gs`, `--chat-size` and the Marketplace banner inputs) and those built
-  from `--gs` (`--glass`, `--wino`, `--pane`, `--tipbg`), which follow
-  their inputs.
+  (`--gs`, `--chat-size`, `--compose-height`, the Marketplace banner inputs
+  and the map's `--share`) and those built from `--gs` (`--glass`,
+  `--wino`, `--pane`, `--tipbg`), which follow their inputs.
 - A colourway's `light.css` and `dark.css` set colours only. The alphas,
   shadows, grain and gradient geometry (`--glassa`, `--tipa`, `--grain`,
   `--wshadow`, `--accent-shadow`, `--accent-glow`, `--fadeL`, `--gloss`)

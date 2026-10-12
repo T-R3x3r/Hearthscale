@@ -548,8 +548,12 @@ person's decision or on a step outside the repository.
   site has no legal notice (an Impressum where German law applies). Both
   wait for the company; its country decides which notice the site needs.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The site, the
-  documentation, the Marketplace's migrations and the store's live pages
-  of `main` are not deployed.
+  documentation, the Marketplace's migrations, the store's live pages, the
+  usage events' route, the usage dashboard and the device-link page of
+  `main` are not deployed. Until then the live api answers 404 to the usage
+  events, which 0.2.0 keeps in its queues, and to the weekly reports, which
+  its Server drops; and its directory names no account usage id, so a
+  0.2.0 that signs in shows "Your computers are not available right now."
 - **Google sign-in on the apex.** The Google OAuth client's redirect URI for
   `hearthscale.com` and a verified consent screen are not confirmed.
 - **The GitHub connector.** The OAuth device authorization grant is

@@ -65,6 +65,7 @@ read the tokens:
 | Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                                                  |
 | Marketplace  | `--market-blob-1` to `--market-blob-4`, `--market-wash-top`, `--market-wash-foot` (the front's banner: four blobs over a wash; a colourway recolours them); `--market-hero-ink`, `--market-hero-brightness` (the text on a kind's picture banner, and how bright the picture is drawn under it)                                                                      |
 | Plates       | `--avatar-plate` (under a model publisher's picture, which is drawn for a white page)                                                                                                                                           |
+| Dashboard    | `--map-floor` (the faintest gold on a dashboard's map; a country's gold runs from it to full by its `--share`)                                                                                                                  |
 | Scrims       | `--scrim` (dark in every scheme, under a picture shown over the window), `--scrim-soft` (the window thinned, under a floating request or files dragged over the chat), `--scrim-walk` (the blue-black veil under a walkthrough) |
 | Bubbles      | `--bubu` / `--bubut` (the user bubble and its text; the assistant's answer has no bubble)                                                                                                                                       |
 | Popups       | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline`                                                                                                                                                                                    |
@@ -176,7 +177,7 @@ already casts a shadow cannot read it as one.
 rest of the texture axis and sit on the colour side. There is no separate
 background-image token: `--fadeL` **is** the background image.
 
-**Type — 21.** Sixteen sizes, three weights, two line heights. A size names
+**Type — 22.** Seventeen sizes, three weights, two line heights. A size names
 the role it serves, never the pixel it holds.
 
 | Token             | Value  | The role it names                                        |
@@ -197,6 +198,7 @@ the role it serves, never the pixel it holds.
 | `--fs-code`       | 22px   | the slots of a code a person types                       |
 | `--fs-wordmark`   | 16.5px | the wordmark beside the mark                             |
 | `--fs-walk-title` | 40px   | a walkthrough card's title                               |
+| `--fs-figure`     | 30px   | a dashboard's headline numbers                           |
 | `--fw-med`        | 500    | the medium weight                                        |
 | `--fw-semi`       | 600    | the semibold weight                                      |
 | `--fw-strong`     | 620    | the one strong weight                                    |
@@ -219,8 +221,10 @@ documentation page, whose corners read the shape roles above; `--fs-market-title
 
 A value set at run time on the element that reads it is declared on
 `.hs-shell` with a default, so the stylesheet names no variable that is
-declared nowhere: `--hue` (a Marketplace plate's hue) and `--b1-*` to
-`--b4-*` (the four blobs of an entry's banner).
+declared nowhere: `--hue` (a Marketplace plate's hue), `--b1-*` to
+`--b4-*` (the four blobs of an entry's banner), `--compose-height` (the
+composer's height, which the transcript leaves free under its end) and
+`--share` (a country's share of the largest on a dashboard's map).
 
 **Motion — 8.**
 

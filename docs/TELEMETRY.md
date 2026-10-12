@@ -27,8 +27,9 @@ scope outline, not an implementation design.
   stored on the visitor's device and no banner (owner, 2026-10-12).
 - Keep events explicit and validated, with reliable delivery during offline
   use. Show exactly what is recorded and sent. Exclude conversations, prompts,
-  outputs, files, credentials and arbitrary user text. Disable session replay
-  and automatic capture of page content.
+  outputs, files, credentials and arbitrary user text. Disable session replay,
+  and automatic capture in the app and the Server; the website keeps
+  PostHog's automatic capture (owner, 2026-10-12).
 - Build an authenticated dashboard at `admin.hearthscale.com` combining
   usage, retention, accounts, installations, Servers and model/hardware data.
 - Update onboarding, Privacy settings, the privacy policy, website claims
@@ -40,8 +41,8 @@ scope outline, not an implementation design.
    project named Hearthscale for the desktop, Server and website.
 2. Start with the free allowance and keep spending at $0. If billing is
    enabled, set explicit spending limits.
-3. Keep session replay and automatic capture disabled; verify IP storage is
-   disabled.
+3. Keep session replay disabled, and automatic capture disabled except on
+   the website; verify IP storage is disabled.
 4. Complete the DPA through PostHog's
    [legal dashboard](https://app.posthog.com/legal).
 5. Have the project ID and ingestion token ready for implementation. Supply

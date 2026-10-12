@@ -4,7 +4,7 @@ The shapes every program implements against, and the rules both sides of a
 shape must apply alike: the inference contract between `hearthd` (Rust) and
 its requesters, the platform's session API between `hearthp` (Rust) and
 every surface, the app manifest, what an app's backend reaches through its
-`ctx`, the view bridge and the Marketplace's entries.
+`ctx`, the view bridge, the Marketplace's entries and the usage events.
 
 ## Generated: the platform's types
 

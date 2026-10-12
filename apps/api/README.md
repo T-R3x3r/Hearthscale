@@ -5,8 +5,8 @@ Express serves the site, Better Auth, device linking and the marketplace.
 requires `DATABASE_URL` and `BETTER_AUTH_SECRET`; email sign-in also requires
 `RESEND_API_KEY` and a verified `MAIL_FROM`. `PUBLIC_URL` must be the browser
 origin. Set `FRONTEND_DIST` to the built landing site to serve the site,
-`/account`, `/openapi.json` and the Marketplace's pages, which are filled
-from the live catalogue on every request.
+`/account`, `/link/<id>`, `/openapi.json` and the Marketplace's pages,
+which are filled from the live catalogue on every request.
 
 Every page of the site and the Marketplace's pages carry the Content
 Security Policy of `src/csp.ts`: the site's own scripts and its inline
@@ -42,17 +42,20 @@ routes list accounts and roles for `ADMIN_EMAILS`. Social sign-in reads the
 `GOOGLE_*`, `GITHUB_*` and `HUGGINGFACE_*` client ids and secrets.
 
 The usage dashboard is every request for `admin.` + `PUBLIC_URL`'s host
-(`admin.hearthscale.com`), and that host gets nothing else: six pages the
-api draws from `@hearthscale/ui/server` (`src/routes/dashboard.tsx`, one
-module per page in `src/dashboard/`), for admins only. Each page reads
-PostHog's query API with HogQL (`POSTHOG_APP_HOST`, `POSTHOG_PROJECT_ID`,
-`POSTHOG_PERSONAL_API_KEY`, which no response carries) and the accounts
-from Postgres, and keeps each answer five minutes. The Website page shows
-the site's visitors, and the Installations page the installations, on a
-world map by country; a count of visitors over more than a day adds up
-each day's visitors, since the site gives a visitor a new id each day. A setting unset, the
-pages answer 503 in words; PostHog unreachable or refusing, 502 with its
-reason. A visitor with no session goes to the site's `/account`, which
+(`admin.hearthscale.com`), and that host gets nothing else but the
+stylesheet under `/ui`: six pages the api draws from
+`@hearthscale/ui/server` (`src/routes/dashboard.tsx`, one module per page
+in `src/dashboard/`), for admins only. Each page reads PostHog's query API
+with HogQL (`POSTHOG_APP_HOST`, `POSTHOG_PROJECT_ID`,
+`POSTHOG_PERSONAL_API_KEY`, which no response carries), the Accounts page
+also the accounts from Postgres, and keeps each answer five minutes. On a
+world map by country, the Installations page shows the installations by
+the country Cloudflare names, and the Website page the site's visitors by
+the country of their browser's time zone; a count of visitors over more
+than a day adds up each day's visitors, since PostHog gives a visitor a
+new id each day. A setting unset, the pages answer 503 in words; PostHog
+unreachable or refusing, 502 with its reason.
+A visitor with no session goes to the site's `/account`, which
 returns to the dashboard after the sign-in: the session cookie reaches the
 dashboard only through `SITE_DOMAIN`, so without it the dashboard says so
 instead of sending the visitor round. Browsers keep no cookie for
