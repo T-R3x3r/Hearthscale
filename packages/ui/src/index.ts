@@ -19,7 +19,6 @@ export {
 } from './Button.js';
 
 export { Notice } from './Notice.js';
-export { ConsentBanner, type ConsentBannerProps } from './ConsentBanner.js';
 
 export { Card, type CardProps } from './Card.js';
 export { EmptyState, type EmptyStateProps } from './EmptyState.js';

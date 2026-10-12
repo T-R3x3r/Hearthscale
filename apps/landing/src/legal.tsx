@@ -33,7 +33,7 @@ export const PRIVACY: LegalText = {
         'Local-first privacy. All AI inference happens on your machine, or on a machine you own running Hearthscale Server. No conversation data is ever transmitted to us.',
         'No account required. An account is optional. It lets your computers find each other and holds a Supporter plan or a licence.',
         'Usage data, on by default. The app and the Server send us usage data: which features you use, how models run, and what hardware they run on. It never holds your conversations, prompts, AI outputs, files or anything you type. You can read every event before it leaves, and turn it off at any time (section 3).',
-        'Website analytics only if you allow them. The website records how you use it only after you choose Allow analytics (section 5). There is no advertising.',
+        'Website analytics without cookies. The website records how it is used with PostHog, and keeps nothing on your device for it (section 5). There is no advertising.',
       ],
     },
     {
@@ -108,19 +108,18 @@ export const PRIVACY: LegalText = {
       heading: '5. Website Visits',
       body: [
         'Our servers may log your IP address, browser and OS information, and the pages visited, for troubleshooting and abuse prevention. The website is served through Cloudflare, which processes the same information. We do this on the basis of our legitimate interest in running the website and the account service securely (Art. 6(1)(f) GDPR). The website sets no cookies unless you sign in.',
-        'The website asks before it records how you use it. Until you choose Allow analytics, it loads no analytics code, sends nothing for analytics, and stores nothing but your answer, in your browser’s local storage. The website’s analytics run only with your consent (Art. 6(1)(a) GDPR and § 25(1) TDDDG), which you can withdraw at any time with Cookie settings.',
-        'After Allow analytics, PostHog’s script records, for us and on PostHog’s EU cloud:',
+        'The website records how it is used with PostHog’s script, which sends what it records to PostHog’s EU cloud, for us. The script keeps nothing on your device for analytics: no cookie, and nothing in your browser’s local storage or session storage. It records:',
         [
           'The pages you open and leave, the website that sent you, and any campaign tags in the page address',
           'Your clicks, with the text of what you click, and the movement of your mouse, for heatmaps',
           'Which file you download, and which Marketplace entry you open in the app',
           'How fast the pages load, and errors on the page',
-          'A replay of each visit, with the page’s console messages and the timing of its network requests. Everything you type is hidden in the replay.',
+          'With each of these: your browser and operating system with their versions, the type of device, the size of the screen and the window, the browser’s language and your time zone',
         ],
-        'PostHog works out your country from your IP address and then discards the address. The website does not tell PostHog who you are: you are a random identifier kept in your browser, apart from the app’s identifiers and your account.',
-        'On the pages that show your email address, your name or a device’s name, PostHog records the page view, the positions of clicks and of the mouse, and loading times, but no replay and no text of the page. These are the account and sign-in page, the publishing page, the enterprise form and the page that links a device.',
-        'PostHog keeps its data in your browser’s local storage and session storage, not in a cookie. Cookie settings, in the website’s footer and in the documentation’s sidebar, shows the choice again. No thanks, at first or later, stops the recording at once and deletes what PostHog stored in your browser, with the random identifier it kept for you, so the website’s data can no longer be connected to you.',
-        'PostHog keeps website events for 1 year and deletes replays after 30 days.',
+        'To count visitors without keeping anything on your device, PostHog makes an identifier on its servers: a hash of your IP address, your browser’s user agent and the website’s domain, with a random value that PostHog changes each day and then deletes. PostHog keeps the identifier and discards your IP address. The same browser therefore gets a new identifier each day, and its visits on different days cannot be connected. The website does not tell PostHog who you are, and the identifier is apart from the app’s identifiers and your account.',
+        'On the pages that show your email address, your name or a device’s name, PostHog records the page view, the positions of clicks and of the mouse, and loading times, but no text of the page. These are the account and sign-in page, the publishing page, the enterprise form and the page that links a device.',
+        `We record how the website is used on the basis of our legitimate interest in knowing how it is used and fixing what does not work (Art. 6(1)(f) GDPR). To object, write to ${PRIVACY_EMAIL}. The website’s analytics do not record a browser that sends Do Not Track or Global Privacy Control: the website does not load PostHog’s script in it.`,
+        'PostHog keeps website events for 1 year.',
       ],
     },
     {
@@ -181,7 +180,7 @@ export const PRIVACY: LegalText = {
       heading: '13. Your Rights',
       body: [
         'You may access, correct, export or delete the personal data we hold about you. Deleting your account on the account page deletes your account data and its usage identifier, so your usage data can no longer be linked to you (sections 3 and 6).',
-        'You may object to usage data at any time by turning off Share usage data, which stops the sending and deletes the events that wait to be sent. You may withdraw your consent to the website’s analytics at any time with Cookie settings: No thanks stops the recording and deletes the identifier the website kept for you in your browser.',
+        `You may object to usage data at any time by turning off Share usage data, which stops the sending and deletes the events that wait to be sent. You may object to the website’s analytics at any time by writing to ${PRIVACY_EMAIL}.`,
         `For anything else, write to ${PRIVACY_EMAIL}. We respond within one month.`,
         'You also have the right to complain to a data protection supervisory authority, in particular in the EU country where you live or work.',
       ],
