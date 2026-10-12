@@ -19,7 +19,7 @@ import {
 } from './settings.js';
 
 /** A report's week in words: "28 September". */
-export function weekWords(report: PerformanceReport): string {
+function weekWords(report: PerformanceReport): string {
   return new Date(`${report.week}T00:00:00Z`).toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'long',
@@ -117,7 +117,7 @@ function Lines({ lines }: { lines: string[] }) {
 
 /** One performance report in words, every fact it holds, and on a press
  *  the exact text that is sent. */
-export function ReportWords({ report }: { report: PerformanceReport }) {
+function ReportWords({ report }: { report: PerformanceReport }) {
   const [exact, setExact] = useState(false);
   const { system } = report;
   return (
