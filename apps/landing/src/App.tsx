@@ -1,5 +1,6 @@
 import { Account } from './Account';
 import { api, field } from './api';
+import { setConsent, startAnalytics, storedConsent, track, type Consent } from './analytics.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   BrandMark,
@@ -8,6 +9,7 @@ import {
   CheckGlyph,
   ChevronDownGlyph,
   Chip,
+  ConsentBanner,
   DownloadGlyph,
   IconButton,
   CloseGlyph,
@@ -107,6 +109,14 @@ const SERVER_DOWNLOAD: Partial<Record<Os, string>> = {
   Linux: `${FEED}/Hearthscale-Server-x86_64.AppImage`,
 };
 
+/** Counts a press of a link to a file of the release feed; a link to the
+ *  download page is not a download. */
+function countDownload(href: string | null) {
+  if (href?.startsWith(`${FEED}/`)) {
+    track('download_clicked', { file: href.slice(FEED.length + 1) });
+  }
+}
+
 /** One platform's mark. The Windows tile carries its own white square, so
  *  it is drawn larger than the bare Apple and Linux marks. */
 function PlatformMark({ os, small = false }: { os: Os; small?: boolean }) {
@@ -143,6 +153,7 @@ function GetButton({ os, children }: { os: Os | null; children: ReactNode }) {
         variant="primary"
         size="lg"
         href={(os && DOWNLOAD[os]) ?? '/download'}
+        onClick={(event) => countDownload(event.currentTarget.getAttribute('href'))}
         icon={
           <>
             <OsMark os="Windows" />
@@ -410,7 +421,15 @@ function Close({ os }: { os: Os | null }) {
   );
 }
 
-function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Scheme) => void }) {
+function Footer({
+  scheme,
+  onScheme,
+  onCookies,
+}: {
+  scheme: Scheme;
+  onScheme: (scheme: Scheme) => void;
+  onCookies: () => void;
+}) {
   return (
     <footer className="site-footer">
       <div className="site-wrap site-footer-grid">
@@ -442,6 +461,9 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
           <strong>Legal</strong>
           <a href="/legal/privacy">Privacy</a>
           <a href="/legal/terms">Terms</a>
+          <button type="button" onClick={onCookies}>
+            Cookie settings
+          </button>
         </div>
       </div>
       <div className="site-wrap site-footer-note">
@@ -752,7 +774,7 @@ function Stack({ name, links }: { name: string; links: Partial<Record<Os, string
           </>
         );
         return href ? (
-          <a key={os} href={href} className="site-glass-link">
+          <a key={os} href={href} className="site-glass-link" onClick={() => countDownload(href)}>
             {row}
             <span className="site-stack-get">
               <DownloadGlyph size={15} />
@@ -1149,6 +1171,11 @@ const PAGE_AT: Record<string, Page> = {
   '/contact': 'contact',
 };
 
+/** The pages that show the visitor's own email address, name or
+ *  repositories. Analytics count their page views, record no replay of
+ *  them, and read nothing of their content. */
+const PERSONAL: Page[] = ['account', 'publishing', 'enterprise'];
+
 /** The page at a path, for the dev server, which serves every path the
  *  same shell. */
 export function pageAt(pathname: string): Page {
@@ -1165,11 +1192,13 @@ function App({
   path,
   scheme,
   onScheme,
+  onCookies,
 }: {
   page: Page;
   path: string;
   scheme: Scheme;
   onScheme: (scheme: Scheme) => void;
+  onCookies: () => void;
 }) {
   const [os] = useState<Os | null>(visitorOs);
   // The Marketplace's bar, stuck under the floating nav, joins it.
@@ -1182,7 +1211,7 @@ function App({
     return (
       <>
         <div className="site-grain" aria-hidden="true" />
-        <Docs path={path} scheme={scheme} onScheme={onScheme} />
+        <Docs path={path} scheme={scheme} onScheme={onScheme} onCookies={onCookies} />
       </>
     );
   }
@@ -1199,7 +1228,7 @@ function App({
       ) : (
         <Nav page={page} joined={joined} />
       )}
-      <main>
+      <main className={PERSONAL.includes(page) ? 'ph-no-capture' : undefined}>
         {page === 'home' && (
           <>
             <Hero scheme={scheme} os={os} />
@@ -1221,16 +1250,50 @@ function App({
         {page === 'contact' && <Contact />}
         {page === 'not-found' && <NotFound />}
       </main>
-      {page !== 'account' && <Footer scheme={scheme} onScheme={onScheme} />}
+      {page !== 'account' && <Footer scheme={scheme} onScheme={onScheme} onCookies={onCookies} />}
     </>
   );
 }
 
 export function Site({ page, path }: { page: Page; path: string }) {
   const [scheme, choose] = useScheme();
+  const [asking, setAsking] = useState(false);
+  const personal = PERSONAL.includes(page);
+  // The build renders no banner, so the stored answer is read once the
+  // page is hydrated.
+  useEffect(() => {
+    const consent = storedConsent();
+    if (consent === null) setAsking(true);
+    if (consent === 'allowed') void startAnalytics(personal);
+  }, [personal]);
+  const answer = (consent: Consent) => {
+    setAsking(false);
+    setConsent(consent, personal);
+  };
   return (
     <ThemeRoot theme={scheme} className="site" style={{ minHeight: '100dvh' }}>
-      <App page={page} path={path} scheme={scheme} onScheme={choose} />
+      <App
+        page={page}
+        path={path}
+        scheme={scheme}
+        onScheme={choose}
+        onCookies={() => setAsking(true)}
+      />
+      {/* The answers themselves are never recorded. */}
+      {asking && (
+        <div className="ph-no-capture">
+          <ConsentBanner
+            label="Cookies"
+            allowLabel="Allow analytics"
+            declineLabel="No thanks"
+            onAllow={() => answer('allowed')}
+            onDecline={() => answer('declined')}
+          >
+            May we measure how this site is used, with PostHog?{' '}
+            <a href="/legal/privacy">Privacy policy</a>
+          </ConsentBanner>
+        </div>
+      )}
     </ThemeRoot>
   );
 }

@@ -35,3 +35,5 @@ allowBuilds:
   # koffi's install script places the N-API prebuild for the platform, which
   # the client's main process loads to ask Windows for a file type's app.
   koffi: true
+  # Reached through posthog-js. Its install script only prints a message.
+  core-js: false

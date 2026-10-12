@@ -211,19 +211,22 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-unknown-part`                                                                                             | a transcript part no registered view claims                                                                                                             |
 | `hs-unknown-part-head`, `hs-unknown-part-context`, `hs-unknown-part-data`                                     | its disclosure line; the text it fed the model; its raw data                                                                                            |
 
-| Primitive                                                                             | Marks                                                                                                                      |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `hs-status`                                                                           | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim`                                  |
-| `hs-meter`, `hs-meter-track`, `hs-meter-fill`                                         | how much of something is done or used; `data-variant` is `bar` or `ring`, `data-tone` `bad` near its limit                 |
-| `hs-kbd`                                                                              | a key the person can press                                                                                                 |
-| `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text`, `number` or `password`                                              |
-| `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`; a choice chip carries `data-sel` and no tone |
-| `hs-app-icon`                                                                         | an app's own icon, or the mark of an app or a plugin                                                                       |
-| `hs-system-icon`                                                                      | the machine's own icon for a file or a folder                                                                              |
-| `hs-file-kind`                                                                        | a file's kind as a coloured mark until its system icon arrives; `data-kind` names the kind                                 |
-| `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                                                         |
-| `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                           | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                                            |
-| `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread` | a picture that did not load, the caption, the note under it, "Read the picture again"                                      |
+| Primitive                                                                                                                   | Marks                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `hs-status`                                                                                                                 | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim`                                  |
+| `hs-meter`, `hs-meter-track`, `hs-meter-fill`                                                                               | how much of something is done or used; `data-variant` is `bar` or `ring`, `data-tone` `bad` near its limit                 |
+| `hs-figures`, `hs-figure`, `hs-figure-value`, `hs-figure-label`                                                             | headline numbers: their row, one plate, its number and the name of what it counts                                          |
+| `hs-bar-series`, `hs-bar-series-top`, `hs-bar-series-plot`, `hs-bar-series-bar`, `hs-bar-series-fill`, `hs-bar-series-axis` | counts over time: the chart, its largest count, the bars, one period's bar and its fill, the first and last periods        |
+| `hs-data-table`, `hs-data-table-empty`                                                                                      | a table of figures in a card, `data-numeric` on the cells of a column of figures; the words in place of no rows            |
+| `hs-kbd`                                                                                                                    | a key the person can press                                                                                                 |
+| `hs-input`                                                                                                                  | a one-line field with a box; `data-variant` is `text`, `number` or `password`                                              |
+| `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                                                                   | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`; a choice chip carries `data-sel` and no tone |
+| `hs-app-icon`                                                                                                               | an app's own icon, or the mark of an app or a plugin                                                                       |
+| `hs-system-icon`                                                                                                            | the machine's own icon for a file or a folder                                                                              |
+| `hs-file-kind`                                                                                                              | a file's kind as a coloured mark until its system icon arrives; `data-kind` names the kind                                 |
+| `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                                                      | pictures over the window, its bar, a control on it                                                                         |
+| `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                                                                 | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                                            |
+| `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread`                                       | a picture that did not load, the caption, the note under it, "Read the picture again"                                      |
 
 ## Documentation
 
@@ -254,7 +257,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 ## Product components (`packages/ui/src`)
 
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
-`hs-code-block`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
+`hs-code-block`, `hs-consent`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
 `hs-label`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
 `hs-mono`, `hs-notice`, `hs-page-title`,
 `hs-terminal`, `hs-text-field`.
@@ -288,6 +291,7 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-report-body`                                                                                                    | a dialog of what is sent: usage events as they leave, and performance reports in words with the text that is sent behind a press          |
 | `hs-report-exact`                                                                                                   | the press of a report that shows the text that is sent, and that text                                                                     |
 | `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint`                                                | a text field's label, input, the note beside the label, the line under the input                                                          |
+| `hs-consent-text`, `hs-consent-actions`                                                                             | a consent banner's sentence and the row of its two answers                                                                                |
 
 ## Server dashboard and installer
 

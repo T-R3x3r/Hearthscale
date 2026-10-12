@@ -7,6 +7,8 @@ const port = Number(process.env.PORT ?? 3001);
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 const publicUrl = (process.env.PUBLIC_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
 const siteDomain = (process.env.SITE_DOMAIN ?? '').replace(/^\./, '').trim();
+const dashboardUrl = new URL(publicUrl);
+dashboardUrl.hostname = `admin.${dashboardUrl.hostname}`;
 
 export const config = {
   port,
@@ -23,6 +25,10 @@ export const config = {
   publicUrl,
   /** Apex domain the session cookie is scoped to. */
   siteDomain,
+  /** The usage dashboard's origin: the site's, under `admin.`
+   *  (`https://admin.hearthscale.com`). The api serves the dashboard to
+   *  every request for that host, and the site's sign-in returns there. */
+  dashboardOrigin: dashboardUrl.origin,
   // Trimmed: these are pasted by hand into secret stores, and a stray
   // leading space in a client id reaches the provider as a different client
   // ("invalid_client"), which is expensive to diagnose from the outside. A
@@ -71,6 +77,13 @@ export const config = {
   posthog: {
     host: (process.env.POSTHOG_HOST ?? '').trim().replace(/\/+$/, ''),
     projectToken: (process.env.POSTHOG_PROJECT_TOKEN ?? '').trim(),
+    /** Where the usage dashboard reads the events back with HogQL:
+     *  PostHog's app host (`https://eu.posthog.com`), the project's id and
+     *  a personal API key with query read access, which never leaves the
+     *  api. Any of them unset, the dashboard's pages answer 503. */
+    appHost: (process.env.POSTHOG_APP_HOST ?? '').trim().replace(/\/+$/, ''),
+    projectId: (process.env.POSTHOG_PROJECT_ID ?? '').trim(),
+    personalApiKey: (process.env.POSTHOG_PERSONAL_API_KEY ?? '').trim(),
   },
 
   /**
@@ -106,6 +119,18 @@ export const hasInbox = (): boolean => hasMail() && config.mail.to !== '';
 /** Whether the api can forward usage events to PostHog. */
 export const hasPostHog = (): boolean =>
   config.posthog.host !== '' && config.posthog.projectToken !== '';
+
+/** The variables the usage dashboard reads PostHog with that are unset. */
+export const missingPostHogQuery = (): string[] =>
+  (
+    [
+      ['POSTHOG_APP_HOST', config.posthog.appHost],
+      ['POSTHOG_PROJECT_ID', config.posthog.projectId],
+      ['POSTHOG_PERSONAL_API_KEY', config.posthog.personalApiKey],
+    ] as const
+  )
+    .filter(([, value]) => value === '')
+    .map(([name]) => name);
 
 /** Better Auth needs the database and a secret; without them the api serves
  *  no sign-in at all. Email codes also require mail credentials. */

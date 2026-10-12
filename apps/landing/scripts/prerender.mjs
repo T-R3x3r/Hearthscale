@@ -8,14 +8,14 @@
  * last committed. Then it checks every link it wrote, and every target of
  * the desktop client's Help map, and fails the build on any that resolves
  * to nothing. Runs after `vite build` has produced
- * `dist/` and the build-time render bundle in the temp folder named in
- * `vite.config.ts`.
+ * `dist/` and the build-time render bundle in the temp folder of
+ * `ssr-dir.mjs`.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { markdownTwin } from '@hearthscale/ui/docs';
+import { SSR_DIR } from './ssr-dir.mjs';
 
 const ORIGIN = 'https://hearthscale.com';
 const dist = new URL('../dist/', import.meta.url);
@@ -108,7 +108,7 @@ const PAGES = [
 ];
 
 const { render, structuredData, title, docs } = await import(
-  pathToFileURL(join(tmpdir(), 'hearthscale-landing-ssr', 'entry-server.js')).href
+  pathToFileURL(join(SSR_DIR, 'entry-server.js')).href
 );
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const mount = '<div id="root"></div>';

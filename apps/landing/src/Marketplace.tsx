@@ -11,6 +11,7 @@ import {
   type MarketFilters,
 } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
+import { track } from './analytics.ts';
 import { NotFound } from './NotFound.tsx';
 
 /**
@@ -115,7 +116,12 @@ export function MarketplaceEntry({ path }: { path: string }) {
           <MarketDetail
             entry={data.entry}
             entries={data.entries}
-            install={<MarketOpenInClient id={data.entry.id} />}
+            install={
+              <MarketOpenInClient
+                id={data.entry.id}
+                onOpen={(id) => track('marketplace_open_clicked', { entry_id: id })}
+              />
+            }
             readme={data.readme}
             versions={data.versions}
             hrefOf={entryHref}

@@ -33,6 +33,7 @@
     "CloseGlyph": "src/shell-icons.tsx",
     "CloudGlyph": "src/shell-icons.tsx",
     "CodeBlock": "src/CodeBlock.tsx",
+    "ConsentBanner": "src/ConsentBanner.tsx",
     "CodeGlyph": "src/shell-icons.tsx",
     "CopyGlyph": "src/shell-icons.tsx",
     "Diagram": "src/Diagram.tsx",
@@ -92,6 +93,9 @@
     "MemoryGlyph": "src/shell-icons.tsx",
     "MenuSurface": "src/ShellMenu.tsx",
     "Meter": "src/Meter.tsx",
+    "Figures": "src/Figures.tsx",
+    "BarSeries": "src/BarSeries.tsx",
+    "DataTable": "src/DataTable.tsx",
     "Modal": "src/Modal.tsx",
     "ModelAvatar": "src/ModelAvatar.tsx",
     "ModelBrowser": "src/ModelBrowser.tsx",
@@ -222,6 +226,11 @@
       "cardMode": "single",
       "primaryStory": "Destructive",
       "viewport": "560x360"
+    },
+    "ConsentBanner": {
+      "cardMode": "single",
+      "primaryStory": "Cookies",
+      "viewport": "560x260"
     },
     "ShellTextSheet": {
       "cardMode": "single",
