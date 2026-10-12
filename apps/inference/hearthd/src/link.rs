@@ -135,7 +135,7 @@ pub async fn link(
             "pending" => continue,
             "linked" => {
                 let token = resp.device_token.context("linked without a token")?;
-                let mut stored = StoredToken {
+                let stored = StoredToken {
                     token,
                     api_base: base,
                     account_id: None,
@@ -143,10 +143,7 @@ pub async fn link(
                 write_token(&stored)?;
                 tracing::info!("device linked to account");
                 match read_directory(http, &stored).await {
-                    Ok(directory) => {
-                        stored.account_id = Some(directory.account.id);
-                        write_token(&stored)?;
-                    }
+                    Ok(directory) => keep_account(&stored.token, directory.account.id)?,
                     Err(e) => tracing::warn!("reading the account after the link: {e:#}"),
                 }
                 return Ok(());
@@ -158,22 +155,31 @@ pub async fn link(
 }
 
 fn write_token(stored: &StoredToken) -> Result<()> {
-    std::fs::write(token_file(), serde_json::to_string(stored)?)?;
+    crate::atomic::write_json(&token_file(), stored)
+}
+
+/// Keeps the account's usage id beside the token it was read with, unless
+/// that token was forgotten or replaced while the directory answered.
+fn keep_account(token: &str, account_id: String) -> Result<()> {
+    let Some(mut stored) = stored_token().filter(|stored| stored.token == token) else {
+        return Ok(());
+    };
+    if stored.account_id.as_ref() != Some(&account_id) {
+        stored.account_id = Some(account_id);
+        write_token(&stored)?;
+    }
     Ok(())
 }
 
 /// The account's device list, fetched with the stored token. A 401 means the
 /// device was unlinked remotely: the stale token is forgotten on the spot.
-/// The account's id is kept beside the token.
+/// The account's usage id is kept beside the token.
 pub async fn directory(http: &reqwest::Client) -> Result<Directory> {
-    let Some(mut stored) = stored_token() else {
+    let Some(stored) = stored_token() else {
         bail!("not linked");
     };
     let directory = read_directory(http, &stored).await?;
-    if stored.account_id.as_ref() != Some(&directory.account.id) {
-        stored.account_id = Some(directory.account.id.clone());
-        write_token(&stored)?;
-    }
+    keep_account(&stored.token, directory.account.id.clone())?;
     Ok(directory)
 }
 

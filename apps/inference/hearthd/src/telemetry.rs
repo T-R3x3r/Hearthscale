@@ -39,8 +39,8 @@ const BATCH_EVENTS: usize = 100;
 /// The sent events kept for the person to read.
 const SENT_KEPT: usize = 200;
 
-/// How long one batch waits for the api, which waits up to 10 seconds for
-/// PostHog before it answers.
+/// How long a call to the api waits: a batch, which the api answers after
+/// it waited up to 10 seconds for PostHog, or a read of the directory.
 const ANSWER_SECONDS: u64 = 15;
 /// How long the send at quit may hold the Server's exit.
 const QUIT_SECONDS: u64 = 20;
@@ -509,6 +509,7 @@ pub async fn run(state: crate::state::SharedState) {
     });
     let mut wait = SEND_SECONDS;
     loop {
+        learn_account(&state).await;
         match send(&state).await {
             Ok(()) => wait = SEND_SECONDS,
             Err(e) => {
@@ -520,6 +521,28 @@ pub async fn run(state: crate::state::SharedState) {
             }
         }
         tokio::time::sleep(Duration::from_secs(wait)).await;
+    }
+}
+
+/// Reads the account's usage id from the directory while the switch is on
+/// and this Server keeps a token with no usage id beside it, so that its
+/// events carry `account_id` while it is linked. A read that fails is
+/// logged and made again before the next send.
+async fn learn_account(state: &AppState) {
+    if !state.telemetry.sharing()
+        || crate::link::stored_token().is_none_or(|stored| stored.account_id.is_some())
+    {
+        return;
+    }
+    let read = tokio::time::timeout(
+        Duration::from_secs(ANSWER_SECONDS),
+        crate::link::directory(&state.http),
+    )
+    .await;
+    match read {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => tracing::warn!("the account of the usage events not read: {e:#}"),
+        Err(_) => tracing::warn!("the account of the usage events not read: no answer in time"),
     }
 }
 
