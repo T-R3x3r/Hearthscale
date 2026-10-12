@@ -164,17 +164,16 @@ fn monday(at: u64) -> u64 {
 }
 
 /// The report the Server sends next: a finished week that waits to be
-/// sent, else the week so far, from the moment the switch turned on or,
-/// while it is off, from the week's start.
+/// sent, else the week so far, from the moment the switch turned on. None
+/// while the switch is off.
 pub fn next(state: &AppState) -> Option<Report> {
     let now = unix_now();
-    match sharing() {
-        Some(Sharing {
+    match sharing()? {
+        Sharing {
             pending: Some(pending),
             ..
-        }) => Some(pending.report),
-        Some(on) => build(state, on.since.max(on.through).max(monday(now)), now + 1),
-        None => build(state, monday(now), now + 1),
+        } => Some(pending.report),
+        on => build(state, on.since.max(on.through).max(monday(now)), now + 1),
     }
 }
 
