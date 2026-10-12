@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { release } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { app, powerMonitor, session } from 'electron';
 import { ClientError, type Client } from '@hearthscale/client';
 import {
@@ -35,6 +35,7 @@ import {
   type LinkPlace,
   type UsageState,
 } from '../shared/telemetry.ts';
+import { inferenceDataRoot } from './data-root.ts';
 import { readSettings, writeSettings, writeWhole } from './setting-file.ts';
 
 /** How long one send may wait for the api's answer: longer than the api's
@@ -162,6 +163,9 @@ export class Telemetry {
   private reading: Promise<void> | null = null;
   /** This start told this computer's Server the installation's id. */
   private told = false;
+  /** The switch the person set in this start that this computer's Server
+   *  has not answered yet. */
+  private serverSwitch: boolean | null = null;
   private telling: Promise<void> = Promise.resolve();
   /** The running and foreground time since the last `app_usage`. */
   private usage = { since: Date.now(), focused: 0, focusedSince: null as number | null };
@@ -178,9 +182,6 @@ export class Telemetry {
     private readonly previous: string | null,
     private account: string | null,
     private sharing: boolean,
-    /** The switch this computer's Server is to take, while it has not taken
-     *  it yet. */
-    private serverSwitch: boolean | null,
     private readonly osVersion: string | null,
     /** The platform on the window's attachment, while it answers. */
     private readonly client: () => Client | null,
@@ -208,7 +209,6 @@ export class Telemetry {
       previous,
       account,
       sharing,
-      typeof switches?.server === 'boolean' ? switches.server : null,
       await systemVersion(),
       client,
     );
@@ -308,12 +308,10 @@ export class Telemetry {
       const on = this.serverSwitch;
       try {
         await client.models.shareTelemetry(on);
-        if (this.serverSwitch === on) {
-          this.serverSwitch = null;
-          await this.saveSwitches();
-        }
+        if (this.serverSwitch === on) this.serverSwitch = null;
       } catch (e) {
         console.log(`usage events: the Server's switch waits: ${words(e)}`);
+        if (this.serverSwitch === on) await this.leaveServerSwitch(on);
       }
     }
     if (this.told) return;
@@ -325,19 +323,25 @@ export class Telemetry {
     }
   }
 
-  /** `sharing.json`: the switch, and the Server's switch while it waits. */
-  private saveSwitches(sharing = this.sharing, server = this.serverSwitch): Promise<void> {
-    return writeSettings(join(this.dir, 'sharing.json'), {
-      on: sharing,
-      ...(server !== null && { server }),
-    });
+  /** Leaves the switch in `client-switch.json` in this computer's Server's
+   *  folder, which the Server takes at its start before it records
+   *  anything, and removes once it is given a switch. */
+  private async leaveServerSwitch(on: boolean): Promise<void> {
+    try {
+      const file = join(inferenceDataRoot(), 'telemetry', 'client-switch.json');
+      await mkdir(dirname(file), { recursive: true });
+      await writeSettings(file, { on });
+    } catch (e) {
+      console.log(`usage events: the Server's switch was not left for its start: ${words(e)}`);
+    }
   }
 
   /** The switch, and this computer's Server's with it. Off deletes the
    *  queue at once and stops the sends; on starts recording from now. */
   async setSharing(on: boolean): Promise<UsageState> {
     if (on === this.sharing) return this.state();
-    await this.saveSwitches(on, on);
+    await writeSettings(join(this.dir, 'sharing.json'), { on });
+    await this.leaveServerSwitch(on);
     this.sharing = on;
     this.serverSwitch = on;
     if (on) {

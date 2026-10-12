@@ -251,6 +251,32 @@ fn sent_file() -> PathBuf {
     dir().join("sent.jsonl")
 }
 
+/// The switch the desktop client on this computer set while this Server
+/// did not answer. The Server takes it at start, before it records
+/// anything, and any switch the Server is given later replaces it.
+fn client_switch_file() -> PathBuf {
+    dir().join("client-switch.json")
+}
+
+#[derive(Deserialize)]
+struct ClientSwitch {
+    on: bool,
+}
+
+/// The switch `client-switch.json` holds; none when there is no file.
+fn client_switch() -> Result<Option<bool>> {
+    let path = client_switch_file();
+    match std::fs::read(&path) {
+        Ok(bytes) => Ok(Some(
+            serde_json::from_slice::<ClientSwitch>(&bytes)
+                .with_context(|| format!("reading {}", path.display()))?
+                .on,
+        )),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+    }
+}
+
 /// The id and the time every queued line opens with.
 #[derive(Deserialize)]
 struct Head {
@@ -307,13 +333,14 @@ fn raw(lines: impl Iterator<Item = String>) -> Vec<Box<RawValue>> {
 
 impl Telemetry {
     /// The record, made at the first start with a new Server id and the
-    /// switch on. A first start records `server_installed`, a start of
+    /// switch on. A switch the desktop client left in `client-switch.json`
+    /// is taken first. A first start records `server_installed`, a start of
     /// another version `server_updated`. The weekly reports follow the
     /// switch.
     pub fn open(local: tokio::sync::broadcast::Sender<LocalEvent>) -> Result<Telemetry> {
         std::fs::create_dir_all(dir())?;
         let path = record_file();
-        let (record, began) = match std::fs::read(&path) {
+        let (mut record, began) = match std::fs::read(&path) {
             Ok(bytes) => (
                 serde_json::from_slice::<Record>(&bytes)
                     .with_context(|| format!("reading {}", path.display()))?,
@@ -330,6 +357,10 @@ impl Telemetry {
             ),
             Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
         };
+        let taken = client_switch()?;
+        if let Some(on) = taken {
+            record.sharing = on;
+        }
         let began = began.or_else(|| {
             (record.version != VERSION).then(|| ServerEvent::ServerUpdated {
                 from: record.version.clone(),
@@ -346,6 +377,12 @@ impl Telemetry {
             local,
         };
         telemetry.change(|record| record.version = VERSION.to_owned())?;
+        if taken == Some(false) {
+            remove(&queue_file())?;
+        }
+        if taken.is_some() {
+            remove(&client_switch_file())?;
+        }
         if let Some(event) = began {
             telemetry.record(event);
         }
@@ -480,6 +517,7 @@ pub async fn share(state: &AppState, on: bool) -> Result<TelemetryState> {
         let _files = state.telemetry.files.lock().unwrap();
         state.telemetry.change(|record| record.sharing = on)?;
         crate::reports::follow(on)?;
+        remove(&client_switch_file())?;
         if !on {
             state.telemetry.usage.lock().unwrap().clear();
             remove(&queue_file())?;

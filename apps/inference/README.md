@@ -167,7 +167,10 @@ failed send; a batch the api answered moves to `sent.jsonl` (the last
 queue (oldest first), the sent events (newest first), the next report and
 the sent ones, and `/local/events` says `telemetry/changed` when they
 move; `PUT /local/telemetry/sharing` sets the switch, and off deletes the
-queue at once.
+queue at once. The desktop client on the same computer sets the switch
+through that route and also leaves it in `<data>/telemetry/client-switch.json`;
+the Server takes that file at start, before it records anything, and
+removes it whenever the route sets the switch.
 
 ## Plans
 
