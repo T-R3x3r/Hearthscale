@@ -21,6 +21,7 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
+import { settingChanged } from '../../telemetry.ts';
 import { problemWords } from '../../words.ts';
 
 /** Whether an app's agent names the memory root, so its switch for the
@@ -81,7 +82,12 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
               : 'Off: no agent reads or saves notes. The notes below stay as they are.'
           }
           on={state.enabled}
-          onFlip={() => act(() => client.memory.setEnabled(!state.enabled))}
+          onFlip={() =>
+            act(async () => {
+              await client.memory.setEnabled(!state.enabled);
+              settingChanged({ setting: 'memory', value: !state.enabled });
+            })
+          }
         />
       </SettingsCard>
 
@@ -97,7 +103,11 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
                 sub="The agent reads them and keeps its notes here; you write here too."
                 on={state.userWide.includes(a.id)}
                 onFlip={() =>
-                  act(() => client.memory.setUserWide(a.id, !state.userWide.includes(a.id)))
+                  act(async () => {
+                    const on = !state.userWide.includes(a.id);
+                    await client.memory.setUserWide(a.id, on);
+                    settingChanged({ setting: 'memory_user_wide', value: on });
+                  })
                 }
               />
             ))}

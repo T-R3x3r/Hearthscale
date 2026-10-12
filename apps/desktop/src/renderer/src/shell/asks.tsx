@@ -26,6 +26,7 @@ import { dropFrom, dropKey, onRail, railSurface, type PlatformState } from './pl
 import type { SessionsState } from './sessions.tsx';
 import { appPage } from './settings/corePages.tsx';
 import { browserSignIn } from './sign-in.ts';
+import { approvalAnswered, record } from './telemetry.ts';
 import { problemWords } from './words.ts';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
@@ -84,6 +85,7 @@ export function useAsks({
     setSuggestionNote,
     dropSuggestion,
     sessions: rows,
+    levels,
   } = platform;
   const { children, openApp } = sessions;
   /** The app sign-ins whose browser half this window runs. */
@@ -178,6 +180,11 @@ export function useAsks({
    *  shows the platform's words when it refuses them. */
   const answerAsk = async (ask: Ask, answer: AskAnswer): Promise<string | null> => {
     const drop = () => setAsks((open) => open.filter((a) => a.id !== ask.id));
+    if (levels) {
+      const app = appOf(ask);
+      const answered = approvalAnswered(ask, answer, (app && levels.apps[app]) || levels.global);
+      if (answered) record(answered);
+    }
     if (ask.kind === 'elicitation' && answer.allow) {
       try {
         await client.asks.answer(ask.id, answer);

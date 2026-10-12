@@ -51,7 +51,7 @@ export class FakeAccount {
   /** The token a linked poll mints. */
   deviceToken = `device-${randomBytes(8).toString('hex')}`;
   readonly directory: AccountDirectory & { plan: string } = {
-    account: { name: 'Simon on the fake service' },
+    account: { id: `FakeServiceAccount${'0'.repeat(14)}`, name: 'Simon on the fake service' },
     devices: [
       {
         endpointId: 'a'.repeat(64),

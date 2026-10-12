@@ -251,7 +251,7 @@ describe('linking against the account service', () => {
   test('the directory lists the account and its devices, and a second link is refused', async () => {
     const directory = await daemon.client.account.directory();
     assert.deepEqual(directory, {
-      account: { name: 'Simon on the fake service' },
+      account: { id: service.directory.account.id, name: 'Simon on the fake service' },
       devices: service.directory.devices,
     });
     assert.equal(

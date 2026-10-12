@@ -71,6 +71,7 @@ export function AccountView({ front }: { front: boolean }) {
   const open = (url: string) => void window.hearthscale.openExternal(url);
   const signIn = () =>
     act(async () => {
+      window.hearthscale.telemetry.account('account');
       const started = await client.account.link();
       open(started.linking);
     });
@@ -163,6 +164,7 @@ export function AccountView({ front }: { front: boolean }) {
           action="Sign out"
           onConfirm={() => {
             setLeaving(false);
+            window.hearthscale.telemetry.account('signed_out');
             void act(() => client.account.unlink());
           }}
           onCancel={() => setLeaving(false)}

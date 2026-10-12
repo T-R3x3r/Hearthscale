@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import type { LevelState } from '@hearthscale/contract';
 import { InfoRow, PermissionLevelControl, SettingsNote } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
+import { levelChanged } from '../telemetry.ts';
 import { problemWords } from '../words.ts';
 
 const HELP = 'How much runs without asking. This covers every app; an app can set its own.';
@@ -48,6 +49,7 @@ export function LevelRow({
               setProblem(null);
               void client.levels
                 .set(app?.id, level)
+                .then(() => levelChanged(app !== undefined, level))
                 .catch((e: unknown) => setProblem(problemWords(e)));
             }}
           />

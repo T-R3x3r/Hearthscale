@@ -6,6 +6,7 @@
 import { Mark, Rail } from '@hearthscale/ui';
 import { useShell } from './context.ts';
 import { useLadder } from './rail/ladder.tsx';
+import { appOpened } from './telemetry.ts';
 
 export function Side() {
   const shell = useShell();
@@ -21,7 +22,10 @@ export function Side() {
         top={<Mark />}
         apps={shellApps.map((a) => ({ id: a.id, name: a.name, mark: a.logo }))}
         active={frontPage ? null : selAppId}
-        onOpen={openApp}
+        onOpen={(app) => {
+          appOpened(app, 'rail', shell.platform.apps);
+          openApp(app);
+        }}
         onMenu={(app, e) => openMenu('rail', app, e)}
         onReorder={setAppOrder}
         onDragging={setSdrag}

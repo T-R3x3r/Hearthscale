@@ -24,6 +24,7 @@ import {
 import { client } from '../../platform.ts';
 import { usePlatformEvent } from '../../events.ts';
 import { useShell } from '../context.ts';
+import { settingChanged } from '../telemetry.ts';
 import { problemWords } from '../words.ts';
 import { pageTab } from '../workspace/model.ts';
 
@@ -46,6 +47,7 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
     setNotice(null);
     try {
       setValues(await client.apps.setSettings(id, { [name]: value }));
+      settingChanged({ setting: 'app_setting' });
       return true;
     } catch (e) {
       setNotice(problemWords(e));

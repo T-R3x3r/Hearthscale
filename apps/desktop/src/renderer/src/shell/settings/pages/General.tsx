@@ -14,6 +14,7 @@ import { SYSTEM_APP } from '../../../../../shared/system-app.ts';
 import { client } from '../../../platform.ts';
 import { useShell } from '../../context.ts';
 import { appTitle, openersOf, placesOf, systemShows } from '../../platform.ts';
+import { settingChanged } from '../../telemetry.ts';
 import { drainWords, useUpdates } from '../../updates.tsx';
 import { plural, problemWords, runningWords } from '../../words.ts';
 
@@ -106,7 +107,10 @@ export function GeneralPage({
     setServerError(null);
     void window.hearthscale
       .setServerAutomatic(!automatic)
-      .then(setAutomatic)
+      .then((on) => {
+        setAutomatic(on);
+        settingChanged({ setting: 'server_at_startup', value: on });
+      })
       .catch((error: unknown) => setServerError(problemWords(error)))
       .finally(() => setSaving(false));
   };
@@ -123,7 +127,13 @@ export function GeneralPage({
     setLoginError(null);
     void window.hearthscale
       .setLoginStart(patch)
-      .then(setLogin)
+      .then((next) => {
+        setLogin(next);
+        if (patch.launch !== undefined)
+          settingChanged({ setting: 'launch_at_login', value: next.launch });
+        if (patch.minimized !== undefined)
+          settingChanged({ setting: 'start_minimized', value: next.minimized });
+      })
       .catch((error: unknown) => setLoginError(problemWords(error)));
   };
   const updates = useUpdates();
@@ -229,7 +239,10 @@ export function GeneralPage({
             title="Check for updates automatically"
             help="Hearthscale looks 15 seconds after it starts and every six hours after that. An update never interrupts your work."
             on={state.auto}
-            onFlip={() => updates.setAuto(!state.auto)}
+            onFlip={() => {
+              settingChanged({ setting: 'automatic_updates', value: !state.auto });
+              updates.setAuto(!state.auto);
+            }}
           />
         </>
       )}
@@ -246,7 +259,10 @@ export function GeneralPage({
               ...browserApps(apps).map((app) => ({ value: app.id, label: appTitle(app) })),
               { value: SYSTEM_APP, label: 'System browser' },
             ]}
-            onPick={panels.pickBrowser}
+            onPick={(pick) => {
+              settingChanged({ setting: 'browser', value: pick === SYSTEM_APP ? 'system' : 'app' });
+              panels.pickBrowser(pick);
+            }}
           />
         }
       />
@@ -265,9 +281,13 @@ export function GeneralPage({
                 ...(systemShows(kind) ? [{ value: SYSTEM_APP, label: 'System app' }] : []),
                 { value: CHOOSE_EACH_TIME, label: 'Choose each time' },
               ]}
-              onPick={(next) =>
-                panels.setFileDefault(kind, next === CHOOSE_EACH_TIME ? null : next)
-              }
+              onPick={(next) => {
+                settingChanged({
+                  setting: 'file_default',
+                  value: next === CHOOSE_EACH_TIME ? 'ask' : next === SYSTEM_APP ? 'system' : 'app',
+                });
+                panels.setFileDefault(kind, next === CHOOSE_EACH_TIME ? null : next);
+              }}
             />
           }
         />

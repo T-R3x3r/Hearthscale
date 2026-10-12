@@ -40,6 +40,7 @@ import {
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
 import { AppMark } from '../../AppMark.tsx';
+import { settingChanged } from '../../telemetry.ts';
 import { listed, plural, problemWords } from '../../words.ts';
 import { GrantGroups, holdsFiles } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
@@ -230,7 +231,9 @@ function Readers({ apps }: { apps: AppRecord[] }) {
                 claim.promoted
                   ? client.readers.demote(claim.app, claim.extension)
                   : client.readers.promote(claim.app, claim.extension)
-              ).catch((e: unknown) => setProblem(problemWords(e)));
+              )
+                .then(() => settingChanged({ setting: 'file_reader', value: !claim.promoted }))
+                .catch((e: unknown) => setProblem(problemWords(e)));
             }}
           />
         );
@@ -362,6 +365,7 @@ export function PermissionsPage({
   }, [refreshLevels, refreshReport]);
   const flipOffline = (on: boolean) => {
     setOffline(on);
+    settingChanged({ setting: 'views_offline', value: on });
     void window.hearthscale.views.setOffline(on);
   };
   usePlatformEvent(['level.changed'], refreshLevels);

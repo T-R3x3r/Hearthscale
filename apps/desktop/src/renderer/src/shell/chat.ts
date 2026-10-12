@@ -21,6 +21,7 @@ import type { MemoryState } from './memory.ts';
 import { notifyRefusal, type PanelsState } from './panels.tsx';
 import { kindOf, placesOf, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
+import { settingChanged } from './telemetry.ts';
 import { keptPlace } from './transcriptViews.tsx';
 import { problemWords } from './words.ts';
 
@@ -236,7 +237,10 @@ export function useChat({
           return binding ? [{ id: c.config.id, name: c.config.name, on: !binding.disabled }] : [];
         });
       },
-      setConnector: (id, on) => client.connectors.setDisabled(id, chatLive.current.app ?? '', !on),
+      setConnector: async (id, on) => {
+        await client.connectors.setDisabled(id, chatLive.current.app ?? '', !on);
+        settingChanged({ setting: 'connector_attached', value: on });
+      },
       manageConnectors: () => chatLive.current.openSettings('connectors'),
     }),
     [subscribeTurn, pickedFor],

@@ -3409,13 +3409,14 @@ export interface AccountState {
  * `GET /account/directory`.
  */
 export interface AccountDirectory {
-  account: AccountName;
+  account: AccountIdentity;
   devices: AccountDevice[];
 }
 /**
- * The account's own name.
+ * The account: its database id, never its email, and its own name.
  */
-export interface AccountName {
+export interface AccountIdentity {
+  id: string;
   name: string;
 }
 /**

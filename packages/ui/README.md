@@ -454,11 +454,10 @@ download cards, without adding another card's inset; capabilities are optional
 for artifact metadata. `ModelCapabilities` supports both compact icon-only rows
 and that labeled detail presentation.
 
-`ModelPicker` is the picker of a conversation's model, `ModelMemory` the
-memory a model takes, and `PerformanceReports` the Server's opt-in
-performance reports. `UsageData` is the Share usage data switch and the
+`ModelPicker` is the picker of a conversation's model, and `ModelMemory` the
+memory a model takes. `UsageData` is the Share usage data switch and the
 dialog of what each sender sends: its queued and sent events exactly as
-they leave, and a Server's weekly reports.
+they leave, and a Server's weekly performance reports.
 
 `ModelFit`, `ModelExecution` and `ServerLog` provide shared memory estimates,
 live inference progress and bounded diagnostic views. Unknown progress does

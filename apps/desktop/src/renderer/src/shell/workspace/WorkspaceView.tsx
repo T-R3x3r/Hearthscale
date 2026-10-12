@@ -8,6 +8,7 @@
 import { useEffect, useRef } from 'react';
 import { Workspace, type LaneControl } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
+import { appOpened } from '../telemetry.ts';
 import { TranscriptViews } from '../transcriptViews.tsx';
 import type { TabHistory } from './history.ts';
 import { useDiscarded } from './lifecycle.ts';
@@ -130,7 +131,13 @@ export function WorkspaceView() {
         surfaces={surfaces}
         maximized={workspace.maximized}
         shortcut={shortcut}
-        onActivate={(_tile, tab) => workspace.activate(tab)}
+        onActivate={(_tile, tab) => {
+          const pressed = state.tabs[tab];
+          if (pressed && 'app' in pressed && !fronts.has(tab)) {
+            appOpened(pressed.app, 'tab', platform.apps);
+          }
+          workspace.activate(tab);
+        }}
         onClose={(_tile, tab) => workspace.closeTab(tab)}
         renaming={workspace.renaming}
         onRenameStart={(_tile, tab) => workspace.startRename(tab)}

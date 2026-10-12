@@ -20,7 +20,9 @@ import {
 import { SurfaceMark } from '../AppMark.tsx';
 import { useShell } from '../context.ts';
 import type { TabOffer } from '../panels.tsx';
+import { appOpened } from '../telemetry.ts';
 import { keepPageAddress } from '../web.tsx';
+import type { TabContent } from '../workspace/model.ts';
 
 /** This machine by name or address, with an optional port and path. */
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d+)?([/?#]|$)/i;
@@ -55,8 +57,14 @@ export function Launcher({ tab }: { tab: string }) {
     );
   }
 
+  /** The launcher opens the app a tab's content belongs to. */
+  const opened = (content: TabContent) => {
+    if ('app' in content) appOpened(content.app, 'launcher', platform.apps);
+  };
+
   /** A surface open in any tile comes forward in place of this tab. */
   const openOffer = (offer: TabOffer) => {
+    appOpened(offer.app, 'launcher', platform.apps);
     const shown = panels.findTab((t) => t.app === offer.app && t.surface === offer.surface);
     if (shown) {
       workspace.closeTab(tab);
@@ -95,6 +103,7 @@ export function Launcher({ tab }: { tab: string }) {
           const url = addressOf(typed);
           const page = panels.browserTab();
           if (page) {
+            opened(page);
             keepPageAddress(tab, url);
             workspace.fill(tab, page);
           } else void window.hearthscale.openExternal(url);
@@ -113,7 +122,9 @@ export function Launcher({ tab }: { tab: string }) {
           keys={keys.keyChip('tab.new')}
           onClick={() => {
             const page = panels.browserTab();
-            if (page) workspace.fill(tab, page);
+            if (!page) return;
+            opened(page);
+            workspace.fill(tab, page);
           }}
         />
       )}

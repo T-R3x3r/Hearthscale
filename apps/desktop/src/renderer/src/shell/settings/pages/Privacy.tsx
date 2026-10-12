@@ -1,39 +1,62 @@
 /**
- * The Privacy page: the performance reports this computer's Server sends
- * while the person has sharing on, readable here before and after they
- * leave.
+ * The Privacy page: the Share usage data switch, which also sets this
+ * computer's Server's, and what this installation and that Server send
+ * while it is on, readable here before and after it leaves.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { TelemetryState } from '@hearthscale/contract';
-import { PerformanceReports } from '@hearthscale/ui';
+import { UsageData, type UsageSender } from '@hearthscale/ui';
+import type { UsageState } from '../../../../../shared/telemetry.ts';
 import { client } from '../../../platform.ts';
 import { engineWords } from '../../words.ts';
 
 export function PrivacyPage() {
-  const [reports, setReports] = useState<TelemetryState | null>(null);
+  const [usage, setUsage] = useState<UsageState | null>(null);
+  const [server, setServer] = useState<TelemetryState | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  useEffect(() => {
+  const read = useCallback(() => {
+    void window.hearthscale.telemetry.state().then(setUsage);
     client.models
       .telemetry()
-      .then(setReports)
+      .then((state) => {
+        setServer(state);
+        setFailure(null);
+      })
       .catch((e: unknown) => setFailure(engineWords(e)));
   }, []);
+  useEffect(() => {
+    read();
+    return window.hearthscale.telemetry.onChanged(read);
+  }, [read]);
 
-  const share = async (on: boolean) => {
-    setFailure(null);
-    try {
-      setReports(await client.models.shareTelemetry(on));
-    } catch (e) {
-      setFailure(engineWords(e));
-    }
-  };
-
+  const senders: UsageSender[] = [
+    ...(usage
+      ? [{ name: 'Hearthscale', sharing: usage.sharing, queue: usage.queue, sent: usage.sent }]
+      : []),
+    ...(server
+      ? [
+          {
+            name: 'Server',
+            sharing: server.sharing,
+            queue: server.queue,
+            sent: server.sent,
+            reports: { next: server.nextReport, sent: server.sentReports },
+          },
+        ]
+      : []),
+  ];
   return (
-    <PerformanceReports
+    <UsageData
       first
-      reports={reports}
-      onShare={(on) => void share(on)}
+      sharing={usage?.sharing ?? null}
+      onShare={(on) =>
+        void window.hearthscale.telemetry.share(on).then((state) => {
+          setUsage(state);
+          read();
+        })
+      }
+      senders={senders}
       failure={failure}
     />
   );

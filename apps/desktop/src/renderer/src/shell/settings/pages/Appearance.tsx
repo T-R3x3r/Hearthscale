@@ -34,6 +34,7 @@ import {
   themePick,
   useAppearance,
 } from '../../../appearance.tsx';
+import { themeChanged } from '../../telemetry.ts';
 import { Orb, paletteOf, shapeOf, ShellPreview, Strip, Swatch } from './AppearancePreviews.tsx';
 
 /** A picture of a look over its name: pressed to wear it, and — where the
@@ -315,6 +316,7 @@ export function AppearancePage() {
       ...(prefs.icons === folder && { icons: null }),
       ...(prefs.font === folder && { font: null }),
     });
+    themeChanged('package_removed', folder);
     window.hearthscale.deleteTheme(folder);
     setMade((n) => n + 1);
   };
@@ -360,6 +362,7 @@ export function AppearancePage() {
     );
     setDraftState(null);
     setMade((n) => n + 1);
+    themeChanged('package_installed', folder);
     applyAppearance({ light: folder, dark: folder });
   };
 

@@ -31,6 +31,7 @@ import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
 import { plural, problemWords } from '../../words.ts';
 import { browserSignIn } from '../../sign-in.ts';
+import { settingChanged } from '../../telemetry.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 
 const STATE: Record<ConnectorState, [string, StatusTone]> = {
@@ -277,7 +278,10 @@ export function ConnectorsPage({
               sub={[t.description, !t.mutating && 'Read only.'].filter(Boolean).join(' ')}
               on={t.pinned}
               onFlip={() =>
-                void act('tool', () => client.connectors.setToolOn(id, t.name, !t.pinned))
+                void act('tool', async () => {
+                  await client.connectors.setToolOn(id, t.name, !t.pinned);
+                  settingChanged({ setting: 'connector_tool', value: !t.pinned });
+                })
               }
             />
           ))}
@@ -295,11 +299,12 @@ export function ConnectorsPage({
                 title={a.manifest.name}
                 on={attached}
                 onFlip={() =>
-                  void act('attach', () =>
-                    attached
+                  void act('attach', async () => {
+                    await (attached
                       ? client.connectors.detach(id, a.id)
-                      : client.connectors.attach(id, a.id),
-                  )
+                      : client.connectors.attach(id, a.id));
+                    settingChanged({ setting: 'connector_attached', value: !attached });
+                  })
                 }
               />
             );
