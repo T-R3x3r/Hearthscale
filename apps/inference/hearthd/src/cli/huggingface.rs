@@ -57,12 +57,13 @@ pub async fn forget() -> Result<String> {
     Ok("The token is forgotten.".to_owned())
 }
 
-/// The token as it was typed or piped.
+/// The token as it was typed or piped. A shell that pipes UTF-8 may put a
+/// byte order mark in front, which `trim` leaves.
 fn read_token() -> Result<String> {
     if std::io::stdin().is_terminal() {
         return out::secret("Paste a Hugging Face token:");
     }
     let mut piped = String::new();
     std::io::stdin().read_to_string(&mut piped)?;
-    Ok(piped.trim().to_owned())
+    Ok(piped.trim_start_matches('\u{feff}').trim().to_owned())
 }
