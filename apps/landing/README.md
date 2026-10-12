@@ -16,26 +16,30 @@ git history before rendering; a checkout needs its history.
 ## Analytics
 
 The site's analytics are PostHog's own script, `posthog-js` pinned and
-bundled, in `src/analytics.ts`. Nothing of it loads, sends or stores before
-the visitor answers **Allow analytics** in the cookie banner; the answer is
-kept in `localStorage`, and **Cookie settings** in the footer and the docs
-sidebar opens the banner again. PostHog keeps its state in `localStorage`
-and `sessionStorage` and sets no cookie. **No thanks** stops capture and
-replay at once and deletes every PostHog key, and any `ph_` cookie. The
-build writes the
+bundled, in `src/analytics.ts`. It runs on every page in PostHog's
+cookieless mode with its state in memory: no cookie, no key left in
+`localStorage` or `sessionStorage`, and no banner. At each start
+posthog-js still writes two test keys to `localStorage` and removes them
+at once, to see that the storage works. PostHog makes each visitor's
+identifier on its servers from a hash of the IP address, the user agent
+and the site's domain, salted per day, so the PostHog project needs
+**Cookieless tracking** on (Settings → Web analytics); without it PostHog
+drops every event of the site. Session replay needs storage and does not
+run in this mode. The build writes the
 PostHog host and project token from its environment, `POSTHOG_HOST` and
-`POSTHOG_PROJECT_TOKEN`; a build without them shows the same banner, and
-analytics fail to start after a yes. For a local check, build with
+`POSTHOG_PROJECT_TOKEN`; in a build without them, analytics fail to start
+on each page and send nothing. For a local check, build with
 `POSTHOG_HOST=http://127.0.0.1:8767 POSTHOG_PROJECT_TOKEN=phc_local` and run
-`node tools/mock-posthog.mjs`, then serve the build from the api with the
-same `POSTHOG_HOST`, which its Content Security Policy allows.
+`node tools/mock-posthog.mjs`, which hashes the identifiers as such a
+project does, then serve the build from the api with the same
+`POSTHOG_HOST`, which its Content Security Policy allows.
 
 The pages that show the visitor's email address, name or devices
 (`/account`, `/account/publishing`, `/enterprise` and the api's device-link
-page) count their page views, record no replay, and carry `ph-no-capture` on
-their content. The device-link page loads `link-page.js`, a second entry of
-the build under a fixed name. Text a reader typed that a page shows again
-carries `ph-no-capture` too.
+page) count their page views and carry `ph-no-capture` on their content.
+The device-link page loads `link-page.js`, a second entry of the build
+under a fixed name. Text a reader typed that a page shows again carries
+`ph-no-capture` too.
 
 ## Authoring
 

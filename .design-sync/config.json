@@ -33,7 +33,6 @@
     "CloseGlyph": "src/shell-icons.tsx",
     "CloudGlyph": "src/shell-icons.tsx",
     "CodeBlock": "src/CodeBlock.tsx",
-    "ConsentBanner": "src/ConsentBanner.tsx",
     "CodeGlyph": "src/shell-icons.tsx",
     "CopyGlyph": "src/shell-icons.tsx",
     "Diagram": "src/Diagram.tsx",
@@ -226,11 +225,6 @@
       "cardMode": "single",
       "primaryStory": "Destructive",
       "viewport": "560x360"
-    },
-    "ConsentBanner": {
-      "cardMode": "single",
-      "primaryStory": "Cookies",
-      "viewport": "560x260"
     },
     "ShellTextSheet": {
       "cardMode": "single",
