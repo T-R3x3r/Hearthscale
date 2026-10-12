@@ -1,36 +1,53 @@
 /**
- * Privacy: the performance reports this Server sends while its person has
- * sharing on, readable here before and after they leave.
+ * Privacy: the Share usage data switch of this Server, and what it sends
+ * while the switch is on, readable here before and after it leaves. The
+ * page reads the Server's state again whenever the daemon says something
+ * changed.
  */
 import { useEffect, useState } from 'react';
-import { PerformanceReports } from '@hearthscale/ui';
+import { UsageData } from '@hearthscale/ui';
 import type { TelemetryState } from '@hearthscale/contract';
-import { get, put } from '../daemon.ts';
+import { get, put, subscribe } from '../daemon.ts';
 
 export function PrivacyPage() {
-  const [reports, setReports] = useState<TelemetryState | null>(null);
+  const [telemetry, setTelemetry] = useState<TelemetryState | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
-    get<TelemetryState>('/local/telemetry')
-      .then(setReports)
-      .catch((e: unknown) => setFailure(String(e)));
+    const read = () =>
+      void get<TelemetryState>('/local/telemetry')
+        .then(setTelemetry)
+        .catch((e: unknown) => setFailure(String(e)));
+    read();
+    return subscribe(read);
   }, []);
 
   const share = async (on: boolean) => {
     setFailure(null);
     try {
-      setReports(await put<TelemetryState>('/local/telemetry/sharing', { on }));
+      setTelemetry(await put<TelemetryState>('/local/telemetry/sharing', { on }));
     } catch (e) {
       setFailure(String(e));
     }
   };
 
   return (
-    <PerformanceReports
+    <UsageData
       first
-      reports={reports}
+      sharing={telemetry?.sharing ?? null}
       onShare={(on) => void share(on)}
+      senders={
+        telemetry
+          ? [
+              {
+                name: 'Server',
+                queue: telemetry.queue,
+                sent: telemetry.sent,
+                reports: { next: telemetry.nextReport, sent: telemetry.sentReports },
+              },
+            ]
+          : []
+      }
       failure={failure}
     />
   );

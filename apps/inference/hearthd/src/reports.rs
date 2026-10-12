@@ -15,7 +15,11 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    clock::unix_now, library::ModelRecord, measurements::Record, memory::probe, state::SharedState,
+    clock::{date, unix_now},
+    library::ModelRecord,
+    measurements::Record,
+    memory::probe,
+    state::{AppState, SharedState},
 };
 
 pub const FORMAT: u32 = 1;
@@ -29,8 +33,8 @@ const KEPT: usize = 26;
 /// The fewest new prompt tokens an answer reads for its prompt speed to
 /// count, and the fewest tokens it writes for its answer speed to: shorter
 /// ones measure the engine's start more than its speed.
-const PROMPT_TOKENS: u32 = 128;
-const ANSWER_TOKENS: u32 = 32;
+pub(crate) const PROMPT_TOKENS: u32 = 128;
+pub(crate) const ANSWER_TOKENS: u32 = 32;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,25 +163,10 @@ fn monday(at: u64) -> u64 {
     (days - (days + 3) % 7) * DAY
 }
 
-/// A day as `2026-09-28`.
-fn date(at: u64) -> String {
-    // Days to a civil date, after Howard Hinnant's `civil_from_days`.
-    let z = (at / DAY) as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
 /// The report the Server sends next: a finished week that waits to be
 /// sent, else the week so far, from the moment the switch turned on or,
 /// while it is off, from the week's start.
-pub fn next(state: &SharedState) -> Option<Report> {
+pub fn next(state: &AppState) -> Option<Report> {
     let now = unix_now();
     match sharing() {
         Some(Sharing {
@@ -297,7 +286,7 @@ async fn send_due(state: &SharedState) -> Result<()> {
 
 /// The report of the records from `start` up to `end`, or none when no
 /// model ran in it.
-fn build(state: &SharedState, start: u64, end: u64) -> Option<Report> {
+fn build(state: &AppState, start: u64, end: u64) -> Option<Report> {
     let mut by_model: BTreeMap<String, Vec<Record>> = BTreeMap::new();
     for record in crate::measurements::since(start) {
         if record.at() >= end {
@@ -330,7 +319,7 @@ fn build(state: &SharedState, start: u64, end: u64) -> Option<Report> {
 /// How the report names a model: by the catalogue's id, by its public
 /// source, else only as `custom`, because a file's own name can be
 /// personal.
-fn identity(state: &SharedState, record: &ModelRecord) -> String {
+pub(crate) fn identity(state: &AppState, record: &ModelRecord) -> String {
     if state.curated.contains(&record.id) {
         return format!("catalogue:{}", record.id);
     }
@@ -353,7 +342,7 @@ fn identity(state: &SharedState, record: &ModelRecord) -> String {
 }
 
 /// One model's week, or none when no build that ran it is known.
-fn row(state: &SharedState, record: &ModelRecord, records: &[Record]) -> Option<ModelRow> {
+fn row(state: &AppState, record: &ModelRecord, records: &[Record]) -> Option<ModelRow> {
     let mut loads = Loads {
         ok: 0,
         failed: 0,
@@ -456,13 +445,13 @@ fn row(state: &SharedState, record: &ModelRecord, records: &[Record]) -> Option<
     })
 }
 
-const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+pub(crate) const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
-fn tenths(value: f64) -> f64 {
+pub(crate) fn tenths(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
 }
 
-fn median(mut values: Vec<f64>) -> Option<f64> {
+pub(crate) fn median(mut values: Vec<f64>) -> Option<f64> {
     values.sort_by(f64::total_cmp);
     let middle = values.len() / 2;
     match values.len() {
@@ -477,7 +466,31 @@ fn gigabytes(mib: u64) -> u64 {
     (mib as f64 / 1024.0).round() as u64
 }
 
-fn system(state: &SharedState) -> System {
+/// The system's own name for its release, where it states one: `Windows
+/// 11 (26200)`.
+pub(crate) fn os_version() -> Option<String> {
+    match std::env::consts::OS {
+        "windows" => sysinfo::System::os_version().map(|v| format!("Windows {v}")),
+        "linux" => {
+            sysinfo::System::long_os_version().map(|v| match sysinfo::System::kernel_version() {
+                Some(kernel) => format!("{v}, kernel {kernel}"),
+                None => v,
+            })
+        }
+        _ => sysinfo::System::long_os_version(),
+    }
+}
+
+/// `x64` or `arm64`.
+pub(crate) fn arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    }
+}
+
+pub(crate) fn system(state: &AppState) -> System {
     use sysinfo::{CpuRefreshKind, RefreshKind};
     let listed = state.engines.lock().unwrap().devices.clone();
     let snapshot = probe::snapshot(&listed);
@@ -490,25 +503,10 @@ fn system(state: &SharedState) -> System {
         .first()
         .map(|cpu| cpu.brand().trim().to_owned())
         .filter(|brand| !brand.is_empty());
-    let os_version = match std::env::consts::OS {
-        "windows" => sysinfo::System::os_version().map(|v| format!("Windows {v}")),
-        "linux" => {
-            sysinfo::System::long_os_version().map(|v| match sysinfo::System::kernel_version() {
-                Some(kernel) => format!("{v}, kernel {kernel}"),
-                None => v,
-            })
-        }
-        _ => sysinfo::System::long_os_version(),
-    };
     System {
         os: std::env::consts::OS.to_owned(),
-        os_version,
-        arch: match std::env::consts::ARCH {
-            "x86_64" => "x64",
-            "aarch64" => "arm64",
-            other => other,
-        }
-        .to_owned(),
+        os_version: os_version(),
+        arch: arch().to_owned(),
         cpu,
         threads: std::thread::available_parallelism().map_or(1, |n| n.get() as u32),
         memory_gb: gigabytes(snapshot.system.total_mib),

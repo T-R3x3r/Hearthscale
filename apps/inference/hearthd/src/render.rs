@@ -561,6 +561,9 @@ pub async fn worker(state: SharedState, lane: Lane) {
                 None => failed(&e),
             },
         };
+        if let JobState::Failed { code, .. } = &final_state {
+            crate::telemetry::runtime_failed(&state, &grant.build, code);
+        }
         if !matches!(final_state, JobState::Cancelled) {
             record(&state, &id, &grant, seconds, held);
         }

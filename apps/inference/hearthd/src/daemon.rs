@@ -44,11 +44,13 @@ pub async fn start() -> Result<Daemon> {
     // this machine's default rows are fetched into the data root first,
     // and the server families start on them; a pack asked for and cut off
     // part way follows. A model pull cut off part way resumes from the
-    // part files it left.
+    // part files it left. `server_started` names the graphics devices the
+    // selected language runtime lists, so it waits for the default rows.
     let pending = state.engines.lock().unwrap().pending();
     let defaults_missing = pending.iter().any(|s| s.is_default);
     if !defaults_missing {
         state.router_start_all().await;
+        crate::telemetry::started(&state);
     }
     if !pending.is_empty() {
         let st = state.clone();
@@ -68,6 +70,9 @@ pub async fn start() -> Result<Daemon> {
                     started = true;
                     st.router_start_all().await;
                 }
+            }
+            if defaults_missing {
+                crate::telemetry::started(&st);
             }
         });
     }
@@ -90,6 +95,7 @@ pub async fn start() -> Result<Daemon> {
     ));
     tokio::spawn(crate::model_identity::refresh_models(state.clone()));
     tokio::spawn(crate::reports::run(state.clone()));
+    tokio::spawn(crate::telemetry::run(state.clone()));
     tokio::spawn(crate::reads::run(state.clone()));
 
     let router = server::router(state.clone());
@@ -148,6 +154,7 @@ async fn require_token(State(token): State<Arc<String>>, req: Request, next: Nex
 impl Daemon {
     pub async fn shutdown(&self) {
         tracing::info!("shutting down");
+        crate::telemetry::quit(&self.state).await;
         self.state.shutdown().await;
         self.endpoint.close().await;
     }
