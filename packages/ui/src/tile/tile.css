@@ -31,7 +31,7 @@
   -webkit-app-region: drag;
 }
 
-.hs-lane[data-row='top'] :is(.hs-lane-crumb, .hs-lane-tab, .hs-lane-fan) {
+.hs-lane[data-row='top'] :is(.hs-lane-crumb, .hs-lane-tab, .hs-lane-plus, .hs-lane-fan) {
   -webkit-app-region: no-drag;
 }
 
@@ -104,10 +104,29 @@
   font-weight: var(--fw-strong);
 }
 
-/* The tile's controls: a fan of lane buttons at the lane's right end. */
+/* The plus after the last tab shows while the pointer is over the lane or
+   the keyboard's focus is in it. */
+.hs-lane-plus {
+  opacity: var(--lane-plus-alpha);
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+.hs-lane:hover .hs-lane-plus,
+.hs-lane:has(:focus-visible) .hs-lane-plus {
+  opacity: 1;
+}
+
+/* The tile's controls: a fan of lane buttons at the lane's right end. The
+   menu's button keeps its hover plate while the menu is open. */
 .hs-lane-fan {
   --fan-size: calc(var(--space) * 7);
   --fan-gap: var(--gap-label);
+}
+
+.hs-lane-fan > .hs-lane-button[data-open='true'] {
+  background: var(--hov);
+  box-shadow: var(--gloss-edge);
+  color: var(--text);
 }
 
 /* A picture in a tab or the breadcrumb starts no drag of its own, which

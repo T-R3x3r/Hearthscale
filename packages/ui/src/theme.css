@@ -324,6 +324,7 @@
        lane of a tile below; a tab, its hover card's width, how far the
        card fades as it glides to another tab and how much a hovered tab
        grows; the hairline between two lanes and how much of it shows;
+       how much of a lane's plus shows while the pointer is elsewhere;
        the gap between tiles and how far a divider's grab area reaches
        into each; a tile's least size; the width of the shell's own
        navigation; how small a fan's folded button is and how far from
@@ -341,6 +342,7 @@
     --tab-grow-hover: 1.35;
     --h-lane-rule: calc(var(--space) * 6);
     --lane-rule-alpha: 0.22;
+    --lane-plus-alpha: 0;
     --gap-tile: calc(var(--space) * 1.5);
     --grab-inset: var(--space);
     --w-tile-min: calc(var(--space) * 80);

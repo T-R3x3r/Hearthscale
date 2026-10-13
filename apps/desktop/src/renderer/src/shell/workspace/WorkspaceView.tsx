@@ -147,6 +147,7 @@ export function WorkspaceView() {
         onMaximize={workspace.maximize}
         onRestore={workspace.restore}
         onMenu={(tile, e) => menus.openMenu('tile', tile, e)}
+        menuTile={menus.menu?.key === 'tile' ? menus.menuTarget : null}
         onResize={workspace.resize}
         onDrop={workspace.drop}
         onFocus={workspace.focusTile}

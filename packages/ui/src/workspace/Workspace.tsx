@@ -355,6 +355,7 @@ export function Workspace(props: WorkspaceProps) {
                 top,
                 caption: top && Math.abs(r.x + r.width - size.width) < 0.5,
                 fill: maximized ? 'restore' : laid.tiles.size > 1 ? 'maximize' : null,
+                menuOpen: props.menuTile === id,
                 shortcut,
                 dragged: drag?.tab ?? null,
                 onPress: (tab, e) => pressTab(id, tab, e),

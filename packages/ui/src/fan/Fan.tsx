@@ -5,8 +5,9 @@
  * over it, the focus in it or a touch on it unfolds every button to its
  * own place, the row toward its start and the column upward, one after
  * another from the fold, and its neighbours make room. The pointer leaving
- * it, Escape and a press on a button fold it again. Each button is one the
- * keyboard reaches and presses with Enter or Space.
+ * it, Escape and a press on a button fold it again, unless its owner holds
+ * it unfolded, as while a menu one of its buttons opened is open. Each
+ * button is one the keyboard reaches and presses with Enter or Space.
  */
 import {
   useEffect,
@@ -53,6 +54,7 @@ export function Fan({
   itemClass,
   tips: placement,
   items,
+  held = false,
   notice,
 }: {
   axis: 'row' | 'column';
@@ -65,6 +67,8 @@ export function Fan({
   /** Where a button's tip shows. */
   tips: 'bottom' | 'right';
   items: readonly FanItem[];
+  /** Holds the fan unfolded. */
+  held?: boolean;
   /** What the fold wears over its miniatures, such as a dot. */
   notice?: ReactNode;
 }) {
@@ -85,6 +89,7 @@ export function Fan({
     stay();
     setOpen(false);
   };
+  const shown = open || held;
 
   return (
     <div
@@ -93,13 +98,13 @@ export function Fan({
       role="group"
       aria-label={label}
       data-axis={axis}
-      data-open={open ? 'true' : 'false'}
+      data-open={shown ? 'true' : 'false'}
       style={{ '--fan-n': items.length } as CSSProperties}
       onPointerEnter={(e) => {
         if (e.pointerType !== 'touch') unfold();
       }}
       onPointerDown={() => {
-        if (!open) unfold();
+        if (!shown) unfold();
       }}
       onPointerLeave={() => {
         stay();
@@ -116,7 +121,7 @@ export function Fan({
       {items.map((item, i) => {
         const distance = items.length - 1 - i;
         const cell = cellOf(distance, items.length);
-        const { hover, tip } = tips(item.id, open ? item.label : undefined, item.keys);
+        const { hover, tip } = tips(item.id, shown ? item.label : undefined, item.keys);
         return (
           <span
             key={item.id}

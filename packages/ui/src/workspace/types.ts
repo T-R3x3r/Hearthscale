@@ -137,6 +137,8 @@ export interface WorkspaceProps {
   /** The tile menu was pressed; the event is what a menu measures its
    *  anchor from. */
   onMenu: (tile: string, e: ReactMouseEvent<HTMLElement>) => void;
+  /** The tile whose menu is open, or null. */
+  menuTile: string | null;
   /** A divider was let go, reset by a double press or moved by the keys. */
   onResize: (split: string, ratio: number) => void;
   onDrop: (drop: TabDrop) => void;
