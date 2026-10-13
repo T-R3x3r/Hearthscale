@@ -3,8 +3,7 @@ import { BrandMark, brandOfService, type Brand } from '../brand-marks.js';
 import { SchemedImage } from '../SchemedImage.js';
 import { UiIcon, type UiIconName } from '../ui-icons.js';
 
-/** The share of its plate a picture fills, the share an app icon fills of
- *  its plate on the rail. */
+/** The share of its plate a picture fills. */
 const PICTURE_FILL = 2 / 3;
 
 /**
