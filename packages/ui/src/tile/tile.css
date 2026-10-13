@@ -31,16 +31,19 @@
   -webkit-app-region: drag;
 }
 
-.hs-lane[data-row='top'] :is(.hs-lane-crumb, .hs-lane-tab, .hs-lane-button) {
+.hs-lane[data-row='top'] :is(.hs-lane-crumb, .hs-lane-tab, .hs-lane-fan) {
   -webkit-app-region: no-drag;
 }
 
-/* The top-right lane ends where the system's caption buttons begin; the
-   environment reports the strip they leave the page. */
+/* The top-right lane ends a tile gap before the system's caption buttons
+   begin; the environment reports the strip they leave the page. */
 .hs-lane[data-caption='true'] {
   padding-right: max(
     0px,
-    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) - var(--edge))
+    calc(
+      100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) - var(--edge) +
+        var(--gap-tile)
+    )
   );
 }
 
@@ -101,8 +104,10 @@
   font-weight: var(--fw-strong);
 }
 
-.hs-lane-button {
-  flex: none;
+/* The tile's controls: a fan of lane buttons at the lane's right end. */
+.hs-lane-fan {
+  --fan-size: calc(var(--space) * 7);
+  --fan-gap: var(--gap-label);
 }
 
 /* A picture in a tab or the breadcrumb starts no drag of its own, which

@@ -56,63 +56,31 @@
   cursor: grabbing;
 }
 
-/* The system button and the ladder that unfolds above it. */
+/* The system ladder: a fan of rail plates at the rail's foot. */
 .hs-ladder {
-  position: relative;
-  flex: none;
+  --fan-size: var(--icon-ctl-rail);
+  --fan-gap: var(--gap-rail);
 }
 
-.hs-ladder-button {
-  position: relative;
-}
-
-/* A rung waits for the person. */
+/* A rung waits for the person: a dot on the fold, gone while it is
+   unfolded. */
 .hs-ladder-dot {
   position: absolute;
-  top: var(--grab-inset);
   right: var(--grab-inset);
+  bottom: calc(var(--fan-size) - var(--grab-inset) - var(--space) * 1.5);
   width: calc(var(--space) * 1.5);
   height: calc(var(--space) * 1.5);
   border-radius: var(--r-round);
   background: var(--accent);
+  transition: opacity var(--dur) var(--ease-out);
 }
 
-/* The rungs sit on a small glass backing over the app plates. */
-.hs-ladder-rungs {
-  position: absolute;
-  bottom: calc(100% + var(--gap-rail));
-  left: calc(-1 * (var(--pad-ladder) + var(--bw)));
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-ladder);
-  padding: var(--pad-ladder);
-  border-radius: var(--r-card);
-  background: var(--tipbg);
-  border: var(--bw) solid var(--tipline);
-  box-shadow: var(--gloss-edge), var(--shadow-pop);
-  backdrop-filter: var(--blur-overlay);
-  -webkit-backdrop-filter: var(--blur-overlay);
-  animation: hsLadderIn var(--dur) var(--ease-out);
-}
-
-@keyframes hsLadderIn {
-  from {
-    opacity: 0;
-  }
+.hs-ladder[data-open='true'] > .hs-ladder-dot {
+  opacity: 0;
 }
 
 .hs-ladder-rung {
-  position: relative;
   color: var(--text);
-  animation: hsRungIn var(--dur) var(--ease-out) backwards;
-}
-
-@keyframes hsRungIn {
-  from {
-    opacity: 0;
-    transform: translateY(calc(var(--space) * 1.25));
-  }
 }
 
 /* The solid kind: the update that waits for the person. */

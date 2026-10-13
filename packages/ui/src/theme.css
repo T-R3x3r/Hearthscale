@@ -17,6 +17,7 @@
 @import './tile/tile.css' layer(hs.base);
 @import './tabs/tabs.css' layer(hs.base);
 @import './workspace/workspace.css' layer(hs.base);
+@import './fan/fan.css' layer(hs.base);
 
 /* Tailwind declares `theme, base, components, utilities` first, so these four
  * follow them: our rules sit in `hs.base`, a theme's sheet in `hs.theme`, a
@@ -325,8 +326,9 @@
        grows; the hairline between two lanes and how much of it shows;
        the gap between tiles and how far a divider's grab area reaches
        into each; a tile's least size; the width of the shell's own
-       navigation; and the ladder's backing, the gap between its rungs and
-       how much of a pressed rung's mark shows. */
+       navigation; how small a fan's folded button is and how far from
+       the fold's middle it sits, both as shares of the button's side;
+       and how much of a pressed rung's mark shows. */
     --w-rail: calc(var(--space) * 14);
     --icon-ctl-rail: calc(var(--space) * 10);
     --gap-rail: var(--space);
@@ -344,8 +346,8 @@
     --w-tile-min: calc(var(--space) * 80);
     --h-tile-min: calc(var(--space) * 50);
     --w-sidebar: calc(var(--space) * 59);
-    --pad-ladder: calc(var(--space) * 0.75);
-    --gap-ladder: calc(var(--space) * 0.5);
+    --fan-mini: 0.45;
+    --fan-cell: 0.14;
     --rung-pressed-alpha: 0.55;
     /* The mark's two gradient stops, which a colourway recolours. */
     --mark-hi: #ffd074;
@@ -408,15 +410,15 @@
        duration of a hover's plate and ink, a fade (a tip, the tab card, a
        row's actions, a menu or a tab coming in), a field's placeholder
        making way and a move inside a strip or the rail (the tab card's
-       glide, a tab's growth and close, a rung, the switch); the longer one
-       of a tile or a tab that opens, a meter's fill and a work block's
-       chevron; and the delay between the ladder's rungs. Content that
-       appears and a menu that closes are cuts. The loops keep periods of
-       their own: one turn of the working arc, one pass of a live label's
-       shine, the flash of a settings row a search landed on, and the time
-       a long label takes to scroll one pixel. A press moves the mark inside
-       a button, a hover lifts the button itself; both are inert until a
-       theme gives them a value. */
+       glide, a tab's growth and close, the switch); the longer one of a
+       tile or a tab that opens, a fan that unfolds, a meter's fill and a
+       work block's chevron; and the delay between a fan's buttons.
+       Content that appears and a menu that closes are cuts. The loops keep
+       periods of their own: one turn of the working arc, one pass of a
+       live label's shine, the flash of a settings row a search landed on,
+       and the time a long label takes to scroll one pixel. A press moves
+       the mark inside a button, a hover lifts the button itself; both are
+       inert until a theme gives them a value. */
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
     --dur: 0.15s;
     --dur-slow: 0.23s;
@@ -491,12 +493,17 @@
     --market-hero-brightness: 0.82;
     /* Set at run time on the element that reads them: the hue of a
        Marketplace plate, the strength of a counted country's gold on a
-       map and of the start of its scale, and the four blobs of an entry's
-       banner, each its swatch's hue, lightness and chroma, its width and
-       height, its offset from the centre, its height on the banner and its
-       strength. */
+       map and of the start of its scale, the count of a fan's buttons and
+       of one button its distance from the fold and its folded cell's
+       column and row, and the four blobs of an entry's banner, each its
+       swatch's hue, lightness and chroma, its width and height, its offset
+       from the centre, its height on the banner and its strength. */
     --hue: 0;
     --share: 1;
+    --fan-n: 1;
+    --fan-k: 0;
+    --fan-cx: 0;
+    --fan-cy: 0;
     --b1-h: 0;
     --b1-l: 0;
     --b1-c: 0;

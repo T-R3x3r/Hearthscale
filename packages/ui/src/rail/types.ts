@@ -12,8 +12,8 @@ export interface RailApp {
   mark: ReactNode;
 }
 
-/** One rung of the system ladder, which unfolds upward from the system
- *  button. */
+/** One rung of the system ladder, which unfolds upward from the rail's
+ *  foot. */
 export interface RailRung {
   id: string;
   label: string;
@@ -46,10 +46,10 @@ export interface RailProps {
   /** A plate's drag began or ended. While it lasts no guest may take the
    *  pointer. */
   onDragging: (dragging: boolean) => void;
-  /** The ladder's rungs, top to bottom; the last one sits nearest the
-   *  system button. */
+  /** The ladder's rungs, top to bottom; the last one sits in the place
+   *  the ladder folds into. */
   ladder: readonly RailRung[];
-  /** The solid dot on the system button: a rung waits for the person. */
+  /** The solid dot on the folded ladder: a rung waits for the person. */
   notice: boolean;
   onMarketplace: () => void;
 }

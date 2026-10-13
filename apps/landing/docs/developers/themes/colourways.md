@@ -37,20 +37,20 @@ Unsupported values are rejected with a file and line number.
 
 ### Colour token reference {#names}
 
-| Token                                | Colours                                                                                                                                                 |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--win`, `--winb`                    | The solid surface of the window's panels, such as the chat and the terminal, and its border.                                                            |
-| `--card`, `--cardb`                  | A card or a field on that surface, and its border.                                                                                                      |
-| `--line`, `--sline`                  | A divider, and a stronger line, such as the rule next to a quote.                                                                                       |
-| `--hov`, `--hov-page`                | The hover background on glass, and on page content such as Settings.                                                                                    |
-| `--act`, `--btnhov`                  | The background of a pressed or active control, and of a hovered button. `--act` is a translucent white in light mode.                                   |
-| `--plate`, `--plate-menu`            | The fill of a settings card and its rows, and of a menu or dialog over the window.                                                                      |
-| `--selection`, `--selection-ink`     | The fill and the ink of a selected row or menu item.                                                                                                    |
-| `--bubu`, `--bubut`                  | The bubble of a sent message, and its text.                                                                                                             |
-| `--glimmer`, `--glossline`           | The light line along the top of a glass button and of the switch, and along the top edge of glass.                                                      |
-| `--mark-hi`, `--mark-lo`             | The two stops of the Hearthscale mark's gradient, so the mark takes the colourway's accent.                                                             |
-| `--accent-grad`, `--accent-grad-off` | The accent as a fill, on the send button, a primary button and the update button above the rail's system button, and on a send button that cannot send. |
-| `--barbg`                            | An address or search field while you type in it.                                                                                                        |
+| Token                                | Colours                                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--win`, `--winb`                    | The solid surface of the window's panels, such as the chat and the terminal, and its border.                                                     |
+| `--card`, `--cardb`                  | A card or a field on that surface, and its border.                                                                                               |
+| `--line`, `--sline`                  | A divider, and a stronger line, such as the rule next to a quote.                                                                                |
+| `--hov`, `--hov-page`                | The hover background on glass, and on page content such as Settings.                                                                             |
+| `--act`, `--btnhov`                  | The background of a pressed or active control, and of a hovered button. `--act` is a translucent white in light mode.                            |
+| `--plate`, `--plate-menu`            | The fill of a settings card and its rows, and of a menu or dialog over the window.                                                               |
+| `--selection`, `--selection-ink`     | The fill and the ink of a selected row or menu item.                                                                                             |
+| `--bubu`, `--bubut`                  | The bubble of a sent message, and its text.                                                                                                      |
+| `--glimmer`, `--glossline`           | The light line along the top of a glass button and of the switch, and along the top edge of glass.                                               |
+| `--mark-hi`, `--mark-lo`             | The two stops of the Hearthscale mark's gradient, so the mark takes the colourway's accent.                                                      |
+| `--accent-grad`, `--accent-grad-off` | The accent as a fill, on the send button, a primary button and the update button at the foot of the rail, and on a send button that cannot send. |
+| `--barbg`                            | An address or search field while you type in it.                                                                                                 |
 
 `--fade-1` through `--fade-6` contain blob colour stops; `transparent` hides
 a blob. Complete default values are in `packages/ui/src/theme.css`.

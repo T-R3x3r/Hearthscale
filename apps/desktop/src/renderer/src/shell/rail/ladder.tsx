@@ -1,8 +1,8 @@
 /**
  * The rungs of the system ladder, top to bottom: the update while there is
- * something to press, the Server, Help and docs, the account and Settings, which
- * sits nearest the system button. The update rung is the whole
- * announcement of an update: no pill, no toast, no banner.
+ * something to press, the Server, Help and docs, the account and Settings,
+ * which sits in the place the ladder folds into. The update rung is the
+ * whole announcement of an update: no pill, no toast, no banner.
  */
 import {
   DownloadGlyph,

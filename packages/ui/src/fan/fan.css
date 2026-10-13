@@ -1,0 +1,79 @@
+/* A fan: its buttons folded into the place of the last one, or unfolded
+   along its axis, the row toward its start and the column upward. Its
+   place sets `--fan-size`, a button's side, and `--fan-gap`, the gap
+   between two buttons. */
+.hs-fan {
+  --fan-step: calc(var(--fan-size) + var(--fan-gap));
+  position: relative;
+  flex: none;
+  width: var(--fan-size);
+  height: var(--fan-size);
+  transition:
+    width var(--dur-slow) var(--ease-out),
+    height var(--dur-slow) var(--ease-out);
+}
+
+.hs-fan[data-axis='row'][data-open='true'] {
+  width: calc(var(--fan-n) * var(--fan-step) - var(--fan-gap));
+}
+
+.hs-fan[data-axis='column'][data-open='true'] {
+  height: calc(var(--fan-n) * var(--fan-step) - var(--fan-gap));
+}
+
+/* Folded, a button is its miniature in one cell of the fold, with no
+   plate; unfolded, it stands its distance from the fold away. The buttons
+   leave one after another and come back together. A hover resets
+   `transform`, so the moves ride on `translate` and `scale`. */
+.hs-fan > .hs-fan-item {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--fan-size);
+  height: var(--fan-size);
+  translate: calc(var(--fan-cx) * var(--fan-cell) * var(--fan-size))
+    calc(var(--fan-cy) * var(--fan-cell) * var(--fan-size));
+  scale: var(--fan-mini);
+  pointer-events: none;
+  transition:
+    translate var(--dur-slow) var(--ease-out),
+    scale var(--dur-slow) var(--ease-out),
+    opacity var(--dur-slow) var(--ease-out);
+}
+
+.hs-fan[data-open='false'] > .hs-fan-item {
+  background: none;
+  box-shadow: none;
+}
+
+.hs-fan > .hs-fan-item[data-hidden='true'] {
+  scale: 0;
+  opacity: 0;
+}
+
+.hs-fan[data-open='true'] > .hs-fan-item {
+  scale: 1;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: calc(var(--fan-k) * var(--dur-stagger));
+}
+
+/* A hovered button's plate and ink come in as every hover plate does. */
+.hs-fan[data-open='true'] > .hs-fan-item:hover {
+  transition:
+    translate var(--dur-slow) var(--ease-out),
+    scale var(--dur-slow) var(--ease-out),
+    opacity var(--dur-slow) var(--ease-out),
+    background-color var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
+  transition-delay: 0s;
+}
+
+.hs-fan[data-axis='row'][data-open='true'] > .hs-fan-item {
+  translate: calc(-1 * var(--fan-k) * var(--fan-step)) 0;
+}
+
+.hs-fan[data-axis='column'][data-open='true'] > .hs-fan-item {
+  translate: 0 calc(-1 * var(--fan-k) * var(--fan-step));
+}

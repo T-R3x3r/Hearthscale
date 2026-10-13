@@ -351,10 +351,6 @@ export const SwapGlyph = remix('swap', 'swap-box-line');
 export const MaximizeGlyph = remix('maximize', 'expand-diagonal-line');
 /** Restore a maximized tile. @category Icons */
 export const RestoreGlyph = remix('restore', 'collapse-diagonal-line');
-/** Unfold the system ladder. @category Icons */
-export const LadderOpenGlyph = remix('ladder-open', 'arrow-up-double-line');
-/** Fold the system ladder. @category Icons */
-export const LadderCloseGlyph = remix('ladder-close', 'arrow-down-double-line');
 
 /** The width the system strokes its caption symbols with: one whole
  *  device pixel. The close cross asks for a tenth more and is drawn

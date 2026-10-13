@@ -4,11 +4,11 @@
  * close mark; the hovered tab widens and shows its close mark, and the
  * workspace shows its hover card under it. A tab that opens widens from
  * nothing, and a tab that closes stays where it stood while it narrows to
- * nothing; its neighbours and the plus follow. A strip too narrow for its
- * tabs shrinks their titles first, then shows only their marks, then
- * scrolls. The strip is a tab list: the tab on screen takes the keyboard's
- * focus, the arrow keys bring its neighbours forward, Enter or Space brings
- * a focused tab forward and Delete closes it.
+ * nothing; its neighbours follow. A strip too narrow for its tabs shrinks
+ * their titles first, then shows only their marks, then scrolls. The strip
+ * is a tab list: the tab on screen takes the keyboard's focus, the arrow
+ * keys bring its neighbours forward, Enter or Space brings a focused tab
+ * forward and Delete closes it.
  */
 import {
   useEffect,
@@ -18,7 +18,6 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
 } from 'react';
 import { easeOut, tokenMs } from '../motion/motion.js';
 import { CloseGlyph } from '../shell-icons.js';
@@ -90,13 +89,11 @@ function settledLeft(strip: HTMLElement, id: string): number {
   const gap = parseFloat(style.columnGap) || 0;
   const grow = parseFloat(style.getPropertyValue('--tab-grow-hover')) || 1;
   const max = parseFloat(getComputedStyle(tabs[0]!).maxWidth) || Infinity;
-  const plus = strip.querySelector<HTMLElement>(':scope > .hs-lane-plus');
   const free =
     strip.clientWidth -
     parseFloat(style.paddingLeft) -
     parseFloat(style.paddingRight) -
-    gap * (tabs.length - 1) -
-    (plus ? plus.offsetWidth + gap : 0);
+    gap * (tabs.length - 1);
   const widths = flexWidths(
     free,
     tabs.map((_, i) => (i === index ? grow : 1)),
@@ -112,7 +109,6 @@ export function TabStrip({
   active,
   opened,
   closed,
-  plus,
   dragged,
   onPress,
   onSelect,
@@ -127,8 +123,6 @@ export function TabStrip({
   /** The tabs that opened and closed with this layout. */
   opened: readonly string[];
   closed: readonly string[];
-  /** The plus, which follows the last tab. */
-  plus: ReactNode;
   /** The tab a drag carries; it shows no hover. */
   dragged: string | null;
   onPress: (tab: string, e: PointerEvent<HTMLElement>) => void;
@@ -322,7 +316,6 @@ export function TabStrip({
           </div>
         ),
       )}
-      {plus}
     </div>
   );
 }

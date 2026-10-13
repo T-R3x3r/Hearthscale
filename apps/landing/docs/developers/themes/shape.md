@@ -47,6 +47,7 @@ Override individual families when needed:
 | `--pad-row-y`, `--pad-row-x`, `--pad-card`, `--pad-ctl`, `--gap-stack`  | The padding of rows, cards and controls, and the gaps.                                                 |
 | `--session-row-height`, `--subagent-row-height`, `--project-row-height` | The rows of a conversation list, such as Ash's sidebar.                                                |
 | `--w-rail`, `--icon-ctl-rail`                                           | The rail at the window's left edge, and the square plates of its app icons.                            |
+| `--fan-mini`, `--fan-cell`                                              | How small a folded group shows its buttons, and how far apart, as shares of a button's size.           |
 | `--h-tab`, `--gap-tile`, `--edge`                                       | A tile's tabs, the gap between tiles, and the edge between the window's sides, the rail and the tiles. |
 | `--h-lane-low`                                                          | The row of tabs over a tile that is not at the top of the window.                                      |
 | `--content-width`, `--w-sidebar`                                        | The column of the chat and Settings, and the navigation of Settings and Help.                          |
@@ -97,16 +98,16 @@ Hover, tooltip and menu transitions use `--ease-out`. Hover backgrounds and
 text enter over `--dur` and reset immediately on pointer exit. Menu closing,
 tile layout changes and appearing content do not animate.
 
-| Token                     | Times                                                                                                                                         |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--dur`                   | A hover, a fade, a menu coming in, and a move inside a strip or the rail, such as the card that glides from tab to tab, or the switch. 150ms. |
-| `--dur-slow`              | A tile or a tab that opens, a meter that fills, the chevron of a work block. 230ms.                                                           |
-| `--dur-stagger`           | The delay between the buttons of the ladder as they rise. The ladder is the column of buttons that unfolds above the rail's system button.    |
-| `--dur-scroll`            | The time a label that is too long for its place takes to scroll by one pixel.                                                                 |
-| `--ease-out`              | The easing curve for interface transitions and entry animations.                                                                              |
-| `--tab-grow-hover`        | How much wider a hovered tab grows, as a factor.                                                                                              |
-| `--press`, `--press-fade` | What the icon inside a pressed button does: a transform, and its opacity. `none` and `1` by default.                                          |
-| `--hov-lift`              | What a hovered button, row or chip does: a transform. `none` by default.                                                                      |
+| Token                     | Times                                                                                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dur`                   | A hover, a fade, a menu coming in, and a move inside a strip or the rail, such as the card that glides from tab to tab, or the switch. 150ms.                  |
+| `--dur-slow`              | A tile or a tab that opens, a folded group of buttons that unfolds, a meter that fills, the chevron of a work block. 230ms.                                    |
+| `--dur-stagger`           | The delay between the buttons of a folded group as they unfold, such as the tile controls at the end of a lane and the system buttons at the foot of the rail. |
+| `--dur-scroll`            | The time a label that is too long for its place takes to scroll by one pixel.                                                                                  |
+| `--ease-out`              | The easing curve for interface transitions and entry animations.                                                                                               |
+| `--tab-grow-hover`        | How much wider a hovered tab grows, as a factor.                                                                                                               |
+| `--press`, `--press-fade` | What the icon inside a pressed button does: a transform, and its opacity. `none` and `1` by default.                                                           |
+| `--hov-lift`              | What a hovered button, row or chip does: a transform. `none` by default.                                                                                       |
 
 Reduced motion disables spin, shine and search-result flashes. It also sets
 `--dur`, `--dur-slow`, `--dur-stagger` and `--dur-scroll` to zero. If your theme

@@ -1,11 +1,11 @@
 /**
- * The window's caption controls at the far right of the top lane row. On
- * Windows the system's buttons lie there, an overlay of the row's height
- * with no plate and no symbols of its own, and the page draws the symbols
- * under them; on Linux the system draws its own; macOS keeps its traffic
- * lights at the left.
+ * The window's caption controls at the far right of the top lane row, set
+ * apart from the lane by a hairline. On Windows the system's buttons lie
+ * there, an overlay of the row's height with no plate and no symbols of
+ * its own, and the page draws the symbols under them; on Linux the system
+ * draws its own; macOS keeps its traffic lights at the left.
  */
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { WinCloseGlyph, WinMaxGlyph, WinMinGlyph, WinRestoreGlyph } from '@hearthscale/ui';
 
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
@@ -38,6 +38,27 @@ function CaptionSymbols() {
     <WinCloseGlyph />,
   ];
   return (
+    <CaptionStrip>
+      {glyphs.map((glyph, i) => (
+        <span
+          key={i}
+          className="hs-caption-glyph"
+          data-hovered={hovered === i ? 'true' : undefined}
+          // The hovered close button is Chromium's own white symbol over
+          // its red plate; a second one under it only thickens the mark.
+          style={{ visibility: hovered === 2 && i === 2 ? 'hidden' : undefined }}
+        >
+          {glyph}
+        </span>
+      ))}
+    </CaptionStrip>
+  );
+}
+
+/** The strip the system's caption buttons take, and the hairline before
+ *  it. */
+function CaptionStrip({ children }: { children?: ReactNode }) {
+  return (
     <div
       style={{
         position: 'absolute',
@@ -52,22 +73,14 @@ function CaptionSymbols() {
         ...noDrag,
       }}
     >
-      {glyphs.map((glyph, i) => (
-        <span
-          key={i}
-          className="hs-caption-glyph"
-          data-hovered={hovered === i ? 'true' : undefined}
-          // The hovered close button is Chromium's own white symbol over
-          // its red plate; a second one under it only thickens the mark.
-          style={{ visibility: hovered === 2 && i === 2 ? 'hidden' : undefined }}
-        >
-          {glyph}
-        </span>
-      ))}
+      <span className="hs-caption-rule" />
+      {children}
     </div>
   );
 }
 
 export function Caption() {
-  return window.hearthscale.platformName === 'win32' ? <CaptionSymbols /> : null;
+  const platform = window.hearthscale.platformName;
+  if (platform === 'win32') return <CaptionSymbols />;
+  return platform === 'linux' ? <CaptionStrip /> : null;
 }

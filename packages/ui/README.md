@@ -79,7 +79,10 @@ shell draws the parts over the view.
 
 ## The frame
 
-`Rail` (`src/rail/`) is the column of app icons with its ladder.
+`Rail` (`src/rail/`) is the column of app icons with its ladder at its foot.
+The ladder, and the controls a tile's `Lane` ends with, are each a `Fan`
+(`src/fan/`): buttons folded into the place of the last one, which a hover
+unfolds.
 `Workspace` (`src/workspace/`) lays one to four tiles with their `Divider`s
 from the geometry in `geometry.ts`, and its `SurfaceLayer` keeps every live
 view and web page in one stable layer that it places over their tabs, so a
@@ -190,7 +193,7 @@ one for `[data-theme='light']`:
 | Material | `--blur-surface` `--blur-overlay` `--blur-sheet` `--blur-tip` `--grain` `--grain-image` `--gs`                                                                                                                                                           |
 | Space    | `--space` `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--drawer-inset` `--content-width` `--sidebar-*` `--*-row-height` `--selection-bar-height`                                                                                                       |
 | Frame    | `--w-rail` `--icon-ctl-rail` `--gap-rail` `--edge` `--h-lane` `--h-lane-low` `--h-tab` `--tabcard-w` `--tabcard-dip` `--tab-grow-hover` `--h-lane-rule` `--lane-rule-alpha` `--gap-tile` `--grab-inset` `--w-tile-min` `--h-tile-min` `--w-sidebar`      |
-| Ladder   | `--pad-ladder` `--gap-ladder` `--rung-pressed-alpha` `--dur-stagger`                                                                                                                                                                                     |
+| Fan      | `--fan-mini` `--fan-cell` `--rung-pressed-alpha` `--dur-stagger`                                                                                                                                                                                         |
 | Motion   | `--ease-out` `--dur` `--dur-slow` `--dur-spin` `--dur-shine` `--dur-flash` `--dur-scroll` `--press` `--press-fade` `--hov-lift`                                                                                                                          |
 | Type     | `--fs-*` `--fw-*` `--lh-body` `--font-app` `--font-mono` `--font-brand`                                                                                                                                                                                  |
 | Switch   | `--switch-gloss` `--switch-thumb` `--switch-thumb-on`                                                                                                                                                                                                    |
@@ -226,12 +229,13 @@ property inside a `@container` or `@media` condition.
 decelerating curve, `--ease-out`. A hover's plate and ink, a fade in or out
 (a tip, the tab card, a row's actions), a field's placeholder making way, a
 menu coming in from just above where it settles, a strip's tab coming in
-from just before it, and a move inside a strip
-or the rail take `--dur`: the tab card's glide from tab to tab, the hovered
-tab's growth, a tab's close, each rung of the ladder (`--dur-stagger`
-apart), a rail plate making room, the switch. A tile or a tab that opens
-takes `--dur-slow`: the new tile slides open from its edge while the tile
-it split from gives way, and a new tab widens from nothing. The plate and
+from just before it, and a move inside a strip or the rail take `--dur`:
+the tab card's glide from tab to tab, the hovered tab's growth, a tab's
+close, a rail plate making room, the switch. A tile or a tab that opens and
+a fan that unfolds take `--dur-slow`: the new tile slides open from its edge
+while the tile it split from gives way, a new tab widens from nothing, and
+each button of a fan leaves its fold `--dur-stagger` after the one before
+it. The plate and
 ink of `hs-hovbox` and `hs-hovbox-ink` come in on `--dur` and go at once, so
 a fast pass down a menu leaves no row lit behind the pointer. A menu that
 closes, a tile that closes, swaps, maximizes or restores, and content that

@@ -4990,6 +4990,19 @@ html.hs-view .hs-tooltip {
   color: var(--text);
 }
 
+/* The hairline that sets the system's caption buttons apart from the top
+   lane, in the gap the lane leaves before them, as between two lanes. */
+.hs-caption-rule {
+  position: absolute;
+  top: calc((var(--h-lane) - var(--h-lane-rule)) / 2);
+  left: calc(var(--gap-tile) / -2);
+  width: var(--bw);
+  height: var(--h-lane-rule);
+  background: var(--tipline);
+  opacity: var(--lane-rule-alpha);
+  transform: translateX(-50%);
+}
+
 .hs-sheet-button[data-strong='true'] {
   font-weight: var(--fw-semi);
 }

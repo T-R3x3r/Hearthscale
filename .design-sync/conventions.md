@@ -223,8 +223,11 @@ A value set at run time on the element that reads it is declared on
 `.hs-shell` with a default, so the stylesheet names no variable that is
 declared nowhere: `--hue` (a Marketplace plate's hue), `--b1-*` to
 `--b4-*` (the four blobs of an entry's banner), `--compose-height` (the
-composer's height, which the transcript leaves free under its end) and
-`--share` (a country's share of the largest on a dashboard's map).
+composer's height, which the transcript leaves free under its end),
+`--fan-n`, `--fan-k`, `--fan-cx` and `--fan-cy` (a fan's count of buttons,
+and of one button its distance from the fold and the column and row of its
+folded cell) and `--share` (a country's share of the largest on a
+dashboard's map).
 
 **Motion — 8.**
 
@@ -232,8 +235,8 @@ composer's height, which the transcript leaves free under its end) and
 | --------------- | ---------------------------- | ------------------------------------------------------------------------ |
 | `--ease-out`    | `cubic-bezier(0, 0, 0.2, 1)` | the one curve every move runs on: it starts at once and slows to its end |
 | `--dur`         | 0.15s                        | a hover's plate and ink, a fade, a field's placeholder making way, a menu coming in, a move inside a strip or the rail |
-| `--dur-slow`    | 0.23s                        | a tile or a tab that opens, a meter's fill, a work block's chevron       |
-| `--dur-stagger` | 30ms                         | the delay between two rungs of the ladder                                |
+| `--dur-slow`    | 0.23s                        | a tile or a tab that opens, a fan that unfolds, a meter's fill, a work block's chevron |
+| `--dur-stagger` | 30ms                         | the delay between two buttons of a fan as it unfolds                     |
 | `--dur-spin`    | 0.9s                         | one turn of the working arc                                              |
 | `--dur-shine`   | 2.2s                         | one pass of a live label's shine                                         |
 | `--dur-flash`   | 1.2s                         | the flash of a settings row a search landed on                           |
@@ -444,7 +447,7 @@ the roles it covers.
 **The interface vocabulary** — `packages/ui/src/shell-icons.tsx`, one
 `<Name>Glyph` component per role, taking `size`, `style` and `className` and
 drawing in `currentColor`. Fill variants by default, line variants where a
-lighter mark reads better. 103 roles:
+lighter mark reads better. 101 roles:
 
 `help`, `person`, `gear`, `dots`, `plus`, `pencil`, `trash`,
 `chevron-right`, `chevron-down`, `laptop`, `network`, `cloud`, `check`,
@@ -458,9 +461,8 @@ lighter mark reads better. 103 roles:
 `download`, `heart`, `microphone`, `music`, `video`, `robot`, `cube`,
 `translate`, `link`, `mail`, `restart`, `progress-1` … `progress-8`,
 `server`, `power`, `close`, `menu`, `globe`, `split`, `swap`, `maximize`,
-`restore`, `ladder-open`, `ladder-close`, `stop`, `ask`, `attach`, `skill`,
-`terminal-lines`, `command`, `file-add`, `folder-add`, `side-wide`,
-`side-narrow`.
+`restore`, `stop`, `ask`, `attach`, `skill`, `terminal-lines`, `command`,
+`file-add`, `folder-add`, `side-wide`, `side-narrow`.
 
 The last two are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons

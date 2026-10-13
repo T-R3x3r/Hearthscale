@@ -2,15 +2,17 @@
  * A tile's lane: the tile's own controls and nothing an app draws. With one
  * tab it is a plain breadcrumb, the app's name and the title, which shows
  * only where it differs from the name, and the close mark of a tab on
- * screen; from the second tab on it is the strip. The plus follows, then
- * Maximize (or Restore), Split and the tile menu at the right end. A lane
- * at the workspace's top edge is the window's title row: its empty part
- * drags the window, and the top-right one leaves the system's caption
- * buttons free. Each control is a button the keyboard reaches and presses
- * with Enter or Space; the breadcrumb takes the focus as a strip's tab on
- * screen does, and Delete closes its tab.
+ * screen; from the second tab on it is the strip. At the right end a fan
+ * holds New tab, Maximize (or Restore), Split and the tile menu, which
+ * sits in the fold's place. A lane at the workspace's top edge is the
+ * window's title row: its empty part drags the window, and the top-right
+ * one leaves the system's caption buttons free. Each control is a button
+ * the keyboard reaches and presses with Enter or Space; the breadcrumb
+ * takes the focus as a strip's tab on screen does, and Delete closes its
+ * tab.
  */
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
+import { Fan, type FanItem } from '../fan/Fan.js';
 import {
   CloseGlyph,
   DotsGlyph,
@@ -19,8 +21,6 @@ import {
   RestoreGlyph,
   SplitGlyph,
 } from '../shell-icons.js';
-import { pressOnKey } from '../press.js';
-import { useFloatingTips } from '../ShellMenu.js';
 import { TabStrip } from '../tabs/TabStrip.js';
 import { TitleField } from '../tabs/TitleField.js';
 import type { LaneControl, TabDescriptor } from '../workspace/types.js';
@@ -32,35 +32,6 @@ const LABELS: Record<LaneControl, string> = {
   split: 'Split',
   menu: 'More',
 };
-
-function LaneButton({
-  control,
-  shortcut,
-  onPress,
-  children,
-}: {
-  control: LaneControl;
-  shortcut: (control: LaneControl) => string | undefined;
-  onPress: (e: MouseEvent<HTMLElement>) => void;
-  children: ReactNode;
-}) {
-  const { hover, tip } = useFloatingTips('bottom')(control, LABELS[control], shortcut(control));
-  return (
-    <span
-      className={`hs-hovbox-ink hs-inkdim hs-panel-button hs-lane-button${control === 'plus' ? ' hs-lane-plus' : ''}`}
-      data-control={control}
-      role="button"
-      tabIndex={0}
-      aria-label={LABELS[control]}
-      onClick={onPress}
-      onKeyDown={pressOnKey}
-      {...hover}
-    >
-      {children}
-      {tip}
-    </span>
-  );
-}
 
 export interface LaneProps {
   tabs: readonly { id: string; tab: TabDescriptor }[];
@@ -96,11 +67,32 @@ export interface LaneProps {
 
 export function Lane(props: LaneProps) {
   const { tabs, active, shortcut } = props;
-  const plus = (
-    <LaneButton control="plus" shortcut={shortcut} onPress={props.onPlus}>
-      <PlusGlyph size={15} />
-    </LaneButton>
-  );
+  const control = (
+    id: LaneControl,
+    icon: ReactNode,
+    onPress: (e: MouseEvent<HTMLElement>) => void,
+  ): FanItem => ({
+    id,
+    label: LABELS[id],
+    icon,
+    keys: shortcut(id),
+    data: { 'data-control': id },
+    onPress,
+  });
+  const controls = [
+    control('plus', <PlusGlyph size={15} />, props.onPlus),
+    ...(props.fill
+      ? [
+          control(
+            props.fill,
+            props.fill === 'maximize' ? <MaximizeGlyph size={16} /> : <RestoreGlyph size={16} />,
+            props.onFill,
+          ),
+        ]
+      : []),
+    control('split', <SplitGlyph size={16} />, props.onSplit),
+    control('menu', <DotsGlyph size={16} />, props.onMenu),
+  ];
   const only = tabs.length === 1 ? tabs[0]! : null;
   const closes = only !== null && !(props.alone && only.tab.blank);
   return (
@@ -158,7 +150,6 @@ export function Lane(props: LaneProps) {
               </span>
             )}
           </div>
-          {plus}
           <span className="hs-flex-spacer" />
         </>
       ) : (
@@ -167,7 +158,6 @@ export function Lane(props: LaneProps) {
           active={active}
           opened={props.opened}
           closed={props.closed}
-          plus={plus}
           dragged={props.dragged}
           onPress={props.onPress}
           onSelect={props.onSelect}
@@ -178,17 +168,14 @@ export function Lane(props: LaneProps) {
           onHover={props.onHover}
         />
       )}
-      {props.fill && (
-        <LaneButton control={props.fill} shortcut={shortcut} onPress={props.onFill}>
-          {props.fill === 'maximize' ? <MaximizeGlyph size={16} /> : <RestoreGlyph size={16} />}
-        </LaneButton>
-      )}
-      <LaneButton control="split" shortcut={shortcut} onPress={props.onSplit}>
-        <SplitGlyph size={16} />
-      </LaneButton>
-      <LaneButton control="menu" shortcut={shortcut} onPress={props.onMenu}>
-        <DotsGlyph size={16} />
-      </LaneButton>
+      <Fan
+        axis="row"
+        label="Tile"
+        className="hs-lane-fan"
+        itemClass="hs-hovbox-ink hs-inkdim hs-panel-button hs-lane-button"
+        tips="bottom"
+        items={controls}
+      />
     </div>
   );
 }

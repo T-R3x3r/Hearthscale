@@ -348,10 +348,7 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
 export async function openSettings(page: Page, pageName?: string): Promise<void> {
   const nav = page.locator('.hs-nav-column:has(input[aria-label="Search settings"])');
   if (!(await nav.isVisible())) {
-    const ladder = page.locator('.hs-ladder');
-    if ((await ladder.getAttribute('data-open')) !== 'true') {
-      await page.locator('.hs-ladder-button').click();
-    }
+    await page.locator('.hs-ladder').hover();
     await page.locator('.hs-ladder-rung[aria-label="Settings"]').click();
   }
   await visible(page, nav, 'the settings navigation');
