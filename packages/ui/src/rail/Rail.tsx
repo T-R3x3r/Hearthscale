@@ -150,7 +150,7 @@ export function Rail(props: RailProps) {
         onKeyDown={pressOnKey}
         {...market.hover}
       >
-        <MarketGlyph size={22} />
+        <MarketGlyph size={26} />
         {market.tip}
       </span>
     </div>

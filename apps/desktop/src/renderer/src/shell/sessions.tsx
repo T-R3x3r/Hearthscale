@@ -66,7 +66,7 @@ export function useSessions({
     (a: AppRecord): ShellApp => ({
       id: a.id,
       name: appTitle(a),
-      logo: <AppMark app={a} size={22} />,
+      logo: <AppMark app={a} size={26} />,
     }),
     [],
   );
