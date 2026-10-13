@@ -7815,8 +7815,7 @@ a.hs-docs-card:hover {
 
 .hs-market-logo img {
   display: block;
-  width: 100%;
-  height: 100%;
+  border-radius: var(--r-icon);
   object-fit: cover;
 }
 

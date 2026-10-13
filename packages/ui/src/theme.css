@@ -328,7 +328,7 @@
        navigation; and the ladder's backing, the gap between its rungs and
        how much of a pressed rung's mark shows. */
     --w-rail: calc(var(--space) * 14);
-    --icon-ctl-rail: calc(var(--space) * 10);
+    --icon-ctl-rail: calc(var(--space) * 9);
     --gap-rail: calc(var(--space) * 0.5);
     --edge: calc(var(--space) * 2);
     --h-lane: 42px;

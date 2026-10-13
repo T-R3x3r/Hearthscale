@@ -3,6 +3,10 @@ import { BrandMark, brandOfService, type Brand } from '../brand-marks.js';
 import { SchemedImage } from '../SchemedImage.js';
 import { UiIcon, type UiIconName } from '../ui-icons.js';
 
+/** The share of its plate a picture fills, the share an app icon fills of
+ *  its plate on the rail. */
+const PICTURE_FILL = 2 / 3;
+
 /**
  * An entry's picture, in full colour: the icon the listing carries, drawn
  * as an image so an SVG runs no script; a connector's is the mark of the
@@ -14,12 +18,13 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
   const role: UiIconName =
     entry.kind === 'connector' ? 'connectors' : entry.kind === 'theme' ? 'appearance' : 'app';
   const { brand, icon } = pictureOf(entry);
+  const side = Math.round(size * PICTURE_FILL);
   return (
     <span className="hs-market-logo" style={{ width: size, height: size }}>
       {brand ? (
         <BrandMark brand={brand} size={Math.round(size * 0.55)} />
       ) : icon ? (
-        <SchemedImage src={icon} alt="" width={size} height={size} loading="lazy" />
+        <SchemedImage src={icon} alt="" width={side} height={side} loading="lazy" />
       ) : (
         <UiIcon name={role} size={Math.round(size * 0.5)} />
       )}

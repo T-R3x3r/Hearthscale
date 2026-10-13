@@ -82,7 +82,7 @@ export function Ladder({ rungs, notice }: { rungs: readonly RailRung[]; notice: 
         onKeyDown={pressOnKey}
         {...system.hover}
       >
-        {open ? <LadderCloseGlyph size={26} /> : <LadderOpenGlyph size={26} />}
+        {open ? <LadderCloseGlyph size={24} /> : <LadderOpenGlyph size={24} />}
         {notice && <span className="hs-ladder-dot" />}
         {system.tip}
       </span>
