@@ -329,7 +329,7 @@
        how much of a pressed rung's mark shows. */
     --w-rail: calc(var(--space) * 14);
     --icon-ctl-rail: calc(var(--space) * 10);
-    --gap-rail: calc(var(--space) * 1.25);
+    --gap-rail: calc(var(--space) * 0.5);
     --edge: calc(var(--space) * 2);
     --h-lane: 42px;
     --h-lane-low: calc(var(--space) * 9);
