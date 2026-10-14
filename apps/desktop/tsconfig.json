@@ -12,7 +12,7 @@
     "skipLibCheck": true,
     "jsx": "react-jsx",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node"],
+    "types": ["node", "electron-vite/node"],
     "paths": {
       "@hearthscale/contract": ["../../packages/contract/src/index.ts"],
       "@hearthscale/client": ["../../packages/client/src/index.ts"]

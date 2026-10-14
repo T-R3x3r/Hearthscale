@@ -6,7 +6,7 @@
  * and event stream stay in this process. The Server starts first, beside
  * the daemon, and the process ends through one bounded quit.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { existsSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { freemem } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -64,6 +64,7 @@ protocol.registerSchemesAsPrivileged([
 import { LoginStart } from './login-start.ts';
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
+import createShotEncoder from './shot-png.ts?nodeWorker';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
 import { Updates } from './updates.ts';
 import { build } from '../../package.json';
@@ -1101,18 +1102,37 @@ async function start(): Promise<void> {
     // surface to capture; the frames it paints regardless keep the file
     // current.
     win.webContents.setBackgroundThrottling(false);
+    // A worker encodes each capture, so a capture never holds up the
+    // window's input; a capture waits while the one before it is written.
+    const encoder = createShotEncoder({});
+    let writing = false;
+    encoder.on('message', () => {
+      writing = false;
+    });
     const capture = async () => {
+      if (writing) return;
+      writing = true;
       try {
         const image = await win.capturePage();
-        await writeFile(shot, image.toPNG());
+        if (image.isEmpty()) {
+          writing = false;
+          return;
+        }
+        const scaleFactor = screen.getDisplayMatching(win.getBounds()).scaleFactor;
+        const { width, height } = image.getSize(scaleFactor);
+        const pixels = image.toBitmap({ scaleFactor });
+        encoder.postMessage({ width, height, pixels, path: shot }, [pixels.buffer as ArrayBuffer]);
       } catch {
-        return;
+        writing = false;
       }
     };
     const shots = setInterval(() => {
       void capture();
     }, 2500);
-    halts.push(() => clearInterval(shots));
+    halts.push(() => {
+      clearInterval(shots);
+      void encoder.terminate();
+    });
   }
 
   if (process.env.ELECTRON_RENDERER_URL) {
