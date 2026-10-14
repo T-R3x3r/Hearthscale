@@ -64,7 +64,6 @@ read the tokens:
 | Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                                                         |
 | Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                                                  |
 | Marketplace  | `--market-blob-1` to `--market-blob-4`, `--market-wash-top`, `--market-wash-foot` (the front's banner: four blobs over a wash; a colourway recolours them); `--market-hero-ink`, `--market-hero-brightness` (the text on a kind's picture banner, and how bright the picture is drawn under it)                                                                      |
-| Plates       | `--avatar-plate` (under a model publisher's picture, which is drawn for a white page)                                                                                                                                           |
 | Dashboard    | `--map-floor` (the faintest gold on a dashboard's map; a country's gold runs from it to full by its `--share`)                                                                                                                  |
 | Scrims       | `--scrim` (dark in every scheme, under a picture shown over the window), `--scrim-soft` (the window thinned, under a floating request or files dragged over the chat), `--scrim-walk` (the blue-black veil under a walkthrough) |
 | Bubbles      | `--bubu` / `--bubut` (the user bubble and its text; the assistant's answer has no bubble)                                                                                                                                       |
@@ -105,7 +104,7 @@ how big it is, and the name says which role it serves.
 | `--r-sm`    | `calc(var(--r-ctl) / 2)` | a box under 26px tall: a key, inline code, a small icon button, a favicon |
 | `--r-round` | 50%                      | the send button, orbs, status dots                                        |
 | `--r-pill`  | 999px                    | pills: tags, badges, avatars, the scrollbar thumb, the jump and drop pill |
-| `--r-icon`  | 22%                      | an app's icon, cut to its tile                                            |
+| `--r-icon`  | 22%                      | an app's icon or a model publisher's mark, cut to its tile               |
 
 There is no `--corner` token. `corner-shape` is not set anywhere in the
 built-in look, so a theme reaches it with an ordinary `hs-*` selector rather
@@ -402,9 +401,10 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **One corner, by role.** Every rounded box takes `--r` (12px) through the
   role that names it; a box under 26px tall takes the small corner; tags,
   badges and avatars are pills, dots and round buttons are circles. Never a
-  radius scaled to the element. Reach them by role name — `--r-ctl`,
-  `--r-card`, `--r-tile`, `--r-sm`, `--r-pill`, `--r-round` — never as a
-  number. This binds us and every new surface; it does not bind a theme (§3).
+  radius scaled to the element, except `--r-icon`, which cuts an app's icon
+  and a model publisher's mark. Reach them by role name — `--r-ctl`,
+  `--r-card`, `--r-tile`, `--r-sm`, `--r-pill`, `--r-round`, `--r-icon` —
+  never as a number. This binds us and every new surface; it does not bind a theme (§3).
 - **Scrollbars are furniture.** Every scroller in a document whose root
   carries `.hs-shell` wears one look: a neutral thumb on `--scroll`,
   brightening to `--scrollhov`, inset from its track, `--scroll-size` wide,

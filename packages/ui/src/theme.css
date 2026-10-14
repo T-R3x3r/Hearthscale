@@ -387,9 +387,6 @@
     --scrim-ink: #fff;
     /* What lies under a walkthrough over the window: a blue-black veil. */
     --scrim-walk: rgba(4, 9, 18, 0.45);
-    /* The plate under a model publisher's picture, which is drawn for a
-       white page. */
-    --avatar-plate: #fff;
     /* What lies under a request floating over the window or files dragged
        over the chat: the window itself, thinned. */
     --scrim-soft: color-mix(in srgb, var(--win) 55%, transparent);

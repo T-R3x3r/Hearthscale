@@ -6322,20 +6322,17 @@ html.hs-view .hs-tooltip {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A model publisher's mark, cut like an app's icon: its picture whole on
+   its own background, a vendor's mark, or its first letter on a plate. */
 .hs-model-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
   overflow: hidden;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-icon);
   color: var(--mut);
-  background: var(--hov);
   font-size: 0.8em;
-}
-/* A publisher's picture is drawn for a white page, so it sits on one. */
-.hs-model-avatar:has(img) {
-  background: var(--avatar-plate);
 }
 .hs-model-avatar img {
   display: block;
@@ -6344,6 +6341,9 @@ html.hs-view .hs-tooltip {
   object-fit: contain;
 }
 /* A publisher with no picture: its first letter, as a monogram. */
+.hs-model-avatar:has(> .hs-model-avatar-initial) {
+  background: var(--hov);
+}
 .hs-model-avatar-initial {
   text-transform: uppercase;
 }
