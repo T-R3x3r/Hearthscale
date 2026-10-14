@@ -436,6 +436,7 @@
     --dur-spin: 0.9s;
     --dur-shine: 2.2s;
     --dur-flash: 1.2s;
+    --dur-arrive: 0.6s;
     --dur-scroll: 25ms;
     --press: none;
     --press-fade: 1;
@@ -1051,6 +1052,7 @@
       --dur-slow: 0s;
       --dur-stagger: 0s;
       --dur-scroll: 0s;
+      --dur-arrive: 0s;
     }
     /* The looping marks have their own clocks, so they stop by name. */
     .hs-shell .hs-shine,

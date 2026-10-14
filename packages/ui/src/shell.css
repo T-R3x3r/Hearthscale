@@ -3262,6 +3262,17 @@
   cursor: pointer;
 }
 
+/* A streaming reply arrives a block at a time; each new block fades in
+   once, as it is first drawn, so it does not pop. A settled reply that
+   opens again never fades. */
+.hs-md[data-streaming] > * {
+  transition: opacity var(--dur-arrive) var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
 .hs-md-picture {
   display: block;
   max-width: min(100%, 30rem);

@@ -6,10 +6,19 @@
  * emits rather than nesting inside it. A web link and a `hearthscale:` link
  * open through the host; a link or a picture that names a file of the
  * reply's turn opens or draws that file.
+ *
+ * While a reply streams, its diagrams and charts show their source, which
+ * draws as one when the reply is whole, and each new frame of words parses
+ * only the part after the last closed fence. The map of parts is one for
+ * every reply, so a new draw changes what a link or a picture shows
+ * without mounting it again.
  */
 import {
   Children,
+  createContext,
   isValidElement,
+  memo,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -21,6 +30,7 @@ import remarkGfm from 'remark-gfm';
 import { Chart } from '../Chart.js';
 import { CodeBlock } from '../CodeBlock.js';
 import { Diagram } from '../Diagram.js';
+import { incrementalMarkdown } from './markdown-incremental.js';
 
 type FenceCode = ReactElement<{ className?: string; children?: ReactNode }>;
 
@@ -87,61 +97,89 @@ const APP_LINK = /^hearthscale:/i;
  *  window's own links. */
 const keptUrl = (url: string) => (APP_LINK.test(url) ? url : defaultUrlTransform(url));
 
-const FENCES: Components = {
-  pre({ children }) {
+/** What the parts of one reply read: its links, and whether it streams. */
+const MarkdownState = createContext<{ links: MarkdownLinks; streaming: boolean } | null>(null);
+
+function useMarkdownState() {
+  const state = useContext(MarkdownState);
+  if (!state) throw new Error('a part of a reply is drawn outside its Markdown');
+  return state;
+}
+
+const PARTS: Components = {
+  pre: function MarkdownFence({ children }) {
+    const { streaming } = useMarkdownState();
     const code = Children.toArray(children).find(isValidElement) as FenceCode | undefined;
     if (!code) return null;
     const source = fenceText(code.props.children);
     const language = /language-([\w-]+)/.exec(code.props.className ?? '')?.[1];
-    if (language === 'mermaid') return <Diagram source={source} />;
-    if (language === 'vega-lite') return <Chart spec={source} />;
+    if (language === 'mermaid' && !streaming) return <Diagram source={source} />;
+    if (language === 'vega-lite' && !streaming) return <Chart spec={source} />;
     return <CodeBlock code={source} {...(language && { language })} />;
+  },
+  a: function MarkdownLink({ href, children: words }) {
+    const { links } = useMarkdownState();
+    const target = href ?? '';
+    const file = /^[a-z][a-z0-9+.-]*:/i.test(target) ? null : links.file(nameOf(target));
+    const web = /^https?:\/\//i.test(target);
+    const linked = web || APP_LINK.test(target);
+    // A link to nothing the conversation holds is words, not a link.
+    if (!file && !linked) return <>{words}</>;
+    return (
+      <a
+        href={web ? target : undefined}
+        className="hs-md-link"
+        onClick={(event) => {
+          event.preventDefault();
+          if (file) file.open();
+          else if (linked) links.open(target);
+        }}
+      >
+        {words}
+      </a>
+    );
+  },
+  img: function MarkdownPicture({ src, alt }) {
+    const { links } = useMarkdownState();
+    const target = typeof src === 'string' ? src : '';
+    const file = /^[a-z][a-z0-9+.-]*:/i.test(target) ? null : links.file(nameOf(target));
+    return file?.picture ? (
+      <FilePicture src={file.picture} alt={alt ?? ''} onOpen={file.open} />
+    ) : (
+      <span className="hs-md-missing">{alt || nameOf(target)}</span>
+    );
   },
 };
 
+const WHOLE = [remarkGfm];
+
+/** A fence opens somewhere in the words. */
+const FENCED = /(?:^|\n) {0,3}(?:`{3}|~{3})/;
+
 /** A reply's text as the transcript draws it. @category Chat */
-export function Markdown({ children, links }: { children: string; links: MarkdownLinks }) {
-  const components = useMemo<Components>(
-    () => ({
-      ...FENCES,
-      a({ href, children: words }) {
-        const target = href ?? '';
-        const file = /^[a-z][a-z0-9+.-]*:/i.test(target) ? null : links.file(nameOf(target));
-        const web = /^https?:\/\//i.test(target);
-        const linked = web || APP_LINK.test(target);
-        // A link to nothing the conversation holds is words, not a link.
-        if (!file && !linked) return <>{words}</>;
-        return (
-          <a
-            href={web ? target : undefined}
-            className="hs-md-link"
-            onClick={(event) => {
-              event.preventDefault();
-              if (file) file.open();
-              else if (linked) links.open(target);
-            }}
-          >
-            {words}
-          </a>
-        );
-      },
-      img({ src, alt }) {
-        const target = typeof src === 'string' ? src : '';
-        const file = /^[a-z][a-z0-9+.-]*:/i.test(target) ? null : links.file(nameOf(target));
-        return file?.picture ? (
-          <FilePicture src={file.picture} alt={alt ?? ''} onOpen={file.open} />
-        ) : (
-          <span className="hs-md-missing">{alt || nameOf(target)}</span>
-        );
-      },
-    }),
-    [links],
+export const Markdown = memo(function Markdown({
+  children,
+  links,
+  streaming = false,
+}: {
+  children: string;
+  links: MarkdownLinks;
+  /** The reply is still arriving. */
+  streaming?: boolean;
+}) {
+  const incremental = streaming && FENCED.test(children);
+  const plugins = useMemo(
+    () => (incremental ? [remarkGfm, incrementalMarkdown()] : WHOLE),
+    [incremental],
   );
+  const state = useMemo(() => ({ links, streaming }), [links, streaming]);
   return (
-    <div className="hs-md hs-assistant-text">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={keptUrl}>
-        {children}
-      </ReactMarkdown>
+    <div className="hs-md hs-assistant-text" data-streaming={streaming ? 'true' : undefined}>
+      <MarkdownState.Provider value={state}>
+        <ReactMarkdown remarkPlugins={plugins} components={PARTS} urlTransform={keptUrl}>
+          {children}
+        </ReactMarkdown>
+      </MarkdownState.Provider>
     </div>
   );
-}
+});
