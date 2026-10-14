@@ -176,7 +176,8 @@ export function Chat(props: ChatProps) {
   const [streamReasoning, setStreamReasoning] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; text: string; hidden: number } | null>(null);
-  /** The notice of a refused message or a refused Stop. */
+  /** The notice of a refused message, a refused Stop or a conversation
+   *  that could not be read. */
   const [failure, setFailure] = useState<string | null>(null);
   const refusedMessage = (e: unknown) =>
     setFailure(`The message was refused: ${e instanceof Error ? e.message : String(e)}`);
@@ -302,7 +303,12 @@ export function Chat(props: ChatProps) {
     setOpen(new Set(record?.open ?? []));
     mode.current = record && record.scroll !== 'end' ? 'free' : 'follow';
     restore.current = record && record.scroll !== 'end' ? record.scroll : null;
-    void load(sessionId).catch(() => {});
+    void load(sessionId).catch((e: unknown) => {
+      if (sessionRef.current === sessionId)
+        setFailure(
+          `The conversation could not be read: ${e instanceof Error ? e.message : String(e)}`,
+        );
+    });
   }, [sessionId, load, resetTurn, records]);
 
   useEffect(() => {
@@ -1121,11 +1127,12 @@ export function Chat(props: ChatProps) {
     }
   };
 
-  // Alone, the composer shows a refused message on its shelf, where the
-  // transcript would show it otherwise.
+  // Alone, or over an empty transcript it covers, the composer shows the
+  // failure on its shelf, where the transcript would show it otherwise.
+  const failureOnShelf = props.layout === 'composer' || empty;
   const refusedHere = [
     ...(props.levelRefused ? [props.levelRefused] : []),
-    ...(props.layout === 'composer' && failure ? [failure] : []),
+    ...(failureOnShelf && failure ? [failure] : []),
   ];
   const composeBox = (
     <div ref={composeBoxRef} className="hs-compose-box">
@@ -1216,7 +1223,7 @@ export function Chat(props: ChatProps) {
                 </div>
               )}
               {rows.map(drawRow)}
-              {failure && (
+              {failure && !failureOnShelf && (
                 <NoticeRow
                   row={{
                     kind: 'notice',
