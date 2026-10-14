@@ -61,7 +61,8 @@
   --fan-size: var(--icon-ctl-rail);
   --fan-gap: var(--gap-rail);
   --fan-arrow-at: calc(var(--space) * 1.25);
-  --fan-dot-at: calc(var(--space) * 1.75);
+  --fan-dot-x: calc(var(--space) * 1.5);
+  --fan-dot-y: calc(var(--space) * 2.5);
 }
 
 .hs-ladder-rung {

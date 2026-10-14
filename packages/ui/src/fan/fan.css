@@ -2,8 +2,8 @@
    along its axis, the row toward its start and the column upward. Its
    place sets `--fan-size`, a button's side, `--fan-gap`, the gap between
    two buttons, `--fan-arrow-at`, how far the arrow's middle sits inside
-   the fold's leading edge, and `--fan-dot-at`, how far the dot's middle
-   sits inside the fold's right edge. */
+   the fold's leading edge, and `--fan-dot-x` and `--fan-dot-y`, how far
+   right of and above the fold's middle the dot's middle sits. */
 .hs-fan {
   --fan-step: calc(var(--fan-size) + var(--fan-gap));
   position: relative;
@@ -51,16 +51,16 @@
   opacity: 0;
 }
 
-/* A button waits for the person: a dot beside the fold's button, level
-   with its middle, gone while the fan is unfolded. */
+/* A button waits for the person: a dot beside the upper right of the
+   fold's button, gone while the fan is unfolded. */
 .hs-fan-dot {
   position: absolute;
   width: calc(var(--space) * 1.5);
   height: calc(var(--space) * 1.5);
   border-radius: var(--r-round);
   background: var(--accent-grad);
-  right: var(--fan-dot-at);
-  bottom: calc(var(--fan-size) / 2);
+  right: calc(var(--fan-size) / 2 - var(--fan-dot-x));
+  bottom: calc(var(--fan-size) / 2 + var(--fan-dot-y));
   translate: 50% 50%;
   pointer-events: none;
   transition: opacity var(--dur) var(--ease-out);
