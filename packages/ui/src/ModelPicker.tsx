@@ -6,7 +6,8 @@
  * picker: a search above long lists, and one list of the models that fit,
  * the ready ones first, each with where it runs and the memory it takes;
  * the model in use is checked. A model this computer's Server has not
- * downloaded is downloaded from its row.
+ * downloaded is downloaded from its row. Where a kind can go back to the
+ * default model, a row below the list does that.
  */
 import { useMemo, useState } from 'react';
 import type { CardState, ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
@@ -14,7 +15,7 @@ import { ModelAvatar } from './ModelAvatar.js';
 import { ModelMemory } from './ModelFit.js';
 import { percentWords } from './chat/tool-words.js';
 import { CheckGlyph, ChevronDownGlyph, DownloadGlyph, LaptopGlyph } from './shell-icons.js';
-import { MenuSurface, Tip, type MenuAnchor } from './ShellMenu.js';
+import { MDivider, MItem, MenuSurface, Tip, type MenuAnchor } from './ShellMenu.js';
 import { TextInput } from './TextInput.js';
 
 export interface ModelPickerKind {
@@ -36,6 +37,9 @@ export interface ModelPickerProps {
   downloads?: Record<string, number>;
   /** A card chosen for a kind. */
   onPick: (kind: ModelKind, card: string) => void;
+  /** Gives a kind back to the default model; the picker offers it only
+   *  where this is set. */
+  onDefault?: (kind: ModelKind) => void;
   /** Starts the download of a card this computer's Server has not
    *  downloaded. */
   onDownload?: (card: string) => void;
@@ -225,6 +229,7 @@ export function ModelPicker({
   waiting,
   downloads = {},
   onPick,
+  onDefault,
   onDownload,
 }: ModelPickerProps) {
   const [open, setOpen] = useState<{ kind: ModelKind; anchor: MenuAnchor } | null>(null);
@@ -301,6 +306,18 @@ export function ModelPicker({
             }}
             onDownload={onDownload}
           />
+          {onDefault && (
+            <>
+              <MDivider />
+              <MItem
+                label="Use the default model"
+                onClick={() => {
+                  setOpen(null);
+                  onDefault(entry.kind);
+                }}
+              />
+            </>
+          )}
         </MenuSurface>
       )}
     </span>

@@ -599,8 +599,9 @@ function modelKinds(app: AppRecord, models: ModelsAnswer | null): ModelKind[] {
 
 /**
  * The model the app runs for each kind it uses, in the picker the
- * window's header shows: the one the person set for the app, or else the
- * one the rule picks. Where none can run, the reason in words
+ * window's header shows: the one the person set for the app, which the
+ * picker gives back to the default model, or else the one the rule picks.
+ * Where none can run, the reason in words
  * and a Download for each model that fits and that this computer's Server
  * has not downloaded.
  */
@@ -644,12 +645,12 @@ function ModelSection({
   const thisServer = new Set(
     models.providers.filter((p) => p.kind === 'hearthd' && !p.remote).map((p) => p.id),
   );
-  const pick = (kind: ModelKind, card: string) => {
+  const pick = (kind: ModelKind, card: string | null) => {
     setNotice(null);
     void client.models
       .setAppCard(app.id, kind, card)
       .then(() => {
-        settingChanged({ setting: 'app_model', value: 'chosen' });
+        settingChanged({ setting: 'app_model', value: card ? 'chosen' : 'automatic' });
         onRead();
       })
       .catch((e: unknown) => setNotice(problemWords(e)));
@@ -699,6 +700,7 @@ function ModelSection({
                   kinds={[entry]}
                   providers={models.providers}
                   onPick={(_kind, picked) => pick(kind, picked)}
+                  {...(models.apps[app.id]?.[kind] && { onDefault: () => pick(kind, null) })}
                 />
               }
             />,

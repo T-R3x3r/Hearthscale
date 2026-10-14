@@ -485,7 +485,8 @@ download cards, without adding another card's inset; capabilities are optional
 for artifact metadata. `ModelCapabilities` supports both compact icon-only rows
 and that labeled detail presentation.
 
-`ModelPicker` is the picker of a conversation's model, and `ModelMemory` the
+`ModelPicker` is the picker of a conversation's or an app's model, with
+**Use the default model** where `onDefault` is given, and `ModelMemory` the
 memory a model takes. `UsageData` is the Share usage data switch and the
 dialog of what each sender sends: its queued and sent events exactly as
 they leave, and a Server's weekly performance reports.

@@ -18,6 +18,10 @@ kinds, such as images, apply to the app. Until you choose, the conversation
 uses the [default model](#defaults) of its kind. If the picker shows
 **No model**, check **Settings → Providers**.
 
+To give an app its own model, choose one in the picker on the app's settings
+page. New conversations in that app then start with it. To go back to the
+default, choose **Use the default model** below the list in that picker.
+
 :::figure{caption="The model picker, with where each model runs and the memory it takes."}
 ![The model picker open above the composer of an Ash conversation, with one list of models: Qwen3 4B, checked, with This computer and the memory it takes, and Qwen3 0.6B, not downloaded, with Download.](/docs/images/model-picker-light.jpg)
 :::
