@@ -7,7 +7,8 @@
  * plus always follows the last tab, shown while the pointer is over the
  * lane or the keyboard's focus is in it. At the right end a fan holds Maximize (or
  * Restore), Split and the tile menu, which sits in the fold's place; the
- * fan stays unfolded while the menu is open. A lane at the workspace's top
+ * fan stays unfolded while the menu is open, and while the pointer it
+ * unfolded for is on the plus. A lane at the workspace's top
  * edge is the window's title row: its empty part drags the window, and the
  * top-right one leaves the system's caption buttons free. Each control is
  * a button the keyboard reaches and presses with Enter or Space; the
@@ -22,6 +23,7 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { Fan, type FanItem } from '../fan/Fan.js';
 import { pressOnKey } from '../press.js';
@@ -47,10 +49,19 @@ const LABELS: Record<LaneControl, string> = {
   menu: 'More',
 };
 
-function LanePlus({ keys, onPress }: { keys: string | undefined; onPress: () => void }) {
+function LanePlus({
+  ref,
+  keys,
+  onPress,
+}: {
+  ref: RefObject<HTMLSpanElement | null>;
+  keys: string | undefined;
+  onPress: () => void;
+}) {
   const { hover, tip } = useFloatingTips('bottom')('plus', LABELS.plus, keys);
   return (
     <span
+      ref={ref}
       className="hs-hovbox-ink hs-inkdim hs-panel-button hs-lane-button hs-lane-plus"
       data-control="plus"
       role="button"
@@ -102,7 +113,7 @@ export interface LaneProps {
 
 export function Lane(props: LaneProps) {
   const { tabs, active, shortcut } = props;
-  const plus = <LanePlus keys={shortcut('plus')} onPress={props.onPlus} />;
+  const plusRef = useRef<HTMLSpanElement | null>(null);
   const control = (
     id: LaneControl,
     icon: ReactNode,
@@ -275,7 +286,7 @@ export function Lane(props: LaneProps) {
           onHover={props.onHover}
         />
       )}
-      {plus}
+      <LanePlus ref={plusRef} keys={shortcut('plus')} onPress={props.onPlus} />
       <span className="hs-flex-spacer" />
       <Fan
         axis="row"
@@ -285,6 +296,7 @@ export function Lane(props: LaneProps) {
         tips="bottom"
         items={controls}
         held={props.menuOpen}
+        bridge={plusRef}
       />
     </div>
   );

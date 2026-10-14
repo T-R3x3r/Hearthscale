@@ -8,8 +8,10 @@
  * room. A dot beside the fold shows while a button waits for the person.
  * The pointer leaving it, Escape and a press on a button fold it again,
  * unless its owner holds it unfolded, as while a menu one of its buttons
- * opened is open. Each button is one the keyboard reaches and presses with
- * Enter or Space.
+ * opened is open. A pointer that leaves the unfolded fan for its bridge,
+ * a control beside it, keeps it unfolded until the pointer leaves that
+ * too, so the bridge stays where the unfolded fan put it. Each button is
+ * one the keyboard reaches and presses with Enter or Space.
  */
 import {
   useEffect,
@@ -18,6 +20,7 @@ import {
   type CSSProperties,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { tokenMs } from '../motion/motion.js';
 import { pressOnKey } from '../press.js';
@@ -46,6 +49,7 @@ export function Fan({
   tips: placement,
   items,
   held = false,
+  bridge,
   notice = false,
 }: {
   axis: 'row' | 'column';
@@ -60,6 +64,9 @@ export function Fan({
   items: readonly FanItem[];
   /** Holds the fan unfolded. */
   held?: boolean;
+  /** The control beside the fan the pointer may cross to from the
+   *  unfolded fan. */
+  bridge?: RefObject<HTMLElement | null>;
   /** A button waits for the person. */
   notice?: boolean;
 }) {
@@ -80,7 +87,35 @@ export function Fan({
     stay();
     setOpen(false);
   };
+  const later = () => {
+    stay();
+    leave.current = setTimeout(fold, tokenMs(box.current!, '--dur'));
+  };
   const shown = open || held;
+
+  // The bridge holds the fan only for a pointer that comes from the fan,
+  // while the fold it left behind still waits.
+  useEffect(() => {
+    const el = bridge?.current;
+    if (!el) return;
+    let crossed = false;
+    const enter = () => {
+      if (!leave.current) return;
+      stay();
+      crossed = true;
+    };
+    const exit = () => {
+      if (!crossed) return;
+      crossed = false;
+      later();
+    };
+    el.addEventListener('pointerenter', enter);
+    el.addEventListener('pointerleave', exit);
+    return () => {
+      el.removeEventListener('pointerenter', enter);
+      el.removeEventListener('pointerleave', exit);
+    };
+  }, [bridge]);
 
   return (
     <div
@@ -97,10 +132,7 @@ export function Fan({
       onPointerDown={() => {
         if (!shown) unfold();
       }}
-      onPointerLeave={() => {
-        stay();
-        leave.current = setTimeout(fold, tokenMs(box.current!, '--dur'));
-      }}
+      onPointerLeave={later}
       onFocus={unfold}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) fold();
