@@ -7,7 +7,7 @@
  * a tab of its own, the view of a quick action's result, or the launcher;
  * and the mark, the names and the title its lane shows.
  */
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { AppRecord } from '@hearthscale/contract';
 import {
@@ -323,7 +323,10 @@ function ResultSurface({ tab }: { tab: ResultTab }) {
 /** What a tab draws, over it the modal it holds, and over both the
  *  requests that float over its tile: `front` is whether it is in front of
  *  its tile. */
-export function TabSurface({
+/** A tab's surface. It draws again only for a change of its own tab, of
+ *  its place in front, or of the shell, never for a change of the lanes,
+ *  such as a hover card's new picture. */
+export const TabSurface = memo(function TabSurface({
   tab,
   front,
   history,
@@ -352,4 +355,4 @@ export function TabSurface({
       {front && asks.floatOver(tab.id)}
     </>
   );
-}
+});
