@@ -1,7 +1,8 @@
 /**
- * A tile's strip of tabs, from its second tab on: the tabs share the
- * lane's width in the first shape `fitStrip` finds that fits, so the title
- * on screen gives way last, and a title cut at its end fades out there.
+ * A tile's strip of tabs, from its second tab on: the tabs share the room
+ * the lane gives them, beside its plus and its folded fan, in the first
+ * shape `fitStrip` finds that fits, so the title on screen gives way last,
+ * and a title cut at its end fades out there.
  * The tab on screen is the selected plate. The hovered tab shows its
  * close mark and nothing moves: beside its title, which gives way, or as
  * a badge on the corner of a tab of marks; the workspace shows its hover
@@ -21,7 +22,6 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
 } from 'react';
 import { easeOut, tokenMs } from '../motion/motion.js';
 import { CloseGlyph } from '../shell-icons.js';
@@ -32,7 +32,7 @@ import { TitleField } from './TitleField.js';
 
 /** A tab's width with its whole title, with its whole title and its
  *  close mark, both at most its sheet's widest, and with its mark alone. */
-function sizesOf(tab: HTMLElement): { whole: number; open: number; bare: number } {
+function sizesOf(tab: HTMLElement): { whole: number; open: number; bare: number; max: number } {
   const style = getComputedStyle(tab);
   const gap = parseFloat(style.columnGap) || 0;
   let bare = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
@@ -54,20 +54,7 @@ function sizesOf(tab: HTMLElement): { whole: number; open: number; bare: number 
   bare += gap * Math.max(0, parts - 1);
   const max = parseFloat(style.maxWidth) || Infinity;
   const whole = bare + gap + words;
-  return { whole: Math.min(max, whole), open: Math.min(max, whole + close), bare };
-}
-
-/** The room the strip's tabs share with the lane's fan folded: the fan
- *  takes it only while it is unfolded, and the tabs' titles give way
- *  meanwhile. */
-function foldedRoom(strip: HTMLElement): number {
-  const style = getComputedStyle(strip);
-  const fan = strip.parentElement?.querySelector<HTMLElement>(':scope > .hs-fan');
-  const fold = fan?.querySelector<HTMLElement>(':scope > .hs-fan-item:last-child');
-  const unfolded = fan && fold ? fan.getBoundingClientRect().width - fold.offsetWidth : 0;
-  return (
-    strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + unfolded
-  );
+  return { whole: Math.min(max, whole), open: Math.min(max, whole + close), bare, max };
 }
 
 /** A tab's box held at `width`, with the insets its sheet gives it. */
@@ -103,7 +90,7 @@ export function TabStrip({
   active,
   opened,
   closed,
-  plus,
+  room,
   dragged,
   onPress,
   onSelect,
@@ -118,8 +105,9 @@ export function TabStrip({
   /** The tabs that opened and closed with this layout. */
   opened: readonly string[];
   closed: readonly string[];
-  /** The plus, which follows the last tab. */
-  plus: ReactNode;
+  /** The room the lane gives the tabs, beside its plus and its folded
+   *  fan; null until the lane has measured it. */
+  room: number | null;
   /** The tab a drag carries; it shows no hover. */
   dragged: string | null;
   onPress: (tab: string, e: PointerEvent<HTMLElement>) => void;
@@ -137,14 +125,14 @@ export function TabStrip({
   const strip = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [fade, setFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
-  const [fit, setFit] = useState<{ tabs: Record<string, TabFit>; plus: boolean } | null>(null);
+  const [fit, setFit] = useState<Record<string, TabFit> | null>(null);
 
-  /** Finds the strip's shape for its width and its tabs' titles, writes
-   *  each tab's two widths for its sheet, and marks the titles it cuts.
-   *  A title edited in place keeps the shape it had. */
+  /** Finds the strip's shape for its room and its tabs' titles, writes
+   *  each tab's widths for its sheet, and marks the titles it cuts. A
+   *  title edited in place keeps the shape it had. */
   const refit = () => {
     const el = strip.current;
-    if (!el || renaming !== null) return;
+    if (!el || room === null || renaming !== null) return;
     const els = [...el.querySelectorAll<HTMLElement>(':scope > [data-tab]:not([data-leaving])')];
     const at = els.findIndex((tab) => tab.dataset.tab === active);
     if (at < 0) return;
@@ -156,33 +144,19 @@ export function TabStrip({
       tab.style.setProperty('--tab-open', `${sizes[i]!.open}px`);
       tab.style.setProperty('--tab-bare', `${sizes[i]!.bare}px`);
     });
-    const plusEl = el.querySelector<HTMLElement>(':scope > .hs-lane-plus');
     const shape = fitStrip({
-      room: foldedRoom(el),
+      room: room - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
       gap,
       // The tab on screen keeps room for its close mark.
       whole: sizes.map((s, i) => (i === at ? s.open : s.whole)),
       bare: sizes.map((s) => s.bare),
+      max: sizes[0]!.max,
       cut: el.querySelector<HTMLElement>(':scope > .hs-lane-probe')!.offsetWidth,
       active: at,
-      plus: plusEl ? parseFloat(getComputedStyle(plusEl).width) + gap : 0,
     });
-    els.forEach((tab, i) => {
-      const width = shape.cuts[i];
-      if (width === null || width === undefined) tab.style.removeProperty('--tab-cut-w');
-      else tab.style.setProperty('--tab-cut-w', `${width}px`);
-    });
-    const next = {
-      tabs: Object.fromEntries(els.map((tab, i) => [tab.dataset.tab!, shape.fits[i]!])),
-      plus: shape.plus,
-    };
-    setFit((was) =>
-      was &&
-      was.plus === next.plus &&
-      Object.keys(next.tabs).every((id) => was.tabs[id] === next.tabs[id])
-        ? was
-        : next,
-    );
+    els.forEach((tab, i) => tab.style.setProperty('--tab-w', `${shape.widths[i]!}px`));
+    const next = Object.fromEntries(els.map((tab, i) => [tab.dataset.tab!, shape.fits[i]!]));
+    setFit((was) => (was && Object.keys(next).every((id) => was[id] === next[id]) ? was : next));
     markCut(el.querySelectorAll<HTMLElement>(':scope > [data-tab] > .hs-tab-label'));
   };
   const latestRefit = useRef(refit);
@@ -201,7 +175,8 @@ export function TabStrip({
     setFade(f as typeof fade);
   };
   // The tab on screen stays in sight in the strip, whoever brought it
-  // forward, and as the strip changes width.
+  // forward, and as the tile changes width; a fan that unfolds over the
+  // strip leaves it where it was scrolled to.
   const showActive = () => {
     const el = strip.current;
     const tab = el?.querySelector<HTMLElement>('[data-sel="true"]');
@@ -213,19 +188,13 @@ export function TabStrip({
     }
     syncFade();
   };
-  useEffect(showActive, [active, tabs.length]);
-  // A tile that changes width brings the tab on screen into sight again; a
-  // fan that unfolds over the strip leaves where it was scrolled to.
+  useEffect(showActive, [active, tabs.length, room]);
   useEffect(() => {
     const el = strip.current;
     if (!el) return;
-    let room = foldedRoom(el);
     const sizes = new ResizeObserver(() => {
       latestRefit.current();
-      const now = foldedRoom(el);
-      if (Math.abs(now - room) > 2) showActive();
-      else syncFade();
-      room = now;
+      syncFade();
     });
     sizes.observe(el);
     return () => sizes.disconnect();
@@ -291,7 +260,12 @@ export function TabStrip({
         duration: tokenMs(tab, '--dur-slow'),
         easing: easeOut(tab),
       });
-      run.onfinish = run.oncancel = () => moving.current.delete(id);
+      // A tab that opened is in its width only now, so the tab on screen
+      // comes into sight again.
+      run.onfinish = run.oncancel = () => {
+        moving.current.delete(id);
+        showActive();
+      };
     }
     for (const id of leaving.current.keys()) {
       const tab = tabOf(id);
@@ -317,7 +291,6 @@ export function TabStrip({
       className="hs-tabscroll hs-panel-tabs hs-lane-tabs"
       role="tablist"
       data-fade={fade}
-      data-plus={fit && !fit.plus ? 'false' : undefined}
       onScroll={syncFade}
       onTransitionEnd={() =>
         markCut(strip.current!.querySelectorAll<HTMLElement>(':scope > [data-tab] > .hs-tab-label'))
@@ -345,7 +318,7 @@ export function TabStrip({
             key={id}
             className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
             data-tab={id}
-            data-fit={fit?.tabs[id] ?? 'full'}
+            data-fit={fit?.[id] ?? 'full'}
             data-sel={id === active ? 'true' : 'false'}
             data-hover={hovered === id && dragged === null ? 'true' : 'false'}
             role="tab"
@@ -383,7 +356,6 @@ export function TabStrip({
           </div>
         ),
       )}
-      {plus}
     </div>
   );
 }

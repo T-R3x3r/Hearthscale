@@ -504,11 +504,11 @@
        Marketplace plate, the strength of a counted country's gold on a
        map and of the start of its scale, the count of a fan's buttons and
        of one button its distance from the fold, a strip tab's width with
-       its whole title, with that and its close mark, with its mark alone
-       and, cut beside tabs of marks, the width the strip gave it, and the
-       four blobs of an entry's banner, each its swatch's hue, lightness
-       and chroma, its width and height, its offset from the centre, its
-       height on the banner and its strength. */
+       its whole title, with that and its close mark and with its mark
+       alone, and the width the strip gave it, and the four blobs of an
+       entry's banner, each its swatch's hue, lightness and chroma, its
+       width and height, its offset from the centre, its height on the
+       banner and its strength. */
     --hue: 0;
     --share: 1;
     --fan-n: 1;
@@ -516,7 +516,7 @@
     --tab-whole: 0px;
     --tab-open: 0px;
     --tab-bare: 0px;
-    --tab-cut-w: 0px;
+    --tab-w: 0px;
     --b1-h: 0;
     --b1-l: 0;
     --b1-c: 0;

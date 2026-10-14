@@ -4,8 +4,8 @@
  * only where it differs from the name, and its close mark under the
  * pointer; a narrow lane cuts the title at its end, then drops it, then
  * cuts and drops the name. From the second tab on it is the strip. The
- * plus follows where it fits, shown while the pointer is over the lane or
- * the keyboard's focus is in it. At the right end a fan holds Maximize (or
+ * plus always follows the last tab, shown while the pointer is over the
+ * lane or the keyboard's focus is in it. At the right end a fan holds Maximize (or
  * Restore), Split and the tile menu, which sits in the fold's place; the
  * fan stays unfolded while the menu is open. A lane at the workspace's top
  * edge is the window's title row: its empty part drags the window, and the
@@ -135,18 +135,29 @@ export function Lane(props: LaneProps) {
   const closes = only !== null && !(props.alone && only.tab.blank);
 
   const lane = useRef<HTMLDivElement | null>(null);
-  const [crumb, setCrumb] = useState<{ fit: CrumbFit; plus: boolean } | null>(null);
-  /** Finds the breadcrumb's shape for the lane's width, beside the folded
-   *  fan, and marks the words it cuts. A title edited in place keeps the
-   *  shape it had. */
+  const [room, setRoom] = useState<number | null>(null);
+  const [crumb, setCrumb] = useState<CrumbFit | null>(null);
+  /** Finds the room the lane leaves its tabs beside the plus and the folded
+   *  fan, the breadcrumb's shape in it, and the words the breadcrumb cuts.
+   *  A title edited in place keeps the shape it had. */
   const refit = () => {
     const el = lane.current;
-    const box = el?.querySelector<HTMLElement>(':scope > .hs-lane-crumb');
-    if (!el || !box || props.renaming !== null) return;
+    if (!el) return;
     const laneStyle = getComputedStyle(el);
     const gap = parseFloat(laneStyle.columnGap) || 0;
     const fold = el.querySelector<HTMLElement>(':scope > .hs-fan > .hs-fan-item:last-child');
     const plusEl = el.querySelector<HTMLElement>(':scope > .hs-lane-plus');
+    // The tabs, the plus, the spacer and the fan stand a gap apart.
+    const next =
+      el.clientWidth -
+      parseFloat(laneStyle.paddingLeft) -
+      parseFloat(laneStyle.paddingRight) -
+      (fold?.offsetWidth ?? 0) -
+      (plusEl?.offsetWidth ?? 0) -
+      3 * gap;
+    setRoom((was) => (was !== null && Math.abs(was - next) < 0.5 ? was : next));
+    const box = el.querySelector<HTMLElement>(':scope > .hs-lane-crumb');
+    if (!box || props.renaming !== null) return;
     const style = getComputedStyle(box);
     const inner = parseFloat(style.columnGap) || 0;
     const app = box.querySelector<HTMLElement>(':scope > .hs-lane-crumb-app')!;
@@ -162,19 +173,13 @@ export function Lane(props: LaneProps) {
       wordsWidth(app) +
       (slash ? inner + slash.getBoundingClientRect().width + inner : 0);
     const shape = fitCrumb({
-      room:
-        el.clientWidth -
-        parseFloat(laneStyle.paddingLeft) -
-        parseFloat(laneStyle.paddingRight) -
-        (fold?.offsetWidth ?? 0) -
-        2 * gap,
+      room: next,
       whole: title ? head + wordsWidth(title) : head,
       head,
       bare,
       cut: el.querySelector<HTMLElement>(':scope > .hs-lane-probe')!.offsetWidth,
-      plus: plusEl ? parseFloat(getComputedStyle(plusEl).width) + gap : 0,
     });
-    setCrumb((was) => (was && was.fit === shape.fit && was.plus === shape.plus ? was : shape));
+    setCrumb(shape);
     markCut([app, ...(title ? [title] : [])]);
   };
   const latestRefit = useRef(refit);
@@ -200,7 +205,6 @@ export function Lane(props: LaneProps) {
       className="hs-lane"
       data-row={props.top ? 'top' : 'low'}
       data-caption={props.caption ? 'true' : undefined}
-      data-plus={only && crumb && !crumb.plus ? 'false' : undefined}
     >
       {only ? (
         <>
@@ -208,7 +212,7 @@ export function Lane(props: LaneProps) {
           <div
             className="hs-lane-crumb"
             data-tab={only.id}
-            data-fit={crumb?.fit ?? 'full'}
+            data-fit={crumb ?? 'full'}
             tabIndex={0}
             onPointerDown={(e) => props.onPress(only.id, e)}
             onDoubleClick={() => props.onRenameStart(only.id)}
@@ -253,8 +257,6 @@ export function Lane(props: LaneProps) {
               </span>
             )}
           </div>
-          {plus}
-          <span className="hs-flex-spacer" />
         </>
       ) : (
         <TabStrip
@@ -262,7 +264,7 @@ export function Lane(props: LaneProps) {
           active={active}
           opened={props.opened}
           closed={props.closed}
-          plus={plus}
+          room={room}
           dragged={props.dragged}
           onPress={props.onPress}
           onSelect={props.onSelect}
@@ -273,6 +275,8 @@ export function Lane(props: LaneProps) {
           onHover={props.onHover}
         />
       )}
+      {plus}
+      <span className="hs-flex-spacer" />
       <Fan
         axis="row"
         label="Tile"
