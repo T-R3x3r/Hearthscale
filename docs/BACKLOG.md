@@ -195,9 +195,6 @@ person's decision or on a step outside the repository.
   package, nor libfuse2, nor the AppArmor command, nor the `apt` line for
   bubblewrap, nor "run the AppImage, do not extract it", nor "install over
   the current version".
-- **The keyboard pictures of the docs.** `keybindings-light.jpg` and
-  `keybindings-dark.jpg` show a "Toggle sidebar Ctrl+B" row; the command is
-  "Toggle settings navigation", with no default key.
 
 ## Foundations for new app capabilities
 
