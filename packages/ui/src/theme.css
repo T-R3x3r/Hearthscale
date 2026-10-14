@@ -1210,7 +1210,7 @@
     background: var(--card);
   }
   .hs-tog[data-on='true'] {
-    background: var(--accent);
+    background: var(--mark-grad);
     /* The ring in --tog-on stands in for the border. */
     border-color: transparent;
     box-shadow: var(--tog-on);
