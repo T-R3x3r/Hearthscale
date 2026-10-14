@@ -343,6 +343,7 @@
     --tabcard-dip: 0.82;
     --tab-text-min: calc(var(--space) * 12);
     --tab-fade: calc(var(--space) * 4);
+    --lane-arrow-w: calc(var(--space) * 5);
     --h-lane-rule: calc(var(--space) * 6);
     --lane-rule-alpha: 0.22;
     --lane-plus-alpha: 0;

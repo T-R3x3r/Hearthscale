@@ -9,10 +9,12 @@
  * card under it.
  * A tab that opens widens from nothing, and a tab that closes stays where
  * it stood while it narrows to nothing; its neighbours and the plus
- * follow. A strip of marks too wide for its lane scrolls. The strip is a
- * tab list: the tab on screen takes the keyboard's focus, the arrow keys
- * bring its neighbours forward, Enter or Space brings a focused tab
- * forward and Delete closes it.
+ * follow. A strip of marks too wide for its lane scrolls: each end with
+ * more tabs past it fades out under an arrow, and a press on the arrow
+ * scrolls the strip a room's width that way. The strip is a tab list: the
+ * tab on screen takes the keyboard's focus, the arrow keys bring its
+ * neighbours forward, Enter or Space brings a focused tab forward and
+ * Delete closes it.
  */
 import {
   useEffect,
@@ -24,7 +26,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { easeOut, tokenMs } from '../motion/motion.js';
-import { CloseGlyph } from '../shell-icons.js';
+import { ChevronLeftGlyph, ChevronRightGlyph, CloseGlyph } from '../shell-icons.js';
 import type { TabDescriptor } from '../workspace/types.js';
 import { DrivenDot } from './DrivenDot.js';
 import { fitStrip, markCut, wordsWidth, type TabFit } from './fit.js';
@@ -85,6 +87,33 @@ function shut(gap: number): Keyframe {
   };
 }
 
+/** The strip's tabs along its content, and where it stops: an arrow
+ *  covers each end with more tabs past it, and every stop but the strip's
+ *  two ends has a tab start beside the arrow at the start. */
+function track(el: HTMLElement) {
+  const box = el.getBoundingClientRect();
+  const spans = [
+    ...el.querySelectorAll<HTMLElement>(':scope > [data-tab]:not([data-leaving])'),
+  ].map((tab) => {
+    const at = tab.getBoundingClientRect();
+    return {
+      sel: tab.dataset.sel === 'true',
+      start: at.left - box.left + el.scrollLeft,
+      end: at.right - box.left + el.scrollLeft,
+    };
+  });
+  const arrow = parseFloat(getComputedStyle(el).scrollPaddingLeft) || 0;
+  const max = el.scrollWidth - el.clientWidth;
+  /** The first and the last of the content in sight at `scroll`. */
+  const from = (scroll: number) => scroll + (scroll > 2 ? arrow : 0);
+  const to = (scroll: number) => scroll + el.clientWidth - (scroll < max - 2 ? arrow : 0);
+  const stop = (start: number) => Math.min(max, Math.max(0, start - arrow));
+  /** The first stop that shows the content up to `end`. */
+  const showing = (end: number) =>
+    spans.map((t) => stop(t.start)).find((s) => end <= to(s) + 1) ?? max;
+  return { spans, from, to, stop, showing };
+}
+
 export function TabStrip({
   tabs,
   active,
@@ -122,6 +151,7 @@ export function TabStrip({
    *  pointer left the strip. */
   onHover: (tab: string | null, left: number) => void;
 }) {
+  const wrap = useRef<HTMLDivElement | null>(null);
   const strip = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [fade, setFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
@@ -156,7 +186,7 @@ export function TabStrip({
     });
     els.forEach((tab, i) => tab.style.setProperty('--tab-w', `${shape.widths[i]!}px`));
     const widths = shape.widths.reduce((a, b) => a + b, 0) + gap * (els.length - 1);
-    el.style.setProperty(
+    wrap.current!.style.setProperty(
       '--strip-w',
       `${widths + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)}px`,
     );
@@ -184,14 +214,27 @@ export function TabStrip({
   // strip leaves it where it was scrolled to.
   const showActive = () => {
     const el = strip.current;
-    const tab = el?.querySelector<HTMLElement>('[data-sel="true"]');
-    if (el && tab) {
-      const box = el.getBoundingClientRect();
-      const at = tab.getBoundingClientRect();
-      if (at.left < box.left) el.scrollLeft -= box.left - at.left;
-      else if (at.right > box.right) el.scrollLeft += at.right - box.right;
+    if (el) {
+      const { spans, from, to, stop, showing } = track(el);
+      const tab = spans.find((t) => t.sel);
+      const now = el.scrollLeft;
+      if (tab && tab.start < from(now) - 1) el.scrollLeft = stop(tab.start);
+      else if (tab && tab.end > to(now) + 1) el.scrollLeft = showing(tab.end);
     }
     syncFade();
+  };
+  /** Scrolls the strip a room's width toward `side`: the tab cut at that
+   *  end comes into sight whole at the other. */
+  const page = (side: 'start' | 'end') => {
+    const el = strip.current!;
+    const { spans, from, to, stop, showing } = track(el);
+    const now = el.scrollLeft;
+    const cut =
+      side === 'end'
+        ? spans.find((t) => t.end > to(now) + 1)
+        : [...spans].reverse().find((t) => t.start < from(now) - 1);
+    if (!cut) return;
+    el.scrollTo({ left: side === 'end' ? stop(cut.start) : showing(cut.end), behavior: 'smooth' });
   };
   useEffect(showActive, [active, tabs.length, room]);
   useEffect(() => {
@@ -292,74 +335,101 @@ export function TabStrip({
 
   return (
     <div
-      ref={strip}
-      className="hs-tabscroll hs-panel-tabs hs-lane-tabs"
-      role="tablist"
-      data-fade={fade}
-      onScroll={syncFade}
-      onTransitionEnd={() =>
-        markCut(strip.current!.querySelectorAll<HTMLElement>(':scope > [data-tab] > .hs-tab-label'))
-      }
+      ref={wrap}
+      className="hs-lane-tabs-wrap"
       onWheel={(e) => {
-        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.current!.scrollLeft += e.deltaY;
       }}
-      onPointerLeave={() => hover(null)}
     >
-      <span className="hs-lane-probe" aria-hidden="true" />
-      {list.map(({ id, tab, leaving: gone }) =>
-        gone ? (
-          <div
-            key={id}
-            className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
-            data-tab={id}
-            data-leaving="true"
-            aria-hidden="true"
-          >
-            <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
-            <span className="hs-tab-label">{tab.label ?? tab.title}</span>
-          </div>
-        ) : (
-          <div
-            key={id}
-            className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
-            data-tab={id}
-            data-fit={fit?.[id] ?? 'full'}
-            data-sel={id === active ? 'true' : 'false'}
-            data-hover={hovered === id && dragged === null ? 'true' : 'false'}
-            role="tab"
-            aria-selected={id === active}
-            tabIndex={id === active ? 0 : -1}
-            onKeyDown={(e) => keyed(id, e)}
-            onPointerDown={(e) => onPress(id, e)}
-            onPointerEnter={() => {
-              if (dragged === null) hover(id);
-            }}
-            onDoubleClick={() => onRenameStart(id)}
-          >
-            <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
-            {tab.driven && <DrivenDot />}
-            {renaming === id ? (
-              <TitleField
-                initial={tab.title}
-                onDone={(title) => onRename(id, title === tab.title ? null : title)}
-              />
-            ) : (
-              <span className="hs-tab-label">{tab.label ?? tab.title}</span>
-            )}
-            <span
-              className="hs-hovbox-ink hs-tab-close"
-              role="button"
-              aria-label={`Close ${tab.label ?? tab.title}`}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onClose(id);
-              }}
+      <div
+        ref={strip}
+        className="hs-tabscroll hs-panel-tabs hs-lane-tabs"
+        role="tablist"
+        data-fade={fade}
+        onScroll={syncFade}
+        onTransitionEnd={() =>
+          markCut(
+            strip.current!.querySelectorAll<HTMLElement>(':scope > [data-tab] > .hs-tab-label'),
+          )
+        }
+        onPointerLeave={() => hover(null)}
+      >
+        <span className="hs-lane-probe" aria-hidden="true" />
+        {list.map(({ id, tab, leaving: gone }) =>
+          gone ? (
+            <div
+              key={id}
+              className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
+              data-tab={id}
+              data-leaving="true"
+              aria-hidden="true"
             >
-              <CloseGlyph size={9} />
-            </span>
-          </div>
-        ),
+              <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
+              <span className="hs-tab-label">{tab.label ?? tab.title}</span>
+            </div>
+          ) : (
+            <div
+              key={id}
+              className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
+              data-tab={id}
+              data-fit={fit?.[id] ?? 'full'}
+              data-sel={id === active ? 'true' : 'false'}
+              data-hover={hovered === id && dragged === null ? 'true' : 'false'}
+              role="tab"
+              aria-selected={id === active}
+              tabIndex={id === active ? 0 : -1}
+              onKeyDown={(e) => keyed(id, e)}
+              onPointerDown={(e) => onPress(id, e)}
+              onPointerEnter={() => {
+                if (dragged === null) hover(id);
+              }}
+              onDoubleClick={() => onRenameStart(id)}
+            >
+              <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
+              {tab.driven && <DrivenDot />}
+              {renaming === id ? (
+                <TitleField
+                  initial={tab.title}
+                  onDone={(title) => onRename(id, title === tab.title ? null : title)}
+                />
+              ) : (
+                <span className="hs-tab-label">{tab.label ?? tab.title}</span>
+              )}
+              <span
+                className="hs-hovbox-ink hs-tab-close"
+                role="button"
+                aria-label={`Close ${tab.label ?? tab.title}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose(id);
+                }}
+              >
+                <CloseGlyph size={9} />
+              </span>
+            </div>
+          ),
+        )}
+      </div>
+      {(fade === 'l' || fade === 'lr') && (
+        <span
+          className="hs-hovbox-ink hs-inkdim hs-lane-tabs-arrow"
+          data-side="start"
+          aria-hidden="true"
+          onClick={() => page('start')}
+        >
+          <ChevronLeftGlyph size={14} />
+        </span>
+      )}
+      {(fade === 'r' || fade === 'lr') && (
+        <span
+          className="hs-hovbox-ink hs-inkdim hs-lane-tabs-arrow"
+          data-side="end"
+          aria-hidden="true"
+          onClick={() => page('end')}
+        >
+          <ChevronRightGlyph size={14} />
+        </span>
       )}
     </div>
   );

@@ -31,7 +31,8 @@
   -webkit-app-region: drag;
 }
 
-.hs-lane[data-row='top'] :is(.hs-lane-crumb, .hs-lane-tab, .hs-lane-plus, .hs-lane-fan) {
+.hs-lane[data-row='top']
+  :is(.hs-lane-crumb, .hs-lane-tab, .hs-lane-tabs-arrow, .hs-lane-plus, .hs-lane-fan) {
   -webkit-app-region: no-drag;
 }
 

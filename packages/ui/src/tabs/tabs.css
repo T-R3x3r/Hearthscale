@@ -4,17 +4,92 @@
    less than that and its close mark, a cut one to no less than its mark
    and the least of a title, and one with its mark alone keeps its width.
    A pointer on a tab shows its close mark and moves nothing. A strip of
-   marks too wide for its room scrolls under the wheel and stops at a tab's
-   edge; its faded ends say there is more, and it shows no scrollbar. */
-.hs-lane .hs-lane-tabs {
+   marks too wide for its room scrolls under the wheel and stops where a
+   tab starts beside the arrow; it shows no scrollbar. */
+.hs-lane .hs-lane-tabs-wrap {
+  position: relative;
+  display: flex;
   flex: 0 1 var(--strip-w);
+  align-self: stretch;
+  min-width: 0;
+}
+
+.hs-lane .hs-lane-tabs {
+  flex: 1 1 0;
   align-items: center;
   padding-top: 0;
   scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--lane-arrow-w);
 }
 
 .hs-shell .hs-lane .hs-lane-tabs::-webkit-scrollbar {
   display: none;
+}
+
+/* Each end with more tabs past it is clear under an arrow, which
+   scrolls the strip there, and the tabs fade out beside it. */
+.hs-lane .hs-lane-tabs[data-fade='l'] {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent var(--lane-arrow-w),
+    #000 calc(var(--lane-arrow-w) + var(--space) * 2)
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent var(--lane-arrow-w),
+    #000 calc(var(--lane-arrow-w) + var(--space) * 2)
+  );
+}
+
+.hs-lane .hs-lane-tabs[data-fade='r'] {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 calc(100% - var(--lane-arrow-w) - var(--space) * 2),
+    transparent calc(100% - var(--lane-arrow-w))
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 calc(100% - var(--lane-arrow-w) - var(--space) * 2),
+    transparent calc(100% - var(--lane-arrow-w))
+  );
+}
+
+.hs-lane .hs-lane-tabs[data-fade='lr'] {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent var(--lane-arrow-w),
+    #000 calc(var(--lane-arrow-w) + var(--space) * 2),
+    #000 calc(100% - var(--lane-arrow-w) - var(--space) * 2),
+    transparent calc(100% - var(--lane-arrow-w))
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent var(--lane-arrow-w),
+    #000 calc(var(--lane-arrow-w) + var(--space) * 2),
+    #000 calc(100% - var(--lane-arrow-w) - var(--space) * 2),
+    transparent calc(100% - var(--lane-arrow-w))
+  );
+}
+
+.hs-lane-tabs-arrow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: var(--lane-arrow-w);
+  height: var(--lane-arrow-w);
+  margin: auto 0;
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+}
+
+.hs-lane-tabs-arrow[data-side='start'] {
+  left: 0;
+}
+
+.hs-lane-tabs-arrow[data-side='end'] {
+  right: 0;
 }
 
 .hs-lane .hs-lane-tab {
