@@ -599,8 +599,8 @@ function modelKinds(app: AppRecord, models: ModelsAnswer | null): ModelKind[] {
 
 /**
  * The model the app runs for each kind it uses, in the picker the
- * window's header shows, as the person set it for the app or Automatic
- * with the model the rule picks. Where none can run, the reason in words
+ * window's header shows: the one the person set for the app, or else the
+ * one the rule picks. Where none can run, the reason in words
  * and a Download for each model that fits and that this computer's Server
  * has not downloaded.
  */
@@ -644,12 +644,12 @@ function ModelSection({
   const thisServer = new Set(
     models.providers.filter((p) => p.kind === 'hearthd' && !p.remote).map((p) => p.id),
   );
-  const pick = (kind: ModelKind, card: string | null) => {
+  const pick = (kind: ModelKind, card: string) => {
     setNotice(null);
     void client.models
       .setAppCard(app.id, kind, card)
       .then(() => {
-        settingChanged({ setting: 'app_model', value: card ? 'chosen' : 'automatic' });
+        settingChanged({ setting: 'app_model', value: 'chosen' });
         onRead();
       })
       .catch((e: unknown) => setNotice(problemWords(e)));
@@ -673,17 +673,11 @@ function ModelSection({
           const entry: ModelPickerKind = {
             kind,
             current: card
-              ? {
-                  card,
-                  automatic:
-                    choice.card !== null &&
-                    (choice.source === 'role' || choice.source === 'automatic'),
-                }
+              ? { card }
               : {
                   card: null,
                   reason: choice.card === null ? choice.reason : 'No provider serves one',
                 },
-            automatic: choice.automatic ? (byId.get(choice.automatic) ?? null) : null,
             cards: choice.candidates.flatMap((c) => byId.get(c) ?? []),
           };
           const downloads =

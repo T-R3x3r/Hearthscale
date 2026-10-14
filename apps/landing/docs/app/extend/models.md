@@ -8,16 +8,18 @@ permissions. Changing where a model runs does not move your app's tools.
 
 ## Choose a model for a conversation {#picker}
 
-Click the model beside **Attach** in the composer. Filter by provider or search,
-then select a model or **Automatic**. Each model shows where it runs; unavailable
-models show a reason. Only models meeting the app's requirements appear.
+Click the model beside **Attach** in the composer, then select a model. The
+list shows the models that meet the app's requirements, ready models first.
+Each row shows where the model runs and how much memory it takes; an
+unavailable model shows the reason. A long list has a search field.
 
 A chat-model choice applies to the conversation. Choices for other model
-kinds, such as images, apply to the app. If the picker shows **No model**,
-check **Settings → Providers**.
+kinds, such as images, apply to the app. Until you choose, the conversation
+uses the [default model](#defaults) of its kind. If the picker shows
+**No model**, check **Settings → Providers**.
 
-:::figure{caption="The model picker, with the providers on the rail, Automatic first, and where each model runs."}
-![The model picker open above the composer of an Ash conversation, with the provider rail on the left, the Automatic row and its model, and the models of a provider, each with where it runs.](/docs/images/model-picker-light.jpg)
+:::figure{caption="The model picker, with where each model runs and the memory it takes."}
+![The model picker open above the composer of an Ash conversation, with one list of models, each with where it runs and the memory it takes.](/docs/images/model-picker-light.jpg)
 :::
 
 ## Models on this computer {#device}

@@ -25,7 +25,7 @@ import type { SessionsState } from './sessions.tsx';
  *  downloaded, and the words of the model its next turn waits on. */
 export interface ChatModels {
   kinds: ModelPickerKind[];
-  pick(kind: ModelKind, card: string | null): void;
+  pick(kind: ModelKind, card: string): void;
   download(card: string): void;
   waiting?: string;
 }
@@ -99,19 +99,16 @@ export function useComposer({
       modelRow && load !== undefined
         ? (load.waiting ?? loadingWords(modelRow.label, load.load))
         : undefined;
-    const pick = (kind: ModelKind, card: string | null) => {
+    const pick = (kind: ModelKind, card: string) => {
       if (kind === agentKind && session) {
         void client.sessions.patch(session, { model: card }).catch(() => {});
       } else if (kind === agentKind) {
-        setMemory((m) => {
-          const { model: _drop, ...rest } = m[key] ?? {};
-          return { ...m, [key]: card ? { ...rest, model: card } : rest };
-        });
+        setMemory((m) => ({ ...m, [key]: { ...m[key], model: card } }));
       } else {
         void client.models
           .setAppCard(app.id, kind, card)
           .then(() => {
-            settingChanged({ setting: 'app_model', value: card ? 'chosen' : 'automatic' });
+            settingChanged({ setting: 'app_model', value: 'chosen' });
             return refreshModels();
           })
           .catch(() => {});
@@ -132,17 +129,11 @@ export function useComposer({
         return {
           kind,
           current: card
-            ? {
-                card,
-                automatic:
-                  chosen?.card !== null &&
-                  (chosen?.source === 'role' || chosen?.source === 'automatic'),
-              }
+            ? { card }
             : {
                 card: null,
                 reason: chosen && chosen.card === null ? chosen.reason : 'No provider serves one',
               },
-          automatic: cardOf(own?.automatic),
           cards: (own?.candidates ?? []).flatMap((id) => cardOf(id) ?? []),
         };
       }),

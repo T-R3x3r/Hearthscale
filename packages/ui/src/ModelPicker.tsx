@@ -3,34 +3,24 @@
  * model kind for an app that uses one or two kinds; from three kinds on,
  * the first kind keeps its own trigger and the rest share one. A trigger
  * shows the model's publisher mark and its name. A press opens the
- * picker: the providers on a rail, a search above long lists, and a row
- * per model with where it runs; the first row is the platform's own
- * choice, Automatic, with the model it picks. A model this computer's
- * Server has not downloaded is downloaded from its row.
+ * picker: a search above long lists, and one list of the models that fit,
+ * the ready ones first, each with where it runs and the memory it takes;
+ * the model in use is checked. A model this computer's Server has not
+ * downloaded is downloaded from its row.
  */
 import { useMemo, useState } from 'react';
-import type { ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
+import type { CardState, ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
 import { ModelAvatar } from './ModelAvatar.js';
 import { ModelMemory } from './ModelFit.js';
-import { ProviderMark } from './ProviderMark.js';
 import { percentWords } from './chat/tool-words.js';
-import {
-  AppsGlyph,
-  CheckGlyph,
-  ChevronDownGlyph,
-  DownloadGlyph,
-  LaptopGlyph,
-} from './shell-icons.js';
+import { CheckGlyph, ChevronDownGlyph, DownloadGlyph, LaptopGlyph } from './shell-icons.js';
 import { MenuSurface, Tip, type MenuAnchor } from './ShellMenu.js';
 import { TextInput } from './TextInput.js';
 
 export interface ModelPickerKind {
   kind: ModelKind;
-  /** The card in use and whether the platform chose it, or why none can
-   *  run. */
-  current: { card: ModelCard; automatic: boolean } | { card: null; reason: string };
-  /** The card Automatic picks; null when none fits. */
-  automatic: ModelCard | null;
+  /** The card in use, or why none can run. */
+  current: { card: ModelCard } | { card: null; reason: string };
   /** The cards a choice may name. */
   cards: ModelCard[];
 }
@@ -44,8 +34,8 @@ export interface ModelPickerProps {
   /** The share of each card's files on this computer while it downloads,
    *  by card id. */
   downloads?: Record<string, number>;
-  /** A card chosen for a kind, or null for Automatic. */
-  onPick: (kind: ModelKind, card: string | null) => void;
+  /** A card chosen for a kind. */
+  onPick: (kind: ModelKind, card: string) => void;
   /** Starts the download of a card this computer's Server has not
    *  downloaded. */
   onDownload?: (card: string) => void;
@@ -64,6 +54,15 @@ export const MODEL_KIND_WORDS: Record<ModelKind | 'utility', string> = {
 
 /** Longer lists open with a search field above them. */
 const SEARCH_ABOVE = 12;
+
+/** The picker's order: the models a press picks first, then those a
+ *  press downloads or that cannot run. */
+const STATE_ORDER: Record<CardState, number> = {
+  ready: 0,
+  downloading: 1,
+  absent: 2,
+  unavailable: 3,
+};
 
 /** Where a card runs, or why it cannot; a download in words, with the
  *  share on this computer where it is known. */
@@ -106,19 +105,26 @@ function Picker({
   entry: ModelPickerKind;
   providers: ProviderSummary[];
   downloads: Record<string, number>;
-  onPick: (card: string | null) => void;
+  onPick: (card: string) => void;
   onDownload: ((card: string) => void) | undefined;
 }) {
-  const [rail, setRail] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const byId = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
-  const shown = entry.cards.filter(
-    (c) =>
-      (rail === null || c.provider === rail) &&
-      (!query.trim() || c.label.toLowerCase().includes(query.trim().toLowerCase())),
-  );
-  const onRail = providers.filter((p) => entry.cards.some((c) => c.provider === p.id));
-  const chosen = entry.current.card && !entry.current.automatic ? entry.current.card.id : null;
+  const current = entry.current.card;
+  const chosen = current?.id ?? null;
+  const cards =
+    current && !entry.cards.some((c) => c.id === current.id)
+      ? [current, ...entry.cards]
+      : entry.cards;
+  const needle = query.trim().toLowerCase();
+  const shown = cards
+    .filter((c) => !needle || c.label.toLowerCase().includes(needle))
+    .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state]);
+  const empty = needle
+    ? 'No model matches.'
+    : entry.current.card === null
+      ? entry.current.reason
+      : null;
   const row = (card: ModelCard) => {
     const ready = card.state === 'ready';
     const provider = byId.get(card.provider);
@@ -143,97 +149,34 @@ function Picker({
             {whereWords(card, provider, downloads[card.id])}
           </span>
         </span>
-        {card.memory && <ModelMemory plan={card.memory} />}
+        {card.memory && <ModelMemory plan={card.memory} short />}
         {download && (
           <span className="hs-picker-row-action">
             <DownloadGlyph size={12} />
             Download
           </span>
         )}
-        {card.id === chosen && <CheckGlyph size={13} />}
+        <span className="hs-picker-row-check">
+          {card.id === chosen && <CheckGlyph size={13} />}
+        </span>
       </button>
     );
   };
   return (
     <div className="hs-picker">
-      <div className="hs-picker-rail">
-        <button
-          type="button"
-          className="hs-picker-rail-item hs-tipwrap"
-          data-active={rail === null ? 'true' : undefined}
-          onClick={() => setRail(null)}
-        >
-          <AppsGlyph size={16} />
-          <Tip
-            title="Every provider"
-            style={{ left: 'calc(var(--space) * 10)', top: 'var(--space)' }}
+      {cards.length > SEARCH_ABOVE && (
+        <div className="hs-picker-search">
+          <TextInput
+            placeholder="Search models"
+            value={query}
+            autoFocus
+            onChange={(e) => setQuery(e.target.value)}
           />
-        </button>
-        {onRail.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="hs-picker-rail-item hs-tipwrap"
-            data-active={rail === p.id ? 'true' : undefined}
-            onClick={() => setRail(p.id)}
-          >
-            <ProviderMark provider={p} size={16} />
-            <Tip title={p.label} style={{ left: 'calc(var(--space) * 10)', top: 'var(--space)' }} />
-          </button>
-        ))}
-      </div>
-      <div className="hs-picker-main">
-        {entry.cards.length > SEARCH_ABOVE && (
-          <div className="hs-picker-search">
-            <TextInput
-              placeholder="Search models"
-              value={query}
-              autoFocus
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-        )}
-        <div className="hs-picker-list hs-scroll">
-          {rail === null && !query.trim() && (
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={chosen === null}
-              className="hs-picker-row"
-              data-state={entry.automatic ? 'ready' : 'absent'}
-              onClick={() => onPick(null)}
-            >
-              <CardMark card={entry.automatic} size={20} />
-              <span className="hs-picker-row-text">
-                <span className="hs-picker-row-name">
-                  {entry.automatic ? `Automatic (${entry.automatic.label})` : 'Automatic'}
-                </span>
-                <span className="hs-picker-row-sub">
-                  {entry.automatic
-                    ? 'Hearthscale picks the model that fits'
-                    : entry.current.card === null
-                      ? entry.current.reason
-                      : 'No model fits'}
-                </span>
-              </span>
-              {chosen === null && <CheckGlyph size={13} />}
-            </button>
-          )}
-          {rail === null
-            ? onRail.map((p) => {
-                const rows = shown.filter((c) => c.provider === p.id);
-                return rows.length ? (
-                  <div key={p.id} className="hs-picker-section">
-                    <span className="hs-picker-heading">{p.label}</span>
-                    {rows.map(row)}
-                  </div>
-                ) : null;
-              })
-            : shown.map(row)}
-          {shown.length === 0 && query.trim() && (
-            <span className="hs-picker-empty">No model matches.</span>
-          )}
         </div>
+      )}
+      <div className="hs-picker-list hs-scroll">
+        {shown.map(row)}
+        {shown.length === 0 && empty && <span className="hs-picker-empty">{empty}</span>}
       </div>
     </div>
   );
@@ -254,11 +197,7 @@ function Trigger({
   onPress: (element: HTMLElement) => void;
 }) {
   const { current } = entry;
-  const name = current.card
-    ? current.automatic
-      ? `Automatic (${current.card.label})`
-      : current.card.label
-    : (waiting ?? 'No model');
+  const name = current.card ? current.card.label : (waiting ?? 'No model');
   return (
     <button
       type="button"
@@ -348,8 +287,8 @@ export function ModelPicker({
           anchor={open.anchor}
           align="right"
           keyboard
-          minWidth={360}
-          maxWidth={360}
+          minWidth={320}
+          maxWidth={320}
           onDismiss={() => setOpen(null)}
         >
           <Picker

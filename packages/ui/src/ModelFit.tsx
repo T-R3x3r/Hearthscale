@@ -5,8 +5,9 @@ import { Tip, useFloatingTips } from './ShellMenu.js';
 /** What loading a model takes, as the Server plans it: the memory its
  *  process holds once loaded, with the plan in words as its tip. A plan
  *  that cannot start now reads as one that does not fit. The Server's
- *  dashboard and the model picker show the same plan. @category Models */
-export function ModelMemory({ plan }: { plan: MemoryPlan }) {
+ *  dashboard and the model picker show the same plan; `short` shows the
+ *  figure alone, for a row with little room. @category Models */
+export function ModelMemory({ plan, short = false }: { plan: MemoryPlan; short?: boolean }) {
   const tips = useFloatingTips();
   const label = `${plan.takes} in memory`;
   const { hover, tip } = tips('memory', plan.words);
@@ -21,7 +22,7 @@ export function ModelMemory({ plan }: { plan: MemoryPlan }) {
     >
       {tip}
       <ServerGlyph size={13} />
-      {label}
+      {short ? plan.takes : label}
     </span>
   );
 }

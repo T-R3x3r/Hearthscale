@@ -735,9 +735,8 @@ impl Inner {
     }
 
     /// One app's choice of a kind as the wire states it: the choice of
-    /// `choose`, the card the same rule picks while neither a session nor
-    /// the app names one, and every card that meets the need, in any state,
-    /// in catalogue order.
+    /// `choose`, and every card that meets the need, in any state, in
+    /// catalogue order.
     fn app_effective(
         &self,
         app: &str,
@@ -745,13 +744,6 @@ impl Inner {
         agent: Option<&AgentDefinition>,
     ) -> AppEffectiveModel {
         let need = Need::of(kind, agent);
-        let automatic = self.choose(
-            Some(kind),
-            Context {
-                agent,
-                ..Context::default()
-            },
-        );
         AppEffectiveModel {
             effective: self.effective(
                 Some(kind),
@@ -761,7 +753,6 @@ impl Inner {
                     session: None,
                 },
             ),
-            automatic: automatic.ok().map(|(card, _)| card.id),
             candidates: self
                 .cards()
                 .filter(|card| need.met_by(card))

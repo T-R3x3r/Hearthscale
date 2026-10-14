@@ -18,7 +18,7 @@ Ash opens in a tile, ready for a new conversation. Return to conversations from 
 
 ### Choose a model
 
-Click the model's name at the bottom of the composer, beside **Attach** (**+**). With **Automatic**, Hearthscale picks a model on this computer that fits. The button then names that model, such as "Automatic (qwen3-8b)". You can also choose a model from any available provider.
+Click the model's name at the bottom of the composer, beside **Attach** (**+**). The button names the model the conversation uses. Until you choose one, Hearthscale uses the default chat model, or a model on this computer that fits. You can choose a model from any available provider.
 
 A model that is not on this computer yet has **Download** on its row, which also shows download progress. A local model may take a moment to load before its first reply.
 :::
@@ -41,7 +41,7 @@ Ask a follow-up question to improve the answer. If Ash needs your answer before 
 ::::
 
 :::figure{caption="The model picker in the composer. The choices depend on your connected providers."}
-![The model picker open above the composer of an Ash conversation, with the provider rail on its left, the Automatic row first and the models of a provider below it.](/docs/images/model-picker-light.jpg)
+![The model picker open above the composer of an Ash conversation, with one list of models, each with where it runs.](/docs/images/model-picker-light.jpg)
 :::
 
 ## Write a good request {#give-useful-context}

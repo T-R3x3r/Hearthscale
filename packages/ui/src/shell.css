@@ -511,47 +511,12 @@
   color: var(--mut);
 }
 
-/* The picker: the providers on a rail, the models beside it. */
+/* The picker: a search above a long list, and the models. */
 .hs-picker {
   display: flex;
-  height: min(calc(var(--space) * 86.5), 60vh);
+  flex-direction: column;
+  max-height: min(calc(var(--space) * 86.5), 60vh);
   margin: calc(var(--space) * -1);
-}
-
-.hs-picker-rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space);
-  flex: none;
-  width: calc(var(--space) * 11);
-  padding: var(--space);
-  background: var(--hov);
-}
-
-.hs-picker-rail-item {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: calc(var(--space) * 9);
-  height: calc(var(--space) * 8);
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: transparent;
-  color: var(--mut);
-  cursor: pointer;
-}
-
-.hs-picker-rail-item:hover,
-.hs-picker-rail-item[data-active='true'] {
-  background: var(--act);
-  color: var(--text);
-}
-
-.hs-picker-main {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
 }
 
 .hs-picker-search {
@@ -563,17 +528,6 @@
   min-height: 0;
   padding: var(--space);
   overflow: hidden auto;
-}
-
-.hs-picker-section {
-  display: flex;
-  flex-direction: column;
-}
-
-.hs-picker-heading {
-  padding: calc(var(--space) * 2) calc(var(--space) * 2) var(--space);
-  font-size: var(--fs-cap);
-  color: var(--dim);
 }
 
 .hs-picker-row {
@@ -620,12 +574,21 @@
   color: var(--text);
 }
 
+/* The mark of the model in use, in a place every row keeps, so the
+   memory figures line up. */
+.hs-picker-row-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(var(--space) * 3.25);
+}
+
 .hs-picker-row-text {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--space) * 0.5);
   flex: 1;
   min-width: 0;
+  line-height: 1.3;
 }
 
 .hs-picker-row-name {

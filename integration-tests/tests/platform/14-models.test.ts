@@ -729,19 +729,16 @@ describe('the catalogue, roles and app cards', () => {
     assert.deepEqual(pick.chat, {
       card: 'ollama/qwen:7b',
       source: 'automatic',
-      automatic: 'ollama/qwen:7b',
       candidates: ['ollama/qwen:7b', 'local-fake/model-a', 'local-fake/model-b'],
     });
     assert.deepEqual(pick.embedding, {
       card: 'ollama/embed-a:latest',
       source: 'automatic',
-      automatic: 'ollama/embed-a:latest',
       candidates: ['ollama/embed-a:latest', 'ollama/embed-b:latest'],
     });
     assert.deepEqual(pick.image, {
       card: null,
       reason: NOTHING('image'),
-      automatic: null,
       candidates: [],
     });
   });
@@ -821,7 +818,6 @@ describe('the catalogue, roles and app cards', () => {
     assert.deepEqual(models.appEffective['pick-app']!.chat, {
       card: 'local-fake/model-b',
       source: 'app',
-      automatic: 'ollama/qwen:7b',
       candidates: ['ollama/qwen:7b', 'local-fake/model-a', 'local-fake/model-b'],
     });
     assert.deepEqual(models.appEffective['job-app']!.chat.card, 'ollama/qwen:7b');
@@ -860,7 +856,6 @@ describe('the catalogue, roles and app cards', () => {
       card: null,
       reason:
         'The model chosen for Agent of pick-app, plain-1, is not a chat model that takes tool definitions.',
-      automatic: 'ollama/qwen:7b',
       candidates: ['ollama/qwen:7b', 'local-fake/model-a', 'local-fake/model-b'],
     });
     await clearChoices(daemon);

@@ -1257,12 +1257,10 @@ export type EffectiveModel =
 export type ModelSource = 'session' | 'app' | 'role' | 'automatic';
 /**
  * One app's choice of a kind: the card a request runs on or the reason,
- * the card the rule picks while neither a session nor the app names one
- * (null when none fits), and the ids of every card of the kind that meets
- * the app's need, in any state, in catalogue order.
+ * and the ids of every card of the kind that meets the app's need, in any
+ * state, in catalogue order.
  */
 export type AppEffectiveModel = {
-  automatic: string | null;
   candidates: string[];
 } & (
   | {
