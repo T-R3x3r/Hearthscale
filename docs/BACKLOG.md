@@ -198,11 +198,6 @@ person's decision or on a step outside the repository.
 - **The keyboard pictures of the docs.** `keybindings-light.jpg` and
   `keybindings-dark.jpg` show a "Toggle sidebar Ctrl+B" row; the command is
   "Toggle settings navigation", with no default key.
-- **The model pictures of the docs.** `model-picker-light.jpg` and
-  `model-picker-dark.jpg` show the provider rail and the Automatic row the
-  picker no longer has; every docs picture of the composer, an app's
-  settings or the Server's pages shows "Automatic (…)" on the trigger or a
-  publisher's mark as a white circle.
 
 ## Foundations for new app capabilities
 

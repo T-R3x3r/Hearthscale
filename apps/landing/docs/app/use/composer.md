@@ -67,8 +67,8 @@ The Attach menu also lets you switch attached connectors on or off and open
 
 ## Choose the model {#model}
 
-Click the model's name to select a model for this conversation, or choose
-**Automatic**. See [Choose a model](/docs/app/extend/models#picker).
+Click the model's name to select a model for this conversation. See
+[Choose a model](/docs/app/extend/models#picker).
 
 ## Change the permission level {#level}
 

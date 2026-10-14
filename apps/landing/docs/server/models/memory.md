@@ -8,7 +8,7 @@ Open **Loaded** to see models in memory, their context lengths and speeds.
 jobs. **Memory decisions** explains loads, waits and refusals.
 
 :::figure{caption="Loaded, with one model kept in memory."}
-![The Loaded page with Qwen3 4B, Kept loaded, and Qwen2.5-VL 3B Instruct, which unloads when idle, each with its context, speed and memory line, a Keep loaded switch and an Unload button, then the Memory section and one memory decision.](/docs/images/server-loaded.jpg)
+![The Loaded page with Qwen3 4B, Kept loaded, with its context, speed and memory line, a Keep loaded switch and an Unload button, then the Memory section and one memory decision.](/docs/images/server-loaded.jpg)
 :::
 
 ## Keep a model loaded {#keep}

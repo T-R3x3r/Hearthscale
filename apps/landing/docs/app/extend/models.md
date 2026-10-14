@@ -19,7 +19,7 @@ uses the [default model](#defaults) of its kind. If the picker shows
 **No model**, check **Settings → Providers**.
 
 :::figure{caption="The model picker, with where each model runs and the memory it takes."}
-![The model picker open above the composer of an Ash conversation, with one list of models, each with where it runs and the memory it takes.](/docs/images/model-picker-light.jpg)
+![The model picker open above the composer of an Ash conversation, with one list of models: Qwen3 4B, checked, with This computer and the memory it takes, and Qwen3 0.6B, not downloaded, with Download.](/docs/images/model-picker-light.jpg)
 :::
 
 ## Models on this computer {#device}

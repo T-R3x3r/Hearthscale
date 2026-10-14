@@ -41,7 +41,7 @@ Ask a follow-up question to improve the answer. If Ash needs your answer before 
 ::::
 
 :::figure{caption="The model picker in the composer. The choices depend on your connected providers."}
-![The model picker open above the composer of an Ash conversation, with one list of models, each with where it runs.](/docs/images/model-picker-light.jpg)
+![The model picker open above the composer of an Ash conversation, with one list of models: Qwen3 4B, checked, on This computer, and Qwen3 0.6B with Download.](/docs/images/model-picker-light.jpg)
 :::
 
 ## Write a good request {#give-useful-context}

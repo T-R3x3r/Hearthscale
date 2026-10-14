@@ -77,7 +77,7 @@ rename the active tab or close the tile and all its tabs. Swapping tiles
 keeps their tabs without reloading pages.
 
 :::figure{caption="The tile menu of the Browser's tile in a layout of four: the tiles to its left and below it can swap with it."}
-![The tile menu open from the More button of the top-right tile, listing Split right, Split left, Split up, Split down, Swap left, Swap down, Maximize, Rename tab and Close tile.](/docs/images/tile-menu-light.jpg)
+![The tile menu open from the More button of the top-right tile, listing New tab, Split right, Split left, Split up, Split down, Swap left, Swap down, Maximize, Rename tab and Close tile.](/docs/images/tile-menu-light.jpg)
 :::
 
 ## Maximize and restore {#maximize}
