@@ -1,13 +1,15 @@
 /**
  * A fan: a row or a column of buttons folded into the place of its last
- * one. Folded, it shows the marks of its last four buttons there in
- * miniature, two by two, and those before them not at all. The pointer
- * over it, the focus in it or a touch on it unfolds every button to its
- * own place, the row toward its start and the column upward, one after
- * another from the fold, and its neighbours make room. The pointer leaving
- * it, Escape and a press on a button fold it again, unless its owner holds
- * it unfolded, as while a menu one of its buttons opened is open. Each
- * button is one the keyboard reaches and presses with Enter or Space.
+ * one. Folded, that button stands there with a small arrow on the side the
+ * fan opens to, and the others wait unseen behind it. The pointer over it,
+ * the focus in it or a touch on it unfolds every button to its own place,
+ * the row toward its start and the column upward, each one sliding out
+ * from behind the last after the one before it, and its neighbours make
+ * room. The arrow wears the accent while a button waits for the person.
+ * The pointer leaving it, Escape and a press on a button fold it again,
+ * unless its owner holds it unfolded, as while a menu one of its buttons
+ * opened is open. Each button is one the keyboard reaches and presses with
+ * Enter or Space.
  */
 import {
   useEffect,
@@ -19,6 +21,7 @@ import {
 } from 'react';
 import { tokenMs } from '../motion/motion.js';
 import { pressOnKey } from '../press.js';
+import { UnfoldLeftGlyph, UnfoldUpGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 
 /** One button of a fan. */
@@ -35,18 +38,6 @@ export interface FanItem {
   onPress?: (e: MouseEvent<HTMLElement>) => void;
 }
 
-/** The cell of the fold a folded button sits in, by its distance from the
- *  fold, as steps right and down from the fold's middle; null for a button
- *  the fold hides. Of three, the third sits in the middle of the top. */
-function cellOf(distance: number, count: number): readonly [number, number] | null {
-  if (distance > 3) return null;
-  if (count === 2) return [distance === 0 ? 1 : -1, 0];
-  if (distance === 0) return [1, 1];
-  if (distance === 1) return [-1, 1];
-  if (distance === 2) return [count === 3 ? 0 : 1, -1];
-  return [-1, -1];
-}
-
 export function Fan({
   axis,
   label,
@@ -55,7 +46,7 @@ export function Fan({
   tips: placement,
   items,
   held = false,
-  notice,
+  notice = false,
 }: {
   axis: 'row' | 'column';
   /** The name of the group, for assistive technology. */
@@ -69,8 +60,8 @@ export function Fan({
   items: readonly FanItem[];
   /** Holds the fan unfolded. */
   held?: boolean;
-  /** What the fold wears over its miniatures, such as a dot. */
-  notice?: ReactNode;
+  /** A button waits for the person. */
+  notice?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
@@ -99,6 +90,7 @@ export function Fan({
       aria-label={label}
       data-axis={axis}
       data-open={shown ? 'true' : 'false'}
+      data-notice={notice ? 'true' : undefined}
       style={{ '--fan-n': items.length } as CSSProperties}
       onPointerEnter={(e) => {
         if (e.pointerType !== 'touch') unfold();
@@ -118,9 +110,10 @@ export function Fan({
         if (e.key === 'Escape') fold();
       }}
     >
+      <span className="hs-fan-arrow" aria-hidden="true">
+        {axis === 'row' ? <UnfoldLeftGlyph size={12} /> : <UnfoldUpGlyph size={12} />}
+      </span>
       {items.map((item, i) => {
-        const distance = items.length - 1 - i;
-        const cell = cellOf(distance, items.length);
         const { hover, tip } = tips(item.id, shown ? item.label : undefined, item.keys);
         return (
           <span
@@ -129,14 +122,7 @@ export function Fan({
             role="button"
             tabIndex={0}
             aria-label={item.label}
-            data-hidden={cell ? undefined : 'true'}
-            style={
-              {
-                '--fan-k': distance,
-                '--fan-cx': cell?.[0] ?? 0,
-                '--fan-cy': cell?.[1] ?? 0,
-              } as CSSProperties
-            }
+            style={{ '--fan-k': items.length - 1 - i } as CSSProperties}
             onClick={(e) => {
               if (!item.onPress) return;
               fold();
@@ -151,7 +137,6 @@ export function Fan({
           </span>
         );
       })}
-      {notice}
     </div>
   );
 }

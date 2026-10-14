@@ -47,7 +47,7 @@ Override individual families when needed:
 | `--pad-row-y`, `--pad-row-x`, `--pad-card`, `--pad-ctl`, `--gap-stack`  | The padding of rows, cards and controls, and the gaps.                                                 |
 | `--session-row-height`, `--subagent-row-height`, `--project-row-height` | The rows of a conversation list, such as Ash's sidebar.                                                |
 | `--w-rail`, `--icon-ctl-rail`                                           | The rail at the window's left edge, and the square plates of its app icons.                            |
-| `--fan-mini`, `--fan-cell`                                              | How small a folded group shows its buttons, and how far apart, as shares of a button's size.           |
+| `--fan-tuck`                                                            | How small the hidden buttons of a folded group are, as a share of a button's size.                     |
 | `--h-tab`, `--gap-tile`, `--edge`                                       | A tile's tabs, the gap between tiles, and the edge between the window's sides, the rail and the tiles. |
 | `--h-lane-low`                                                          | The row of tabs over a tile that is not at the top of the window.                                      |
 | `--content-width`, `--w-sidebar`                                        | The column of the chat and Settings, and the navigation of Settings and Help.                          |

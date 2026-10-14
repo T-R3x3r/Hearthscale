@@ -1,7 +1,8 @@
 /* A fan: its buttons folded into the place of the last one, or unfolded
    along its axis, the row toward its start and the column upward. Its
-   place sets `--fan-size`, a button's side, and `--fan-gap`, the gap
-   between two buttons. */
+   place sets `--fan-size`, a button's side, `--fan-gap`, the gap between
+   two buttons, and `--fan-arrow-at`, how far the arrow's middle sits
+   inside the fold's leading edge. */
 .hs-fan {
   --fan-step: calc(var(--fan-size) + var(--fan-gap));
   position: relative;
@@ -21,24 +22,65 @@
   height: calc(var(--fan-n) * var(--fan-step) - var(--fan-gap));
 }
 
-/* Folded, a button is its miniature in one cell of the fold, with no
-   plate; unfolded, it stands its distance from the fold away. The buttons
-   leave one after another and come back together. A hover resets
-   `transform`, so the moves ride on `translate` and `scale`. */
+/* The arrow on the side the fan opens to, gone while it is unfolded; the
+   accent while a button waits for the person. */
+.hs-fan-arrow {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  pointer-events: none;
+  transition:
+    opacity var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
+}
+
+.hs-fan[data-axis='row'] > .hs-fan-arrow {
+  right: calc(var(--fan-size) - var(--fan-arrow-at));
+  top: 50%;
+  translate: 50% -50%;
+}
+
+.hs-fan[data-axis='column'] > .hs-fan-arrow {
+  bottom: calc(var(--fan-size) - var(--fan-arrow-at));
+  left: 50%;
+  translate: -50% 50%;
+}
+
+.hs-fan[data-notice='true'] > .hs-fan-arrow {
+  color: var(--accent);
+}
+
+.hs-fan[data-open='true'] > .hs-fan-arrow {
+  opacity: 0;
+}
+
+/* Folded, the last button stands in the fold's place and the others wait
+   behind it, small, blurred and unseen; unfolded, each stands its distance
+   from the fold away. They leave one after another and come back
+   together. A hover resets `transform`, so the moves ride on `translate`
+   and `scale`. */
 .hs-fan > .hs-fan-item {
   position: absolute;
   right: 0;
   bottom: 0;
   width: var(--fan-size);
   height: var(--fan-size);
-  translate: calc(var(--fan-cx) * var(--fan-cell) * var(--fan-size))
-    calc(var(--fan-cy) * var(--fan-cell) * var(--fan-size));
-  scale: var(--fan-mini);
+  scale: var(--fan-tuck);
+  opacity: 0;
+  filter: var(--blur-fan);
   pointer-events: none;
   transition:
     translate var(--dur-slow) var(--ease-out),
     scale var(--dur-slow) var(--ease-out),
-    opacity var(--dur-slow) var(--ease-out);
+    opacity var(--dur-slow) var(--ease-out),
+    filter var(--dur-slow) var(--ease-out);
+}
+
+.hs-fan > .hs-fan-item:last-child {
+  scale: 1;
+  opacity: 1;
+  filter: none;
 }
 
 .hs-fan[data-open='false'] > .hs-fan-item {
@@ -46,14 +88,10 @@
   box-shadow: none;
 }
 
-.hs-fan > .hs-fan-item[data-hidden='true'] {
-  scale: 0;
-  opacity: 0;
-}
-
 .hs-fan[data-open='true'] > .hs-fan-item {
   scale: 1;
   opacity: 1;
+  filter: none;
   pointer-events: auto;
   transition-delay: calc(var(--fan-k) * var(--dur-stagger));
 }
@@ -64,6 +102,7 @@
     translate var(--dur-slow) var(--ease-out),
     scale var(--dur-slow) var(--ease-out),
     opacity var(--dur-slow) var(--ease-out),
+    filter var(--dur-slow) var(--ease-out),
     background-color var(--dur) var(--ease-out),
     box-shadow var(--dur) var(--ease-out),
     color var(--dur) var(--ease-out);

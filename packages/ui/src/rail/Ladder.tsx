@@ -1,7 +1,7 @@
 /**
  * The system ladder: a fan of rungs folded at the rail's foot, with the
  * last rung in the fold's place, that unfolds upward on the rail itself.
- * A solid dot on the fold says a rung waits for the person.
+ * The fold's arrow wears the accent while a rung waits for the person.
  */
 import { Fan } from '../fan/Fan.js';
 import type { RailRung } from './types.js';
@@ -27,7 +27,7 @@ export function Ladder({ rungs, notice }: { rungs: readonly RailRung[]; notice: 
         },
         ...(rung.onPress && !rung.pressed && { onPress: rung.onPress }),
       }))}
-      notice={notice && <span className="hs-ladder-dot" />}
+      notice={notice}
     />
   );
 }

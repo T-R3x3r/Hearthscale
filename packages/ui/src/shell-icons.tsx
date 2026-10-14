@@ -351,6 +351,10 @@ export const SwapGlyph = remix('swap', 'swap-box-line');
 export const MaximizeGlyph = remix('maximize', 'expand-diagonal-line');
 /** Restore a maximized tile. @category Icons */
 export const RestoreGlyph = remix('restore', 'collapse-diagonal-line');
+/** The side a folded row of buttons opens to. @category Icons */
+export const UnfoldLeftGlyph = remix('unfold-left', 'arrow-left-s-fill');
+/** The side a folded column of buttons opens to. @category Icons */
+export const UnfoldUpGlyph = remix('unfold-up', 'arrow-up-s-fill');
 
 /** The width the system strokes its caption symbols with: one whole
  *  device pixel. The close cross asks for a tenth more and is drawn

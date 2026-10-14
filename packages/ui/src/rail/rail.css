@@ -60,23 +60,7 @@
 .hs-ladder {
   --fan-size: var(--icon-ctl-rail);
   --fan-gap: var(--gap-rail);
-}
-
-/* A rung waits for the person: a dot on the fold, gone while it is
-   unfolded. */
-.hs-ladder-dot {
-  position: absolute;
-  right: var(--grab-inset);
-  bottom: calc(var(--fan-size) - var(--grab-inset) - var(--space) * 1.5);
-  width: calc(var(--space) * 1.5);
-  height: calc(var(--space) * 1.5);
-  border-radius: var(--r-round);
-  background: var(--accent);
-  transition: opacity var(--dur) var(--ease-out);
-}
-
-.hs-ladder[data-open='true'] > .hs-ladder-dot {
-  opacity: 0;
+  --fan-arrow-at: calc(var(--space) * 1.25);
 }
 
 .hs-ladder-rung {

@@ -49,7 +49,7 @@ export interface RailProps {
   /** The ladder's rungs, top to bottom; the last one sits in the place
    *  the ladder folds into. */
   ladder: readonly RailRung[];
-  /** The solid dot on the folded ladder: a rung waits for the person. */
+  /** A rung waits for the person, which the folded ladder's arrow shows. */
   notice: boolean;
   onMarketplace: () => void;
 }

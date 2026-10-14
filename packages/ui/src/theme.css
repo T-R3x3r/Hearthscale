@@ -327,9 +327,8 @@
        how much of a lane's plus shows while the pointer is elsewhere;
        the gap between tiles and how far a divider's grab area reaches
        into each; a tile's least size; the width of the shell's own
-       navigation; how small a fan's folded button is and how far from
-       the fold's middle it sits, both as shares of the button's side;
-       and how much of a pressed rung's mark shows. */
+       navigation; how small a fan's button waits behind its fold, as a
+       share of its side; and how much of a pressed rung's mark shows. */
     --w-rail: calc(var(--space) * 14);
     --icon-ctl-rail: calc(var(--space) * 10);
     --gap-rail: var(--space);
@@ -348,8 +347,7 @@
     --w-tile-min: calc(var(--space) * 80);
     --h-tile-min: calc(var(--space) * 50);
     --w-sidebar: calc(var(--space) * 59);
-    --fan-mini: 0.45;
-    --fan-cell: 0.14;
+    --fan-tuck: 0.6;
     --rung-pressed-alpha: 0.55;
     /* The mark's two gradient stops, which a colourway recolours. */
     --mark-hi: #ffd074;
@@ -401,12 +399,14 @@
     --chip-folder: color-mix(in srgb, var(--warn) 18%, transparent);
     --chip-skill: color-mix(in srgb, var(--ok) 16%, transparent);
     --chip-terminal: color-mix(in srgb, var(--mut) 18%, transparent);
-    /* Material: the frost each depth of surface stands on, and the grain the
-       frame lays over its background. `--grain` carries that grain's opacity. */
+    /* Material: the frost each depth of surface stands on, the blur a fan's
+       button wears while it waits behind the fold, and the grain the frame
+       lays over its background. `--grain` carries that grain's opacity. */
     --blur-surface: blur(14px) saturate(1.35);
     --blur-overlay: blur(24px) saturate(1.4);
     --blur-sheet: blur(36px) saturate(1.45);
     --blur-tip: blur(1px);
+    --blur-fan: blur(2px);
     --grain-image: url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E');
     /* Motion: the one decelerating curve every move runs on; the short
        duration of a hover's plate and ink, a fade (a tip, the tab card, a
@@ -496,16 +496,14 @@
     /* Set at run time on the element that reads them: the hue of a
        Marketplace plate, the strength of a counted country's gold on a
        map and of the start of its scale, the count of a fan's buttons and
-       of one button its distance from the fold and its folded cell's
-       column and row, and the four blobs of an entry's banner, each its
-       swatch's hue, lightness and chroma, its width and height, its offset
-       from the centre, its height on the banner and its strength. */
+       of one button its distance from the fold, and the four blobs of an
+       entry's banner, each its swatch's hue, lightness and chroma, its
+       width and height, its offset from the centre, its height on the
+       banner and its strength. */
     --hue: 0;
     --share: 1;
     --fan-n: 1;
     --fan-k: 0;
-    --fan-cx: 0;
-    --fan-cy: 0;
     --b1-h: 0;
     --b1-l: 0;
     --b1-c: 0;

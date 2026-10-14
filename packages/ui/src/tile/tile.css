@@ -121,6 +121,7 @@
 .hs-lane-fan {
   --fan-size: calc(var(--space) * 7);
   --fan-gap: var(--gap-label);
+  --fan-arrow-at: calc(var(--space) * 0.5);
 }
 
 .hs-lane-fan > .hs-lane-button[data-open='true'] {

@@ -224,10 +224,9 @@ A value set at run time on the element that reads it is declared on
 declared nowhere: `--hue` (a Marketplace plate's hue), `--b1-*` to
 `--b4-*` (the four blobs of an entry's banner), `--compose-height` (the
 composer's height, which the transcript leaves free under its end),
-`--fan-n`, `--fan-k`, `--fan-cx` and `--fan-cy` (a fan's count of buttons,
-and of one button its distance from the fold and the column and row of its
-folded cell) and `--share` (a country's share of the largest on a
-dashboard's map).
+`--fan-n` and `--fan-k` (a fan's count of buttons, and of one button its
+distance from the fold) and `--share` (a country's share of the largest on
+a dashboard's map).
 
 **Motion — 8.**
 
@@ -447,7 +446,7 @@ the roles it covers.
 **The interface vocabulary** — `packages/ui/src/shell-icons.tsx`, one
 `<Name>Glyph` component per role, taking `size`, `style` and `className` and
 drawing in `currentColor`. Fill variants by default, line variants where a
-lighter mark reads better. 101 roles:
+lighter mark reads better. 103 roles:
 
 `help`, `person`, `gear`, `dots`, `plus`, `pencil`, `trash`,
 `chevron-right`, `chevron-down`, `laptop`, `network`, `cloud`, `check`,
@@ -461,8 +460,9 @@ lighter mark reads better. 101 roles:
 `download`, `heart`, `microphone`, `music`, `video`, `robot`, `cube`,
 `translate`, `link`, `mail`, `restart`, `progress-1` … `progress-8`,
 `server`, `power`, `close`, `menu`, `globe`, `split`, `swap`, `maximize`,
-`restore`, `stop`, `ask`, `attach`, `skill`, `terminal-lines`, `command`,
-`file-add`, `folder-add`, `side-wide`, `side-narrow`.
+`restore`, `unfold-left`, `unfold-up`, `stop`, `ask`, `attach`, `skill`,
+`terminal-lines`, `command`, `file-add`, `folder-add`, `side-wide`,
+`side-narrow`.
 
 The last two are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons
