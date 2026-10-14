@@ -49,7 +49,8 @@ Unsupported values are rejected with a file and line number.
 | `--bubu`, `--bubut`                  | The bubble of a sent message, and its text.                                                                                                      |
 | `--glimmer`, `--glossline`           | The light line along the top of a glass button and of the switch, and along the top edge of glass.                                               |
 | `--mark-hi`, `--mark-lo`             | The two stops of the Hearthscale mark's gradient, so the mark takes the colourway's accent.                                                      |
-| `--accent-grad`, `--accent-grad-off` | The accent as a fill, on the send button, a primary button and the update button at the foot of the rail, and on a send button that cannot send. |
+| `--mark-grad`                        | The Hearthscale mark's fade from `--mark-hi` to `--mark-lo`. Use it for any gold fill that is not a call to action, such as the bars of a chart. |
+| `--accent-grad`, `--accent-grad-off` | The accent as the fill of a call to action: the send button, a primary button and the update on the rail, and a send button that cannot send.    |
 | `--barbg`                            | An address or search field while you type in it.                                                                                                 |
 
 `--fade-1` through `--fade-6` contain blob colour stops; `transparent` hides

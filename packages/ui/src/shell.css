@@ -9997,7 +9997,7 @@ a.hs-docs-card:hover {
 .hs-bar-series-fill {
   width: 100%;
   border-radius: var(--r-sm) var(--r-sm) 0 0;
-  background: linear-gradient(180deg, var(--mark-hi), var(--mark-lo));
+  background: var(--mark-grad);
   box-shadow: var(--gloss-edge);
 }
 
@@ -10095,7 +10095,7 @@ a.hs-docs-card:hover {
   width: calc(var(--space) * 30);
   height: calc(var(--space) * 2);
   border-radius: var(--r-pill);
-  background: linear-gradient(180deg, var(--mark-hi), var(--mark-lo));
+  background: var(--mark-grad);
   -webkit-mask-image: linear-gradient(
     90deg,
     rgb(0 0 0 / calc(var(--map-floor) + (1 - var(--map-floor)) * var(--share))),

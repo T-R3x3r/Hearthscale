@@ -202,6 +202,8 @@
     /* The wash over a run of rows the user selected to comment on, in the
        information hue so it reads over either tint. */
     --diff-pick: color-mix(in srgb, var(--info) 26%, transparent);
+    /* The fill of a call to action, lit from below, and of one that cannot
+       act; any other gold fill wears the mark's fade. */
     --accent-grad: radial-gradient(
       95% 130% at 50% 96%,
       #fff3c4 0%,
@@ -349,9 +351,12 @@
     --w-sidebar: calc(var(--space) * 59);
     --fan-tuck: 0.6;
     --rung-pressed-alpha: 0.55;
-    /* The mark's two gradient stops, which a colourway recolours. */
+    /* The mark's two gradient stops, which a colourway recolours, and the
+       mark's own fade from one to the other, top to bottom: the gold fill
+       of everything but a call to action. */
     --mark-hi: #ffd074;
     --mark-lo: #ff9d2e;
+    --mark-grad: linear-gradient(180deg, var(--mark-hi), var(--mark-lo));
     /* The strength of the gold of the least counted country on a map, so
        that it still stands apart from the countries with no count. */
     --map-floor: 0.3;

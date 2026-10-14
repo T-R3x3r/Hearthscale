@@ -58,8 +58,8 @@ read the tokens:
 | Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                                                            |
 | Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--link` (a link in text), `--capt` (caption symbols)                                                                                                                                  |
 | States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                                                       |
-| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button)                                   |
-| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent)              |
+| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the fill of a call to action only), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button)                                   |
+| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent), `--mark-grad` (the mark's fade: the gold fill of everything but a call to action) |
 | Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                                                  |
 | Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                                                         |
 | Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                                                  |
@@ -347,8 +347,9 @@ Two places do not read a token, and neither is an oversight:
   the mark, the primary action of a view (`<Button variant="primary">`: Send,
   Allow once, the main button of a dialog), the update marks, links, a
   switch in its on state, and on a dashboard its bars and the countries a
-  map counts, in the mark's gradient (`--mark-hi` to `--mark-lo`), never a
-  flat fill. A dashboard's numbers, its navigation and its icons keep the
+  map counts, in the mark's fade (`--mark-grad`), never a flat fill.
+  `--accent-grad` fills a call to action only; any other gold fill wears
+  `--mark-grad`. A dashboard's numbers, its navigation and its icons keep the
   text's ink. Nothing else. Everything else is
   `variant="secondary"` or `"ghost"`; a destructive action is
   `variant="danger"` and carries a mark. The composer's Stop is `--bad`.
