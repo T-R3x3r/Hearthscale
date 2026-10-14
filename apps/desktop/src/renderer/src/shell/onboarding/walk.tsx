@@ -11,7 +11,7 @@ export function useWalk(apps: AppRecord[]) {
   /** The walkthrough on screen, and nothing else while one is: the
    *  client's own first run until this install has finished it, then an
    *  app's introduction. */
-  const [walk, setWalk] = useState<{ app: string | null } | null>(
+  const [walk, setWalk] = useState<{ app: string | null } | null>(() =>
     window.hearthscale.onboardingSeen().client === true ? null : { app: null },
   );
   /** An app whose introduction was closed before its end: it is offered

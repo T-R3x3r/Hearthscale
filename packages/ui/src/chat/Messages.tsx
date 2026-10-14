@@ -37,17 +37,28 @@ type UserMessage = Extract<Entry, { type: 'user.message' }>;
 const FOLD_CHARS = 600;
 const FOLD_LINES = 8;
 
+/** The formats of a moment, made once: each message of a transcript that
+ *  draws formats its moment again. */
+const TIME = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const FULL = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+
 /** A moment as the transcript shows it on hover: the time today, the day
  *  and time before. */
 function momentOf(at: string): { short: string; full: string } {
   const when = new Date(at);
   const today = new Date().toDateString() === when.toDateString();
-  const time = when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const time = TIME.format(when);
   return {
-    short: today
-      ? time
-      : `${when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`,
-    full: when.toLocaleString(),
+    short: today ? time : `${DAY.format(when)}, ${time}`,
+    full: FULL.format(when),
   };
 }
 

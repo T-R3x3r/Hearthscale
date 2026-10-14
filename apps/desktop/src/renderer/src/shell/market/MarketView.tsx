@@ -7,7 +7,7 @@
  * stream; a theme installs through the client. The tab is named after the
  * entry on screen.
  */
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MANIFEST_API,
@@ -112,14 +112,24 @@ export function MarketView(props: {
     setFilters(next);
   };
 
-  // Reading the live appearance re-renders this screen when a theme folder
-  // arrives or goes, so a theme's "Installed" follows the folder.
-  useAppearance();
+  // The live appearance changes when a theme folder arrives or goes, so a
+  // theme's "Installed" follows the folder; the folders are read then, not
+  // at each draw.
+  const appearance = useAppearance();
+  const themes = useMemo(
+    () =>
+      new Set(
+        entries.flatMap((e) =>
+          e.kind === 'theme' && window.hearthscale.marketTheme(e.id) ? [e.id] : [],
+        ),
+      ),
+    [entries, appearance],
+  );
   const installed = (entry: MarketEntry) =>
     entry.kind === 'connector'
       ? connectors.some((c) => c.config.id === entry.id)
       : entry.kind === 'theme'
-        ? window.hearthscale.marketTheme(entry.id)
+        ? themes.has(entry.id)
         : props.apps.some((a) => a.id === entry.id);
 
   const open = entries.find((e) => e.id === props.openId) ?? null;
