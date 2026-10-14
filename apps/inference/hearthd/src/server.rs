@@ -1256,11 +1256,7 @@ async fn local_engines(State(state): State<SharedState>) -> Response {
             EngineListing {
                 row: row.clone(),
                 unused: row.installed && !named.contains(kind) && !recommended.contains(kind),
-                installed_bytes: if row.installed {
-                    crate::engines::installed_bytes(&row.spec)
-                } else {
-                    0
-                },
+                installed_bytes: row.installed_bytes,
             }
         })
         .collect();

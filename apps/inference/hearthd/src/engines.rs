@@ -148,6 +148,10 @@ pub struct EngineRow {
     pub checkpoint_spacing: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub install_error: Option<String>,
+    /// The bytes the installed build holds under its folder, read when the
+    /// build is installed or surveyed.
+    #[serde(skip)]
+    pub installed_bytes: u64,
 }
 
 /// One device the selected text engine can see.
@@ -383,6 +387,7 @@ pub async fn load() -> Result<Engines> {
             supported_values: BTreeMap::new(),
             checkpoint_spacing: None,
             install_error: None,
+            installed_bytes: 0,
         };
         devices.push(row.survey().await);
         rows.push(row);
@@ -428,6 +433,11 @@ impl EngineRow {
     pub async fn survey(&mut self) -> Vec<Device> {
         let survey = survey(&self.spec).await;
         self.installed = binary(&self.spec).exists();
+        self.installed_bytes = if self.installed {
+            installed_bytes(&self.spec)
+        } else {
+            0
+        };
         self.fetch_bytes = fetch_bytes(&self.spec);
         self.status = survey.status;
         self.supported_options = survey.options;
@@ -666,6 +676,7 @@ impl Engines {
                 supported_values: BTreeMap::new(),
                 checkpoint_spacing: None,
                 install_error: None,
+                installed_bytes: 0,
                 spec,
             });
             added += 1;
@@ -799,6 +810,7 @@ impl Engines {
             remove_runtime_dir(&target)?;
         }
         row.installed = false;
+        row.installed_bytes = 0;
         row.supported_options.clear();
         row.supported_values.clear();
         row.checkpoint_spacing = None;

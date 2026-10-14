@@ -541,6 +541,11 @@ impl AppState {
         .await;
         let survey = crate::engines::survey(&spec).await;
         let installed = crate::engines::binary(&spec).exists();
+        let installed_bytes = if installed {
+            crate::engines::installed_bytes(&spec)
+        } else {
+            0
+        };
         {
             let mut engines = self.engines.lock().unwrap();
             if let Some(row) = engines
@@ -550,6 +555,7 @@ impl AppState {
             {
                 row.installing = None;
                 row.installed = installed;
+                row.installed_bytes = installed_bytes;
                 row.status = survey.status;
                 row.supported_options = survey.options;
                 row.supported_values = survey.values;
