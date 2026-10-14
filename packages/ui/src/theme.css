@@ -1035,9 +1035,10 @@
   .hs-ptab {
     animation: hsPopX var(--dur) var(--ease-out);
   }
-  /* The working arc of a session's status mark. */
+  /* A mark that turns while work runs. It goes on an HTML box, which the
+     compositor turns; a shape inside an SVG turns on the main thread and
+     draws its page again on every frame. */
   .hs-spin {
-    transform-box: fill-box;
     transform-origin: center;
     animation: hsSpin var(--dur-spin) linear infinite;
   }
