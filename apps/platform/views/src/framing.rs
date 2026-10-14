@@ -364,13 +364,15 @@ fn inlined(entry: &str) -> String {
 /// sheet with its tokens and `hs-*` classes, and the Remix Icon font with
 /// its `ri-*` classes) and the SDK from this daemon, the host's look, and
 /// the entry inlined. The host frames it under the policy `framing`
-/// answers.
+/// answers. The rule that leaves the page transparent comes before the
+/// kit's sheet: a frame painted between that sheet's arrival and a later
+/// rule would wear the kit's window background.
 fn resource_document(origin: &str, title: &str, entry: &str) -> String {
     let import_map = json!({
         "imports": { "@modelcontextprotocol/ext-apps": format!("{origin}/ui/mcp-apps.js") }
     });
     format!(
-        "<!doctype html>\n<html class=\"hs-shell hs-view\"><head><meta charset=\"utf-8\">\n<title>{title}</title>\n<link rel=\"stylesheet\" href=\"{origin}/ui/ui.css\">\n<link rel=\"stylesheet\" href=\"{origin}/ui/remixicon/remixicon.css\">\n{APPEARANCE}\n<style>html,body{{margin:0;background:transparent}}</style>\n<script type=\"importmap\">{import_map}</script>\n</head><body>\n<script type=\"module\">{}</script>\n</body></html>",
+        "<!doctype html>\n<html class=\"hs-shell hs-view\"><head><meta charset=\"utf-8\">\n<title>{title}</title>\n<style>html,body{{margin:0;background:transparent}}</style>\n<link rel=\"stylesheet\" href=\"{origin}/ui/ui.css\">\n<link rel=\"stylesheet\" href=\"{origin}/ui/remixicon/remixicon.css\">\n{APPEARANCE}\n<script type=\"importmap\">{import_map}</script>\n</head><body>\n<script type=\"module\">{}</script>\n</body></html>",
         inlined(entry)
     )
 }
