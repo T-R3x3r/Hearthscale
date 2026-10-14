@@ -4412,6 +4412,9 @@ span.hs-chip[data-tone]:hover {
   content: none;
 }
 
+/* The frame takes the scheme the window prefers, as the view host's pages
+   inside it do: Chromium paints an opaque canvas behind a document whose
+   scheme differs from its frame's, white behind a light one. */
 .hs-view-iframe {
   display: block;
   flex: 1;
@@ -4419,6 +4422,7 @@ span.hs-chip[data-tone]:hover {
   width: 100%;
   border: 0;
   background: transparent;
+  color-scheme: light dark;
 }
 
 /* The plate a view's frame sits on: it fills the view's box. */
