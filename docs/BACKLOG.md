@@ -394,8 +394,14 @@ person's decision or on a step outside the repository.
   code copy button and rgba shadows in `shell.css`, `#fff` in
   `ServerPicture.tsx` and `AppsPicture.tsx`). The settings and Server
   dashboard cards use seven insets, and some small labels are monospace.
-- **A virtual transcript.** Every row of a long conversation is mounted;
-  the grouping of the work log keeps the count down.
+- **A virtual transcript.** Every row of a long conversation is mounted,
+  so its opening, its memory and every layout of its tile grow with its
+  length: eleven long replies take 88 ms to open in a production build. A
+  list such as `@legendapp/list`, which T3 Code uses with a patch of its
+  own, mounts only the rows near the view. The scroll behaviour moves onto
+  it (the held prompt, following the end, the restored place, the turn
+  rail), and a view in the transcript loads again when it comes back into
+  sight.
 - **Voice dictation in the client**, over the transcription the Server
   serves; hands-free conversation needs voice activity on top.
 - **A picture on the tile of a held BMP.** A BMP held in the composer
@@ -404,10 +410,6 @@ person's decision or on a step outside the repository.
 - **The theme update over a broken Marketplace theme.** The update at start
   and every six hours lists only the Marketplace theme folders with a whole
   manifest, so it never repairs a broken one; Install on its page does.
-- **The tab hover card's place.** The card lands about 1.3px left of the
-  hovered tab for each tab before it: `settledLeft` in `TabStrip.tsx`
-  shares the strip's width out by flex with the tabs' own insets left in,
-  where flex shares only what the insets leave.
 - **Media rows for video**, once a video runtime family exists.
 - **A product tour; importing data from another AI app; restoring a
   profile from another machine.**
