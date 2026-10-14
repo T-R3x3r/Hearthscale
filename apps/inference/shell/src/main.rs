@@ -133,6 +133,8 @@ fn main() {
             }
             if show || !no_tray {
                 show_window(app.handle());
+            } else {
+                hide_window(app.handle());
             }
 
             // The taskbar reads the live window icon. icon-win-256.png is
@@ -154,7 +156,7 @@ fn main() {
             // the real exit.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                hide_window(window.app_handle());
             }
         })
         .run(tauri::generate_context!())
@@ -166,8 +168,19 @@ fn show_window(app: &AppHandle) {
         // A minimized window takes focus without coming back, so the raise
         // is unminimize, show and focus in that order.
         let _ = window.unminimize();
+        let _ = window.as_ref().show();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+/// Hides the window and its page. WebView2 counts the page of a hidden
+/// window as seen, and the page then keeps drawing and reading the daemon;
+/// a hidden page is hidden to the document too, which stops both.
+fn hide_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+        let _ = window.as_ref().hide();
     }
 }
 

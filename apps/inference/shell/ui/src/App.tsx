@@ -214,22 +214,25 @@ export function App() {
   // whenever a stream opens, which is also how a dashboard that painted
   // before the daemon's listener finds it. It reads again on a tick as
   // well, because the numbers that move on their own — the engine's tokens
-  // per second, how long a model has been idle — raise no frame, and a
-  // window nobody is looking at reads nothing.
+  // per second, how long a model has been idle — raise no frame. A window
+  // nobody is looking at reads nothing, and reads at once when it shows.
   useEffect(() => {
     if (stopped) {
       setHost(null);
       return;
     }
     reconnect();
-    void refresh();
-    const stop = subscribe(() => void refresh());
-    const timer = setInterval(() => {
+    const seen = () => {
       if (!document.hidden) void refresh();
-    }, 3000);
+    };
+    seen();
+    const stop = subscribe(seen);
+    const timer = setInterval(seen, 3000);
+    document.addEventListener('visibilitychange', seen);
     return () => {
       stop();
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', seen);
     };
   }, [refresh, stopped]);
 

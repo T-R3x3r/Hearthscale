@@ -64,9 +64,10 @@ export function TitleBar() {
         >
           {maximized ? <WinRestoreGlyph /> : <WinMaxGlyph />}
         </CaptionButton>
-        {/* Closing the window leaves the daemon serving; the tray and the
-            nav's own Quit own the real exit. */}
-        <CaptionButton label="Close" danger onClick={() => void window.hide()}>
+        {/* Closing the window leaves the daemon serving and hides the
+            window with its page; the tray and the nav's own Quit own the
+            real exit. */}
+        <CaptionButton label="Close" danger onClick={() => void window.close()}>
           <WinCloseGlyph />
         </CaptionButton>
       </span>
