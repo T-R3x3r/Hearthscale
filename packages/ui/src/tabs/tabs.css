@@ -1,19 +1,27 @@
 /* A lane's strip: today's panel tabs, sharing the lane's width in the
    shape the strip found. A tab with its whole title is at least that wide,
-   a cut one at least its mark and the least of a title, and one with its
-   mark alone just that. A pointer on a tab widens it and shows its close
-   mark. */
+   the tab on screen with room for its close mark too, a cut one at least
+   its mark and the least of a title, and one with its mark alone just
+   that. A pointer on a tab shows its close mark and moves nothing. A strip
+   of marks too wide for its lane scrolls under the wheel and stops at a
+   tab's edge; its faded ends say there is more, and it shows no
+   scrollbar. */
 .hs-lane .hs-lane-tabs {
   flex: 1 1 auto;
   align-items: center;
   padding-top: 0;
+  scroll-snap-type: x mandatory;
+}
+
+.hs-shell .hs-lane .hs-lane-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .hs-lane .hs-lane-tab {
   flex: 1 1 0;
   min-width: min-content;
+  scroll-snap-align: start;
   transition:
-    flex-grow var(--dur) var(--ease-out),
     background var(--dur) var(--ease-out),
     box-shadow var(--dur) var(--ease-out),
     color var(--dur) var(--ease-out);
@@ -21,6 +29,10 @@
 
 .hs-lane .hs-lane-tab[data-fit='full'] {
   min-width: var(--tab-whole);
+}
+
+.hs-lane .hs-lane-tab[data-fit='full'][data-sel='true'] {
+  min-width: var(--tab-open);
 }
 
 .hs-lane .hs-lane-tab[data-fit='cut'] {
@@ -33,25 +45,21 @@
   overflow: hidden;
 }
 
-.hs-lane .hs-lane-tab[data-hover='true']:not([data-fit='mark']) {
-  flex-grow: var(--tab-grow-hover);
-}
-
-/* Beside tabs of marks, a tab with its whole title keeps to its width. */
+/* Beside tabs of marks, a tab with its whole title keeps to its width and
+   its close mark's and a cut one to the width the strip gave it. */
 .hs-lane .hs-lane-tabs:has(> [data-fit='mark']) > .hs-lane-tab[data-fit='full'] {
-  flex-grow: 0;
+  flex: 0 1 var(--tab-open);
 }
 
-/* A hovered tab with its whole title makes room for its close mark; while
-   a tab of marks is hovered, the others' titles may give way. */
-.hs-lane .hs-lane-tab[data-fit='full'][data-hover='true'] {
-  min-width: var(--tab-open);
+.hs-lane .hs-lane-tabs:has(> [data-fit='mark']) > .hs-lane-tab[data-fit='cut'] {
+  flex: 0 1 var(--tab-cut-w);
+  min-width: min(var(--tab-cut-w), calc(var(--tab-bare) + var(--tab-text-min)));
 }
 
-.hs-lane
-  .hs-lane-tabs:has(> [data-fit='mark'][data-hover='true'])
-  > .hs-lane-tab[data-fit='full']:not([data-hover='true']) {
-  min-width: calc(var(--tab-bare) + var(--tab-text-min));
+/* While the lane's fan is unfolded the titles give way to it, so the
+   strip keeps its shape. */
+.hs-lane:has(> .hs-lane-fan[data-open='true']) .hs-lane-tab:not([data-fit='mark']) {
+  min-width: var(--tab-bare);
 }
 
 /* A tab with its mark alone keeps its title laid out unseen, where the
@@ -90,6 +98,19 @@
 
 .hs-lane-tab[data-hover='true'] > .hs-tab-close {
   display: grid;
+}
+
+/* On a tab of marks the close mark is a badge on its top right corner,
+   inside the tab, so the tab keeps its width. */
+.hs-lane-tab[data-fit='mark'] > .hs-tab-close {
+  position: absolute;
+  top: calc(var(--space) * 0.5);
+  right: calc(var(--space) * 0.5);
+  width: calc(var(--space) * 3.5);
+  height: calc(var(--space) * 3.5);
+  border-radius: var(--r-round);
+  background: var(--card);
+  box-shadow: var(--gloss-edge);
 }
 
 /* The plus where the strip or the breadcrumb has no room for it. */

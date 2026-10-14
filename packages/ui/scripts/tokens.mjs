@@ -60,7 +60,7 @@ const reduced = block('  @media (prefers-reduced-motion: reduce) {\n    .hs-shel
 
 /** Written on the element at run time or by the desktop, never by a sheet. */
 const RUNTIME =
-  /^--(gs|chat-size|hue|share|compose-height|b\d-[a-z]|fan-(n|k)|tab-(whole|open|bare))$/;
+  /^--(gs|chat-size|hue|share|compose-height|b\d-[a-z]|fan-(n|k)|tab-(whole|open|bare|cut-w))$/;
 
 /** Whether a value is a colour: a literal, a mix, an RGB triplet, or a
  *  token that holds one. A gradient carries geometry, so it belongs to the

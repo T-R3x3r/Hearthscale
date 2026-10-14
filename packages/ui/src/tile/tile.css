@@ -124,9 +124,11 @@
   font-weight: var(--fw-strong);
 }
 
-/* The plus after the last tab shows while the pointer is over the lane or
-   the keyboard's focus is in it. */
+/* The plus after the last tab, a tab's height, shows while the pointer is
+   over the lane or the keyboard's focus is in it. */
 .hs-lane-plus {
+  width: var(--h-tab);
+  height: var(--h-tab);
   opacity: var(--lane-plus-alpha);
   transition: opacity var(--dur) var(--ease-out);
 }
@@ -136,10 +138,11 @@
   opacity: 1;
 }
 
-/* The tile's controls: a fan of lane buttons at the lane's right end. The
-   menu's button keeps its hover plate while the menu is open. */
+/* The tile's controls: a fan of lane buttons a tab's height at the lane's
+   right end. The menu's button keeps its hover plate while the menu is
+   open. */
 .hs-lane-fan {
-  --fan-size: calc(var(--space) * 7);
+  --fan-size: var(--h-tab);
   --fan-gap: var(--gap-label);
   --fan-arrow-at: calc(var(--space) * 0.5);
 }

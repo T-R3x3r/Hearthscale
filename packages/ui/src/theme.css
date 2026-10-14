@@ -324,14 +324,14 @@
        window's sides, the rail and the tiles; the lane above a tile at
        the window's top, which is the caption controls' height, and the
        lane of a tile below; a tab, its hover card's width, how far the
-       card fades as it glides to another tab, how much a hovered tab
-       grows, the least of a title a cut tab shows and how far cut words
-       fade out at their end; the hairline between two lanes and how much of it shows;
-       how much of a lane's plus shows while the pointer is elsewhere;
-       the gap between tiles and how far a divider's grab area reaches
-       into each; a tile's least size; the width of the shell's own
-       navigation; how small a fan's button waits behind its fold, as a
-       share of its side; and how much of a pressed rung's mark shows. */
+       card fades as it glides to another tab, the least of a title a cut
+       tab shows and how far cut words fade out at their end; the hairline
+       between two lanes and how much of it shows; how much of a lane's
+       plus shows while the pointer is elsewhere; the gap between tiles and
+       how far a divider's grab area reaches into each; a tile's least
+       size; the width of the shell's own navigation; how small a fan's
+       button waits behind its fold, as a share of its side; and how much
+       of a pressed rung's mark shows. */
     --w-rail: calc(var(--space) * 14);
     --icon-ctl-rail: calc(var(--space) * 10);
     --gap-rail: var(--space);
@@ -341,7 +341,6 @@
     --h-tab: calc(var(--space) * 7.5);
     --tabcard-w: calc(var(--space) * 80);
     --tabcard-dip: 0.82;
-    --tab-grow-hover: 1.35;
     --tab-text-min: calc(var(--space) * 12);
     --tab-fade: calc(var(--space) * 4);
     --h-lane-rule: calc(var(--space) * 6);
@@ -505,11 +504,11 @@
        Marketplace plate, the strength of a counted country's gold on a
        map and of the start of its scale, the count of a fan's buttons and
        of one button its distance from the fold, a strip tab's width with
-       its whole title, with that and its close mark, and with its mark
-       alone, and the four blobs of an
-       entry's banner, each its swatch's hue, lightness and chroma, its
-       width and height, its offset from the centre, its height on the
-       banner and its strength. */
+       its whole title, with that and its close mark, with its mark alone
+       and, cut beside tabs of marks, the width the strip gave it, and the
+       four blobs of an entry's banner, each its swatch's hue, lightness
+       and chroma, its width and height, its offset from the centre, its
+       height on the banner and its strength. */
     --hue: 0;
     --share: 1;
     --fan-n: 1;
@@ -517,6 +516,7 @@
     --tab-whole: 0px;
     --tab-open: 0px;
     --tab-bare: 0px;
+    --tab-cut-w: 0px;
     --b1-h: 0;
     --b1-l: 0;
     --b1-c: 0;

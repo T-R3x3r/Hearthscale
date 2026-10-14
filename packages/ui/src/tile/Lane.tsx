@@ -180,14 +180,19 @@ export function Lane(props: LaneProps) {
   const latestRefit = useRef(refit);
   latestRefit.current = refit;
   useLayoutEffect(refit);
+  // The lane's width sets the shape; the breadcrumb's own width, which the
+  // unfolded fan narrows, sets which words are cut.
+  const lone = only !== null;
   useEffect(() => {
     const el = lane.current;
     if (!el) return;
     const sizes = new ResizeObserver(() => latestRefit.current());
     sizes.observe(el);
+    const box = el.querySelector(':scope > .hs-lane-crumb');
+    if (box) sizes.observe(box);
     void document.fonts.ready.then(() => latestRefit.current());
     return () => sizes.disconnect();
-  }, []);
+  }, [lone]);
 
   return (
     <div

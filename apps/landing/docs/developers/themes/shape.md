@@ -106,7 +106,6 @@ tile layout changes and appearing content do not animate.
 | `--dur-stagger`           | The delay between the buttons of a folded group as they unfold, such as the tile controls at the end of a lane and the system buttons at the foot of the rail. |
 | `--dur-scroll`            | The time a label that is too long for its place takes to scroll by one pixel.                                                                                  |
 | `--ease-out`              | The easing curve for interface transitions and entry animations.                                                                                               |
-| `--tab-grow-hover`        | How much wider a hovered tab grows, as a factor.                                                                                                               |
 | `--press`, `--press-fade` | What the icon inside a pressed button does: a transform, and its opacity. `none` and `1` by default.                                                           |
 | `--hov-lift`              | What a hovered button, row or chip does: a transform. `none` by default.                                                                                       |
 
