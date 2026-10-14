@@ -155,6 +155,11 @@ export function TabStrip({
       active: at,
     });
     els.forEach((tab, i) => tab.style.setProperty('--tab-w', `${shape.widths[i]!}px`));
+    const widths = shape.widths.reduce((a, b) => a + b, 0) + gap * (els.length - 1);
+    el.style.setProperty(
+      '--strip-w',
+      `${widths + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)}px`,
+    );
     const next = Object.fromEntries(els.map((tab, i) => [tab.dataset.tab!, shape.fits[i]!]));
     setFit((was) => (was && Object.keys(next).every((id) => was[id] === next[id]) ? was : next));
     markCut(el.querySelectorAll<HTMLElement>(':scope > [data-tab] > .hs-tab-label'));

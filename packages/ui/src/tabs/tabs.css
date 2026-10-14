@@ -1,5 +1,5 @@
-/* A lane's strip: today's panel tabs, as wide as they are, each at the
-   width the strip found for it, with the plus after the last. A tab with
+/* A lane's strip: today's panel tabs, at the width the strip found for
+   them, each at its own, with the plus after the last. A tab with
    its whole title gives way to no less than that, the tab on screen to no
    less than that and its close mark, a cut one to no less than its mark
    and the least of a title, and one with its mark alone keeps its width.
@@ -7,7 +7,7 @@
    marks too wide for its room scrolls under the wheel and stops at a tab's
    edge; its faded ends say there is more, and it shows no scrollbar. */
 .hs-lane .hs-lane-tabs {
-  flex: 0 1 auto;
+  flex: 0 1 var(--strip-w);
   align-items: center;
   padding-top: 0;
   scroll-snap-type: x mandatory;
