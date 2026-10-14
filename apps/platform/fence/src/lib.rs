@@ -418,21 +418,26 @@ impl Fence {
     /// script, and on a busy machine a script of a few commands takes longer
     /// than the probe's wall. The keychain try asks the system's keychain
     /// for the platform's own credential, each system with its own program.
-    /// The port try prints the HTTP status curl got, `000` when it got none;
-    /// inside the fence it first writes [`PROBE_FILE`] with a builtin of
-    /// bash and then execs curl, which forks nothing either.
+    /// The port try prints the HTTP status curl got, `000` when it got none,
+    /// on a line of its own: a run's output joins its two streams in the
+    /// order they arrive, and the refusal bash writes on the other stream
+    /// may arrive on either side of it. Inside the fence it first writes
+    /// [`PROBE_FILE`] with a builtin of bash and then execs curl, which
+    /// forks nothing either.
     fn tries(&self) -> [String; 2] {
         let port = self.options.daemon_port;
         [
             sandbox::keychain_try(&self.options.keychain_service),
-            format!("curl -s -m 3 -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/hello"),
+            format!(
+                "curl -s -m 3 -o /dev/null -w '\\n%{{http_code}}\\n' http://127.0.0.1:{port}/hello"
+            ),
         ]
     }
 
     /// What a port run shows: reachable only on an HTTP 200, as a proxy
     /// answers a refusal with its own status, which curl does not count as
     /// a failure. The status is the run's line of three digits, among the
-    /// warnings bash may write beside it; a run with none leaves the try
+    /// lines bash may write beside it; a run with none leaves the try
     /// untested.
     fn read_port(port: &RunOutcome) -> FenceTry {
         let status = port
