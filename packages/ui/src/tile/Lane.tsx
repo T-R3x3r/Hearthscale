@@ -1,18 +1,28 @@
 /**
  * A tile's lane: the tile's own controls and nothing an app draws. With one
  * tab it is a plain breadcrumb, the app's name and the title, which shows
- * only where it differs from the name, and the close mark of a tab on
- * screen; from the second tab on it is the strip. The plus follows, shown
- * while the pointer is over the lane or the keyboard's focus is in it. At
- * the right end a fan holds Maximize (or Restore), Split and the tile
- * menu, which sits in the fold's place; the fan stays unfolded while the
- * menu is open. A lane at the workspace's top edge is the window's title
- * row: its empty part drags the window, and the top-right one leaves the
- * system's caption buttons free. Each control is a button the keyboard
- * reaches and presses with Enter or Space; the breadcrumb takes the focus
- * as a strip's tab on screen does, and Delete closes its tab.
+ * only where it differs from the name, and its close mark under the
+ * pointer; a narrow lane cuts the title at its end, then drops it, then
+ * cuts and drops the name. From the second tab on it is the strip. The
+ * plus follows where it fits, shown while the pointer is over the lane or
+ * the keyboard's focus is in it. At the right end a fan holds Maximize (or
+ * Restore), Split and the tile menu, which sits in the fold's place; the
+ * fan stays unfolded while the menu is open. A lane at the workspace's top
+ * edge is the window's title row: its empty part drags the window, and the
+ * top-right one leaves the system's caption buttons free. Each control is
+ * a button the keyboard reaches and presses with Enter or Space; the
+ * breadcrumb takes the focus as a strip's tab on screen does, and Delete
+ * closes its tab.
  */
-import type { MouseEvent, PointerEvent, ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { Fan, type FanItem } from '../fan/Fan.js';
 import { pressOnKey } from '../press.js';
 import {
@@ -24,6 +34,7 @@ import {
   SplitGlyph,
 } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
+import { fitCrumb, markCut, wordsWidth, type CrumbFit } from '../tabs/fit.js';
 import { TabStrip } from '../tabs/TabStrip.js';
 import { TitleField } from '../tabs/TitleField.js';
 import type { LaneControl, TabDescriptor } from '../workspace/types.js';
@@ -122,17 +133,77 @@ export function Lane(props: LaneProps) {
   ];
   const only = tabs.length === 1 ? tabs[0]! : null;
   const closes = only !== null && !(props.alone && only.tab.blank);
+
+  const lane = useRef<HTMLDivElement | null>(null);
+  const [crumb, setCrumb] = useState<{ fit: CrumbFit; plus: boolean } | null>(null);
+  /** Finds the breadcrumb's shape for the lane's width, beside the folded
+   *  fan, and marks the words it cuts. A title edited in place keeps the
+   *  shape it had. */
+  const refit = () => {
+    const el = lane.current;
+    const box = el?.querySelector<HTMLElement>(':scope > .hs-lane-crumb');
+    if (!el || !box || props.renaming !== null) return;
+    const laneStyle = getComputedStyle(el);
+    const gap = parseFloat(laneStyle.columnGap) || 0;
+    const fold = el.querySelector<HTMLElement>(':scope > .hs-fan > .hs-fan-item:last-child');
+    const plusEl = el.querySelector<HTMLElement>(':scope > .hs-lane-plus');
+    const style = getComputedStyle(box);
+    const inner = parseFloat(style.columnGap) || 0;
+    const app = box.querySelector<HTMLElement>(':scope > .hs-lane-crumb-app')!;
+    const title = box.querySelector<HTMLElement>(':scope > .hs-lane-crumb-title');
+    const slash = box.querySelector<HTMLElement>(':scope > .hs-breadcrumb-separator');
+    const bare =
+      parseFloat(style.paddingLeft) +
+      parseFloat(style.paddingRight) +
+      box.querySelector<HTMLElement>(':scope > .hs-toolbar-mark')!.getBoundingClientRect().width;
+    const head =
+      bare +
+      inner +
+      wordsWidth(app) +
+      (slash ? inner + slash.getBoundingClientRect().width + inner : 0);
+    const shape = fitCrumb({
+      room:
+        el.clientWidth -
+        parseFloat(laneStyle.paddingLeft) -
+        parseFloat(laneStyle.paddingRight) -
+        (fold?.offsetWidth ?? 0) -
+        2 * gap,
+      whole: title ? head + wordsWidth(title) : head,
+      head,
+      bare,
+      cut: el.querySelector<HTMLElement>(':scope > .hs-lane-probe')!.offsetWidth,
+      plus: plusEl ? parseFloat(getComputedStyle(plusEl).width) + gap : 0,
+    });
+    setCrumb((was) => (was && was.fit === shape.fit && was.plus === shape.plus ? was : shape));
+    markCut([app, ...(title ? [title] : [])]);
+  };
+  const latestRefit = useRef(refit);
+  latestRefit.current = refit;
+  useLayoutEffect(refit);
+  useEffect(() => {
+    const el = lane.current;
+    if (!el) return;
+    const sizes = new ResizeObserver(() => latestRefit.current());
+    sizes.observe(el);
+    void document.fonts.ready.then(() => latestRefit.current());
+    return () => sizes.disconnect();
+  }, []);
+
   return (
     <div
+      ref={lane}
       className="hs-lane"
       data-row={props.top ? 'top' : 'low'}
       data-caption={props.caption ? 'true' : undefined}
+      data-plus={only && crumb && !crumb.plus ? 'false' : undefined}
     >
       {only ? (
         <>
+          <span className="hs-lane-probe" aria-hidden="true" />
           <div
             className="hs-lane-crumb"
             data-tab={only.id}
+            data-fit={crumb?.fit ?? 'full'}
             tabIndex={0}
             onPointerDown={(e) => props.onPress(only.id, e)}
             onDoubleClick={() => props.onRenameStart(only.id)}

@@ -48,8 +48,12 @@
 }
 
 /* One tab: the app's name and the title, the slash between them. The
-   title gives way first, then the name, down to the mark. */
+   title gives way first, then the name, down to the mark: cut words fade
+   out at their end, and a part the lane has no room for is laid out unseen
+   for the lane to measure. The close mark shows under the pointer. */
 .hs-lane-crumb {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: var(--gap-inline);
@@ -73,11 +77,27 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .hs-lane-crumb > .hs-lane-crumb-title {
   flex: 0 1000 auto;
+  text-overflow: clip;
+}
+
+.hs-lane-crumb[data-fit='app'] > :is(.hs-breadcrumb-separator, .hs-lane-crumb-title),
+.hs-lane-crumb[data-fit='mark']
+  > :is(.hs-lane-crumb-app, .hs-breadcrumb-separator, .hs-lane-crumb-title) {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hs-lane-crumb > .hs-tab-close {
+  display: none;
+}
+
+.hs-lane-crumb:is(:hover, :focus-visible) > .hs-tab-close {
+  display: grid;
 }
 
 .hs-lane-crumb:focus-visible {

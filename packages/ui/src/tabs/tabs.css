@@ -1,6 +1,8 @@
-/* A lane's strip: today's panel tabs, sharing the lane's width. A pointer
-   on a tab widens it, and its close mark shows on it and on the tab on
-   screen. */
+/* A lane's strip: today's panel tabs, sharing the lane's width in the
+   shape the strip found. A tab with its whole title is at least that wide,
+   a cut one at least its mark and the least of a title, and one with its
+   mark alone just that. A pointer on a tab widens it and shows its close
+   mark. */
 .hs-lane .hs-lane-tabs {
   flex: 1 1 auto;
   align-items: center;
@@ -17,8 +19,56 @@
     color var(--dur) var(--ease-out);
 }
 
-.hs-lane .hs-lane-tab[data-hover='true'] {
+.hs-lane .hs-lane-tab[data-fit='full'] {
+  min-width: var(--tab-whole);
+}
+
+.hs-lane .hs-lane-tab[data-fit='cut'] {
+  min-width: calc(var(--tab-bare) + var(--tab-text-min));
+}
+
+.hs-lane .hs-lane-tab[data-fit='mark'] {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+}
+
+.hs-lane .hs-lane-tab[data-hover='true']:not([data-fit='mark']) {
   flex-grow: var(--tab-grow-hover);
+}
+
+/* Beside tabs of marks, a tab with its whole title keeps to its width. */
+.hs-lane .hs-lane-tabs:has(> [data-fit='mark']) > .hs-lane-tab[data-fit='full'] {
+  flex-grow: 0;
+}
+
+/* A hovered tab with its whole title makes room for its close mark; while
+   a tab of marks is hovered, the others' titles may give way. */
+.hs-lane .hs-lane-tab[data-fit='full'][data-hover='true'] {
+  min-width: var(--tab-open);
+}
+
+.hs-lane
+  .hs-lane-tabs:has(> [data-fit='mark'][data-hover='true'])
+  > .hs-lane-tab[data-fit='full']:not([data-hover='true']) {
+  min-width: calc(var(--tab-bare) + var(--tab-text-min));
+}
+
+/* A tab with its mark alone keeps its title laid out unseen, where the
+   strip still measures it. */
+.hs-lane-tab[data-fit='mark'] > .hs-tab-label {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The least of a title a tab shows, which the strip measures. */
+.hs-lane-probe {
+  position: absolute;
+  width: var(--tab-text-min);
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .hs-lane-tab-mark {
@@ -38,8 +88,19 @@
   display: none;
 }
 
-.hs-lane-tab:is([data-sel='true'], [data-hover='true']) > .hs-tab-close {
+.hs-lane-tab[data-hover='true'] > .hs-tab-close {
   display: grid;
+}
+
+/* The plus where the strip or the breadcrumb has no room for it. */
+:is(.hs-lane, .hs-lane-tabs)[data-plus='false'] > .hs-lane-plus {
+  display: none;
+}
+
+/* Words a tab or a breadcrumb cuts fade out at their end. */
+.hs-lane :is(.hs-tab-label, .hs-lane-crumb-app, .hs-lane-crumb-title)[data-cut] {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--tab-fade)), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--tab-fade)), transparent);
 }
 
 /* The hover card, directly under the hovered tab: it fades in and out,

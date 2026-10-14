@@ -1,14 +1,15 @@
 /**
  * A tile's strip of tabs, from its second tab on: the tabs share the
- * lane's width. The tab on screen is the selected plate with its
- * close mark; the hovered tab widens and shows its close mark, and the
- * workspace shows its hover card under it. A tab that opens widens from
- * nothing, and a tab that closes stays where it stood while it narrows to
- * nothing; its neighbours and the plus follow. A strip too narrow for its
- * tabs shrinks their titles first, then shows only their marks, then
- * scrolls. The strip is a tab list: the tab on screen takes the keyboard's
- * focus, the arrow keys bring its neighbours forward, Enter or Space brings
- * a focused tab forward and Delete closes it.
+ * lane's width in the first shape `fitStrip` finds that fits, so the title
+ * on screen gives way last, and a title cut at its end fades out there.
+ * The tab on screen is the selected plate; the hovered tab widens and
+ * shows its close mark, and the workspace shows its hover card under it.
+ * A tab that opens widens from nothing, and a tab that closes stays where
+ * it stood while it narrows to nothing; its neighbours and the plus
+ * follow. A strip of marks too wide for its lane scrolls. The strip is a
+ * tab list: the tab on screen takes the keyboard's focus, the arrow keys
+ * bring its neighbours forward, Enter or Space brings a focused tab
+ * forward and Delete closes it.
  */
 import {
   useEffect,
@@ -24,6 +25,7 @@ import { easeOut, tokenMs } from '../motion/motion.js';
 import { CloseGlyph } from '../shell-icons.js';
 import type { TabDescriptor } from '../workspace/types.js';
 import { DrivenDot } from './DrivenDot.js';
+import { fitStrip, markCut, wordsWidth, type TabFit } from './fit.js';
 import { TitleField } from './TitleField.js';
 
 /** The widths flex gives tabs of the given grow factors on `free` pixels,
@@ -47,6 +49,33 @@ function flexWidths(free: number, grows: number[], max: number): number[] {
     });
     if (!capped) return widths;
   }
+}
+
+/** A tab's width with its whole title, with its whole title and its
+ *  close mark, both at most its sheet's widest, and with its mark alone. */
+function sizesOf(tab: HTMLElement): { whole: number; open: number; bare: number } {
+  const style = getComputedStyle(tab);
+  const gap = parseFloat(style.columnGap) || 0;
+  let bare = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  let words = 0;
+  let close = 0;
+  let parts = 0;
+  for (const child of tab.children) {
+    if (child.classList.contains('hs-tab-close')) {
+      close = gap + parseFloat(getComputedStyle(child).width);
+      continue;
+    }
+    if (child.classList.contains('hs-tab-label')) {
+      words = wordsWidth(child);
+      continue;
+    }
+    bare += child.getBoundingClientRect().width;
+    parts++;
+  }
+  bare += gap * Math.max(0, parts - 1);
+  const max = parseFloat(style.maxWidth) || Infinity;
+  const whole = bare + gap + words;
+  return { whole: Math.min(max, whole), open: Math.min(max, whole + close), bare };
 }
 
 /** A tab's box held at `width`, with the insets its sheet gives it. */
@@ -91,19 +120,32 @@ function settledLeft(strip: HTMLElement, id: string): number {
   const grow = parseFloat(style.getPropertyValue('--tab-grow-hover')) || 1;
   const max = parseFloat(getComputedStyle(tabs[0]!).maxWidth) || Infinity;
   const plus = strip.querySelector<HTMLElement>(':scope > .hs-lane-plus');
+  // A tab of marks keeps its width, and the hovered one gains its close
+  // mark; the others share what is left.
+  const bare = tabs.map((el) => el.dataset.fit === 'mark');
+  const close = parseFloat(getComputedStyle(tabs[index]!.querySelector('.hs-tab-close')!).width);
+  const fixed = tabs.reduce(
+    (sum, el, i) =>
+      bare[i] ? sum + el.getBoundingClientRect().width + (i === index ? close + gap : 0) : sum,
+    0,
+  );
   const free =
     strip.clientWidth -
     parseFloat(style.paddingLeft) -
     parseFloat(style.paddingRight) -
     gap * (tabs.length - 1) -
-    (plus ? plus.offsetWidth + gap : 0);
-  const widths = flexWidths(
+    (plus && plus.offsetWidth ? plus.offsetWidth + gap : 0) -
+    fixed;
+  const shares = flexWidths(
     free,
-    tabs.map((_, i) => (i === index ? grow : 1)),
+    tabs.flatMap((_, i) => (bare[i] ? [] : [i === index ? grow : 1])),
     max,
   );
   let x = box.left + parseFloat(style.paddingLeft) - strip.scrollLeft;
-  for (let i = 0; i < index; i++) x += widths[i]! + gap;
+  let shared = 0;
+  for (let i = 0; i < index; i++) {
+    x += (bare[i] ? tabs[i]!.getBoundingClientRect().width : shares[shared++]!) + gap;
+  }
   return x;
 }
 
@@ -146,6 +188,55 @@ export function TabStrip({
   const strip = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [fade, setFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
+  const [fit, setFit] = useState<{ tabs: Record<string, TabFit>; plus: boolean } | null>(null);
+
+  /** Finds the strip's shape for its width and its tabs' titles, writes
+   *  each tab's two widths for its sheet, and marks the titles it cuts.
+   *  A title edited in place keeps the shape it had. */
+  const refit = () => {
+    const el = strip.current;
+    if (!el || renaming !== null) return;
+    const els = [...el.querySelectorAll<HTMLElement>(':scope > [data-tab]:not([data-leaving])')];
+    const at = els.findIndex((tab) => tab.dataset.tab === active);
+    if (at < 0) return;
+    const style = getComputedStyle(el);
+    const gap = parseFloat(style.columnGap) || 0;
+    const sizes = els.map(sizesOf);
+    els.forEach((tab, i) => {
+      tab.style.setProperty('--tab-whole', `${sizes[i]!.whole}px`);
+      tab.style.setProperty('--tab-open', `${sizes[i]!.open}px`);
+      tab.style.setProperty('--tab-bare', `${sizes[i]!.bare}px`);
+    });
+    const plusEl = el.querySelector<HTMLElement>(':scope > .hs-lane-plus');
+    const shape = fitStrip({
+      room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      gap,
+      // The tab on screen keeps room for its close mark.
+      whole: sizes.map((s, i) => (i === at ? s.open : s.whole)),
+      bare: sizes.map((s) => s.bare),
+      cut: el.querySelector<HTMLElement>(':scope > .hs-lane-probe')!.offsetWidth,
+      active: at,
+      plus: plusEl ? parseFloat(getComputedStyle(plusEl).width) + gap : 0,
+    });
+    const next = {
+      tabs: Object.fromEntries(els.map((tab, i) => [tab.dataset.tab!, shape.fits[i]!])),
+      plus: shape.plus,
+    };
+    setFit((was) =>
+      was &&
+      was.plus === next.plus &&
+      Object.keys(next.tabs).every((id) => was.tabs[id] === next.tabs[id])
+        ? was
+        : next,
+    );
+    markCut(el.querySelectorAll<HTMLElement>(':scope > [data-tab] > .hs-tab-label'));
+  };
+  const latestRefit = useRef(refit);
+  latestRefit.current = refit;
+  useLayoutEffect(refit);
+  useEffect(() => {
+    void document.fonts.ready.then(() => latestRefit.current());
+  }, []);
 
   const syncFade = () => {
     const el = strip.current;
@@ -172,7 +263,10 @@ export function TabStrip({
   useEffect(() => {
     const el = strip.current;
     if (!el) return;
-    const sizes = new ResizeObserver(() => showActive());
+    const sizes = new ResizeObserver(() => {
+      latestRefit.current();
+      showActive();
+    });
     sizes.observe(el);
     return () => sizes.disconnect();
   }, []);
@@ -262,12 +356,17 @@ export function TabStrip({
       className="hs-tabscroll hs-panel-tabs hs-lane-tabs"
       role="tablist"
       data-fade={fade}
+      data-plus={fit && !fit.plus ? 'false' : undefined}
       onScroll={syncFade}
+      onTransitionEnd={() =>
+        markCut(strip.current!.querySelectorAll<HTMLElement>(':scope > [data-tab] > .hs-tab-label'))
+      }
       onWheel={(e) => {
         if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
       }}
       onPointerLeave={() => hover(null)}
     >
+      <span className="hs-lane-probe" aria-hidden="true" />
       {list.map(({ id, tab, leaving: gone }) =>
         gone ? (
           <div
@@ -285,6 +384,7 @@ export function TabStrip({
             key={id}
             className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
             data-tab={id}
+            data-fit={fit?.tabs[id] ?? 'full'}
             data-sel={id === active ? 'true' : 'false'}
             data-hover={hovered === id && dragged === null ? 'true' : 'false'}
             role="tab"

@@ -20,6 +20,7 @@ import {
   MenuSurface,
   MItem,
   PencilGlyph,
+  PlusGlyph,
   popupRoot,
   RestoreGlyph,
   RunGlyph,
@@ -104,9 +105,9 @@ const SWAPS: { direction: Direction; label: string }[] = [
   { direction: 'down', label: 'Swap down' },
 ];
 
-/** The menu of a tile, from its lane: the four splits, a swap toward each
- *  side where a tile lies, Maximize or Restore, the in-place rename of the
- *  tab in front, and the tile's close. */
+/** The menu of a tile, from its lane: a new tab, the four splits, a swap
+ *  toward each side where a tile lies, Maximize or Restore, the in-place
+ *  rename of the tab in front, and the tile's close. */
 export function TileMenu() {
   const shell = useShell();
   const { menu, menuTarget, closeMenus } = shell.menus;
@@ -125,6 +126,12 @@ export function TileMenu() {
   };
   return (
     <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={220}>
+      <MItem
+        icon={<PlusGlyph size={14} />}
+        label="New tab"
+        onClick={run(() => workspace.plus(tile.id))}
+      />
+      <MDivider />
       {SPLITS.map(({ direction, label }) => (
         <MItem
           key={direction}
