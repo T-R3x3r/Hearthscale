@@ -1,11 +1,12 @@
 //! The event stream. Every event of the platform passes the one bus, and
 //! `GET /events` replays the durable entries after a cursor from the
-//! index, then follows the bus. A text delta joins the queued delta of the
-//! same part, so a burst of tokens takes one frame; no frame is ever
-//! dropped silently, so an overflow tells the client to resync. A stream
-//! lives as long as its token: an attachment that ended hears nothing
-//! more, and a stream that ends for any reason, a resync included, starts
-//! its attachment's grace.
+//! index, then follows the bus. A text delta waits in its stream up to a
+//! step for the deltas of the same part that follow it and goes as one
+//! frame with them, so a window draws a streaming reply a few words at a
+//! time; no frame is ever dropped silently, so an overflow tells the client
+//! to resync. A stream lives as long as its token: an attachment that ended
+//! hears nothing more, and a stream that ends for any reason, a resync
+//! included, starts its attachment's grace.
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
@@ -35,6 +36,10 @@ use crate::{Platform, Shared, bearer};
 
 /// How many frames one stream may queue before it is told to resync.
 const STREAM_QUEUE_MAX: usize = 256;
+
+/// The longest a text delta waits in a stream for the deltas of its part
+/// that follow it.
+const DELTA_STEP: Duration = Duration::from_millis(50);
 
 /// How often a quiet stream is pinged, which also notices an ended token.
 const PING: Duration = Duration::from_secs(15);
@@ -148,8 +153,26 @@ pub(crate) fn routes(platform: Shared, kept: Arc<KeptNotices>) -> Router {
 #[derive(Default)]
 struct Queue {
     frames: VecDeque<Arc<PlatformEvent>>,
+    /// When the last frame was queued as a frame of its own.
+    pushed: Option<Instant>,
     closed: bool,
     overflowed: bool,
+}
+
+impl Queue {
+    /// Until when the queue's one frame waits: a text delta alone waits a
+    /// step from its queueing for the deltas of its part, and goes at once
+    /// when any other frame queues behind it or the stream closes.
+    fn held_until(&self) -> Option<Instant> {
+        if self.closed
+            || self.frames.len() != 1
+            || !matches!(**self.frames.front()?, PlatformEvent::TextDelta { .. })
+        {
+            return None;
+        }
+        let until = self.pushed? + DELTA_STEP;
+        (Instant::now() < until).then_some(until)
+    }
 }
 
 /// What an open stream holds while it is open: its place on the bus, and
@@ -213,6 +236,7 @@ impl Follower {
         } else {
             queue.frames.push_back(event.clone());
         }
+        queue.pushed = Some(Instant::now());
         drop(queue);
         self.wake.notify_one();
     }
@@ -338,9 +362,15 @@ impl Writer {
                     }
                 }
                 Phase::Follow => {
-                    let (next, closed) = {
+                    let (next, closed, held) = {
                         let mut queue = self.follower.queue();
-                        (queue.frames.pop_front(), queue.closed)
+                        let held = queue.held_until();
+                        let next = if held.is_none() {
+                            queue.frames.pop_front()
+                        } else {
+                            None
+                        };
+                        (next, queue.closed, held)
                     };
                     if let Some(event) = next {
                         if let PlatformEvent::Entry { entry } = &*event
@@ -358,8 +388,10 @@ impl Writer {
                         continue;
                     }
                     let mut closing = self.platform.closing.clone();
+                    let held_until = held.unwrap_or_else(Instant::now);
                     tokio::select! {
                         () = self.follower.wake.notified() => {}
+                        () = tokio::time::sleep_until(held_until), if held.is_some() => {}
                         _ = self.ping.tick() => {
                             if self.follower.live() {
                                 return Some(Bytes::from_static(b": ping\n\n"));

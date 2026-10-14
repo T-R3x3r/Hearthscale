@@ -205,10 +205,11 @@ export function Chat(props: ChatProps) {
   // Whether the conversation handed work to helpers, whose changes then
   // move its rows.
   const handsOff = useRef(false);
-  // Deltas arrive per token and land in the stream's words. Word by word,
-  // the reply draws them once a frame; a block at a time, it draws the
-  // words up to their last finished block, at most once a step, so a block
-  // arrives whole and nothing else draws between the steps.
+  // Deltas arrive a few words at a time and land in the stream's words.
+  // Word by word, the reply draws them at the next frame; a block at a
+  // time, it draws the words up to their last finished block, at most once
+  // a step, so a block arrives whole and nothing else draws between the
+  // steps.
   const stream = useRef(idleStream());
   const repliesRef = useRef(props.replies);
   repliesRef.current = props.replies;
