@@ -3262,10 +3262,10 @@
   cursor: pointer;
 }
 
-/* A streaming reply arrives a block at a time; each new block fades in
-   once, as it is first drawn, so it does not pop. A settled reply that
-   opens again never fades. */
-.hs-md[data-streaming] > * {
+/* A reply that arrives a block at a time fades each new block in once,
+   as it is first drawn, so it does not pop. A reply that arrives word by
+   word, and a settled reply that opens again, never fade. */
+.hs-md[data-streaming='blocks'] > * {
   transition: opacity var(--dur-arrive) var(--ease-out);
 
   @starting-style {

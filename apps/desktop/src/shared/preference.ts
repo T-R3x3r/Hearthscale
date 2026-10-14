@@ -40,5 +40,6 @@ export function readAppearance(sharedDir: string): Appearance {
     chatSize: clamped(held.chatSize, CHAT_SIZE),
     icons: folder(held.icons),
     font: folder(held.font),
+    replies: held.replies === 'blocks' ? 'blocks' : 'tokens',
   };
 }

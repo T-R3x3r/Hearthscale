@@ -147,6 +147,13 @@ const FIXED: SettingsHit[] = [
     keywords: 'font typography',
   },
   {
+    id: 'replies',
+    page: 'appearance',
+    title: 'Replies appear',
+    sub: 'Word by word, or a paragraph at a time',
+    keywords: 'streaming tokens paragraphs answer',
+  },
+  {
     id: 'install',
     page: 'connectors',
     title: 'Install a connector',

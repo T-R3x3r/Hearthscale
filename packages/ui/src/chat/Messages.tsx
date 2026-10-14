@@ -557,8 +557,9 @@ export const AssistantRow = memo(function AssistantRow({
   reasoning: boolean;
   meta: boolean;
   links: MarkdownLinks;
-  /** The words are still arriving. */
-  streaming: boolean;
+  /** How the words show while they are still arriving; null once the
+   *  answer is whole. */
+  streaming: 'tokens' | 'blocks' | null;
 }) {
   return (
     <div className="hs-turn hs-assistant-turn" data-turn={id}>
@@ -571,13 +572,13 @@ export const AssistantRow = memo(function AssistantRow({
             <span className="hs-work-label">Thought</span>
           </span>
           <div className="hs-reasoning hs-scroll">
-            <Markdown links={links} streaming={streaming}>
+            <Markdown links={links} {...(streaming && { streaming })}>
               {text}
             </Markdown>
           </div>
         </div>
       ) : (
-        <Markdown links={links} streaming={streaming}>
+        <Markdown links={links} {...(streaming && { streaming })}>
           {text}
         </Markdown>
       )}

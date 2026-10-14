@@ -93,6 +93,9 @@ export interface ChatProps {
   /** `composer` draws the composer alone, at its own height, for a host
    *  that shows the conversation's transcript its own way or not at all. */
   layout: 'chat' | 'composer';
+  /** How a reply shows while it streams: its words as they arrive, drawn
+   *  once a frame, or a finished paragraph or code block at a time. */
+  replies: 'tokens' | 'blocks';
   /** The draft and the shelf, which the host keeps per conversation. */
   draft: JSONContent | null;
   onDraftChange: (draft: JSONContent) => void;
@@ -144,13 +147,14 @@ const RAIL_PAD = 10;
 const FOLLOW_BAND = 40;
 const ANCHOR_OFFSET = 24;
 const RECORD_DELAY_MS = 400;
-/** The least time between two draws of a streaming reply. */
+/** The least time between two draws of a reply that shows a finished
+ *  block at a time. */
 const STREAM_STEP_MS = 400;
 
-/** A streaming reply's words so far, the timer of its next draw, and when
- *  it last drew. */
+/** A streaming reply's words so far, the way to cancel its next draw, and
+ *  when it last drew. */
 function idleStream() {
-  return { text: '', reasoning: '', timer: null as ReturnType<typeof setTimeout> | null, drawn: 0 };
+  return { text: '', reasoning: '', cancel: null as (() => void) | null, drawn: 0 };
 }
 
 type ScrollMode = 'follow' | 'anchor' | 'free';
@@ -200,32 +204,31 @@ export function Chat(props: ChatProps) {
   // Whether the conversation handed work to helpers, whose changes then
   // move its rows.
   const handsOff = useRef(false);
-  // Deltas arrive per token and land in the stream's words; the reply
-  // draws the words up to their last finished block, at most once a step,
-  // so a block arrives whole and nothing else draws between the steps.
+  // Deltas arrive per token and land in the stream's words. Word by word,
+  // the reply draws them once a frame; a block at a time, it draws the
+  // words up to their last finished block, at most once a step, so a block
+  // arrives whole and nothing else draws between the steps.
   const stream = useRef(idleStream());
+  const repliesRef = useRef(props.replies);
+  repliesRef.current = props.replies;
 
   const drawStream = useCallback(() => {
     const held = stream.current;
-    held.timer = null;
+    held.cancel = null;
     held.drawn = performance.now();
-    setStreamText(readyText(held.text));
-    setStreamReasoning(readyText(held.reasoning));
+    const blocks = repliesRef.current === 'blocks';
+    setStreamText(blocks ? readyText(held.text) : held.text);
+    setStreamReasoning(blocks ? readyText(held.reasoning) : held.reasoning);
   }, []);
 
   const resetStream = useCallback(() => {
-    if (stream.current.timer !== null) clearTimeout(stream.current.timer);
+    stream.current.cancel?.();
     stream.current = idleStream();
     setStreamText('');
     setStreamReasoning('');
   }, []);
 
-  useEffect(
-    () => () => {
-      if (stream.current.timer !== null) clearTimeout(stream.current.timer);
-    },
-    [],
-  );
+  useEffect(() => () => stream.current.cancel?.(), []);
 
   const resetTurn = useCallback(() => {
     resetStream();
@@ -353,11 +356,17 @@ export function Chat(props: ChatProps) {
           const held = stream.current;
           if (event.reasoning) held.reasoning += event.delta;
           else held.text += event.delta;
-          if (held.timer === null) {
-            held.timer = setTimeout(
-              drawStream,
-              Math.max(0, held.drawn + STREAM_STEP_MS - performance.now()),
-            );
+          if (held.cancel === null) {
+            if (repliesRef.current === 'blocks') {
+              const timer = setTimeout(
+                drawStream,
+                Math.max(0, held.drawn + STREAM_STEP_MS - performance.now()),
+              );
+              held.cancel = () => clearTimeout(timer);
+            } else {
+              const frame = requestAnimationFrame(drawStream);
+              held.cancel = () => cancelAnimationFrame(frame);
+            }
           }
           return;
         }
@@ -618,7 +627,7 @@ export function Chat(props: ChatProps) {
   );
 
   const gliding = useRef(false);
-  gliding.current = live !== null;
+  gliding.current = live !== null && props.replies === 'blocks';
 
   // Where the view goes after the rows change: back to the reader's place
   // on a restored conversation, to the end while following, to the sent
@@ -1063,7 +1072,7 @@ export function Chat(props: ChatProps) {
             reasoning={row.reasoning === true}
             meta={row.meta}
             links={linksOf(row.turn)}
-            streaming={row.id === 'live:answer'}
+            streaming={row.id === 'live:answer' ? props.replies : null}
           />
         );
       case 'assistant-meta':

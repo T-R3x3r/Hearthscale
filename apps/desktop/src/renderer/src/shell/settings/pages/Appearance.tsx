@@ -678,6 +678,22 @@ export function AppearancePage() {
           />
         }
       />
+      <InfoRow
+        id="replies"
+        title="Replies appear"
+        value={
+          <SettingsSelect
+            value={prefs.replies}
+            options={[
+              { value: 'tokens', label: 'Word by word' },
+              { value: 'blocks', label: 'A paragraph at a time' },
+            ]}
+            onPick={(replies) =>
+              applyAppearance({ replies: replies === 'blocks' ? 'blocks' : 'tokens' })
+            }
+          />
+        }
+      />
     </>
   );
 }

@@ -7,6 +7,7 @@
  */
 import type { AppRecord, Ask } from '@hearthscale/contract';
 import { Chat, ModelPicker, PermissionLevelControl } from '@hearthscale/ui';
+import { useAppearance } from '../appearance.tsx';
 import { useShell } from './context.ts';
 import { keyOf } from './memory.ts';
 import { chatRecords } from './records.ts';
@@ -46,6 +47,7 @@ export function AppChat({
   movedAt?: number;
 }) {
   const { platform, sessions, memory, composer, chat, asks } = useShell();
+  const { replies } = useAppearance().prefs;
   const { levels, daemon, models, downloads, serverStarting, sessions: rows } = platform;
   const key = keyOf({ app: app.id, session });
   const held = memory.heldOf(key);
@@ -73,6 +75,7 @@ export function AppChat({
       app={app.id}
       {...(fresh && { project: fresh, ...(destination && { destination }) })}
       layout={layout}
+      replies={replies}
       draft={held.draft ?? null}
       onDraftChange={(draft) => memory.setDraftOf(key, draft)}
       quiet={!current}

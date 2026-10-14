@@ -160,21 +160,23 @@ const FENCED = /(?:^|\n) {0,3}(?:`{3}|~{3})/;
 export const Markdown = memo(function Markdown({
   children,
   links,
-  streaming = false,
+  streaming,
 }: {
   children: string;
   links: MarkdownLinks;
-  /** The reply is still arriving. */
-  streaming?: boolean;
+  /** How the reply shows while it is still arriving: its words as they
+   *  come, or a finished block at a time. */
+  streaming?: 'tokens' | 'blocks';
 }) {
-  const incremental = streaming && FENCED.test(children);
+  const arriving = streaming !== undefined;
+  const incremental = arriving && FENCED.test(children);
   const plugins = useMemo(
     () => (incremental ? [remarkGfm, incrementalMarkdown()] : WHOLE),
     [incremental],
   );
-  const state = useMemo(() => ({ links, streaming }), [links, streaming]);
+  const state = useMemo(() => ({ links, streaming: arriving }), [links, arriving]);
   return (
-    <div className="hs-md hs-assistant-text" data-streaming={streaming ? 'true' : undefined}>
+    <div className="hs-md hs-assistant-text" data-streaming={streaming}>
       <MarkdownState.Provider value={state}>
         <ReactMarkdown remarkPlugins={plugins} components={PARTS} urlTransform={keptUrl}>
           {children}

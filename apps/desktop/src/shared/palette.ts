@@ -27,6 +27,9 @@ export interface Appearance {
   /** The drop-in font's folder under `<shared>/fonts`, or null for the
    *  built-in stack. */
   font: string | null;
+  /** How a reply shows while it streams: its words as they arrive, or a
+   *  finished paragraph or code block at a time. */
+  replies: 'tokens' | 'blocks';
 }
 
 export const GLASS = { min: 40, max: 100, default: 70 };
