@@ -750,12 +750,6 @@ pub enum EntryBody {
         provider: String,
         error: Option<String>,
     },
-    #[serde(rename = "agent.part")]
-    AgentPart {
-        turn: String,
-        part_id: String,
-        text: String,
-    },
     #[serde(rename = "call.prepared")]
     CallPrepared {
         call_id: String,
@@ -928,6 +922,17 @@ pub enum EntryBody {
         turn: String,
         calls: Vec<String>,
     },
+}
+
+/// The words of the reply a turn is writing now, as far as they were
+/// kept: the session's one reply file, written again as they grow and gone
+/// once the reply is in the log, so a crash keeps them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplyDraft {
+    pub turn: String,
+    pub part_id: String,
+    pub text: String,
 }
 
 /// The turn a session ended last, and why.

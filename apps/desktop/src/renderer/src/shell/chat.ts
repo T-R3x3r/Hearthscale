@@ -175,6 +175,7 @@ export function useChat({
         ),
       views: keptPlace,
       entries: (id, path) => client.sessions.entries(id, path === 'leaf' ? { path: 'leaf' } : {}),
+      reply: (id) => client.sessions.reply(id),
       events: subscribeTurn,
       post: async (id, event) => {
         try {

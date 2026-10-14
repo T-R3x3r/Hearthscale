@@ -1,6 +1,6 @@
 //! The session store as the agent harness reads and appends to it.
 
-use contract::session::{Entry, EntryBody, SessionCell, SessionProcess};
+use contract::session::{Entry, EntryBody, ReplyDraft, SessionCell, SessionProcess};
 use ports::sessions::{AppendOptions, CreateOptions, SessionLog, SessionState, Summary};
 
 use crate::index::{ListOptions, SpawnedBy};
@@ -63,6 +63,18 @@ impl SessionLog for SessionStore {
 
     fn append(&self, id: &str, body: EntryBody, options: AppendOptions) -> Result<Entry, String> {
         SessionStore::append(self, id, body, options).map_err(|e| e.to_string())
+    }
+
+    fn keep_reply(&self, id: &str, reply: &ReplyDraft) -> Result<(), String> {
+        SessionStore::keep_reply(self, id, reply).map_err(|e| e.to_string())
+    }
+
+    fn reply(&self, id: &str) -> Result<Option<ReplyDraft>, String> {
+        SessionStore::reply(self, id).map_err(|e| e.to_string())
+    }
+
+    fn drop_reply(&self, id: &str) -> Result<(), String> {
+        SessionStore::drop_reply(self, id).map_err(|e| e.to_string())
     }
 
     fn create(&self, options: CreateOptions) -> Result<String, String> {

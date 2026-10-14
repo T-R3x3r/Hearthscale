@@ -44,6 +44,7 @@ pub fn routes() -> Router<Shared> {
         .route("/", post(create).get(list).delete(delete_all))
         .route("/{id}", get(read).patch(patch).delete(delete_one))
         .route("/{id}/entries", get(entries))
+        .route("/{id}/reply", get(reply))
         .route("/{id}/cells/{cell}/stop", post(stop_cell))
         .route("/{id}/processes/{process}/stop", post(stop_process))
         .route("/{id}/events", post(events))
@@ -653,6 +654,21 @@ async fn entries(
         .header(header::CONTENT_TYPE, "application/x-ndjson")
         .body(Body::from(lines))
         .unwrap_or_default())
+}
+
+/// The words of the reply the session's turn is writing, as far as they
+/// were kept; null while none is being written.
+async fn reply(
+    State(s): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    RouteId(Named { id }): RouteId<Named>,
+) -> Answer {
+    s.own_for(&caller, &id)?;
+    let reply = s
+        .store
+        .reply(&id)
+        .map_err(|e| s.fault("GET /sessions/reply", e))?;
+    ok(serde_json::to_value(reply).unwrap_or_default())
 }
 
 /// Stops one command that runs in the background, from its row.

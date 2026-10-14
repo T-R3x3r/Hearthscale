@@ -1,6 +1,6 @@
 /**
  * The turn engine against a scripted model: streamed text as `text.delta`
- * events, `agent.part` snapshots and the final `agent.message`; reasoning;
+ * events, the kept reply as it grows and the final `agent.message`; reasoning;
  * every core file tool and the shell through the model, with the exact
  * results and their effects on disk; bad calls; several calls in one
  * reply; a reply cut at its length; empty replies and provider errors;
@@ -36,7 +36,12 @@ import {
   until,
   type EntryOf,
 } from '../../lib/sessions.ts';
-import type { Entry, PlatformEvent, Session } from '../../../packages/contract/src/index.ts';
+import type {
+  Entry,
+  PlatformEvent,
+  ReplyDraft,
+  Session,
+} from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -193,7 +198,7 @@ async function loopbackAlias(target: string): Promise<{ url: string; close(): Pr
   };
 }
 
-test('streamed text arrives as text.delta events, agent.part snapshots and one agent.message', async () => {
+test('streamed text arrives as text.delta events, a kept reply that grows, and one agent.message', async () => {
   const s = await session('plain');
   const full = Array.from(
     { length: 40 },
@@ -201,7 +206,19 @@ test('streamed text arrives as text.delta events, agent.part snapshots and one a
   ).join(' ');
   model.queue({ text: full, chunkDelayMs: 5 });
   const mark = await rec.sync();
+  // The reply as the platform keeps it beside the log while it streams.
+  const kept: ReplyDraft[] = [];
+  let reading = true;
+  const reader = (async () => {
+    while (reading) {
+      const reply = await client().sessions.reply(s.id);
+      if (reply && reply.text !== kept.at(-1)?.text) kept.push(reply);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  })();
   const entries = await turn(s.id, 'Stream me a long answer.');
+  reading = false;
+  await reader;
   const started = only(entries, 'turn.started');
   const user = only(entries, 'user.message');
   const reply = only(entries, 'agent.message');
@@ -229,17 +246,19 @@ test('streamed text arrives as text.delta events, agent.part snapshots and one a
     assert.equal(d.partId, partId);
     assert.equal(d.reasoning, undefined);
   }
-  const parts = ofType(entries, 'agent.part');
-  assert.ok(parts.length >= 2, `snapshots as the text grows; there were ${parts.length}`);
-  assert.equal(parts[0]!.text, full.slice(0, 7), 'the first streamed piece is kept at once');
+  assert.ok(
+    kept.length >= 2,
+    `the kept reply grows with the text; it was read ${kept.length} times`,
+  );
   let length = 0;
-  for (const part of parts) {
-    assert.equal(part.partId, partId);
-    assert.equal(part.turn, started.turn);
-    assert.ok(full.startsWith(part.text), 'a snapshot is a prefix of the answer');
-    assert.ok(part.text.length > length, 'each snapshot is longer than the one before');
-    length = part.text.length;
+  for (const reply of kept) {
+    assert.equal(reply.partId, partId);
+    assert.equal(reply.turn, started.turn);
+    assert.ok(full.startsWith(reply.text), 'the kept reply is a prefix of the answer');
+    assert.ok(reply.text.length > length, 'each kept reply is longer than the one before');
+    length = reply.text.length;
   }
+  assert.equal(await client().sessions.reply(s.id), null, 'no reply is kept once it is logged');
   const order = kinds(events);
   assert.ok(order.indexOf('entry:turn.started') < order.indexOf('text.delta'));
   assert.ok(order.lastIndexOf('text.delta') < order.indexOf('entry:agent.message'));
@@ -769,7 +788,11 @@ test('a message posted while a turn runs is queued and lands as a steer before t
     type: 'user.message',
     parts: [{ kind: 'text', text: 'Start slowly.' }],
   });
-  await daemon.waitFor(s.id, (es) => es.some((e) => e.type === 'agent.part'));
+  await until(
+    () => client().sessions.reply(s.id),
+    (r) => r !== null,
+    'the kept reply',
+  );
   assert.equal((await client().sessions.get(s.id)).status, 'running');
   const steer = await daemon.raw('POST', `/sessions/${s.id}/events`, {
     type: 'user.message',
@@ -804,7 +827,11 @@ test('an interrupt ends the stream at once, keeps the streamed text and records 
     type: 'user.message',
     parts: [{ kind: 'text', text: 'Say a lot.' }],
   });
-  await daemon.waitFor(s.id, (es) => es.some((e) => e.type === 'agent.part'));
+  await until(
+    () => client().sessions.reply(s.id),
+    (r) => r !== null,
+    'the kept reply',
+  );
   const pressed = Date.now();
   assert.deepEqual(await client().sessions.post(s.id, { type: 'user.interrupt' }), {
     interrupted: true,
@@ -1016,7 +1043,6 @@ test('the context estimate crossing the fold threshold folds the history before 
     'user.message',
     'turn.started',
     'compaction.folded',
-    'agent.part',
     'agent.message',
     'turn.finished',
   ]);

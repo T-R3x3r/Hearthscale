@@ -41,8 +41,8 @@ use crate::models::{
 use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::session::{
-    AskAnswer, AskPreviewRequest, ComposerTarget, Entry, Session, SessionCell, SessionEvent,
-    SessionProcess, SessionStatus, WarmRequest,
+    AskAnswer, AskPreviewRequest, ComposerTarget, Entry, ReplyDraft, Session, SessionCell,
+    SessionEvent, SessionProcess, SessionStatus, WarmRequest,
 };
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
 use crate::views::{ContextChip, HostedView, ResourceWriteResult, ViewPolicy};
@@ -354,6 +354,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<ResourceWriteResult>,
     SchemaGenerator::subschema_for::<Session>,
     SchemaGenerator::subschema_for::<SessionEvent>,
+    SchemaGenerator::subschema_for::<ReplyDraft>,
     SchemaGenerator::subschema_for::<AskAnswer>,
     SchemaGenerator::subschema_for::<AskPreviewRequest>,
     SchemaGenerator::subschema_for::<ComposerTarget>,

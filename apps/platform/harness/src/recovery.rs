@@ -290,14 +290,15 @@ impl Harness {
             }));
         }
 
-        let mut kept = String::new();
-        for entry in &state.entries {
-            match &entry.body {
-                EntryBody::AgentPart { turn: t, text, .. } if *t == turn => kept = text.clone(),
-                EntryBody::AgentMessage { turn: t, .. } if *t == turn => kept.clear(),
-                _ => {}
-            }
-        }
+        // The words of the reply the turn was writing, which the session
+        // kept beside its log until the reply was in it.
+        let kept = self
+            .ports
+            .sessions
+            .reply(session)?
+            .filter(|reply| reply.turn == turn)
+            .map(|reply| reply.text)
+            .unwrap_or_default();
         append(
             EntryBody::AgentMessage {
                 parent: leaf()?,
@@ -319,6 +320,7 @@ impl Harness {
             },
             false,
         )?;
+        self.drop_reply(session);
         append(
             EntryBody::TurnFinished {
                 turn,

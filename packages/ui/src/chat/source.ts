@@ -12,6 +12,7 @@ import type {
   HarnessView,
   MentionGroup,
   PlatformEvent,
+  ReplyDraft,
   Session,
   SessionEvent,
   SessionRoot,
@@ -38,6 +39,9 @@ export interface ChangedFile {
 
 export interface ChatSource {
   entries(session: string, path: 'leaf' | 'all'): Promise<Entry[]>;
+  /** The words of the reply the session's turn is writing, as far as the
+   *  platform kept them; null while no reply is being written. */
+  reply(session: string): Promise<ReplyDraft | null>;
   /** Every event the host receives; the chat keeps the ones of its session. */
   events(listener: (event: PlatformEvent) => void): () => void;
   post(session: string, event: SessionEvent): Promise<unknown>;

@@ -33,6 +33,7 @@ import {
   PLATFORM_API,
   type Entry,
   type ProviderSummary,
+  type ReplyDraft,
 } from '../../../packages/contract/src/index.ts';
 
 let model: ScriptedModel;
@@ -320,7 +321,11 @@ test('a turn cut off mid-stream by a killed daemon ends interrupted at the next 
     type: 'user.message',
     parts: [{ kind: 'text', text: 'Tell me a long story.' }],
   });
-  await daemon.waitFor(session.id, (es) => es.some((e) => e.type === 'agent.part'), 30_000);
+  await until(
+    () => daemon.client.sessions.reply(session.id),
+    (r) => r !== null,
+    'the kept reply',
+  );
   process.kill(daemon.process.pid!);
   await exited(daemon.process);
 
@@ -331,9 +336,9 @@ test('a turn cut off mid-stream by a killed daemon ends interrupted at the next 
   assert.ok(!onDisk.some((e) => e.type === 'turn.finished'), 'the kill cut the turn');
   const started = onDisk.find((e) => e.type === 'turn.started');
   assert.ok(started?.type === 'turn.started');
-  const parts = onDisk.filter((e) => e.type === 'agent.part');
-  const kept = parts.at(-1);
-  assert.ok(kept?.type === 'agent.part');
+  const replyFile = join(dirname(sessionLog(session.id)), 'reply.json');
+  const kept = JSON.parse(readFileSync(replyFile, 'utf8')) as ReplyDraft;
+  assert.equal(kept.turn, started.turn);
   assert.ok(
     kept.text.length > 0 && kept.text.length < story.length,
     'a part of the story was kept',
@@ -382,6 +387,7 @@ test('a turn cut off mid-stream by a killed daemon ends interrupted at the next 
     ],
   );
   assert.deepEqual(entries.slice(0, onDisk.length), onDisk, 'nothing before it changed');
+  assert.ok(!existsSync(replyFile), 'the kept reply goes once it is logged');
   const summary = await daemon.client.sessions.get(session.id);
   assert.equal(summary.status, 'idle');
   assert.equal(summary.stopReason, 'interrupted');
@@ -508,7 +514,7 @@ test('fsck checks and repairs a stopped data root, and the next boot reads the r
   });
 
   const whole = await readFile(sessionLog(talk), 'utf8');
-  await appendFile(sessionLog(talk), '{"type":"agent.part","turn":"torn');
+  await appendFile(sessionLog(talk), '{"type":"agent.message","turn":"torn');
   const deleting = `${randomUUID()}.deleting`;
   await mkdir(join(sessionsDir, deleting), { recursive: true });
   await writeFile(join(sessionsDir, deleting, 'session.jsonl'), '{}\n');

@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use contract::harness::SpentTokens;
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::{
-    Entry, EntryBody, ForkPoint, LastTurn, SessionCell, SessionProcess, SessionRoot, SessionStatus,
-    SpawnPoint,
+    Entry, EntryBody, ForkPoint, LastTurn, ReplyDraft, SessionCell, SessionProcess, SessionRoot,
+    SessionStatus, SpawnPoint,
 };
 
 /// The facts of a session's `session.created` entry.
@@ -102,6 +102,14 @@ pub trait SessionLog: Send + Sync {
     /// Appends one entry after the appends before it; tree entries carry
     /// the parent the caller chose.
     fn append(&self, id: &str, body: EntryBody, options: AppendOptions) -> Result<Entry, String>;
+    /// Keeps the words of the reply a turn is writing, in place of the ones
+    /// kept before, beside the log: a crash keeps them, and the log holds
+    /// only the reply once it is whole.
+    fn keep_reply(&self, id: &str, reply: &ReplyDraft) -> Result<(), String>;
+    /// The words of the reply a turn is writing, as far as they were kept.
+    fn reply(&self, id: &str) -> Result<Option<ReplyDraft>, String>;
+    /// Removes the kept words once the reply is in the log.
+    fn drop_reply(&self, id: &str) -> Result<(), String>;
     /// Creates a session and answers its id.
     fn create(&self, options: CreateOptions) -> Result<String, String>;
     /// The sessions whose log holds an open turn.

@@ -107,12 +107,6 @@ export type Entry = {
       type: 'agent.message';
     }
   | {
-      turn: string;
-      partId: string;
-      text: string;
-      type: 'agent.part';
-    }
-  | {
       callId: string;
       turn: string;
       /**
@@ -3507,6 +3501,16 @@ export interface Session {
 export interface LastTurn {
   id: string;
   stopReason: StopReason;
+}
+/**
+ * The words of the reply a turn is writing now, as far as they were
+ * kept: the session's one reply file, written again as they grow and gone
+ * once the reply is in the log, so a crash keeps them.
+ */
+export interface ReplyDraft {
+  turn: string;
+  partId: string;
+  text: string;
 }
 /**
  * A person's answer to a card: the option they chose, or a refusal, with

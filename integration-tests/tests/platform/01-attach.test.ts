@@ -752,11 +752,10 @@ test('the text deltas of one part arrive whole, in order, beside the entries', a
   const reply = entries.find((e) => e.type === 'agent.message');
   assert.ok(reply?.type === 'agent.message', 'an agent message');
   assert.equal(textOf(reply), answer);
-  const snapshots = entries.filter((e) => e.type === 'agent.part');
-  assert.ok(snapshots.length > 0);
-  assert.ok(
-    snapshots.every((e) => e.type === 'agent.part' && e.partId === [...parts][0]),
-    'the snapshots name the part the deltas stream',
+  assert.equal(
+    await daemon.client.sessions.reply(session.id),
+    null,
+    'no reply is kept once it is logged',
   );
   await stream.close();
 });

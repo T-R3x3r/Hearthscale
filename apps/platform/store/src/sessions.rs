@@ -1,10 +1,13 @@
 //! The session store over the append-only log: every durable fact is one
 //! numbered entry in `sessions/<id>/session.jsonl`, the disposable index
 //! answers lists, cursors and open turns, and nothing rewrites history.
-//! One writer per data root; appends run one after another.
+//! One writer per data root; appends run one after another. Beside the log,
+//! `reply.json` keeps the words of the reply a turn is writing, written
+//! again as they grow and removed once the reply is in the log.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -12,14 +15,15 @@ use std::time::{Duration, Instant};
 use contract::harness::SpentTokens;
 use contract::schema::JsNumber;
 use contract::session::{
-    Entry, EntryBody, LastTurn, SessionCell, SessionProcess, SessionRecord, SessionRoot,
-    SessionStatus, UserPart,
+    Entry, EntryBody, LastTurn, ReplyDraft, SessionCell, SessionProcess, SessionRecord,
+    SessionRoot, SessionStatus, UserPart,
 };
 use ports::sessions::{AppendOptions, CreateOptions, Created};
 use ports::{Log, LogLevel};
 use serde_json::value::RawValue;
 
 use crate::clock::{millis_of, now_iso};
+use toolkit::files::atomic_write;
 use toolkit::ids::short_id;
 
 use crate::ids::uuidv7;
@@ -438,6 +442,38 @@ impl SessionStore {
             },
         )?;
         Ok(entry)
+    }
+
+    fn reply_path(&self, id: &str) -> PathBuf {
+        self.dir(id).join("reply.json")
+    }
+
+    /// Keeps the words of the reply a turn is writing in place of the words
+    /// kept before; a write cut short leaves the words before.
+    pub fn keep_reply(&self, id: &str, reply: &ReplyDraft) -> Result<()> {
+        if !self.dir(id).is_dir() {
+            return Err(Error::Message(format!("no session {id}")));
+        }
+        atomic_write(&self.reply_path(id), &serde_json::to_vec(reply)?)?;
+        Ok(())
+    }
+
+    /// The words of the reply a turn is writing, as far as they were kept;
+    /// none while no reply is being written.
+    pub fn reply(&self, id: &str) -> Result<Option<ReplyDraft>> {
+        match fs::read(self.reply_path(id)) {
+            Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Removes the kept words once the reply is in the log.
+    pub fn drop_reply(&self, id: &str) -> Result<()> {
+        match fs::remove_file(self.reply_path(id)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
     }
 
     /// The current leaf's chain, root first: what the model and the

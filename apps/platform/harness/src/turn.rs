@@ -1,8 +1,9 @@
 //! The turn runtime: one session's turn from the message that starts it to
 //! `turn.finished`. The card, the prompt and the tool set are resolved at
 //! the turn boundary and never mid-stream; `turn.started` is durable
-//! before the first token; streamed text is snapshotted as `agent.part` so
-//! a crash keeps it; steers queued while the turn runs are drained before
+//! before the first token; streamed text is kept in the session's reply
+//! file until the reply is in the log, so a crash keeps it; steers queued
+//! while the turn runs are drained before
 //! each model call and late ones become follow-up rounds; an interrupt
 //! keeps the streamed text; transient failures before any token and empty
 //! replies are retried with backoff and then end the turn visibly.
@@ -38,8 +39,9 @@ use ports::contract::models::CompletionStop;
 use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::schema::True;
 use ports::contract::session::{
-    AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, SessionRoot,
-    StopReason, Structured, ToolCall, ToolOutcome, TurnBlock, Usage, UserPart, WarmRequest,
+    AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, ReplyDraft,
+    SessionRoot, StopReason, Structured, ToolCall, ToolOutcome, TurnBlock, Usage, UserPart,
+    WarmRequest,
 };
 use ports::models::{Card, Frame};
 use ports::policy::Target;
@@ -64,8 +66,8 @@ use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_
 use crate::tools::{Args, Tool};
 use crate::view::{ViewOptions, descriptions_of, messages_of, pixel_entries, reply_text};
 
-/// How often and how much streamed text accrues before a durable
-/// `agent.part` snapshot is written.
+/// How often and how much streamed text accrues before the session's
+/// reply file is written again.
 const PART_SNAPSHOT: Duration = Duration::from_millis(2000);
 const PART_SNAPSHOT_CHARS: usize = 512;
 
@@ -2062,7 +2064,8 @@ impl Harness {
                     // The runtime's window is smaller than the estimate
                     // said: first the clearing keeps only the newest round's
                     // output, then a forced fold keeps only the newest round,
-                    // then the retry.
+                    // then the retry, whose words replace this round's.
+                    self.drop_reply(session);
                     overflows += 1;
                     if overflows == 1 {
                         self.clear_at(session, &path, 1)?;
@@ -2131,6 +2134,7 @@ impl Harness {
                     provider: card.provider.clone(),
                     error: outcome.error.clone(),
                 })?;
+                self.drop_reply(session);
                 match outcome.stop {
                     AgentStop::Cancelled => {
                         stop = StopReason::Cancelled;
@@ -2718,10 +2722,22 @@ impl Harness {
         .map(Some)
     }
 
+    /// Removes the reply words the session kept beside its log; a failure
+    /// leaves words the next reply writes over.
+    pub(crate) fn drop_reply(&self, session: &str) {
+        if let Err(e) = self.ports.sessions.drop_reply(session) {
+            self.log(
+                "turn",
+                LogLevel::Warn,
+                &format!("{session}: the reply file was not removed: {e}"),
+            );
+        }
+    }
+
     /// One model call with its retries. A transient failure before any
     /// token and an empty reply are each retried up to three times with
-    /// backoff; after that the round ends visibly. Streamed text is
-    /// snapshotted as it grows and kept on a cancel or an error.
+    /// backoff; after that the round ends visibly. Streamed text is kept in
+    /// the reply file as it grows and kept on a cancel or an error.
     async fn round(
         &self,
         session: &str,
@@ -2735,6 +2751,7 @@ impl Harness {
         loop {
             let part_id = short_id();
             let mut text = String::new();
+            let mut length = 0usize;
             let mut reasoning = String::new();
             let mut written_at: Option<Instant> = None;
             let mut written_len = 0usize;
@@ -2757,6 +2774,7 @@ impl Harness {
                     }
                     Frame::Text { text: words, .. } => {
                         text.push_str(&words);
+                        length += js::length(&words);
                         self.ports.outlet.emit(PlatformEvent::TextDelta {
                             session: session.to_string(),
                             turn: turn.to_string(),
@@ -2764,22 +2782,25 @@ impl Harness {
                             delta: words,
                             reasoning: None,
                         });
-                        let length = js::length(&text);
                         let due = written_at.is_none_or(|at| at.elapsed() >= PART_SNAPSHOT)
                             || length - written_len >= PART_SNAPSHOT_CHARS;
                         if due {
                             written_at = Some(Instant::now());
                             written_len = length;
-                            if let Ok(entry) = self.ports.sessions.append(
+                            let kept = self.ports.sessions.keep_reply(
                                 session,
-                                EntryBody::AgentPart {
+                                &ReplyDraft {
                                     turn: turn.to_string(),
                                     part_id: part_id.clone(),
                                     text: text.clone(),
                                 },
-                                core_options(Origin::User, false),
-                            ) {
-                                self.emit_entry(entry);
+                            );
+                            if let Err(e) = kept {
+                                self.log(
+                                    "turn",
+                                    LogLevel::Warn,
+                                    &format!("{session}: the reply so far was not kept: {e}"),
+                                );
                             }
                         }
                     }

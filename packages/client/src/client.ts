@@ -72,6 +72,7 @@ import type {
   SkillRow,
   Right,
   Roles,
+  ReplyDraft,
   Session,
   SessionEvent,
   SessionRoot,
@@ -133,6 +134,9 @@ export interface Client {
     }): Promise<Session[]>;
     get(id: string): Promise<Session>;
     entries(id: string, options?: { path?: 'leaf' }): Promise<Entry[]>;
+    /** The words of the reply the session's turn is writing, as far as the
+     *  platform kept them; null while no reply is being written. */
+    reply(id: string): Promise<ReplyDraft | null>;
     post(
       id: string,
       event: SessionEvent,
@@ -599,6 +603,7 @@ export function connect(
           .filter((line) => line.trim())
           .map((line) => JSON.parse(line) as Entry);
       },
+      reply: (id) => call('GET', `/sessions/${id}/reply`),
       post: (id, event) => call('POST', `/sessions/${id}/events`, event),
       leaf: (id, body) => call('POST', `/sessions/${id}/leaf`, body),
       patch: (id, body) => call('PATCH', `/sessions/${id}`, body),

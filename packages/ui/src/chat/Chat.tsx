@@ -265,26 +265,28 @@ export function Chat(props: ChatProps) {
       setPath(leaf);
       setTree(all);
       let openTurn: { turn: string; since: number } | null = null;
-      let text = '';
       for (const entry of all) {
         if (entry.type === 'turn.started')
           openTurn = { turn: entry.turn, since: Date.parse(entry.at) };
         if (entry.type === 'turn.finished' && openTurn?.turn === entry.turn) openTurn = null;
-        if (entry.type === 'agent.part' && openTurn && entry.turn === openTurn.turn)
-          text = entry.text;
-        if (entry.type === 'agent.message' && openTurn && entry.turn === openTurn.turn) text = '';
       }
       if (openTurn) {
+        // The words of the reply the turn is writing, as far as the
+        // platform kept them; the deltas that follow carry on from there.
+        const reply = await source.reply(id);
+        if (sessionRef.current !== id) return;
         setLive(openTurn);
-        stream.current.text = text;
-        setStreamText(readyText(text));
+        if (reply?.turn === openTurn.turn) {
+          stream.current.text = reply.text;
+          drawStream();
+        }
       }
       handsOff.current = all.some(
         (e) => e.type === 'agent.message' && e.toolCalls?.some((c) => c.name === 'spawn_agent'),
       );
       if (handsOff.current) await loadChildren(id);
     },
-    [source, loadChildren],
+    [source, loadChildren, drawStream],
   );
 
   // The session switch is a clean cut: turn state belongs to the session,
