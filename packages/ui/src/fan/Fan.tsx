@@ -5,7 +5,7 @@
  * the focus in it or a touch on it unfolds every button to its own place,
  * the row toward its start and the column upward, each one sliding out
  * from behind the last after the one before it, and its neighbours make
- * room. The arrow wears the accent while a button waits for the person.
+ * room. A dot beside the fold shows while a button waits for the person.
  * The pointer leaving it, Escape and a press on a button fold it again,
  * unless its owner holds it unfolded, as while a menu one of its buttons
  * opened is open. Each button is one the keyboard reaches and presses with
@@ -90,7 +90,6 @@ export function Fan({
       aria-label={label}
       data-axis={axis}
       data-open={shown ? 'true' : 'false'}
-      data-notice={notice ? 'true' : undefined}
       style={{ '--fan-n': items.length } as CSSProperties}
       onPointerEnter={(e) => {
         if (e.pointerType !== 'touch') unfold();
@@ -113,6 +112,7 @@ export function Fan({
       <span className="hs-fan-arrow" aria-hidden="true">
         {axis === 'row' ? <UnfoldLeftGlyph size={12} /> : <UnfoldUpGlyph size={12} />}
       </span>
+      {notice && <span className="hs-fan-dot" aria-hidden="true" />}
       {items.map((item, i) => {
         const { hover, tip } = tips(item.id, shown ? item.label : undefined, item.keys);
         return (

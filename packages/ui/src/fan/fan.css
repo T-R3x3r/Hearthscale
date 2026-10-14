@@ -1,8 +1,9 @@
 /* A fan: its buttons folded into the place of the last one, or unfolded
    along its axis, the row toward its start and the column upward. Its
    place sets `--fan-size`, a button's side, `--fan-gap`, the gap between
-   two buttons, and `--fan-arrow-at`, how far the arrow's middle sits
-   inside the fold's leading edge. */
+   two buttons, `--fan-arrow-at`, how far the arrow's middle sits inside
+   the fold's leading edge, and `--fan-dot-at`, how far the dot's middle
+   sits inside the fold's right edge. */
 .hs-fan {
   --fan-step: calc(var(--fan-size) + var(--fan-gap));
   position: relative;
@@ -22,8 +23,7 @@
   height: calc(var(--fan-n) * var(--fan-step) - var(--fan-gap));
 }
 
-/* The arrow on the side the fan opens to, gone while it is unfolded; the
-   accent while a button waits for the person. */
+/* The arrow on the side the fan opens to, gone while it is unfolded. */
 .hs-fan-arrow {
   position: absolute;
   display: grid;
@@ -47,12 +47,23 @@
   translate: -50% 50%;
 }
 
-.hs-fan[data-notice='true'] > .hs-fan-arrow {
-  color: var(--accent);
+.hs-fan[data-open='true'] > :is(.hs-fan-arrow, .hs-fan-dot) {
+  opacity: 0;
 }
 
-.hs-fan[data-open='true'] > .hs-fan-arrow {
-  opacity: 0;
+/* A button waits for the person: a dot beside the fold's button, level
+   with its middle, gone while the fan is unfolded. */
+.hs-fan-dot {
+  position: absolute;
+  width: calc(var(--space) * 1.5);
+  height: calc(var(--space) * 1.5);
+  border-radius: var(--r-round);
+  background: var(--accent-grad);
+  right: var(--fan-dot-at);
+  bottom: calc(var(--fan-size) / 2);
+  translate: 50% 50%;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 /* Folded, the last button stands in the fold's place and the others wait
