@@ -41,4 +41,8 @@ Under **Interface**, choose an **Icon set** and a **Font**. **Default** selects 
 
 If a colour or a font is hard to read, select the built-in **Hearthscale** theme, then adjust the sizes.
 
+## Choose how replies appear {#replies}
+
+**Replies appear** sets how an answer shows while the model writes it. **Word by word** shows each word as it arrives. **A paragraph at a time** shows each paragraph, list item or code block once it is complete.
+
 To create a theme, see [Make a theme](/docs/developers/themes).
