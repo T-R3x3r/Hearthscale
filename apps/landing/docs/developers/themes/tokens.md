@@ -26,7 +26,7 @@ A token you set on `.hs-shell` applies in both schemes. To give a token one valu
 
 ## Text colour tokens {#text}
 
-`--text`, `--mut` and `--dim` colour text on the window's surfaces. `--link` colours links in that text. A light scheme sets `--link` darker than the accent where the accent is too faint to read.
+`--text`, `--mut` and `--dim` colour text on the window's surfaces. `--link` colours links in that text. It is the accent in both schemes unless a theme or colourway sets it apart.
 
 Each background fill that contains text has a matching text colour, called an ink:
 

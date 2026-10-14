@@ -26,8 +26,8 @@ other than window-shadow tint, grain and background layout belong to themes.
 The validator does not enforce this separation.
 
 Omitted tokens retain the theme or built-in value. Start with a complete
-palette when changing backgrounds and text. Set `--link` with `--accent`;
-otherwise light-mode links retain the built-in dark orange.
+palette when changing backgrounds and text. `--link` follows `--accent` in
+both schemes unless you set it.
 
 :::callout{type="warn" title="Window frame colours"}
 Set `--bg` and `--capt` in the colourway using hex, `rgb()` or `rgba()`.

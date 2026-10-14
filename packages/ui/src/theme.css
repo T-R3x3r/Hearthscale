@@ -163,8 +163,8 @@
     --plate: color-mix(in srgb, var(--card) 60%, var(--win));
     --act: rgba(158, 166, 182, 0.19);
     --accent: #ff9d2e;
-    /* The ink of a link in text, kept apart from the accent so that a
-       light scheme can darken it to read on the window. */
+    /* The ink of a link in text: the accent in both schemes, kept apart
+       so that a colourway can move it for contrast. */
     --link: var(--accent);
     --selection: var(--hov);
     --selection-ink: var(--text);
@@ -591,8 +591,6 @@
     --cardb: #dcdfe5;
     --hov: rgba(120, 127, 145, 0.12);
     --act: rgba(255, 255, 255, 0.55);
-    --accent: #ff9d2e;
-    --link: #b66000;
     --info: #1867c0;
     --bad: #c2452e;
     --ok: #2f9e44;
