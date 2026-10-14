@@ -308,7 +308,7 @@ function FileMark({ path }: { path: string }) {
 }
 
 /** A message sent while the turn runs, until the turn reads it. */
-export function QueuedRow({ text }: { text: string }) {
+export const QueuedRow = memo(function QueuedRow({ text }: { text: string }) {
   return (
     <div className="hs-turn hs-user-turn" data-queued="true">
       <div className="hs-user-bubble">
@@ -317,7 +317,7 @@ export function QueuedRow({ text }: { text: string }) {
       <span className="hs-user-queued">Waits for the next step of the turn</span>
     </div>
   );
-}
+});
 
 interface UserRowProps {
   id: string;
@@ -548,6 +548,7 @@ export const AssistantRow = memo(function AssistantRow({
   reasoning,
   meta,
   links,
+  streaming,
 }: {
   id: string;
   at: string;
@@ -556,6 +557,8 @@ export const AssistantRow = memo(function AssistantRow({
   reasoning: boolean;
   meta: boolean;
   links: MarkdownLinks;
+  /** The words are still arriving. */
+  streaming: boolean;
 }) {
   return (
     <div className="hs-turn hs-assistant-turn" data-turn={id}>
@@ -568,11 +571,15 @@ export const AssistantRow = memo(function AssistantRow({
             <span className="hs-work-label">Thought</span>
           </span>
           <div className="hs-reasoning hs-scroll">
-            <Markdown links={links}>{text}</Markdown>
+            <Markdown links={links} streaming={streaming}>
+              {text}
+            </Markdown>
           </div>
         </div>
       ) : (
-        <Markdown links={links}>{text}</Markdown>
+        <Markdown links={links} streaming={streaming}>
+          {text}
+        </Markdown>
       )}
       {meta && <AnswerActions answer={id} text={text} at={at} />}
     </div>

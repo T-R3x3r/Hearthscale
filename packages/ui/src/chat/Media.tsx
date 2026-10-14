@@ -5,7 +5,7 @@
  * Save and, where the host can, the system's own app; a picture can also
  * be copied.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   DocGlyph,
   DoneGlyph,
@@ -294,7 +294,7 @@ function TextFile({ item }: { item: MediaItem }) {
 }
 
 /** The pictures, sounds and texts of one call, outside the fold. */
-export function MediaRow({
+export const MediaRow = memo(function MediaRow({
   row,
   onPicture,
 }: {
@@ -328,4 +328,4 @@ export function MediaRow({
       ))}
     </div>
   );
-}
+});

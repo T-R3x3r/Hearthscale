@@ -11,6 +11,7 @@
  * records.
  */
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -28,6 +29,7 @@ import {
   type UserPart,
 } from '@hearthscale/contract';
 import { Lightbox, type LightboxItem } from '../Lightbox.js';
+import { tokenMs } from '../motion/motion.js';
 import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
 import { ThreadMark } from '../ThreadMark.js';
@@ -52,6 +54,8 @@ import {
   type ChatSource,
   type Described,
 } from './source.js';
+import { sameData, useKeptRows, useSameData } from './stable.js';
+import { readyText } from './stream-blocks.js';
 import { promptText, timelineRowsOf, type LiveTurn, type TimelineRow } from './timeline.js';
 import type { WordContext } from './tool-words.js';
 import {
@@ -140,6 +144,14 @@ const RAIL_PAD = 10;
 const FOLLOW_BAND = 40;
 const ANCHOR_OFFSET = 24;
 const RECORD_DELAY_MS = 400;
+/** The least time between two draws of a streaming reply. */
+const STREAM_STEP_MS = 400;
+
+/** A streaming reply's words so far, the timer of its next draw, and when
+ *  it last drew. */
+function idleStream() {
+  return { text: '', reasoning: '', timer: null as ReturnType<typeof setTimeout> | null, drawn: 0 };
+}
 
 type ScrollMode = 'follow' | 'anchor' | 'free';
 
@@ -188,32 +200,42 @@ export function Chat(props: ChatProps) {
   // Whether the conversation handed work to helpers, whose changes then
   // move its rows.
   const handsOff = useRef(false);
-  // Deltas arrive per token; the reply re-parses as Markdown on every state
-  // change, so they land in buffers that flush once per frame.
-  const buffers = useRef({ text: '', reasoning: '', frame: null as number | null });
+  // Deltas arrive per token and land in the stream's words; the reply
+  // draws the words up to their last finished block, at most once a step,
+  // so a block arrives whole and nothing else draws between the steps.
+  const stream = useRef(idleStream());
 
-  const flush = useCallback(() => {
-    const held = buffers.current;
-    const { text, reasoning } = held;
-    held.frame = null;
-    held.text = '';
-    held.reasoning = '';
-    if (text) setStreamText((t) => t + text);
-    if (reasoning) setStreamReasoning((t) => t + reasoning);
+  const drawStream = useCallback(() => {
+    const held = stream.current;
+    held.timer = null;
+    held.drawn = performance.now();
+    setStreamText(readyText(held.text));
+    setStreamReasoning(readyText(held.reasoning));
   }, []);
 
-  const resetTurn = useCallback(() => {
-    if (buffers.current.frame !== null) cancelAnimationFrame(buffers.current.frame);
-    buffers.current = { text: '', reasoning: '', frame: null };
-    setLive(null);
-    setPending(null);
+  const resetStream = useCallback(() => {
+    if (stream.current.timer !== null) clearTimeout(stream.current.timer);
+    stream.current = idleStream();
     setStreamText('');
     setStreamReasoning('');
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (stream.current.timer !== null) clearTimeout(stream.current.timer);
+    },
+    [],
+  );
+
+  const resetTurn = useCallback(() => {
+    resetStream();
+    setLive(null);
+    setPending(null);
     setOutputs(new Map());
     setProgress(new Map());
     setWaits(new Map());
     setReading(null);
-  }, []);
+  }, [resetStream]);
 
   const loadChildren = useCallback(
     async (id: string) => {
@@ -251,7 +273,8 @@ export function Chat(props: ChatProps) {
       }
       if (openTurn) {
         setLive(openTurn);
-        setStreamText(text);
+        stream.current.text = text;
+        setStreamText(readyText(text));
       }
       handsOff.current = all.some(
         (e) => e.type === 'agent.message' && e.toolCalls?.some((c) => c.name === 'spawn_agent'),
@@ -265,6 +288,7 @@ export function Chat(props: ChatProps) {
   // and the reader's place and open groups come back from its record.
   useEffect(() => {
     resetTurn();
+    heldLinks.current = new Map();
     setFailure(null);
     setEditing(null);
     setConfirm(null);
@@ -326,10 +350,15 @@ export function Chat(props: ChatProps) {
           if (event.session !== session) return;
           setReading(null);
           setLive((l) => l ?? { turn: null, since: Date.now() });
-          const held = buffers.current;
+          const held = stream.current;
           if (event.reasoning) held.reasoning += event.delta;
           else held.text += event.delta;
-          if (held.frame === null) held.frame = requestAnimationFrame(flush);
+          if (held.timer === null) {
+            held.timer = setTimeout(
+              drawStream,
+              Math.max(0, held.drawn + STREAM_STEP_MS - performance.now()),
+            );
+          }
           return;
         }
         case 'entry':
@@ -354,13 +383,8 @@ export function Chat(props: ChatProps) {
           setTree(add);
           break;
         case 'agent.message':
-          if (buffers.current.frame !== null) {
-            cancelAnimationFrame(buffers.current.frame);
-            buffers.current = { text: '', reasoning: '', frame: null };
-          }
+          resetStream();
           setReading(null);
-          setStreamText('');
-          setStreamReasoning('');
           setPath(add);
           setTree(add);
           if (entry.toolCalls?.some((c) => c.name === 'spawn_agent') && session) {
@@ -390,7 +414,7 @@ export function Chat(props: ChatProps) {
           setTree(add);
       }
     });
-  }, [source, load, loadChildren, flush, resetTurn]);
+  }, [source, load, loadChildren, drawStream, resetStream, resetTurn]);
 
   const work = useMemo(
     () =>
@@ -419,7 +443,7 @@ export function Chat(props: ChatProps) {
     };
   }, [live, pending, tree, streamText, streamReasoning]);
 
-  const rows = useMemo(
+  const fresh = useMemo(
     () =>
       timelineRowsOf({
         path,
@@ -433,32 +457,37 @@ export function Chat(props: ChatProps) {
       }),
     [path, tree, work, liveTurn, pending, queued, open, props.stopped],
   );
+  const rows = useKeptRows(fresh);
 
-  const words: WordContext = useMemo(() => {
-    const assetNames = new Map<string, string>();
-    for (const entry of path) {
-      if (entry.type !== 'user.message') continue;
-      for (const part of entry.parts)
-        if (part.kind === 'asset') assetNames.set(part.asset, part.name);
-    }
-    return {
-      assetNames,
-      helpers: new Map(children.map((c) => [c.id, c.title])),
-    };
-  }, [path, children]);
+  const words = useSameData<WordContext>(
+    useMemo(() => {
+      const assetNames = new Map<string, string>();
+      for (const entry of path) {
+        if (entry.type !== 'user.message') continue;
+        for (const part of entry.parts)
+          if (part.kind === 'asset') assetNames.set(part.asset, part.name);
+      }
+      return {
+        assetNames,
+        helpers: new Map(children.map((c) => [c.id, c.title])),
+      };
+    }, [path, children]),
+  );
 
-  const described = useMemo(() => {
-    const out = new Map<string, Described>();
-    for (const entry of tree) {
-      if (entry.type !== 'asset.described') continue;
-      out.set(entry.asset, {
-        ...(entry.label && { label: entry.label }),
-        ...(entry.text !== undefined && { text: entry.text }),
-        ...(entry.reason && { reason: entry.reason }),
-      });
-    }
-    return out;
-  }, [tree]);
+  const described = useSameData(
+    useMemo(() => {
+      const out = new Map<string, Described>();
+      for (const entry of tree) {
+        if (entry.type !== 'asset.described') continue;
+        out.set(entry.asset, {
+          ...(entry.label && { label: entry.label }),
+          ...(entry.text !== undefined && { text: entry.text }),
+          ...(entry.reason && { reason: entry.reason }),
+        });
+      }
+      return out;
+    }, [tree]),
+  );
 
   /** Every picture of a turn, in order, for the lightbox. */
   const turnMedia = useMemo(() => {
@@ -474,87 +503,68 @@ export function Chat(props: ChatProps) {
     setLightbox({ items, start });
   }, []);
 
-  const showTurnPicture = useCallback(
-    async (turn: string, asset: string) => {
-      const pictures = (turnMedia.get(turn) ?? []).filter((m) => m.mediaType.startsWith('image/'));
-      const items: LightboxItem[] = await Promise.all(
-        pictures.map(async (m) => {
-          const name = m.name ?? 'picture';
-          return {
-            src: await source.assetUrl(m.asset),
-            name,
-            ...(source.saveAsset && { onSave: () => source.saveAsset?.(m.asset, name) }),
-            ...(source.canOpen?.(m.mediaType) && {
-              onOpen: () => source.openAsset?.(m.asset, name),
-            }),
-          };
-        }),
-      );
-      setLightbox({
-        items,
-        start: Math.max(
-          0,
-          pictures.findIndex((m) => m.asset === asset),
-        ),
-      });
-    },
-    [turnMedia, source],
-  );
-
-  /** The links of each turn's answers, one set per turn for as long as the
-   *  calls stay as they are, so a streaming reply draws its links and
-   *  pictures again without mounting them again: a web address opens
-   *  through the host; a file of the turn named by its name opens or
-   *  draws, its address asked for once. */
-  const linksOf = useMemo(() => {
-    type FileLink = ReturnType<MarkdownLinks['file']>;
-    const byTurn = new Map<string, MarkdownLinks>();
-    const linksFor = (turn: string): MarkdownLinks => {
-      const files = [...work.values()]
-        .filter((w) => w.turn === turn)
-        .flatMap(callsUnder)
-        .flatMap((w) =>
-          w.content.flatMap((part) =>
-            part.kind === 'asset'
-              ? [{ asset: part.asset, mediaType: part.mediaType, name: part.name }]
-              : [],
-          ),
-        );
-      const fileLink = (name: string): FileLink => {
-        const match = files.find((f) => f.name === name);
-        if (!match) return null;
-        const label = match.name ?? name;
-        if (match.mediaType.startsWith('image/')) {
-          return {
-            picture: source.assetUrl(match.asset),
-            open: () => void showTurnPicture(turn, match.asset),
-          };
-        }
+  const turnMediaRef = useRef(turnMedia);
+  turnMediaRef.current = turnMedia;
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  const showTurnPicture = useCallback(async (turn: string, asset: string) => {
+    const source = sourceRef.current;
+    const pictures = (turnMediaRef.current.get(turn) ?? []).filter((m) =>
+      m.mediaType.startsWith('image/'),
+    );
+    const items: LightboxItem[] = await Promise.all(
+      pictures.map(async (m) => {
+        const name = m.name ?? 'picture';
         return {
-          picture: null,
-          open: () => {
-            if (match.mediaType.startsWith('audio/') && playAsset(match.asset)) return;
-            if (source.canOpen?.(match.mediaType)) source.openAsset?.(match.asset, label);
-          },
+          src: await source.assetUrl(m.asset),
+          name,
+          ...(source.saveAsset && { onSave: () => source.saveAsset?.(m.asset, name) }),
+          ...(source.canOpen?.(m.mediaType) && {
+            onOpen: () => source.openAsset?.(m.asset, name),
+          }),
         };
-      };
-      const found = new Map<string, FileLink>();
-      return {
-        open: (href) => source.openLink(href),
-        file: (name) => {
-          if (!found.has(name)) found.set(name, fileLink(name));
-          return found.get(name) ?? null;
-        },
-      };
-    };
-    return (turn: string): MarkdownLinks => {
-      const held = byTurn.get(turn);
-      if (held) return held;
-      const made = linksFor(turn);
-      byTurn.set(turn, made);
-      return made;
-    };
-  }, [work, source, showTurnPicture]);
+      }),
+    );
+    setLightbox({
+      items,
+      start: Math.max(
+        0,
+        pictures.findIndex((m) => m.asset === asset),
+      ),
+    });
+  }, []);
+
+  /** The files each turn's calls made, which its answers link to and draw
+   *  by name. */
+  const turnFiles = useMemo(() => {
+    const out = new Map<string, TurnFile[]>();
+    for (const entry of work.values()) {
+      const files = out.get(entry.turn) ?? [];
+      for (const call of callsUnder(entry)) {
+        for (const part of call.content) {
+          if (part.kind === 'asset')
+            files.push({ asset: part.asset, mediaType: part.mediaType, name: part.name });
+        }
+      }
+      out.set(entry.turn, files);
+    }
+    return out;
+  }, [work]);
+  /** The links of each turn's answers, one set per turn for as long as its
+   *  files stay as they are, so an answer draws its links and pictures
+   *  again without mounting them again, and an answer whose turn did not
+   *  change does not draw at all. */
+  const heldLinks = useRef(
+    new Map<string, { files: TurnFile[]; source: ChatSource; links: MarkdownLinks }>(),
+  );
+  const linksOf = (turn: string): MarkdownLinks => {
+    const files = turnFiles.get(turn) ?? NO_FILES;
+    const held = heldLinks.current.get(turn);
+    if (held && held.source === source && sameData(held.files, files)) return held.links;
+    const links = turnLinks(turn, files, source, showTurnPicture);
+    heldLinks.current.set(turn, { files, source, links });
+    return links;
+  };
 
   const writeRecord = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveRecord = useCallback(
@@ -587,6 +597,12 @@ export function Chat(props: ChatProps) {
   }, []);
   useEffect(() => saveRecord(open), [open, saveRecord]);
 
+  // The host hands a new callback on each of its draws; the rows reach the
+  // newest one through one that stays.
+  const openSessionRef = useRef(props.onOpenSession);
+  openSessionRef.current = props.onOpenSession;
+  const canOpenSession = props.onOpenSession !== undefined;
+  const openSession = useCallback((id: string) => openSessionRef.current?.(id), []);
   const runtime: ChatRuntime = useMemo(
     () => ({
       source,
@@ -595,11 +611,14 @@ export function Chat(props: ChatProps) {
       open,
       described,
       toggle,
-      ...(props.onOpenSession && { openSession: props.onOpenSession }),
+      ...(canOpenSession && { openSession }),
       showPictures,
     }),
-    [source, sessionId, words, open, described, toggle, props.onOpenSession, showPictures],
+    [source, sessionId, words, open, described, toggle, canOpenSession, openSession, showPictures],
   );
+
+  const gliding = useRef(false);
+  gliding.current = live !== null;
 
   // Where the view goes after the rows change: back to the reader's place
   // on a restored conversation, to the end while following, to the sent
@@ -625,7 +644,12 @@ export function Chat(props: ChatProps) {
       }
     }
     spacer.style.height = '0px';
-    if (mode.current === 'follow') vp.scrollTop = vp.scrollHeight;
+    if (mode.current !== 'follow') return;
+    // A streaming reply's blocks land a few at a time; following the end
+    // glides to each one rather than jumping, unless motion is reduced.
+    if (gliding.current && tokenMs(vp, '--dur') > 0) {
+      vp.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
+    } else vp.scrollTop = vp.scrollHeight;
   }, []);
 
   // A restored place holds until the rows are tall enough to reach it;
@@ -985,63 +1009,65 @@ export function Chat(props: ChatProps) {
     return source.views(target);
   };
 
+  /** Each prompt's place among the prompts that share its parent. */
+  const branches = useMemo(() => branchesOf(tree), [tree]);
+  // The rows reach what the chat does through one set of actions that
+  // stays for the chat's life, each of which does what the newest draw
+  // would.
+  const latest = useRef({ editing, tree, rewindTo, switchBranch, showTurnPicture, viewOf });
+  latest.current = { editing, tree, rewindTo, switchBranch, showTurnPicture, viewOf };
+  const actions: RowActions = useMemo(
+    () => ({
+      edit: (id, text) => setEditing({ id, text }),
+      cancelEdit: () => setEditing(null),
+      submitEdit: (id, carried) => {
+        const held = latest.current.editing;
+        if (held && (held.text.trim() || carried))
+          void latest.current.rewindTo(id, held.text, false);
+      },
+      regenerate: (id, words) => void latest.current.rewindTo(id, words, false),
+      step: (id, delta) => {
+        const siblings = siblingsOf(latest.current.tree, id);
+        const sibling = siblings[siblings.findIndex((e) => e.id === id) + delta];
+        if (sibling) void latest.current.switchBranch(sibling.id);
+      },
+      picture: (turn, asset) => void latest.current.showTurnPicture(turn, asset),
+      view: (entry) => latest.current.viewOf(entry),
+    }),
+    [],
+  );
+
   const drawRow = (row: TimelineRow): ReactNode => {
     switch (row.kind) {
       case 'user': {
-        const siblings = live || !row.entry ? [] : siblingsOf(tree, row.id);
-        const at = siblings.findIndex((e) => e.id === row.id);
+        const branch = live || !row.entry ? undefined : branches.get(row.id);
         return (
-          <div key={row.id} data-row="user">
-            <UserRow
-              id={row.id}
-              at={row.at}
-              entry={row.entry}
-              {...(row.parts && { parts: row.parts })}
-              text={row.text}
-              locked={live !== null || !row.entry}
-              editing={editing?.id === row.id ? editing.text : null}
-              onEditChange={(text) => setEditing({ id: row.id, text })}
-              onEditSubmit={() => {
-                const carried =
-                  (row.entry?.parts.some((p) => p.kind !== 'text') ?? false) ||
-                  promptPieces(row.text).blocks.length > 0;
-                if (editing && (editing.text.trim() || carried))
-                  void rewindTo(row.id, editing.text, false);
-              }}
-              onEditCancel={() => setEditing(null)}
-              onEdit={() => setEditing({ id: row.id, text: promptPieces(row.text).words })}
-              onRegenerate={() => void rewindTo(row.id, promptPieces(row.text).words, false)}
-              pager={
-                siblings.length > 1 && at >= 0
-                  ? {
-                      index: at,
-                      count: siblings.length,
-                      onStep: (d) => void switchBranch(siblings[at + d]!.id),
-                    }
-                  : null
-              }
-            />
-          </div>
+          <PromptItem
+            key={row.id}
+            row={row}
+            locked={live !== null || !row.entry}
+            editing={editing?.id === row.id ? editing.text : null}
+            branchIndex={branch?.index ?? 0}
+            branchCount={branch?.count ?? 0}
+            actions={actions}
+          />
         );
       }
       case 'assistant':
         return (
           <AssistantRow
-            key={row.id}
+            key={row.key}
             id={row.id}
             at={row.at}
             text={row.text}
             reasoning={row.reasoning === true}
             meta={row.meta}
             links={linksOf(row.turn)}
+            streaming={row.id === 'live:answer'}
           />
         );
       case 'assistant-meta':
-        return (
-          <div key={row.id} className="hs-turn">
-            <AnswerActions answer={row.answer} text={row.text} at={row.at} />
-          </div>
-        );
+        return <AnswerItem key={row.id} row={row} />;
       case 'activity-group':
         return <ActivityGroupRow key={row.id} row={row} />;
       case 'work-live':
@@ -1057,19 +1083,9 @@ export function Chat(props: ChatProps) {
       case 'spawn':
         return <SpawnRow key={row.id} row={row} />;
       case 'media':
-        return (
-          <MediaRow
-            key={row.id}
-            row={row}
-            onPicture={(asset) => void showTurnPicture(row.turn, asset)}
-          />
-        );
+        return <MediaItem key={row.id} row={row} actions={actions} />;
       case 'view':
-        return (
-          <div key={row.id} className="hs-view-row">
-            {viewOf(row.work)}
-          </div>
-        );
+        return <ViewItem key={row.id} work={row.work} actions={actions} />;
       case 'changed-files':
         return <ChangedFilesCard key={row.id} row={row} />;
       case 'turn-fold':
@@ -1243,6 +1259,163 @@ export function Chat(props: ChatProps) {
       </div>
     </ChatRuntimeContext.Provider>
   );
+}
+
+/** What a row asks of the chat, through one set of actions for the
+ *  chat's life. */
+interface RowActions {
+  edit(id: string, text: string): void;
+  cancelEdit(): void;
+  /** Rewinds to the prompt with the words being edited, when there are
+   *  words or the prompt carries more than words. */
+  submitEdit(id: string, carried: boolean): void;
+  regenerate(id: string, words: string): void;
+  step(id: string, delta: -1 | 1): void;
+  picture(turn: string, asset: string): void;
+  view(entry: WorkEntry): ReactNode;
+}
+
+/** A prompt's row; it draws again only for a change of the prompt, of its
+ *  edit or of its branches. */
+const PromptItem = memo(function PromptItem({
+  row,
+  locked,
+  editing,
+  branchIndex,
+  branchCount,
+  actions,
+}: {
+  row: Extract<TimelineRow, { kind: 'user' }>;
+  locked: boolean;
+  editing: string | null;
+  branchIndex: number;
+  branchCount: number;
+  actions: RowActions;
+}) {
+  const carried =
+    (row.entry?.parts.some((p) => p.kind !== 'text') ?? false) ||
+    promptPieces(row.text).blocks.length > 0;
+  return (
+    <div data-row="user">
+      <UserRow
+        id={row.id}
+        at={row.at}
+        entry={row.entry}
+        {...(row.parts && { parts: row.parts })}
+        text={row.text}
+        locked={locked}
+        editing={editing}
+        onEditChange={(text) => actions.edit(row.id, text)}
+        onEditSubmit={() => actions.submitEdit(row.id, carried)}
+        onEditCancel={actions.cancelEdit}
+        onEdit={() => actions.edit(row.id, promptPieces(row.text).words)}
+        onRegenerate={() => actions.regenerate(row.id, promptPieces(row.text).words)}
+        pager={
+          branchCount > 1
+            ? { index: branchIndex, count: branchCount, onStep: (d) => actions.step(row.id, d) }
+            : null
+        }
+      />
+    </div>
+  );
+});
+
+/** The actions of a final answer, below the calls that followed it. */
+const AnswerItem = memo(function AnswerItem({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'assistant-meta' }>;
+}) {
+  return (
+    <div className="hs-turn">
+      <AnswerActions answer={row.answer} text={row.text} at={row.at} />
+    </div>
+  );
+});
+
+const MediaItem = memo(function MediaItem({
+  row,
+  actions,
+}: {
+  row: Extract<TimelineRow, { kind: 'media' }>;
+  actions: RowActions;
+}) {
+  return <MediaRow row={row} onPicture={(asset) => actions.picture(row.turn, asset)} />;
+});
+
+const ViewItem = memo(function ViewItem({
+  work,
+  actions,
+}: {
+  work: WorkEntry;
+  actions: RowActions;
+}) {
+  return <div className="hs-view-row">{actions.view(work)}</div>;
+});
+
+/** Each prompt's place among the prompts that share its parent, oldest
+ *  first, and how many there are: the branches its pager steps through. */
+function branchesOf(tree: Entry[]): Map<string, { index: number; count: number }> {
+  const byParent = new Map<string | null, Extract<Entry, { type: 'user.message' }>[]>();
+  for (const entry of tree) {
+    if (entry.type !== 'user.message') continue;
+    const held = byParent.get(entry.parent) ?? [];
+    held.push(entry);
+    byParent.set(entry.parent, held);
+  }
+  const out = new Map<string, { index: number; count: number }>();
+  for (const prompts of byParent.values()) {
+    prompts.sort((a, b) => a.at.localeCompare(b.at));
+    prompts.forEach((prompt, index) => out.set(prompt.id, { index, count: prompts.length }));
+  }
+  return out;
+}
+
+/** A file a call of a turn made. */
+interface TurnFile {
+  asset: string;
+  mediaType: string;
+  name: string | undefined;
+}
+
+const NO_FILES: TurnFile[] = [];
+
+/** The links of one turn's answers: a web address opens through the host;
+ *  a file of the turn named by its name opens or draws, its address asked
+ *  for once. */
+function turnLinks(
+  turn: string,
+  files: TurnFile[],
+  source: ChatSource,
+  showTurnPicture: (turn: string, asset: string) => Promise<void>,
+): MarkdownLinks {
+  type FileLink = ReturnType<MarkdownLinks['file']>;
+  const fileLink = (name: string): FileLink => {
+    const match = files.find((f) => f.name === name);
+    if (!match) return null;
+    const label = match.name ?? name;
+    if (match.mediaType.startsWith('image/')) {
+      return {
+        picture: source.assetUrl(match.asset),
+        open: () => void showTurnPicture(turn, match.asset),
+      };
+    }
+    return {
+      picture: null,
+      open: () => {
+        if (match.mediaType.startsWith('audio/') && playAsset(match.asset)) return;
+        if (source.canOpen?.(match.mediaType)) source.openAsset?.(match.asset, label);
+      },
+    };
+  };
+  const found = new Map<string, FileLink>();
+  return {
+    open: (href) => source.openLink(href),
+    file: (name) => {
+      if (!found.has(name)) found.set(name, fileLink(name));
+      return found.get(name) ?? null;
+    },
+  };
 }
 
 /** The prompts that share a parent with one prompt, oldest first: the

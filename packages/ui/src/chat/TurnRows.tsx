@@ -5,7 +5,7 @@
  * went wrong, an app's own entry, and the card of the files a turn
  * changed.
  */
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Entry } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
 import { ChatIcon } from '../chat-icons.js';
@@ -39,7 +39,7 @@ function Elapsed({ since, paused }: { since: number; paused: boolean }) {
 
 /** The live turn's header: how long it has worked, or what it waits on
  *  before its first words, such as a model loading into memory. */
-export function WorkingRow({
+export const WorkingRow = memo(function WorkingRow({
   row,
   waiting,
 }: {
@@ -57,11 +57,15 @@ export function WorkingRow({
       )}
     </div>
   );
-}
+});
 
 /** The end of the live turn while the model thinks, or while a card of
  *  the turn waits for the person. */
-export function ThinkingRow({ row }: { row: Extract<TimelineRow, { kind: 'thinking' }> }) {
+export const ThinkingRow = memo(function ThinkingRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'thinking' }>;
+}) {
   return (
     <div className="hs-activity" data-active="true">
       <span className="hs-work-line">
@@ -74,10 +78,14 @@ export function ThinkingRow({ row }: { row: Extract<TimelineRow, { kind: 'thinki
       </span>
     </div>
   );
-}
+});
 
 /** A settled turn's work folded behind one line: "Worked for 22s". */
-export function TurnFoldRow({ row }: { row: Extract<TimelineRow, { kind: 'turn-fold' }> }) {
+export const TurnFoldRow = memo(function TurnFoldRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'turn-fold' }>;
+}) {
   const { toggle } = useChat();
   const line = useRef<HTMLButtonElement | null>(null);
   return (
@@ -94,11 +102,15 @@ export function TurnFoldRow({ row }: { row: Extract<TimelineRow, { kind: 'turn-f
       </span>
     </button>
   );
-}
+});
 
 /** The separator where earlier messages were compacted, opening to the
  *  summary the model reads in their place and to who wrote it. */
-export function CompactionRow({ row }: { row: Extract<TimelineRow, { kind: 'compaction' }> }) {
+export const CompactionRow = memo(function CompactionRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'compaction' }>;
+}) {
   const { source } = useChat();
   const links = useWebLinks();
   const [open, setOpen] = useState(false);
@@ -129,20 +141,24 @@ export function CompactionRow({ row }: { row: Extract<TimelineRow, { kind: 'comp
       )}
     </div>
   );
-}
+});
 
 /** Where the model reads the conversation word for word again after a
  *  compaction. */
-export function TailMarkRow() {
+export const TailMarkRow = memo(function TailMarkRow() {
   return (
     <div className="hs-tail-mark">
       <ThreadMark>The model reads word for word from here</ThreadMark>
     </div>
   );
-}
+});
 
 /** Something that went wrong or stopped, in words. */
-export function NoticeRow({ row }: { row: Extract<TimelineRow, { kind: 'notice' }> }) {
+export const NoticeRow = memo(function NoticeRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'notice' }>;
+}) {
   return (
     <div
       className="hs-notice-row"
@@ -155,11 +171,15 @@ export function NoticeRow({ row }: { row: Extract<TimelineRow, { kind: 'notice' 
       <span className="hs-notice-text">{row.text}</span>
     </div>
   );
-}
+});
 
 /** An app's own entry: its icon and name, what it recorded, and what the
  *  model reads of it behind a disclosure. */
-export function AppEntryRow({ row }: { row: Extract<TimelineRow, { kind: 'app-entry' }> }) {
+export const AppEntryRow = memo(function AppEntryRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'app-entry' }>;
+}) {
   const { source } = useChat();
   const [open, setOpen] = useState(false);
   const entry: Extract<Entry, { type: 'app.entry' }> = row.entry;
@@ -194,12 +214,12 @@ export function AppEntryRow({ row }: { row: Extract<TimelineRow, { kind: 'app-en
       )}
     </div>
   );
-}
+});
 
 /** The files a turn changed, with their system icons and how many lines
  *  each gained and lost where they are in a repository; a press on a file
  *  opens it where its tooltip says. */
-export function ChangedFilesCard({
+export const ChangedFilesCard = memo(function ChangedFilesCard({
   row,
 }: {
   row: Extract<TimelineRow, { kind: 'changed-files' }>;
@@ -267,4 +287,4 @@ export function ChangedFilesCard({
       </div>
     </div>
   );
-}
+});

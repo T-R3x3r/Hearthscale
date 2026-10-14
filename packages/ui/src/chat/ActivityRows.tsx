@@ -269,7 +269,7 @@ export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
 
 /** The opened list of a run: a box of its calls that follows new ones
  *  only while the reader is at its end. */
-export function OpenedRun({ entries }: { entries: WorkEntry[] }) {
+export const OpenedRun = memo(function OpenedRun({ entries }: { entries: WorkEntry[] }) {
   const box = useRef<HTMLDivElement | null>(null);
   const atEnd = useRef(true);
   const [fade, setFade] = useState<'top' | 'bottom' | 'both' | undefined>(undefined);
@@ -300,11 +300,15 @@ export function OpenedRun({ entries }: { entries: WorkEntry[] }) {
       ))}
     </div>
   );
-}
+});
 
 /** The row that stands for the live turn's calls: it names the running
  *  one and shines while it runs; a job shows how far it got. */
-export function LiveRow({ row }: { row: Extract<TimelineRow, { kind: 'work-live' }> }) {
+export const LiveRow = memo(function LiveRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'work-live' }>;
+}) {
   const { words, toggle } = useChat();
   const line = useRef<HTMLDivElement | null>(null);
   const entry = row.entry;
@@ -330,10 +334,14 @@ export function LiveRow({ row }: { row: Extract<TimelineRow, { kind: 'work-live'
       {row.active && entry.progress !== undefined && <Meter value={entry.progress} label={label} />}
     </div>
   );
-}
+});
 
 /** A finished run of calls as one sentence; the whole row opens it. */
-export function RunToggleRow({ row }: { row: Extract<TimelineRow, { kind: 'work-toggle' }> }) {
+export const RunToggleRow = memo(function RunToggleRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'work-toggle' }>;
+}) {
   const { words, toggle } = useChat();
   const line = useRef<HTMLButtonElement | null>(null);
   return (
@@ -349,7 +357,7 @@ export function RunToggleRow({ row }: { row: Extract<TimelineRow, { kind: 'work-
       <span className="hs-work-sentence">{groupSentence(row.entries)}</span>
     </button>
   );
-}
+});
 
 /** A thought, with a one-line preview when calls stand beside it. */
 function Thought({
@@ -404,7 +412,7 @@ function Thought({
 /** Thoughts and calls of one turn: "Thinking" or the running call while
  *  live, "Thought" or the calls' sentence once settled; opened, the
  *  thoughts and calls in the order they came. */
-export function ActivityGroupRow({
+export const ActivityGroupRow = memo(function ActivityGroupRow({
   row,
 }: {
   row: Extract<TimelineRow, { kind: 'activity-group' }>;
@@ -464,7 +472,7 @@ export function ActivityGroupRow({
       )}
     </div>
   );
-}
+});
 
 type HelperState = { words: string; tone: StatusTone; live?: boolean };
 
@@ -496,7 +504,11 @@ function helperState(entry: WorkEntry): HelperState {
 
 /** The helpers a turn handed work to: how many, and whether they are at
  *  it; opened, one row per helper that opens its conversation. */
-export function SpawnRow({ row }: { row: Extract<TimelineRow, { kind: 'spawn' }> }) {
+export const SpawnRow = memo(function SpawnRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'spawn' }>;
+}) {
   const { toggle, openSession } = useChat();
   const line = useRef<HTMLDivElement | null>(null);
   const n = row.entries.length;
@@ -547,4 +559,4 @@ export function SpawnRow({ row }: { row: Extract<TimelineRow, { kind: 'spawn' }>
       )}
     </div>
   );
-}
+});

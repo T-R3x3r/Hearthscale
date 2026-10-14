@@ -32,6 +32,9 @@ type TimelineEntry =
   | {
       kind: 'assistant';
       id: string;
+      /** The answer's place in its turn, the same while it streams and
+       *  once it is logged. */
+      key: string;
       at: string;
       turn: string;
       text: string;
@@ -62,6 +65,9 @@ export type TimelineRow =
   | {
       kind: 'assistant';
       id: string;
+      /** The answer's place in its turn, the same while it streams and
+       *  once it is logged. */
+      key: string;
       at: string;
       turn: string;
       text: string;
@@ -187,6 +193,12 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
   }
   const waitingMedia = new Map<string, Extract<TimelineEntry, { kind: 'media' }>[]>();
   const changed = new Map<string, Set<string>>();
+  const answers = new Map<string, number>();
+  const answerKey = (turn: string) => {
+    const n = answers.get(turn) ?? 0;
+    answers.set(turn, n + 1);
+    return `answer:${turn}:${n}`;
+  };
   const settled = settledTurns(all);
   const cards = all
     .filter((e) => e.type === 'compaction.folded' || e.type === 'compaction.failed')
@@ -253,6 +265,7 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
           out.push({
             kind: 'assistant',
             id: entry.id,
+            key: answerKey(entry.turn),
             at: entry.at,
             turn: entry.turn,
             text: answer,
@@ -360,7 +373,7 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     out.push({
       kind: 'user',
       id: 'pending',
-      at: new Date().toISOString(),
+      at: new Date(live?.since ?? Date.now()).toISOString(),
       entry: null,
       text: input.pending.text,
       parts: input.pending.parts,
@@ -374,7 +387,8 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
       out.push({
         kind: 'assistant',
         id: 'live:answer',
-        at: new Date().toISOString(),
+        key: answerKey(live.turn),
+        at: new Date(live.since).toISOString(),
         turn: live.turn,
         text: live.text,
       });
@@ -694,6 +708,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
         rows.push({
           kind: 'assistant',
           id: entry.id,
+          key: entry.key,
           at: entry.at,
           turn: entry.turn,
           text: entry.text,

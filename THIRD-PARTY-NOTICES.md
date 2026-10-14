@@ -131,10 +131,11 @@ The coding surfaces and the chat copy work from the T3 Code monorepo: the
 `RenderablePatch` shape, the `<review_comment>` prompt block, the diff comment
 that rides the next prompt, the terminal contract, the right panel as an ordered
 list of typed surface descriptors, the transcript's work-log derivation and
-grouping, the turn fold, the activity rows, the composer surface, its drawers
-and its banner, the approval and question panels, the command menu, the context
-ring, the model picker layout, the Tiptap editor with inline chips, and the
-image lightbox with zoom.
+grouping, a streaming reply drawn by its finished Markdown blocks and parsed
+after its last closed fence, the turn fold, the activity rows, the composer
+surface, its drawers and its banner, the approval and question panels, the
+command menu, the context ring, the model picker layout, the Tiptap editor with
+inline chips, and the image lightbox with zoom.
 
 ```
 MIT License
