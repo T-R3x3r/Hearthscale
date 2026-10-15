@@ -1,8 +1,9 @@
 /**
  * The composer: one glass box that keeps its shape. Drawers sit on its
  * top edge (requests, questions, the helpers at work, proposals, the `/`
- * and `@` menu); inside, the shelf, the editor, and the footer: the level
- * first, then attach, the context ring, Stop and Send. While a request
+ * and `@` menu); inside, the shelf, the editor, and the footer: attach
+ * and the level first, then the model picker, the context ring, Stop and
+ * Send. While a request
  * waits in a drawer, the editor is disabled with its own placeholder and
  * the footer hides. While a turn runs and the draft has words, Stop and
  * Send both show, and Send steers the running turn.
@@ -39,11 +40,11 @@ interface ComposerProps {
   /** The drawers on the top edge. */
   dock?: ReactNode;
   shelf?: ReactNode;
-  /** What leads the footer: the level control. */
+  /** What leads the footer: attach and the level control. */
   leading?: ReactNode;
   /** The model picker, after the room and before the tools. */
   models?: ReactNode;
-  /** Attach, and the context ring, before Stop and Send. */
+  /** The context ring, before Stop and Send. */
   tools?: ReactNode;
   fileIcon?: FileIconSource;
 }

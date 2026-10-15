@@ -72,7 +72,7 @@ Choose **Marketplace** in that tile, or the last button on the rail. Open **Ash*
 
 ### Choose a model
 
-Open Ash and click the model's name at the bottom of the composer, beside **Attach** (**+**). If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
+Open Ash and click the model's name at the bottom right of the composer. If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
 :::
 ::::
 

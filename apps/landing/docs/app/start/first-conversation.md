@@ -18,7 +18,7 @@ Ash opens in a tile, ready for a new conversation. Return to conversations from 
 
 ### Choose a model
 
-Click the model's name at the bottom of the composer, beside **Attach** (**+**). The button names the model the conversation uses. Until you choose one, Hearthscale uses the default chat model, or a model on this computer that fits. You can choose a model from any available provider.
+Click the model's name at the bottom right of the composer. The button names the model the conversation uses. Until you choose one, Hearthscale uses the default chat model, or a model on this computer that fits. You can choose a model from any available provider.
 
 A model that is not on this computer yet has **Download** on its row, which also shows download progress. A local model may take a moment to load before its first reply.
 :::

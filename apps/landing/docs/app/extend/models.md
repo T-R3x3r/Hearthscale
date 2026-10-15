@@ -8,7 +8,7 @@ permissions. Changing where a model runs does not move your app's tools.
 
 ## Choose a model for a conversation {#picker}
 
-Click the model beside **Attach** in the composer, then select a model. The
+Click the model at the bottom right of the composer, then select a model. The
 list shows the models that meet the app's requirements, ready models first.
 Each row shows where the model runs and how much memory it takes; an
 unavailable model shows the reason. A long list has a search field.

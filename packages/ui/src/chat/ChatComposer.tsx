@@ -485,7 +485,23 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         }}
         onFiles={take}
         {...(source.fileIcon && { fileIcon: source.fileIcon })}
-        leading={p.leading}
+        leading={
+          <>
+            {(source.pickFiles || source.pickFolder || source.connectors) && (
+              <button
+                type="button"
+                className="hs-composer-tool hs-hovbox"
+                aria-label="Attach"
+                onClick={(e) => (attach ? setAttach(null) : openAttach(e.currentTarget))}
+                {...attachTip.hover}
+              >
+                <AttachPlusGlyph size={16} />
+                {attachTip.tip}
+              </button>
+            )}
+            {p.leading}
+          </>
+        }
         models={p.models}
         dock={
           (p.dock || running > 0 || (open && (rows.length > 0 || status))) && (
@@ -520,18 +536,6 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         }
         tools={
           <>
-            {(source.pickFiles || source.pickFolder || source.connectors) && (
-              <button
-                type="button"
-                className="hs-composer-tool hs-hovbox"
-                aria-label="Attach"
-                onClick={(e) => (attach ? setAttach(null) : openAttach(e.currentTarget))}
-                {...attachTip.hover}
-              >
-                <AttachPlusGlyph size={16} />
-                {attachTip.tip}
-              </button>
-            )}
             {p.sessionId && source.harness && source.compact && (
               <ContextRing
                 ref={ring}
