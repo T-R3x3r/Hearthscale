@@ -123,8 +123,64 @@ function useSessionApps(named: string[]): (session: string) => string | null {
   return (session) => rows.find((s) => s.id === session)?.app ?? read[session] ?? null;
 }
 
-/** One slot's part: its box anchored by the slot's insets, and the height
- *  of a composer or cards told to the view. */
+/** Where the composer of a chat's part starts, from the part's top, as it
+ *  grows and as the requests on it come and go; null for a part with no
+ *  holes to stop there. */
+function useComposerTop(part: RefObject<HTMLDivElement | null>, watching: boolean) {
+  const [top, setTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = part.current;
+    if (!el || !watching) {
+      setTop(null);
+      return;
+    }
+    const sizes = new ResizeObserver(() => measure());
+    let composer: Element | null = null;
+    const measure = () => {
+      const now = el.querySelector('.hs-composer');
+      if (now !== composer) {
+        if (composer) sizes.unobserve(composer);
+        composer = now;
+        if (composer) sizes.observe(composer);
+      }
+      const box = el.getBoundingClientRect();
+      setTop(composer ? composer.getBoundingClientRect().top - box.top : box.height);
+    };
+    measure();
+    sizes.observe(el);
+    const parts = new MutationObserver(measure);
+    parts.observe(el, { childList: true, subtree: true });
+    return () => {
+      sizes.disconnect();
+      parts.disconnect();
+    };
+  }, [part, watching]);
+  return top;
+}
+
+/** The clip of a chat's part that leaves its holes clear, each stopped at
+ *  `floor`, in the part's own pixels; none for a part with no hole above
+ *  the floor. */
+function holesClip(slot: HostSlot, floor: number | null): string | undefined {
+  if (!slot.holes || floor === null) return undefined;
+  const cuts = slot.holes.flatMap((hole) => {
+    const left = hole.left - slot.insets.left;
+    const top = hole.top - slot.insets.top;
+    const bottom = Math.min(top + hole.height, floor);
+    if (bottom <= top) return [];
+    const right = left + hole.width;
+    return [
+      `${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px, 0 0`,
+    ];
+  });
+  return cuts.length === 0
+    ? undefined
+    : `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${cuts.join(', ')})`;
+}
+
+/** One slot's part: its box anchored by the slot's insets, the holes of a
+ *  chat's part clear down to its composer, and the height of a composer or
+ *  cards told to the view. */
 function SlotBox({
   slot,
   tell,
@@ -136,6 +192,8 @@ function SlotBox({
 }) {
   const part = useRef<HTMLDivElement | null>(null);
   const { id, kind } = slot;
+  const floor = useComposerTop(part, kind === 'chat' && slot.holes !== undefined);
+  const clip = kind === 'chat' ? holesClip(slot, floor) : undefined;
   useLayoutEffect(() => {
     const el = part.current;
     if (!el || kind === 'chat' || kind === 'terminal') return;
@@ -154,7 +212,7 @@ function SlotBox({
   const { left, top, right, bottom } = slot.insets;
   return (
     <div className="hs-slot" data-kind={kind} data-slot={id} style={{ left, top, right, bottom }}>
-      <div ref={part} className="hs-slot-part">
+      <div ref={part} className="hs-slot-part" style={clip ? { clipPath: clip } : undefined}>
         {children}
       </div>
     </div>

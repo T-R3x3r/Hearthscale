@@ -166,6 +166,30 @@ through wherever your view draws nothing, but they take no clicks, so cover
 them only while the menu or tooltip is open. The terminal and approval cards
 always stay above your view. A reload starts uncovered.
 
+## Float your own controls over the chat {#holes}
+
+To draw a small bar of your own over the chat, such as the controls of a
+folded sidebar, give the chat slot `holes`: up to four rectangles, in your
+view's CSS pixels from its top left corner. In a hole, your view shows
+through the chat and takes the clicks:
+
+```javascript
+await call('hearthscale/ui/slots', {
+  slots: [
+    {
+      id: 'chat',
+      kind: 'chat',
+      session,
+      insets: { left: 0, top: 0, right: 0, bottom: 0 },
+      holes: [{ left: 8, top: 8, width: 120, height: 40 }],
+    },
+  ],
+});
+```
+
+A hole stops at the top of the composer, so the composer and the approval
+cards on it always show. Only a `chat` slot keeps holes.
+
 ## Reserve slots again after a reload {#when-the-view-loads-again}
 
 Slots belong to the current document. Reserve them on every load and restore

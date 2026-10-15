@@ -288,6 +288,17 @@ export interface SlotInsets {
   bottom: number;
 }
 
+/** A rectangle of a view, in its CSS pixels from its top left corner. */
+export interface SlotHole {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** The most holes a slot keeps. */
+export const SLOT_HOLES_MAX = 4;
+
 /** One rectangle a view reserves for the shell's trusted parts. */
 export interface HostSlot {
   /** The view's own name for the slot, unique among its slots. */
@@ -306,6 +317,12 @@ export interface HostSlot {
    *  the tab. */
   cwd?: string;
   insets: SlotInsets;
+  /** On a `chat` slot: at most `SLOT_HOLES_MAX` rectangles where the
+   *  view's own drawing shows through the chat and takes the pointer,
+   *  such as a bar of its own that floats over the chat. A hole stops at
+   *  the top of the composer, so the composer and the requests on it
+   *  always show. */
+  holes?: SlotHole[];
 }
 
 /** The id a `terminal` slot takes. */
