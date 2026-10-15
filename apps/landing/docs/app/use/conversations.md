@@ -14,12 +14,14 @@ sidebar. Other apps can organize theirs differently.
 ## Ash's sidebar {#sidebar}
 
 Use **Hide sidebar** at the top right of the sidebar. Folded, the sidebar
-leaves a strip with **Show sidebar**, **New conversation** and **Search
-conversations**. In narrow tiles, the sidebar opens over the conversation.
+leaves a small bar at the top left of the conversation with **New
+conversation**, **Search conversations** and **Show sidebar**. In narrow
+tiles, the sidebar opens over the conversation.
 
-To find a conversation, choose **Search conversations** beside **Hide
-sidebar** and type. The list shows the conversations whose title or first
-message holds the words. **Escape** closes the search.
+To find a conversation, choose **Search conversations** and type. In the
+sidebar, the list shows the conversations whose title or first message holds
+the words. From the folded bar, the search opens in a panel over the middle
+of the tile; choose a conversation to open it. **Escape** closes the search.
 
 Status icons mark running replies, requests waiting for you and unread
 answers. Hover over a conversation for its pin button and **⋯** menu.
