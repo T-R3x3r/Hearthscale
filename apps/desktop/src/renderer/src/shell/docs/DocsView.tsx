@@ -167,7 +167,7 @@ export function DocsView(props: {
           query={query}
           onQuery={setQuery}
           onPage={props.onPage}
-          onLink={props.onExternal}
+          onLink={navigate}
         />
       )}
       <div ref={mainRef} className="hs-page-main" data-crowded={crowded ? 'true' : undefined}>
