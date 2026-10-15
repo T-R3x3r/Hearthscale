@@ -102,11 +102,11 @@
     color var(--dur) var(--ease-out);
 }
 
-/* A tab that is not open in its lane rests in the faint ink of the
-   window's caption buttons, its picture in grey, so the open tabs stand
-   out; the pointer brings it back. */
+/* A tab that is not open in its lane rests in a faint ink near that of
+   the window's caption buttons, its picture in grey, so the open tabs
+   stand out; the pointer brings it back. */
 .hs-lane .hs-lane-tab[data-sel='false']:not(:hover) {
-  color: var(--capt);
+  color: var(--tab-rest-ink);
 }
 
 .hs-lane .hs-lane-tab-mark img {
