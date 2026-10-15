@@ -11,9 +11,9 @@ import { memo, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { AppRecord } from '@hearthscale/contract';
 import {
-  DocsIcon,
   GearGlyph,
   GlobeGlyph,
+  HelpGlyph,
   MarketGlyph,
   PersonGlyph,
   TabPicture,
@@ -51,7 +51,7 @@ import {
 /** The name and the mark of each page of the shell's own. */
 const PAGES: Record<ShellPage['kind'], { name: string; mark: (size: number) => ReactNode }> = {
   settings: { name: 'Settings', mark: (size) => <GearGlyph size={size} /> },
-  docs: { name: 'Docs', mark: (size) => <DocsIcon name="book-open-line" size={size} /> },
+  docs: { name: 'Docs', mark: (size) => <HelpGlyph size={size} /> },
   market: { name: 'Marketplace', mark: (size) => <MarketGlyph size={size} /> },
   account: { name: 'Account', mark: (size) => <PersonGlyph size={size} /> },
 };
