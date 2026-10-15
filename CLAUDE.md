@@ -104,10 +104,12 @@ Respect these. Do not re-open them; do not invent the rest.
    `packages/ui/src/shell-icons.tsx` for the interface and
    `packages/ui/src/chat-icons.tsx` for the transcript's tool marks, where
    each glyph names its icon by its remixicon.com name; a new mark is picked
-   there and named, never drawn by hand. Two exceptions: the four caption and
-   window rectangles in `shell-icons.tsx`, which must stroke a whole device
-   pixel, and the vendor brand marks of `BrandMark` (LobeHub and Simple
-   Icons).
+   there and named, never drawn by hand. Three exceptions: the four caption
+   and window rectangles in `shell-icons.tsx`, which must stroke a whole
+   device pixel; the two sidebar marks there, open wide and folded narrow,
+   which the app kit also gives views (`hs-glyph-side-wide`,
+   `hs-glyph-side-narrow`); and the vendor brand marks of `BrandMark`
+   (LobeHub and Simple Icons).
 3. **Inference and action are separate concerns**: providing a model never
    makes a device's filesystem, processes or credentials remotely
    controllable.

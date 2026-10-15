@@ -13,21 +13,22 @@ sidebar. Other apps can organize theirs differently.
 
 ## Ash's sidebar {#sidebar}
 
-Use **Hide sidebar** or **Show sidebar** beside Ash's name. In narrow tiles,
-the sidebar opens over the conversation.
+Use **Hide sidebar** at the top right of the sidebar. Folded, the sidebar
+leaves a strip with **Show sidebar** and **New conversation**. In narrow
+tiles, the sidebar opens over the conversation.
 
 Status icons mark running replies, requests waiting for you and unread
 answers. Hover over a conversation for its pin button and **⋯** menu.
 
 ## Start a conversation {#start}
 
-Choose **+ → New conversation**. It enters the sidebar after your first
-message and gets a title after the first exchange. Use **⋯ → Rename** to
-change it; **Enter** saves and **Escape** cancels.
+Choose **New conversation** at the top of the sidebar. It enters the
+sidebar after your first message and gets a title after the first exchange.
+Use **⋯ → Rename** to change it; **Enter** saves and **Escape** cancels.
 
 ## Keep related work in a project {#projects}
 
-1. Choose **+ → New project**.
+1. Choose **New project** at the top of the sidebar.
 2. Enter a name and press **Enter**.
 3. Open the project and start a conversation. Its **+** adds another.
 
@@ -43,8 +44,8 @@ for notes shared within projects or across conversations.
 
 ## Move conversations by dragging {#drag}
 
-Drag conversations onto a project, onto Ash's name to remove them from a
-project, or between conversations to reorder them. Pinned items stay first.
+Drag conversations onto a project, between conversations outside projects
+to remove them from a project, or between conversations to reorder them. Pinned items stay first.
 Hold over a closed project to open it; **Escape** cancels a drag.
 
 ## Select several conversations {#select}

@@ -12,7 +12,7 @@ Start with a small task whose result you can check. You need a model that is rea
 
 Click Ash's button on the rail, at the left edge of the window. If the rail has no apps yet, choose **Marketplace** at the bottom of the rail, open **Ash** and choose **Install** first.
 
-Ash opens in a tile, ready for a new conversation. Return to conversations from Ash's sidebar. To start another, click **+** at the top of the sidebar and choose **New conversation**.
+Ash opens in a tile, ready for a new conversation. Return to conversations from Ash's sidebar. To start another, click **New conversation** at the top of the sidebar.
 :::
 :::step
 

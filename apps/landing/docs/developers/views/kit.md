@@ -31,6 +31,12 @@ Use any Remix Icon by its name on remixicon.com.
 
 The icon inherits the surrounding text's colour and font size. `hs-icon` sets its box size and applies the design system's icon states, including the dim colour in pickers and search fields and the pressed state of its control. Do not draw an icon by hand. The kit carries Remix Icon 4.8.0, under the Apache License 2.0.
 
+For a button that opens or folds a sidebar, use Hearthscale's own sidebar icons, as Hearthscale's sidebars do. Show the shape the sidebar will take: `hs-glyph-side-narrow` while the sidebar is open, `hs-glyph-side-wide` while it is folded.
+
+```html
+<i class="hs-icon hs-glyph-side-narrow"></i>
+```
+
 ## Use React components {#draw-with-react}
 
 For a React view, install the kit and import its components:
@@ -110,7 +116,7 @@ esbuild bundles the view without type-checking it. Install TypeScript and the Re
 | Dialogs        | `ShellConfirm`                                                                             |
 | Icons          | `Icon`                                                                                     |
 
-Each component uses the same `hs-*` classes as its Hearthscale counterpart, so the same theme rules apply. `<Icon name="mail-line" size={16} />` draws the same icon as the class. Its `name` is typed: your editor completes every icon name and refuses one that does not exist.
+Each component uses the same `hs-*` classes as its Hearthscale counterpart, so the same theme rules apply. `<Icon name="mail-line" size={16} />` draws the same icon as the class. Its `name` is typed: your editor completes every icon name, `side-wide` and `side-narrow` included, and refuses one that does not exist.
 
 Give each action a label that names it. If you need to give a reason, put it in a tooltip with `useFloatingTips`, not in a line of text under the action.
 

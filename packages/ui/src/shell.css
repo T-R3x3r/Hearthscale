@@ -5819,6 +5819,27 @@ html.hs-view .hs-tooltip {
   line-height: 1;
 }
 
+/* Hearthscale's own marks beside the font's, each in the text colour
+   through its shape: the sidebar open wide (`hs-glyph-side-wide`) and
+   folded narrow (`hs-glyph-side-narrow`), the paths `SideWideGlyph` and
+   `SideNarrowGlyph` draw. Each fills its box as a line mark of the font
+   fills its own, so the two sizes match at one font size. */
+.hs-icon:is(.hs-glyph-side-wide, .hs-glyph-side-narrow) {
+  background: currentColor;
+}
+.hs-icon.hs-glyph-side-wide {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.67 0.67 18.67 18.67'%3E%3Cpath fill-rule='evenodd' d='M3 3.5h14v13H3v-13Zm5.2 1.7v9.6h7.1V5.2H8.2Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.67 0.67 18.67 18.67'%3E%3Cpath fill-rule='evenodd' d='M3 3.5h14v13H3v-13Zm5.2 1.7v9.6h7.1V5.2H8.2Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.hs-icon.hs-glyph-side-narrow {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.67 0.67 18.67 18.67'%3E%3Cpath fill-rule='evenodd' d='M3 3.5h14v13H3v-13Zm3.2 1.7v9.6h9.1V5.2H6.2Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.67 0.67 18.67 18.67'%3E%3Cpath fill-rule='evenodd' d='M3 3.5h14v13H3v-13Zm3.2 1.7v9.6h9.1V5.2H6.2Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
 /* One of a pair of pictures, worn in one colour scheme only. */
 .hs-shell[data-theme='dark'] .hs-light-only,
 .hs-shell[data-theme='light'] .hs-dark-only {

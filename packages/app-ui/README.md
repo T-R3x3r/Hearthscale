@@ -78,6 +78,18 @@ design system's drawn marks: the dim ink in a picker or a search field, and
 the press of the control it sits in. `IconName` names every icon, so your
 editor completes the names. Draw no icon by hand.
 
+Two marks are Hearthscale's own, drawn the same way: the sidebar open wide
+and folded narrow, which Hearthscale's own sidebars show on the press that
+opens and folds them. A press shows the shape the sidebar takes:
+
+```html
+<i class="hs-icon hs-glyph-side-narrow"></i>
+```
+
+```tsx
+<Icon name="side-narrow" size={16} />
+```
+
 ## Tokens and classes
 
 `dist/TOKENS.md` lists every token with its dark and light value, and
