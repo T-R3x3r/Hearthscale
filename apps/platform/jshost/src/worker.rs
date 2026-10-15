@@ -335,15 +335,16 @@ impl Worker {
         Ok(process)
     }
 
-    /// Starts the worker, fenced where the fence holds an app backend's
-    /// program: it reads its own folder and writes nothing beyond the
-    /// fence's temp folder, and reaches no host.
+    /// Starts the worker once the fence is known, fenced where the fence
+    /// holds an app backend's program: it reads its own folder and writes
+    /// nothing beyond the fence's temp folder, and reaches no host.
     async fn start(&self) -> Result<Arc<Process>, String> {
         let WorkerOptions {
             program,
             fence,
             log,
         } = &self.options;
+        fence.known().await;
         let cwd = fence.temp_dir().to_path_buf();
         std::fs::create_dir_all(&cwd).map_err(|e| format!("{}: {e}", cwd.display()))?;
         let fenced = if fence.hostable() {

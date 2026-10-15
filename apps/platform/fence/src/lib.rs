@@ -58,7 +58,7 @@ use indexmap::IndexSet;
 use ports::sandbox::{Approved, Owner, Violations};
 use ports::{Log, LogLevel};
 use regex::Regex;
-use tokio::sync::OnceCell;
+use tokio::sync::{Notify, OnceCell};
 use toolkit::locked;
 use toolkit::paths::{is_inside_any, resolve};
 
@@ -319,6 +319,7 @@ pub struct Fence {
     options: FenceOptions,
     temp_dir: PathBuf,
     report: OnceCell<SandboxReport>,
+    probed: Notify,
     approved: Mutex<HashMap<String, Allowed>>,
     proxy: Arc<FenceProxy>,
     sandbox: Arc<sandbox::Sandbox>,
@@ -340,9 +341,18 @@ impl Fence {
             options,
             temp_dir,
             report: OnceCell::new(),
+            probed: Notify::new(),
             approved: Mutex::default(),
             sandbox,
         }
+    }
+
+    /// A fence that is never probed and encloses nothing, for a command
+    /// that runs its programs outside the fence as it runs itself.
+    pub fn outside(options: FenceOptions, why: &str) -> Fence {
+        let fence = Fence::new(options);
+        let _ = fence.report.set(not_enforced(why));
+        fence
     }
 
     /// The folder that holds each app's own data.
@@ -358,7 +368,22 @@ impl Fence {
     /// Probes once and keeps the report; the status is shown verbatim in
     /// Settings.
     pub async fn probe(&self) -> SandboxReport {
-        self.report.get_or_init(|| self.probe_now()).await.clone()
+        let report = self.report.get_or_init(|| self.probe_now()).await.clone();
+        self.probed.notify_waiters();
+        report
+    }
+
+    /// The report, once the daemon's probe has kept it. This waits for that
+    /// probe and never starts one: the probe needs the daemon to answer on
+    /// its port.
+    pub async fn known(&self) -> SandboxReport {
+        loop {
+            let probed = self.probed.notified();
+            if let Some(report) = self.report.get() {
+                return report.clone();
+            }
+            probed.await;
+        }
     }
 
     pub fn status(&self) -> SandboxReport {

@@ -575,15 +575,18 @@ struct Host {
 fn host(said: Arc<Said>) -> Result<Host, String> {
     let data_root = platform_data_root()?;
     let log: Arc<dyn Log> = said;
-    let fence = Arc::new(Fence::new(FenceOptions {
-        deny_read: deny_read_roots(&data_root),
-        app_data_dir: data_root.join("app-data"),
-        keychain_service: platform_service(&data_root),
-        daemon_port: 0,
-        host: Vec::new(),
-        log: log.clone(),
-        data_root,
-    }));
+    let fence = Arc::new(Fence::outside(
+        FenceOptions {
+            deny_read: deny_read_roots(&data_root),
+            app_data_dir: data_root.join("app-data"),
+            keychain_service: platform_service(&data_root),
+            daemon_port: 0,
+            host: Vec::new(),
+            log: log.clone(),
+            data_root,
+        },
+        "the import runs outside the fence",
+    ));
     let worker = Arc::new(Worker::new(WorkerOptions {
         program: worker_program().map_err(|e| e.to_string())?,
         fence,
