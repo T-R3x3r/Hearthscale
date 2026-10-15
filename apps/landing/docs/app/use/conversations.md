@@ -18,10 +18,10 @@ leaves a small bar at the top left of the conversation with **New
 conversation**, **Search conversations** and **Show sidebar**. In narrow
 tiles, the sidebar opens over the conversation.
 
-To find a conversation, choose **Search conversations** and type. In the
-sidebar, the list shows the conversations whose title or first message holds
-the words. From the folded bar, the search opens in a panel over the middle
-of the tile; choose a conversation to open it. **Escape** closes the search.
+To find a conversation, choose **Search conversations** and type. The search
+opens in a panel over the middle of the tile and lists the conversations
+whose title or first message holds the words; choose one to open it.
+**Escape** closes the search.
 
 Status icons mark running replies, requests waiting for you and unread
 answers. Hover over a conversation for its pin button and **⋯** menu.
