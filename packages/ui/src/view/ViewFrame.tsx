@@ -693,7 +693,8 @@ export function ViewFrame({
       }));
     bridge.oninitialized = () => {
       if (disposed) return;
-      latest.current.slots?.place([]);
+      latest.current.slots?.place([], false);
+      latest.current.slots?.cover(false);
       latest.current.slots?.started();
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
@@ -769,9 +770,14 @@ export function ViewFrame({
           if (!latest.current.slots) throw new Error('only a view that fills a tab reserves slots');
           const reserved = readSlots(params);
           if (typeof reserved === 'string') throw new Error(reserved);
-          latest.current.slots.place(reserved);
+          latest.current.slots.place(reserved, params.animate === true);
           return {};
         }
+        case 'hearthscale/ui/cover':
+          if (!latest.current.slots) throw new Error('only a view that fills a tab covers slots');
+          if (typeof params.covered !== 'boolean') throw new Error('covered is true or false');
+          latest.current.slots.cover(params.covered);
+          return {};
         case 'hearthscale/ui/focus-slot':
           if (typeof params.id !== 'string') throw new Error('id names the slot');
           if (!clicked(params._meta))
@@ -967,7 +973,8 @@ export function ViewFrame({
       unhearResources();
       unhearSettings();
       unhearSlots();
-      latest.current.slots?.place([]);
+      latest.current.slots?.place([], false);
+      latest.current.slots?.cover(false);
       bridgeRef.current = null;
       const done = bridge.teardownResource({}).catch(() => undefined);
       void Promise.race([done, new Promise((r) => setTimeout(r, TEARDOWN_MS))]).finally(() =>

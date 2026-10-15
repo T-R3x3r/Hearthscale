@@ -17,13 +17,17 @@ import {
 import type { ViewMessage } from '../view/ViewFrame.js';
 
 /** The host of the slots of one view that fills a tab: it hears the
- *  view's slots and the slot it hands the keyboard focus to, tells the
- *  view what changes in them, and takes the view's messages to the chat
- *  of its slots. */
+ *  view's slots, the slot it hands the keyboard focus to and whether it
+ *  covers them, tells the view what changes in them, and takes the view's
+ *  messages to the chat of its slots. */
 export interface SlotHost {
-  /** The view's slots, the whole list on each report; none when a new
-   *  document of the view starts or the view goes. */
-  place(slots: HostSlot[]): void;
+  /** The view's slots, the whole list on each report, and whether their
+   *  parts glide to their new places; none when a new document of the
+   *  view starts or the view goes. */
+  place(slots: HostSlot[], animate: boolean): void;
+  /** Whether the view lays the web page, the chats and the composers of
+   *  its tab under itself, for a menu or a tip it draws over them. */
+  cover(covered: boolean): void;
   /** The view hands the keyboard focus to one slot's composer. */
   focus(id: string): void;
   /** Hears what the host tells the view; answers how to stop. */

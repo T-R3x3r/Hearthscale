@@ -60,9 +60,10 @@ A view that fills a tab has a web page of its tab: the shell loads it on
 the app's own partition, where it reaches only the hosts of
 `environment.network`, once the view asks for an address with
 `hearthscale/web/navigate`. The page lies over the view's `web` slot, and
-under the view while the view covers it (`hearthscale/web/cover`), so a
+under the view while the view covers it (`hearthscale/ui/cover`), so a
 menu the view opens draws over the page and the page shows through where
-the view draws nothing. The view drives the page with the other
+the view draws nothing. The same call lays the chat and the composer of the
+view's slots under it; the terminal and the cards stay above. The view drives the page with the other
 `hearthscale/web/*` methods and hears its state as `hearthscale/web/page`
 (`WebPageState`). A link the page opens in a new window opens a tab of the
 same surface. The page keeps its address through a restart, and the app's

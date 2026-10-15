@@ -33,6 +33,11 @@ be unique, with at most one `web` slot. No `uses` entry is required.
 become zero. Slots resize with the tile; update the list only when your
 layout changes, such as collapsing a sidebar.
 
+If your layout moves with a transition, pass `animate: true` with the new
+list. The slots then glide to their new places over `--dur-slow` with
+`--ease-out`, so give your own transition the same two tokens. Without
+`animate`, the slots move at once.
+
 Minimum sizes:
 
 - `chat`, `composer`, `cards`, `terminal`: 280 pixels wide.
@@ -142,6 +147,24 @@ apps with no agent require one. Input is buffered until a complete line is appro
 
 Load the page with `hearthscale/web/navigate`. Views control it through
 `hearthscale/web/*`; tools use surface commands. See [Web pages](/docs/developers/views/web).
+
+## Draw over a slot {#cover}
+
+Hearthscale draws the chat, the composer and the web page above your view,
+so a menu or a tooltip that your view opens near them would go under them.
+While it is open, call `hearthscale/ui/cover` with `{ covered: true }`, and
+with `{ covered: false }` when it closes:
+
+```javascript
+function setPopup(open) {
+  void call('hearthscale/ui/cover', { covered: open });
+}
+```
+
+While your view covers them, these parts lie under your view. They show
+through wherever your view draws nothing, but they take no clicks, so cover
+them only while the menu or tooltip is open. The terminal and approval cards
+always stay above your view. A reload starts uncovered.
 
 ## Reserve slots again after a reload {#when-the-view-loads-again}
 

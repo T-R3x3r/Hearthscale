@@ -2193,16 +2193,43 @@
    each part on its slot, which the view's edges anchor. A chat and a
    terminal fill their slot; the composer and the cards lie on its bottom
    edge and grow upward. Only the parts take the pointer. The parts draw
-   above the tab's web page, wherever the view places its web slot. */
+   above the tab's web page, wherever the view places its web slot. A
+   report that asks for it moves them to their new places at the pace of
+   the view's own layout. */
 .hs-slot-layer {
   position: absolute;
   inset: 0;
-  z-index: 2;
   pointer-events: none;
 }
 
 .hs-slot {
   position: absolute;
+  z-index: 2;
+}
+
+.hs-slot-layer[data-animate='true'] > .hs-slot {
+  transition:
+    left var(--dur-slow) var(--ease-out),
+    top var(--dur-slow) var(--ease-out),
+    right var(--dur-slow) var(--ease-out),
+    bottom var(--dur-slow) var(--ease-out);
+}
+
+/* While the view covers its tab's parts, the chats and the composers lie
+   under the view's frame and show through where the view draws nothing,
+   on the ground the frame draws otherwise; the terminal and the cards
+   stay above it. */
+.hs-main-view[data-covered='true'] {
+  isolation: isolate;
+  background: var(--win);
+}
+
+.hs-main-view[data-covered='true'] > .hs-view-frame {
+  background: transparent;
+}
+
+.hs-main-view[data-covered='true'] .hs-slot:is([data-kind='chat'], [data-kind='composer']) {
+  z-index: -1;
 }
 
 .hs-slot-part {

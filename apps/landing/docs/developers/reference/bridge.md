@@ -62,7 +62,8 @@ No `uses` entry is needed; placement restrictions apply.
 
 | Method                            | Params                                                | Result                    |
 | --------------------------------- | ----------------------------------------------------- | ------------------------- |
-| `hearthscale/ui/slots`            | `{ slots: HostSlot[] }`                               | `{}`                      |
+| `hearthscale/ui/slots`            | `{ slots: HostSlot[], animate? }`                     | `{}`                      |
+| `hearthscale/ui/cover`            | `{ covered }`                                         | `{}`                      |
 | `hearthscale/ui/focus-slot`       | `{ id }`. Click.                                      | `{}`                      |
 | `hearthscale/ui/set-tab`          | `{ title?, icon? }`                                   | `{}`                      |
 | `hearthscale/ui/open-modal`       | `{ surface, input? }`. Click.                         | `{}`                      |
@@ -87,7 +88,6 @@ Tab-filling views can control their web page without a `uses` entry.
 | `hearthscale/web/zoom`             | `{ factor }`, 0.25 to 5                                | `{}`                                                      |
 | `hearthscale/web/print`            | `{}`. Click.                                           | `{}`                                                      |
 | `hearthscale/web/capture`          | `{}`                                                   | `{ png }`, base64                                         |
-| `hearthscale/web/cover`            | `{ covered }`                                          | `{}`                                                      |
 | `hearthscale/web/open-tab`         | `{ url?, state? }`. Click.                             | `{}`                                                      |
 | `hearthscale/web/device`           | `{ device: { width, height, scale, mobile } \| null }` | `{}`                                                      |
 | `hearthscale/web/inspect`          | `{ x, y }`                                             | `{ element }`                                             |

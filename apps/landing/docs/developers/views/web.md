@@ -59,8 +59,9 @@ availability and zoom at startup, after slot updates and on changes. Page
 titles and icons update the tab. Removing the web slot hides the page without
 unloading it.
 
-To draw a menu above it, call `hearthscale/web/cover` with `{ covered: true }`.
-The page remains visible through transparent areas but receives no pointer events.
+To draw a menu above it, call `hearthscale/ui/cover` with `{ covered: true }`.
+The page remains visible through transparent areas but receives no pointer
+events. See [Draw over a slot](/docs/developers/views/slots#cover).
 
 The [web bridge reference](/docs/developers/reference/bridge#web) lists
 navigation, search, zoom, capture, emulation, tabs, printing, downloads and

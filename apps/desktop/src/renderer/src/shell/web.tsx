@@ -488,7 +488,6 @@ export function useTabPage({
 }) {
   const { panels, workspace } = useShell();
   const [address, setAddress] = useState(() => pageAddress(tab));
-  const [covered, setCovered] = useState(false);
   // A tab with a kept address shows it at once, loading, until its page
   // tells its own state.
   /** The last icon the page named, so a late read of an earlier one
@@ -594,9 +593,6 @@ export function useTabPage({
         if (!png) throw new Error('the page could not be captured');
         return { png };
       }
-      case 'hearthscale/web/cover':
-        setCovered(params.covered === true);
-        return {};
       case 'hearthscale/web/open-tab': {
         if (!clicked) throw new Error('a tab opens on a click inside the view');
         const url = params.url === undefined ? null : String(params.url);
@@ -783,8 +779,9 @@ export function useTabPage({
         });
       }
     },
-    /** The page under the view, on the view's web slot when it reserves one. */
-    page: (slot: HostSlot | null) =>
+    /** The page under the view, on the view's web slot when it reserves
+     *  one, and under the view while the view covers it. */
+    page: (slot: HostSlot | null, covered: boolean) =>
       address === null ? null : (
         <TabPage
           tab={tab}

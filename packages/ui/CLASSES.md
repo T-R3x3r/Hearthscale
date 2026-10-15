@@ -62,7 +62,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-view-home`                                                                             | the element a result's view renders into, which moves between its place, its tab and its modal and adds no box                                                                                                                                                                   |
 | `hs-view-modal-plate`                                                                      | the plate of a result's view the person moved over the chat, inset from the tile's edges                                                                                                                                                                                         |
 | `hs-ask-float`                                                                             | a request floating over the inner window, over the soft scrim                                                                                                                                                                                                                    |
-| `hs-slot-layer`, `hs-slot`, `hs-slot-part`                                                 | the layer over a view that fills its tab; one slot the view reserved, anchored by its insets, `data-kind` its kind (`chat`, `composer`, `cards`, `terminal`) and `data-slot` its id; the part the shell draws there                                                              |
+| `hs-slot-layer`, `hs-slot`, `hs-slot-part`                                                 | the layer over a view that fills its tab, `data-animate` while its parts glide to new places; one slot the view reserved, anchored by its insets, `data-kind` its kind (`chat`, `composer`, `cards`, `terminal`) and `data-slot` its id; the part the shell draws there          |
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`                                               | a browser's address field and its parts                                                                                                                                                                                                                                          |
 | `hs-scroll`                                                                                | a scroll container with the shell's scrollbar                                                                                                                                                                                                                                    |
 | `hs-menu`, `hs-mitem`                                                                      | a floating menu surface and one item                                                                                                                                                                                                                                             |
@@ -387,7 +387,8 @@ value beside a slider, `hs-size-step` a step of a size stepper,
 `hs-push-end` an element pushed to the end of its row.
 Prefer these hooks to selectors coupled to child order or inline styles.
 
-Hooks outside the families: `hs-main-view` is an app's own surface in a tile, and
+Hooks outside the families: `hs-main-view` is an app's own surface in a tile,
+`data-covered` while its view covers the tab's parts, and
 `hs-empty-view` with `hs-empty-view-title` a place with nothing in it yet
 (`EmptyState`), such as the view of a window with no app; `hs-view` the root
 of a packaged view's document, beside `hs-shell`;

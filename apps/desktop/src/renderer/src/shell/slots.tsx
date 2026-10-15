@@ -174,11 +174,13 @@ interface Talk {
   move(session: string): void;
 }
 
-/** The parts the shell draws over one view's slots. */
+/** The parts the shell draws over one view's slots: over the view, but for
+ *  the chats and the composers while the view covers them. */
 function SlotLayer({
   tab,
   app,
   slots,
+  animate,
   tell,
   layer,
   talk,
@@ -186,6 +188,8 @@ function SlotLayer({
   tab: string;
   app: AppRecord;
   slots: PartSlot[];
+  /** Whether the parts glide to the places of the last report. */
+  animate: boolean;
   tell: (note: HostSlotNotification) => void;
   layer: RefObject<HTMLDivElement | null>;
   talk: RefObject<Talk | null>;
@@ -306,7 +310,7 @@ function SlotLayer({
     drawn.find((s) => s.kind === 'chat');
   const current = workspace.current?.id === tab;
   return (
-    <div ref={layer} className="hs-slot-layer">
+    <div ref={layer} className="hs-slot-layer" data-animate={animate ? 'true' : undefined}>
       {drawn.map((slot) => {
         const extra = slot === pagedOn ? paged : [];
         if (slot.kind === 'cards') {
@@ -380,6 +384,8 @@ export function ViewTab({
 }) {
   const { panels, memory, workspace, modals } = useShell();
   const [slots, setSlots] = useState<HostSlot[]>([]);
+  const [animate, setAnimate] = useState(false);
+  const [covered, setCovered] = useState(false);
   const listeners = useRef(new Set<(note: HostSlotNotification) => void>());
   const layer = useRef<HTMLDivElement | null>(null);
   const tell = useCallback((note: HostSlotNotification) => {
@@ -423,10 +429,12 @@ export function ViewTab({
   };
   const host = useMemo<SlotHost>(
     () => ({
-      place: (next) => {
+      place: (next, glide) => {
+        setAnimate(glide);
         setSlots((held) => (JSON.stringify(held) === JSON.stringify(next) ? held : next));
         pageRef.current.tellState();
       },
+      cover: setCovered,
       started: () => pageRef.current.started(),
       focus: (id) =>
         layer.current
@@ -454,8 +462,12 @@ export function ViewTab({
     [app.id, surface, tool, file?.resourceUri, path],
   );
   return (
-    <div className="hs-main-view" data-web={page.paged ? 'true' : undefined}>
-      {page.page(slots.find((s) => s.kind === 'web') ?? null)}
+    <div
+      className="hs-main-view"
+      data-web={page.paged ? 'true' : undefined}
+      data-covered={covered ? 'true' : undefined}
+    >
+      {page.page(slots.find((s) => s.kind === 'web') ?? null, covered)}
       <ViewFrame
         target={target}
         source={panels.views}
@@ -468,6 +480,7 @@ export function ViewTab({
         tab={tab}
         app={app}
         slots={slots.filter((s): s is PartSlot => s.kind !== 'web')}
+        animate={animate}
         tell={tell}
         layer={layer}
         talk={talk}

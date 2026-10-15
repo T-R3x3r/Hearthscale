@@ -379,8 +379,18 @@ export interface ViewHostMethods {
    *  never receives what the person types there. Requests of the app dock
    *  on the composer of its slot or in its `cards` slot, and a press on a
    *  card counts only once the slot has kept its place for a moment. A
-   *  view in a transcript reserves none. */
-  'hearthscale/ui/slots': { params: { slots: HostSlot[] }; result: Empty };
+   *  view in a transcript reserves none. With `animate`, the parts glide
+   *  to their new places over the shell's slow duration, as the view moves
+   *  its own layout, such as a sidebar it folds; without, they move at
+   *  once. */
+  'hearthscale/ui/slots': { params: { slots: HostSlot[]; animate?: boolean }; result: Empty };
+  /** Lays the tab's web page and the chat and the composer of the view's
+   *  slots under the view while `covered`, so a menu or a tip the view
+   *  draws over them shows above them; they show through where the view
+   *  draws nothing, and take no pointer. The terminal and the cards lie
+   *  above the view however it is covered. A new document of the view
+   *  starts uncovered. */
+  'hearthscale/ui/cover': { params: { covered: boolean }; result: Empty };
   /** Gives the keyboard focus to the composer of a `chat` or `composer`
    *  slot, right after the person's own click or key press in the view. */
   'hearthscale/ui/focus-slot': { params: { id: string }; result: Empty };
@@ -456,11 +466,6 @@ export interface ViewHostMethods {
   'hearthscale/web/print': { params: Empty; result: Empty };
   /** A picture of the page as it shows, a PNG in base64. */
   'hearthscale/web/capture': { params: Empty; result: { png: string } };
-  /** Lays the page under the view while `covered`, so a menu or a mark the
-   *  view draws over the slot shows above it; the page shows through
-   *  where the view is transparent and takes no pointer. Uncovered, the
-   *  page lies over its slot. */
-  'hearthscale/web/cover': { params: { covered: boolean }; result: Empty };
   /** Opens a new tab of the calling view's surface in its tile, after its
    *  tab, with its page on `url` when one is given, and its view starting
    *  from `state` as the state it saved; needs a click. */
