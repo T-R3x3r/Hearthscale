@@ -329,7 +329,9 @@
        between two lanes and how much of it shows; how much of a lane's
        plus shows while the pointer is elsewhere; the gap between tiles and
        how far a divider's grab area reaches into each; a tile's least
-       size; the width of the shell's own navigation; how small a fan's
+       size; the width of the shell's own navigation, and how far what it
+       holds stands in from the tile's top, its left and the hairline at
+       its right; how small a fan's
        button waits behind its fold, as a share of its side; and how much
        of a pressed rung's mark shows. */
     --w-rail: calc(var(--space) * 14);
@@ -352,6 +354,7 @@
     --w-tile-min: calc(var(--space) * 80);
     --h-tile-min: calc(var(--space) * 50);
     --w-sidebar: calc(var(--space) * 59);
+    --pad-sidebar: calc(var(--space) * 2.5);
     --fan-tuck: 0.6;
     --rung-pressed-alpha: 0.55;
     /* The mark's two gradient stops, which a colourway recolours, and the

@@ -46,3 +46,4 @@ export {
   type MenuAnchor,
 } from './ShellMenu.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
+export { OverlayScroll, type OverlayScrollProps } from './OverlayScroll.js';

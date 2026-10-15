@@ -433,6 +433,11 @@ label makes the entire field focus the input; use short hints that fit clear
 of the icon and move left on focus. `.hs-turn` aligns sent and assistant
 messages with the timing summary's 4px inset, including during streaming.
 
+`OverlayScroll` holds the rows of a sidebar under its search field. Its bar
+lies over the right end of the rows, so a list that overflows keeps the
+field's width. The field and the rows stand `--pad-sidebar` in from the
+tile's top, its left and the hairline at the column's right.
+
 ## Documentation figures
 
 DocsMarkdown accepts a `:::figure{caption="…"}` container around a Markdown

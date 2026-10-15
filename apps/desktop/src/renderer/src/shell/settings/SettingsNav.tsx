@@ -5,7 +5,7 @@
  * rail draws a hairline. Wide 236px ↔ rail 60px.
  */
 import type { AppRecord } from '@hearthscale/contract';
-import { NavHeader, NavRailItem, NavRow, SettingsSearch } from '@hearthscale/ui';
+import { NavHeader, NavRailItem, NavRow, OverlayScroll, SettingsSearch } from '@hearthscale/ui';
 import { AppMark } from '../AppMark.tsx';
 import { CORE_PAGES, appPage, navPage } from './corePages.tsx';
 
@@ -58,7 +58,7 @@ export function SettingsNav(props: {
   return (
     <div className="hs-nav-column">
       <SettingsSearch value={props.query} placeholder="Search settings" onChange={props.onQuery} />
-      <div className="hs-scroll hs-nav-scroll">
+      <OverlayScroll className="hs-scroll hs-nav-scroll">
         {rows.flatMap((p, i) => [
           ...(opensGroup(i)
             ? [
@@ -75,7 +75,7 @@ export function SettingsNav(props: {
             onClick={() => props.onPage(p.id)}
           />,
         ])}
-      </div>
+      </OverlayScroll>
     </div>
   );
 }

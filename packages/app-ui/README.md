@@ -47,6 +47,7 @@ A label names its action. Where a reason is needed, give it in a tooltip
 | -------------- | ------------------------------------------------------------------------------------------ |
 | Actions        | `Button`, `IconButton`                                                                     |
 | Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                          |
+| Scrolling      | `OverlayScroll`                                                                            |
 | Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                    |
 | Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect` |
 | Tabs           | `SettingsTabs`                                                                             |

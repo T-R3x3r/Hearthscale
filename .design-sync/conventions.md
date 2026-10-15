@@ -411,7 +411,9 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   with `--r-pill` corners and no stepper arrows. Setting the standard
   `scrollbar-width` or `scrollbar-color` anywhere makes Chromium drop every
   `::-webkit-scrollbar` rule, so the shell styles the pseudo-elements only,
-  and stylelint refuses the two standard properties.
+  and stylelint refuses the two standard properties. The rows of a sidebar
+  scroll in `OverlayScroll`, whose thumb wears the same look over the right
+  end of the rows, so a list that overflows keeps its width.
 - **Every document knows its scheme.** The shell, a view document and the
   sandbox proxy each carry `.hs-shell` and
   `color-scheme` on their root element, so native controls and scrollbars

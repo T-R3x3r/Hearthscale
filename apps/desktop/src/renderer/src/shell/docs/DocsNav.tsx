@@ -10,6 +10,7 @@ import {
   MenuSurface,
   MItem,
   NavHeader,
+  OverlayScroll,
   SettingsSearch,
   anchorFrom,
   type MenuAnchor,
@@ -60,7 +61,7 @@ export function DocsNav(props: {
           onPage={props.onPage}
         />
       )}
-      <div className="hs-scroll hs-nav-scroll hs-docs-nav-scroll">
+      <OverlayScroll className="hs-scroll hs-nav-scroll hs-docs-nav-scroll">
         {query ? (
           groups.length === 0 ? (
             <NavHeader first>Nothing matches</NavHeader>
@@ -92,7 +93,7 @@ export function DocsNav(props: {
             <Tree nodes={root.tree} slug={props.slug} onPage={props.onPage} onLink={props.onLink} />
           </>
         ) : null}
-      </div>
+      </OverlayScroll>
     </div>
   );
 }

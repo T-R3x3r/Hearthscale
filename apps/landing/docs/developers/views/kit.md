@@ -100,6 +100,7 @@ esbuild bundles the view without type-checking it. Install TypeScript and the Re
 | -------------- | ------------------------------------------------------------------------------------------ |
 | Actions        | `Button`, `IconButton`                                                                     |
 | Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                          |
+| Scrolling      | `OverlayScroll`                                                                            |
 | Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                    |
 | Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect` |
 | Tabs           | `SettingsTabs`                                                                             |

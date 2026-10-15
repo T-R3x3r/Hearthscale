@@ -760,7 +760,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: calc(var(--space) * 1.5) 0 calc(var(--space) * 3) calc(var(--space) * 2.5);
+  padding: var(--pad-sidebar) 0 calc(var(--space) * 3) var(--pad-sidebar);
 }
 
 .hs-nav-scroll {
@@ -770,7 +770,40 @@
   display: flex;
   flex-direction: column;
   gap: calc(var(--space) * 0.5);
-  padding-right: var(--space);
+  padding-right: var(--pad-sidebar);
+}
+
+/* A scroller whose bar lies over the right end of its rows
+   (`OverlayScroll`), so a list that overflows keeps the width of one
+   that does not: the native bar is hidden, and the thumb, drawn as the
+   shell's other scrollers draw theirs, follows the scroll. */
+.hs-overlay-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.hs-shell .hs-overlay-scroll > :first-child::-webkit-scrollbar {
+  display: none;
+}
+.hs-overlay-thumb {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--scroll-size) - var(--space) * 1.5);
+  min-height: calc(var(--space) * 6);
+  margin: calc(var(--space) * 0.75);
+  border-radius: var(--r-pill);
+  background: var(--scroll);
+  touch-action: none;
+}
+.hs-overlay-thumb:hover,
+.hs-overlay-thumb[data-drag='true'] {
+  background: var(--scrollhov);
+}
+.hs-overlay-thumb[data-shown='false'] {
+  display: none;
 }
 
 /* The documentation's chapters fade out at the column's foot, and scroll
@@ -796,7 +829,7 @@
   align-items: center;
   gap: calc(var(--space) * 1.75);
   height: var(--h-ctl);
-  margin: 0 var(--space) calc(var(--space) * 2) 0;
+  margin: 0 var(--pad-sidebar) calc(var(--space) * 2) 0;
   padding: 0 calc(var(--space) * 2.5);
   border: var(--bw) solid var(--tipline);
   box-sizing: border-box;
@@ -4778,7 +4811,7 @@ html.hs-view .hs-tooltip {
   display: flex;
   flex-direction: column;
   gap: calc(var(--space) * 1.25);
-  padding-right: var(--space);
+  padding-right: var(--pad-sidebar);
   padding-bottom: calc(var(--space) * 19);
   -webkit-mask-image: linear-gradient(
     180deg,
@@ -6738,15 +6771,22 @@ h5.hs-docs-heading,
 h6.hs-docs-heading {
   font-size: 1em;
 }
+/* The link a heading carries takes no width of the line, so a heading
+   that fills its line never wraps it onto a line of its own. */
 .hs-docs-prose a.hs-docs-anchor {
   display: inline-flex;
   align-items: center;
-  margin-left: calc(var(--space) * 2);
+  width: 0;
+  overflow: visible;
   color: var(--dim);
   opacity: 0;
   vertical-align: middle;
   text-decoration: none;
   transition: opacity var(--dur) var(--ease-out);
+}
+.hs-docs-prose a.hs-docs-anchor > :is(svg, .hs-mask) {
+  flex: none;
+  margin-left: calc(var(--space) * 2);
 }
 .hs-docs-heading:hover .hs-docs-anchor,
 .hs-docs-prose a.hs-docs-anchor:focus-visible {
@@ -9399,7 +9439,7 @@ a.hs-docs-card:hover {
 }
 .hs-nav-column > .hs-settings-search {
   flex: none;
-  margin: 0 var(--space) calc(var(--space) * 2) 0;
+  margin: 0 var(--pad-sidebar) calc(var(--space) * 2) 0;
 }
 
 /* A fact whose value is a list: one line per item. */
