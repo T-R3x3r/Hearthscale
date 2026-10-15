@@ -228,6 +228,12 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   `cmdkey`, whose listing of every data root's credential takes seconds on
   a busy machine. On Linux the try is `busctl --user` (systemd), on macOS
   `security`.
+- The probe runs once, after the listener serves, because its port try
+  must get no answer from the daemon's own `/hello`. Until then the fence
+  reads as not enforced, so what starts earlier waits on `Fence::known`,
+  which never starts a probe: the JS host's worker does, since the first
+  catalogue read can install an app update and start a service host
+  before the probe ends.
 - On Linux a fenced process has no network of its own. The first program
   inside the sandbox, `hearthp` started with `fence-inside`, opens the
   process's two proxy ports on the namespace's loopback and passes them to
