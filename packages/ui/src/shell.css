@@ -2256,7 +2256,8 @@
   inset: auto;
 }
 
-/* A key the person can press. */
+/* A key the person can press, in the interface's own face, as every key
+   the window names. */
 .hs-kbd {
   display: inline-grid;
   place-items: center;
@@ -2266,8 +2267,8 @@
   border: var(--bw) solid var(--line);
   border-radius: var(--r-sm);
   background: var(--hov);
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono-xs);
+  font-family: var(--font-app);
+  font-size: var(--fs-cap);
   line-height: 1;
   color: var(--mut);
 }
@@ -4554,7 +4555,7 @@ span.hs-chip[data-tone]:hover {
   padding: calc(var(--space) * 0.5) calc(var(--space) * 1.5);
   border-radius: var(--r-pill);
   background: var(--hov);
-  font-size: var(--fs-mono-xs);
+  font-size: var(--fs-cap);
   color: var(--mut);
 }
 .hs-menu-chip {

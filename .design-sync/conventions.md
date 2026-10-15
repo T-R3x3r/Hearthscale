@@ -358,8 +358,10 @@ Two places do not read a token, and neither is an oversight:
   focus ring is `--focus`; a selected tile or filter is `--selection`.
 - **One interface face.** `--font-app` is for every label, caption, chip,
   button, menu section, status word and counter; a caption is a `<Label>`.
-  `--font-mono` is for machine text only: code, commands, file paths shown as
-  paths, hashes, keys; inline that is `<Mono>`. No `text-transform:
+  A keyboard key the window names, such as Esc or Ctrl+T, is a label too, in
+  a `<Kbd>` or a menu's or tip's chip. `--font-mono` is for machine text
+  only: code, commands, file paths shown as paths, hashes, API keys; inline
+  that is `<Mono>`. No `text-transform:
 uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
   holding a sentence and one `hs-link` button. No toasts, no banners, no

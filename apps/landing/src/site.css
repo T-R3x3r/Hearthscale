@@ -2128,7 +2128,6 @@ button.site-glass-link:disabled {
   background: var(--hov);
   color: var(--mut);
   font: inherit;
-  font-family: var(--font-mono);
   font-size: 12px;
   cursor: pointer;
 }
