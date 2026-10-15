@@ -2320,7 +2320,6 @@
 
 .hs-meter[data-variant='ring'] svg {
   display: block;
-  transform: rotate(-90deg);
 }
 
 .hs-meter[data-variant='ring'] .hs-meter-track,
