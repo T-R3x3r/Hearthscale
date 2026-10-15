@@ -332,8 +332,9 @@
        size; the width of the shell's own navigation, and how far what it
        holds stands in from the tile's top, its left and the hairline at
        its right; how small a fan's
-       button waits behind its fold, as a share of its side; and how much
-       of a pressed rung's mark shows. */
+       button waits behind its fold, as a share of its side; how much
+       of a pressed rung's mark shows; and how much of a resting tab's
+       picture shows, in grey. */
     --w-rail: calc(var(--space) * 14);
     --icon-ctl-rail: calc(var(--space) * 10);
     --gap-rail: var(--space);
@@ -357,6 +358,7 @@
     --pad-sidebar: calc(var(--space) * 2.5);
     --fan-tuck: 0.6;
     --rung-pressed-alpha: 0.55;
+    --tab-rest-alpha: 0.4;
     /* The mark's two gradient stops, which a colourway recolours, and the
        mark's own fade from one to the other, top to bottom: the gold fill
        of everything but a call to action. */
