@@ -246,8 +246,8 @@ function Tree({
 }
 
 /** A folder: its row opens and closes it, and its pages hang on a line
- *  beneath. A folder with a page of its own opens on the chevron and
- *  leads to the page on the name. */
+ *  beneath, unfolding and folding away. A folder with a page of its own
+ *  opens on the chevron and leads to the page on the name. */
 function Folder({
   node,
   slug,
@@ -288,11 +288,13 @@ function Folder({
           <ChevronDownGlyph size={14} />
         </span>
       </div>
-      {open && (
-        <div className="hs-docs-folder-pages">
-          <Tree nodes={node.children} slug={slug} onPage={onPage} onLink={onLink} />
+      <div className="hs-sess" data-open={open ? 'true' : 'false'} inert={!open}>
+        <div>
+          <div className="hs-docs-folder-pages">
+            <Tree nodes={node.children} slug={slug} onPage={onPage} onLink={onLink} />
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
