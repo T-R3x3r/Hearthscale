@@ -75,8 +75,10 @@ Passkeys come from Better Auth's passkey plugin and only sign in to an
 account that exists: the account page adds and removes them, and adding one
 needs a sign-in from the last ten minutes (`freshAge`). Each is a resident
 key, so the sign-in page offers one before it knows the account, and is
-named after its password manager when its AAGUID says which. A passkey is
-bound to `PUBLIC_URL`'s host: a change of host strands every passkey.
+named after its password manager when its AAGUID says which. A passkey
+signs in only when its device verified the person (a fingerprint, a face or
+a PIN), since the plugin itself accepts an assertion without it. A passkey
+is bound to `PUBLIC_URL`'s host: a change of host strands every passkey.
 
 Email signup creates a verified account with an empty name. The account page
 collects a name through the authenticated `/api/sign-in/name` route, which

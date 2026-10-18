@@ -2,6 +2,7 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import { account, passkey as passkeyTable, session, user, verification } from '@hearthscale/db';
 import { betterAuth, type GenericEndpointContext } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { emailOTP, lastLoginMethod } from 'better-auth/plugins';
 import { config, hasAuth, socialProviders, type SocialProvider } from '../config.js';
 import { getDb } from '../db/client.js';
@@ -74,14 +75,23 @@ function buildAuth() {
         },
       }),
       // A resident key lets the sign-in page offer a passkey before it knows
-      // the account.
+      // the account. A passkey is the whole sign-in, so its device must have
+      // checked the person with a fingerprint, a face or a PIN.
       passkey({
         origin: config.trustedOrigins,
-        authenticatorSelection: { residentKey: 'required' },
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         registration: {
           afterVerification: ({ verification }) => {
             const name = getAuthenticatorName(verification.registrationInfo?.aaguid);
             return name ? { name } : undefined;
+          },
+        },
+        authentication: {
+          afterVerification: ({ verification }) => {
+            if (!verification.authenticationInfo.userVerified)
+              throw APIError.fromStatus('UNAUTHORIZED', {
+                message: 'The passkey did not verify its user.',
+              });
           },
         },
       }),
