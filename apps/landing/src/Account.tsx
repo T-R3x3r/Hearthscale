@@ -1,6 +1,23 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { BrandMark, CodeInput, Mark, TextField, MailGlyph, SignInMethod } from '@hearthscale/ui';
+import {
+  browserSupportsWebAuthn,
+  startAuthentication,
+  startRegistration,
+  WebAuthnError,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/browser';
+import {
+  BrandMark,
+  CodeInput,
+  KeyGlyph,
+  Mark,
+  TextField,
+  MailGlyph,
+  SignInMethod,
+} from '@hearthscale/ui';
 import { api, field } from './api';
+import { when } from './Publishing';
 
 const SOCIAL = [
   { id: 'google', name: 'Google', brand: 'google' },
@@ -11,6 +28,27 @@ type SocialId = (typeof SOCIAL)[number]['id'];
 interface Session {
   user: { email: string; name: string };
 }
+interface Passkey {
+  id: string;
+  name: string | null;
+  createdAt: string;
+}
+
+/** What a fresh sign-in is asked for, and what the page says around it. */
+const REAUTH = {
+  delete: {
+    note: 'Confirm your email before deleting your account.',
+    done: 'Email confirmed. You can now delete your account.',
+  },
+  passkey: {
+    note: 'Confirm your email before adding a passkey.',
+    done: 'Email confirmed. You can now add a passkey.',
+  },
+} as const;
+
+/** Whether a passkey prompt ended because the person closed it or let it
+ *  time out. */
+const dismissed = (err: unknown) => err instanceof Error && err.name === 'NotAllowedError';
 
 /** Where a sign-in may return to: a device link's approval page, or a page
  *  of the usage dashboard, which this site's `admin.` host serves. */
@@ -26,6 +64,8 @@ export function Account() {
   const [ready, setReady] = useState(false);
   const [social, setSocial] = useState<SocialId[]>([]);
   const [emailEnabled, setEmailEnabled] = useState(false);
+  const [passkeyEnabled, setPasskeyEnabled] = useState(false);
+  const [passkeys, setPasskeys] = useState<Passkey[]>([]);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -39,7 +79,7 @@ export function Account() {
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(0);
   const [deleting, setDeleting] = useState(false);
-  const [reauth, setReauth] = useState(false);
+  const [reauth, setReauth] = useState<keyof typeof REAUTH | null>(null);
 
   const refresh = async () => {
     const current = await api('/auth/get-session');
@@ -65,9 +105,14 @@ export function Account() {
       try {
         const [current, methods] = await Promise.all([refresh(), api('/sign-in/methods')]);
         if (!methods.ok) throw new Error('Sign-in is unavailable. Try again later.');
-        const options = methods.data as { social: SocialId[]; emailOtp: boolean };
+        const options = methods.data as {
+          social: SocialId[];
+          emailOtp: boolean;
+          passkey: boolean;
+        };
         setSocial(options.social);
         setEmailEnabled(options.emailOtp);
+        setPasskeyEnabled(options.passkey && browserSupportsWebAuthn());
         if (token) {
           const result = await api('/sign-in/link', { link: token });
           if (!result.ok) {
@@ -83,6 +128,21 @@ export function Account() {
       }
     })();
   }, []);
+
+  const loadPasskeys = async () => {
+    const result = await api('/auth/passkey/list-user-passkeys');
+    if (!result.ok)
+      throw new Error('Could not load your passkeys. Refresh this page to try again.');
+    setPasskeys(result.data as Passkey[]);
+  };
+
+  useEffect(() => {
+    if (!session || !passkeyEnabled) {
+      setPasskeys([]);
+      return;
+    }
+    loadPasskeys().catch((err: Error) => setError(err.message));
+  }, [session, passkeyEnabled]);
 
   useEffect(() => {
     if (!resendAt || view !== 'code') return;
@@ -148,8 +208,8 @@ export function Account() {
     const current = await refresh();
     if (!current) throw new Error('Could not load your account. Refresh this page to continue.');
     if (reauth) {
-      setReauth(false);
-      setNotice('Email confirmed. You can now delete your account.');
+      setReauth(null);
+      setNotice(REAUTH[reauth].done);
     } else if (current.user.name.trim() && target) location.replace(target);
     else setNotice(null);
   };
@@ -170,13 +230,71 @@ export function Account() {
     if (!url) throw new Error('Sign-in with this provider did not start.');
     location.assign(url);
   };
+  const passkeySignIn = async () => {
+    const options = await api('/auth/passkey/generate-authenticate-options');
+    if (!options.ok) throw new Error('Sign-in with a passkey did not start. Try again.');
+    let response;
+    try {
+      response = await startAuthentication({
+        optionsJSON: options.data as PublicKeyCredentialRequestOptionsJSON,
+      });
+    } catch (err) {
+      if (dismissed(err)) return;
+      throw new Error('Sign-in with a passkey did not finish. Try again.');
+    }
+    const result = await api('/auth/passkey/verify-authentication', { response });
+    if (!result.ok)
+      throw new Error(
+        field(result.data, 'code') === 'PASSKEY_NOT_FOUND'
+          ? 'This passkey is not on a Hearthscale account. Sign in another way.'
+          : 'Sign-in with a passkey did not finish. Try again.',
+      );
+    setLastUsed('passkey');
+    const current = await refresh();
+    if (!current) throw new Error('Could not load your account. Refresh this page to continue.');
+    if (current.user.name.trim() && returnTo) location.replace(returnTo);
+  };
+  const addPasskey = async () => {
+    setNotice(null);
+    const options = await api('/auth/passkey/generate-register-options');
+    if (!options.ok && field(options.data, 'code') === 'SESSION_NOT_FRESH') {
+      if (!emailEnabled) throw new Error('Sign out and sign in again before adding a passkey.');
+      await send(session!.user.email);
+      setReauth('passkey');
+      return;
+    }
+    if (!options.ok) throw new Error('Could not add a passkey. Try again.');
+    let response;
+    try {
+      response = await startRegistration({
+        optionsJSON: options.data as PublicKeyCredentialCreationOptionsJSON,
+      });
+    } catch (err) {
+      if (dismissed(err)) return;
+      throw new Error(
+        err instanceof WebAuthnError && err.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
+          ? 'This passkey is already on your account.'
+          : 'Could not add a passkey. Try again.',
+      );
+    }
+    const result = await api('/auth/passkey/verify-registration', { response });
+    if (!result.ok) throw new Error('Could not add a passkey. Try again.');
+    await loadPasskeys();
+    setNotice('Passkey added.');
+  };
+  const removePasskey = async (id: string) => {
+    setNotice(null);
+    const result = await api('/auth/passkey/delete-passkey', { id });
+    if (!result.ok) throw new Error('Could not remove the passkey. Try again.');
+    await loadPasskeys();
+  };
   const signOut = async () => {
     const result = await api('/auth/sign-out', {});
     requireOk(result, 'Could not sign out. Try again.');
     setSession(null);
     setDeleting(false);
     setNotice(null);
-    setReauth(false);
+    setReauth(null);
     setEmail('');
     setName('');
     setCode('');
@@ -188,7 +306,7 @@ export function Account() {
       if (!emailEnabled)
         throw new Error('Sign out and sign in again before deleting your account.');
       await send(session!.user.email);
-      setReauth(true);
+      setReauth('delete');
       return;
     }
     requireOk(result, 'Could not delete your account. Try again.');
@@ -203,7 +321,7 @@ export function Account() {
     setLink('');
     setError(null);
     setNotice(null);
-    setReauth(false);
+    setReauth(null);
   };
 
   let title = 'Sign in or create an account';
@@ -236,9 +354,7 @@ export function Account() {
     body = (
       <form className="site-signin-form" onSubmit={submit(verify)}>
         <p className="site-tier-lead">Enter the six-digit code sent to {email}.</p>
-        {reauth && (
-          <p className="site-tier-note">Confirm your email before deleting your account.</p>
-        )}
+        {reauth && <p className="site-tier-note">{REAUTH[reauth].note}</p>}
         <CodeInput label="Sign-in code" autoFocus value={code} disabled={busy} onChange={setCode} />
         <SignInMethod type="submit" disabled={busy || code.length !== 6}>
           {busy ? 'Please wait…' : 'Continue'}
@@ -296,6 +412,33 @@ export function Account() {
           <a href="/account/publishing" className="site-glass-link">
             Publishing
           </a>
+        </div>
+        {passkeyEnabled && (
+          <div className="site-passkeys">
+            <h2 className="site-plan-name">Passkeys</h2>
+            {passkeys.map((key) => (
+              <div key={key.id} className="site-passkey">
+                <KeyGlyph size={16} />
+                <strong>{key.name ?? 'Passkey'}</strong>
+                <span>{when(key.createdAt)}</span>
+                <button
+                  type="button"
+                  className="site-more"
+                  disabled={busy}
+                  aria-label={`Remove ${key.name ?? 'passkey'} added on ${when(key.createdAt)}`}
+                  onClick={() => void run(() => removePasskey(key.id))}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <SignInMethod type="button" disabled={busy} onClick={() => void run(addPasskey)}>
+              <KeyGlyph size={16} />
+              Add a passkey
+            </SignInMethod>
+          </div>
+        )}
+        <div className="site-stack">
           <SignInMethod type="button" disabled={busy} onClick={() => void run(signOut)}>
             Sign out
           </SignInMethod>
@@ -338,7 +481,7 @@ export function Account() {
   } else {
     body = (
       <>
-        {social.length > 0 && (
+        {(social.length > 0 || passkeyEnabled) && (
           <div className="site-stack">
             {SOCIAL.filter(({ id }) => social.includes(id)).map(({ id, name, brand }) => (
               <SignInMethod
@@ -352,9 +495,20 @@ export function Account() {
                 Continue with {name}
               </SignInMethod>
             ))}
+            {passkeyEnabled && (
+              <SignInMethod
+                type="button"
+                disabled={busy}
+                last={lastUsed === 'passkey'}
+                onClick={() => void run(passkeySignIn)}
+              >
+                <KeyGlyph size={16} />
+                Continue with a passkey
+              </SignInMethod>
+            )}
           </div>
         )}
-        {social.length > 0 && emailEnabled && (
+        {(social.length > 0 || passkeyEnabled) && emailEnabled && (
           <div className="site-or">
             <span>or</span>
           </div>

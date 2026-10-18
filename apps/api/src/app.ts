@@ -64,7 +64,7 @@ export function createApp(): Express {
         res.setHeader('Cache-Control', 'no-store');
         const route = req.path.slice('/api/auth'.length);
         const allowed =
-          /^\/(get-session|sign-out|sign-in\/social|link-social|list-accounts|delete-user|callback\/(google|github|huggingface)|error)\/?$/.test(
+          /^\/(get-session|sign-out|sign-in\/social|link-social|list-accounts|delete-user|callback\/(google|github|huggingface)|passkey\/(generate-register-options|verify-registration|generate-authenticate-options|verify-authentication|list-user-passkeys|delete-passkey)|error)\/?$/.test(
             route,
           );
         if (!allowed) return res.status(404).json({ ok: false, error: 'Not found' });

@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '12 October 2026';
+export const LEGAL_UPDATED = '18 October 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -92,7 +92,7 @@ export const PRIVACY: LegalText = {
         'A report never holds your conversations, prompts, AI outputs, files or file names, your name, your account, a device identifier or your computer’s name. It travels encrypted with TLS. We store each model of a report as its own record, with the week and the hardware, not linked to an account or an address. A random number that lets us store a report sent twice only once is kept for 30 days. Because a report holds nothing that identifies you, we cannot find the reports of one person, and they stay with us to improve our recommendations.',
         'You can read every event and report exactly as it leaves, before and after it is sent: See what is sent in Settings › Privacy and on the Server’s Privacy page shows them, and so do the commands hearthd telemetry and hearthd telemetry sent. Your computer keeps the last 200 events that the app and the Server each sent, and the Server’s last 26 weekly reports.',
         'Usage events travel encrypted with TLS, through Cloudflare, to our server, which checks each one and passes it on to PostHog. PostHog processes them for us, as our processor, on its EU cloud, with servers in Frankfurt, Germany. Our server uses your IP address only to limit repeated requests: it does not store the address, and PostHog never receives it. The weekly reports go only to our own database. Only the people who run Hearthscale read usage data, in PostHog and on a page of our own that only they can open.',
-        `Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, Google, GitHub or Hugging Face), and each computer linked to the account, with whether it is the app or a Server. These events carry your account’s usage identifier and the country of the request, and go to PostHog in the same way. We record them on the basis of our legitimate interest in counting accounts and sign-ins and fixing faults in them (Art. 6(1)(f) GDPR); to object, write to ${PRIVACY_EMAIL}.`,
+        `Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, a passkey, Google, GitHub or Hugging Face), and each computer linked to the account, with whether it is the app or a Server. These events carry your account’s usage identifier and the country of the request, and go to PostHog in the same way. We record them on the basis of our legitimate interest in counting accounts and sign-ins and fixing faults in them (Art. 6(1)(f) GDPR); to object, write to ${PRIVACY_EMAIL}.`,
         'Events that wait to be sent stay on your computer for at most 30 days; older ones are dropped. Our database keeps the account events only until PostHog has taken them, at most 30 days. PostHog keeps usage events for 1 year.',
         'Usage data holds no name, email address or IP address. The only link from it to you is your account’s usage identifier, which our account service keeps for your account. When you delete your account, we delete that identifier and the account events that still wait to be sent, so the usage data already sent can no longer be linked to you and stays only as anonymous statistics. Turning off Share usage data stops the sending and deletes the events that wait to be sent.',
       ],
@@ -128,13 +128,15 @@ export const PRIVACY: LegalText = {
         'If you create an account, we store:',
         [
           'Your email address and your name',
-          'Your sign-in method: an email code, Google, GitHub or Hugging Face',
+          'Your sign-in method: an email code, a passkey, Google, GitHub or Hugging Face',
+          'The passkeys you add: for each, its public key, when you added it, and the technical details your device sends with it, such as which password manager keeps it',
           'Your sessions, with the time, IP address and browser they came from',
           'The computers you link: their names, types and public keys',
           'Your account’s usage identifier (section 3)',
         ],
         'We process this data to provide your account and the services you ask for through it, under our contract with you (Art. 6(1)(b) GDPR).',
         'Signing in with Google, GitHub or Hugging Face shares your name, email address and account identifier with us. We never receive your password for that provider.',
+        'A passkey stays on your device or in your password manager. We store only its public key, which can check a sign-in but cannot make one. You can remove a passkey on the account page at any time.',
         'Creating an account, each sign-in and each computer you link are also recorded as account events (section 3).',
         'Signing in sets a session cookie and a cookie that remembers your last sign-in method. Account data is stored on servers rented from Amazon Web Services.',
         'You can delete your account at any time from the account page. Deletion is immediate and removes everything in the list above, with the account events that still wait to be sent. The usage events already sent stay with PostHog, with nothing that links them to you (section 3).',

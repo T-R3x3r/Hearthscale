@@ -5,6 +5,7 @@ export {
   marketEntry,
   marketScan,
   modelPerformance,
+  passkey,
   reportNonce,
   session,
   signInMail,

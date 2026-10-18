@@ -383,7 +383,7 @@ export type ServerEvent = Extract<TelemetryEvent, { source: 'server' }>;
 /** The api's own events, which it sends to PostHog itself. */
 export const apiEvent = z.discriminatedUnion('event', [
   api('account_created', {}),
-  api('signed_in', { method: z.enum(['google', 'github', 'huggingface', 'email']) }),
+  api('signed_in', { method: z.enum(['google', 'github', 'huggingface', 'email', 'passkey']) }),
   api('device_linked', {
     /** The desktop's platform, or a Server. */
     kind: z.enum(['platform', 'inference']),

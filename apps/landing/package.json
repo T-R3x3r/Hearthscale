@@ -13,6 +13,7 @@
   "dependencies": {
     "@hearthscale/contract": "workspace:*",
     "@hearthscale/ui": "workspace:*",
+    "@simplewebauthn/browser": "^13.3.0",
     "minisearch": "^7.2.0",
     "posthog-js": "1.438.7",
     "react": "^19.3.0",

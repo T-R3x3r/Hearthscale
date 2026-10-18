@@ -55,6 +55,7 @@ signInRouter.get('/sign-in/methods', (_req, res) => {
     ok: true,
     social: auth ? socialProviders() : [],
     emailOtp: auth !== null && hasMail(),
+    passkey: auth !== null,
   });
 });
 

@@ -1254,6 +1254,34 @@ button.site-glass-link:disabled {
   white-space: nowrap;
 }
 
+/* The account's passkeys, one row each in the sign-in buttons' frame, and
+   the button that adds one. */
+.site-passkeys {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.site-passkey {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-ctl);
+  box-shadow: var(--gloss-edge);
+  font-size: 15px;
+  text-align: left;
+}
+
+.site-passkey span {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--mut);
+}
+
 /* ── Enterprise: the offer on the left, the request form on the right ─── */
 
 .site-enterprise {

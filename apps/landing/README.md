@@ -99,7 +99,10 @@ serves one built `link.html` for every `/link/<id>`.
 Six code slots share one native input for typing, paste and autofill. After
 verification, accounts without a name must add one before continuing. The
 device return path stays in the URL until that step completes.
-Account deletion asks for a fresh email code when the session is too old.
+Account deletion and adding a passkey ask for a fresh email code when the
+session is too old. A passkey only signs in to an account that has one; the
+account page adds and removes them through `@simplewebauthn/browser`, and a
+prompt the person closes leaves no error.
 Serve the built site from the API origin for a full authentication check; the
 Origin must match `PUBLIC_URL`.
 Shared JSON requests live in `src/api.ts`; page components do not import the
