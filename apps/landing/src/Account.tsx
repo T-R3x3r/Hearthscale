@@ -235,8 +235,13 @@ export function Account() {
     if (!options.ok) throw new Error('Sign-in with a passkey did not start. Try again.');
     let response;
     try {
+      // The api refuses a passkey whose device did not verify the person, so
+      // the request asks the device for that check.
       response = await startAuthentication({
-        optionsJSON: options.data as PublicKeyCredentialRequestOptionsJSON,
+        optionsJSON: {
+          ...(options.data as PublicKeyCredentialRequestOptionsJSON),
+          userVerification: 'required',
+        },
       });
     } catch (err) {
       if (dismissed(err)) return;
