@@ -1,9 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   browserSupportsWebAuthn,
+  browserSupportsWebAuthnAutofill,
   startAuthentication,
   startRegistration,
+  WebAuthnAbortService,
   WebAuthnError,
+  type AuthenticationResponseJSON,
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
@@ -27,6 +30,7 @@ const SOCIAL = [
 type SocialId = (typeof SOCIAL)[number]['id'];
 interface Session {
   user: { email: string; name: string };
+  session: { createdAt: string };
 }
 interface Passkey {
   id: string;
@@ -46,9 +50,33 @@ const REAUTH = {
   },
 } as const;
 
-/** Whether a passkey prompt ended because the person closed it or let it
- *  time out. */
-const dismissed = (err: unknown) => err instanceof Error && err.name === 'NotAllowedError';
+/** Whether a passkey prompt ended without an answer: the person closed it,
+ *  it timed out, or another prompt took its place. */
+const dismissed = (err: unknown) =>
+  err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'AbortError');
+
+/** The options of a passkey sign-in. The api refuses a passkey whose device
+ *  did not verify the person, so the request asks the device for that check. */
+const passkeyRequest = (data: unknown): PublicKeyCredentialRequestOptionsJSON => ({
+  ...(data as PublicKeyCredentialRequestOptionsJSON),
+  userVerification: 'required',
+});
+
+/** The api's `freshAge`: how long after a sign-in its session may add a
+ *  passkey without a new email code. */
+const FRESH_MS = 10 * 60_000;
+
+/** This browser's record that its person answered "Not now" to the offer of
+ *  a passkey after a sign-in. */
+const OFFER_DECLINED = 'hearthscale.passkey-offer-declined';
+
+function offerDeclined(): boolean {
+  try {
+    return localStorage.getItem(OFFER_DECLINED) !== null;
+  } catch {
+    return false;
+  }
+}
 
 /** Where a sign-in may return to: a device link's approval page, or a page
  *  of the usage dashboard, which this site's `admin.` host serves. */
@@ -80,6 +108,8 @@ export function Account() {
   const [now, setNow] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [reauth, setReauth] = useState<keyof typeof REAUTH | null>(null);
+  const [offering, setOffering] = useState(false);
+  const [autofillRound, setAutofillRound] = useState(0);
 
   const refresh = async () => {
     const current = await api('/auth/get-session');
@@ -110,9 +140,10 @@ export function Account() {
           emailOtp: boolean;
           passkey: boolean;
         };
+        const passkey = options.passkey && browserSupportsWebAuthn();
         setSocial(options.social);
         setEmailEnabled(options.emailOtp);
-        setPasskeyEnabled(options.passkey && browserSupportsWebAuthn());
+        setPasskeyEnabled(passkey);
         if (token) {
           const result = await api('/sign-in/link', { link: token });
           if (!result.ok) {
@@ -120,7 +151,7 @@ export function Account() {
             setLink('');
             setError(field(result.data, 'message') ?? 'This link has expired. Request a new code.');
           } else setEmail(field(result.data, 'email') ?? '');
-        } else if (current?.user.name.trim() && target) location.replace(target);
+        } else if (current) await proceed(current, target, passkey);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Sign-in could not load.');
       } finally {
@@ -133,7 +164,26 @@ export function Account() {
     const result = await api('/auth/passkey/list-user-passkeys');
     if (!result.ok)
       throw new Error('Could not load your passkeys. Refresh this page to try again.');
-    setPasskeys(result.data as Passkey[]);
+    const list = result.data as Passkey[];
+    setPasskeys(list);
+    return list;
+  };
+
+  /** After a sign-in: the offer of a passkey when the account has none and
+   *  its session can still add one, otherwise the page the sign-in returns
+   *  to. */
+  const proceed = async (current: Session, target: string | null, passkey: boolean) => {
+    if (!current.user.name.trim()) return;
+    if (
+      passkey &&
+      !offerDeclined() &&
+      Date.now() - Date.parse(current.session.createdAt) < FRESH_MS &&
+      (await loadPasskeys()).length === 0
+    ) {
+      setOffering(true);
+      return;
+    }
+    if (target) location.replace(target);
   };
 
   useEffect(() => {
@@ -143,6 +193,31 @@ export function Account() {
     }
     loadPasskeys().catch((err: Error) => setError(err.message));
   }, [session, passkeyEnabled]);
+
+  // A passkey offered in the email field's autofill: the request waits until
+  // the person picks one there, and another prompt, or leaving the field,
+  // ends it.
+  useEffect(() => {
+    if (!ready || session || view !== 'email' || !passkeyEnabled || !emailEnabled) return;
+    let live = true;
+    const arm = async () => {
+      if (!(await browserSupportsWebAuthnAutofill())) return;
+      const options = await api('/auth/passkey/generate-authenticate-options');
+      if (!live || !options.ok) return;
+      const response = await startAuthentication({
+        optionsJSON: passkeyRequest(options.data),
+        useBrowserAutofill: true,
+      }).catch(() => null);
+      if (!response) return;
+      await run(() => finishPasskeySignIn(response));
+      setAutofillRound((round) => round + 1);
+    };
+    arm().catch(() => undefined);
+    return () => {
+      live = false;
+      WebAuthnAbortService.cancelCeremony();
+    };
+  }, [ready, session, view, passkeyEnabled, emailEnabled, autofillRound]);
 
   useEffect(() => {
     if (!resendAt || view !== 'code') return;
@@ -156,7 +231,7 @@ export function Account() {
     return () => clearInterval(timer);
   }, [resendAt, view]);
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -210,8 +285,10 @@ export function Account() {
     if (reauth) {
       setReauth(null);
       setNotice(REAUTH[reauth].done);
-    } else if (current.user.name.trim() && target) location.replace(target);
-    else setNotice(null);
+    } else {
+      setNotice(null);
+      await proceed(current, target, passkeyEnabled);
+    }
   };
   const saveName = async () => {
     const result = await api('/sign-in/name', { name: name.trim() });
@@ -220,7 +297,7 @@ export function Account() {
     if (!current?.user.name.trim())
       throw new Error('Could not load your account. Refresh this page to continue.');
     setName('');
-    if (returnTo) location.replace(returnTo);
+    await proceed(current, returnTo, passkeyEnabled);
   };
   const socialSignIn = async (provider: SocialId) => {
     const callbackURL = returnTo ? `/account?returnTo=${encodeURIComponent(returnTo)}` : '/account';
@@ -235,18 +312,14 @@ export function Account() {
     if (!options.ok) throw new Error('Sign-in with a passkey did not start. Try again.');
     let response;
     try {
-      // The api refuses a passkey whose device did not verify the person, so
-      // the request asks the device for that check.
-      response = await startAuthentication({
-        optionsJSON: {
-          ...(options.data as PublicKeyCredentialRequestOptionsJSON),
-          userVerification: 'required',
-        },
-      });
+      response = await startAuthentication({ optionsJSON: passkeyRequest(options.data) });
     } catch (err) {
       if (dismissed(err)) return;
       throw new Error('Sign-in with a passkey did not finish. Try again.');
     }
+    await finishPasskeySignIn(response);
+  };
+  const finishPasskeySignIn = async (response: AuthenticationResponseJSON) => {
     const result = await api('/auth/passkey/verify-authentication', { response });
     if (!result.ok)
       throw new Error(
@@ -259,6 +332,7 @@ export function Account() {
     if (!current) throw new Error('Could not load your account. Refresh this page to continue.');
     if (current.user.name.trim() && returnTo) location.replace(returnTo);
   };
+  /** Adds a passkey; false when none was added and no error says why. */
   const addPasskey = async () => {
     setNotice(null);
     const options = await api('/auth/passkey/generate-register-options');
@@ -266,7 +340,7 @@ export function Account() {
       if (!emailEnabled) throw new Error('Sign out and sign in again before adding a passkey.');
       await send(session!.user.email);
       setReauth('passkey');
-      return;
+      return false;
     }
     if (!options.ok) throw new Error('Could not add a passkey. Try again.');
     let response;
@@ -275,7 +349,7 @@ export function Account() {
         optionsJSON: options.data as PublicKeyCredentialCreationOptionsJSON,
       });
     } catch (err) {
-      if (dismissed(err)) return;
+      if (dismissed(err)) return false;
       throw new Error(
         err instanceof WebAuthnError && err.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
           ? 'This passkey is already on your account.'
@@ -286,6 +360,22 @@ export function Account() {
     if (!result.ok) throw new Error('Could not add a passkey. Try again.');
     await loadPasskeys();
     setNotice('Passkey added.');
+    return true;
+  };
+  const leaveOffer = () => {
+    setOffering(false);
+    if (returnTo) location.replace(returnTo);
+  };
+  const acceptOffer = async () => {
+    if (await addPasskey()) leaveOffer();
+  };
+  const declineOffer = () => {
+    try {
+      localStorage.setItem(OFFER_DECLINED, '1');
+    } catch {
+      // A browser that keeps nothing offers the passkey again.
+    }
+    leaveOffer();
   };
   const removePasskey = async (id: string) => {
     setNotice(null);
@@ -408,6 +498,22 @@ export function Account() {
         </button>
       </form>
     );
+  } else if (session && offering) {
+    title = 'Sign in faster next time';
+    body = (
+      <>
+        <p className="site-tier-lead">
+          Add a passkey, and next time your fingerprint, face or screen lock signs you in.
+        </p>
+        <SignInMethod type="button" disabled={busy} onClick={() => void run(acceptOffer)}>
+          <KeyGlyph size={16} />
+          Add a passkey
+        </SignInMethod>
+        <button type="button" className="site-more" disabled={busy} onClick={declineOffer}>
+          Not now
+        </button>
+      </>
+    );
   } else if (session) {
     title = 'Your account';
     body = (
@@ -505,7 +611,9 @@ export function Account() {
                 type="button"
                 disabled={busy}
                 last={lastUsed === 'passkey'}
-                onClick={() => void run(passkeySignIn)}
+                onClick={() =>
+                  void run(passkeySignIn).then(() => setAutofillRound((round) => round + 1))
+                }
               >
                 <KeyGlyph size={16} />
                 Continue with a passkey
@@ -524,7 +632,7 @@ export function Account() {
               label="Email"
               placeholder="Email"
               type="email"
-              autoComplete="email"
+              autoComplete="email webauthn"
               maxLength={254}
               required
               value={email}

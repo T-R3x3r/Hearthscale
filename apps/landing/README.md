@@ -102,7 +102,11 @@ device return path stays in the URL until that step completes.
 Account deletion and adding a passkey ask for a fresh email code when the
 session is too old. A passkey only signs in to an account that has one; the
 account page adds and removes them through `@simplewebauthn/browser`, and a
-prompt the person closes leaves no error.
+prompt the person closes leaves no error. A sign-in by code or provider into
+an account with no passkey offers one before it returns, while the session
+can still add it; "Not now" is kept in the browser's local storage. The email
+field is `email webauthn`, so a password manager offers a saved passkey
+there, through a request that waits until the person picks one.
 Serve the built site from the API origin for a full authentication check; the
 Origin must match `PUBLIC_URL`.
 Shared JSON requests live in `src/api.ts`; page components do not import the
