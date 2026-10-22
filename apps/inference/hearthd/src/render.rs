@@ -1,6 +1,7 @@
-//! Media jobs run in queue order on two lanes: images and music compute on
-//! a graphics device, speech and transcription on the CPU, one job at a
-//! time on each lane. Before a job starts, the memory broker gives it a
+//! Media jobs run on two lanes: images and music compute on a graphics
+//! device, speech and transcription on the CPU, one job at a time on each
+//! lane, the interactive jobs a person waits on before the batch, each
+//! class in queue order. Before a job starts, the memory broker gives it a
 //! budget beside the loaded models, unloading idle ones or waiting for busy
 //! ones; one-at-a-time mode instead closes admission, waits for active text
 //! requests and unloads every text model before an image or music job.
@@ -65,6 +66,15 @@ impl Kind {
             Kind::Speech | Kind::Transcription => Lane::Cpu,
         }
     }
+}
+
+/// Which jobs go first: the ones a person waits on, then the batch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    Interactive,
+    #[default]
+    Batch,
 }
 
 /// The worker a job runs on.
@@ -143,10 +153,11 @@ pub struct Job {
     pub output: Option<Vec<u8>>,
     cancel: bool,
     memory: Option<crate::contract::MemoryPlan>,
+    pub priority: Priority,
 }
 
 impl Job {
-    pub fn new(model: String, prompt: String, input: Input) -> Self {
+    pub fn new(model: String, prompt: String, input: Input, priority: Priority) -> Self {
         let (units, about) = input.size(&prompt);
         Self {
             submitted: 0,
@@ -165,6 +176,7 @@ impl Job {
             output: None,
             cancel: false,
             memory: None,
+            priority,
         }
     }
 }
@@ -470,7 +482,8 @@ fn turns_running(state: &SharedState) -> u32 {
         .sum()
 }
 
-/// One lane's worker: its jobs one at a time, in queue order.
+/// One lane's worker: its jobs one at a time, the interactive first, each
+/// class in queue order.
 pub async fn worker(state: SharedState, lane: Lane) {
     state.renders.workers.fetch_add(1, Ordering::AcqRel);
     loop {
@@ -480,9 +493,13 @@ pub async fn worker(state: SharedState, lane: Lane) {
         let next = {
             let jobs = state.renders.jobs.lock().unwrap();
             let mut queue = state.renders.queue.lock().unwrap();
-            let at = queue
-                .iter()
-                .position(|id| jobs.get(id).is_some_and(|job| job.kind.lane() == lane));
+            let of = |priority: Priority| {
+                queue.iter().position(|id| {
+                    jobs.get(id)
+                        .is_some_and(|job| job.kind.lane() == lane && job.priority == priority)
+                })
+            };
+            let at = of(Priority::Interactive).or_else(|| of(Priority::Batch));
             at.and_then(|at| queue.remove(at))
         };
         let Some(id) = next else {

@@ -169,6 +169,32 @@ export type CapturedPart =
       height: number;
     };
 
+/** What a transcription stream tells: the open segment's text so far, a
+ *  segment's final text with its start and end in seconds from the
+ *  stream's start, a failure, and the end after the last segment. */
+export type ListenEvent =
+  | { stream: string; type: 'partial'; index: number; text: string }
+  | { stream: string; type: 'segment'; index: number; start: number; end: number; text: string }
+  | { stream: string; type: 'error'; index?: number; message: string }
+  | { stream: string; type: 'done' };
+
+/** A transcription stream. The Server cuts the sound at pauses, and
+ *  each part becomes a segment. */
+export interface Listening {
+  readonly id: string;
+  /** 16 kHz mono 16-bit little-endian PCM, at most 10 s at a time, such
+   *  as a part of `ctx.capture`. */
+  write(pcm: Uint8Array): Promise<void>;
+  /** No more sound: the last segments and `done` follow. */
+  end(): Promise<void>;
+  /** Drops the stream at once; answers whether it was open. */
+  close(): Promise<boolean>;
+  on<T extends ListenEvent['type']>(
+    event: T,
+    fn: (event: Extract<ListenEvent, { type: T }>) => void,
+  ): () => void;
+}
+
 /** A sandboxed run of one program in the app's environment. */
 export interface Run {
   readonly id: string;
@@ -362,6 +388,10 @@ export interface AppContext {
      *  the reason none can: this app's, or another app's under the
      *  `sessions.create` grant. */
     effective(kind: ModelKind, app?: string): Promise<EffectiveModel>;
+    /** Opens a stream on the app's transcription model, which runs on a
+     *  Hearthscale Server: the sound written in goes out as text while it
+     *  is spoken. Rejects when the model is not on a Server. */
+    listen(options?: { language?: string }): Promise<Listening>;
   };
   /** With `sessions.create`: the projects of an app this one may start
    *  conversations in. */

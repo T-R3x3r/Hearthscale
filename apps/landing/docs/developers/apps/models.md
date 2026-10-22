@@ -123,6 +123,31 @@ The submitting app also holds their assets until `ctx.assets.release`.
 
 Agents can use the core `generate` tool without a `models` block or `uses` entry.
 
+A job made in a conversation runs on the Server before the jobs apps make on
+their own.
+
+## Transcribe as people speak {#listen}
+
+`ctx.models.listen()` opens a stream on the app's transcription model, which
+must run on a Hearthscale Server. Write 16 kHz mono 16-bit PCM into it, such as
+the parts of a [microphone capture](/docs/developers/apps/sensors#sound):
+
+```javascript
+const listening = await ctx.models.listen({ language: 'en' });
+listening.on('partial', ({ text }) => showDraft(text));
+listening.on('segment', ({ text, start, end }) => keep(text, start, end));
+ctx.capture.on('chunk', (part) => {
+  if (part.kind === 'audio') void listening.write(part.pcm);
+});
+// later
+await listening.end();
+```
+
+The Server cuts the sound at pauses. `partial` carries the open segment's text
+so far, `segment` the final text of each part in order, with its start and end
+in seconds, and `done` follows the last segment after `end()`. `close()` drops
+the stream at once. The streams of an app close when its backend stops.
+
 ## List the models for a conversation {#models-for-a-conversation}
 
 `ctx.models.for()` requires an agent and lists usable chat models as

@@ -194,6 +194,7 @@ pub struct AppState {
     pub surfaces: std::sync::Mutex<HashMap<String, Surface>>,
     /// The media job queue and the device gate it drives.
     pub renders: crate::render::Renders,
+    pub streams: crate::streams::Streams,
     /// Every installation plan, by digest; `plans` is its only writer.
     pub plans: std::sync::Mutex<BTreeMap<String, crate::plans::Plan>>,
     stopping: AtomicBool,
@@ -430,6 +431,7 @@ impl AppState {
             peers: std::sync::Mutex::new(HashMap::new()),
             surfaces: std::sync::Mutex::new(HashMap::new()),
             renders: crate::render::Renders::default(),
+            streams: crate::streams::Streams::default(),
             plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),

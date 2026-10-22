@@ -6,6 +6,7 @@ mod dial;
 mod hearthd;
 pub mod http;
 mod jobs;
+mod listen;
 mod openai;
 mod port;
 mod registry;
@@ -24,6 +25,7 @@ use store::sessions::SessionStore;
 use tokio::sync::mpsc;
 
 pub use hearthd::{LOOPBACK_PORT, read_inference_token};
+pub use listen::Tell;
 pub use openai::SseFrames;
 pub use registry::Emit;
 pub use routes::{completion_of, pictures_of, routes};
@@ -62,6 +64,7 @@ pub struct Models {
     store: Arc<SessionStore>,
     apps: Arc<dyn AppCatalogue>,
     log: Arc<dyn Log>,
+    listens: Arc<listen::Listens>,
 }
 
 impl Models {
@@ -95,6 +98,7 @@ impl Models {
             store: options.store,
             apps: options.apps,
             log: options.log,
+            listens: Arc::default(),
         }))
     }
 

@@ -245,12 +245,14 @@ export type ControlEvent =
  *  300, and `lyrics` the words to sing, each section tag on its own line;
  *  a speech `voice` is a speaker number as text, such as `"0"`; a
  *  transcription's `audio` is a mono, 16-bit PCM WAV file's bytes in
- *  base64. */
-export type RenderRequest =
+ *  base64. An `interactive` job, one a person waits on, runs before every
+ *  `batch` job of its lane; a job is `batch` unless it says so. */
+export type RenderRequest = (
   | { kind: 'image'; model: string; input: { prompt: string; size?: string } }
   | { kind: 'music'; model: string; input: { prompt: string; seconds?: number; lyrics?: string } }
   | { kind: 'speech'; model: string; input: { text: string; voice?: string } }
-  | { kind: 'transcription'; model: string; input: { audio: string; language?: string } };
+  | { kind: 'transcription'; model: string; input: { audio: string; language?: string } }
+) & { priority?: 'interactive' | 'batch' };
 
 export type RenderKind = RenderRequest['kind'];
 

@@ -757,6 +757,43 @@ impl Hosts {
                 Ok(Value::Null)
             }
             "models.complete" => self.models_complete(running, &params, call).await,
+            "models.listen" => {
+                needs(manifest, Uses::Models)?;
+                let language = params
+                    .get("language")
+                    .and_then(Value::as_str)
+                    .map(String::from);
+                let hosts = Arc::downgrade(&self.this());
+                let tell: models::Tell = Arc::new(move |app, event| {
+                    if let Some(hosts) = hosts.upgrade() {
+                        hosts.event(app, "listen.event", event);
+                    }
+                });
+                let stream = deps.models.listen(app, language, tell).await?;
+                Ok(json!({ "stream": stream }))
+            }
+            "models.listen.audio" => {
+                needs(manifest, Uses::Models)?;
+                deps.models
+                    .listen_audio(app, str_of(&params, "stream")?, str_of(&params, "pcm")?)
+                    .await?;
+                Ok(Value::Null)
+            }
+            "models.listen.end" => {
+                needs(manifest, Uses::Models)?;
+                deps.models
+                    .listen_end(app, str_of(&params, "stream")?)
+                    .await?;
+                Ok(Value::Null)
+            }
+            "models.listen.close" => {
+                needs(manifest, Uses::Models)?;
+                Ok(Value::Bool(
+                    deps.models
+                        .listen_close(app, str_of(&params, "stream")?)
+                        .await,
+                ))
+            }
             "models.cancel" => {
                 needs(manifest, Uses::Models)?;
                 if let Some(stream) = running.streams_of().get(str_of(&params, "stream")?) {

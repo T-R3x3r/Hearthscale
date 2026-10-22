@@ -6,8 +6,10 @@
 //! Every move of a job is a `job.progress` frame; the result assets belong
 //! to the session the job ran for, or else to the app, and also to the app
 //! that submitted the job when the session is another app's. A render job
-//! a Server runs is named in `renders.json` while it is followed, so the
-//! next start cancels one the daemon stopped following.
+//! made in a conversation is interactive on the Server, and one an app
+//! makes on its own is batch. A render job a Server runs is named in
+//! `renders.json` while it is followed, so the next start cancels one the
+//! daemon stopped following.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -367,7 +369,8 @@ impl Jobs {
         let output = match Render::of(job.kind) {
             None => embed(&endpoint, model, input, cancel).await?,
             Some(kind) => {
-                let request = self.request(kind, model, input)?;
+                let interactive = job.session.is_some();
+                let request = self.request(kind, model, input, interactive)?;
                 let (media_type, name) = kind.output();
                 Output {
                     bytes: self.render(&job.id, &endpoint, &request, cancel).await?,
@@ -406,8 +409,15 @@ impl Jobs {
     }
 
     /// A render request of a kind; a transcription carries the bytes of its
-    /// WAV asset.
-    fn request(&self, kind: Render, model: &str, input: &Value) -> Result<Value, String> {
+    /// WAV asset. A job made in a conversation is interactive, and goes
+    /// before the batch jobs apps make on their own.
+    fn request(
+        &self,
+        kind: Render,
+        model: &str,
+        input: &Value,
+        interactive: bool,
+    ) -> Result<Value, String> {
         let mut stated = Map::new();
         let word = match kind {
             Render::Image => {
@@ -443,7 +453,8 @@ impl Jobs {
                 "transcription"
             }
         };
-        Ok(json!({ "kind": word, "model": model, "input": stated }))
+        let priority = if interactive { "interactive" } else { "batch" };
+        Ok(json!({ "kind": word, "model": model, "input": stated, "priority": priority }))
     }
 
     /// One media job: the Server answers a job at once and runs it from its

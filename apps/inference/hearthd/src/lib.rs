@@ -44,6 +44,7 @@ pub mod sd;
 pub mod server;
 pub mod settings;
 pub mod state;
+pub mod streams;
 pub mod supervise;
 pub mod telemetry;
 pub mod token;

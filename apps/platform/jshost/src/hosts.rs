@@ -446,6 +446,7 @@ impl Hosts {
             }
             watch.end_requests();
             hosts.options.deps.sensors.end_app(&watch.app);
+            hosts.options.deps.models.close_listens(&watch.app).await;
             let relay = &hosts.options.deps.relay;
             relay.close_all(&watch.isolate.relay_owner()).await;
             if !watch.stopping.load(Ordering::SeqCst) {
@@ -800,6 +801,7 @@ impl Hosts {
         .await;
         running.end_requests();
         self.options.deps.sensors.end_app(app);
+        self.options.deps.models.close_listens(app).await;
         running.isolate.close("the app host ended");
         let relay = &self.options.deps.relay;
         relay.close_all(&running.isolate.relay_owner()).await;

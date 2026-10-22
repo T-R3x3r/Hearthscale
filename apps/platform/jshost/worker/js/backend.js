@@ -236,6 +236,19 @@ function buildContext(params) {
       complete: (request, signal) => completion(request, signal),
       for: (app) => rpc('models.for', app ? { app } : {}),
       effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
+      listen: async (options) => {
+        const { stream } = await rpc('models.listen', options ?? {});
+        return {
+          id: stream,
+          write: (pcm) => rpc('models.listen.audio', { stream, pcm: toBase64(asBytes(pcm)) }),
+          end: () => rpc('models.listen.end', { stream }),
+          close: () => rpc('models.listen.close', { stream }),
+          on: (event, fn) =>
+            onEvent('listen.event', (d) => {
+              if (d.stream === stream && d.type === event) fn(d);
+            }),
+        };
+      },
     };
   }
   if (uses.has('jobs')) {

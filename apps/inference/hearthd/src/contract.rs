@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::render::Priority;
+
 pub const CONTRACT_VERSION: &str = "5.0.0";
 
 /// Well-known loopback port for same-machine discovery. Never the directory
@@ -15,24 +17,34 @@ pub const LOOPBACK_PORT: u16 = 7283;
 pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 
 /// `POST /control/renders`: one media job, answered with its id at once.
+/// An interactive job, one a person waits on, runs before every batch job
+/// of its lane; a job is batch unless it says so.
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum RenderRequest {
     Image {
         model: String,
         input: ImageRender,
+        #[serde(default)]
+        priority: Priority,
     },
     Music {
         model: String,
         input: MusicRender,
+        #[serde(default)]
+        priority: Priority,
     },
     Speech {
         model: String,
         input: SpeechRender,
+        #[serde(default)]
+        priority: Priority,
     },
     Transcription {
         model: String,
         input: TranscriptionRender,
+        #[serde(default)]
+        priority: Priority,
     },
 }
 

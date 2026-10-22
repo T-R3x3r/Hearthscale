@@ -22,7 +22,7 @@ use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::memory::probe::Peak;
 use crate::model_settings::AudioConfig;
-use crate::render::{Input, Job};
+use crate::render::{Input, Job, Priority};
 use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
 
@@ -77,6 +77,7 @@ fn usable(state: &SharedState, id: &str, role: &str) -> Result<ModelRecord> {
 pub async fn submit_speech(
     state: &SharedState,
     model_id: &str,
+    priority: Priority,
     text: String,
     voice: Option<String>,
     speed: Option<f32>,
@@ -106,19 +107,11 @@ pub async fn submit_speech(
     config.validate()?;
     state
         .renders
-        .submit(Job::new(model.id, text, Input::Speech { config }))
+        .submit(Job::new(model.id, text, Input::Speech { config }, priority))
 }
 
-/// Queues a transcription job under the model's saved settings, with the
-/// language the request names over them.
-pub async fn submit_transcription(
-    state: &SharedState,
-    model_id: &str,
-    wav: Vec<u8>,
-    language: Option<String>,
-) -> Result<String> {
-    let seconds = validate_wav(&wav).map_err(|e| invalid(e.to_string()))?;
-    let _plan = state.residency.lock().await;
+/// A model that transcribes and can run here.
+pub fn transcriber(state: &SharedState, model_id: &str) -> Result<ModelRecord> {
     let model = usable(state, model_id, "transcription")?;
     if !matches!(model.engine.as_str(), "whisper.cpp" | "sherpa-onnx") {
         return Err(fail(
@@ -126,6 +119,21 @@ pub async fn submit_transcription(
             format!("{} has no transcription adapter", model.engine),
         ));
     }
+    Ok(model)
+}
+
+/// Queues a transcription job under the model's saved settings, with the
+/// language the request names over them.
+pub async fn submit_transcription(
+    state: &SharedState,
+    model_id: &str,
+    priority: Priority,
+    wav: Vec<u8>,
+    language: Option<String>,
+) -> Result<String> {
+    let seconds = validate_wav(&wav).map_err(|e| invalid(e.to_string()))?;
+    let _plan = state.residency.lock().await;
+    let model = transcriber(state, model_id)?;
     let mut config = state.resolved_settings(&model).audio;
     if let Some(language) = language {
         config.language = Some(language);
@@ -140,6 +148,7 @@ pub async fn submit_transcription(
             seconds,
             config,
         },
+        priority,
     ))
 }
 
@@ -199,7 +208,14 @@ async fn transcription(
     }
     let audio = audio.ok_or_else(|| invalid("a WAV file is required"))?;
     let model_id = model_id.ok_or_else(|| invalid("model is required"))?;
-    let id = submit_transcription(state, &model_id, audio.to_vec(), language).await?;
+    let id = submit_transcription(
+        state,
+        &model_id,
+        Priority::Interactive,
+        audio.to_vec(),
+        language,
+    )
+    .await?;
     let (principal, kind) = principal_of(&peer);
     state.note_surface(principal, kind, &model_id);
     String::from_utf8(crate::render::output(state, id).await?)
@@ -269,6 +285,7 @@ async fn synthesize(
         crate::music::submit(
             state,
             &request.model,
+            Priority::Interactive,
             request.input,
             request
                 .instructions
@@ -294,6 +311,7 @@ async fn synthesize(
         submit_speech(
             state,
             &request.model,
+            Priority::Interactive,
             request.input,
             request.voice,
             request.speed,
