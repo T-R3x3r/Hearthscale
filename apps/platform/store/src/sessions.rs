@@ -370,8 +370,9 @@ impl SessionStore {
     }
 
     /// Drops the transcripts nobody has opened for `SESSION_IDLE`, except
-    /// those named busy; the next open re-reads the file.
-    pub fn evict_idle(&self, busy: &HashSet<String>) {
+    /// those named busy, and answers their ids; the next open re-reads the
+    /// file.
+    pub fn evict_idle(&self, busy: &HashSet<String>) -> Vec<String> {
         let mut inner = self.lock();
         let idle: Vec<String> = inner
             .last_opened
@@ -379,10 +380,15 @@ impl SessionStore {
             .filter(|(id, at)| !busy.contains(*id) && at.elapsed() >= SESSION_IDLE)
             .map(|(id, _)| id.clone())
             .collect();
-        for id in idle {
-            inner.loaded.remove(&id);
-            inner.last_opened.remove(&id);
+        for id in &idle {
+            inner.loaded.remove(id);
+            inner.last_opened.remove(id);
         }
+        if !idle.is_empty() {
+            inner.loaded.shrink_to_fit();
+            inner.last_opened.shrink_to_fit();
+        }
+        idle
     }
 
     pub fn entries(&self, id: &str) -> Result<Option<Vec<Entry>>> {

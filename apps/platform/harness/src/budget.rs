@@ -76,7 +76,7 @@ impl Budgets {
     }
 
     /// The session, its parent, and so on up to the root.
-    fn lineage(&self, session: &str) -> Vec<String> {
+    pub(crate) fn lineage(&self, session: &str) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         let mut cursor = Some(session.to_string());
         while let Some(id) = cursor {

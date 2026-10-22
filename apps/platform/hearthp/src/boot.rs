@@ -12,7 +12,6 @@
 //! logged and runs whatever the step before it did. A boot that fails
 //! tears down what already started.
 
-use std::collections::HashSet;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -681,15 +680,16 @@ async fn boot(
         market: market.clone(),
     });
     let resumed = harness.recover().await.map_err(BootError::Failed)?;
-    // A transcript nobody reads leaves memory; one with a running turn
-    // stays.
+    // A transcript nobody reads leaves memory with what the harness holds
+    // for it; one with a running turn, and the sessions it was spawned
+    // from, stay.
     let resident = store.clone();
     let turns = harness.clone();
     started.eviction = Some(tokio::spawn(async move {
         let mut every = tokio::time::interval_at(tokio::time::Instant::now() + EVICTION, EVICTION);
         loop {
             every.tick().await;
-            resident.evict_idle(&turns.running().into_iter().collect::<HashSet<_>>());
+            turns.rest(&resident.evict_idle(&turns.busy()));
         }
     }));
 

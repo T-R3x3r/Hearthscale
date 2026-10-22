@@ -72,13 +72,6 @@ person's decision or on a step outside the repository.
   the client's theme install use, and `hearthscale pack`) decodes CSS
   escapes, so an unquoted `u\72l(` passes as a remote source.
 
-## Faults in the daemon, the Server and views
-
-- **The daemon's last growth over scheduled runs.** About 3.5 KB a
-  scheduled run stays in `hearthp` that no crate's own records explain
-  (2.3 KB more is SQLite's page cache, which stops at 2 MB); a run with a
-  counting allocator would name it.
-
 ## The release
 
 - **The first-party apps on their `main`.** The platform takes only

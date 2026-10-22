@@ -620,6 +620,30 @@ impl Harness {
         self.turns().active.contains_key(session)
     }
 
+    /// The sessions memory keeps: each with a running turn, and every
+    /// session it was spawned from, whose budget its requests spend.
+    pub fn busy(&self) -> HashSet<String> {
+        self.running()
+            .iter()
+            .flat_map(|session| self.budgets.lineage(session))
+            .collect()
+    }
+
+    /// Drops what the harness holds for sessions that left memory, unless
+    /// a turn of theirs started since: what their turns saw, their measured
+    /// history and their turn's budget.
+    pub fn rest(&self, sessions: &[String]) {
+        let mut turns = self.turns();
+        for session in sessions {
+            if turns.active.contains_key(session) {
+                continue;
+            }
+            turns.seen.remove(session);
+            self.compaction.forget(session);
+            self.budgets.forget(session);
+        }
+    }
+
     /// Nothing new starts after this; running turns keep going.
     pub fn stop_accepting(&self) {
         self.accepting.store(false, Ordering::SeqCst);
