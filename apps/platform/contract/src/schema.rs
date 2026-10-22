@@ -15,9 +15,9 @@ use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::backend::{
-    AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, ModelListing, MountPath, OAuthLogin,
-    OpenedSession, ProjectListing, SessionCreate, SessionListing, SurfaceAnswer, ToolAnswer,
-    TurnOutcome,
+    AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, IndexDocument, IndexHit, IndexPage,
+    ModelListing, MountPath, OAuthLogin, OpenedSession, ProjectListing, SessionCreate,
+    SessionListing, SurfaceAnswer, ToolAnswer, TurnOutcome,
 };
 use crate::catalogue::{
     AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketEntry,
@@ -378,6 +378,9 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<OpenedSession>,
     SchemaGenerator::subschema_for::<SessionCreate>,
     SchemaGenerator::subschema_for::<TurnOutcome>,
+    SchemaGenerator::subschema_for::<IndexDocument>,
+    SchemaGenerator::subschema_for::<IndexPage>,
+    SchemaGenerator::subschema_for::<IndexHit>,
     SchemaGenerator::subschema_for::<AppListing>,
     SchemaGenerator::subschema_for::<ModelListing>,
     SchemaGenerator::subschema_for::<ProjectListing>,

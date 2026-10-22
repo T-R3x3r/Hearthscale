@@ -156,6 +156,7 @@ Undeclared namespaces are unavailable to backends and views.
 | `models`          | `ctx.models`: completions and which model runs each kind.                                                 | `hearthscale/models/*` and MCP sampling.              |
 | `jobs`            | `ctx.jobs`: picture, music, speech, transcription and embedding jobs.                                     | `hearthscale/jobs/*`.                                 |
 | `peers`           | `ctx.peers`: the app's rooms on other computers.                                                          | `hearthscale/peers/*`.                                |
+| `index`           | `ctx.index`: the app's documents in the shared index, and search over them.                               |                                                       |
 | `terminals`       |                                                                                                           | `hearthscale/terminals/*`: the user's shell.          |
 | `files.open`      |                                                                                                           | `openai/files/open`.                                  |
 | `surfaces.open`   |                                                                                                           | `hearthscale/surfaces/open`.                          |

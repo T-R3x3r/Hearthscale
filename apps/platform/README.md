@@ -107,6 +107,11 @@ peers/       rooms for apps over iroh and the routes under
              from an endpoint that accepts nothing, whose place the member
              keeps in `rooms.json` and takes up again after a drop or a
              restart; no message kept
+index/       the shared index in `search.db`: each app's documents cut
+             into passages, their words in FTS5 and their vectors from
+             the app's embedding card, the search that fuses the two and
+             lets the app's rerank card order them, and the watches of
+             mount paths, kept and armed again at the start
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over
              Streamable HTTP; the connectors, installed once and attached

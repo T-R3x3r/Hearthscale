@@ -185,6 +185,16 @@ function buildContext(params) {
   if (uses.has('events')) {
     ctx.events = { emit: (event) => rpc('events.emit', event) };
   }
+  if (uses.has('index')) {
+    ctx.index = {
+      put: async (document) => (await rpc('index.put', { document })).passages,
+      remove: (source) => rpc('index.remove', { source }),
+      search: (query, limit) =>
+        rpc('index.search', { query, ...(limit !== undefined && { limit }) }),
+      watch: (at) => rpc('index.watch', at),
+      unwatch: (at) => rpc('index.unwatch', at),
+    };
+  }
   if (uses.has('models')) {
     ctx.models = {
       complete: (request, signal) => completion(request, signal),

@@ -39,6 +39,7 @@ const USES_WORDS: Record<Uses, string> = {
   'files.open': 'Opens files in your other apps',
   'surfaces.open': 'Opens apps beside itself',
   peers: 'Talks to itself on other computers, in rooms you open or join',
+  index: 'Keeps text it can search, with your models, on this computer',
 };
 
 const PERMISSION_WORDS: Record<ViewPermission, string> = {

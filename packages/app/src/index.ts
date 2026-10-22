@@ -25,6 +25,8 @@ import type {
   HostSlot,
   HostSlotKind,
   HostSlotNotification,
+  IndexDocument,
+  IndexHit,
   Job,
   JobInput,
   JobInputs,
@@ -85,6 +87,8 @@ export type {
   HostSlot,
   HostSlotKind,
   HostSlotNotification,
+  IndexDocument,
+  IndexHit,
   Job,
   JobInput,
   JobInputs,
@@ -229,6 +233,25 @@ export interface AppContext {
   };
   events?: {
     emit(event: AppEvent): Promise<void>;
+  };
+  /** The shared index, where the app finds again what it put and the
+   *  text files of the places it watches. */
+  index?: {
+    /** Puts a document in place of what was put under its source;
+     *  answers how many passages it holds. */
+    put(document: IndexDocument): Promise<number>;
+    /** Answers whether there was a document under the source. */
+    remove(source: string): Promise<boolean>;
+    /** The passages that best answer the query, best first; ten unless
+     *  a limit is named. */
+    search(query: string, limit?: number): Promise<IndexHit[]>;
+    /** Indexes every text file at or under a path of a mount, under the
+     *  source `file:<mount>/<path>`, and again whenever one changes, also
+     *  after a restart while the app may read the path. */
+    watch(path: MountPath): Promise<void>;
+    /** Stops a watch and removes what it indexed; answers whether there
+     *  was one. */
+    unwatch(path: MountPath): Promise<boolean>;
   };
   notify?(notice: AppNotice): Promise<void>;
   /** Drawn in the conversation at every level, from inside a tool body. */

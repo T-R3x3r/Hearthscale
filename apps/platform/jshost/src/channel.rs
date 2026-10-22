@@ -22,7 +22,9 @@ use consent::reviewer::Reviewer;
 use contract::app::{Manifest, ModelKind, Schemed, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
-use contract::backend::{AppListing, ModelListing, OpenedSession, ProjectListing, SessionListing};
+use contract::backend::{
+    AppListing, IndexDocument, ModelListing, OpenedSession, ProjectListing, SessionListing,
+};
 use contract::connectors::SchemedIcon;
 use contract::events::PlatformEvent;
 use contract::models::{CompletionDelta, CompletionStop, JobKind};
@@ -72,6 +74,8 @@ pub struct Deps {
     pub secrets: Arc<KeychainStore>,
     pub asks: Arc<Asks>,
     pub models: Arc<Models>,
+    /// The shared index of the apps' documents.
+    pub index: Arc<index::Index>,
     pub grants: Arc<GrantStore>,
     pub catalogue: Arc<Catalogue>,
     pub capabilities: Arc<Capabilities>,
@@ -205,6 +209,12 @@ fn read_range(path: &Path, range: Option<&Value>) -> Result<Vec<u8>, String> {
         .read_to_end(&mut bytes)
         .map_err(words)?;
     Ok(bytes)
+}
+
+/// The token that ends a request: its call's, or the backend's end for one
+/// made outside any call.
+fn signal_of(running: &Running, call: Option<&RunningCall>) -> CancellationToken {
+    call.map_or_else(|| running.ended_token(), |call| call.signal.clone())
 }
 
 /// The absolute path a mount handle and a path name, confined. A mount of
@@ -612,6 +622,50 @@ impl Hosts {
                         .collect::<Vec<_>>(),
                 )
             }
+            "index.put" => {
+                needs(manifest, Uses::Index)?;
+                let document: IndexDocument =
+                    serde_json::from_value(params.get("document").cloned().unwrap_or(Value::Null))
+                        .map_err(|e| format!("\"document\": {e}"))?;
+                let passages = deps
+                    .index
+                    .put(app, &document, &signal_of(running, call))
+                    .await?;
+                Ok(json!({ "passages": passages }))
+            }
+            "index.remove" => {
+                needs(manifest, Uses::Index)?;
+                Ok(Value::Bool(
+                    deps.index.remove(app, str_of(&params, "source")?)?,
+                ))
+            }
+            "index.search" => {
+                needs(manifest, Uses::Index)?;
+                let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
+                let hits = deps
+                    .index
+                    .search(
+                        app,
+                        str_of(&params, "query")?,
+                        limit,
+                        &signal_of(running, call),
+                    )
+                    .await?;
+                serde_json::to_value(hits).map_err(|e| e.to_string())
+            }
+            "index.watch" => {
+                needs(manifest, Uses::Index)?;
+                let place = in_mount(running, &params, false)?;
+                let path = params.get("path").and_then(Value::as_str).unwrap_or("");
+                deps.index
+                    .watch(app, str_of(&params, "root")?, path, &place)?;
+                Ok(Value::Null)
+            }
+            "index.unwatch" => {
+                needs(manifest, Uses::Index)?;
+                let place = in_mount(running, &params, false)?;
+                Ok(Value::Bool(deps.index.unwatch(app, &place)?))
+            }
             "readers.register" => {
                 needs(manifest, Uses::Readers)?;
                 let format = str_of(&params, "format")?;
@@ -662,7 +716,7 @@ impl Hosts {
                 let kind = str_of(&params, "kind")?;
                 let Some(kind) = contract::models::model_kind(kind) else {
                     return Err(
-                        "\"kind\" is one of chat, embedding, image, music, speech, transcription"
+                        "\"kind\" is one of chat, embedding, rerank, image, music, speech, transcription"
                             .into(),
                     );
                 };

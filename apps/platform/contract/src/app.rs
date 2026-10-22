@@ -254,6 +254,7 @@ pub struct Environment {
 pub enum ModelKind {
     Chat,
     Embedding,
+    Rerank,
     Image,
     Music,
     Speech,
@@ -266,6 +267,7 @@ impl ModelKind {
         match self {
             ModelKind::Chat => "chat",
             ModelKind::Embedding => "embedding",
+            ModelKind::Rerank => "rerank",
             ModelKind::Image => "image",
             ModelKind::Music => "music",
             ModelKind::Speech => "speech",
@@ -771,6 +773,7 @@ fn models_schema(generator: &mut SchemaGenerator) -> Schema {
     let kinds = [
         ModelKind::Chat,
         ModelKind::Embedding,
+        ModelKind::Rerank,
         ModelKind::Image,
         ModelKind::Music,
         ModelKind::Speech,
@@ -860,6 +863,8 @@ pub enum Uses {
     SurfacesOpen,
     #[serde(rename = "peers")]
     Peers,
+    #[serde(rename = "index")]
+    Index,
 }
 
 impl EnvironmentKind {
@@ -894,6 +899,7 @@ impl Uses {
             Uses::FilesOpen => "files.open",
             Uses::SurfacesOpen => "surfaces.open",
             Uses::Peers => "peers",
+            Uses::Index => "index",
         }
     }
 }

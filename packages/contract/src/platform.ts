@@ -984,7 +984,8 @@ export type Lifetime = 'service';
 /**
  * The kinds a model card answers on.
  */
-export type ModelKind = 'chat' | 'embedding' | 'image' | 'music' | 'speech' | 'transcription';
+export type ModelKind =
+  'chat' | 'embedding' | 'rerank' | 'image' | 'music' | 'speech' | 'transcription';
 export type Reasoning = 'none' | 'auto' | 'high';
 /**
  * A relative path inside the package, forward slashes, never leaving it.
@@ -1024,7 +1025,8 @@ export type Uses =
   | 'terminals'
   | 'files.open'
   | 'surfaces.open'
-  | 'peers';
+  | 'peers'
+  | 'index';
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own
@@ -2106,6 +2108,7 @@ export interface Manifest {
   models?: {
     chat?: ModelNeed;
     embedding?: ModelNeed;
+    rerank?: ModelNeed;
     image?: ModelNeed;
     music?: ModelNeed;
     speech?: ModelNeed;
@@ -2498,6 +2501,7 @@ export interface ModelCard {
 export interface Roles {
   chat?: string;
   embedding?: string;
+  rerank?: string;
   image?: string;
   music?: string;
   speech?: string;
@@ -2507,6 +2511,7 @@ export interface Roles {
 export interface AppCards {
   chat?: string;
   embedding?: string;
+  rerank?: string;
   image?: string;
   music?: string;
   speech?: string;
@@ -2518,6 +2523,7 @@ export interface AppCards {
 export interface Effective {
   chat: EffectiveModel;
   embedding: EffectiveModel;
+  rerank: EffectiveModel;
   image: EffectiveModel;
   music: EffectiveModel;
   speech: EffectiveModel;
@@ -2531,6 +2537,7 @@ export interface Effective {
 export interface Automatic {
   chat: string | null;
   embedding: string | null;
+  rerank: string | null;
   image: string | null;
   music: string | null;
   speech: string | null;
@@ -2542,6 +2549,7 @@ export interface Automatic {
 export interface AppEffective {
   chat: AppEffectiveModel;
   embedding: AppEffectiveModel;
+  rerank: AppEffectiveModel;
   image: AppEffectiveModel;
   music: AppEffectiveModel;
   speech: AppEffectiveModel;
@@ -3790,6 +3798,35 @@ export interface TurnOutcome {
   stopReason: StopReason;
   text: string;
   result?: Structured;
+}
+/**
+ * A document an app puts in the shared index: its source, which names it
+ * for the app and replaces what was put under it before, its title, and
+ * its text by page.
+ */
+export interface IndexDocument {
+  source: string;
+  title?: string;
+  pages: IndexPage[];
+}
+/**
+ * One page of a document's text, with its number where the document has
+ * pages.
+ */
+export interface IndexPage {
+  text: string;
+  page?: number;
+}
+/**
+ * One answer of a search of the shared index: the passage, the document
+ * it came from and its page, and how well it answers the query.
+ */
+export interface IndexHit {
+  source: string;
+  title?: string;
+  page?: number;
+  text: string;
+  score: number;
 }
 /**
  * One enabled app as `apps.list` lists it.

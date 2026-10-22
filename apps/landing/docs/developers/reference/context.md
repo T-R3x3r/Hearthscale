@@ -83,6 +83,9 @@ the file's name as its path.
 | `ctx.assets.import(path, mediaType)`                        | `roots`   | Copies a file out of a mount into the store.                                                                                 |
 | `ctx.assets.release(id)`                                    |           | Drops the app's reference to the asset.                                                                                      |
 | `ctx.store.get(key)`, `set`, `delete`                       | `store`   | The app's JSON values, which its views share. `null` for a key never set.                                                    |
+| `ctx.index.put(document)`, `remove(source)`                 | `index`   | The app's documents in the shared index. See [Search](/docs/developers/apps/search).                                         |
+| `ctx.index.search(query, limit?)`                           | `index`   | The passages that best answer the query, best first.                                                                         |
+| `ctx.index.watch(path)`, `unwatch(path)`                    | `index`   | Keeps the text files at or under a mount path in the index.                                                                  |
 | `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)` | `secrets` | The keychain. `null` for a name never set.                                                                                   |
 | `ctx.oauth.login(request)`                                  | `oauth`   | Signs the user in to a service. Returns `true` once a token covers the scopes. See [Sign in](/docs/developers/apps/sign-in). |
 | `ctx.oauth.token(issuer)`                                   | `oauth`   | The access token, refreshed past half its lifetime. `null` when the app must sign in again.                                  |

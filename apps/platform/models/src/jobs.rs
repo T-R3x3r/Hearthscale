@@ -570,9 +570,25 @@ async fn embed(
     input: &Value,
     cancel: &CancellationToken,
 ) -> Result<Output, String> {
+    let texts = input.get("texts").cloned().unwrap_or(Value::Null);
+    let vectors = vectors(endpoint, model, &texts, cancel).await?;
+    Ok(Output {
+        bytes: serde_json::to_vec(&vectors).map_err(|e| e.to_string())?,
+        media_type: "application/json",
+        name: "embeddings.json",
+    })
+}
+
+/// The vector of each text, in the order of the texts.
+pub(crate) async fn vectors(
+    endpoint: &Endpoint,
+    model: &str,
+    texts: &Value,
+    cancel: &CancellationToken,
+) -> Result<Vec<Value>, String> {
     let mut body = Map::new();
     body.insert("model".into(), json!(model));
-    carry(&mut body, "input", input.get("texts"));
+    body.insert("input".into(), texts.clone());
     let body = Value::Object(body);
     let res = send(
         endpoint,
@@ -595,13 +611,43 @@ async fn embed(
             .partial_cmp(&index(b))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    let vectors: Vec<Value> = rows
+    Ok(rows
         .into_iter()
         .map(|row| js_whole(row.get("embedding").cloned().unwrap_or(Value::Null)))
+        .collect())
+}
+
+/// The order a rerank model gives documents for a query: each document's
+/// index with its score, best first.
+pub(crate) async fn ranked(
+    endpoint: &Endpoint,
+    model: &str,
+    query: &str,
+    documents: &[String],
+    cancel: &CancellationToken,
+) -> Result<Vec<(usize, f64)>, String> {
+    let body = json!({ "model": model, "query": query, "documents": documents });
+    let res = send(
+        endpoint,
+        Call::post("/v1/rerank", Some(&body)).cancel(cancel),
+    )
+    .await
+    .map_err(|e| e.message)?;
+    if !res.ok() {
+        return Err(refusal_of(res, &endpoint.provider).await.message);
+    }
+    let answer = body_json(res, Some(cancel)).await?;
+    let mut order: Vec<(usize, f64)> = answer
+        .get("results")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let index = usize::try_from(row.get("index")?.as_u64()?).ok()?;
+            let score = row.get("relevance_score")?.as_f64()?;
+            (index < documents.len()).then_some((index, score))
+        })
         .collect();
-    Ok(Output {
-        bytes: serde_json::to_vec(&vectors).map_err(|e| e.to_string())?,
-        media_type: "application/json",
-        name: "embeddings.json",
-    })
+    order.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    Ok(order)
 }

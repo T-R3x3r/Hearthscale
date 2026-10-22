@@ -45,7 +45,7 @@ use consent::reviewer::Reviewer;
 use contract::PLATFORM_API;
 use contract::app::{AgentDefinition, AppState, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
-use contract::authority::{AuthorityAct, DetachReason, TokenKind};
+use contract::authority::{AuthorityAct, DetachReason, Right, TokenKind};
 use contract::events::PlatformEvent;
 use contract::models::ModelEvent;
 use contract::principal::PrincipalRef;
@@ -55,6 +55,7 @@ use fence::relay::Relay;
 use fence::{Fence, FenceOptions};
 use files::Files;
 use harness::{Config, Harness};
+use index::Index;
 use jshost::channel::Deps;
 use jshost::hosts::{Hosts, HostsOptions};
 use jshost::servers::Servers;
@@ -75,6 +76,7 @@ use terminals::Terminals;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use toolkit::ids::random_hex;
+use toolkit::paths::is_inside;
 use uuid::Uuid;
 use views::{OpenedFiles, ViewContexts, Views, Workspaces};
 
@@ -304,6 +306,7 @@ async fn boot(
             .map_err(BootError::Failed)?,
     );
     let late_mcp: Arc<OnceLock<Arc<Mcp>>> = Arc::new(OnceLock::new());
+    let late_index: Arc<OnceLock<Arc<Index>>> = Arc::new(OnceLock::new());
     let rooms = events.clone();
     let peers = Peers::new(
         Arc::new(move |event| rooms.emit(event)),
@@ -338,6 +341,7 @@ async fn boot(
             let stops = stops.clone();
             let fence = fence.clone();
             let late_mcp = late_mcp.clone();
+            let late_index = late_index.clone();
             let shells = terminals.clone();
             let windows = attachments.clone();
             let rooms = peers.clone();
@@ -345,6 +349,7 @@ async fn boot(
                 let stops = stops.clone();
                 let fence = fence.clone();
                 let mcp = late_mcp.get().cloned();
+                let index = late_index.get().cloned();
                 let shells = shells.clone();
                 let windows = windows.clone();
                 let rooms = rooms.clone();
@@ -366,6 +371,9 @@ async fn boot(
                     }
                     if change == AppChange::Removed {
                         fence.forget(&fence::app_owner(&id));
+                        if let Some(index) = &index {
+                            index.forget(&id);
+                        }
                         shells.close_app(&id);
                         let _ = stops.market.drop_installed(&id);
                     }
@@ -478,6 +486,27 @@ async fn boot(
     .await
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
+    let readable = grants.clone();
+    let app_data = data_root.join("app-data");
+    let index = Index::open(
+        &data_root.join("search.db"),
+        models.clone(),
+        log.clone(),
+        Arc::new(move |app, place| {
+            is_inside(place, &app_data.join(app))
+                || readable.covers(
+                    &PrincipalRef::App { id: app.into() },
+                    Right::FsRead,
+                    &place.to_string_lossy(),
+                    None,
+                )
+        }),
+    )
+    .map_err(BootError::Failed)?;
+    let _ = late_index.set(index.clone());
+    let present = catalogue.clone();
+    index.forget_gone(|app| present.dir_of(app).is_some());
+    index.resume();
     let account =
         Account::new(secrets.clone(), authority.clone(), log.clone()).map_err(BootError::Failed)?;
     let worker = Arc::new(Worker::new(WorkerOptions {
@@ -616,6 +645,7 @@ async fn boot(
             secrets: app_secrets.clone(),
             asks: asks.clone(),
             models: models.clone(),
+            index: index.clone(),
             grants: grants.clone(),
             catalogue: catalogue.clone(),
             capabilities: capabilities.clone(),

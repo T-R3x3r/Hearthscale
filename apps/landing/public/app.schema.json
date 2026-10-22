@@ -83,6 +83,9 @@
         "embedding": {
           "$ref": "#/definitions/ModelNeed"
         },
+        "rerank": {
+          "$ref": "#/definitions/ModelNeed"
+        },
         "image": {
           "$ref": "#/definitions/ModelNeed"
         },
@@ -100,6 +103,7 @@
         "enum": [
           "chat",
           "embedding",
+          "rerank",
           "image",
           "music",
           "speech",
@@ -405,6 +409,7 @@
       "enum": [
         "chat",
         "embedding",
+        "rerank",
         "image",
         "music",
         "speech",
@@ -685,7 +690,8 @@
         "terminals",
         "files.open",
         "surfaces.open",
-        "peers"
+        "peers",
+        "index"
       ]
     },
     "Onboarding": {

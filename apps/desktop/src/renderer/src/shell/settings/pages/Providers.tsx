@@ -83,6 +83,7 @@ const ROLES: { kind: ModelKind | 'utility'; help: string }[] = [
   { kind: 'transcription', help: 'What writes down speech.' },
   { kind: 'music', help: 'What composes from a description.' },
   { kind: 'embedding', help: 'What turns text into vectors for search.' },
+  { kind: 'rerank', help: 'What orders search results by how well they answer the query.' },
 ];
 
 /** Services with an OpenAI-compatible interface, offered by name, each

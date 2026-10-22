@@ -108,7 +108,15 @@ const GIVEN_CORE_TOOLS: Readonly<Record<string, string>> = {
 };
 
 /** The kinds a model card answers on. */
-const MODEL_KINDS = ['chat', 'embedding', 'image', 'music', 'speech', 'transcription'] as const;
+const MODEL_KINDS = [
+  'chat',
+  'embedding',
+  'rerank',
+  'image',
+  'music',
+  'speech',
+  'transcription',
+] as const;
 
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
@@ -138,6 +146,7 @@ const USES = [
   'files.open',
   'surfaces.open',
   'peers',
+  'index',
 ] as const;
 
 /** Where a surface appears: `rail` gives the app its rail button, which
