@@ -266,7 +266,8 @@ impl Shells {
         cwd: &str,
         data: &str,
     ) -> Option<String> {
-        let typing = self.terminals.typing(id)?;
+        let input = self.terminals.view_input(id)?;
+        let typing = input.typing();
         let mut held = typing.lock().await;
         let mut rest = std::mem::take(&mut *held) + data;
         while let Some(end) = rest.find(['\r', '\n']) {
@@ -297,7 +298,7 @@ impl Shells {
             if refusal.is_some() {
                 return refusal;
             }
-            match self.terminals.write(id, &typed) {
+            match self.terminals.write_typed(&input, &typed) {
                 Ok(Reach::Exited) => return Some("the shell has ended".into()),
                 Ok(_) => {}
                 Err(words) => return Some(words),

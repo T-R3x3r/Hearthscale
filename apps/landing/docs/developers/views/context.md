@@ -27,7 +27,7 @@ Hearthscale enforces the list twice: as the view's content security policy, and 
 
 A `ui://` view of an MCP server reaches only the hosts that its `_meta.ui.csp` names and that the app's network also covers.
 
-A view's policy allows WebAssembly and workers from `blob:` addresses, and never `eval` or `new Function`. A dedicated worker reaches the hosts its view reaches. A shared worker reaches none of them, so send your requests from the view or from a dedicated worker.
+A view's policy allows WebAssembly and workers from `blob:` addresses, and never `eval` or `new Function`. A dedicated worker reaches the hosts its view reaches. A shared worker reaches the hosts any view of your app reaches, for requests that send an `Origin` header, which every `cors` request and WebSocket does; a `no-cors` request from a shared worker reaches nothing.
 
 The user can switch every view offline with **Keep app views offline** under **Settings → Permissions**. While it is on, no view reaches a declared host. The kit, the app's pictures, `data:` and `blob:` still load.
 

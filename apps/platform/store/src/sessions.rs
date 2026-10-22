@@ -3,7 +3,9 @@
 //! answers lists, cursors and open turns, and nothing rewrites history.
 //! One writer per data root; appends run one after another. Beside the log,
 //! `reply.json` keeps the words of the reply a turn is writing, written
-//! again as they grow and removed once the reply is in the log.
+//! again as they grow and removed once the reply is in the log, and
+//! `queued/` keeps each message posted to a running turn in a file of its
+//! own, numbered in the order they came, until the log holds it.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
@@ -15,8 +17,8 @@ use std::time::{Duration, Instant};
 use contract::harness::SpentTokens;
 use contract::schema::JsNumber;
 use contract::session::{
-    Entry, EntryBody, LastTurn, ReplyDraft, SessionCell, SessionProcess, SessionRecord,
-    SessionRoot, SessionStatus, UserPart,
+    Entry, EntryBody, LastTurn, PostedMessage, ReplyDraft, SessionCell, SessionProcess,
+    SessionRecord, SessionRoot, SessionStatus, UserPart,
 };
 use ports::sessions::{AppendOptions, CreateOptions, Created};
 use ports::{Log, LogLevel};
@@ -51,6 +53,9 @@ pub struct Loaded {
     pub entries: Vec<Entry>,
     /// The index of each entry in `entries`, by its id.
     pub by_id: HashMap<String, usize>,
+    /// Every turn id and call id the log names, and every one `mint_id`
+    /// answered.
+    pub named: HashSet<String>,
     pub bytes: u64,
     pub leaf: Option<String>,
     pub title: String,
@@ -395,7 +400,7 @@ impl SessionStore {
             return Err(Error::Message(format!("no session {id}")));
         }
         if inner.frozen.contains(id) {
-            return Err(Error::Message("storage.full".into()));
+            return Err(Error::Frozen);
         }
         let state = &inner.loaded[id];
         let mut entry_id = short_id();
@@ -476,6 +481,73 @@ impl SessionStore {
         }
     }
 
+    fn queued_dir(&self, id: &str) -> PathBuf {
+        self.dir(id).join("queued")
+    }
+
+    /// Keeps a message posted to the session's running turn after the
+    /// ones kept before it.
+    pub fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<()> {
+        let _held = self.lock();
+        if !self.dir(id).is_dir() {
+            return Err(Error::Message(format!("no session {id}")));
+        }
+        let dir = self.queued_dir(id);
+        fs::create_dir_all(&dir)?;
+        let next = queued_files(&dir)?.last().map_or(0, |(n, _)| n + 1);
+        atomic_write(
+            &dir.join(format!("{next:020}.json")),
+            &serde_json::to_vec(message)?,
+        )?;
+        Ok(())
+    }
+
+    /// The messages kept for the session, oldest first.
+    pub fn queued(&self, id: &str) -> Result<Vec<PostedMessage>> {
+        let _held = self.lock();
+        queued_files(&self.queued_dir(id))?
+            .into_iter()
+            .map(|(_, path)| Ok(serde_json::from_slice(&fs::read(path)?)?))
+            .collect()
+    }
+
+    /// Removes the oldest kept message, once the log holds it. Removing a
+    /// file needs no room on the disk.
+    pub fn pop_queued(&self, id: &str) -> Result<()> {
+        let _held = self.lock();
+        if let Some((_, path)) = queued_files(&self.queued_dir(id))?.into_iter().next() {
+            fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+
+    /// Removes every kept message of the session.
+    pub fn clear_queued(&self, id: &str) -> Result<()> {
+        let _held = self.lock();
+        match fs::remove_dir_all(self.queued_dir(id)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// The sessions with a kept message.
+    pub fn queued_sessions(&self) -> Result<Vec<String>> {
+        let _held = self.lock();
+        let mut found = Vec::new();
+        for folder in fs::read_dir(&self.root)? {
+            let folder = folder?;
+            let name = folder.file_name().to_string_lossy().into_owned();
+            if !folder.file_type()?.is_dir() || name.ends_with(".deleting") {
+                continue;
+            }
+            if !queued_files(&folder.path().join("queued"))?.is_empty() {
+                found.push(name);
+            }
+        }
+        found.sort();
+        Ok(found)
+    }
+
     /// The current leaf's chain, root first: what the model and the
     /// transcript follow.
     pub fn leaf_path(&self, id: &str) -> Result<Vec<Entry>> {
@@ -486,6 +558,28 @@ impl SessionStore {
     pub fn leaf(&self, id: &str) -> Result<Option<String>> {
         self.with_session(id, |state| state.leaf.clone())?
             .ok_or_else(|| Error::Message(format!("no session {id}")))
+    }
+
+    /// A turn id or a call id for the session that its log names nowhere
+    /// and that no earlier mint answered.
+    pub fn mint_id(&self, id: &str) -> Result<String> {
+        let mut inner = self.lock();
+        if self.opened(&mut inner, id)?.is_none() {
+            return Err(Error::Message(format!("no session {id}")));
+        }
+        let state = inner.loaded.get_mut(id).expect("the session was opened");
+        loop {
+            let fresh = short_id();
+            if state.named.insert(fresh.clone()) {
+                return Ok(fresh);
+            }
+        }
+    }
+
+    /// Whether the session refuses every append until the daemon starts
+    /// again.
+    pub fn frozen(&self, id: &str) -> bool {
+        self.lock().frozen.contains(id)
     }
 
     pub fn entry_exists(&self, id: &str, entry_id: &str) -> Result<bool> {
@@ -632,6 +726,7 @@ fn build_state(entries: Vec<Entry>, bytes: u64) -> Result<Loaded> {
         created,
         entries: Vec::with_capacity(entries.len()),
         by_id: HashMap::with_capacity(entries.len()),
+        named: HashSet::new(),
         bytes,
         leaf: None,
         title: "New conversation".into(),
@@ -667,6 +762,14 @@ fn apply_entry(state: &mut Loaded, at: usize) {
     let entry = &state.entries[at];
     if entry.tree_parent().is_some() {
         state.leaf = Some(entry.id.clone());
+    }
+    match &entry.body {
+        EntryBody::TurnStarted { turn: id, .. }
+        | EntryBody::CallPrepared { call_id: id, .. }
+        | EntryBody::ToolResult { call_id: id, .. } => {
+            state.named.insert(id.clone());
+        }
+        _ => {}
     }
     match &entry.body {
         EntryBody::SessionLeaf { to } => state.leaf = to.clone(),
@@ -765,6 +868,30 @@ fn apply_entry(state: &mut Loaded, at: usize) {
         }
         _ => {}
     }
+}
+
+/// The kept messages in a `queued/` folder by their number, oldest first;
+/// none when the folder is missing.
+fn queued_files(dir: &Path) -> Result<Vec<(u64, PathBuf)>> {
+    let listing = match fs::read_dir(dir) {
+        Ok(listing) => listing,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.into()),
+    };
+    let mut files = Vec::new();
+    for file in listing {
+        let path = file?.path();
+        let number = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_suffix(".json"))
+            .and_then(|n| n.parse::<u64>().ok());
+        if let Some(number) = number {
+            files.push((number, path));
+        }
+    }
+    files.sort();
+    Ok(files)
 }
 
 /// Sets a running program or command, keeping the order the first start

@@ -296,18 +296,56 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// How long an entry under the kept temp folder may sit untouched before
-/// a sweep removes it. A fenced run lasts far less than this, so an entry
-/// older than it belongs to no live run of any daemon of this user, and
-/// removing it cannot disturb a running command.
+/// How long an entry of the shared temp folder may sit untouched before a
+/// sweep removes it, while no run lives.
 const STALE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// The file a live run holds open in its own folder, shared with no other
+/// opener, so no other process removes it while the run lives.
+const LIVE: &str = ".live";
+
+/// Marks a run's own folder as a live run's until the file is closed.
+fn live_mark(own: &Path) -> Result<File, String> {
+    let file = own.join(LIVE);
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(&file)
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// Removes the run folders whose live mark no run holds, the folders of
+/// runs that ended without a release (a killed daemon); and, while no run
+/// of any daemon of this user lives, the stale files Windows programs
+/// leave in the shared temp folder, so a run that lasts longer than
+/// [`STALE_AFTER`] keeps them. Missing or unreadable folders are nothing to
+/// sweep.
+fn sweep(temp_dir: &Path) {
+    let mut live = false;
+    if let Ok(entries) = std::fs::read_dir(temp_dir.join("runs")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                match std::fs::remove_file(path.join(LIVE)) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => live = true,
+                    _ => {
+                        let _ = std::fs::remove_dir_all(&path);
+                    }
+                }
+            } else {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+    if !live {
+        sweep_stale(&temp_dir.join("tmp"));
+    }
+}
+
 /// Removes the entries of `dir` whose last change is older than
-/// [`STALE_AFTER`]: the run folders of runs that ended without a release
-/// (a killed daemon), and the stale files Windows programs leave in the
-/// shared temp folder. A live run's folder is younger, so it is left; an
-/// entry a process still holds open does not remove, and the error is
-/// ignored. Missing or unreadable folders are nothing to sweep.
+/// [`STALE_AFTER`]; an entry a process still holds open does not remove,
+/// and the error is ignored.
 fn sweep_stale(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -385,10 +423,7 @@ impl Sandbox {
             );
         }
         let temp_dir = self.floor.temp_dir.clone();
-        tokio::task::spawn_blocking(move || {
-            sweep_stale(&temp_dir.join("runs"));
-            sweep_stale(&temp_dir.join("tmp"));
-        });
+        tokio::task::spawn_blocking(move || sweep(&temp_dir));
         let (low, high) = status.proxy_port_range;
         Ok(Opened {
             ports: (low..=high).collect(),
@@ -512,6 +547,8 @@ impl Sandbox {
         // home, so nothing one run leaves in the account's profile reaches
         // the next; it and the run's own temp inside it go at release.
         let own = self.floor.temp_dir.join("runs").join(random_hex(8));
+        std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
+        let live = live_mark(&own)?;
         let run_temp = own.join("tmp");
         std::fs::create_dir_all(&run_temp).map_err(|e| format!("{}: {e}", run_temp.display()))?;
         // Git Bash's MSYS runtime fixes /tmp from TEMP once per account and
@@ -566,6 +603,7 @@ impl Sandbox {
             argv,
             env: std::env::vars_os().collect(),
             own: Some(own),
+            live: Some(live),
         })
     }
 

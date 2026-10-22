@@ -16,7 +16,9 @@
  * that holds whatever policy a document carries: a request from inside a
  * view reaches the pages of its own app, the daemon's origin for those
  * resources and the hosts the view's app declares, and nothing else; a
- * request of no frame goes only as the window's own navigation. The
+ * request of no frame, such as one of a worker a view shares, goes as the
+ * origin its headers name, so one of a view's app reaches the hosts that
+ * app's views reach, and the window's own navigation goes. The
  * offline switch, a preference of this client, takes every declared host
  * away from every view at once. The views of one app share the browser
  * storage of its origin; `hs-view://<app>.view/forget.html` clears it from
@@ -28,6 +30,7 @@ import { join } from 'node:path';
 import {
   type BrowserWindow,
   type OnBeforeRequestListenerDetails,
+  type OnBeforeSendHeadersListenerDetails,
   type Session,
   type WebFrameMain,
 } from 'electron';
@@ -45,6 +48,9 @@ const NOTHING: ViewPolicy = {
   frameDomains: [],
   permissions: [],
 };
+
+/** The schemes of a request whose headers name its origin. */
+const NETWORK = new Set(['http:', 'https:', 'ws:', 'wss:']);
 
 /** The request types a view loads from the daemon's origin. */
 const FROM_DAEMON = new Set(['script', 'stylesheet', 'image', 'font', 'media']);
@@ -185,12 +191,23 @@ export class ViewNetwork {
     return this.offline ? { ...NOTHING, permissions: policy.permissions } : policy;
   }
 
+  /** What any view of an app reaches now: what a worker the app's views
+   *  share reaches. */
+  private appReach(app: string): ViewPolicy[] {
+    return [...this.policies.keys()]
+      .filter((key) => key.startsWith(`${app}\n`))
+      .map((key) => this.reach(app, key.slice(app.length + 1)));
+  }
+
   /** Serves the views' proxy on a session and holds every request of the
    *  views it frames to their policy. */
   serve(session: Session): void {
     session.protocol.handle(SCHEME, (request) => this.proxy(request));
     session.webRequest.onBeforeRequest((details, callback) =>
       callback({ cancel: !this.admits(details) }),
+    );
+    session.webRequest.onBeforeSendHeaders((details, callback) =>
+      callback({ cancel: !this.admitsUnframed(details), requestHeaders: details.requestHeaders }),
     );
   }
 
@@ -241,14 +258,15 @@ export class ViewNetwork {
 
   /** Whether a request may go: anything of a frame outside a view, and
    *  from inside one the pages of its own app, the daemon's resources and
-   *  the declared hosts. A request of no frame, such as one of a worker a
-   *  view shares, goes only as the window's own navigation. */
+   *  the declared hosts. A request of no frame goes as the window's own
+   *  navigation, and over the network on to its headers, which name its
+   *  origin. */
   private admits(details: OnBeforeRequestListenerDetails): boolean {
     if (!details.frame) {
-      return (
-        details.resourceType === 'mainFrame' &&
-        details.webContentsId === this.options.window.webContents.id
-      );
+      if (details.resourceType === 'mainFrame') {
+        return details.webContentsId === this.options.window.webContents.id;
+      }
+      return NETWORK.has(new URL(details.url).protocol);
     }
     const view = viewAbove(details.frame);
     if (!view) return true;
@@ -260,5 +278,24 @@ export class ViewNetwork {
     }
     const sources = sourcesFor(this.reach(view.app, view.view), details.resourceType);
     return sources.some((source) => policyCovers(source, url.origin));
+  }
+
+  /** Whether a request of no frame may go once its headers name its
+   *  origin: one of a view's app reaches the hosts its views reach, and
+   *  any other, or one with no origin, reaches nothing. A request of a
+   *  frame, and the window's own navigation, were decided before. */
+  private admitsUnframed(details: OnBeforeSendHeadersListenerDetails): boolean {
+    if (details.frame || details.resourceType === 'mainFrame') return true;
+    const origin = Object.entries(details.requestHeaders).find(
+      ([name]) => name.toLowerCase() === 'origin',
+    )?.[1];
+    if (!origin?.startsWith(`${SCHEME}://`)) return false;
+    const host = hostOf(new URL(origin).hostname);
+    if (!host || host.proxy) return false;
+    const url = new URL(details.url);
+    if (url.origin === this.daemonOrigin()) return false;
+    return this.appReach(host.app).some((policy) =>
+      sourcesFor(policy, details.resourceType).some((source) => policyCovers(source, url.origin)),
+    );
   }
 }

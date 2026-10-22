@@ -170,12 +170,14 @@ pub(crate) struct Opened {
     pub keeps: &'static str,
 }
 
-/// One command as the sandbox starts it, and the folder of the run's own
-/// it removes after.
+/// One command as the sandbox starts it, the folder of the run's own it
+/// removes after, and the file in that folder the run holds open while it
+/// lives, where the sandbox marks a live run so.
 pub(crate) struct Wrapped {
     pub argv: Vec<String>,
     pub env: Vec<(OsString, OsString)>,
     pub own: Option<PathBuf>,
+    pub live: Option<std::fs::File>,
 }
 
 /// Folders one owner gives a fenced process.
@@ -258,6 +260,7 @@ pub struct Fenced {
     pub env: Vec<(OsString, OsString)>,
     pass: ProxyPass,
     own: Option<PathBuf>,
+    live: Option<std::fs::File>,
     cwd: PathBuf,
     write: Vec<PathBuf>,
     data_root: PathBuf,
@@ -789,6 +792,7 @@ impl Fence {
             env: wrapped.env,
             pass,
             own: wrapped.own,
+            live: wrapped.live,
             cwd: options.cwd.to_path_buf(),
             write,
             data_root: self.options.data_root.clone(),
@@ -1006,7 +1010,8 @@ impl Fenced {
 
     /// Removes the process's own folder once the process has ended; its
     /// credential ends as the run is dropped.
-    pub async fn release(self) {
+    pub async fn release(mut self) {
+        drop(self.live.take());
         if let Some(own) = &self.own {
             let _ = tokio::fs::remove_dir_all(own).await;
         }

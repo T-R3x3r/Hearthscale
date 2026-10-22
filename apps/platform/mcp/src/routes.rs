@@ -1,10 +1,11 @@
 //! The connector routes: the list with each connector's attachments, an
 //! install by configuration or from a folder that holds a connector's
 //! `app.json`, the attach, the detach and the switch per app, the tool
-//! switches, the connection controls, and the OAuth relay's two halves for
-//! the surface that owns the browser. Beside them, an app's sign-ins: the
-//! window's half of a loopback grant, the services an app is signed in to,
-//! and the sign-out.
+//! switches, the connection controls, the secrets its server names, and
+//! the OAuth relay's two halves for the surface that owns the browser.
+//! Beside them, an app's sign-ins: the window's half of a loopback grant,
+//! the services an app is signed in to, and the sign-out; and the secrets
+//! an app's bundled servers name.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -27,7 +28,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::Mcp;
-use crate::connectors::connector_config;
+use crate::connectors::{connector_config, unnamed_secret};
 use crate::oauth::steps::Callback;
 
 /// What the routes reach: the MCP side, and the backends' hosts, which
@@ -67,11 +68,16 @@ pub fn routes(mcp: Arc<Mcp>, hosts: Arc<Hosts>) -> Router {
         .route("/connectors/{id}/disconnect", post(disconnect))
         .route("/connectors/{id}/logout", post(logout))
         .route("/connectors/{id}/login", post(login))
+        .route(
+            "/connectors/{id}/secrets",
+            get(connector_secrets).put(set_connector_secrets),
+        )
         .route("/connectors/login/{login}/callback", post(login_callback))
         .route("/apps/login/{login}/start", post(app_login_start))
         .route("/apps/login/{login}/callback", post(app_login_callback))
         .route("/apps/{id}/logins", get(app_logins))
         .route("/apps/{id}/logout", post(app_logout))
+        .route("/apps/{id}/secrets", get(app_secrets).put(set_app_secrets))
         .with_state(Arc::new(Routes { mcp, hosts }))
 }
 
@@ -206,34 +212,19 @@ async fn folder(
         .iter()
         .flat_map(|s| s.keys().cloned())
         .collect();
+    let values = match secret_values(&body) {
+        Ok(values) => values,
+        Err(words) => return refused(ErrorCode::Invalid, words),
+    };
     let mut secrets = Vec::new();
-    for (name, value) in body
-        .get("secrets")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        if !env.contains(name) {
+    for (name, value) in values {
+        if !env.contains(&name) {
             return refused(
                 ErrorCode::Invalid,
-                if env.is_empty() {
-                    format!("{} asks for no secret", manifest.name)
-                } else {
-                    format!(
-                        "{} asks for no secret named {name}; it asks for {}",
-                        manifest.name,
-                        env.join(", ")
-                    )
-                },
+                unnamed_secret(&manifest.name, &name, env.iter()),
             );
         }
-        let Some(value) = value.as_str() else {
-            return refused(ErrorCode::Invalid, format!("the secret {name} is text"));
-        };
-        secrets.push((
-            format!("connector:{}/{name}", manifest.id),
-            value.to_string(),
-        ));
+        secrets.push((format!("connector:{}/{name}", manifest.id), value));
     }
     let target = mcp.connectors.folder_of(&manifest.id);
     let same = dunce::canonicalize(&target).ok() == dunce::canonicalize(&source).ok();
@@ -248,6 +239,78 @@ async fn folder(
         Ok(()) => created(&mcp, &manifest.id),
         Err(e) => refused(ErrorCode::Invalid, e),
     }
+}
+
+/// The `secrets` of a body: each name's value, as text; the refusal of a
+/// value that is not, in words.
+fn secret_values(body: &Value) -> Result<Vec<(String, String)>, String> {
+    body.get("secrets")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| match value.as_str() {
+            Some(value) => Ok((name.clone(), value.to_string())),
+            None => Err(format!("the secret {name} is text")),
+        })
+        .collect()
+}
+
+/// The secrets a connector's server names, each with whether the keychain
+/// holds it.
+async fn connector_secrets(State(mcp): State<Shared>, Param(id): Param<String>) -> Response {
+    match mcp.connectors.secret_slots(&id) {
+        Some(slots) => Json(slots).into_response(),
+        None => refused(ErrorCode::NotFound, format!("no connector {id}")),
+    }
+}
+
+/// Keeps values for secrets a connector's server names; the connector
+/// connects again with them.
+async fn set_connector_secrets(
+    State(mcp): State<Shared>,
+    Param(id): Param<String>,
+    body: Bytes,
+) -> Response {
+    if let Some(refused) = unknown(&mcp, &id) {
+        return refused;
+    }
+    let values = match secret_values(&body_of(&body)) {
+        Ok(values) => values,
+        Err(words) => return refused(ErrorCode::Invalid, words),
+    };
+    if let Err(e) = mcp.connectors.set_secrets(&id, &values).await {
+        return refused(ErrorCode::Invalid, e);
+    }
+    connector_secrets(State(mcp), Param(id)).await
+}
+
+/// The secrets an app's bundled servers name, each with whether the
+/// keychain holds it.
+async fn app_secrets(State(mcp): State<Shared>, Param(id): Param<String>) -> Response {
+    match mcp.servers.secret_slots(&id) {
+        Some(slots) => Json(slots).into_response(),
+        None => refused(ErrorCode::NotFound, format!("no app \"{id}\"")),
+    }
+}
+
+/// Keeps values for secrets an app's bundled servers name; its servers
+/// start again with them.
+async fn set_app_secrets(
+    State(mcp): State<Shared>,
+    Param(id): Param<String>,
+    body: Bytes,
+) -> Response {
+    if mcp.catalogue.record(&id).is_none() {
+        return refused(ErrorCode::NotFound, format!("no app \"{id}\""));
+    }
+    let values = match secret_values(&body_of(&body)) {
+        Ok(values) => values,
+        Err(words) => return refused(ErrorCode::Invalid, words),
+    };
+    if let Err(e) = mcp.servers.set_secrets(&id, &values).await {
+        return refused(ErrorCode::Invalid, e);
+    }
+    app_secrets(State(mcp), Param(id)).await
 }
 
 async fn remove(

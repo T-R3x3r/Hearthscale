@@ -52,7 +52,9 @@ apps/        the manifest read and checked against the generated schema
 models/      the model registry (providers.json, this device's Server, a
              paired Server dialled over iroh, Ollama and LM Studio found on
              their ports, OpenAI-compatible records), roles and app cards,
-             the OpenAI v1 client, jobs, and the routes under /models,
+             the OpenAI v1 client, jobs (the Server render jobs followed
+             now in renders.json, cancelled at the next start when the
+             daemon stopped following them), and the routes under /models,
              this device's Server's usage data among them
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP

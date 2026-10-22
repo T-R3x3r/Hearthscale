@@ -85,12 +85,15 @@ stop until the app is updated, disabled and enabled again, or Hearthscale restar
 `env` names app secrets to load into `process.env` at startup. Names use
 capital letters, digits and underscores, starting with a capital letter.
 
-Your backend saves values with [`ctx.secrets.set`](/docs/developers/apps/storage#store-secrets),
+The user enters each value under **Secrets** on the app's page in
+**Settings**, which starts the servers again with them. Your backend can
+also save values with [`ctx.secrets.set`](/docs/developers/apps/storage#store-secrets),
 which requires `secrets` in `uses`. `env` itself requires no `uses` entry.
-Connector secrets are entered on the install form.
+Connector secrets are entered under **Secrets** on the connector's page.
 
-A missing secret prevents startup. After setting it, update the app, disable
-and enable it, or restart Hearthscale; setting a secret alone does not restart it.
+A missing secret prevents startup. A secret your backend sets does not
+restart the servers: update the app, disable and enable it, or restart
+Hearthscale.
 
 ## Connect a remote server {#a-remote-server}
 

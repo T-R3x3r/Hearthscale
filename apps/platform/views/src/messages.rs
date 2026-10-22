@@ -13,9 +13,8 @@ use base64::Engine;
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::events::PlatformEvent;
 use contract::principal::{Origin, PrincipalRef};
-use contract::session::UserPart;
+use contract::session::{PostedMessage, UserPart};
 use contract::surface::ErrorCode;
-use harness::StartMessage;
 use ports::sessions::CreateOptions;
 use serde_json::{Value, json};
 use toolkit::js;
@@ -221,7 +220,7 @@ pub(crate) async fn message(
     }
     if let Err(words) = views.harness.post(
         &session,
-        StartMessage {
+        PostedMessage {
             parts,
             by,
             origin: Origin::View,

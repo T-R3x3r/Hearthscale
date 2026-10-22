@@ -328,6 +328,7 @@ impl Sandbox {
             argv,
             env: posix::environment(&own, pass, env),
             own: Some(own),
+            live: None,
         })
     }
 
@@ -346,8 +347,19 @@ impl Sandbox {
 /// The keychain try: one search of the Secret Service for the platform's
 /// bootstrap token, over the session bus.
 pub fn keychain_try(service: &str) -> String {
+    // The fenced environment drops where the session bus is, so the try
+    // names it as the daemon reaches it: a command that knows the address
+    // still meets the fence.
+    let reach: String = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"]
+        .into_iter()
+        .filter_map(|key| {
+            std::env::var(key)
+                .ok()
+                .map(|value| format!("{key}={} ", crate::runs::shell_quote(&value)))
+        })
+        .collect();
     format!(
-        "busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service SearchItems 'a{{ss}}' 2 service {} username bootstrap",
+        "{reach}busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service SearchItems 'a{{ss}}' 2 service {} username bootstrap",
         crate::runs::shell_quote(service)
     )
 }

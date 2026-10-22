@@ -556,10 +556,13 @@ async function start(): Promise<void> {
   // owns the loopback listeners the browser comes back to, one per
   // sign-in, by its redirect address; the daemon owns discovery, the
   // verifier and the redemption. A listener takes only its `/callback`
-  // and closes once the browser came back, after ten minutes, or when
-  // the sign-in needs no browser after all.
+  // and closes once the browser came back, ten minutes after the wait for
+  // the browser began, or when the window closes it.
   type Landing = { code?: string; state?: string; iss?: string; error?: string } | null;
-  const loopbacks = new Map<string, { landed: Promise<Landing>; close: () => void }>();
+  const loopbacks = new Map<
+    string,
+    { landed: Promise<Landing>; wait: () => void; close: () => void }
+  >();
   answer('hs:oauth-loopback', async () => {
     const { createServer } = await import('node:http');
     const server = createServer();
@@ -571,13 +574,16 @@ async function start(): Promise<void> {
     const redirectUri = `http://127.0.0.1:${port}/callback`;
     let land!: (landing: Landing) => void;
     const landed = new Promise<Landing>((resolveLanding) => (land = resolveLanding));
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     const end = (landing: Landing) => {
       clearTimeout(deadline);
       server.close();
       loopbacks.delete(redirectUri);
       land(landing);
     };
-    const deadline = setTimeout(() => end(null), OAUTH_WAIT_MS);
+    const wait = () => {
+      deadline ??= setTimeout(() => end(null), OAUTH_WAIT_MS);
+    };
     server.on('request', (req, res) => {
       const url = new URL(req.url ?? '/', redirectUri);
       if (url.pathname !== '/callback') {
@@ -590,13 +596,14 @@ async function start(): Promise<void> {
         url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
       end({ ...field('code'), ...field('state'), ...field('iss'), ...field('error') });
     });
-    loopbacks.set(redirectUri, { landed, close: () => end(null) });
+    loopbacks.set(redirectUri, { landed, wait, close: () => end(null) });
     return redirectUri;
   });
-  answer(
-    'hs:oauth-callback',
-    (_event, redirectUri: string) => loopbacks.get(redirectUri)?.landed ?? null,
-  );
+  answer('hs:oauth-callback', (_event, redirectUri: string) => {
+    const loopback = loopbacks.get(redirectUri);
+    loopback?.wait();
+    return loopback?.landed ?? null;
+  });
   answer('hs:oauth-close', (_event, redirectUri: string) => {
     loopbacks.get(redirectUri)?.close();
   });

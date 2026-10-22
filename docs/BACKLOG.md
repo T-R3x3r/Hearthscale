@@ -74,90 +74,10 @@ person's decision or on a step outside the repository.
 
 ## Faults in the daemon, the Server and views
 
-- **Importing a remote MCP app with view network hosts.** `hearthscale import` writes an `environment` for the hosts, but package validation rejects it when the app has only remote servers and `ui://` views.
-
-- **The reply of a turn that ended with none.** `wait_agents` and a
-  backend's `sessions.wait` answer a turn that ended before its first
-  reply, such as a failed or a cancelled one, with the text of an earlier
-  turn's reply.
-- **Turn and call ids with a collision check.** They are 32-bit random ids
-  with no check, so a repeated call id pairs a new call with an old result;
-  entry ids are checked.
-- **Queued messages that are lost.** Messages queued to a running turn live
-  only in memory: those behind a card are lost when the daemon stops, and
-  those behind a turn that failed on a full disk are dropped with a line in
-  the local log, although their sender was told they were queued.
-- **A turn whose end the disk does not take.** When a turn fails because
-  its log takes no append, its end waits in memory, and the conversation
-  shows as running until a restart writes the end, or a Stop or the next
-  message does once the disk has room; the daemon holds the failure.
-- **A frozen conversation's refusal in words.** A conversation whose log
-  could not be cut back after a failed append refuses every later append
-  with `storage.full` as its message, under the code `refused`, which the
-  routes send as the words.
-- **Services started again after they stop.** A service backend that
-  crashes below the quarantine limit, or stops for a changed mount, starts
-  again only at its next call or at the next change of an app's state, so a
-  service that works from its own timer stays down until then.
-- **Plain words for an unstreamed chat when a model's process ends.** When
-  only a model's own process ends during a chat that is not streamed,
-  hearthd answers 502 `engine_failed` with the router's own words ("proxy
-  error: Failed to read connection") rather than "The runtime stopped
-  before it answered. Send the request again.", because it cannot tell
-  that answer from another failure the router reports. The desktop always
-  streams, so only an API caller that does not stream sees these words.
-- **Render jobs nobody follows.** A platform daemon that stops while a
-  render job runs leaves the job on the Server, which finishes it for nobody
-  and holds the GPU until then; the daemon keeps the job id only in memory,
-  so at its next start it settles the call with an unknown outcome and does
-  not cancel the job.
-- **Secrets for MCP servers.** No form takes the secrets that a server's
-  `env` names: a connector installed from the Marketplace gets none, so one
-  that needs a secret cannot start; the folder form takes one secret; and
-  an app's bundled server reads `app:<id>/secret/<name>`, which only the
-  app's backend writes.
-- **The browser sign-in's listener, from the card to the end.** For a
-  connector, the window opens its loopback listener before the sign-in card
-  and gives it ten minutes from then, so the time the card waits counts
-  against the browser; the listener stays open when the daemon ends the
-  sign-in; and the Connectors page stays busy with no Cancel while it waits.
-- **A view's waiting terminal line after its shell changes.** A line a
-  view typed that waits for a card or a review is written into the terminal
-  id when the answer comes; when the window closed that shell and a new one
-  opened under the same id, the line goes into the new shell.
-- **Who decided a call, in a fork.** A fork copies no `consent.decision`,
-  so the fork's rows of the copied calls do not show who decided them.
-- **An origin for the core's own words.** The core's "Call finish now"
-  reminder is written with origin `steer`, so the reviewer counts it as the
-  person's words; the contract has no origin for the core.
-- **Words for what the fence kept a program from reading.** A command the
-  fence keeps from a path tells the agent why; an app's program that `exec`
-  runs gets no words for a read the fence refused.
-- **A fenced command that runs longer than a day.** At each daemon start
-  the Windows fence removes the entries of the shared temp folder and of the
-  run folders that are older than a day; a command that runs then loses the
-  temp files it does not hold open.
-- **A view's shared worker on the network.** A request with no frame is
-  admitted only as the window's own navigation, so a view's shared worker
-  reaches none of its app's declared hosts; a dedicated worker does.
-- **A view's end of the bridge without console logging.** A view connects
-  with the MCP Apps SDK's `PostMessageTransport` from `/ui/mcp-apps.js`,
-  which passes every message to `console.debug`, and Chromium keeps the last
-  1,000 console messages with all they hold, so a view in front all day
-  keeps its recent messages (Ash's grew about 75 KB a scheduled run). The
-  window's end uses `FrameTransport`; the view's end needs the same in the
-  app SDK, or the SDK without its logging.
-- **A paired Server after it restarts.** A paired Server whose computer
-  restarts, or whose Server updates, is not dialled again: its row says it
-  did not answer until the person presses Check again.
 - **The daemon's last growth over scheduled runs.** About 3.5 KB a
   scheduled run stays in `hearthp` that no crate's own records explain
   (2.3 KB more is SQLite's page cache, which stops at 2 MB); a run with a
   counting allocator would name it.
-- **A Server that fails at start.** The Server window stays open in its
-  failed state with the port closed, so the client keeps the composer on
-  "Starting the Server…" with no end, and the reason shows only in the
-  hidden Server window.
 
 ## The release
 

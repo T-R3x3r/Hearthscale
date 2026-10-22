@@ -1111,7 +1111,8 @@ export function packageFilesOf(map: Record<string, Uint8Array>): PackageFiles {
 
 /** The problems between a manifest and the files beside it, which the
  *  packer, the scan and the installer all check: a backend half needs an
- *  environment and vice versa, and every file the manifest names exists. */
+ *  environment, an environment needs a backend half or a view whose hosts
+ *  it names, and every file the manifest names exists. */
 export function packageProblems(manifest: Manifest, files: PackageFiles): string[] {
   const problems: string[] = [];
   const names = new Set(files.names);
@@ -1132,7 +1133,8 @@ export function packageProblems(manifest: Manifest, files: PackageFiles): string
       'the package has backend.js, views, web surfaces or bundled MCP servers, so the manifest needs an "environment"',
     );
   }
-  if (!runs && manifest.environment !== undefined) {
+  const views = surfaces.some((s) => s.kind === 'view');
+  if (!runs && !views && manifest.environment !== undefined) {
     problems.push(
       'the manifest declares an "environment" and the package has no backend.js, views, web surfaces or bundled MCP servers',
     );

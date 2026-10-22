@@ -39,7 +39,7 @@ use contract::app::{Manifest, McpServerDeclaration, Schemed};
 use contract::authority::{AuthorityAct, PermissionLevel};
 use contract::connectors::{
     ConnectorBinding, ConnectorConfig, ConnectorInfo, ConnectorState, ConnectorTool,
-    ConnectorTransport, SchemedIcon,
+    ConnectorTransport, SchemedIcon, SecretSlot,
 };
 use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
@@ -239,6 +239,7 @@ impl Connectors {
         Arc::new_cyclic(|me: &Weak<Connectors>| {
             let authorized = me.clone();
             let refused = me.clone();
+            let ended = me.clone();
             let oauth = OAuthRelay::new(OAuthRelayOptions {
                 secrets: options.secrets.clone(),
                 asks: options.asks.clone(),
@@ -260,6 +261,11 @@ impl Connectors {
                 on_refused: Box::new(move |id, reason| {
                     if let Some(connectors) = refused.upgrade() {
                         connectors.set_state(&id, ConnectorState::Failed, Some(reason));
+                    }
+                }),
+                on_ended: Box::new(move |login| {
+                    if let Some(connectors) = ended.upgrade() {
+                        (connectors.options.emit)(PlatformEvent::LoginEnded { login });
                     }
                 }),
             });
@@ -472,6 +478,45 @@ impl Connectors {
 
     pub fn config_of(&self, id: &str) -> Option<ConnectorConfig> {
         locked(&self.runtimes).get(id).map(|r| r.config.clone())
+    }
+
+    /// The secrets a connector's server names, each with whether the
+    /// keychain holds it; none for a connector that is not installed.
+    pub fn secret_slots(&self, id: &str) -> Option<Vec<SecretSlot>> {
+        let config = self.config_of(id)?;
+        Some(
+            config
+                .env_secrets
+                .iter()
+                .flatten()
+                .map(|(name, reference)| SecretSlot {
+                    name: name.clone(),
+                    set: matches!(self.options.secrets.get(reference), Ok(Some(_))),
+                })
+                .collect(),
+        )
+    }
+
+    /// Keeps values for secrets a connector's server names, in the
+    /// keychain, and connects it again with them.
+    pub async fn set_secrets(&self, id: &str, values: &[(String, String)]) -> Result<(), String> {
+        let config = self
+            .config_of(id)
+            .ok_or_else(|| format!("no connector {id}"))?;
+        let named = config.env_secrets.unwrap_or_default();
+        for (name, _) in values {
+            if !named.contains_key(name) {
+                return Err(unnamed_secret(&config.name, name, named.keys()));
+            }
+        }
+        for (name, value) in values {
+            self.options
+                .secrets
+                .set(&named[name], value)
+                .map_err(|e| e.to_string())?;
+        }
+        self.reconnect(id).await;
+        Ok(())
     }
 
     fn server(&self, id: &str) -> Option<Arc<McpServer>> {
@@ -1462,5 +1507,22 @@ impl Connectors {
         meta: Option<Map<String, Value>>,
     ) -> Result<Value, String> {
         self.server_of(connector)?.read(uri, meta).await
+    }
+}
+
+/// The refusal of a secret a server's `env` does not name.
+pub fn unnamed_secret<'a>(
+    server: &str,
+    name: &str,
+    named: impl Iterator<Item = &'a String>,
+) -> String {
+    let named: Vec<&str> = named.map(String::as_str).collect();
+    if named.is_empty() {
+        format!("{server} asks for no secret")
+    } else {
+        format!(
+            "{server} asks for no secret named {name}; it asks for {}",
+            named.join(", ")
+        )
     }
 }

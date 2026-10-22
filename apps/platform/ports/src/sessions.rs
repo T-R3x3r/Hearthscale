@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use contract::harness::SpentTokens;
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::{
-    Entry, EntryBody, ForkPoint, LastTurn, ReplyDraft, SessionCell, SessionProcess, SessionRoot,
-    SessionStatus, SpawnPoint,
+    Entry, EntryBody, ForkPoint, LastTurn, PostedMessage, ReplyDraft, SessionCell, SessionProcess,
+    SessionRoot, SessionStatus, SpawnPoint,
 };
 
 /// The facts of a session's `session.created` entry.
@@ -110,6 +110,20 @@ pub trait SessionLog: Send + Sync {
     fn reply(&self, id: &str) -> Result<Option<ReplyDraft>, String>;
     /// Removes the kept words once the reply is in the log.
     fn drop_reply(&self, id: &str) -> Result<(), String>;
+    /// Keeps a message posted to the session's running turn, after the
+    /// ones kept before it, until the log holds it: a crash keeps it.
+    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<(), String>;
+    /// The messages kept for the session, oldest first.
+    fn queued(&self, id: &str) -> Result<Vec<PostedMessage>, String>;
+    /// Removes the oldest kept message, once the log holds it.
+    fn pop_queued(&self, id: &str) -> Result<(), String>;
+    /// Removes every kept message of the session.
+    fn clear_queued(&self, id: &str) -> Result<(), String>;
+    /// The sessions with a kept message.
+    fn queued_sessions(&self) -> Result<Vec<String>, String>;
+    /// A turn id or a call id for the session that its log names nowhere
+    /// and that no earlier mint answered.
+    fn mint_id(&self, id: &str) -> Result<String, String>;
     /// Creates a session and answers its id.
     fn create(&self, options: CreateOptions) -> Result<String, String>;
     /// The sessions whose log holds an open turn.

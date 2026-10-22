@@ -39,9 +39,9 @@ use ports::contract::models::CompletionStop;
 use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::schema::True;
 use ports::contract::session::{
-    AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, ReplyDraft,
-    SessionRoot, StopReason, Structured, ToolCall, ToolOutcome, TurnBlock, Usage, UserPart,
-    WarmRequest,
+    AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, PostedMessage,
+    ReplyDraft, SessionRoot, StopReason, Structured, ToolCall, ToolOutcome, TurnBlock, Usage,
+    UserPart, WarmRequest,
 };
 use ports::models::{Card, Frame};
 use ports::policy::Target;
@@ -109,13 +109,9 @@ const OVERFLOW_STEPS: u32 = 2;
 /// full window.
 const FULL_WINDOW_SLACK: u64 = 16;
 
-/// A message posted to a session, with who posted it and where it came from.
-#[derive(Debug, Clone)]
-pub struct StartMessage {
-    pub parts: Vec<UserPart>,
-    pub by: PrincipalRef,
-    pub origin: Origin,
-}
+/// How often the end of a failed turn that the log did not take is
+/// written again.
+const END_RETRY: Duration = Duration::from_secs(5);
 
 /// What a post did: started a turn, or joined the running one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,7 +124,7 @@ pub enum Posted {
 struct ActiveTurn {
     signal: CancellationToken,
     /// The messages posted while the turn runs.
-    queue: Mutex<VecDeque<StartMessage>>,
+    queue: Mutex<VecDeque<PostedMessage>>,
     done: watch::Sender<bool>,
     /// The turn the body runs, once it has chosen its id.
     id: Mutex<Option<String>>,
@@ -152,7 +148,7 @@ impl ActiveTurn {
         *self.stop_with.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn queue(&self) -> std::sync::MutexGuard<'_, VecDeque<StartMessage>> {
+    fn queue(&self) -> std::sync::MutexGuard<'_, VecDeque<PostedMessage>> {
         self.queue.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -292,8 +288,8 @@ enum Start {
         origin: Origin,
     },
     Next {
-        message: StartMessage,
-        rest: Vec<StartMessage>,
+        message: PostedMessage,
+        rest: Vec<PostedMessage>,
     },
 }
 
@@ -370,14 +366,14 @@ fn result_of(entries: &[Entry], turn: &str) -> Option<Structured> {
     })
 }
 
-/// How a turn ended, with the newest reply's text and the result the turn
-/// answered.
+/// How a turn ended, with the text of its newest reply, empty when it
+/// replied nothing, and the result it answered.
 fn end_of(entries: &[Entry], turn: &str, stop_reason: StopReason) -> TurnOutcome {
     let text = entries
         .iter()
         .rev()
         .find_map(|e| match &e.body {
-            EntryBody::AgentMessage { parts, .. } => Some(reply_text(parts)),
+            EntryBody::AgentMessage { turn: t, parts, .. } if t == turn => Some(reply_text(parts)),
             _ => None,
         })
         .unwrap_or_default();
@@ -633,23 +629,107 @@ impl Harness {
         self.accepting.load(Ordering::SeqCst)
     }
 
-    /// Posts a message: a running turn takes it as a steer, an idle session
-    /// starts a turn on it.
-    pub fn post(&self, session: &str, message: StartMessage) -> Result<Posted, String> {
+    /// Posts a message: a running turn takes it as a steer and keeps it
+    /// beside the log until the log holds it, and an idle session starts a
+    /// turn on it, after the messages it still keeps.
+    pub fn post(&self, session: &str, message: PostedMessage) -> Result<Posted, String> {
         if !self.accepting() {
             return Err("shutting-down".into());
         }
         if let Some(running) = self.turns().active.get(session) {
+            self.ports.sessions.push_queued(session, &message)?;
             running.queue().push_back(message);
             return Ok(Posted::Queued);
         }
         if self.ports.sessions.open(session)?.is_none() {
             return Err(format!("no session {session}"));
         }
+        let mut kept = self.ports.sessions.queued(session)?;
+        if !kept.is_empty() {
+            self.ports.sessions.push_queued(session, &message)?;
+            kept.push(message);
+            let first = kept.remove(0);
+            self.begin(
+                session,
+                Start::Next {
+                    message: first,
+                    rest: kept,
+                },
+            );
+            return Ok(Posted::Started);
+        }
         self.end_failed(session)?;
         self.append_message(session, &message, message.origin)?;
         self.begin(session, Start::Fresh(message.origin));
         Ok(Posted::Started)
+    }
+
+    /// Starts the turns of the messages kept beside the logs: a session
+    /// whose turn runs again takes them as steers, and any other starts a
+    /// turn on them.
+    pub(crate) fn deliver_kept(&self) {
+        let sessions = match self.ports.sessions.queued_sessions() {
+            Ok(sessions) => sessions,
+            Err(e) => {
+                self.log(
+                    "recovery",
+                    LogLevel::Error,
+                    &format!("the kept messages were not read: {e}"),
+                );
+                return;
+            }
+        };
+        for session in sessions {
+            let mut kept = match self.ports.sessions.queued(&session) {
+                Ok(kept) if !kept.is_empty() => kept,
+                Ok(_) => continue,
+                Err(e) => {
+                    self.log(
+                        "recovery",
+                        LogLevel::Error,
+                        &format!("session {session}: its kept messages were not read: {e}"),
+                    );
+                    continue;
+                }
+            };
+            if let Some(turn) = self.turns().active.get(&session) {
+                turn.queue().extend(kept);
+                continue;
+            }
+            let first = kept.remove(0);
+            self.begin(
+                &session,
+                Start::Next {
+                    message: first,
+                    rest: kept,
+                },
+            );
+        }
+    }
+
+    /// Drops the oldest message kept beside the session's log once the log
+    /// holds it.
+    fn delivered(&self, session: &str) {
+        if let Err(e) = self.ports.sessions.pop_queued(session) {
+            self.log(
+                "turn",
+                LogLevel::Error,
+                &format!("{session}: a message the log holds stays kept beside it: {e}"),
+            );
+        }
+    }
+
+    /// Ends a turn and drops what it holds queued, with the messages kept
+    /// beside the session's log.
+    fn abort(&self, session: &str, turn: &ActiveTurn) {
+        turn.abort();
+        if let Err(e) = self.ports.sessions.clear_queued(session) {
+            self.log(
+                "turn",
+                LogLevel::Error,
+                &format!("{session}: the kept messages were not removed: {e}"),
+            );
+        }
     }
 
     /// Continues a turn the log holds open: its batch runs on from the
@@ -694,7 +774,10 @@ impl Harness {
                         .end_failed(&session)
                         .and_then(|_| self.append_message(&session, &message, message.origin));
                     match opened {
-                        Ok(()) => self.run(&session, &turn, message.origin, None).await,
+                        Ok(()) => {
+                            self.delivered(&session);
+                            self.run(&session, &turn, message.origin, None).await
+                        }
                         Err(e) => Err(e),
                     }
                 }
@@ -712,7 +795,7 @@ impl Harness {
                     turns.seen.insert(session.clone(), held.seen.clone());
                 }
                 let late = turns.waiters.remove(&session);
-                let queued: Vec<StartMessage> = turn.queue().drain(..).collect();
+                let queued: Vec<PostedMessage> = turn.queue().drain(..).collect();
                 let following =
                     (!queued.is_empty() && self.accepting() && turn.stop_with().is_none())
                         .then(ActiveTurn::new);
@@ -745,6 +828,7 @@ impl Harness {
                     self.failed(&session, None, &e);
                     break;
                 }
+                self.delivered(&session);
             }
             self.release_tree_lock(&session);
             self.ports.outlet.emit(PlatformEvent::SessionChanged {
@@ -756,7 +840,7 @@ impl Harness {
     }
 
     /// A turn that failed where its loop does not catch it: the reason goes
-    /// to the log, and the turn ends with `error`, in the log where it takes
+    /// to the log, and the turn ends with `error`, in the log once it takes
     /// the end, so the session stops running; whoever waits on the turn
     /// gets that end. A failure before any turn began ends the waits with
     /// the reason.
@@ -774,6 +858,7 @@ impl Harness {
                         "{session}: the end of turn {turn} waits for the log to take it: {reason}"
                     ),
                 );
+                self.retry_end(session);
             }
         }
         let Some(waiters) = self.turns().waiters.remove(session) else {
@@ -788,6 +873,28 @@ impl Harness {
                 _ => Err(format!("the turn failed: {message}")),
             });
         }
+    }
+
+    /// Writes the end of the session's failed turn again until the log takes
+    /// it, or until the next turn or a Stop writes it.
+    fn retry_end(&self, session: &str) {
+        let harness = self.this();
+        let session = session.to_string();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(END_RETRY).await;
+                match harness.end_failed(&session) {
+                    Ok(true) => {
+                        harness.ports.outlet.emit(PlatformEvent::SessionChanged {
+                            session: session.clone(),
+                        });
+                        return;
+                    }
+                    Ok(false) => return,
+                    Err(_) => {}
+                }
+            }
+        });
     }
 
     /// Writes the end of the session's failed turn while its log still
@@ -816,7 +923,7 @@ impl Harness {
     fn append_message(
         &self,
         session: &str,
-        message: &StartMessage,
+        message: &PostedMessage,
         origin: Origin,
     ) -> Result<(), String> {
         let lock = self.tree_lock(session);
@@ -879,13 +986,11 @@ impl Harness {
 
     /// Ends the running turn; the streamed text is kept.
     pub fn interrupt(&self, session: &str) -> bool {
-        match self.turns().active.get(session) {
-            Some(turn) => {
-                turn.abort();
-                true
-            }
-            None => false,
-        }
+        let Some(turn) = self.turns().active.get(session).cloned() else {
+            return false;
+        };
+        self.abort(session, &turn);
+        true
     }
 
     /// Ends every running turn of an app with the reason, dropping what
@@ -910,7 +1015,7 @@ impl Harness {
                 continue;
             }
             *turn.stop_with.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason);
-            turn.abort();
+            self.abort(&session, &turn);
             ending.push(turn);
         }
         join_all(ending.iter().map(|t| t.ended())).await;
@@ -929,15 +1034,22 @@ impl Harness {
         self.stop_app_commands(app, words).await;
     }
 
-    /// Aborts a session's turn, with its queued messages, and waits for the
-    /// session to stop writing, so a delete that follows never races an
-    /// append into the store.
+    /// Aborts a session's turn, with its queued messages and the ones kept
+    /// beside its log, and waits for the session to stop writing, so a
+    /// delete that follows never races an append into the store.
     pub async fn stop(&self, session: &str) {
         loop {
             let Some(turn) = self.turns().active.get(session).cloned() else {
+                if let Err(e) = self.ports.sessions.clear_queued(session) {
+                    self.log(
+                        "turn",
+                        LogLevel::Error,
+                        &format!("{session}: the kept messages were not removed: {e}"),
+                    );
+                }
                 return;
             };
-            turn.abort();
+            self.abort(session, &turn);
             turn.ended().await;
         }
     }
@@ -1789,7 +1901,10 @@ impl Harness {
         resume: Option<String>,
     ) -> Result<(), String> {
         let signal = turn.signal.clone();
-        let turn_id = resume.clone().unwrap_or_else(short_id);
+        let turn_id = match resume.clone() {
+            Some(turn) => turn,
+            None => self.ports.sessions.mint_id(session)?,
+        };
         *turn.id.lock().unwrap_or_else(|e| e.into_inner()) = Some(turn_id.clone());
         self.turns().failures.remove(session);
         let Some(state) = self.ports.sessions.open(session)? else {
@@ -2087,7 +2202,7 @@ impl Harness {
                 }
                 let state = fresh(session)?;
                 self.measured(session, &state, request_leaf_seq, outcome.usage.as_ref());
-                let expanded = self.expand(&app, &held, &outcome.tool_calls);
+                let expanded = self.expand(session, &app, &held, &outcome.tool_calls);
                 let tool_calls: Vec<ToolCall> = expanded
                     .iter()
                     .map(|c| ToolCall {
@@ -2181,13 +2296,18 @@ impl Harness {
                         return Ok(());
                     }
                     reminded = true;
-                    turn.queue().push_back(StartMessage {
+                    let reminder = PostedMessage {
                         parts: vec![UserPart::Text {
                             text: "Call finish now with your result.".into(),
                         }],
                         by: PrincipalRef::Core,
-                        origin: Origin::Steer,
-                    });
+                        origin: Origin::Core,
+                    };
+                    // Under the guard a post takes, so the kept files and the
+                    // queue hold the messages in one order.
+                    let _turns = self.turns();
+                    self.ports.sessions.push_queued(session, &reminder)?;
+                    turn.queue().push_back(reminder);
                     continue;
                 }
                 if turn.queue().is_empty() {
@@ -2312,12 +2432,18 @@ impl Harness {
     /// A reply's calls as the turn runs them: a `tool_call` proposal is
     /// expanded into calls on the underlying tools, so the ladder, the
     /// cards and the transcript see the real names.
-    fn expand(&self, app: &str, held: &HeldPrefix, calls: &[ToolCall]) -> Vec<Proposed> {
+    fn expand(
+        &self,
+        session: &str,
+        app: &str,
+        held: &HeldPrefix,
+        calls: &[ToolCall],
+    ) -> Vec<Proposed> {
         let bridged = held.tool("tool_call").is_some();
         let mut out = Vec::new();
         for call in calls {
             let own = Proposed {
-                id: short_id(),
+                id: self.call_id(Some(session)),
                 name: call.name.clone(),
                 arguments: call.arguments.clone(),
                 deferred: false,
@@ -2350,7 +2476,7 @@ impl Harness {
                         // itself.
                         let deferred = held.tool(&name).is_none();
                         out.push(Proposed {
-                            id: short_id(),
+                            id: self.call_id(Some(session)),
                             name,
                             arguments,
                             deferred,
@@ -2670,7 +2796,7 @@ impl Harness {
     /// Appends the queued messages as tree entries before a model call; the
     /// person's own is a steer, and any other keeps its origin.
     fn drain_steers(&self, session: &str, turn: &ActiveTurn) -> Result<(), String> {
-        let queued: Vec<StartMessage> = turn.queue().drain(..).collect();
+        let queued: Vec<PostedMessage> = turn.queue().drain(..).collect();
         for message in queued {
             let origin = if message.origin == Origin::User {
                 Origin::Steer
@@ -2678,6 +2804,7 @@ impl Harness {
                 message.origin
             };
             self.append_message(session, &message, origin)?;
+            self.delivered(session);
         }
         Ok(())
     }

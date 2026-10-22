@@ -115,6 +115,14 @@ pub struct ConnectorInfo {
     pub icon: Option<SchemedIcon>,
 }
 
+/// A secret an MCP server's `env` names, and whether this computer's
+/// keychain holds a value for it; the value never leaves the keychain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SecretSlot {
+    pub name: String,
+    pub set: bool,
+}
+
 /// What a started sign-in answers: an address the surface opens after the
 /// loopback grant's card, whose callback it posts back under `loginId`, or
 /// a code the person types after the device grant's card, which the daemon

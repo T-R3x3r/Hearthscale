@@ -4,7 +4,8 @@ description: Choose an app environment, declare network access and run services 
 ---
 
 Declare an environment for backends, local views, web surfaces and bundled
-MCP servers. A remote `ui://` view alone needs none.
+MCP servers. A remote `ui://` view alone needs none, unless it reaches hosts:
+then the environment names them in `network`.
 
 ```json
 "environment": { "kind": "process", "network": ["api.example.com"] }

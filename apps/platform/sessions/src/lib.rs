@@ -13,6 +13,7 @@ mod warm;
 
 pub use assets::ranged_body;
 
+use std::any::Any;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -24,6 +25,7 @@ use axum::Json;
 use axum::Router;
 use axum::response::{IntoResponse, Response};
 use contract::events::PlatformEvent;
+use contract::surface::ErrorCode;
 use fence::Fence;
 use harness::Harness;
 use models::Models;
@@ -75,12 +77,23 @@ pub fn routes(sessions: Sessions) -> Router {
 type Answer = Result<Response, Error>;
 
 impl Sessions {
-    /// A fault of a store or a file, logged with the route it failed.
-    fn fault(&self, route: &str, e: impl std::fmt::Display) -> Error {
+    /// A fault of a store or a file, logged with the route it failed; a
+    /// store's save that the disk had no room for is refused as
+    /// `storage.full`.
+    fn fault(&self, route: &str, e: impl std::fmt::Display + 'static) -> Error {
         let message = e.to_string();
         self.log
             .write("http", LogLevel::Error, &format!("{route}: {message}"));
-        Error::Failed(message)
+        match (&e as &dyn Any).downcast_ref::<store::Error>() {
+            Some(store::Error::Frozen) => Error::refused(ErrorCode::StorageFull, message),
+            Some(store::Error::Io(io)) if io.kind() == std::io::ErrorKind::StorageFull => {
+                Error::refused(
+                    ErrorCode::StorageFull,
+                    "The change was not saved: the disk is full.",
+                )
+            }
+            _ => Error::Failed(message),
+        }
     }
 
     fn emit(&self, event: PlatformEvent) {

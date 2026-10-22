@@ -62,10 +62,11 @@ Keep stdout for MCP messages and write logs to stderr. See the [MCP server guide
 
 1. Open **Settings → Connectors → Install a connector**.
 2. Set **Connect to** to **A folder on this computer** and choose the package folder.
-3. If needed, enter **Secret name** and **Secret value** for a variable declared in `env`. The form accepts one secret.
-4. Click **Install**, then use **Apps** on the connector's page to attach it.
+3. Click **Install**. The connector's page opens.
+4. If the server declares `env`, enter a value for each name under **Secrets**, then click **Save secrets**.
+5. Use **Apps** on the connector's page to attach it.
 
-Hearthscale copies the package, stores the secret in the keychain and starts the server. Bundled connectors require a folder with `app.json`; the form accepts no command lines.
+Hearthscale copies the package, stores each secret in the keychain and starts the server again with them. Bundled connectors require a folder with `app.json`; the form accepts no command lines.
 
 ## Connect a remote server {#a-remote-server}
 
@@ -86,7 +87,7 @@ To connect without a package, choose **A server address** in the installation fo
 
 ## Sign in to a server with OAuth
 
-Choose **Sign in** on the connector's page and finish in your browser. Tokens stay in the keychain. If a server requires client registration but offers no way to register, sign-in fails with an explanation.
+Choose **Sign in** on the connector's page and finish in your browser within ten minutes. **Cancel sign-in** stops the wait for the browser. Tokens stay in the keychain. If a server requires client registration but offers no way to register, sign-in fails with an explanation.
 
 - Local servers may use local or private-network sign-in endpoints, including HTTP.
 - Remote servers cannot use local or private-network sign-in endpoints.
@@ -108,7 +109,7 @@ Every connector call sends a request to a server, including tools marked `readOn
 
 ## Publish a connector {#publish-it}
 
-Follow [Package an app](/docs/developers/publish/packaging). Marketplace installation does not collect secrets. A connector whose `env` secret isn't stored shows **Failed** with `secret connector:<id>/<NAME> is not in the keychain`.
+Follow [Package an app](/docs/developers/publish/packaging). Marketplace installation does not collect secrets: the user enters them under **Secrets** on the connector's page. Until then, a connector whose `env` secret isn't stored shows **Failed** with `secret connector:<id>/<NAME> is not in the keychain`.
 
 ## If the connector does not connect {#if-it-does-not-connect}
 

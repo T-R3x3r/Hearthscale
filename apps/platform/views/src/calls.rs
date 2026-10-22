@@ -16,7 +16,6 @@ use harness::{CallSession, Invocation, Settled};
 use ports::CancellationToken;
 use ports::policy::Activation;
 use serde_json::{Map, Value};
-use toolkit::ids::short_id;
 use toolkit::js;
 
 use apps::calls::screen_fact;
@@ -149,7 +148,7 @@ pub(crate) async fn call(
         _ => None,
     });
     let invocation = Invocation {
-        id: short_id(),
+        id: views.harness.call_id(Some(session)),
         under: Some(call.clone()),
         app: view.host.clone(),
         caller: view.host.clone(),

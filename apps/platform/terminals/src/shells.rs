@@ -324,6 +324,17 @@ pub struct OpenSpec<'a> {
     pub surface: &'a str,
 }
 
+/// A view's hold on one open shell: the lines it ends reach this shell,
+/// never one opened later under the same id.
+pub struct ViewInput(Arc<Shell>);
+
+impl ViewInput {
+    /// The view's input past its last line end; it goes with the shell.
+    pub fn typing(&self) -> Arc<tokio::sync::Mutex<String>> {
+        self.0.typing.clone()
+    }
+}
+
 #[derive(Default)]
 pub struct Terminals {
     held: Mutex<HashMap<String, Arc<Shell>>>,
@@ -424,10 +435,22 @@ impl Terminals {
         self.get(id).map(|shell| shell.surface.clone())
     }
 
-    /// A view's input to a terminal past its last line end; it goes with
-    /// the terminal.
-    pub fn typing(&self, id: &str) -> Option<Arc<tokio::sync::Mutex<String>>> {
-        self.get(id).map(|shell| shell.typing.clone())
+    /// The shell open under an id now, as a view's writes reach it.
+    pub fn view_input(&self, id: &str) -> Option<ViewInput> {
+        self.get(id).map(ViewInput)
+    }
+
+    /// Writes a line a view typed into the shell it typed it into; a
+    /// shell closed since then has ended.
+    pub fn write_typed(&self, input: &ViewInput, data: &str) -> Result<Reach, String> {
+        let current = self
+            .get(&input.0.id)
+            .is_some_and(|shell| Arc::ptr_eq(&shell, &input.0));
+        if !current || !input.0.running() {
+            return Ok(Reach::Exited);
+        }
+        input.0.write(data.as_bytes()).map_err(|e| e.to_string())?;
+        Ok(Reach::Ok)
     }
 
     /// Streams one terminal: its snapshot, then every frame the stream is

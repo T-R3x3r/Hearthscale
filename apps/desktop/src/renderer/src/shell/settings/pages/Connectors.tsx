@@ -1,11 +1,11 @@
 /**
  * The connectors: one row per server with its mark, its name, its tools
  * and the apps it is attached to; one connector's own page with its
- * facts, its tool switches, its attachments and its actions; and the
- * install of a server by address or from a folder. Which page shows is
- * the caller's, so the breadcrumb can name it.
+ * facts, the secrets its server names, its tool switches, its attachments
+ * and its actions; and the install of a server by address or from a
+ * folder. Which page shows is the caller's, so the breadcrumb can name it.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import type { AppRecord, Ask, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
@@ -28,11 +28,12 @@ import {
   type StatusTone,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { usePlatformEvent } from '../../../events.ts';
+import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { plural, problemWords } from '../../words.ts';
 import { browserSignIn } from '../../sign-in.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
+import { SecretsSection } from '../SecretsSection.tsx';
 
 const STATE: Record<ConnectorState, [string, StatusTone]> = {
   connected: ['Connected', 'ok'],
@@ -73,8 +74,6 @@ const EMPTY = {
   name: '',
   url: '',
   folder: null as string | null,
-  secretName: '',
-  secretValue: '',
 };
 
 export function ConnectorsPage({
@@ -96,6 +95,9 @@ export function ConnectorsPage({
   const [asks, setAsks] = useState<Ask[]>([]);
   const [draft, setDraft] = useState(EMPTY);
   const [removing, setRemoving] = useState(false);
+  /** Ends the sign-in that waits for the browser. */
+  const [signing, setSigning] = useState<AbortController | null>(null);
+  const subscribe = useContext(PlatformEvents);
 
   const load = useCallback(() => {
     void client.connectors
@@ -128,23 +130,42 @@ export function ConnectorsPage({
   };
   const label = (key: string, words: string) => (busy === key ? `${words}…` : words);
 
-  // Not now on the sign-in card is the person's own answer, which needs
-  // no notice.
+  // Not now on the sign-in card and Cancel are the person's own answers,
+  // which need no notice; a sign-in the daemon ended while the browser was
+  // out says so.
   const signIn = (id: string) =>
-    act('login', () =>
-      browserSignIn(async (redirectUri) => {
-        const started = await client.connectors.login(id, redirectUri).catch((e: unknown) => {
-          if (e instanceof ClientError && e.message === 'the sign-in card was declined or closed')
-            return null;
-          throw e;
-        });
-        if (!started || started.kind === 'device') return null;
-        return {
-          address: started.authorizationUrl,
-          finish: (callback) => client.connectors.finishLogin(started.loginId, callback),
-        };
-      }),
-    );
+    act('login', async () => {
+      const stop = new AbortController();
+      let login: string | null = null;
+      let ended = false;
+      const unsubscribe = subscribe((event) => {
+        if (event.type === 'login.ended' && event.login === login) {
+          ended = true;
+          stop.abort();
+        }
+      });
+      setSigning(stop);
+      try {
+        await browserSignIn(async (redirectUri) => {
+          const started = await client.connectors.login(id, redirectUri).catch((e: unknown) => {
+            if (e instanceof ClientError && e.message === 'the sign-in card was declined or closed')
+              return null;
+            throw e;
+          });
+          if (!started || started.kind === 'device') return null;
+          login = started.loginId;
+          return {
+            address: started.authorizationUrl,
+            finish: (callback) => client.connectors.finishLogin(started.loginId, callback),
+          };
+        }, stop.signal);
+        if (ended)
+          throw new Error('The sign-in ended before the browser came back. Sign in again.');
+      } finally {
+        unsubscribe();
+        setSigning(null);
+      }
+    });
 
   const install = () =>
     act('install', async () => {
@@ -165,11 +186,7 @@ export function ConnectorsPage({
         return;
       }
       if (!draft.folder) throw new Error('Choose the folder that holds the connector’s app.json.');
-      const secret = draft.secretName.trim();
-      const info = await client.connectors.addFolder(
-        draft.folder,
-        secret ? { [secret]: draft.secretValue } : undefined,
-      );
+      const info = await client.connectors.addFolder(draft.folder);
       setDraft(EMPTY);
       onOpen(info.config.id);
     });
@@ -267,6 +284,15 @@ export function ConnectorsPage({
           )}
         </SettingsCard>
 
+        {transport.kind === 'stdio' && (
+          <SecretsSection
+            of="connectors"
+            id={id}
+            busy={busy !== null}
+            act={(work) => act('secrets', work)}
+          />
+        )}
+
         <SettingsSection>Tools</SettingsSection>
         <SettingsCard>
           {c.tools.length === 0 && <SettingsNote>This connector serves no tools.</SettingsNote>}
@@ -335,6 +361,7 @@ export function ConnectorsPage({
                 {label('login', 'Sign in')}
               </Button>
             )}
+          {signing && <Button onClick={() => signing.abort()}>Cancel sign-in</Button>}
           {transport.kind === 'http' && c.state === 'connected' && (
             <Button
               disabled={busy !== null}
@@ -476,30 +503,6 @@ export function ConnectorsPage({
                 >
                   Choose folder
                 </Button>
-              }
-            />
-            <InfoRow
-              title="Secret name"
-              sub="Only when the connector's instructions name one."
-              value={
-                <TextInput
-                  aria-label="Secret name"
-                  placeholder="API_KEY"
-                  value={draft.secretName}
-                  onChange={(e) => setDraft({ ...draft, secretName: e.target.value })}
-                />
-              }
-            />
-            <InfoRow
-              title="Secret value"
-              sub="Kept in this computer's keychain, never in a file."
-              value={
-                <TextInput
-                  variant="password"
-                  aria-label="Secret value"
-                  value={draft.secretValue}
-                  onChange={(e) => setDraft({ ...draft, secretValue: e.target.value })}
-                />
               }
             />
           </>

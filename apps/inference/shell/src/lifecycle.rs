@@ -1,5 +1,8 @@
 //! The dashboard outlives inference. Each daemon run owns its executor so
 //! shutdown drops every listener and background task before another start.
+//! A Server the desktop owns runs with its window hidden, so a run that
+//! fails ends the process with a failure: the desktop reads the reason from
+//! the log, and restarts it or names it.
 
 use std::io::BufRead;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,6 +64,7 @@ impl Lifecycle {
         });
         let runner = host.clone();
         std::thread::spawn(move || {
+            let mut code = 0;
             while let Some(command) = rx.blocking_recv() {
                 match command {
                     Command::Exit => break,
@@ -90,11 +94,15 @@ impl Lifecycle {
                     }
                     Err(error) => {
                         tracing::error!("Server lifecycle failed: {error:#}");
+                        if runner.owned {
+                            code = 1;
+                            break;
+                        }
                         runner.set(Phase::Failed, Some(format!("{error:#}")));
                     }
                 }
             }
-            runner.app.exit(0);
+            runner.app.exit(code);
         });
         if start {
             let _ = host.start();

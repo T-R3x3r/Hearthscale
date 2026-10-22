@@ -79,6 +79,9 @@ pub struct OAuthRelayOptions {
     /// The server's own metadata rules out every grant this relay can run,
     /// so the connector's card carries the reason.
     pub on_refused: Box<dyn Fn(String, String) + Send + Sync>,
+    /// A login that waited for the browser ended without its callback, so
+    /// the surface closes its listener.
+    pub on_ended: Box<dyn Fn(String) + Send + Sync>,
 }
 
 pub struct OAuthRelay {
@@ -185,13 +188,18 @@ impl OAuthRelay {
         if let Some((_, wait)) = locked(&self.waits).remove(&config.id) {
             wait.cancel();
         }
-        locked(&self.logins).retain(|_, login| {
+        let mut ended = Vec::new();
+        locked(&self.logins).retain(|id, login| {
             let keep = login.connector != config.id;
             if !keep {
                 login.timer.abort();
+                ended.push(id.clone());
             }
             keep
         });
+        for login in ended {
+            (self.options.on_ended)(login);
+        }
         self.grants
             .logout(
                 &token_account(&config.id),
@@ -371,8 +379,10 @@ impl OAuthRelay {
         let expiring = login_id.clone();
         let timer = tokio::spawn(async move {
             tokio::time::sleep(LOGIN_TTL).await;
-            if let Some(relay) = me.upgrade() {
-                locked(&relay.logins).remove(&expiring);
+            if let Some(relay) = me.upgrade()
+                && locked(&relay.logins).remove(&expiring).is_some()
+            {
+                (relay.options.on_ended)(expiring);
             }
         });
         locked(&self.logins).insert(

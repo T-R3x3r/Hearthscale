@@ -1,6 +1,6 @@
 //! The session store as the agent harness reads and appends to it.
 
-use contract::session::{Entry, EntryBody, ReplyDraft, SessionCell, SessionProcess};
+use contract::session::{Entry, EntryBody, PostedMessage, ReplyDraft, SessionCell, SessionProcess};
 use ports::sessions::{AppendOptions, CreateOptions, SessionLog, SessionState, Summary};
 
 use crate::index::{ListOptions, SpawnedBy};
@@ -75,6 +75,30 @@ impl SessionLog for SessionStore {
 
     fn drop_reply(&self, id: &str) -> Result<(), String> {
         SessionStore::drop_reply(self, id).map_err(|e| e.to_string())
+    }
+
+    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<(), String> {
+        SessionStore::push_queued(self, id, message).map_err(|e| e.to_string())
+    }
+
+    fn queued(&self, id: &str) -> Result<Vec<PostedMessage>, String> {
+        SessionStore::queued(self, id).map_err(|e| e.to_string())
+    }
+
+    fn pop_queued(&self, id: &str) -> Result<(), String> {
+        SessionStore::pop_queued(self, id).map_err(|e| e.to_string())
+    }
+
+    fn clear_queued(&self, id: &str) -> Result<(), String> {
+        SessionStore::clear_queued(self, id).map_err(|e| e.to_string())
+    }
+
+    fn queued_sessions(&self) -> Result<Vec<String>, String> {
+        SessionStore::queued_sessions(self).map_err(|e| e.to_string())
+    }
+
+    fn mint_id(&self, id: &str) -> Result<String, String> {
+        SessionStore::mint_id(self, id).map_err(|e| e.to_string())
     }
 
     fn create(&self, options: CreateOptions) -> Result<String, String> {

@@ -29,11 +29,12 @@ use contract::models::{CompletionDelta, CompletionStop, JobKind};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
 use contract::session::{
-    AppAskKind, AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, PathShape, UserPart,
+    AppAskKind, AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, PathShape, PostedMessage,
+    UserPart,
 };
 use fence::Fence;
 use fence::relay::Relay;
-use harness::{Harness, StartMessage};
+use harness::Harness;
 use models::Models;
 use peers::Peers;
 use ports::LogLevel;
@@ -878,7 +879,7 @@ impl Hosts {
                 }
                 self.harness()?.post(
                     &id,
-                    StartMessage {
+                    PostedMessage {
                         parts: vec![UserPart::Text {
                             text: text.to_string(),
                         }],
@@ -1160,7 +1161,7 @@ impl Hosts {
         {
             self.harness()?.post(
                 &id,
-                StartMessage {
+                PostedMessage {
                     parts: vec![UserPart::Text {
                         text: message.to_string(),
                     }],

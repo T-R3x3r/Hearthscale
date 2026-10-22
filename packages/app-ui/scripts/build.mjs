@@ -8,7 +8,12 @@
  * - `remixicon/`: the Remix Icon font and its `ri-*` classes from the
  *   `remixicon` package, with the font's licence;
  * - `TOKENS.md` and `CLASSES.md`: the references of the tokens and the
- *   classes, as the design system writes them.
+ *   classes, as the design system writes them;
+ * - `host/mcp-apps.js`, which the package does not publish: the MCP Apps
+ *   SDK's browser build without its `console.debug` of every message, as
+ *   the platform serves it for a view's import of the SDK. The console
+ *   keeps every value it is given while the view lives, and the messages
+ *   carry whole views.
  * The platform serves the sheets and fonts of this folder to every view
  * as `/ui/*`, so a view and a preview draw from the same files.
  */
@@ -38,6 +43,16 @@ await build({
   target: 'es2022',
   jsx: 'automatic',
   external: EXTERNAL,
+  logLevel: 'warning',
+});
+
+await build({
+  entryPoints: [fileURLToPath(import.meta.resolve('@modelcontextprotocol/ext-apps/app-with-deps'))],
+  outfile: join(DIST, 'host', 'mcp-apps.js'),
+  format: 'esm',
+  platform: 'browser',
+  pure: ['console.debug'],
+  minify: true,
   logLevel: 'warning',
 });
 

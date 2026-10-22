@@ -274,6 +274,10 @@ pub enum PlatformEvent {
     /// A connector's state, tools or attachments moved.
     #[serde(rename = "connector.changed")]
     ConnectorChanged { connector: String },
+    /// A connector's sign-in that waited for the browser ended without
+    /// it: its time ran out, or the connector signed out or went.
+    #[serde(rename = "login.ended")]
+    LoginEnded { login: String },
     /// How far a catalogue install has got; `error` carries the refusal.
     #[serde(rename = "market.install")]
     MarketInstall {

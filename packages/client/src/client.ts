@@ -72,6 +72,7 @@ import type {
   SkillRow,
   Right,
   Roles,
+  SecretSlot,
   ReplyDraft,
   Session,
   SessionEvent,
@@ -202,10 +203,14 @@ export interface Client {
     list(): Promise<ConnectorInfo[]>;
     /** An http connector by configuration; the secrets ride once. */
     add(config: ConnectorConfig, secrets?: Record<string, string>): Promise<ConnectorInfo>;
-    /** A connector from a folder that holds its `app.json`; the secrets
-     *  ride once, keyed by the variable names its MCP server's `env`
-     *  declares. */
-    addFolder(path: string, secrets?: Record<string, string>): Promise<ConnectorInfo>;
+    /** A connector from a folder that holds its `app.json`. */
+    addFolder(path: string): Promise<ConnectorInfo>;
+    /** The secrets the connector's server names in `env`, each with
+     *  whether this computer's keychain holds it. */
+    secrets(id: string): Promise<SecretSlot[]>;
+    /** Keeps values for secrets the server names, keyed by those names;
+     *  the connector connects again with them. */
+    setSecrets(id: string, values: Record<string, string>): Promise<SecretSlot[]>;
     /** Removes the connector and signs it out as `logout` does; the
      *  answer is the same words, or null. */
     remove(id: string): Promise<string | null>;
@@ -395,6 +400,12 @@ export interface Client {
     environment(id: string): Promise<AppEnvironment>;
     /** The services the app is signed in to. */
     logins(id: string): Promise<AppSignIn[]>;
+    /** The secrets the app's bundled MCP servers name in `env`, each with
+     *  whether this computer's keychain holds it. */
+    secrets(id: string): Promise<SecretSlot[]>;
+    /** Keeps values for secrets the servers name, keyed by those names;
+     *  the servers start again with them. */
+    setSecrets(id: string, values: Record<string, string>): Promise<SecretSlot[]>;
     /** Forgets the app's tokens for one service, revoked there where its
      *  metadata names a revocation endpoint; the answer is the words when
      *  the service did not confirm the revocation and may still hold the
@@ -655,8 +666,9 @@ export function connect(
       list: () => call('GET', '/connectors'),
       add: (config, secrets) =>
         call('POST', '/connectors', { config, ...(secrets && { secrets }) }),
-      addFolder: (path, secrets) =>
-        call('POST', '/connectors/folder', { path, ...(secrets && { secrets }) }),
+      addFolder: (path) => call('POST', '/connectors/folder', { path }),
+      secrets: (id) => call('GET', `/connectors/${id}/secrets`),
+      setSecrets: (id, values) => call('PUT', `/connectors/${id}/secrets`, { secrets: values }),
       remove: async (id) =>
         (await call<{ unrevoked?: string }>('DELETE', `/connectors/${id}`)).unrevoked ?? null,
       attach: (id, app) => act('POST', `/connectors/${id}/attach`, { app }),
@@ -802,6 +814,8 @@ export function connect(
       dev: (path) => call('POST', '/apps/dev', { path }),
       environment: (id) => call('GET', `/apps/${id}/environment`),
       logins: (id) => call('GET', `/apps/${id}/logins`),
+      secrets: (id) => call('GET', `/apps/${id}/secrets`),
+      setSecrets: (id, values) => call('PUT', `/apps/${id}/secrets`, { secrets: values }),
       logout: async (id, issuer) =>
         (await call<{ unrevoked?: string }>('POST', `/apps/${id}/logout`, { issuer })).unrevoked ??
         null,

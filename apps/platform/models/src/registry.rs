@@ -66,6 +66,10 @@ impl Failed {
 /// which the peer reads back off the closed connection.
 const NOT_APPROVED: &str = "not_approved";
 
+/// How long a paired Server that did not answer waits before it is
+/// dialled again, while its row stays unreachable.
+const REDIAL: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Hands one event to the event stream.
 pub type Emit = Arc<dyn Fn(ModelEvent) + Send + Sync>;
 
@@ -220,6 +224,8 @@ struct State {
     has_key: bool,
     link: Option<EngineLink>,
     dial: Option<Arc<EngineDial>>,
+    /// Whether a dial of a paired Server that did not answer waits to run.
+    redialing: bool,
     endpoint_id: Option<String>,
     /// The id a Server named in its last greeting.
     server_id: Option<String>,
@@ -930,6 +936,7 @@ impl Registry {
             has_key: false,
             link: None,
             dial: None,
+            redialing: false,
             endpoint_id: record.remote.as_ref().map(|r| r.endpoint_id.clone()),
             server_id: None,
             hold: Arc::new(Hold::default()),
@@ -1931,6 +1938,7 @@ impl Registry {
             Ok(dialled) => Arc::new(dialled),
             Err(close_reason) => {
                 self.with_state(id, serial, |s| s.word_machine(close_reason));
+                self.redial(id, serial);
                 return false;
             }
         };
@@ -1953,9 +1961,41 @@ impl Registry {
             Err(LinkError::Other(_)) => {
                 let reason = dialled.close_reason();
                 self.with_state(id, serial, |s| s.word_machine(reason));
+                self.redial(id, serial);
                 false
             }
         }
+    }
+
+    /// Dials a paired Server again after a wait while its row says it did
+    /// not answer, as after its computer restarts or its Server updates;
+    /// one that has not approved this computer waits for Check again.
+    fn redial(&self, id: &str, serial: u64) {
+        let waits = self.with_state(id, serial, |s| {
+            let waits = s.record.remote.is_some()
+                && s.status == ProviderStatus::Unreachable
+                && !s.redialing;
+            s.redialing |= waits;
+            waits
+        });
+        if waits != Some(true) {
+            return;
+        }
+        let registry = self.me.clone();
+        let id = id.to_string();
+        tokio::spawn(async move {
+            tokio::time::sleep(REDIAL).await;
+            let Some(registry) = registry.upgrade() else {
+                return;
+            };
+            let still = registry.with_state(&id, serial, |s| {
+                s.redialing = false;
+                s.status == ProviderStatus::Unreachable
+            });
+            if still == Some(true) {
+                registry.recheck(&id).await;
+            }
+        });
     }
 
     /// One catalogue read for a record with no event stream. What the
@@ -2116,6 +2156,7 @@ impl LinkEvents for Sink {
         if moved == Some(true) {
             registry.changed(&self.id);
         }
+        registry.redial(&self.id, self.serial);
     }
 
     fn refused(&self, message: String) {

@@ -65,7 +65,8 @@ impl Harness {
         Ok(resumed)
     }
 
-    /// Resumes the turns recovery found, once the platform serves.
+    /// Resumes the turns recovery found, once the platform serves, and
+    /// starts the turns of the messages kept beside the logs.
     pub fn resume_all(&self, resumed: Vec<Resumed>) {
         for turn in resumed {
             self.log(
@@ -78,6 +79,7 @@ impl Harness {
             );
             self.resume(&turn.session, &turn.turn, turn.origin);
         }
+        self.deliver_kept();
     }
 
     fn recover_turn(&self, session: &str) -> Result<Recovered, String> {

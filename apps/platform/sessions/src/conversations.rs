@@ -21,12 +21,12 @@ use contract::events::PlatformEvent;
 use contract::models::EffectiveModel;
 use contract::principal::{Origin, PrincipalRef};
 use contract::schema::JsNumber;
-use contract::session::{EntryBody, MentionItem, MountMode, RootKind, SessionRoot, UserPart};
+use contract::session::{
+    EntryBody, MentionItem, MountMode, PostedMessage, RootKind, SessionRoot, UserPart,
+};
 use contract::session::{Session, SessionRecord};
 use contract::surface::ErrorCode;
-use harness::{
-    Posted, StartMessage, file_root, folder_root, is_absolute, resolve_in, writable_holder,
-};
+use harness::{Posted, file_root, folder_root, is_absolute, resolve_in, writable_holder};
 use ports::CancellationToken;
 use ports::policy::Target;
 use ports::sessions::{AppendOptions, CreateOptions};
@@ -568,7 +568,7 @@ async fn create(
     if let Some(mut parts) = parts {
         parts.extend(s.chips_for(&caller, &id)?);
         s.harness
-            .post(&id, StartMessage { parts, by, origin })
+            .post(&id, PostedMessage { parts, by, origin })
             .map_err(Error::Failed)?;
     }
     status(StatusCode::CREATED, s.present_id(&id)?)
@@ -757,6 +757,12 @@ async fn events(
                     "the disk is below the 500 MB free-space floor",
                 ));
             }
+            if s.store.frozen(&id) {
+                return Err(Error::refused(
+                    ErrorCode::StorageFull,
+                    store::Error::Frozen.to_string(),
+                ));
+            }
             if !s.harness.is_running(&id)
                 && let Some(expected) = event.get("expectedLeaf")
             {
@@ -777,7 +783,7 @@ async fn events(
             parts.extend(s.chips_for(&caller, &id)?);
             let posted = s
                 .harness
-                .post(&id, StartMessage { parts, by, origin })
+                .post(&id, PostedMessage { parts, by, origin })
                 .map_err(Error::Failed)?;
             s.surface.note_message(&id, &caller.attachment);
             s.emit(PlatformEvent::SessionChanged {

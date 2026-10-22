@@ -235,7 +235,8 @@ const bridge = {
    *  the answer is the redirect address to hand the daemon. */
   oauthLoopback: (): Promise<string> => ipcRenderer.invoke('hs:oauth-loopback'),
   /** The query fields the browser brought to the listener at this
-   *  redirect address, or null when it never came. */
+   *  redirect address, or null when it never came; the listener's ten
+   *  minutes start with the first ask. */
   oauthCallback: (
     redirectUri: string,
   ): Promise<{

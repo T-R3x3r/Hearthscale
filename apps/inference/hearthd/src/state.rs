@@ -1126,6 +1126,28 @@ impl AppState {
 
     /// The address and bearer of the router that serves a family, for a
     /// request proxied to it.
+    /// Whether a model's own process, or its family's router, ended within
+    /// the time: the router's status stream reports a child that ended a
+    /// moment after the answer the child left unfinished.
+    pub async fn model_ended(&self, kind: &str, model: &str, within: Duration) -> bool {
+        let Some(router) = self.routers.lock().await.get(kind).cloned() else {
+            return true;
+        };
+        let deadline = tokio::time::Instant::now() + within;
+        loop {
+            let changed = router.changed.notified();
+            let loaded = router
+                .status(model)
+                .is_some_and(|m| m.status == RouterStatus::Loaded);
+            if router.exited().is_some() || !loaded {
+                return true;
+            }
+            if tokio::time::timeout_at(deadline, changed).await.is_err() {
+                return false;
+            }
+        }
+    }
+
     pub async fn router_target(&self, kind: &str, path: &str) -> Result<(String, String)> {
         let routers = self.routers.lock().await;
         let router = routers.get(kind).ok_or_else(|| {

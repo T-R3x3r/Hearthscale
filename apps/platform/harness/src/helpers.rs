@@ -19,7 +19,7 @@ use ports::async_trait;
 use ports::contract::app::{AgentDefinition, JsonSchemaObject};
 use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::session::{
-    EntryBody, SessionStatus, SpawnPoint, StopReason, Structured, UserPart,
+    EntryBody, PostedMessage, SessionStatus, SpawnPoint, StopReason, Structured, UserPart,
 };
 use ports::sessions::{AppendOptions, CreateOptions, Summary};
 use serde_json::{Map, Value, json};
@@ -28,7 +28,7 @@ use toolkit::js;
 
 use crate::dispatch::ToolRun;
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition};
-use crate::turn::{Posted, StartMessage};
+use crate::turn::Posted;
 
 /// The most helpers a conversation keeps open.
 const OPEN_HELPERS: usize = 4;
@@ -226,7 +226,7 @@ impl Spawn {
         harness.emit_entry(entry);
         harness.post(
             &id,
-            StartMessage {
+            PostedMessage {
                 parts: vec![UserPart::Text {
                     text: task.to_string(),
                 }],
@@ -295,7 +295,7 @@ impl Body for Message {
         }
         let how = harness.post(
             &id,
-            StartMessage {
+            PostedMessage {
                 parts: vec![UserPart::Text { text }],
                 by: PrincipalRef::App {
                     id: run.app.clone(),

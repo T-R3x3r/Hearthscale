@@ -275,6 +275,12 @@ impl Hosts {
             Err(e) => return json!({ "exitCode": -1, "output": e.to_string() }),
         };
         let mut notes = Vec::new();
+        if !outcome.aborted && !violations.reads.is_empty() {
+            notes.push(format!(
+                "The sandbox kept this program from reading {}: a program reads only the app's own package, its data and the folders the app was given.",
+                violations.reads.join(", ")
+            ));
+        }
         if !outcome.aborted && !violations.platform.is_empty() {
             notes.push(format!(
                 "The sandbox kept this program from reaching {}, the port of Hearthscale itself, which no program reaches.",

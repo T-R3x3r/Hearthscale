@@ -329,10 +329,10 @@ export type PrincipalRef =
     };
 /**
  * Where a message or a call came from: the person, the person while a
- * turn ran, an app's backend, an agent, a view, or a window's own act
- * outside any conversation.
+ * turn ran, an app's backend, an agent, a view, a window's own act
+ * outside any conversation, or the platform's own words to the agent.
  */
-export type Origin = 'user' | 'steer' | 'app' | 'agent' | 'view' | 'surface';
+export type Origin = 'user' | 'steer' | 'app' | 'agent' | 'view' | 'surface' | 'core';
 export type MountMode = 'read' | 'read-write';
 export type RootKind = 'home' | 'workspace' | 'project' | 'memory' | 'skill' | 'folder' | 'file';
 export type ModelLocation = 'local' | 'lan' | 'cloud';
@@ -782,6 +782,10 @@ export type PlatformEvent =
   | {
       connector: string;
       type: 'connector.changed';
+    }
+  | {
+      login: string;
+      type: 'login.ended';
     }
   | {
       id: string;
@@ -2933,6 +2937,14 @@ export interface ConnectorBinding {
 export interface SchemedIcon {
   light: string;
   dark: string;
+}
+/**
+ * A secret an MCP server's `env` names, and whether this computer's
+ * keychain holds a value for it; the value never leaves the keychain.
+ */
+export interface SecretSlot {
+  name: string;
+  set: boolean;
 }
 /**
  * A service an app is signed in to, `GET /apps/:id/logins`.

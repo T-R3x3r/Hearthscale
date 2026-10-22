@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 use apps::catalogue::Catalogue;
 use authority::secrets::KeychainStore;
-use contract::app::McpServerDeclaration;
-use contract::connectors::ConnectorState;
+use contract::app::{Manifest, McpServerDeclaration};
+use contract::connectors::{ConnectorState, SecretSlot};
 use fence::Fence;
 use jshost::servers::{ServerSpec, Servers};
 use ports::Log;
@@ -23,6 +23,7 @@ use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 use toolkit::locked;
 
+use crate::connectors::unnamed_secret;
 use crate::server::{LiveTool, McpCallResult, McpServer, McpServerOptions, McpView};
 use crate::transport::{Opened, open_bundled, open_remote};
 
@@ -190,6 +191,51 @@ impl AppServers {
         .await
     }
 
+    /// The secrets an app's bundled servers name, each with whether the
+    /// keychain holds it; none for an app that is not installed.
+    pub fn secret_slots(&self, app: &str) -> Option<Vec<SecretSlot>> {
+        let manifest = self.options.catalogue.manifest(app)?;
+        Some(
+            secret_names(&manifest)
+                .into_iter()
+                .map(|name| SecretSlot {
+                    set: matches!(
+                        self.options
+                            .secrets
+                            .get(&format!("app:{app}/secret/{name}")),
+                        Ok(Some(_))
+                    ),
+                    name,
+                })
+                .collect(),
+        )
+    }
+
+    /// Keeps values for secrets an app's bundled servers name, in the
+    /// app's keychain, and starts its servers again with them.
+    pub async fn set_secrets(&self, app: &str, values: &[(String, String)]) -> Result<(), String> {
+        let manifest = self
+            .options
+            .catalogue
+            .manifest(app)
+            .ok_or_else(|| format!("no app \"{app}\""))?;
+        let named = secret_names(&manifest);
+        for (name, _) in values {
+            if !named.contains(name) {
+                return Err(unnamed_secret(&manifest.name, name, named.iter()));
+            }
+        }
+        for (name, value) in values {
+            self.options
+                .secrets
+                .set(&format!("app:{app}/secret/{name}"), value)
+                .map_err(|e| e.to_string())?;
+        }
+        self.stop(app).await;
+        self.ensure().await;
+        Ok(())
+    }
+
     /// Stops an app's servers until the next sync wants them.
     pub async fn stop(&self, app: &str) {
         let Some(held) = locked(&self.held).remove(app) else {
@@ -298,4 +344,20 @@ impl AppServers {
         }
         Err(refusal)
     }
+}
+
+/// The secrets the bundled servers of a manifest name, each once, in the
+/// order they first appear.
+fn secret_names(manifest: &Manifest) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for server in manifest.mcp.iter().flatten() {
+        if let McpServerDeclaration::Bundled(bundled) = server {
+            for name in bundled.env.iter().flatten() {
+                if !names.contains(name) {
+                    names.push(name.clone());
+                }
+            }
+        }
+    }
+    names
 }

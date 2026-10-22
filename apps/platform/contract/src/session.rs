@@ -935,6 +935,17 @@ pub struct ReplyDraft {
     pub text: String,
 }
 
+/// A message posted to a session, with who posted it and where it came
+/// from; one posted to a running turn is kept beside the log until the log
+/// holds it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostedMessage {
+    pub parts: Vec<UserPart>,
+    pub by: PrincipalRef,
+    pub origin: Origin,
+}
+
 /// The turn a session ended last, and why.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

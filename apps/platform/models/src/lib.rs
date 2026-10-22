@@ -66,6 +66,7 @@ impl Models {
     /// the person wrote and the runtimes found on this computer, each
     /// probed once. A providers file that does not read fails the start.
     pub async fn start(options: ModelsOptions) -> Result<Arc<Models>, String> {
+        let renders = options.data_root.join("renders.json");
         let registry = Registry::start(RegistryOptions {
             data_root: options.data_root,
             inference_root: options.inference_root,
@@ -79,7 +80,11 @@ impl Models {
             options.assets.clone(),
             options.store.clone(),
             options.emit,
+            renders,
+            options.log.clone(),
         ));
+        let unfollowed = jobs.clone();
+        tokio::spawn(async move { unfollowed.cancel_unfollowed().await });
         Ok(Arc::new(Models {
             registry,
             jobs,

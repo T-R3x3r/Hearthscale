@@ -31,6 +31,10 @@ pub struct Peer(pub String);
 /// with room for the rest of the request.
 pub(crate) const MAX_REQUEST_BYTES: usize = crate::audio::MAX_AUDIO_BYTES.div_ceil(3) * 4 + 65536;
 
+/// How long a chat that the router answered with a failure waits to learn
+/// whether the model's process ended.
+const ENDED_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Who asked, for the surfaces list.
 pub(crate) fn principal_of(peer: &Option<axum::Extension<Peer>>) -> (&str, &'static str) {
     match peer {
@@ -773,6 +777,14 @@ async fn chat(
             .to_string();
         return if kind == "exceed_context_size_error" {
             error(StatusCode::BAD_REQUEST, fail("context_overflow", message))
+        } else if state
+            .model_ended(&record.engine, &model, ENDED_WITHIN)
+            .await
+        {
+            error(
+                StatusCode::BAD_GATEWAY,
+                crate::router::stopped(anyhow::anyhow!(message)),
+            )
         } else {
             error(StatusCode::BAD_GATEWAY, fail("engine_failed", message))
         };

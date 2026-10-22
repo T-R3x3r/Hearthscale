@@ -32,7 +32,6 @@ use serde_json::{Map, Value};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use toolkit::files::atomic_write;
-use toolkit::ids::short_id;
 use toolkit::js;
 
 use crate::Harness;
@@ -523,8 +522,9 @@ impl Harness {
             _ => Map::new(),
         };
         let held_cell = cell.clone();
+        let harness = self.clone();
         let invocation_in = move |turn: String| Invocation {
-            id: short_id(),
+            id: harness.call_id(Some(&held_cell.session)),
             under: Some(held_cell.call_id.clone()),
             app: held_cell.app.clone(),
             caller: held_cell.app.clone(),

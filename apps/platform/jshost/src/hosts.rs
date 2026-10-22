@@ -2,7 +2,8 @@
 //! first call and activated with five seconds to answer, stopped after a
 //! while idle unless the app is a service, restarted when a grant becomes
 //! a new mount, and stopped with the daemon. An isolate that ends on its
-//! own is a crash, and is logged. Every call in flight is bound to the
+//! own is a crash, and is logged; a service starts again after a crash
+//! until the catalogue quarantines it. Every call in flight is bound to the
 //! isolate that took it: one that ends mid-call leaves the call without
 //! an answer, and the next isolate cannot answer it.
 
@@ -34,6 +35,8 @@ const TOOL_MS: u64 = 120_000;
 const CANCEL_MS: u64 = 5_000;
 /// How long a backend with no call stays up.
 const IDLE_MS: u64 = 60_000;
+/// The pause before a service that crashed starts again.
+const CRASH_PAUSE: Duration = Duration::from_secs(1);
 
 /// The flags a body's requests are held to.
 #[derive(Debug, Clone, Copy)]
@@ -451,6 +454,7 @@ impl Hosts {
                     &format!("the host ended: {why}"),
                 );
                 hosts.options.deps.catalogue.crashed(&watch.app);
+                hosts.restart_service(&watch.app, CRASH_PAUSE);
             }
         });
 
@@ -502,12 +506,7 @@ impl Hosts {
         if let Some(timer) = idle.take() {
             timer.abort();
         }
-        let service = running
-            .manifest
-            .environment
-            .as_ref()
-            .is_some_and(|e| e.lifetime == Some(Lifetime::Service));
-        if service || running.busy() {
+        if is_service(&running.manifest) || running.busy() {
             return;
         }
         let hosts = self.me.clone();
@@ -532,7 +531,10 @@ impl Hosts {
         if running.behind.load(Ordering::SeqCst) && !running.busy() {
             let hosts = self.this();
             let app = running.app.clone();
-            tokio::spawn(async move { hosts.stop(&app, "mounts.changed").await });
+            tokio::spawn(async move {
+                hosts.stop(&app, "mounts.changed").await;
+                hosts.restart_service(&app, Duration::ZERO);
+            });
         } else {
             self.arm_idle(running);
         }
@@ -666,12 +668,7 @@ impl Hosts {
             if record.state != AppState::Enabled || !record.available {
                 continue;
             }
-            let service = record
-                .manifest
-                .environment
-                .as_ref()
-                .is_some_and(|e| e.lifetime == Some(Lifetime::Service));
-            if !service || locked(&self.running).contains_key(&record.id) {
+            if !is_service(&record.manifest) || locked(&self.running).contains_key(&record.id) {
                 continue;
             }
             if let Err(e) = self.ensure(&record.id).await {
@@ -682,6 +679,28 @@ impl Hosts {
                 );
             }
         }
+    }
+
+    /// Starts an app's backend again after the pause when the app is a
+    /// service that may run.
+    fn restart_service(&self, app: &str, pause: Duration) {
+        let hosts = self.this();
+        let app = app.to_string();
+        tokio::spawn(async move {
+            tokio::time::sleep(pause).await;
+            let catalogue = &hosts.options.deps.catalogue;
+            let service = catalogue.manifest(&app).is_some_and(|m| is_service(&m));
+            if !service || catalogue.runnable(&app).is_some() {
+                return;
+            }
+            if let Err(e) = hosts.ensure(&app).await {
+                hosts.log(
+                    &app,
+                    LogLevel::Error,
+                    &format!("service did not start: {e}"),
+                );
+            }
+        });
     }
 
     /// Tells an app's running backend an event; a stopped one has nothing
@@ -801,6 +820,7 @@ impl Hosts {
                 one.behind.store(true, Ordering::SeqCst);
             } else {
                 self.stop(&one.app, "mounts.changed").await;
+                self.restart_service(&one.app, Duration::ZERO);
             }
         }
     }
@@ -811,4 +831,12 @@ impl Hosts {
             self.stop(&app, reason).await;
         }
     }
+}
+
+/// Whether an app's backend keeps running with no call.
+fn is_service(manifest: &Manifest) -> bool {
+    manifest
+        .environment
+        .as_ref()
+        .is_some_and(|e| e.lifetime == Some(Lifetime::Service))
 }

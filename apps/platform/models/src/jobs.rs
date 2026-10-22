@@ -5,8 +5,11 @@
 //! runs over its synchronous route, a job that completes in one step.
 //! Every move of a job is a `job.progress` frame; the result assets belong
 //! to the session the job ran for, or else to the app, and also to the app
-//! that submitted the job when the session is another app's.
+//! that submitted the job when the session is another app's. A render job
+//! a Server runs is named in `renders.json` while it is followed, so the
+//! next start cancels one the daemon stopped following.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -15,12 +18,14 @@ use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::models::{Job, JobKind, JobProgress, JobStatus, ModelCard, ModelEvent};
 use contract::schema::JsNumber;
 use indexmap::IndexMap;
+use ports::{Log, LogLevel};
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
 use store::clock::now_iso;
 use store::sessions::SessionStore;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
+use toolkit::files::atomic_write;
 use toolkit::ids::random_hex;
 
 use crate::openai::{Call, Endpoint, body_json, refusal_of, send, truthy};
@@ -84,6 +89,9 @@ pub struct Jobs {
     assets: Arc<AssetStore>,
     store: Arc<SessionStore>,
     emit: Emit,
+    /// The Server render jobs followed now, as `[provider, job]` pairs.
+    renders: Mutex<PathBuf>,
+    log: Arc<dyn Log>,
 }
 
 /// Copies a field that is present, as JSON keeps it.
@@ -123,6 +131,8 @@ impl Jobs {
         assets: Arc<AssetStore>,
         store: Arc<SessionStore>,
         emit: Emit,
+        renders: PathBuf,
+        log: Arc<dyn Log>,
     ) -> Jobs {
         Jobs {
             held: Mutex::new(IndexMap::new()),
@@ -130,7 +140,78 @@ impl Jobs {
             assets,
             store,
             emit,
+            renders: Mutex::new(renders),
+            log,
         }
+    }
+
+    /// Changes the list of followed render jobs; a list that does not
+    /// read is a fault in the log, and starts empty.
+    fn followed(&self, change: impl FnOnce(&mut Vec<(String, String)>)) {
+        let file = self.renders.lock().unwrap_or_else(|e| e.into_inner());
+        let mut pairs: Vec<(String, String)> = match std::fs::read(&*file) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+                self.log.write(
+                    "models",
+                    LogLevel::Warn,
+                    &format!("{}: {e}", file.display()),
+                );
+                Vec::new()
+            }),
+            Err(_) => Vec::new(),
+        };
+        change(&mut pairs);
+        let written = if pairs.is_empty() {
+            match std::fs::remove_file(&*file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            }
+        } else {
+            serde_json::to_vec(&pairs)
+                .map_err(std::io::Error::other)
+                .and_then(|bytes| atomic_write(&file, &bytes))
+        };
+        if let Err(e) = written {
+            self.log.write(
+                "models",
+                LogLevel::Error,
+                &format!("{}: {e}", file.display()),
+            );
+        }
+    }
+
+    /// Cancels the render jobs the daemon followed when it last stopped;
+    /// one whose Server does not answer now stays named for the next
+    /// start.
+    pub async fn cancel_unfollowed(&self) {
+        let mut left = Vec::new();
+        self.followed(|pairs| left = std::mem::take(pairs));
+        let mut unanswered = Vec::new();
+        for (provider, job) in left {
+            let Some(endpoint) = self.registry.endpoint_of(&provider) else {
+                continue;
+            };
+            let path = format!("/control/renders/{job}/cancel");
+            match send(&endpoint, Call::post(&path, None)).await {
+                Ok(_) => self.log.write(
+                    "models",
+                    LogLevel::Info,
+                    &format!("{provider}: cancelled render job {job}, which nobody followed"),
+                ),
+                Err(e) => {
+                    self.log.write(
+                        "models",
+                        LogLevel::Warn,
+                        &format!(
+                            "{provider}: render job {job} was not cancelled: {}",
+                            e.message
+                        ),
+                    );
+                    unanswered.push((provider, job));
+                }
+            }
+        }
+        self.followed(|pairs| pairs.extend(unanswered));
     }
 
     fn lock(&self) -> MutexGuard<'_, IndexMap<String, Held>> {
@@ -389,6 +470,22 @@ impl Jobs {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
+        let pair = (endpoint.provider.clone(), job.clone());
+        self.followed(|pairs| pairs.push(pair.clone()));
+        let followed = self.follow(id, endpoint, &job, cancel).await;
+        self.followed(|pairs| pairs.retain(|p| *p != pair));
+        followed
+    }
+
+    /// Follows a Server's render job until it ends, and reads its output
+    /// once.
+    async fn follow(
+        &self,
+        id: &str,
+        endpoint: &Endpoint,
+        job: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<u8>, String> {
         let ended = CancellationToken::new();
         let _ended = ended.clone().drop_guard();
         let host = endpoint.clone();

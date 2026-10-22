@@ -20,6 +20,8 @@ pub enum Error {
     Io(std::io::Error),
     Sqlite(rusqlite::Error),
     Json(serde_json::Error),
+    /// The session refuses every append until the daemon starts again.
+    Frozen,
     Message(String),
 }
 
@@ -29,6 +31,9 @@ impl fmt::Display for Error {
             Error::Io(e) => e.fmt(f),
             Error::Sqlite(e) => e.fmt(f),
             Error::Json(e) => e.fmt(f),
+            Error::Frozen => f.write_str(
+                "This conversation is not saved until Hearthscale starts again: a save failed on a full disk and could not be undone.",
+            ),
             Error::Message(m) => f.write_str(m),
         }
     }

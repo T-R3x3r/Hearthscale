@@ -37,7 +37,7 @@ pub use crate::roots::{
     resolve_in, writable_holder,
 };
 pub use crate::skills::{SkillOrigin, SkillSwitches, merge_skills, scan_skills};
-pub use crate::turn::{Posted, StartMessage};
+pub use crate::turn::Posted;
 
 use crate::budget::Budgets;
 use crate::compaction::Compaction;

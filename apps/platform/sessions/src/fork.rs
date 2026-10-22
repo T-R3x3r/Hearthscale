@@ -4,8 +4,9 @@
 //! exchange names it, and carries the chosen card, the folders and files
 //! attached to the source, the descriptions of the source's pictures, the
 //! calls the copied agent messages propose with the calls made under them,
-//! the fold and clearing watermark when they point into the path, and a
-//! reference to every asset the copied entries name. The copied turns have
+//! each with who decided it, the fold and clearing watermark when they
+//! point into the path, and a reference to every asset the copied entries
+//! name. The copied turns have
 //! no `turn.started` of their own. The source is never touched.
 
 use std::collections::{HashMap, HashSet};
@@ -179,8 +180,12 @@ pub fn fork_session(
     let mut prepared: HashMap<&str, &Entry> = HashMap::new();
     let mut under: HashMap<&str, Vec<&Entry>> = HashMap::new();
     let mut nested_results: HashMap<&str, &Entry> = HashMap::new();
+    let mut decisions: HashMap<&str, Vec<&Entry>> = HashMap::new();
     for e in &source.entries {
         match &e.body {
+            EntryBody::ConsentDecision { call_id, .. } => {
+                decisions.entry(call_id).or_default().push(e);
+            }
             EntryBody::CallPrepared {
                 call_id, under: u, ..
             } => {
@@ -201,11 +206,20 @@ pub fn fork_session(
     }
     let mut ids: HashMap<String, String> = HashMap::new();
     let mut named: Named = Vec::new();
+    // A copied proposal comes with the decisions on it, so the fork's row
+    // of the call shows who decided it.
     let copy = |entry: &Entry, named: &mut Named| -> Result<(), String> {
         store
             .append(&forked, entry.body.clone(), as_was(entry))
             .map_err(words)?;
         note(entry, named);
+        if let EntryBody::CallPrepared { call_id, .. } = &entry.body {
+            for decision in decisions.get(call_id.as_str()).into_iter().flatten() {
+                store
+                    .append(&forked, decision.body.clone(), as_was(decision))
+                    .map_err(words)?;
+            }
+        }
         Ok(())
     };
     // A call made under a copied call comes with its result; one the source

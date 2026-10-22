@@ -3,7 +3,7 @@
  * the review of facts an update added, the quarantine and its Enable, its
  * own settings, the facts the person agreed to, the model of each kind it
  * runs, its permission level and grants, the services it signed in to,
- * the rooms it is in, the connectors and headless apps attached to it,
+ * the secrets its bundled MCP servers name, the rooms it is in, the connectors and headless apps attached to it,
  * its file readers, the conversations it may start in other apps, the
  * environment it runs in, what it offers to other apps, its archived and
  * stored conversations, and the removal.
@@ -72,6 +72,7 @@ import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
+import { SecretsSection } from '../SecretsSection.tsx';
 
 const STATE: Record<AppRecord['state'], [string, StatusTone]> = {
   enabled: ['Enabled', 'ok'],
@@ -386,6 +387,9 @@ export function AppPage({
       )}
 
       {manifest.uses?.includes('oauth') && <SignInSection app={app} busy={busy} act={act} />}
+      {manifest.mcp?.some((server) => 'entry' in server && server.env?.length) && (
+        <SecretsSection of="apps" id={app.id} busy={busy} act={act} />
+      )}
 
       {app.state === 'enabled' && manifest.uses?.includes('peers') && (
         <RoomsSection app={app} busy={busy} act={act} />

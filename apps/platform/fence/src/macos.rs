@@ -89,6 +89,7 @@ impl Sandbox {
             ],
             env: posix::environment(&own, pass, env),
             own: Some(own),
+            live: None,
         })
     }
 

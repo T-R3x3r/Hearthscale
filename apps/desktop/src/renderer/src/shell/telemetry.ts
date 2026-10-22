@@ -298,12 +298,13 @@ export function useUsageEvents(platform: PlatformState): void {
   }, [subscribeTurn]);
 
   // A message to a conversation, from the person, a view or an app, not
-  // from an agent, and not to an agent's helper; the first message of a
-  // conversation starts it.
+  // from an agent or the platform, and not to an agent's helper; the
+  // first message of a conversation starts it.
   useEffect(() => {
     const started = new Set<string>();
     const entered = async (entry: Entry) => {
-      if (entry.type !== 'user.message' || entry.origin === 'agent') return;
+      if (entry.type !== 'user.message' || entry.origin === 'agent' || entry.origin === 'core')
+        return;
       const session = await client.sessions.get(entry.session).catch(() => null);
       if (!session || session.spawnedBy) return;
       const { now } = await relist.current();

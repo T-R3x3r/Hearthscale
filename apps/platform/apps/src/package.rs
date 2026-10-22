@@ -92,8 +92,8 @@ fn picture_names(icon: &Schemed) -> Vec<&str> {
 }
 
 /// The problems between a manifest and the files beside it: a backend half
-/// needs an environment and the other way round, and every file the
-/// manifest names exists.
+/// needs an environment, an environment needs a backend half or a view
+/// whose hosts it names, and every file the manifest names exists.
 pub fn package_problems(manifest: &Manifest, files: &PackageFiles) -> Vec<String> {
     let mut problems = Vec::new();
     let backend = files.has("backend.js");
@@ -125,7 +125,10 @@ pub fn package_problems(manifest: &Manifest, files: &PackageFiles) -> Vec<String
     if runs && manifest.environment.is_none() {
         problems.push("the package has backend.js, views, web surfaces or bundled MCP servers, so the manifest needs an \"environment\"".to_string());
     }
-    if !runs && manifest.environment.is_some() {
+    let views = surfaces
+        .iter()
+        .any(|s| matches!(s, SurfaceDeclaration::View(_)));
+    if !runs && !views && manifest.environment.is_some() {
         problems.push("the manifest declares an \"environment\" and the package has no backend.js, views, web surfaces or bundled MCP servers".to_string());
     }
     if !manifest.tools.as_deref().unwrap_or_default().is_empty() && !backend {

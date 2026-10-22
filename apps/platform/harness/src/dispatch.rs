@@ -805,11 +805,26 @@ impl Harness {
             .cloned()
     }
 
+    /// A call id that no running call holds and, for a call in a
+    /// conversation, that its log names nowhere.
+    pub fn call_id(&self, session: Option<&str>) -> String {
+        loop {
+            let id = match session.map(|s| self.ports.sessions.mint_id(s)) {
+                Some(Ok(id)) => id,
+                _ => short_id(),
+            };
+            let running = self.calls.running.lock().unwrap_or_else(|e| e.into_inner());
+            if !running.contains_key(&id) {
+                return id;
+            }
+        }
+    }
+
     /// A call an app makes outside any conversation and any call: the root
     /// of its own tree, acting as the app.
     pub fn root(&self, app: &str, origin: Origin, signal: CancellationToken) -> Invocation {
         Invocation {
-            id: short_id(),
+            id: self.call_id(None),
             under: None,
             app: app.to_string(),
             caller: app.to_string(),
@@ -840,7 +855,7 @@ impl Harness {
             .get(under)
             .cloned()?;
         Some(Invocation {
-            id: short_id(),
+            id: self.call_id(outer.session.as_ref().map(|s| s.id.as_str())),
             under: Some(under.to_string()),
             app: outer.app.clone(),
             caller: caller.to_string(),
