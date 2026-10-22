@@ -57,6 +57,15 @@ pub fn working_folder_words(stderr: &str) -> Option<String> {
     })
 }
 
+/// Where the sandbox account reads the helpers from: the copies of this
+/// program the fence places, which `uninstall` removes with the account.
+pub fn helper_dir() -> std::path::PathBuf {
+    std::env::var_os("ProgramData")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("C:\\ProgramData"))
+        .join("hearthscale")
+}
+
 /// The install as a caller in the same process reads it: whether it is
 /// complete, and the loopback ports the fence's proxy may listen on.
 pub struct Status {

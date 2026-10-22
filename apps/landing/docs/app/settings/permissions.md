@@ -110,6 +110,9 @@ an app as **Works**.
 
 On Windows, choose **Set up (administrator)** and restart Hearthscale to
 apply the one-time setup. Granting a large folder can take a few seconds.
+When you uninstall Hearthscale, the uninstaller asks whether to remove the
+sandbox too. Choose **No** if another account on this computer uses
+Hearthscale: the sandbox serves every account.
 
 Sandboxed commands can work in granted folders and the app's data. On
 Windows, they can also read folders outside your home that Windows opens to

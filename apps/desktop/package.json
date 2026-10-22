@@ -82,6 +82,10 @@
         {
           "from": "bin/hearthscale.cmd",
           "to": "bin/hearthscale.cmd"
+        },
+        {
+          "from": "bin/hearthd.cmd",
+          "to": "bin/hearthd.cmd"
         }
       ]
     },
@@ -109,6 +113,10 @@
         {
           "from": "bin/hearthscale",
           "to": "bin/hearthscale"
+        },
+        {
+          "from": "bin/hearthd",
+          "to": "bin/hearthd"
         }
       ]
     },
@@ -129,6 +137,10 @@
         {
           "from": "bin/hearthscale",
           "to": "bin/hearthscale"
+        },
+        {
+          "from": "bin/hearthd",
+          "to": "bin/hearthd"
         }
       ]
     },

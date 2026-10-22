@@ -1,0 +1,17 @@
+#!/bin/sh
+# The Server's command on macOS and Linux: the inference daemon the client
+# carries, which reads its catalogue beside itself. The symlink walk is
+# what lets a link on PATH still resolve the tree.
+set -e
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+bin=$(cd "$(dirname "$self")" && pwd -P)
+
+exec "$bin/../inference/hearthd" "$@"

@@ -1,5 +1,6 @@
-; The CLI folder on the user PATH, the start at sign-in on uninstall, and
-; the uninstaller's first page.
+; The CLI folder, with `hearthscale` and `hearthd`, on the user PATH, the
+; start at sign-in and the sandbox on uninstall, and the uninstaller's
+; first page.
 !include "LogicLib.nsh"
 !include "StrFunc.nsh"
 !include "WinMessages.nsh"
@@ -12,8 +13,8 @@
 !endif
 
 ; A shell reads its environment when it starts, so the broadcast is what
-; makes `hearthscale` resolve in the next one rather than after the next
-; sign-in.
+; makes `hearthscale` and `hearthd` resolve in the next one rather than
+; after the next sign-in.
 !macro broadcastEnvironment
   SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
 !macroend
@@ -51,7 +52,26 @@
   ${IfNot} ${isUpdated}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_ID}"
+    !insertmacro removeSandbox
   ${EndIf}
+!macroend
+
+; The sandbox is the computer's, not the program's: one account, its
+; firewall filters, its grants and its helper folder serve every Windows
+; user of the computer who runs Hearthscale. So the uninstaller asks, and
+; the helper asks Windows for administrator rights to take it all back. A
+; dismissed prompt leaves the sandbox as it was.
+!macro removeSandbox
+  SetRegView 64
+  ClearErrors
+  ReadRegDWORD $0 HKLM "SOFTWARE\Hearthscale\Sandbox" "MarkerVersion"
+  ${IfNot} ${Errors}
+  ${AndIf} ${FileExists} "$INSTDIR\resources\hearthp\srt-win.exe"
+    MessageBox MB_YESNO|MB_ICONQUESTION "Remove the Hearthscale sandbox from this computer too? Windows asks for administrator rights. Choose No if another account on this computer uses Hearthscale." /SD IDNO IDNO keepSandbox
+      ExecWait '"$INSTDIR\resources\hearthp\srt-win.exe" uninstall'
+    keepSandbox:
+  ${EndIf}
+  SetRegView 32
 !macroend
 
 !macro customUnWelcomePage
