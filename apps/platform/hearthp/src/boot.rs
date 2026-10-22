@@ -67,6 +67,7 @@ use models::{AppCatalogue, Models, ModelsOptions};
 use peers::Peers;
 use ports::sandbox::Owner;
 use ports::{Log, LogLevel, Ports};
+use sensors::Sensors;
 use serde_json::json;
 use sessions::Sessions;
 use store::assets::AssetStore;
@@ -236,6 +237,9 @@ async fn boot(
     // A window that ends takes its workspace report with it.
     let workspaces: Arc<OnceLock<Arc<Workspaces>>> = Arc::new(OnceLock::new());
     let reported = workspaces.clone();
+    // A window that ends takes its computer and the captures it ran with it.
+    let sensing: Arc<OnceLock<Arc<Sensors>>> = Arc::new(OnceLock::new());
+    let served = sensing.clone();
     let terminals = Arc::new(Terminals::default());
     started.terminals = Some(terminals.clone());
     let shells = terminals.clone();
@@ -249,6 +253,9 @@ async fn boot(
         }
         if let Some(workspaces) = reported.get() {
             workspaces.ended(&attachment.id);
+        }
+        if let Some(sensors) = served.get() {
+            sensors.ended(&attachment.id);
         }
         let _ = detached.append(
             PrincipalRef::Core,
@@ -634,6 +641,16 @@ async fn boot(
         })
         .clone();
     let emit = events.clone();
+    let sensors = sensing
+        .get_or_init(|| {
+            Sensors::open(
+                data_root,
+                attachments.clone(),
+                Arc::new(move |event| emit.emit(event)),
+            )
+        })
+        .clone();
+    let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
         worker: worker.clone(),
         app_data_dir: data_root.join("app-data"),
@@ -646,6 +663,7 @@ async fn boot(
             asks: asks.clone(),
             models: models.clone(),
             index: index.clone(),
+            sensors: sensors.clone(),
             grants: grants.clone(),
             catalogue: catalogue.clone(),
             capabilities: capabilities.clone(),
@@ -668,6 +686,7 @@ async fn boot(
         },
     });
     started.hosts = Some(hosts.clone());
+    sensors.set_backends(hosts.clone());
     started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp));
     let ports = Ports {
         log: log.clone(),
@@ -835,6 +854,7 @@ async fn boot(
         }))
         .merge(account::routes(account))
         .merge(jshost::surface::routes(surface))
+        .merge(sensors::routes(sensors))
         .merge(mcp::routes(mcp.clone(), hosts.clone()));
 
     let (closing, closed) = watch::channel(false);

@@ -691,7 +691,12 @@
         "files.open",
         "surfaces.open",
         "peers",
-        "index"
+        "index",
+        "capture.microphone",
+        "capture.system-sound",
+        "capture.screen",
+        "desktop.context",
+        "desktop.actions"
       ]
     },
     "Onboarding": {

@@ -73,6 +73,12 @@ import type {
   Right,
   Roles,
   SecretSlot,
+  SensorAnswer,
+  SensorLogEntry,
+  SensorsState,
+  CaptureChunk,
+  ComputerReport,
+  DesktopContext,
   ReplyDraft,
   Session,
   SessionEvent,
@@ -276,6 +282,19 @@ export interface Client {
   levels: {
     get(): Promise<LevelState>;
     set(app: string | undefined, level: PermissionLevel | null): Promise<LevelState>;
+  };
+  /** The sensors and actions of the person's computers. */
+  sensors: {
+    get(): Promise<SensorsState>;
+    log(): Promise<SensorLogEntry[]>;
+    /** The one switch: on, every capture and watch ends and nothing new
+     *  starts. */
+    setStopped(stopped: boolean): Promise<SensorsState>;
+    /** Reports this window's computer, which serves from now on. */
+    report(computer: ComputerReport): Promise<SensorsState>;
+    answer(request: string, answer: SensorAnswer): Promise<void>;
+    chunk(capture: string, chunk: CaptureChunk): Promise<void>;
+    context(context: DesktopContext): Promise<void>;
   };
   sandbox: {
     /** The one elevated step on Windows. */
@@ -717,6 +736,15 @@ export function connect(
     levels: {
       get: () => call('GET', '/levels'),
       set: (app, level) => call('PUT', '/levels', { ...(app && { app }), level }),
+    },
+    sensors: {
+      get: () => call('GET', '/sensors'),
+      log: () => call('GET', '/sensors/log'),
+      setStopped: (stopped) => call('PUT', '/sensors/stopped', { stopped }),
+      report: (computer) => call('PUT', '/sensors/computer', computer),
+      answer: (request, answer) => act('POST', `/sensors/requests/${request}`, answer),
+      chunk: (capture, chunk) => act('POST', `/sensors/captures/${capture}`, chunk),
+      context: (context) => act('POST', '/sensors/context', context),
     },
     sandbox: {
       setup: () => call('POST', '/sandbox/setup'),

@@ -40,6 +40,9 @@ use crate::models::{
 };
 use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
+use crate::sensors::{
+    CaptureChunk, ComputerReport, DesktopContext, SensorAnswer, SensorLogEntry, SensorsState,
+};
 use crate::session::{
     AskAnswer, AskPreviewRequest, ComposerTarget, Entry, ReplyDraft, Session, SessionCell,
     SessionEvent, SessionProcess, SessionStatus, WarmRequest,
@@ -392,6 +395,12 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<MentionSearch>,
     SchemaGenerator::subschema_for::<MentionResult>,
     SchemaGenerator::subschema_for::<SettingsPatch>,
+    SchemaGenerator::subschema_for::<SensorsState>,
+    SchemaGenerator::subschema_for::<SensorLogEntry>,
+    SchemaGenerator::subschema_for::<ComputerReport>,
+    SchemaGenerator::subschema_for::<SensorAnswer>,
+    SchemaGenerator::subschema_for::<CaptureChunk>,
+    SchemaGenerator::subschema_for::<DesktopContext>,
 ];
 
 /// Whether a definition's name is another's with a number after it: the

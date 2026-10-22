@@ -185,6 +185,42 @@ function buildContext(params) {
   if (uses.has('events')) {
     ctx.events = { emit: (event) => rpc('events.emit', event) };
   }
+  if (['capture.microphone', 'capture.system-sound', 'capture.screen'].some((u) => uses.has(u))) {
+    ctx.capture = {
+      start: async (source, options) =>
+        (await rpc('capture.start', { ...(options ?? {}), source })).capture,
+      stop: (capture) => rpc('capture.stop', { capture }),
+      on: (event, fn) =>
+        event === 'chunk'
+          ? onEvent('capture.chunk', (d) =>
+              fn(
+                d.kind === 'audio'
+                  ? { ...d, pcm: fromBase64(d.pcm) }
+                  : { ...d, image: fromBase64(d.image) },
+              ),
+            )
+          : onEvent('capture.ended', (d) => fn(d)),
+    };
+  }
+  if (uses.has('desktop.context') || uses.has('desktop.actions')) {
+    ctx.desktop = {};
+    if (uses.has('desktop.context')) {
+      Object.assign(ctx.desktop, {
+        context: () => rpc('desktop.context', {}),
+        watch: () => rpc('desktop.watch', {}),
+        unwatch: () => rpc('desktop.unwatch', {}),
+        on: (event, fn) =>
+          onEvent(event === 'change' ? 'desktop.change' : 'desktop.ended', (d) => fn(d)),
+      });
+    }
+    if (uses.has('desktop.actions')) {
+      Object.assign(ctx.desktop, {
+        type: (text) => rpc('desktop.type', { text }),
+        paste: (text) => rpc('desktop.paste', { text }),
+        keys: (keys) => rpc('desktop.keys', { keys }),
+      });
+    }
+  }
   if (uses.has('index')) {
     ctx.index = {
       put: async (document) => (await rpc('index.put', { document })).passages,

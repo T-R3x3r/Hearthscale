@@ -30,6 +30,7 @@ use contract::events::PlatformEvent;
 use contract::models::{CompletionDelta, CompletionStop, JobKind};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
+use contract::sensors::{Sensor, SensorOp};
 use contract::session::{
     AppAskKind, AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, PathShape, PostedMessage,
     UserPart,
@@ -76,6 +77,8 @@ pub struct Deps {
     pub models: Arc<Models>,
     /// The shared index of the apps' documents.
     pub index: Arc<index::Index>,
+    /// The person's sensors and actions.
+    pub sensors: Arc<sensors::Sensors>,
     pub grants: Arc<GrantStore>,
     pub catalogue: Arc<Catalogue>,
     pub capabilities: Arc<Capabilities>,
@@ -665,6 +668,78 @@ impl Hosts {
                 needs(manifest, Uses::Index)?;
                 let place = in_mount(running, &params, false)?;
                 Ok(Value::Bool(deps.index.unwatch(app, &place)?))
+            }
+            "capture.start" => {
+                let source = str_of(&params, "source")?;
+                let sensor = match source {
+                    "microphone" => Sensor::Microphone,
+                    "system-sound" => Sensor::SystemSound,
+                    "screen" => Sensor::Screen,
+                    _ => {
+                        return Err("\"source\" is microphone, system-sound or screen".into());
+                    }
+                };
+                needs(manifest, Uses::of_sensor(sensor))?;
+                let mut args = params.as_object().cloned().unwrap_or_default();
+                args.remove("source");
+                let capture = deps
+                    .sensors
+                    .capture(app, sensor, args)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(json!({ "capture": capture }))
+            }
+            "capture.stop" => Ok(Value::Bool(
+                deps.sensors
+                    .stop_capture(app, str_of(&params, "capture")?)
+                    .await,
+            )),
+            "desktop.context" => {
+                needs(manifest, Uses::DesktopContext)?;
+                deps.sensors
+                    .context(app)
+                    .await
+                    .map_err(|words| denied(&words))
+            }
+            "desktop.watch" => {
+                needs(manifest, Uses::DesktopContext)?;
+                deps.sensors
+                    .watch(app)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
+            }
+            "desktop.unwatch" => {
+                needs(manifest, Uses::DesktopContext)?;
+                Ok(Value::Bool(deps.sensors.unwatch(app).await))
+            }
+            "desktop.type" | "desktop.paste" | "desktop.keys" => {
+                needs(manifest, Uses::DesktopActions)?;
+                mutating(call)?;
+                let op = match method {
+                    "desktop.type" => SensorOp::Type,
+                    "desktop.paste" => SensorOp::Paste,
+                    _ => SensorOp::Keys,
+                };
+                let args = params.as_object().cloned().unwrap_or_default();
+                let well_formed = match op {
+                    SensorOp::Keys => args
+                        .get("keys")
+                        .and_then(Value::as_array)
+                        .is_some_and(|keys| !keys.is_empty() && keys.iter().all(Value::is_string)),
+                    _ => args.get("text").is_some_and(Value::is_string),
+                };
+                if !well_formed {
+                    return Err(match op {
+                        SensorOp::Keys => "\"keys\" is a list of key names".into(),
+                        _ => "\"text\" is a string".into(),
+                    });
+                }
+                deps.sensors
+                    .act(app, op, args)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
             }
             "readers.register" => {
                 needs(manifest, Uses::Readers)?;

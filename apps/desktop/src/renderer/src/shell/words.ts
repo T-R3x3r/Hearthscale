@@ -1,11 +1,18 @@
 /**
  * The words the shell builds its sentences from: a list, a count, a date,
- * whether an app's backend runs, the kind of a package, and the words a
- * failed request is shown in. A missing connection, an account service out
- * of reach and an engine still starting say so plainly, and every other
- * failure keeps the platform's own sentence.
+ * whether an app's backend runs, the kind of a package, the sensors and
+ * actions, and the words a failed request is shown in. A missing
+ * connection, an account service out of reach and an engine still
+ * starting say so plainly, and every other failure keeps the platform's
+ * own sentence.
  */
-import { manifestKind, type AppEnvironment, type Manifest } from '@hearthscale/contract';
+import {
+  manifestKind,
+  type AppEnvironment,
+  type Manifest,
+  type Sensor,
+  type SensorAct,
+} from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { remoteMessage } from './remote-error.ts';
 
@@ -75,3 +82,29 @@ export function engineWords(e: unknown): string {
     ? ENGINE_WAITING_WORDS
     : problemWords(e);
 }
+
+/** Each sensor and action as Settings names it. */
+export const SENSOR_TITLES: Record<Sensor, string> = {
+  'capture.microphone': 'Microphone',
+  'capture.system-sound': 'Sound the computer plays',
+  'capture.screen': 'Screen',
+  'desktop.context': 'What other programs show',
+  'desktop.actions': 'Typing into other apps',
+};
+
+/** What an app does with each sensor or action, after its name. */
+export const SENSOR_USES: Record<Sensor, string> = {
+  'capture.microphone': 'hears your microphone',
+  'capture.system-sound': 'hears the sound your computer plays',
+  'capture.screen': 'sees your screen',
+  'desktop.context': 'reads what other programs show',
+  'desktop.actions': 'types into another app',
+};
+
+export const SENSOR_ACTS: Record<SensorAct, string> = {
+  started: 'started',
+  stopped: 'stopped',
+  read: 'read',
+  acted: 'used',
+  refused: 'refused',
+};

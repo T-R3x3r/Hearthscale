@@ -36,9 +36,11 @@ src/
   main/                 Electron main process: the daemon supervisor, the
                         Server supervisor, the updater, the views' origins
                         and network, the apps' web pages, the usage
-                        events; windows, IPC
-    platform/           the client's folder and its start at sign-in, one
-                        module per OS behind one interface
+                        events, this computer's sensors and actions
+                        (sensors.ts); windows, IPC
+    platform/           the client's folder, its start at sign-in and its
+                        reach into other programs (X11 through koffi on
+                        Linux), one module per OS behind one interface
       platform.ts         the interface every OS module implements
       windows/ macos/ linux/
   preload/              what the renderer may reach
@@ -79,6 +81,10 @@ settings/        Settings in a tab: the navigation and its search, one file
 docs/            the documentation in a tab, read from the site; map.json
                  names the page each settings page links to
 market/          the Marketplace in a tab
+sensors.ts       the window's part of the sensors: the computer's report,
+                 the requests the platform sends it, the microphone and the
+                 sound the computer plays, and what runs now for the
+                 rail's rung and Settings
 panels.tsx       what opens in tabs and how it reaches the platform: the
                  person's browser and links, the surfaces apps place in a
                  tab, the web pages and the surface executor, views, and

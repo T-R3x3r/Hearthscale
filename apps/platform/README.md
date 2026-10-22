@@ -112,6 +112,11 @@ index/       the shared index in `search.db`: each app's documents cut
              the app's embedding card, the search that fuses the two and
              lets the app's rerank card order them, and the watches of
              mount paths, kept and armed again at the start
+sensors/     the broker of the person's sensors and actions: the
+             computer the last window reported, each request it sends that
+             window, the uses that run now, the log in `sensors.jsonl`,
+             the one switch in `sensors.json`, and the routes under
+             /sensors
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over
              Streamable HTTP; the connectors, installed once and attached

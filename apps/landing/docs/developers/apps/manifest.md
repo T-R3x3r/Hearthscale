@@ -146,27 +146,32 @@ See [Share tools](/docs/developers/apps/capabilities).
 
 Undeclared namespaces are unavailable to backends and views.
 
-| Value             | Gives the backend                                                                                         | Gives the views                                       |
-| ----------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `sessions`        | `ctx.sessions`: the app's conversations and the ones it started.                                          | `hearthscale/sessions/*`: conversations and projects. |
-| `sessions.create` | With `sessions`, allows creating conversations in other apps with an agent. Also provides `ctx.projects`. |                                                       |
-| `store`           | `ctx.store`, the app's JSON values.                                                                       | `hearthscale/store/*`, the same values.               |
-| `events`          | `ctx.events`: events to the app's views, or into a conversation.                                          | `hearthscale/events/event` notifications.             |
-| `roots`           | `ctx.roots` and `ctx.fs`: the granted folders.                                                            | `hearthscale/roots/*`, `fs/*` and `vcs/*`.            |
-| `models`          | `ctx.models`: completions and which model runs each kind.                                                 | `hearthscale/models/*` and MCP sampling.              |
-| `jobs`            | `ctx.jobs`: picture, music, speech, transcription and embedding jobs.                                     | `hearthscale/jobs/*`.                                 |
-| `peers`           | `ctx.peers`: the app's rooms on other computers.                                                          | `hearthscale/peers/*`.                                |
-| `index`           | `ctx.index`: the app's documents in the shared index, and search over them.                               |                                                       |
-| `terminals`       |                                                                                                           | `hearthscale/terminals/*`: the user's shell.          |
-| `files.open`      |                                                                                                           | `openai/files/open`.                                  |
-| `surfaces.open`   |                                                                                                           | `hearthscale/surfaces/open`.                          |
-| `secrets`         | `ctx.secrets`, in the system keychain.                                                                    |                                                       |
-| `oauth`           | `ctx.oauth`: sign-ins to the app's services.                                                              |                                                       |
-| `notifications`   | `ctx.notify`.                                                                                             |                                                       |
-| `readers`         | `ctx.readers`: file formats for every app's `read` tool.                                                  |                                                       |
-| `exec`            | `ctx.exec`: programs in the sandbox.                                                                      |                                                       |
-| `catalogue`       | `ctx.capabilities`: the tools other apps offer.                                                           |                                                       |
-| `surface`         | `ctx.surface`: commands to the app's web page.                                                            |                                                       |
+| Value                  | Gives the backend                                                                                         | Gives the views                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `sessions`             | `ctx.sessions`: the app's conversations and the ones it started.                                          | `hearthscale/sessions/*`: conversations and projects. |
+| `sessions.create`      | With `sessions`, allows creating conversations in other apps with an agent. Also provides `ctx.projects`. |                                                       |
+| `store`                | `ctx.store`, the app's JSON values.                                                                       | `hearthscale/store/*`, the same values.               |
+| `events`               | `ctx.events`: events to the app's views, or into a conversation.                                          | `hearthscale/events/event` notifications.             |
+| `roots`                | `ctx.roots` and `ctx.fs`: the granted folders.                                                            | `hearthscale/roots/*`, `fs/*` and `vcs/*`.            |
+| `models`               | `ctx.models`: completions and which model runs each kind.                                                 | `hearthscale/models/*` and MCP sampling.              |
+| `jobs`                 | `ctx.jobs`: picture, music, speech, transcription and embedding jobs.                                     | `hearthscale/jobs/*`.                                 |
+| `peers`                | `ctx.peers`: the app's rooms on other computers.                                                          | `hearthscale/peers/*`.                                |
+| `index`                | `ctx.index`: the app's documents in the shared index, and search over them.                               |                                                       |
+| `capture.microphone`   | `ctx.capture`: the microphone of the person's computer.                                                   |                                                       |
+| `capture.system-sound` | `ctx.capture`: the sound the computer plays.                                                              |                                                       |
+| `capture.screen`       | `ctx.capture`: pictures of the screen.                                                                    |                                                       |
+| `desktop.context`      | `ctx.desktop`: what other programs show.                                                                  |                                                       |
+| `desktop.actions`      | `ctx.desktop`: typing into other programs.                                                                |                                                       |
+| `terminals`            |                                                                                                           | `hearthscale/terminals/*`: the user's shell.          |
+| `files.open`           |                                                                                                           | `openai/files/open`.                                  |
+| `surfaces.open`        |                                                                                                           | `hearthscale/surfaces/open`.                          |
+| `secrets`              | `ctx.secrets`, in the system keychain.                                                                    |                                                       |
+| `oauth`                | `ctx.oauth`: sign-ins to the app's services.                                                              |                                                       |
+| `notifications`        | `ctx.notify`.                                                                                             |                                                       |
+| `readers`              | `ctx.readers`: file formats for every app's `read` tool.                                                  |                                                       |
+| `exec`                 | `ctx.exec`: programs in the sandbox.                                                                      |                                                       |
+| `catalogue`            | `ctx.capabilities`: the tools other apps offer.                                                           |                                                       |
+| `surface`              | `ctx.surface`: commands to the app's web page.                                                            |                                                       |
 
 Core agent tools, `ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask` and basic
 view UI methods need no entry. `assets.import` needs `roots`; `ctx.net` follows

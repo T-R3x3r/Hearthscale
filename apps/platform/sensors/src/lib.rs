@@ -1,0 +1,662 @@
+//! The broker of the person's sensors and actions. A window reports its
+//! computer and what it can do; the computer that reported last serves
+//! every request, which goes to that window alone. An app's capture, its
+//! watch of the desktop and each action it takes is a use: the uses that
+//! run show in every window, where an app cannot hide them, every use is
+//! in the log the person reads, and the one switch ends them all and
+//! refuses new ones until it is off again.
+
+mod log;
+mod routes;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::time::Duration;
+
+use authority::tokens::Attachments;
+use contract::events::PlatformEvent;
+use contract::sensors::{
+    CaptureChunk, Computer, ComputerReport, DesktopContext, Sensor, SensorAct, SensorOp,
+    SensorRequest, SensorUse, SensorsState,
+};
+use serde_json::{Map, Value, json};
+use store::clock::now_iso;
+use tokio::sync::oneshot;
+use toolkit::files::atomic_write;
+
+pub use routes::routes;
+
+/// How long the window that serves may take over one request.
+const ANSWER: Duration = Duration::from_secs(60);
+/// How long an action stays among the uses after it ran.
+const ACT_SHOWN: Duration = Duration::from_secs(3);
+
+pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
+
+/// The apps' backends, as the broker reaches them.
+pub trait Backends: Send + Sync {
+    /// Tells an app's running backend an event.
+    fn event(&self, app: &str, name: &str, data: Value);
+    /// The app holds no capture or watch any more.
+    fn released(&self, app: &str);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Capture,
+    Watch,
+    Act,
+}
+
+#[derive(Debug, Clone)]
+struct Use {
+    id: String,
+    app: String,
+    sensor: Sensor,
+    since: String,
+    kind: Kind,
+    /// The window that serves it.
+    attachment: String,
+}
+
+type Answer = Result<Value, String>;
+
+#[derive(Default)]
+struct Held {
+    stopped: bool,
+    /// The computers by the window that reported each, the current last.
+    computers: Vec<(String, ComputerReport)>,
+    uses: Vec<Use>,
+    pending: HashMap<String, (String, oneshot::Sender<Answer>)>,
+}
+
+pub struct Sensors {
+    file: PathBuf,
+    log: log::UseLog,
+    attachments: Arc<Attachments>,
+    emit: Emit,
+    held: Mutex<Held>,
+    backends: OnceLock<Arc<dyn Backends>>,
+    me: Weak<Sensors>,
+}
+
+/// The words of a refusal while the switch is on.
+const STOPPED: &str = "the person stopped all sensors and actions";
+
+impl Sensors {
+    /// The broker, with the switch as `sensors.json` keeps it and the log
+    /// in `sensors.jsonl`, both in the data root.
+    pub fn open(data_root: &Path, attachments: Arc<Attachments>, emit: Emit) -> Arc<Sensors> {
+        let file = data_root.join("sensors.json");
+        let stopped = std::fs::read(&file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .and_then(|v| v.get("stopped").and_then(Value::as_bool))
+            .unwrap_or(false);
+        Arc::new_cyclic(|me| Sensors {
+            file,
+            log: log::UseLog::open(data_root.join("sensors.jsonl")),
+            attachments,
+            emit,
+            held: Mutex::new(Held {
+                stopped,
+                ..Held::default()
+            }),
+            backends: OnceLock::new(),
+            me: me.clone(),
+        })
+    }
+
+    pub fn set_backends(&self, backends: Arc<dyn Backends>) {
+        let _ = self.backends.set(backends);
+    }
+
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn changed(&self) {
+        (self.emit)(PlatformEvent::SensorsChanged);
+    }
+
+    fn tell(&self, app: &str, name: &str, data: Value) {
+        if let Some(backends) = self.backends.get() {
+            backends.event(app, name, data);
+        }
+    }
+
+    pub fn state(&self) -> SensorsState {
+        let held = self.held();
+        let last = held.computers.len().saturating_sub(1);
+        SensorsState {
+            stopped: held.stopped,
+            active: held
+                .uses
+                .iter()
+                .map(|u| SensorUse {
+                    id: u.id.clone(),
+                    app: u.app.clone(),
+                    sensor: u.sensor,
+                    since: u.since.clone(),
+                })
+                .collect(),
+            computers: held
+                .computers
+                .iter()
+                .enumerate()
+                .map(|(at, (attachment, report))| Computer {
+                    attachment: attachment.clone(),
+                    name: report.name.clone(),
+                    os: report.os.clone(),
+                    abilities: report.abilities.clone(),
+                    current: at == last,
+                })
+                .collect(),
+        }
+    }
+
+    /// Whether an app holds a capture or a watch, which keeps its backend
+    /// up.
+    pub fn holds(&self, app: &str) -> bool {
+        self.held()
+            .uses
+            .iter()
+            .any(|u| u.app == app && u.kind != Kind::Act)
+    }
+
+    /// The window that serves a sensor now, or why none does.
+    fn serving(&self, sensor: Sensor) -> Result<String, String> {
+        let held = self.held();
+        if held.stopped {
+            return Err(STOPPED.into());
+        }
+        let Some((attachment, report)) = held.computers.last() else {
+            return Err("no Hearthscale window is open on a computer to serve it".into());
+        };
+        match report.abilities.iter().find(|a| a.sensor == sensor) {
+            Some(ability) if ability.available => Ok(attachment.clone()),
+            Some(ability) => Err(ability
+                .reason
+                .clone()
+                .unwrap_or_else(|| format!("{} cannot serve {}", report.name, sensor.as_str()))),
+            None => Err(format!(
+                "{} does not offer {}",
+                report.name,
+                sensor.as_str()
+            )),
+        }
+    }
+
+    /// The window that serves a sensor, or the refusal, logged.
+    fn served(&self, app: &str, sensor: Sensor) -> Result<String, String> {
+        self.serving(sensor).inspect_err(|words| {
+            self.log
+                .record(app, sensor, SensorAct::Refused, Some(words.clone()));
+        })
+    }
+
+    /// Adds a use unless the switch went on meanwhile.
+    fn begin(
+        &self,
+        app: &str,
+        sensor: Sensor,
+        kind: Kind,
+        attachment: &str,
+    ) -> Result<String, String> {
+        let id = format!(
+            "{}-{}",
+            match kind {
+                Kind::Capture => "capture",
+                Kind::Watch => "watch",
+                Kind::Act => "act",
+            },
+            uuid::Uuid::new_v4()
+        );
+        {
+            let mut held = self.held();
+            if held.stopped {
+                return Err(STOPPED.into());
+            }
+            held.uses.push(Use {
+                id: id.clone(),
+                app: app.into(),
+                sensor,
+                since: now_iso(),
+                kind,
+                attachment: attachment.into(),
+            });
+        }
+        self.changed();
+        Ok(id)
+    }
+
+    /// Removes the uses that match and answers them.
+    fn take(&self, matches: impl Fn(&Use) -> bool) -> Vec<Use> {
+        let taken: Vec<Use> = {
+            let mut held = self.held();
+            let (taken, kept) = held.uses.drain(..).partition(|u| matches(u));
+            held.uses = kept;
+            taken
+        };
+        if !taken.is_empty() {
+            self.changed();
+        }
+        taken
+    }
+
+    /// Tells the backends of apps that hold nothing any more.
+    fn release(&self, apps: impl IntoIterator<Item = String>) {
+        let Some(backends) = self.backends.get() else {
+            return;
+        };
+        for app in apps {
+            if !self.holds(&app) {
+                backends.released(&app);
+            }
+        }
+    }
+
+    /// One request to a window, answered or failed in words.
+    async fn ask(
+        &self,
+        attachment: &str,
+        app: &str,
+        op: SensorOp,
+        args: Map<String, Value>,
+    ) -> Answer {
+        let id = uuid::Uuid::new_v4().to_string();
+        let (answer, answered) = oneshot::channel();
+        self.held()
+            .pending
+            .insert(id.clone(), (attachment.to_string(), answer));
+        (self.emit)(PlatformEvent::SensorRequest {
+            request: SensorRequest {
+                id: id.clone(),
+                app: app.into(),
+                op,
+                args,
+            },
+            to: attachment.into(),
+        });
+        let answer = tokio::time::timeout(ANSWER, answered).await;
+        self.held().pending.remove(&id);
+        match answer {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(_)) => Err("the window that serves the sensors closed".into()),
+            Err(_) => Err("the window that serves the sensors did not answer in time".into()),
+        }
+    }
+
+    /// Starts a capture of a sensor for an app; answers its id.
+    pub async fn capture(
+        &self,
+        app: &str,
+        sensor: Sensor,
+        mut args: Map<String, Value>,
+    ) -> Result<String, String> {
+        if !matches!(
+            sensor,
+            Sensor::Microphone | Sensor::SystemSound | Sensor::Screen
+        ) {
+            return Err(format!("{} is not captured", sensor.as_str()));
+        }
+        let attachment = self.served(app, sensor)?;
+        let id = self.begin(app, sensor, Kind::Capture, &attachment)?;
+        args.insert("capture".into(), json!(id));
+        args.insert("source".into(), json!(sensor.as_str()));
+        match self
+            .ask(&attachment, app, SensorOp::CaptureStart, args)
+            .await
+        {
+            Ok(_) => {
+                self.log.record(app, sensor, SensorAct::Started, None);
+                Ok(id)
+            }
+            Err(words) => {
+                self.take(|u| u.id == id);
+                self.log
+                    .record(app, sensor, SensorAct::Refused, Some(words.clone()));
+                self.release([app.to_string()]);
+                Err(words)
+            }
+        }
+    }
+
+    /// Stops an app's capture; answers whether it ran.
+    pub async fn stop_capture(&self, app: &str, capture: &str) -> bool {
+        let taken = self.take(|u| u.id == capture && u.app == app && u.kind == Kind::Capture);
+        let Some(stopped) = taken.into_iter().next() else {
+            return false;
+        };
+        let args = Map::from_iter([("capture".to_string(), json!(capture))]);
+        let _ = self
+            .ask(&stopped.attachment, app, SensorOp::CaptureStop, args)
+            .await;
+        self.log
+            .record(app, stopped.sensor, SensorAct::Stopped, None);
+        self.release([app.to_string()]);
+        true
+    }
+
+    /// What other programs show now.
+    pub async fn context(&self, app: &str) -> Result<Value, String> {
+        let attachment = self.served(app, Sensor::Context)?;
+        let read = self
+            .ask(&attachment, app, SensorOp::ContextRead, Map::new())
+            .await;
+        match &read {
+            Ok(_) => self.log.record(app, Sensor::Context, SensorAct::Read, None),
+            Err(words) => self.log.record(
+                app,
+                Sensor::Context,
+                SensorAct::Refused,
+                Some(words.clone()),
+            ),
+        }
+        read
+    }
+
+    /// Tells the app each change of what other programs show, from now on.
+    pub async fn watch(&self, app: &str) -> Result<(), String> {
+        if self
+            .held()
+            .uses
+            .iter()
+            .any(|u| u.app == app && u.kind == Kind::Watch)
+        {
+            return Ok(());
+        }
+        let attachment = self.served(app, Sensor::Context)?;
+        let id = self.begin(app, Sensor::Context, Kind::Watch, &attachment)?;
+        match self
+            .ask(&attachment, app, SensorOp::ContextWatch, Map::new())
+            .await
+        {
+            Ok(_) => {
+                self.log
+                    .record(app, Sensor::Context, SensorAct::Started, None);
+                Ok(())
+            }
+            Err(words) => {
+                self.take(|u| u.id == id);
+                self.log.record(
+                    app,
+                    Sensor::Context,
+                    SensorAct::Refused,
+                    Some(words.clone()),
+                );
+                self.release([app.to_string()]);
+                Err(words)
+            }
+        }
+    }
+
+    /// Ends an app's watch; answers whether it watched.
+    pub async fn unwatch(&self, app: &str) -> bool {
+        let taken = self.take(|u| u.app == app && u.kind == Kind::Watch);
+        let Some(ended) = taken.into_iter().next() else {
+            return false;
+        };
+        self.unwatch_unless_watched(&ended.attachment, app).await;
+        self.log
+            .record(app, Sensor::Context, SensorAct::Stopped, None);
+        self.release([app.to_string()]);
+        true
+    }
+
+    /// Tells a window to stop reporting changes once no app watches there.
+    async fn unwatch_unless_watched(&self, attachment: &str, app: &str) {
+        let watched = self
+            .held()
+            .uses
+            .iter()
+            .any(|u| u.attachment == attachment && u.kind == Kind::Watch);
+        if !watched {
+            let _ = self
+                .ask(attachment, app, SensorOp::ContextUnwatch, Map::new())
+                .await;
+        }
+    }
+
+    /// Types, pastes or presses keys in the program in front, for an app.
+    pub async fn act(
+        &self,
+        app: &str,
+        op: SensorOp,
+        args: Map<String, Value>,
+    ) -> Result<(), String> {
+        let detail = match op {
+            SensorOp::Type | SensorOp::Paste => {
+                let count = args
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .map_or(0, |text| text.chars().count());
+                let verb = if op == SensorOp::Type {
+                    "typed"
+                } else {
+                    "pasted"
+                };
+                format!("{verb} {count} characters")
+            }
+            SensorOp::Keys => format!(
+                "pressed {}",
+                args.get("keys")
+                    .and_then(Value::as_array)
+                    .map(|keys| {
+                        keys.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+                    .unwrap_or_default()
+            ),
+            _ => return Err("an action types, pastes or presses keys".into()),
+        };
+        let attachment = self.served(app, Sensor::Actions)?;
+        let id = self.begin(app, Sensor::Actions, Kind::Act, &attachment)?;
+        let acted = self.ask(&attachment, app, op, args).await;
+        match &acted {
+            Ok(_) => self
+                .log
+                .record(app, Sensor::Actions, SensorAct::Acted, Some(detail)),
+            Err(words) => self.log.record(
+                app,
+                Sensor::Actions,
+                SensorAct::Refused,
+                Some(format!("{detail}: {words}")),
+            ),
+        }
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(ACT_SHOWN).await;
+            if let Some(sensors) = me.upgrade() {
+                sensors.take(|u| u.id == id);
+            }
+        });
+        acted.map(|_| ())
+    }
+
+    /// Ends what an app's backend holds as it stops.
+    pub fn end_app(&self, app: &str) {
+        let ended = self.take(|u| u.app == app && u.kind != Kind::Act);
+        self.wind_down(ended, "its app stopped", false, true);
+    }
+
+    /// Ends uses: with `tell` each backend hears the reason, and with
+    /// `windows` each capture stops on its window and each window that no
+    /// app watches any more stops reporting.
+    fn wind_down(&self, ended: Vec<Use>, reason: &str, tell: bool, windows: bool) {
+        for one in &ended {
+            self.log.record(
+                &one.app,
+                one.sensor,
+                SensorAct::Stopped,
+                Some(reason.into()),
+            );
+            if tell {
+                match one.kind {
+                    Kind::Capture => self.tell(
+                        &one.app,
+                        "capture.ended",
+                        json!({ "capture": one.id, "reason": reason }),
+                    ),
+                    Kind::Watch => {
+                        self.tell(&one.app, "desktop.ended", json!({ "reason": reason }))
+                    }
+                    Kind::Act => {}
+                }
+            }
+            let Some(sensors) = self.me.upgrade().filter(|_| windows) else {
+                continue;
+            };
+            let one = one.clone();
+            tokio::spawn(async move {
+                match one.kind {
+                    Kind::Capture => {
+                        let args = Map::from_iter([("capture".to_string(), json!(one.id))]);
+                        let _ = sensors
+                            .ask(&one.attachment, &one.app, SensorOp::CaptureStop, args)
+                            .await;
+                    }
+                    Kind::Watch => {
+                        sensors
+                            .unwatch_unless_watched(&one.attachment, &one.app)
+                            .await;
+                    }
+                    Kind::Act => {}
+                }
+            });
+        }
+        self.release(ended.into_iter().map(|u| u.app));
+    }
+
+    /// The one switch: on, every capture and watch ends and nothing new
+    /// starts.
+    pub fn set_stopped(&self, stopped: bool) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(&json!({ "stopped": stopped }))
+            .map_err(|e| e.to_string())?;
+        atomic_write(&self.file, format!("{text}\n").as_bytes())
+            .map_err(|e| format!("{}: {e}", self.file.display()))?;
+        self.held().stopped = stopped;
+        self.changed();
+        if stopped {
+            let ended = self.take(|_| true);
+            self.wind_down(ended, STOPPED, true, true);
+        }
+        Ok(())
+    }
+
+    /// A window reported its computer, which serves from now on.
+    fn report(&self, attachment: &str, report: ComputerReport) {
+        {
+            let mut held = self.held();
+            held.computers.retain(|(id, _)| id != attachment);
+            held.computers.push((attachment.into(), report));
+        }
+        self.changed();
+    }
+
+    /// A window ended: its computer goes, the uses it served end, and the
+    /// requests it held fail.
+    pub fn ended(&self, attachment: &str) {
+        let had = {
+            let mut held = self.held();
+            let before = held.computers.len();
+            held.computers.retain(|(id, _)| id != attachment);
+            held.pending.retain(|_, (to, _)| to != attachment);
+            before != held.computers.len()
+        };
+        let ended = self.take(|u| u.attachment == attachment);
+        if had {
+            self.changed();
+        }
+        let ended: Vec<Use> = ended.into_iter().filter(|u| u.kind != Kind::Act).collect();
+        self.wind_down(ended, "the window that served it closed", true, false);
+    }
+
+    /// A window's answer to a request it was sent.
+    fn answer(&self, id: &str, attachment: &str, answer: Answer) -> Result<bool, String> {
+        let mut held = self.held();
+        match held.pending.get(id) {
+            Some((to, _)) if to != attachment => {
+                return Err("the request went to another window".into());
+            }
+            Some(_) => {}
+            None => return Ok(false),
+        }
+        if let Some((_, sender)) = held.pending.remove(id) {
+            let _ = sender.send(answer);
+        }
+        Ok(true)
+    }
+
+    /// A part of a capture from the window that runs it.
+    fn chunk(&self, attachment: &str, capture: &str, chunk: CaptureChunk) -> Result<(), String> {
+        let held = self
+            .held()
+            .uses
+            .iter()
+            .find(|u| u.id == capture && u.kind == Kind::Capture)
+            .cloned();
+        let Some(running) = held else {
+            return Err(format!("no capture {capture} runs"));
+        };
+        if running.attachment != attachment {
+            return Err("the capture runs on another window".into());
+        }
+        match chunk {
+            CaptureChunk::Ended { reason } => {
+                self.take(|u| u.id == capture);
+                self.log.record(
+                    &running.app,
+                    running.sensor,
+                    SensorAct::Stopped,
+                    Some(reason.clone()),
+                );
+                self.tell(
+                    &running.app,
+                    "capture.ended",
+                    json!({ "capture": capture, "reason": reason }),
+                );
+                self.release([running.app]);
+            }
+            part => {
+                let mut data = serde_json::to_value(part).map_err(|e| e.to_string())?;
+                if let Some(fields) = data.as_object_mut() {
+                    fields.insert("capture".into(), json!(capture));
+                }
+                self.tell(&running.app, "capture.chunk", data);
+            }
+        }
+        Ok(())
+    }
+
+    /// A change of what other programs show, for the apps that watch it
+    /// on that window; answers whether any does.
+    fn context_changed(&self, attachment: &str, context: &DesktopContext) -> bool {
+        let watchers: Vec<String> = self
+            .held()
+            .uses
+            .iter()
+            .filter(|u| u.attachment == attachment && u.kind == Kind::Watch)
+            .map(|u| u.app.clone())
+            .collect();
+        let Ok(data) = serde_json::to_value(context) else {
+            return false;
+        };
+        let watched = !watchers.is_empty();
+        for app in watchers {
+            self.tell(&app, "desktop.change", data.clone());
+        }
+        watched
+    }
+
+    /// Whether a window may serve: one that draws cards and holds the
+    /// event stream its requests arrive on.
+    fn can_serve(&self, attachment: &str) -> bool {
+        self.attachments
+            .get(attachment)
+            .is_some_and(|a| a.commands && self.attachments.has_stream(attachment))
+    }
+}

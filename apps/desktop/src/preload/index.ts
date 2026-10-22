@@ -12,6 +12,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame, type IpcRendererEvent } from 'electron';
 import type { Answer, Mount } from '@hearthscale/client';
+import type { ComputerReport, SensorRequest } from '@hearthscale/contract';
 import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
@@ -138,6 +139,13 @@ const bridge = {
   /** The platform through the main process, which holds this window's
    *  attachment: one request with a JSON answer, one streamed answer, and
    *  the daemon's state with the Restart a crash bar offers. */
+  /** This computer's sensors and actions, which the main process serves
+   *  but for the microphone and the sound the computer plays. */
+  sensors: {
+    report: (): Promise<ComputerReport> => ipcRenderer.invoke('hs:sensors:report'),
+    perform: (request: SensorRequest): Promise<unknown> =>
+      ipcRenderer.invoke('hs:sensors:perform', request),
+  },
   platform: {
     request: (method: string, path: string, body?: unknown): Promise<Answer> =>
       ipcRenderer.invoke('hs:platform:request', method, path, body),

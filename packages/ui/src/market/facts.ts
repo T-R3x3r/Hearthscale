@@ -40,6 +40,11 @@ const USES_WORDS: Record<Uses, string> = {
   'surfaces.open': 'Opens apps beside itself',
   peers: 'Talks to itself on other computers, in rooms you open or join',
   index: 'Keeps text it can search, with your models, on this computer',
+  'capture.microphone': 'Hears your microphone',
+  'capture.system-sound': 'Hears the sound your computer plays',
+  'capture.screen': 'Sees your screen',
+  'desktop.context': 'Reads which program is in front, the selected text and the clipboard',
+  'desktop.actions': 'Types into other apps',
 };
 
 const PERMISSION_WORDS: Record<ViewPermission, string> = {

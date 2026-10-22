@@ -12,6 +12,7 @@ use serde_with::skip_serializing_none;
 
 use crate::manifest::ChatIconRole;
 use crate::schema::JsNumber;
+use crate::sensors::Sensor;
 
 /// The major of the app manifest format.
 pub const MANIFEST_API: u32 = 6;
@@ -865,6 +866,16 @@ pub enum Uses {
     Peers,
     #[serde(rename = "index")]
     Index,
+    #[serde(rename = "capture.microphone")]
+    CaptureMicrophone,
+    #[serde(rename = "capture.system-sound")]
+    CaptureSystemSound,
+    #[serde(rename = "capture.screen")]
+    CaptureScreen,
+    #[serde(rename = "desktop.context")]
+    DesktopContext,
+    #[serde(rename = "desktop.actions")]
+    DesktopActions,
 }
 
 impl EnvironmentKind {
@@ -900,6 +911,22 @@ impl Uses {
             Uses::SurfacesOpen => "surfaces.open",
             Uses::Peers => "peers",
             Uses::Index => "index",
+            Uses::CaptureMicrophone => "capture.microphone",
+            Uses::CaptureSystemSound => "capture.system-sound",
+            Uses::CaptureScreen => "capture.screen",
+            Uses::DesktopContext => "desktop.context",
+            Uses::DesktopActions => "desktop.actions",
+        }
+    }
+
+    /// The namespace of a sensor or an action.
+    pub fn of_sensor(sensor: Sensor) -> Uses {
+        match sensor {
+            Sensor::Microphone => Uses::CaptureMicrophone,
+            Sensor::SystemSound => Uses::CaptureSystemSound,
+            Sensor::Screen => Uses::CaptureScreen,
+            Sensor::Context => Uses::DesktopContext,
+            Sensor::Actions => Uses::DesktopActions,
         }
     }
 }

@@ -147,6 +147,11 @@ const USES = [
   'surfaces.open',
   'peers',
   'index',
+  'capture.microphone',
+  'capture.system-sound',
+  'capture.screen',
+  'desktop.context',
+  'desktop.actions',
 ] as const;
 
 /** Where a surface appears: `rail` gives the app its rail button, which

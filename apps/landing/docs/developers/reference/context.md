@@ -76,20 +76,23 @@ the file's name as its path.
 
 ## Assets, store, secrets and sign-in {#assets-and-state}
 
-| Member                                                      | Needs     | What it does                                                                                                                 |
-| ----------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `ctx.assets.get(id, range?)`                                |           | `{ bytes, mediaType }` of an asset that the app or one of its conversations holds, or a `{ offset, length }` slice.          |
-| `ctx.assets.put(bytes, mediaType, name?)`                   |           | Stores bytes or text and returns the asset id.                                                                               |
-| `ctx.assets.import(path, mediaType)`                        | `roots`   | Copies a file out of a mount into the store.                                                                                 |
-| `ctx.assets.release(id)`                                    |           | Drops the app's reference to the asset.                                                                                      |
-| `ctx.store.get(key)`, `set`, `delete`                       | `store`   | The app's JSON values, which its views share. `null` for a key never set.                                                    |
-| `ctx.index.put(document)`, `remove(source)`                 | `index`   | The app's documents in the shared index. See [Search](/docs/developers/apps/search).                                         |
-| `ctx.index.search(query, limit?)`                           | `index`   | The passages that best answer the query, best first.                                                                         |
-| `ctx.index.watch(path)`, `unwatch(path)`                    | `index`   | Keeps the text files at or under a mount path in the index.                                                                  |
-| `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)` | `secrets` | The keychain. `null` for a name never set.                                                                                   |
-| `ctx.oauth.login(request)`                                  | `oauth`   | Signs the user in to a service. Returns `true` once a token covers the scopes. See [Sign in](/docs/developers/apps/sign-in). |
-| `ctx.oauth.token(issuer)`                                   | `oauth`   | The access token, refreshed past half its lifetime. `null` when the app must sign in again.                                  |
-| `ctx.oauth.logout(issuer)`                                  | `oauth`   | Forgets the tokens, and revokes them where the issuer supports it. Returns a message when the service may still hold access. |
+| Member                                                                               | Needs             | What it does                                                                                                                 |
+| ------------------------------------------------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.assets.get(id, range?)`                                                         |                   | `{ bytes, mediaType }` of an asset that the app or one of its conversations holds, or a `{ offset, length }` slice.          |
+| `ctx.assets.put(bytes, mediaType, name?)`                                            |                   | Stores bytes or text and returns the asset id.                                                                               |
+| `ctx.assets.import(path, mediaType)`                                                 | `roots`           | Copies a file out of a mount into the store.                                                                                 |
+| `ctx.assets.release(id)`                                                             |                   | Drops the app's reference to the asset.                                                                                      |
+| `ctx.store.get(key)`, `set`, `delete`                                                | `store`           | The app's JSON values, which its views share. `null` for a key never set.                                                    |
+| `ctx.index.put(document)`, `remove(source)`                                          | `index`           | The app's documents in the shared index. See [Search](/docs/developers/apps/search).                                         |
+| `ctx.index.search(query, limit?)`                                                    | `index`           | The passages that best answer the query, best first.                                                                         |
+| `ctx.index.watch(path)`, `unwatch(path)`                                             | `index`           | Keeps the text files at or under a mount path in the index.                                                                  |
+| `ctx.capture.start(source, options?)`, `stop(capture)`, `on('chunk' \| 'ended', fn)` | `capture.*`       | Sound or pictures of the person's computer. See [Capture](/docs/developers/apps/sensors).                                    |
+| `ctx.desktop.context()`, `watch()`, `unwatch()`, `on('change' \| 'ended', fn)`       | `desktop.context` | What other programs show.                                                                                                    |
+| `ctx.desktop.type(text)`, `paste(text)`, `keys(keys)`                                | `desktop.actions` | Types into the program in front.                                                                                             |
+| `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)`                          | `secrets`         | The keychain. `null` for a name never set.                                                                                   |
+| `ctx.oauth.login(request)`                                                           | `oauth`           | Signs the user in to a service. Returns `true` once a token covers the scopes. See [Sign in](/docs/developers/apps/sign-in). |
+| `ctx.oauth.token(issuer)`                                                            | `oauth`           | The access token, refreshed past half its lifetime. `null` when the app must sign in again.                                  |
+| `ctx.oauth.logout(issuer)`                                                           | `oauth`           | Forgets the tokens, and revokes them where the issuer supports it. Returns a message when the service may still hold access. |
 
 ## Network and programs
 

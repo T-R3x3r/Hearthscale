@@ -13,6 +13,7 @@ use crate::backend::SurfaceAnswer;
 use crate::models::ModelEvent;
 use crate::peers::Room;
 use crate::schema::{JsNumber, True};
+use crate::sensors::SensorRequest;
 use crate::session::Entry;
 use crate::surface::{Hello, SurfaceAttachment};
 
@@ -209,6 +210,13 @@ pub enum PlatformEvent {
     /// executor.
     #[serde(rename = "surface.command")]
     SurfaceCommand { command: SurfaceCommand, to: String },
+    /// A request for the one attachment `to` names: the window that serves
+    /// the sensors of its computer.
+    #[serde(rename = "sensors.request")]
+    SensorRequest { request: SensorRequest, to: String },
+    /// What the sensors run, the switch or the computers changed.
+    #[serde(rename = "sensors.changed")]
+    SensorsChanged,
     #[serde(rename = "text.delta")]
     TextDelta {
         session: String,

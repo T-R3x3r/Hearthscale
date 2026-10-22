@@ -27,7 +27,7 @@ import {
   webContents,
   type WebContents,
 } from 'electron';
-import { APP_ID_PATTERN, themeColor } from '@hearthscale/contract';
+import { APP_ID_PATTERN, themeColor, type SensorRequest } from '@hearthscale/contract';
 import { comboOf, commandIn } from '../shared/commands.ts';
 import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
@@ -64,6 +64,7 @@ protocol.registerSchemesAsPrivileged([
 import { LoginStart } from './login-start.ts';
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
+import { ComputerSensors } from './sensors.ts';
 import createShotEncoder from './shot-png.ts?nodeWorker';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
 import { Updates } from './updates.ts';
@@ -338,6 +339,10 @@ async function start(): Promise<void> {
     if (state.kind === 'running' || state.kind === 'attached') telemetry.serverUp();
     if (!quitting && !win.isDestroyed()) win.webContents.send('hs:server:changed', state);
   });
+  const sensors = new ComputerSensors(platform, () => daemon.windowClient());
+  answer('hs:sensors:report', () => sensors.report());
+  answer('hs:sensors:perform', (_event, request: SensorRequest) => sensors.perform(request));
+  halts.push(() => sensors.stopAll());
   answer('hs:telemetry:state', () => telemetry.state());
   answer('hs:telemetry:share', (_event, on: unknown) => telemetry.setSharing(on === true));
   hear('hs:telemetry:record', (_event, recorded: unknown) => telemetry.fromWindow(recorded));

@@ -2,8 +2,66 @@
  *  such a start from one the person made. */
 export const LOGIN_ARG = '--login';
 
-/** The client's per-OS paths and its start at sign-in, one implementation
- *  per operating system. */
+/** Other programs on the computer, as far as the OS lets the client read
+ *  them and type into them. */
+export interface Desktop {
+  /** Why the program in front cannot be read here; null where it can. */
+  readonly frontReason: string | null;
+  /** Why no other program can be typed into here; null where it can. */
+  readonly typingReason: string | null;
+  /** The program in front and the title of its window, as far as known. */
+  front(): { program?: string; window?: string };
+  /** Types text into the focused field of the program in front. */
+  type(text: string): Promise<void>;
+  /** Presses one combination of keys. */
+  press(combination: Combination): Promise<void>;
+}
+
+/** The keys a combination names by word; any other key is one
+ *  character. */
+export const KEY_NAMES = [
+  'enter',
+  'tab',
+  'escape',
+  'backspace',
+  'delete',
+  'insert',
+  'space',
+  'up',
+  'down',
+  'left',
+  'right',
+  'home',
+  'end',
+  'pageup',
+  'pagedown',
+  'f1',
+  'f2',
+  'f3',
+  'f4',
+  'f5',
+  'f6',
+  'f7',
+  'f8',
+  'f9',
+  'f10',
+  'f11',
+  'f12',
+] as const;
+
+export type KeyName = (typeof KEY_NAMES)[number];
+
+export const MODIFIER_NAMES = ['ctrl', 'shift', 'alt', 'meta'] as const;
+
+/** A key with the modifiers held while it is pressed. */
+export interface Combination {
+  modifiers: (typeof MODIFIER_NAMES)[number][];
+  /** A named key or one character. */
+  key: KeyName | string;
+}
+
+/** The client's per-OS paths, its start at sign-in and its reach into
+ *  other programs, one implementation per operating system. */
 export interface Platform {
   /** The client's folder, `Hearthscale/desktop` in the OS's per-user
    *  app-data location; the shared folder sits beside it. */
@@ -17,6 +75,8 @@ export interface Platform {
   renewLoginEntry(): Promise<void>;
   /** Whether this process is the OS's start at sign-in. */
   startedAtLogin(): boolean;
+  /** Other programs, opened at the first call. */
+  desktop(): Desktop;
 }
 
 export async function loadPlatform(): Promise<Platform> {

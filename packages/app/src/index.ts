@@ -19,6 +19,7 @@ import type {
   CompletionRequest,
   CompletionStop,
   Content,
+  DesktopContext,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
@@ -81,6 +82,7 @@ export type {
   CompletionRequest,
   CompletionStop,
   Content,
+  DesktopContext,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
@@ -143,6 +145,29 @@ export interface Connection {
   on(event: 'end' | 'closed', fn: () => void): () => void;
   on(event: 'error', fn: (error: { code: string; message: string }) => void): () => void;
 }
+
+/** A part of a capture: sound as 16-bit little-endian mono PCM with its
+ *  loudness in dBFS and whether it holds a voice, or one picture of the
+ *  screen. */
+export type CapturedPart =
+  | {
+      capture: string;
+      kind: 'audio';
+      seq: number;
+      pcm: Uint8Array;
+      rate: number;
+      level: number;
+      voice: boolean;
+    }
+  | {
+      capture: string;
+      kind: 'frame';
+      seq: number;
+      image: Uint8Array;
+      mediaType: string;
+      width: number;
+      height: number;
+    };
 
 /** A sandboxed run of one program in the app's environment. */
 export interface Run {
@@ -233,6 +258,47 @@ export interface AppContext {
   };
   events?: {
     emit(event: AppEvent): Promise<void>;
+  };
+  capture?: {
+    /** Starts capturing a source of the person's computer, which the
+     *  manifest's `uses` names as `capture.<source>`, and answers the
+     *  capture's id. Sound comes as 16 kHz mono 16-bit PCM in parts of
+     *  about half a second; the screen as a JPEG picture every `interval`
+     *  ms (1000 unless named, at least 250), cut to `region` when named.
+     *  Rejects with the reason when the person stopped all sensors or the
+     *  computer cannot serve the source. A capture keeps the backend up. */
+    start(
+      source: 'microphone' | 'system-sound' | 'screen',
+      options?: {
+        interval?: number;
+        region?: { x: number; y: number; width: number; height: number };
+      },
+    ): Promise<string>;
+    /** Answers whether the capture ran. */
+    stop(capture: string): Promise<boolean>;
+    on(event: 'chunk', fn: (part: CapturedPart) => void): () => void;
+    /** A capture the app did not stop ended: the person stopped all
+     *  sensors, or the window that captured closed. */
+    on(event: 'ended', fn: (ended: { capture: string; reason: string }) => void): () => void;
+  };
+  /** Other programs on the person's computer: what they show, with
+   *  `desktop.context`, and typing into the one in front, with
+   *  `desktop.actions`. */
+  desktop?: {
+    context?(): Promise<DesktopContext>;
+    /** Calls `on('change')` with each change from now on, and keeps the
+     *  backend up. */
+    watch?(): Promise<void>;
+    unwatch?(): Promise<boolean>;
+    on?(event: 'change', fn: (context: DesktopContext) => void): () => void;
+    on?(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
+    /** Types the text into the focused field of the program in front. */
+    type?(text: string): Promise<void>;
+    /** Pastes the text there through the clipboard, which it restores. */
+    paste?(text: string): Promise<void>;
+    /** Presses each combination in turn, such as `ctrl+a` or `enter`: a
+     *  key with `ctrl`, `shift`, `alt` or `meta` before it. */
+    keys?(keys: string[]): Promise<void>;
   };
   /** The shared index, where the app finds again what it put and the
    *  text files of the places it watches. */

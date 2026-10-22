@@ -445,6 +445,7 @@ impl Hosts {
                 idle.abort();
             }
             watch.end_requests();
+            hosts.options.deps.sensors.end_app(&watch.app);
             let relay = &hosts.options.deps.relay;
             relay.close_all(&watch.isolate.relay_owner()).await;
             if !watch.stopping.load(Ordering::SeqCst) {
@@ -506,7 +507,10 @@ impl Hosts {
         if let Some(timer) = idle.take() {
             timer.abort();
         }
-        if is_service(&running.manifest) || running.busy() {
+        if is_service(&running.manifest)
+            || running.busy()
+            || self.options.deps.sensors.holds(&running.app)
+        {
             return;
         }
         let hosts = self.me.clone();
@@ -762,6 +766,15 @@ impl Hosts {
         });
     }
 
+    /// An app holds no sensor any more: its backend waits out its idle
+    /// time.
+    pub fn released(&self, app: &str) {
+        let running = locked(&self.running).get(app).cloned();
+        if let Some(running) = running {
+            self.arm_idle(&running);
+        }
+    }
+
     /// Tells every running backend an event.
     pub fn event_all(&self, name: &str, data: &Value) {
         let running: Vec<Arc<Running>> = locked(&self.running).values().cloned().collect();
@@ -786,6 +799,7 @@ impl Hosts {
         )
         .await;
         running.end_requests();
+        self.options.deps.sensors.end_app(app);
         running.isolate.close("the app host ended");
         let relay = &self.options.deps.relay;
         relay.close_all(&running.isolate.relay_owner()).await;

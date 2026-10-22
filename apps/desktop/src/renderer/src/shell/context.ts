@@ -17,6 +17,7 @@ import type { PanelsState } from './panels.tsx';
 import type { PlatformState } from './platform.ts';
 import type { TicketsState } from './rooms.tsx';
 import type { SessionsState } from './sessions.tsx';
+import type { SensorsWindow } from './sensors.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export interface ShellState {
@@ -36,6 +37,7 @@ export interface ShellState {
   modals: ModalsState;
   asks: AsksState;
   commands: CommandsState;
+  sensors: SensorsWindow;
 }
 
 export const ShellContext = createContext<ShellState | null>(null);

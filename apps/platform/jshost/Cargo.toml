@@ -23,6 +23,7 @@ axum.workspace = true
 uuid.workspace = true
 models.workspace = true
 index.workspace = true
+sensors.workspace = true
 peers.workspace = true
 tokio-util.workspace = true
 futures-util.workspace = true

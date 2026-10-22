@@ -714,6 +714,14 @@ export type PlatformEvent =
       type: 'surface.command';
     }
   | {
+      request: SensorRequest;
+      to: string;
+      type: 'sensors.request';
+    }
+  | {
+      type: 'sensors.changed';
+    }
+  | {
       session: string;
       turn: string;
       partId: string;
@@ -866,6 +874,18 @@ export type PlatformEvent =
  * of the person; `close` ends it.
  */
 export type SurfaceOp = 'navigate' | 'evaluate' | 'screenshot' | 'show' | 'close';
+/**
+ * What a request asks of the computer that serves the sensors.
+ */
+export type SensorOp =
+  | 'capture.start'
+  | 'capture.stop'
+  | 'context.read'
+  | 'context.watch'
+  | 'context.unwatch'
+  | 'type'
+  | 'paste'
+  | 'keys';
 /**
  * Where an app stands in the catalogue.
  */
@@ -1026,7 +1046,12 @@ export type Uses =
   | 'files.open'
   | 'surfaces.open'
   | 'peers'
-  | 'index';
+  | 'index'
+  | 'capture.microphone'
+  | 'capture.system-sound'
+  | 'capture.screen'
+  | 'desktop.context'
+  | 'desktop.actions';
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own
@@ -1541,6 +1566,45 @@ export type NewProviderKind = 'openai-compatible' | 'hearthd';
  * device.
  */
 export type OAuthGrant = 'loopback' | 'device';
+/**
+ * A sensor or an action an app may use, each one consent line and one
+ * `uses` word.
+ */
+export type Sensor =
+  | 'capture.microphone'
+  | 'capture.system-sound'
+  | 'capture.screen'
+  | 'desktop.context'
+  | 'desktop.actions';
+/**
+ * What an entry of the log of use records.
+ */
+export type SensorAct = 'started' | 'stopped' | 'read' | 'acted' | 'refused';
+/**
+ * A part of a capture, `POST /sensors/captures/<id>`, which the app's
+ * backend hears as `capture.chunk`.
+ */
+export type CaptureChunk =
+  | {
+      seq: number;
+      pcm: string;
+      rate: number;
+      level: number;
+      voice: boolean;
+      kind: 'audio';
+    }
+  | {
+      seq: number;
+      image: string;
+      mediaType: string;
+      width: number;
+      height: number;
+      kind: 'frame';
+    }
+  | {
+      reason: string;
+      kind: 'ended';
+    };
 
 export interface ForkPoint {
   session: string;
@@ -1903,6 +1967,18 @@ export interface SurfaceCommand {
   app: string;
   callId: string;
   op: SurfaceOp;
+  args: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * A request for the window that serves the sensors, answered with
+ * `POST /sensors/requests/<id>`.
+ */
+export interface SensorRequest {
+  id: string;
+  app: string;
+  op: SensorOp;
   args: {
     [k: string]: unknown;
   };
@@ -3956,4 +4032,104 @@ export interface MentionResult {
  */
 export interface SettingsPatch {
   set: SettingValues;
+}
+/**
+ * `GET /sensors`.
+ */
+export interface SensorsState {
+  /**
+   * The one switch: while it is on, nothing captures or acts.
+   */
+  stopped: boolean;
+  active: SensorUse[];
+  computers: Computer[];
+}
+/**
+ * A sensor an app uses now: a capture, a watch of the desktop, or an
+ * action of the last few seconds.
+ */
+export interface SensorUse {
+  id: string;
+  app: string;
+  sensor: Sensor;
+  /**
+   * When the use began, as ISO 8601.
+   */
+  since: string;
+}
+/**
+ * A computer a window reported, by the window's attachment.
+ */
+export interface Computer {
+  attachment: string;
+  name: string;
+  os: string;
+  abilities: Ability[];
+  /**
+   * The computer the sensors run on: the one that reported last.
+   */
+  current: boolean;
+}
+/**
+ * Whether a computer can serve a sensor, and why not.
+ */
+export interface Ability {
+  sensor: Sensor;
+  available: boolean;
+  reason?: string;
+}
+/**
+ * One entry of the log of use, `GET /sensors/log`.
+ */
+export interface SensorLogEntry {
+  /**
+   * As ISO 8601.
+   */
+  at: string;
+  app: string;
+  sensor: Sensor;
+  act: SensorAct;
+  detail?: string;
+}
+/**
+ * What a window reports of its computer with `PUT /sensors/computer`,
+ * which makes it the computer the sensors run on.
+ */
+export interface ComputerReport {
+  name: string;
+  os: string;
+  abilities: Ability[];
+}
+/**
+ * The answer to a request: its value, or the error in words.
+ */
+export interface SensorAnswer {
+  value?: unknown;
+  error?: string;
+}
+/**
+ * What other programs show, as far as the computer can read it.
+ */
+export interface DesktopContext {
+  /**
+   * The program in front.
+   */
+  program?: string;
+  /**
+   * The title of the window in front.
+   */
+  window?: string;
+  /**
+   * The selected text.
+   */
+  selection?: string;
+  clipboard?: string;
+  pointer?: ScreenPoint;
+}
+/**
+ * A point on the screen, in the screen's own pixels.
+ */
+export interface ScreenPoint {
+  x: number;
+  y: number;
 }
