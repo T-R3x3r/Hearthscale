@@ -183,12 +183,6 @@ person's decision or on a step outside the repository.
 - **The Windows sandbox without a helper executable.** The fence starts
   every fenced command through `srt-win.exe`; the platform calls the system
   itself in its place, and no copy of the helper is placed.
-- **Duplicate integration tests.** Six tests, about 280 lines, repeat
-  another test's checks: `04-consent-restart` repeats a `15-restart` test,
-  `04-consent-levels` the level test of `16-cli`, `10-projects` the
-  project refusal of `02-sessions`, `23-fence` a Supervised command of
-  `04-consent-supervised`, `04-consent-floor` the skill-root read of
-  `11-memory-skills`, and `05-apps` the revoke test of `04-consent-levels`.
 
 ## Site, documentation and Marketplace
 
