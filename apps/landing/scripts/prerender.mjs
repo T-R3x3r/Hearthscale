@@ -281,16 +281,19 @@ ${[
 );
 
 // llms.txt: the site's pages, then the documentation, each with its
-// Markdown mirror.
-const llms = `# Hearthscale
+// Markdown mirror; llms-full.txt: the same pages' whole Markdown in one
+// file.
+const intro = `# Hearthscale
 
 > The local AI platform, built for everyone, not just developers. Free, private, secure, with no setup needed.
 
 Hearthscale is a desktop app for Windows and Linux that runs AI models on your own computer, and the platform for the apps and agents that use them. Apps are installed from its Marketplace, each runs in a sandbox at the permission level you set, and Hearthscale Server runs a model on one machine so every computer you own can use it.
-
+`;
+const listed = PAGES.filter(({ index = true, frame = false }) => index && !frame);
+const llms = `${intro}
 ## Pages
 
-${PAGES.filter(({ index = true, frame = false }) => index && !frame)
+${listed
   .map(
     ({ path, description }) =>
       `- [${title(pageOf(path), path)}](${ORIGIN}${path}): ${description ?? 'what Hearthscale is, and the download'}`,
@@ -299,7 +302,7 @@ ${PAGES.filter(({ index = true, frame = false }) => index && !frame)
 
 ## Documentation
 
-Every page below is also plain Markdown at its address with \`.md\` appended; \`${ORIGIN}/docs/manifest.json\` lists the pages and their headings.
+Every page below is also plain Markdown at its address with \`.md\` appended; \`${ORIGIN}/docs/manifest.json\` lists the pages and their headings, and \`${ORIGIN}/llms-full.txt\` holds the site's pages and every documentation page in one file.
 
 ${roots
   .map(
@@ -311,9 +314,19 @@ ${roots
   .join('\n')}
 `;
 writeFileSync(new URL('llms.txt', dist), llms);
+const whole = new Set([...listed.map(({ path }) => path), ...docsPages.map(({ path }) => path)]);
+writeFileSync(
+  new URL('llms-full.txt', dist),
+  [
+    intro,
+    ...twins
+      .filter(({ path }) => whole.has(path))
+      .map(({ path, text }) => `---\n\nSource: ${ORIGIN}${path}\n\n${text.trim()}\n`),
+  ].join('\n'),
+);
 
 console.log(
-  `prerendered ${PAGES.map((p) => p.file).join(', ')}, ${docsPages.length} docs pages, 404, sitemap.xml and llms.txt`,
+  `prerendered ${PAGES.map((p) => p.file).join(', ')}, ${docsPages.length} docs pages, 404, sitemap.xml, llms.txt and llms-full.txt`,
 );
 
 // The link check: every link and picture of the Markdown files and of

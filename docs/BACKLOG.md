@@ -192,8 +192,6 @@ person's decision or on a step outside the repository.
 
 ## Site, documentation and Marketplace
 
-- **`llms-full.txt`.** The site writes `llms.txt` only; no file holds the
-  full Markdown of every documentation page.
 - **Ratings and download counts on Marketplace listings.**
 - **A public documentation repository; documentation versioning; a second
   language; an offline copy of the documentation; a help popover.**
