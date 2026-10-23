@@ -679,25 +679,34 @@ impl Inner {
     /// recommends, else the one a Server recommends for its computer for
     /// `role`, this computer's own Server first, else the first.
     fn recommended(&self, need: &Need, role: &str) -> Option<ModelCard> {
-        let mut offered: Vec<ModelCard> = self
-            .offered(need.kind)
-            .into_iter()
-            .filter(|card| need.met_by(card))
-            .collect();
+        let mut offered = self.meeting(need);
         let authors = need.recommend.iter().find_map(|name| {
             offered
                 .iter()
                 .position(|card| card.id.split_once('/').map(|(_, model)| model) == Some(name))
         });
-        let servers = || {
-            let local = self.states.get(LOCAL_ENGINE_ID).into_iter();
-            local
-                .chain(self.states.values())
-                .filter_map(|state| state.recommended.get(role))
-                .find_map(|card| offered.iter().position(|c| c.id == *card))
-        };
-        let at = authors.or_else(servers).unwrap_or(0);
+        let at = authors
+            .or_else(|| self.servers_pick(&offered, role))
+            .unwrap_or(0);
         (at < offered.len()).then(|| offered.swap_remove(at))
+    }
+
+    /// The usable cards that meet a need, in catalogue order.
+    fn meeting(&self, need: &Need) -> Vec<ModelCard> {
+        self.offered(need.kind)
+            .into_iter()
+            .filter(|card| need.met_by(card))
+            .collect()
+    }
+
+    /// Where among `offered` the card a Server recommends for `role`
+    /// stands, this computer's own Server first.
+    fn servers_pick(&self, offered: &[ModelCard], role: &str) -> Option<usize> {
+        let local = self.states.get(LOCAL_ENGINE_ID).into_iter();
+        local
+            .chain(self.states.values())
+            .filter_map(|state| state.recommended.get(role))
+            .find_map(|card| offered.iter().position(|c| c.id == *card))
     }
 
     /// The utility role over the chat choice of the same context: the
@@ -705,8 +714,9 @@ impl Inner {
     /// recommends for the role, else that chat card.
     fn utility(&self, chat: Choice) -> Choice {
         let Some(set) = self.file.roles.get(UTILITY) else {
-            if let Some(card) = self.recommended(&Need::of(ModelKind::Chat, None), UTILITY) {
-                return Ok((card, ModelSource::Recommended));
+            let mut offered = self.meeting(&Need::of(ModelKind::Chat, None));
+            if let Some(at) = self.servers_pick(&offered, UTILITY) {
+                return Ok((offered.swap_remove(at), ModelSource::Recommended));
             }
             return chat.map(|(card, _)| (card, ModelSource::Recommended));
         };
