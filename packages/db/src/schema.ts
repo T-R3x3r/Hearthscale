@@ -159,6 +159,11 @@ export const linkedDevice = hs.table(
      *  Re-linking the same endpoint rotates it. */
     tokenHash: text('token_hash').notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    /** A link lasts a year from when it is made, and re-linking makes it
+     *  again; after that its token reads nothing. */
+    expiresAt: timestamp('expires_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '1 year'`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

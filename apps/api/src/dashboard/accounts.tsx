@@ -1,6 +1,6 @@
-import { count as rowCount, countDistinct, desc, isNull, sql } from 'drizzle-orm';
+import { count as rowCount, countDistinct, desc, sql } from 'drizzle-orm';
 import { Bento, Figures } from '@hearthscale/ui/server';
-import { linkedDevice, user } from '@hearthscale/db';
+import { linkedDevice, liveLink, user } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { hogql, kept } from './read.js';
 import { Daily, LAST_30_DAYS, Table, count, named, text, type Page } from './parts.js';
@@ -32,7 +32,7 @@ export async function accounts(): Promise<Page> {
       db
         .select({ accounts: countDistinct(linkedDevice.userId) })
         .from(linkedDevice)
-        .where(isNull(linkedDevice.revokedAt)),
+        .where(liveLink),
     ),
     kept('linked computers by kind', () =>
       db
@@ -42,7 +42,7 @@ export async function accounts(): Promise<Page> {
           accounts: countDistinct(linkedDevice.userId),
         })
         .from(linkedDevice)
-        .where(isNull(linkedDevice.revokedAt))
+        .where(liveLink)
         .groupBy(linkedDevice.kind)
         .orderBy(desc(linkedDevice.kind)),
     ),

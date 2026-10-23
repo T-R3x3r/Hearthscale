@@ -130,7 +130,7 @@ export const PRIVACY: LegalText = {
           'Your email address and your name',
           'Your sign-in method: an email code, Google, GitHub or Hugging Face',
           'Your sessions, with the time, IP address and browser they came from',
-          'The computers you link: their names, types and public keys',
+          'The computers you link: their names, types and public keys, and when each link ends, one year after it is made',
           'Your account’s usage identifier (section 3)',
           'The stars you give Marketplace listings, until you remove them; a listing shows only the mean and the number of ratings, never who rated it',
         ],

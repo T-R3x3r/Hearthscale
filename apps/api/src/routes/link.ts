@@ -6,6 +6,7 @@ import {
   createPublicKey,
 } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
+import { sql } from 'drizzle-orm';
 import { linkedDevice, type LinkedDeviceKind } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { resolveUser } from '../auth/session.js';
@@ -199,12 +200,16 @@ linkRouter.post('/link/complete', async (req, res) => {
     name: link.name,
     tokenHash: sha256(deviceToken),
   };
-  // Re-linking rotates the token and moves the device to the approver.
+  // Re-linking rotates the token, moves the device to the approver and
+  // starts the link's year again.
   try {
     await db
       .insert(linkedDevice)
       .values({ id: randomBytes(12).toString('base64url'), endpointId: link.endpointId, ...device })
-      .onConflictDoUpdate({ target: linkedDevice.endpointId, set: { ...device, revokedAt: null } });
+      .onConflictDoUpdate({
+        target: linkedDevice.endpointId,
+        set: { ...device, revokedAt: null, expiresAt: sql`default` },
+      });
   } catch (error) {
     links.delete(linkId);
     throw error;

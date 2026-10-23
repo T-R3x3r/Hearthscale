@@ -201,8 +201,6 @@ person's decision or on a step outside the repository.
 - **Paid apps, and the headless apps bundled with them.** Allowed as a
   listing fact (`payment`); no purchase or entitlement check is written. It
   stands on the entitlements of the paid plans.
-- **Signed directory reads; linked-device expiry.** The device directory
-  answers rows with no signature, and a linked device has no expiry.
 - **Cloud models through the Server; a first-party Hearthscale cloud
   endpoint; per-model options such as reasoning effort beyond what a
   manifest asks.** Cloud providers are reached only from the platform.
@@ -245,6 +243,10 @@ person's decision or on a step outside the repository.
   fix or on a person's choice of another shell for agent commands on
   Windows, and on a person's yes to that version floor; a spike of 2 to
   3 days comes first.
+- **Signed directory reads.** The device directory answers its rows over
+  TLS with no signature of its own; a signature needs a key pair whose
+  private half is a secret of the api's deployment, which a person
+  creates, and whose public half the platform and the Server carry.
 - **An in-app updater for the Server.** Tauri's updater installs only a
   package signed by a key whose public half the Server carries; the private
   half must be a secret of the release workflow, which a person creates.

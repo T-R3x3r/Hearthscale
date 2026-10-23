@@ -15,7 +15,7 @@ migrations — without it `drizzle-kit` would offer to drop their tables.
 | Table                                        | Owner       | Notes                                                                                                                                 |
 | -------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `user`, `session`, `account`, `verification` | Better Auth | Email OTP and configured social providers                                                                                             |
-| `linked_device`                              | api         | one row per iroh device linked to an account; `token_hash` only, never the token                                                      |
+| `linked_device`                              | api         | one row per iroh device linked to an account; `token_hash` only, never the token; a link ends a year after it is made                 |
 | `sign_in_request`, `sign_in_mail`            | api         | email-code rate limits and the encrypted, expiring mail queue                                                                         |
 | `market_*`                                   | api         | the Marketplace's entries, versions, scans, verified builds, download counts and ratings; a rating names its account and goes with it |
 | `docs_feedback`                              | api         | the documentation's good/bad votes and their notes                                                                                    |
