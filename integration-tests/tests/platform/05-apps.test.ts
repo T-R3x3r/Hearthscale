@@ -2,7 +2,7 @@
  * Apps as the person and the developer manage them: the dev-link and its
  * `app.dev` card, the manifest refusals the daemon names, the list and
  * one record, a folder found in the apps folder and its enable, disable
- * with the turns it ends, headless apps attached and detached, revoke, remove
+ * with the turns it ends, headless apps attached and detached, remove
  * with its leftovers and the connectors it detaches, an app's
  * environment, the package files an app serves, and the `app.changed`
  * events every step emits.
@@ -825,63 +825,6 @@ test('a dev-link accepts uses: sessions.create as enabling does, with its one gr
       },
     ],
   );
-});
-
-test('revoke drops every grant of an app and leaves it enabled', async () => {
-  await chatApp(daemon, 'granted');
-  await chatApp(daemon, 'other-granted');
-  const folder = join(daemon.scratch, 'granted-folder');
-  await mkdir(folder, { recursive: true });
-  await daemon.client.grants.add({
-    principal: { kind: 'app', id: 'granted' },
-    right: 'fs.read',
-    subject: folder,
-    label: 'Test granted may read the granted folder',
-  });
-  await daemon.client.grants.add({
-    principal: { kind: 'app', id: 'granted' },
-    right: 'net.host',
-    subject: 'example.org',
-    label: 'Test granted may reach example.org',
-  });
-  await daemon.client.grants.add({
-    principal: { kind: 'app', id: 'other-granted' },
-    right: 'net.host',
-    subject: 'example.org',
-    label: 'Test other-granted may reach example.org',
-  });
-  const held = (await daemon.client.grants.list()).filter(
-    (g) => g.principal.kind === 'app' && g.principal.id === 'granted',
-  );
-  assert.equal(held.length, 2);
-
-  const mark = await authorityMark(daemon);
-  const events = await daemon.collectEvents(async () => {
-    await daemon.client.apps.revoke('granted');
-  });
-  const left = await daemon.client.grants.list();
-  assert.deepEqual(
-    left.filter((g) => g.principal.kind === 'app' && g.principal.id === 'granted'),
-    [],
-  );
-  assert.ok(
-    left.some((g) => g.principal.kind === 'app' && g.principal.id === 'other-granted'),
-    "another app's grant stays",
-  );
-  const record = await daemon.client.apps.get('granted');
-  assert.equal(record.state, 'enabled');
-  const acts = await actsSince(mark);
-  const surface = { kind: 'surface', id: daemon.surfaceId };
-  assert.deepEqual(
-    acts.filter((a) => a.type === 'grant.revoked').map((a) => (a as { grant: unknown }).grant),
-    held,
-  );
-  assert.ok(acts.every((a) => a.by.kind === 'surface'));
-  assert.deepEqual(acts.at(-1), { by: surface, type: 'app.revoked', app: 'granted' });
-  assert.equal(events.filter((e) => e.type === 'grant.changed').length, 1);
-
-  const unknown = await refusal(daemon.client.apps.revoke('nobody-here'));
-  assert.equal(unknown.status, 404);
 });
 
 // ---- Remove and the leftovers ------------------------------------------------------

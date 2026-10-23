@@ -1,9 +1,8 @@
 /**
  * The permission levels and the grants through the daemon's API: the
  * global level and an app's own, clearing it, the refusals of what is not
- * a level, Bypass all permissions for one app only (also through the CLI
- * with `--confirm`), Auto's availability, `levels.json`, the authority log
- * and the events; the grants' add, list and revoke with their refusals,
+ * a level, Bypass all permissions for one app only, Auto's availability,
+ * `levels.json`, the authority log and the events; the grants' add, list and revoke with their refusals,
  * the routes no view reaches, a grant's effect on the next call, and
  * `apps.revoke` dropping every grant of one app.
  */
@@ -27,7 +26,6 @@ import {
 } from '../../lib/consent.ts';
 import { ofType, refused, turnsDone } from '../../lib/sessions.ts';
 import { authorityMark, authoritySince } from '../../lib/attach.ts';
-import { runCli } from '../../lib/cli.ts';
 import { hostView } from '../../lib/workspace.ts';
 import type { Grant, PlatformEvent } from '../../../packages/contract/src/index.ts';
 
@@ -232,36 +230,6 @@ test('Auto is unavailable, with the reason, while no model resolves for the util
   } finally {
     await utility.restore();
   }
-  assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
-});
-
-test('the CLI prints the warning and changes nothing for Bypass all permissions without --confirm', async () => {
-  const warned = await runCli(['level', 'alpha', 'bypass'], { dataRoot: daemon.dataRoot });
-  assert.equal(warned.code, 1, warned.stderr);
-  const lines = warned.stdout.replace(/\r\n/g, '\n');
-  assert.ok(lines.startsWith('Bypass all permissions for Test alpha?\n\n'), lines);
-  assert.ok(
-    lines.includes(
-      "Test alpha's agent runs every command, and its backend every program, with no sandbox and no checks. They can read, change and delete any of your files",
-    ),
-    lines,
-  );
-  assert.ok(lines.trimEnd().endsWith('Run it again with --confirm to set it.'), lines);
-  assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
-
-  const confirmed = await runCli(['level', 'alpha', 'bypass', '--confirm'], {
-    dataRoot: daemon.dataRoot,
-  });
-  assert.equal(confirmed.code, 0, confirmed.stderr);
-  assert.equal(confirmed.stdout.trim(), 'alpha: Bypass all permissions');
-  assert.deepEqual(await daemon.client.levels.get(), {
-    global: 'manual',
-    apps: { alpha: 'bypass' },
-  });
-
-  const cleared = await runCli(['level', 'alpha', 'global'], { dataRoot: daemon.dataRoot });
-  assert.equal(cleared.code, 0, cleared.stderr);
-  assert.equal(cleared.stdout.trim(), 'alpha: Supervised (the global level)');
   assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
 });
 

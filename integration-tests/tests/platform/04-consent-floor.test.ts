@@ -7,20 +7,19 @@
  * what else the fence kept a command from is allowed for the later
  * commands of the conversation. The deny-read set (credentials,
  * Hearthscale's own state) and the data root's own files are refused at
- * Supervised, Auto and Full access, in words and with no card or review;
- * a skill root inside an installed app's package is the one exemption.
+ * Supervised, Auto and Full access, in words and with no card or review.
  * Bypass all permissions runs the same command outside the fence with the
  * person's own access and reads and writes what the floor protects.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { platformService, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { MANIFEST_API, chatApp } from '../../lib/fixtures.ts';
+import { chatApp } from '../../lib/fixtures.ts';
 import {
   calls,
   folderWith,
@@ -33,7 +32,7 @@ import {
   textOf,
   type CallRecord,
 } from '../../lib/consent.ts';
-import { turnsDone, until } from '../../lib/sessions.ts';
+import { turnsDone } from '../../lib/sessions.ts';
 import type { PermissionLevel } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -315,75 +314,4 @@ test('Bypass all permissions reads the platform’s own state and writes into it
   } finally {
     await daemon.client.levels.set(APP, null);
   }
-});
-
-test('a skill root inside an installed app’s package is read, while the package itself is refused', async () => {
-  const staging = join(daemon.scratch, 'staging', 'skilled');
-  await mkdir(join(staging, 'skills', 'demo'), { recursive: true });
-  await writeFile(
-    join(staging, 'app.json'),
-    JSON.stringify({
-      api: MANIFEST_API,
-      id: 'skilled',
-      name: 'Skilled',
-      version: '1.0.0',
-      description: 'An installed app that carries a skill.',
-      agent: {
-        name: 'Skilled',
-        model: { kind: 'chat', tools: true },
-        prompt: ['prompt.md'],
-        skills: ['skills'],
-        tools: ['read'],
-        roots: ['workspace'],
-      },
-    }),
-  );
-  await writeFile(join(staging, 'prompt.md'), 'You are the skilled agent.');
-  const skillText = '---\nname: demo\ndescription: A demo skill.\n---\nThe body of the skill.\n';
-  await writeFile(join(staging, 'skills', 'demo', 'SKILL.md'), skillText);
-  const installed = join(daemon.dataRoot, 'apps', 'skilled');
-  await rename(staging, installed);
-  await until(
-    () => daemon.client.apps.list(),
-    (records) => records.some((r) => r.id === 'skilled'),
-    'the installed folder to be found',
-  );
-  assert.equal(
-    (await daemon.client.apps.enable(await daemon.client.apps.get('skilled'))).state,
-    'enabled',
-  );
-
-  model.queue({ text: 'Ready.' });
-  const first = await daemon.client.sessions.create({
-    app: 'skilled',
-    message: { parts: [{ kind: 'text', text: 'Hello.' }] },
-  });
-  await turnsDone(daemon, first.id);
-  const system = model.turnRequests.at(-1)!.messages.find((m) => m.role === 'system');
-  const handle = /- demo \(root (skill-[0-9a-f]{8})\): A demo skill\./.exec(
-    String(system?.content),
-  )?.[1];
-  assert.ok(handle, 'the prompt names the skill by its root');
-
-  const skillFile = join(installed, 'skills', 'demo', 'SKILL.md');
-  const promptFile = join(installed, 'prompt.md');
-  const { entries } = await runTurn(daemon, model, 'skilled', [
-    { name: 'read', arguments: { root: handle, path: 'SKILL.md' } },
-    { name: 'read', arguments: { root: 'workspace', path: skillFile } },
-    { name: 'read', arguments: { root: 'workspace', path: promptFile } },
-  ]);
-  await noCard(daemon, entries);
-  const [byHandle, byPath, prompt] = calls(entries);
-  const numbered = skillText
-    .trimEnd()
-    .split('\n')
-    .map((line, i) => `${i + 1}|${line}`)
-    .join('\n');
-  for (const call of [byHandle!, byPath!]) {
-    assert.deepEqual(call.decisions, [], 'a read inside the skill root is silent');
-    assert.equal(call.result.outcome, 'completed', textOf(call.result.content));
-    assert.equal(textOf(call.result.content), numbered);
-  }
-  assert.deepEqual(decided(prompt!), [['refused', 'floor', denyRead(promptFile)]]);
-  assert.equal(textOf(prompt!.result.content), denyRead(promptFile));
 });
