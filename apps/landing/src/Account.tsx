@@ -1,5 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { BrandMark, CodeInput, Mark, TextField, MailGlyph, SignInMethod } from '@hearthscale/ui';
+import {
+  BrandMark,
+  CodeInput,
+  Mark,
+  TextField,
+  MailGlyph,
+  SignInMethod,
+  entryAt,
+} from '@hearthscale/ui';
 import { api, field } from './api';
 
 const SOCIAL = [
@@ -12,11 +20,13 @@ interface Session {
   user: { email: string; name: string };
 }
 
-/** Where a sign-in may return to: a device link's approval page, or a page
- *  of the usage dashboard, which this site's `admin.` host serves. */
+/** Where a sign-in may return to: a device link's approval page, a
+ *  Marketplace entry's page, or a page of the usage dashboard, which this
+ *  site's `admin.` host serves. */
 function returnTarget(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   if (/^\/api\/link\/[A-Za-z0-9_-]{22}$/.test(value)) return value;
+  if (entryAt(value)) return value;
   const dashboard = `${location.protocol}//admin.${location.host}`;
   return URL.canParse(value) && new URL(value).origin === dashboard ? value : null;
 }

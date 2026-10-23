@@ -8571,6 +8571,55 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
+/* The site's rating control: five stars in a row, lit up to the one the
+   reader gave. */
+.hs-market-rate {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space);
+}
+
+.hs-shell .hs-market-rate-star {
+  display: grid;
+  place-items: center;
+  width: var(--h-ctl-md);
+  height: var(--h-ctl-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.hs-shell .hs-market-rate-star:hover:not(:disabled),
+.hs-shell .hs-market-rate-star[data-lit='true'] {
+  color: var(--text);
+}
+
+.hs-shell .hs-market-rate-star:disabled {
+  cursor: default;
+}
+
+.hs-shell .hs-market-rate-in {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  height: var(--h-ctl-md);
+  padding: 0 calc(var(--space) * 4);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-med);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hs-market-rate-failed {
+  margin-left: calc(var(--space) * 2);
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+
 /* The desktop's Marketplace in a tab. The pane is a size container, so
    the hero can run past the column to its edges, and the page takes the
    narrow forms the site takes by the window's width by its tile's. */

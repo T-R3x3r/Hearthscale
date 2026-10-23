@@ -200,6 +200,21 @@ pub struct MarketArtifact {
     pub updated_at: String,
     /// Drawn large above the grid; written by an admin.
     pub featured: Option<True>,
+    /// How many times GitHub served the listing's asset, over every
+    /// release.
+    pub downloads: u64,
+    /// Absent while nobody has rated the listing.
+    pub rating: Option<MarketRating>,
+}
+
+/// What the accounts that rated a listing gave it, out of five stars.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MarketRating {
+    /// The mean, to one decimal.
+    #[schemars(range(min = 1, max = 5))]
+    pub average: JsNumber,
+    #[schemars(range(min = 1))]
+    pub count: u32,
 }
 
 /// A package with an `app.json`: its artifact, the kind its manifest

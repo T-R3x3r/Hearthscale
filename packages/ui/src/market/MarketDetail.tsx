@@ -9,7 +9,7 @@ import {
 import { sizeWords } from '../chat/tool-words.js';
 import { DocsMarkdown } from '../docs/DocsMarkdown.js';
 import { HelpTip } from '../settings.js';
-import { ChevronDownGlyph, ScanGlyph, VerifiedGlyph } from '../shell-icons.js';
+import { ChevronDownGlyph, RatedGlyph, ScanGlyph, VerifiedGlyph } from '../shell-icons.js';
 import { MarketRows, Link, kindLabel, listingKind, type MarketLinking } from './MarketBrowse.js';
 import { MarketMark } from './MarketMark.js';
 import { MarketShots } from './MarketShots.js';
@@ -21,16 +21,18 @@ import { usePalette, type Palette } from './palette.js';
  * One entry's page: a banner in the colours of the entry's own picture
  * behind its name, a strip of facts, the screenshots, the sample prompts
  * of a package that names some, the README beside what installs with the
- * entry, its access and requirements, an information table, the
- * versions, and the rows of the publisher's other entries and of entries
- * like it. The install control is the host's, and
- * the README is read by the host, which alone knows how to fetch.
+ * entry, its access and requirements, an information table, the reader's
+ * rating where the host offers one, the versions, and the rows of the
+ * publisher's other entries and of entries like it. The install and
+ * rating controls are the host's, and the README is read by the host,
+ * which alone knows how to fetch.
  * @category Market
  */
 export function MarketDetail({
   entry,
   entries,
   install,
+  rate,
   readme,
   status,
   versions,
@@ -43,6 +45,9 @@ export function MarketDetail({
   entries: MarketEntry[];
   /** The host's install control, drawn in the banner. */
   install: ReactNode;
+  /** The host's rating control, drawn under the information; absent
+   *  where the host takes no ratings. */
+  rate?: ReactNode;
   /** The README's Markdown, null while it is being read or has none. */
   readme: string | null;
   /** A word beside an entry in the rows: "Installed", or nothing. */
@@ -200,6 +205,13 @@ export function MarketDetail({
             : `The release was scanned automatically on ${entry.updatedAt.slice(0, 10)}.`}
         </p>
       </section>
+
+      {rate && (
+        <section className="hs-market-part">
+          <h2>Your rating</h2>
+          {rate}
+        </section>
+      )}
 
       {versions && versions.length > 0 && (
         <section className="hs-market-part">
@@ -383,6 +395,14 @@ function strip(entry: MarketEntry): StripFact[] {
     facts.push({ label: 'Category', value: CATEGORIES[entry.categories[0]] });
   }
   if (entry.kind === 'theme') facts.push({ label: 'Supplies', value: supplies(entry.theme) });
+  if (entry.rating) {
+    facts.push({
+      label: ratingsWord(entry.rating.count),
+      value: entry.rating.average.toFixed(1),
+      icon: <RatedGlyph size={16} />,
+    });
+  }
+  facts.push({ label: 'Downloads', value: COUNT.format(entry.downloads) });
   facts.push(
     entry.source.verified
       ? {
@@ -424,9 +444,27 @@ export function information(entry: MarketEntry): { label: string; value: string;
       ? [{ label: 'Categories', value: entry.categories.map((c) => CATEGORIES[c]).join(', ') }]
       : []),
     ...(entry.kind === 'theme' ? [{ label: 'Supplies', value: supplies(entry.theme) }] : []),
+    ...(entry.rating
+      ? [
+          {
+            label: 'Rating',
+            value: `${entry.rating.average.toFixed(1)} of 5, from ${ratingsWord(entry.rating.count)}`,
+          },
+        ]
+      : []),
+    { label: 'Downloads', value: COUNT.format(entry.downloads) },
     { label: 'First published', value: entry.source.firstPublished.slice(0, 10) },
     { label: 'Updated', value: entry.updatedAt.slice(0, 10) },
   ];
+}
+
+/** A count as the page writes it, the same on the server and in any
+ *  browser. */
+const COUNT = new Intl.NumberFormat('en');
+
+/** A number of ratings in words. */
+function ratingsWord(count: number): string {
+  return `${COUNT.format(count)} ${count === 1 ? 'rating' : 'ratings'}`;
 }
 
 /** The axes a theme supplies, in words. */

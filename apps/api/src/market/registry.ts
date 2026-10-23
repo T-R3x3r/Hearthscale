@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { account, marketEntry, marketScan, user, type ScanFinding } from '@hearthscale/db';
-import { MANIFEST_API, UNLISTED_PACKAGE_IDS, type MarketEntry } from '@hearthscale/contract';
+import { MANIFEST_API, UNLISTED_PACKAGE_IDS } from '@hearthscale/contract';
 import { hasMail } from '../config.js';
 import { getDb } from '../db/client.js';
 import { sendMail } from '../mail.js';
@@ -10,22 +10,28 @@ import {
   packageFolders,
   publicMember,
   releaseByTag,
+  releasesPage,
   repoName,
   repository,
   userById,
   type GitHubRelease,
   type GitHubRepo,
 } from './github.js';
-import { scanApart } from './scan.js';
+import { scanApart, type PublishedEntry } from './scan.js';
 import { dispatchVerify, readVerifications } from './verify.js';
 
 /**
  * The registry: a repository becomes one entry per package it releases, a
  * five-minute conditional poll notices a release, and a scan that fails
- * withholds that version and leaves the listed one standing.
+ * withholds that version and leaves the listed one standing. An hourly
+ * count reads every release of each repository and keeps, per entry, how
+ * many times GitHub served its zips.
  */
 
 const POLL_MS = 5 * 60 * 1000;
+const COUNT_MS = 60 * 60 * 1000;
+/** GitHub's largest page of releases. */
+const RELEASES_PAGE = 100;
 
 export type MarketRow = typeof marketEntry.$inferSelect;
 
@@ -292,7 +298,7 @@ async function scanAndRecord(
 
 /** The version a row lists, or null. */
 function listedVersion(row: MarketRow): string | null {
-  return (row.entry as MarketEntry | null)?.version ?? null;
+  return (row.entry as PublishedEntry | null)?.version ?? null;
 }
 
 /** Whether a row's listed version already is this release's, with the
@@ -305,7 +311,7 @@ function current(
   asset: Asset | undefined,
   last: Awaited<ReturnType<typeof latestScan>>,
 ): boolean {
-  const listed = row.entry as MarketEntry | null;
+  const listed = row.entry as PublishedEntry | null;
   if (!listed || listed.version !== release.tag_name) return false;
   return (
     asset === undefined ||
@@ -451,7 +457,7 @@ export async function removePublisher(userId: string): Promise<void> {
  *  major, with a notice, and answers whether it did: the installer
  *  compares facts byte for byte, and facts of another major never match. */
 export async function withheldForOlderMajor(row: MarketRow): Promise<boolean> {
-  const entry = row.entry as MarketEntry | null;
+  const entry = row.entry as PublishedEntry | null;
   if (!entry || entry.kind === 'theme' || entry.api === MANIFEST_API) return false;
   await getDb()!
     .update(marketEntry)
@@ -489,19 +495,67 @@ async function withholdOlderMajor(): Promise<void> {
   for (const row of rows) await withheldForOlderMajor(row);
 }
 
-/** The five-minute poll; a tick that finds the last one still running
- *  is skipped. */
+/** How many times GitHub served each entry's zips in a repository, over
+ *  every release, by entry id; null when a page does not answer. */
+async function downloadsOf(repo: string): Promise<Map<string, number> | null> {
+  const counts = new Map<string, number>();
+  for (let page = 1; ; page++) {
+    const answer = await releasesPage(repo, page);
+    if (answer.status !== 200 || !answer.body) return null;
+    for (const release of answer.body) {
+      for (const { asset, id } of zipsOf(release)) {
+        counts.set(id, (counts.get(id) ?? 0) + asset.download_count);
+      }
+    }
+    if (answer.body.length < RELEASES_PAGE) return counts;
+  }
+}
+
+/** Counts the downloads of every listed and withheld row, a repository at
+ *  a time; a repository that does not answer keeps its last count. */
+async function countAll(): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  const rows = await rowsOf();
+  for (const name of new Set(rows.map((row) => row.repo))) {
+    try {
+      const counts = await downloadsOf(name);
+      if (!counts) continue;
+      for (const row of rows.filter((r) => r.repo === name)) {
+        await db
+          .update(marketEntry)
+          .set({ downloads: counts.get(row.id) ?? 0 })
+          .where(eq(marketEntry.id, row.id));
+      }
+    } catch (e) {
+      console.error(`[market] counting ${name}:`, e instanceof Error ? e.message : e);
+    }
+  }
+}
+
+/** Runs a task every `ms`, and answers a run now; a run that finds the
+ *  last one still going is skipped. */
+function repeat(ms: number, label: string, task: () => Promise<void>): () => void {
+  let running: Promise<void> | null = null;
+  const run = () => {
+    if (running) return;
+    running = task()
+      .catch((e: unknown) =>
+        console.error(`[market] ${label}:`, e instanceof Error ? e.message : e),
+      )
+      .finally(() => {
+        running = null;
+      });
+  };
+  setInterval(run, ms).unref();
+  return run;
+}
+
+/** The five-minute poll, and the hourly count, which also runs at start. */
 export function startWatch(): void {
   void withholdOlderMajor().catch((e: unknown) =>
     console.error('[market] withholding older listings:', e instanceof Error ? e.message : e),
   );
-  let running: Promise<void> | null = null;
-  setInterval(() => {
-    if (running) return;
-    running = pollAll()
-      .catch((e: unknown) => console.error('[market] poll:', e instanceof Error ? e.message : e))
-      .finally(() => {
-        running = null;
-      });
-  }, POLL_MS).unref();
+  repeat(POLL_MS, 'poll', pollAll);
+  repeat(COUNT_MS, 'count', countAll)();
 }

@@ -99,6 +99,8 @@ Listing content comes from the release tag. Publish a release to change it.
 | **Also installed**                                                | The manifest's `recommends`                                                                           |
 | Publisher, repository and licence                                 | GitHub: the account that owns the repository, and the licence GitHub reports                          |
 | The **Build of** tile, with its date: **Scanned** or **Verified** | The scan of the listed version and its [build verification](/docs/developers/publish/verified-source) |
+| **Downloads**                                                     | GitHub's count of downloads of the package's zips over every release, read once an hour               |
+| The rating, out of five stars                                     | The ratings of signed-in readers of the listing's page; you cannot rate your own listing              |
 
 ## Read the scan results {#scan}
 

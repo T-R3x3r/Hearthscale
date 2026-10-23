@@ -2,8 +2,8 @@ import { config } from '../config.js';
 
 /**
  * What the registry reads from GitHub: a repository, its latest release,
- * a folder's listing at a tag, one user, and one organization's public
- * members. Every call carries the api's own token where one is set and a
+ * its releases page by page, a folder's listing at a tag, one user, and
+ * one organization's public members. Every call carries the api's own token where one is set and a
  * conditional header where the caller holds an `ETag`; a `304` costs
  * nothing against the limit.
  */
@@ -44,7 +44,13 @@ export interface GitHubRepo {
 export interface GitHubRelease {
   tag_name: string;
   published_at: string;
-  assets: { name: string; browser_download_url: string; size: number; updated_at: string }[];
+  assets: {
+    name: string;
+    browser_download_url: string;
+    size: number;
+    updated_at: string;
+    download_count: number;
+  }[];
 }
 
 interface GitHubFile {
@@ -67,6 +73,10 @@ export const repository = (repo: string) => call<GitHubRepo>(`/repos/${repo}`);
 
 export const latestRelease = (repo: string, etag?: string | null) =>
   call<GitHubRelease>(`/repos/${repo}/releases/latest`, etag);
+
+/** One page of a repository's releases, newest first. */
+export const releasesPage = (repo: string, page: number) =>
+  call<GitHubRelease[]>(`/repos/${repo}/releases?per_page=100&page=${page}`);
 
 export const releaseByTag = (repo: string, tag: string) =>
   call<GitHubRelease>(`/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`);

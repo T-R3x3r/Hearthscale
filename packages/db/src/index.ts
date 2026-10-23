@@ -3,6 +3,7 @@ export {
   docsFeedback,
   linkedDevice,
   marketEntry,
+  marketRating,
   marketScan,
   modelPerformance,
   reportNonce,

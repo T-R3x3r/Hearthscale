@@ -7,6 +7,7 @@ import {
   MarketBrowse,
   MarketDetail,
   MarketOpenInClient,
+  MarketRate,
   entryAt,
   entryHref,
   entryInformation,
@@ -223,6 +224,7 @@ export function marketSiteRouter(dist: string): Router {
         entry={entry}
         entries={entries}
         install={<MarketOpenInClient id={entry.id} />}
+        rate={<MarketRate id={entry.id} returnTo={entryHref(entry)} onRated={() => {}} />}
         readme={text}
         versions={versions}
         hrefOf={entryHref}
@@ -431,5 +433,17 @@ function structured(entry: MarketEntry): unknown {
     isPartOf: { '@id': `${ORIGIN}/#website` },
     offers:
       entry.payment === 'free' ? { '@type': 'Offer', price: '0', priceCurrency: 'USD' } : undefined,
+    aggregateRating: entry.rating && {
+      '@type': 'AggregateRating',
+      ratingValue: entry.rating.average,
+      ratingCount: entry.rating.count,
+      bestRating: 5,
+      worstRating: 1,
+    },
+    interactionStatistic: {
+      '@type': 'InteractionCounter',
+      interactionType: 'https://schema.org/DownloadAction',
+      userInteractionCount: entry.downloads,
+    },
   };
 }

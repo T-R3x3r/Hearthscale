@@ -186,7 +186,9 @@ person's decision or on a step outside the repository.
 
 ## Site, documentation and Marketplace
 
-- **Ratings and download counts on Marketplace listings.**
+- **Rating a listing from the client.** A listing is rated on the
+  website, where the reader's account session reaches the api; the
+  client's Marketplace shows the rating and has no control to give one.
 - **A public documentation repository; documentation versioning; a second
   language; an offline copy of the documentation; a help popover.**
 

@@ -306,6 +306,7 @@ export { MarketDetail, companionsWord } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
+export { MarketRate } from './market/MarketRate.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';
 export { factLines, reviewLines } from './market/facts.js';
 

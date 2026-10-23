@@ -224,6 +224,10 @@ export const GoGlyph = remix('go', 'arrow-right-up-line');
 export const VerifiedGlyph = remix('verified', 'verified-badge-fill');
 /** A release the registry scanned. @category Icons */
 export const ScanGlyph = remix('scan', 'verified-badge-line');
+/** A star of a listing's rating that the reader has not given. @category Icons */
+export const RateGlyph = remix('rate', 'star-line');
+/** A star of a listing's rating, given or averaged. @category Icons */
+export const RatedGlyph = remix('rated', 'star-fill');
 /** Composer send. @category Icons */
 export const SendGlyph = remix('send', 'arrow-up-line');
 /** Edit a message. @category Icons */

@@ -1,10 +1,10 @@
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type ScanFinding } from '@hearthscale/db';
-import type { MarketEntry } from '@hearthscale/contract';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import { repository } from './github.js';
 import type { MarketRow } from './registry.js';
+import type { PublishedEntry } from './scan.js';
 
 /**
  * Build verification: a publisher links a source repository, public or
@@ -49,7 +49,7 @@ const outcomePath = (id: string, tag: string) =>
  *  this run's. */
 export async function dispatchVerify(row: MarketRow): Promise<void> {
   if (!canVerify() || !row.sourceRepo) return;
-  const entry = row.entry as MarketEntry | null;
+  const entry = row.entry as PublishedEntry | null;
   if (!entry || row.verifyTag === entry.version) return;
   const [owner, name] = row.sourceRepo.split('/');
   const earlier = await verifyApi(outcomePath(row.id, entry.version));
@@ -124,7 +124,7 @@ export async function readVerifications(): Promise<void> {
     try {
       const outcome = await outcomeOf(row.id, tag);
       if (!outcome) continue;
-      if (outcome.verified && (row.entry as MarketEntry | null)?.version === tag) {
+      if (outcome.verified && (row.entry as PublishedEntry | null)?.version === tag) {
         const found = await repository(source);
         const isPublic = found.status === 200 && found.body?.private === false;
         const verified = { at: outcome.at, ...(isPublic && { repo: source }) };
@@ -175,7 +175,7 @@ async function startMissedRuns(): Promise<void> {
       ),
     );
   for (const row of rows) {
-    const entry = row.entry as MarketEntry | null;
+    const entry = row.entry as PublishedEntry | null;
     if (!entry || entry.source.verified) continue;
     const scan = await scanOf(row.id, entry.version);
     if (scan?.findings.some((f) => f.section === 'source')) continue;

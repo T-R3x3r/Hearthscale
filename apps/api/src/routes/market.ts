@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { marketEntry, marketScan, type MarketState } from '@hearthscale/db';
-import type { MarketEntry } from '@hearthscale/contract';
+import { marketEntry, marketRating, marketScan, type MarketState } from '@hearthscale/db';
+import type { MarketEntry, MarketRating } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
 import { requireAdmin } from '../auth/admin.js';
 import { resolveUserId } from '../auth/session.js';
@@ -22,11 +22,13 @@ import {
   unmarked,
 } from '../market/verify.js';
 import { repoName } from '../market/github.js';
+import type { PublishedEntry } from '../market/scan.js';
 
 /**
- * The catalogue: the listed entries, the publisher's own rows under the
- * session, and the admin's rows. The catalogue is public and every origin
- * may read it, since the desktop's renderer reads it too.
+ * The catalogue: the listed entries with their downloads and ratings, the
+ * publisher's own rows under the session, the admin's rows, and the
+ * signed-in reader's rating of an entry. The catalogue is public and every
+ * origin may read it, since the desktop's renderer reads it too.
  */
 export const marketRouter: Router = Router();
 
@@ -35,31 +37,51 @@ marketRouter.use('/market', (_req, res, next) => {
   next();
 });
 
-/** Every listed entry, by name. */
-export async function listedEntries(): Promise<MarketEntry[]> {
+/** The ratings of the entries named, or of every entry, by id: the mean
+ *  to one decimal, and the count. */
+async function ratings(ids?: string[]): Promise<Map<string, MarketRating>> {
+  const rows = await getDb()!
+    .select({
+      id: marketRating.entryId,
+      average: sql<string>`avg(${marketRating.stars})`,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(marketRating)
+    .where(ids === undefined ? undefined : inArray(marketRating.entryId, ids))
+    .groupBy(marketRating.entryId);
+  return new Map(
+    rows.map((r) => [r.id, { average: Math.round(Number(r.average) * 10) / 10, count: r.count }]),
+  );
+}
+
+/** Every listed row, or the one of an id, as the catalogue answers it. */
+async function listed(id?: string): Promise<MarketEntry[]> {
   const db = getDb();
   if (!db) return [];
   const rows = await db
-    .select({ entry: marketEntry.entry })
+    .select({ id: marketEntry.id, entry: marketEntry.entry, downloads: marketEntry.downloads })
     .from(marketEntry)
-    .where(eq(marketEntry.state, 'listed'))
+    .where(
+      and(eq(marketEntry.state, 'listed'), id === undefined ? undefined : eq(marketEntry.id, id)),
+    )
     .orderBy(asc(marketEntry.id));
-  return rows
-    .map((row) => row.entry as MarketEntry | null)
-    .filter((entry): entry is MarketEntry => entry !== null)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const rated = await ratings(id === undefined ? undefined : [id]);
+  return rows.flatMap((row) => {
+    const entry = row.entry as PublishedEntry | null;
+    if (!entry) return [];
+    const rating = rated.get(row.id);
+    return [{ ...entry, downloads: row.downloads, ...(rating && { rating }) } as MarketEntry];
+  });
+}
+
+/** Every listed entry, by name. */
+export async function listedEntries(): Promise<MarketEntry[]> {
+  return (await listed()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** One listed entry, or null. */
 export async function listedEntry(id: string): Promise<MarketEntry | null> {
-  const db = getDb();
-  if (!db) return null;
-  const [row] = await db
-    .select({ entry: marketEntry.entry })
-    .from(marketEntry)
-    .where(and(eq(marketEntry.id, id), eq(marketEntry.state, 'listed')))
-    .limit(1);
-  return (row?.entry as MarketEntry | undefined) ?? null;
+  return (await listed(id))[0] ?? null;
 }
 
 /** Every version of an entry a scan passed, newest first, by the day the
@@ -276,6 +298,75 @@ marketRouter.get('/market/:id/versions', async (req, res) => {
 // ---- The admin's rows ---------------------------------------------------
 
 /** Marks an entry as drawn large above the grid, or not. */
+// ---- The reader's rating --------------------------------------------------
+
+/** The signed-in reader and whether they publish the listed entry, or the
+ *  refusal. */
+async function rater(
+  req: Request,
+  id: string,
+): Promise<{ userId: string; publisher: boolean } | { status: number; error: string }> {
+  const db = getDb();
+  if (!db) return { status: 503, error: 'Database not configured' };
+  const userId = await resolveUserId(req);
+  if (!userId) return { status: 401, error: 'Not signed in' };
+  const [row] = await db
+    .select({ owner: marketEntry.ownerUserId })
+    .from(marketEntry)
+    .where(and(eq(marketEntry.id, id), eq(marketEntry.state, 'listed')))
+    .limit(1);
+  if (!row) return { status: 404, error: 'No such entry' };
+  return { userId, publisher: row.owner === userId };
+}
+
+/** The reader's own stars for an entry, null while they gave none, and
+ *  whether they publish it, which leaves it theirs to list, not to rate. */
+marketRouter.get('/market/:id/rating', async (req, res) => {
+  const id = String(req.params.id);
+  const who = await rater(req, id);
+  if ('error' in who) return res.status(who.status).json({ ok: false, error: who.error });
+  const [own] = await getDb()!
+    .select({ stars: marketRating.stars })
+    .from(marketRating)
+    .where(and(eq(marketRating.entryId, id), eq(marketRating.userId, who.userId)))
+    .limit(1);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, stars: own?.stars ?? null, publisher: who.publisher });
+});
+
+/** Sets the reader's stars, one to five, and answers the entry's rating. */
+marketRouter.put('/market/:id/rating', async (req, res) => {
+  const id = String(req.params.id);
+  const who = await rater(req, id);
+  if ('error' in who) return res.status(who.status).json({ ok: false, error: who.error });
+  if (who.publisher) {
+    return res.status(403).json({ ok: false, error: 'A publisher rates no entry of their own' });
+  }
+  const stars = (req.body as { stars?: unknown } | undefined)?.stars;
+  if (!Number.isInteger(stars) || (stars as number) < 1 || (stars as number) > 5) {
+    return res.status(400).json({ ok: false, error: 'stars is a whole number from 1 to 5' });
+  }
+  await getDb()!
+    .insert(marketRating)
+    .values({ entryId: id, userId: who.userId, stars: stars as number })
+    .onConflictDoUpdate({
+      target: [marketRating.entryId, marketRating.userId],
+      set: { stars: stars as number, updatedAt: new Date() },
+    });
+  return res.json({ ok: true, rating: (await ratings([id])).get(id) ?? null });
+});
+
+/** Takes the reader's stars back, and answers the entry's rating. */
+marketRouter.delete('/market/:id/rating', async (req, res) => {
+  const id = String(req.params.id);
+  const who = await rater(req, id);
+  if ('error' in who) return res.status(who.status).json({ ok: false, error: who.error });
+  await getDb()!
+    .delete(marketRating)
+    .where(and(eq(marketRating.entryId, id), eq(marketRating.userId, who.userId)));
+  return res.json({ ok: true, rating: (await ratings([id])).get(id) ?? null });
+});
+
 marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) => {
   const db = getDb()!;
   const id = String(req.params.id);

@@ -3353,6 +3353,15 @@ export interface MarketPackageEntry {
    * Drawn large above the grid; written by an admin.
    */
   featured?: true;
+  /**
+   * How many times GitHub served the listing's asset, over every
+   * release.
+   */
+  downloads: number;
+  /**
+   * Absent while nobody has rated the listing.
+   */
+  rating?: MarketRating;
   kind: ManifestKind;
   /**
    * The major of the app manifest format the package is built for.
@@ -3393,6 +3402,16 @@ export interface VerifiedBuild {
    */
   repo?: string;
   at: string;
+}
+/**
+ * What the accounts that rated a listing gave it, out of five stars.
+ */
+export interface MarketRating {
+  /**
+   * The mean, to one decimal.
+   */
+  average: number;
+  count: number;
 }
 /**
  * The titles of the tools and the ask kinds a package declares, by the
@@ -3463,6 +3482,15 @@ export interface MarketThemeEntry {
    * Drawn large above the grid; written by an admin.
    */
   featured?: true;
+  /**
+   * How many times GitHub served the listing's asset, over every
+   * release.
+   */
+  downloads: number;
+  /**
+   * Absent while nobody has rated the listing.
+   */
+  rating?: MarketRating;
   kind: ThemeKind;
   theme: ThemeAxes;
 }

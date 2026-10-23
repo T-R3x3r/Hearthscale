@@ -16,6 +16,7 @@ import {
   integer,
   jsonb,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -234,6 +235,9 @@ export const marketEntry = hs.table(
     /** The `ETag` of the last `releases/latest` answer, so the watch's next
      *  read is free while nothing changed. */
     releaseEtag: text('release_etag'),
+    /** How many times GitHub served the entry's asset, summed over every
+     *  release at the last count. */
+    downloads: bigint('downloads', { mode: 'number' }).notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -253,6 +257,30 @@ export const marketEntry = hs.table(
     index('market_entry_repo_idx').on(table.repo),
     index('market_entry_owner_idx').on(table.ownerUserId),
     index('market_entry_state_idx').on(table.state),
+  ],
+);
+
+/**
+ * One account's rating of one entry, from one to five stars; the
+ * catalogue shows only their mean and count. A rating goes with its entry
+ * and with its account.
+ */
+export const marketRating = hs.table(
+  'market_rating',
+  {
+    entryId: text('entry_id')
+      .notNull()
+      .references(() => marketEntry.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    stars: integer('stars').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entryId, table.userId] }),
+    check('market_rating_stars_valid', sql`${table.stars} between 1 and 5`),
+    index('market_rating_user_idx').on(table.userId),
   ],
 );
 
