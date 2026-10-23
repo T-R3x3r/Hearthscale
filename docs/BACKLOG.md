@@ -142,20 +142,17 @@ person's decision or on a step outside the repository.
 
 ## Inference Server
 
-- **The runtime's own memory before a build's first load, and on a Mac.**
-  The plan learns what a llama.cpp process holds beside its buffers from
-  each load's private bytes on Windows and its resident memory on Linux;
-  the first load of a build plans without it (about 0.5 GB with CUDA, 1 GB
-  on Vulkan), the graphics share is learned again after each Server start,
-  and a Mac reads no process figure, so its plans never weigh it.
-- **A media job's first plan, and its graphics memory off Windows.** A
-  media job's plan learns from what earlier jobs' processes held; a build's
-  first job plans its model's weights alone (Whisper Tiny 74 MiB planned,
-  684 held; SD-Turbo 1.9 GB planned, 3.0 GB held). Linux reads a job's peak
+- **The runtime's own memory on a Mac.** A Mac reads no process figure, so
+  its plans never weigh what a llama.cpp process holds beside its buffers;
+  a first load of a CUDA or Vulkan build plans a measured default until a
+  load of it is measured, and Metal has no measurement to start from.
+- **A media job's graphics memory off Windows.** Linux reads a job's peak
   resident memory but not its graphics memory, and a Mac reads neither, so
-  a job on a Mac is not held to its ceiling of system memory. The
-  music worker's choice of memory mode inside its budget counts 1.5 GB of
-  working memory and 512 MiB for PyTorch's context.
+  a job on a Mac is not held to its ceiling of system memory. A build's
+  first job plans its weights and a share measured once for its kind
+  (transcription and image); the music worker's choice of memory mode
+  inside its budget counts 1.5 GB of working memory and 512 MiB for
+  PyTorch's context.
 - **Where an image model gets slow.** stable-diffusion.cpp keeps its main
   model on the graphics card only above a budget of its own, and below it a
   picture takes many times longer (one model: 9 s at 5.4 GB, 173 s at
@@ -163,20 +160,9 @@ person's decision or on a step outside the repository.
   jobs held and draws it in tiles where the whole picture does not fit, but
   it knows no such budget and starts a job with less; the measurement
   record has each job's time, size and graphics memory to learn each
-  model's edge from.
-- **The recommended model per computer**, from the computer's specs and a
-  list of recommended models per kind of computer that ships with
-  Hearthscale and is kept up to date by hand from the performance reports;
-  no benchmark site is read automatically. It replaces the hardware tiers,
-  the platform's fit rule and the "Automatic" model choice.
-- **Running other apps' model files in place.** The models of LM Studio,
-  Ollama, the Hugging Face and llama.cpp caches, Jan, GPT4All and Msty run
-  in the Server without their own servers and without a copy; the Server
-  imports a picked file by copying it, and the platform reaches Ollama and
-  LM Studio only through their own servers while those run.
-- **Adapters on a base model.** Import refuses an adapter GGUF, the Hugging
-  Face listing skips LoRA files, and nothing loads an adapter on top of its
-  base model.
+  model's edge from. It waits on a computer with a graphics card.
+- **A LoRA adapter's scale, and more than one adapter.** A model loads with
+  one adapter at its full weight.
 
 ## Client and design system
 
@@ -324,7 +310,7 @@ person's decision or on a step outside the repository.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
   AppArmor unprivileged-userns trap on Ubuntu 24.04 for Electron and for
-  the fence's bubblewrap, the Linux hardware tier, the memory probe's NVML
+  the fence's bubblewrap, the Linux recommendation, the memory probe's NVML
   and amdgpu readings and the systemd user unit of `hearthd service` have
   not been seen on a real Linux desktop.
 - **The integration tests on a computer without the fence.** They never

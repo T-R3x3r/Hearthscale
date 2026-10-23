@@ -110,12 +110,12 @@ hearthscale doctor
 daemon http://127.0.0.1:63499: api 3, seq 3009, 0 running
 fence: enforced, keychain blocked, port blocked, Enforced through a sandbox account, file permissions and a network fence: a fenced command cannot read the keychain or reach Hearthscale, and each one reaches the hosts it started with and those allowed while it runs, and the folders given to any of them until their app or conversation is removed. Apps run their own programs inside it too.
 attachment 439347e4-3966-49b7-aac3-6d2bf43b2150: commands true
-environment process: files true, network true, children true, listen false
+environment process: files true, network true, children true, listen true
 ash@5.1.0: enabled, available
 provider hearthd: hearthd, ready, 20 cards
-chat: automatic (Qwen3 4B)
+chat: recommended (Qwen3 4B)
 …
-utility: automatic (Qwen3 4B)
+utility: recommended (Qwen3 0.6B)
 engine hearthd 0.1.0: llama.cpp prism-b10709-9a9394a running; log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
 

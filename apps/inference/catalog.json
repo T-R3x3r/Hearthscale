@@ -1,15 +1,31 @@
 {
   "catalogVersion": "2026-09-08",
-  "tiers": {
-    "small": ["hearthscale/qwen3-0.6b", "hearthscale/qwen3-4b"],
-    "mid": ["hearthscale/qwen3-0.6b", "hearthscale/qwen3-4b", "ggml-org/qwen2.5-vl-3b"],
-    "large": [
-      "hearthscale/qwen3-0.6b",
-      "hearthscale/qwen3-4b",
-      "ggml-org/qwen2.5-vl-3b",
-      "stable-diffusion-v1-5/sd-1-5"
-    ]
-  },
+  "recommended": [
+    {
+      "deviceMib": 16385,
+      "models": {
+        "chat": "hearthscale/qwen3-4b",
+        "utility": "hearthscale/qwen3-0.6b",
+        "vision": "ggml-org/qwen2.5-vl-3b",
+        "image": "stable-diffusion-v1-5/sd-1-5"
+      }
+    },
+    {
+      "deviceMib": 8192,
+      "models": {
+        "chat": "hearthscale/qwen3-4b",
+        "utility": "hearthscale/qwen3-0.6b",
+        "vision": "ggml-org/qwen2.5-vl-3b"
+      }
+    },
+    {
+      "deviceMib": 0,
+      "models": {
+        "chat": "hearthscale/qwen3-4b",
+        "utility": "hearthscale/qwen3-0.6b"
+      }
+    }
+  ],
   "models": [
     {
       "id": "hearthscale/qwen3-4b",
@@ -27,9 +43,22 @@
           "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
         }
       ],
-      "source": { "type": "huggingface", "repo": "Qwen/Qwen3-4B-GGUF", "revision": "main" },
-      "capabilities": { "vision": false, "tools": true, "reasoning": "on" },
-      "defaults": { "load": { "contextLength": 16384, "flashAttention": true } }
+      "source": {
+        "type": "huggingface",
+        "repo": "Qwen/Qwen3-4B-GGUF",
+        "revision": "main"
+      },
+      "capabilities": {
+        "vision": false,
+        "tools": true,
+        "reasoning": "on"
+      },
+      "defaults": {
+        "load": {
+          "contextLength": 16384,
+          "flashAttention": true
+        }
+      }
     },
     {
       "id": "hearthscale/qwen3-0.6b",
@@ -47,9 +76,22 @@
           "sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
         }
       ],
-      "source": { "type": "huggingface", "repo": "Qwen/Qwen3-0.6B-GGUF", "revision": "main" },
-      "capabilities": { "vision": false, "tools": true, "reasoning": "on" },
-      "defaults": { "load": { "contextLength": 8192, "flashAttention": true } }
+      "source": {
+        "type": "huggingface",
+        "repo": "Qwen/Qwen3-0.6B-GGUF",
+        "revision": "main"
+      },
+      "capabilities": {
+        "vision": false,
+        "tools": true,
+        "reasoning": "on"
+      },
+      "defaults": {
+        "load": {
+          "contextLength": 8192,
+          "flashAttention": true
+        }
+      }
     },
     {
       "id": "ggml-org/qwen2.5-vl-3b",
@@ -78,8 +120,16 @@
         "repo": "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF",
         "revision": "main"
       },
-      "capabilities": { "vision": true, "tools": false },
-      "defaults": { "load": { "contextLength": 8192, "flashAttention": true } }
+      "capabilities": {
+        "vision": true,
+        "tools": false
+      },
+      "defaults": {
+        "load": {
+          "contextLength": 8192,
+          "flashAttention": true
+        }
+      }
     },
     {
       "id": "stable-diffusion-v1-5/sd-1-5",

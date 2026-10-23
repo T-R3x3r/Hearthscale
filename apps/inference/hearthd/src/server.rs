@@ -111,6 +111,8 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/models/unload", post(local_models_unload))
         .route("/local/models/pull", post(local_models_pull))
         .route("/local/models/import", post(local_models_import))
+        .route("/local/models/elsewhere", get(local_models_elsewhere))
+        .route("/local/models/link", post(local_models_link))
         .route("/local/models/cancel", post(local_models_cancel))
         .route(
             "/local/models/{publisher}/{model}",
@@ -404,6 +406,32 @@ async fn local_models_import(
     }
 }
 
+/// The language models other apps keep on this computer.
+async fn local_models_elsewhere(State(state): State<SharedState>) -> Response {
+    match tokio::task::spawn_blocking(move || state.elsewhere()).await {
+        Ok(found) => Json(found).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LinkRequest {
+    path: std::path::PathBuf,
+}
+
+/// Adds a model another app keeps to the library, run where it lies.
+async fn local_models_link(
+    State(state): State<SharedState>,
+    Json(request): Json<LinkRequest>,
+) -> Response {
+    match tokio::task::spawn_blocking(move || state.link(&request.path)).await {
+        Ok(Ok(record)) => (StatusCode::CREATED, Json(Imported { id: record.id })).into_response(),
+        Ok(Err(e)) => error(StatusCode::BAD_REQUEST, e),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    }
+}
+
 /// Loads and pins a model, returning the effective configuration.
 async fn local_models_load(
     State(state): State<SharedState>,
@@ -673,7 +701,7 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
     let data: Vec<_> = state
         .models()
         .iter()
-        .filter(|model| crate::library::present(model) && !crate::library::is_draft(model))
+        .filter(|model| crate::library::present(model) && !crate::library::is_auxiliary(model))
         .map(|m| json!({ "id": m.id, "object": "model", "owned_by": "hearthscale" }))
         .collect();
     Json(json!({ "object": "list", "data": data })).into_response()
@@ -1208,7 +1236,6 @@ async fn render_cancel(
 pub struct Host {
     pub endpoint_id: String,
     pub version: String,
-    pub tier: String,
     pub catalog_version: String,
     pub engines: Vec<crate::contract::EngineState>,
     pub devices: Vec<crate::engines::Device>,
@@ -1235,7 +1262,6 @@ async fn host(State(state): State<SharedState>) -> Response {
     Json(Host {
         endpoint_id: state.endpoint_id.to_string(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
-        tier: state.tier().to_owned(),
         catalog_version: state.catalog_version.clone(),
         engines,
         devices,

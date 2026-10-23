@@ -284,6 +284,7 @@ pub async fn record(
             part: part.to_string(),
             size_bytes: entry.size,
             sha256: Some(asset_sha256(http, repo, &metadata.sha, entry).await?),
+            at: None,
         });
     }
     for role in &missing {
@@ -380,6 +381,7 @@ async fn companion_file(http: &reqwest::Client, companion: &Companion) -> Result
         part: companion.role.clone(),
         size_bytes: entry.size,
         sha256: Some(asset_sha256(http, &companion.repo, &metadata.sha, entry).await?),
+        at: None,
     })
 }
 
@@ -546,6 +548,14 @@ fn gguf_role(name: &str, repo: &str, metadata: &SearchRow) -> Option<&'static st
         .and_then(|gguf| gguf.architecture.as_deref());
     let identified =
         |kind: &str| filename_segment(name, kind) || filename_segment(repo, kind) || tagged(kind);
+    if identified("lora")
+        || metadata
+            .tags
+            .iter()
+            .any(|tag| tag.starts_with("base_model:adapter:"))
+    {
+        return Some("adapter");
+    }
     if architecture == Some("eagle3") || identified("eagle3") {
         return Some("draft-eagle3");
     }

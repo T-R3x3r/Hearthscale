@@ -213,9 +213,21 @@ fn on_device(kind: Kind) -> bool {
     matches!(kind, Kind::Image | Kind::Music)
 }
 
+/// What a job of a kind takes beside its weights before any job of its
+/// build was measured, as first jobs measured it: Whisper Tiny held
+/// 684 MiB for 74 of weights, SD-Turbo 3.0 GB for 1.9.
+fn first_share_mib(kind: Kind) -> u64 {
+    match kind {
+        Kind::Transcription => 610,
+        Kind::Image => 1126,
+        _ => 0,
+    }
+}
+
 /// What the job takes, from its own model's jobs, else from the build's
-/// other models of the kind, else its weights alone; never less than a job
-/// of its size or less that was stopped held.
+/// other models of the kind, else its weights and the share a first job of
+/// its kind takes beside them; never less than a job of its size or less
+/// that was stopped held.
 fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     let kind = request.kind.name();
     let key = |model: &str, tiled: bool| Key {
@@ -291,8 +303,9 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         let held = stopped.iter().filter_map(read).max();
         planned.max(held)
     };
-    let total = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.system_mib))
-        .unwrap_or(inputs.weights_mib);
+    let first = inputs.weights_mib + first_share_mib(request.kind);
+    let total =
+        estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.system_mib)).unwrap_or(first);
     if !on_device(request.kind) {
         return Takes {
             graphics_mib: 0,
@@ -300,7 +313,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         };
     }
     let graphics = estimate(|took| took.graphics_mib)
-        .unwrap_or(inputs.weights_mib)
+        .unwrap_or(first)
         .min(total);
     Takes {
         graphics_mib: graphics,

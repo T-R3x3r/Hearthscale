@@ -19,7 +19,14 @@ import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
-import { formatLabel, isDraftRole, isTextRole, roleLabel, stateLabel } from '../types.ts';
+import {
+  formatLabel,
+  isAuxiliaryRole,
+  isDraftRole,
+  isTextRole,
+  roleLabel,
+  stateLabel,
+} from '../types.ts';
 
 export function ModelsPage({
   models,
@@ -160,7 +167,7 @@ export function ModelsPage({
                 {installed.has(model.id) && (
                   <IconButton
                     className="hs-model-hover-action"
-                    aria-label={`${isDraftRole(model.role) ? 'Info' : 'Settings'} for ${model.label}`}
+                    aria-label={`${isAuxiliaryRole(model.role) ? 'Info' : 'Settings'} for ${model.label}`}
                     size="sm"
                     onClick={() => onModelSettings(model.id)}
                   >
@@ -181,7 +188,7 @@ export function ModelsPage({
                 )}
                 {(model.state === 'present' || model.state === 'failed') &&
                   isTextRole(model.role) &&
-                  !isDraftRole(model.role) && (
+                  !isAuxiliaryRole(model.role) && (
                     <SettingsButton
                       disabled={pending !== null}
                       onClick={() =>

@@ -1,8 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SettingsButton, InfoRow, Modal, SettingsCard } from '@hearthscale/ui';
-import { pickModelFile, post } from './daemon.ts';
+import { get, pickModelFile, post } from './daemon.ts';
 
 const filename = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+
+/** A language model another app keeps on this computer. */
+interface Found {
+  app: string;
+  path: string;
+  name: string;
+  sizeBytes: number;
+  linked?: string;
+}
 
 export function ModelImport({
   onClose,
@@ -16,7 +25,29 @@ export function ModelImport({
   const [picking, setPicking] = useState<'model' | 'projector' | null>(null);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const busy = pending || picking !== null;
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
+  const busy = pending || picking !== null || linking !== null;
+
+  useEffect(() => {
+    void get<Found[]>('/local/models/elsewhere')
+      .then(setFound)
+      .catch(() => setFound([]));
+  }, []);
+
+  const link = async (model: Found) => {
+    setLinking(model.path);
+    setFailure(null);
+    try {
+      await post('/local/models/link', { path: model.path });
+      onImported();
+      onClose();
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    } finally {
+      setLinking(null);
+    }
+  };
 
   const choose = async (kind: 'model' | 'projector') => {
     setPicking(kind);
@@ -104,6 +135,33 @@ export function ModelImport({
             }
           />
         </SettingsCard>
+        {found && found.length > 0 && (
+          <>
+            <p className="hs-model-settings-note">
+              Models other apps keep on this computer run where they are, with no copy.
+            </p>
+            <SettingsCard>
+              {found.map((model) => (
+                <InfoRow
+                  key={model.path}
+                  title={`${model.name} (${model.app})`}
+                  help={model.path}
+                  value={
+                    model.linked ? (
+                      <span className="hs-model-browser-line">In your library</span>
+                    ) : (
+                      <SettingsButton
+                        disabled={busy}
+                        onClick={() => void link(model)}
+                        label={linking === model.path ? 'Adding…' : 'Use in place'}
+                      />
+                    )
+                  }
+                />
+              ))}
+            </SettingsCard>
+          </>
+        )}
         {failure && (
           <p className="hs-settings-note hs-model-error" role="alert">
             {failure}

@@ -66,7 +66,6 @@ interface Model {
 interface Offer {
   devices: Device[];
   memoryMib: number;
-  tier: string;
   pack: Pack | null;
   models: Model[];
 }

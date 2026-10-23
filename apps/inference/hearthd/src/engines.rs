@@ -164,29 +164,21 @@ pub struct Device {
     pub free_mib: u64,
 }
 
-/// The device memory a tier is measured against: the largest single
-/// device the selected text engine lists, in MiB. A machine whose engine
-/// lists no device has none, and takes the smallest tier.
+/// The device memory a recommendation is measured against: the largest
+/// single device the selected text engine lists, in MiB. A machine whose
+/// engine lists no device has none, and takes the recommendation that
+/// needs none.
 #[cfg(not(target_os = "macos"))]
 pub fn usable_device_mib(devices: &[Device]) -> u64 {
     devices.iter().map(|d| d.total_mib).max().unwrap_or(0)
 }
 
 /// Apple silicon shares one pool between the CPU and the GPU, so the
-/// memory a tier is measured against is the machine's own total, in MiB.
+/// memory a recommendation is measured against is the machine's own
+/// total, in MiB.
 #[cfg(target_os = "macos")]
 pub fn usable_device_mib(_devices: &[Device]) -> u64 {
     crate::memory::probe::system().total_mib
-}
-
-/// The tier that much device memory earns: `small` under 8 GiB, `mid` from
-/// 8 to 16 GiB, `large` above it.
-pub fn tier(usable_mib: u64) -> &'static str {
-    match usable_mib {
-        mib if mib < 8 * 1024 => "small",
-        mib if mib <= 16 * 1024 => "mid",
-        _ => "large",
-    }
 }
 
 pub struct Engines {

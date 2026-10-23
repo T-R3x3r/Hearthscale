@@ -167,14 +167,16 @@ pub struct ProviderSummary {
 }
 
 /// Where a chosen card comes from: the session's own model, the card the
-/// person gave the app, the role of its kind, or the daemon's rule.
+/// person gave the app, the role of its kind, or, where none of them names
+/// one, the recommendation: an agent author's, else a Server's for its
+/// computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ModelSource {
     Session,
     App,
     Role,
-    Automatic,
+    Recommended,
 }
 
 /// The card a request runs on, or the reason in words that none can.
@@ -281,18 +283,18 @@ pub struct ModelsAnswer {
     /// The cards apps were given by hand, by app id.
     pub apps: IndexMap<String, AppCards>,
     pub effective: Effective,
-    /// The card the daemon's own rule picks for each kind while no role
-    /// names one.
-    pub automatic: Automatic,
+    /// The card each kind runs on while no role names one.
+    pub recommended: Recommended,
     /// The choice of each kind for each enabled app, by app id; the kind of
     /// an app's agent is chosen for the agent's need.
     pub app_effective: IndexMap<String, AppEffective>,
 }
 
-/// The card the daemon's own rule picks for each kind, whatever role is
-/// set: null where none fits.
+/// The card each kind runs on while no role names one, whatever role is
+/// set: among the usable cards of the kind, the one a Server recommends
+/// for its computer, else the first; null where none is usable.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct Automatic {
+pub struct Recommended {
     pub chat: Option<String>,
     pub embedding: Option<String>,
     pub rerank: Option<String>,

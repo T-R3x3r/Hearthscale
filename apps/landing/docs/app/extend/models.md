@@ -67,14 +67,15 @@ Using its models grants no access to its files or shell.
 
 ## Set default models {#defaults}
 
-Under **Defaults**, choose a model for each role or **Automatic**:
+Under **Defaults**, choose a model for each role or **Recommended**, the
+model Hearthscale recommends for this computer:
 
-| Role                                | Use                                                                                     |
-| ----------------------------------- | --------------------------------------------------------------------------------------- |
-| Chat                                | Replies, unless overridden by an app or conversation.                                   |
-| Utility                             | Summaries, conversation titles and Auto permission reviews. Defaults to the chat model. |
-| Image, speech, transcription, music | The corresponding generation or transcription task.                                     |
-| Embedding                           | Text vectors for search.                                                                |
+| Role                                | Use                                                                                                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Chat                                | Replies, unless overridden by an app or conversation.                                                 |
+| Utility                             | Summaries, conversation titles and Auto permission reviews. Without a recommendation, the chat model. |
+| Image, speech, transcription, music | The corresponding generation or transcription task.                                                   |
+| Embedding                           | Text vectors for search.                                                                              |
 
 ## If a model is unavailable
 

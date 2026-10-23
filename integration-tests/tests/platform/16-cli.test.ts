@@ -104,7 +104,7 @@ function choiceWords(models: ModelsAnswer, kind: ModelKind | 'utility'): string 
   const chosen = models.effective[kind];
   if (chosen.card === null) return `none, ${chosen.reason}`;
   const label = models.cards.find((c) => c.id === chosen.card)?.label ?? chosen.card;
-  return chosen.source === 'automatic' ? `automatic (${label})` : label;
+  return chosen.source === 'recommended' ? `recommended (${label})` : label;
 }
 
 function lines(result: CliResult): string[] {
@@ -323,7 +323,7 @@ test('model role shows what a kind runs on and sets a role', async () => {
   await commandAttachment(seq);
   assert.deepEqual(await cli(['model', 'role', 'utility']), {
     code: 0,
-    stdout: [`utility: automatic (${label})`, ...chatCards.map(row)].join('\n') + '\n',
+    stdout: [`utility: recommended (${label})`, ...chatCards.map(row)].join('\n') + '\n',
     stderr: '',
   });
   assert.deepEqual(await cli(['model', 'role', 'utility', card]), {

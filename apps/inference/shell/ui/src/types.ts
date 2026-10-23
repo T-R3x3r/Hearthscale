@@ -16,7 +16,6 @@ import { percentWords } from '@hearthscale/ui';
 export interface Host {
   endpointId: string;
   version: string;
-  tier: string;
   catalogVersion: string;
   /** Each engine kind with the state of its selection. */
   engines: { name: string; version: string; state: string; reason?: string }[];
@@ -234,7 +233,8 @@ export const runtimeName = (engine: string) => (engine === 'diffusers' ? 'Diffus
 
 /** Whether a role is served by a language runtime. */
 export const isTextRole = (role: string) =>
-  ['chat', 'utility', 'vision', 'embedding', 'rerank'].includes(role) || isDraftRole(role);
+  ['chat', 'utility', 'vision', 'embedding', 'rerank', 'adapter'].includes(role) ||
+  isDraftRole(role);
 
 export const accelerationName = (framework: string) =>
   ({ cpu: 'CPU', none: 'CPU', cuda: 'CUDA', vulkan: 'Vulkan', metal: 'Metal', rocm: 'ROCm' })[
@@ -289,6 +289,7 @@ export const roleLabel = (role: string): string =>
     'draft-dflash': 'DFlash draft',
     'draft-dspark': 'DSpark draft',
     'draft-mtp': 'MTP draft',
+    adapter: 'LoRA adapter',
   })[role] ?? role;
 
 export const isDraftRole = (role: string): boolean =>
@@ -296,6 +297,9 @@ export const isDraftRole = (role: string): boolean =>
   role === 'draft-dflash' ||
   role === 'draft-dspark' ||
   role === 'draft-mtp';
+
+/** Weights that load only beside another model: a draft or an adapter. */
+export const isAuxiliaryRole = (role: string): boolean => isDraftRole(role) || role === 'adapter';
 
 export const shortKey = (id: string) => `${id.slice(0, 8)}…${id.slice(-8)}`;
 

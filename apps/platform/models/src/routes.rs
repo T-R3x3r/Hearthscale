@@ -145,7 +145,7 @@ async fn list(State(models): State<Shared>) -> Response {
 }
 
 /// This device's library as the Server itself holds it: every row in every
-/// state, and the tier this machine's memory earns.
+/// state, and the models it recommends for this computer.
 async fn device(State(models): State<Shared>, method: Method, uri: Uri) -> Response {
     from_server(&models, &method, &uri, Call::get("/control/models")).await
 }

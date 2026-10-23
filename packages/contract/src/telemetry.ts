@@ -231,10 +231,10 @@ const settingChanged = z.strictObject({
     choice('level', ['supervised', 'auto', 'full']),
     /** An app's own level, or the global one. */
     choice('app_level', ['global', 'supervised', 'auto', 'full', 'bypass']),
-    /** The model of a task, by default or for one app: automatic, or one
-     *  the person chose. */
-    choice('role_model', ['automatic', 'chosen']),
-    choice('app_model', ['automatic', 'chosen']),
+    /** The model of a task, by default or for one app: the recommended
+     *  one, or one the person chose. */
+    choice('role_model', ['recommended', 'chosen']),
+    choice('app_model', ['recommended', 'chosen']),
   ]),
 });
 

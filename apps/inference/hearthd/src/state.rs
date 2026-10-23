@@ -126,9 +126,9 @@ pub struct Surface {
 
 pub struct AppState {
     pub catalog_version: String,
-    /// Tier name → the curated ids that tier offers, as the release's
-    /// catalogue names them.
-    pub tiers: BTreeMap<String, Vec<String>>,
+    /// The models the release's catalogue recommends for each kind of
+    /// computer.
+    pub recommended: Vec<library::Recommendation>,
     /// The ids the release's catalogue names.
     pub curated: Vec<String>,
     pub models: std::sync::RwLock<Vec<ModelRecord>>,
@@ -166,7 +166,8 @@ pub struct AppState {
     /// The Server's id and the Share usage data switch.
     pub telemetry: crate::telemetry::Telemetry,
     /// The graphics memory a llama.cpp process has taken of its own on each
-    /// device, beside its buffers, at most, as loads measured it.
+    /// device, beside its buffers, at most, as the loads of the
+    /// measurement record measured it.
     contexts: std::sync::Mutex<std::collections::BTreeMap<String, u64>>,
     /// The system memory a llama.cpp process takes of its own beside its
     /// buffers, by build and model, as the last measured load showed it.
@@ -263,6 +264,14 @@ impl Grant {
     }
 }
 
+/// What a load held once it finished: its claim, and the runtime's own
+/// memory beside its buffers, in system memory and on each device.
+struct Measured {
+    claim: Claim,
+    base_mib: Option<u64>,
+    contexts: Option<BTreeMap<String, u64>>,
+}
+
 /// How one try at a load ended.
 enum Attempt {
     Loaded(Box<(LoadConfig, Lease)>),
@@ -298,6 +307,36 @@ fn shape(model: &ModelRecord, config: &LoadConfig) -> crate::fit::Load {
         projector_mib: library::projector_mib(model),
         projector_on_device: config.offload_projector != Some(false),
         batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
+    }
+}
+
+/// The most graphics memory the runtime took of its own on each device at
+/// any measured load.
+fn learned_contexts() -> BTreeMap<String, u64> {
+    let mut contexts = BTreeMap::new();
+    for record in crate::measurements::since(0) {
+        if let crate::measurements::Record::Load {
+            contexts: Some(measured),
+            ..
+        } = record
+        {
+            for (device, mib) in measured {
+                let known = contexts.entry(device).or_insert(0);
+                *known = (*known).max(mib);
+            }
+        }
+    }
+    contexts
+}
+
+/// The system memory a llama.cpp build of this framework holds of its own
+/// beside its buffers before any load of it was measured: its runtime
+/// libraries, about 0.5 GB with CUDA and 1 GB with Vulkan.
+fn first_base_mib(framework: &str) -> u64 {
+    match framework {
+        "CUDA" => 512,
+        "Vulkan" => 1024,
+        _ => 0,
     }
 }
 
@@ -401,7 +440,7 @@ impl AppState {
         let telemetry = crate::telemetry::Telemetry::open(events.local.clone())?;
         Ok(Arc::new(AppState {
             catalog_version: catalog.catalog_version.clone(),
-            tiers: catalog.tiers.clone(),
+            recommended: catalog.recommended.clone(),
             curated: catalog.models.iter().map(|m| m.id.clone()).collect(),
             models: std::sync::RwLock::new(models),
             runtime: std::sync::Mutex::new(runtime),
@@ -419,7 +458,7 @@ impl AppState {
             journal: crate::memory::Journal::default(),
             reports: tokio::sync::Mutex::new(()),
             telemetry,
-            contexts: std::sync::Mutex::new(Default::default()),
+            contexts: std::sync::Mutex::new(learned_contexts()),
             bases: std::sync::Mutex::new(last_bases()),
             jobs: std::sync::Mutex::new(HashMap::new()),
             media: std::sync::Mutex::new(crate::memory::media::History::read()),
@@ -468,19 +507,12 @@ impl AppState {
         library::label(model, &self.models.read().unwrap(), &self.curated)
     }
 
-    /// The tier this machine's device memory earns, as the survey
-    /// measured it.
-    pub fn tier(&self) -> &'static str {
-        let engines = self.engines.lock().unwrap();
-        crate::engines::tier(crate::engines::usable_device_mib(&engines.devices))
-    }
-
-    /// The curated rows of this machine's tier, in the order the tier
-    /// names them. A row whose engine kind this machine has no engine for
-    /// is not in the tier, so an image model is never offered where
-    /// nothing can render one.
-    pub fn tier_rows(&self) -> Vec<ModelRecord> {
-        let (tier, kinds) = {
+    /// The models the catalogue recommends for this computer, by role, as
+    /// the survey measured its memory. A model whose engine kind this
+    /// computer has no engine for is not recommended, so an image model is
+    /// never offered where nothing can render one.
+    pub fn recommendation(&self) -> BTreeMap<String, ModelRecord> {
+        let (usable, kinds) = {
             let engines = self.engines.lock().unwrap();
             let kinds: Vec<String> = engines
                 .rows
@@ -488,27 +520,26 @@ impl AppState {
                 .filter(|r| r.installed)
                 .map(|r| r.spec.engine.clone())
                 .collect();
-            (
-                crate::engines::tier(crate::engines::usable_device_mib(&engines.devices)),
-                kinds,
-            )
+            (crate::engines::usable_device_mib(&engines.devices), kinds)
         };
-        let Some(ids) = self.tiers.get(tier) else {
-            tracing::error!("the catalogue names no {tier} tier");
-            return Vec::new();
+        let Some(recommended) = self.recommended.iter().find(|r| r.device_mib <= usable) else {
+            tracing::error!("the catalogue recommends nothing for {usable} MiB");
+            return BTreeMap::new();
         };
         let models = self.models.read().unwrap();
-        ids.iter()
-            .filter_map(|id| models.iter().find(|m| m.id == *id))
-            .filter(|m| kinds.contains(&m.engine))
-            .cloned()
+        recommended
+            .models
+            .iter()
+            .filter_map(|(role, id)| Some((role.clone(), models.iter().find(|m| m.id == *id)?)))
+            .filter(|(_, m)| kinds.contains(&m.engine))
+            .map(|(role, m)| (role, m.clone()))
             .collect()
     }
 
     /// Downloads an engine row into the data root, with the progress on
     /// the row while it runs, and surveys it once every asset has landed.
     /// The devices are read again when the row is the selected text
-    /// engine, so the tier follows. Answers whether the row is on disk at
+    /// engine, so the recommendation follows. Answers whether the row is on disk at
     /// the end.
     pub async fn install_engine(&self, spec: EngineSpec) -> bool {
         let name = crate::engines::selection_name(&spec);
@@ -874,6 +905,12 @@ impl AppState {
         };
         if library::is_draft(&model) {
             return Err(fail("invalid_request", "Auxiliary draft weights follow their target model's residency and cannot be pinned independently"));
+        }
+        if library::is_adapter(&model) {
+            return Err(fail(
+                "invalid_request",
+                "A LoRA adapter follows its base model's residency and cannot be pinned on its own",
+            ));
         }
         let mut runtime = self.runtime.lock().unwrap();
         let Some(r) = runtime.get_mut(id).filter(|r| r.loaded_at.is_some()) else {
@@ -1269,10 +1306,12 @@ impl AppState {
             )
         };
         let snapshot = crate::memory::probe::snapshot(&devices);
-        let limits = crate::memory::limits(&settings, &snapshot.system);
         let library_models = self.models();
-        let tier_rows = self.tier_rows();
-        let tier_bytes = tier_rows
+        let recommendation = self.recommendation();
+        let mut downloads: Vec<&ModelRecord> = recommendation.values().collect();
+        downloads.sort_by(|a, b| a.id.cmp(&b.id));
+        downloads.dedup_by(|a, b| a.id == b.id);
+        let recommended_bytes = downloads
             .iter()
             .flat_map(|m| m.files.iter())
             .map(|f| f.size_bytes)
@@ -1442,27 +1481,17 @@ impl AppState {
                     unused: m.source.kind == "huggingface"
                         && !self.curated.contains(&m.id)
                         && !planned.contains(&m.id),
-                    cramped: (families.contains_key(&m.engine)
-                        && !library::is_draft(&m)
-                        && library::present(&m))
-                    .then(|| {
-                        crate::memory::cramped_words(
-                            &snapshot,
-                            &limits,
-                            library::weights_mib(&m) + library::projector_mib(&m),
-                            &library::label(&m, &library_models, &self.curated),
-                        )
-                    })
-                    .flatten(),
                     memory,
                 }
             })
             .collect();
         ModelCatalog {
             catalog_version: self.catalog_version.clone(),
-            tier: self.tier().into(),
-            tier_bytes,
-            tier_models: tier_rows.into_iter().map(|m| m.id).collect(),
+            recommended: recommendation
+                .into_iter()
+                .map(|(role, m)| (role, m.id))
+                .collect(),
+            recommended_bytes,
             runtimes_installing,
             vision_model,
             models,
@@ -1506,6 +1535,12 @@ impl AppState {
         };
         if library::is_draft(&model) {
             return Err(fail("invalid_request", "Auxiliary draft weights are selected through a target model's speculative decoding settings"));
+        }
+        if library::is_adapter(&model) {
+            return Err(fail(
+                "invalid_request",
+                "A LoRA adapter loads on its base model, chosen in the base model's settings",
+            ));
         }
         let label = self.label(&model);
         if self.engines.lock().unwrap().shape_of(&model.engine) != Some(Shape::Server) {
@@ -1888,9 +1923,10 @@ impl AppState {
             }
         };
         let seconds = started.elapsed().as_secs_f64();
-        let record = |ok: bool, context: Option<u32>, measured: Option<(Claim, Option<u64>)>| {
-            let (measured, base_mib) =
-                measured.map_or((None, None), |(claim, base)| (Some(claim), base));
+        let record = |ok: bool, context: Option<u32>, measured: Option<Measured>| {
+            let (measured, base_mib, contexts) = measured.map_or((None, None, None), |m| {
+                (Some(m.claim), m.base_mib, m.contexts)
+            });
             crate::measurements::append(&crate::measurements::Record::Load {
                 at: unix_now(),
                 model: id.to_owned(),
@@ -1901,6 +1937,7 @@ impl AppState {
                 planned: claim.clone(),
                 measured,
                 base_mib,
+                contexts,
             })
         };
         let _plan = self.residency.lock().await;
@@ -1952,7 +1989,7 @@ impl AppState {
             Ok(crate::telemetry::Loaded {
                 context,
                 layers: router.layers(id),
-                measured: measured.as_ref().map(|(claim, _)| claim.clone()),
+                measured: measured.as_ref().map(|m| m.claim.clone()),
             }),
         );
         record(true, context, measured);
@@ -2379,7 +2416,7 @@ impl AppState {
         planned: &Claim,
         projector_mib: u64,
         before: &std::collections::BTreeMap<String, u64>,
-    ) -> Option<(Claim, Option<u64>)> {
+    ) -> Option<Measured> {
         const CONTEXT_MAX_MIB: u64 = 1024;
         let after = self.devices_now();
         let mut claim = Claim {
@@ -2412,6 +2449,7 @@ impl AppState {
         // there; otherwise what each device lost while it loaded, which
         // other programs move as well.
         let single = claim.devices.len() == 1;
+        let mut contexts = BTreeMap::new();
         for (device, held) in claim.devices.iter_mut() {
             let free = before[device];
             let lost = match resident.filter(|_| single) {
@@ -2423,9 +2461,11 @@ impl AppState {
             // A projector's weights have no buffer line; only a load without
             // one shows the runtime's own context alone.
             if projector_mib == 0 {
+                let context = extra.min(CONTEXT_MAX_MIB);
+                contexts.insert(device.clone(), context);
                 let mut learned = self.contexts.lock().unwrap();
                 let known = learned.entry(device.clone()).or_insert(0);
-                *known = (*known).max(extra.min(CONTEXT_MAX_MIB));
+                *known = (*known).max(context);
             }
         }
         let held = port.and_then(|port| {
@@ -2453,7 +2493,11 @@ impl AppState {
             r.claim = Some(claim.clone());
             r.resident_at_load = resident;
         });
-        Some((claim, base))
+        Some(Measured {
+            claim,
+            base_mib: base,
+            contexts: (!contexts.is_empty()).then_some(contexts),
+        })
     }
 
     /// The plan of a model's load under a config, from an estimate of it,
@@ -2572,7 +2616,13 @@ impl AppState {
                     .map(|(_, mib)| *mib)
                     .max()
             })
-            .unwrap_or(0)
+            .unwrap_or_else(|| {
+                self.engines
+                    .lock()
+                    .unwrap()
+                    .row(build)
+                    .map_or(0, |row| first_base_mib(&row.spec.gpu.framework))
+            })
     }
 
     /// Records a model its router holds as resident under a config, and
@@ -3343,7 +3393,10 @@ impl AppState {
                 runtime
                     .loaded_config
                     .as_ref()
-                    .is_some_and(|config| config.draft_model.as_deref() == Some(id))
+                    .is_some_and(|config| {
+                        config.draft_model.as_deref() == Some(id)
+                            || config.lora_adapter.as_deref() == Some(id)
+                    })
                     .then(|| parent.clone())
             });
         if let Some(parent) = loaded_parent {
@@ -3351,7 +3404,10 @@ impl AppState {
                 .model(&parent)
                 .map(|model| self.label(&model))
                 .unwrap_or(parent);
-            return Err(fail("no_capacity", format!("{name} is loaded with this draft model. Unload it before deleting these weights.")));
+            return Err(fail(
+                "no_capacity",
+                format!("{name} is loaded with these weights. Unload it before deleting them."),
+            ));
         }
         if let Some(parent) = self
             .models()
@@ -3359,6 +3415,19 @@ impl AppState {
             .find(|model| self.resolved_settings(model).load.draft_model.as_deref() == Some(id))
         {
             return Err(fail("no_capacity", format!("{} uses this model for speculative decoding. Clear its draft model setting first.", self.label(parent))));
+        }
+        if let Some(parent) = self
+            .models()
+            .iter()
+            .find(|model| self.resolved_settings(model).load.lora_adapter.as_deref() == Some(id))
+        {
+            return Err(fail(
+                "no_capacity",
+                format!(
+                    "{} loads with this LoRA adapter. Clear its adapter setting first.",
+                    self.label(parent)
+                ),
+            ));
         }
         if self.renders.active().iter().any(|job| job.model == id) {
             return Err(fail(
@@ -3452,6 +3521,30 @@ impl AppState {
     }
 
     /// Puts a record into the library, replacing the row of the same id.
+    /// The language models other apps keep on this computer.
+    pub fn elsewhere(&self) -> Vec<crate::elsewhere::Found> {
+        crate::elsewhere::found(&self.models())
+    }
+
+    /// Adds a model another app keeps to the library, run where it lies;
+    /// answers its row. A file the library runs already is refused.
+    pub fn link(&self, path: &std::path::Path) -> Result<ModelRecord> {
+        let found = self
+            .elsewhere()
+            .into_iter()
+            .find(|found| found.path == path)
+            .ok_or_else(|| {
+                anyhow::anyhow!("No app on this computer keeps a language model at that path")
+            })?;
+        if let Some(id) = &found.linked {
+            anyhow::bail!("The library runs this file already, as {id}");
+        }
+        let record = library::write_record(crate::elsewhere::record(&found)?)?;
+        self.put(record.clone());
+        self.events.control(ControlEvent::CatalogChanged);
+        Ok(record)
+    }
+
     fn put(&self, record: ModelRecord) {
         let mut models = self.models.write().unwrap();
         match models.iter_mut().find(|m| m.id == record.id) {

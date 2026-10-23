@@ -693,19 +693,19 @@ describe('providers', () => {
 });
 
 describe('the catalogue, roles and app cards', () => {
-  test('GET /models answers every provider, card, role, app card, the effective choice and the automatic pick of each kind', async () => {
+  test('GET /models answers every provider, card, role, app card, the effective choice and the recommended pick of each kind', async () => {
     await clearChoices(daemon);
     const models = await daemon.client.models.list();
     assert.deepEqual(Object.keys(models).sort(), [
       'appEffective',
       'apps',
-      'automatic',
       'cards',
       'effective',
       'providers',
+      'recommended',
       'roles',
     ]);
-    assert.equal(models.automatic.chat, 'ollama/qwen:7b');
+    assert.equal(models.recommended.chat, 'ollama/qwen:7b');
     assert.deepEqual(
       models.providers.map((p) => p.id),
       (await daemon.client.providers.list()).map((p) => p.id),
@@ -714,11 +714,11 @@ describe('the catalogue, roles and app cards', () => {
     assert.deepEqual(models.roles, {});
     assert.deepEqual(models.apps, {});
     assert.deepEqual(Object.keys(models.effective).sort(), [...ROLE_KINDS].sort());
-    assert.deepEqual(models.effective.chat, { card: 'ollama/qwen:7b', source: 'automatic' });
-    assert.deepEqual(models.effective.utility, { card: 'ollama/qwen:7b', source: 'automatic' });
+    assert.deepEqual(models.effective.chat, { card: 'ollama/qwen:7b', source: 'recommended' });
+    assert.deepEqual(models.effective.utility, { card: 'ollama/qwen:7b', source: 'recommended' });
     assert.deepEqual(models.effective.embedding, {
       card: 'ollama/embed-a:latest',
-      source: 'automatic',
+      source: 'recommended',
     });
     for (const kind of ['rerank', 'image', 'music', 'speech', 'transcription'] as const) {
       assert.deepEqual(models.effective[kind], { card: null, reason: NOTHING(kind) });
@@ -728,12 +728,12 @@ describe('the catalogue, roles and app cards', () => {
     assert.deepEqual(Object.keys(pick).sort(), [...KINDS].sort());
     assert.deepEqual(pick.chat, {
       card: 'ollama/qwen:7b',
-      source: 'automatic',
+      source: 'recommended',
       candidates: ['ollama/qwen:7b', 'local-fake/model-a', 'local-fake/model-b'],
     });
     assert.deepEqual(pick.embedding, {
       card: 'ollama/embed-a:latest',
-      source: 'automatic',
+      source: 'recommended',
       candidates: ['ollama/embed-a:latest', 'ollama/embed-b:latest'],
     });
     assert.deepEqual(pick.image, {
@@ -799,7 +799,7 @@ describe('the catalogue, roles and app cards', () => {
     });
     assert.deepEqual(
       (await daemon.client.models.list()).effective.utility,
-      { card: 'local-fake/model-b', source: 'automatic' },
+      { card: 'local-fake/model-b', source: 'recommended' },
       'with no utility role the utility work runs on the chat choice',
     );
     await clearChoices(daemon);

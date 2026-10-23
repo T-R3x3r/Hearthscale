@@ -1335,9 +1335,11 @@ export type EffectiveModel =
     };
 /**
  * Where a chosen card comes from: the session's own model, the card the
- * person gave the app, the role of its kind, or the daemon's rule.
+ * person gave the app, the role of its kind, or, where none of them names
+ * one, the recommendation: an agent author's, else a Server's for its
+ * computer.
  */
-export type ModelSource = 'session' | 'app' | 'role' | 'automatic';
+export type ModelSource = 'session' | 'app' | 'role' | 'recommended';
 /**
  * One app's choice of a kind: the card a request runs on or the reason,
  * and the ids of every card of the kind that meets the app's need, in any
@@ -2614,10 +2616,9 @@ export interface ModelsAnswer {
   };
   effective: Effective;
   /**
-   * The card the daemon's own rule picks for each kind while no role
-   * names one.
+   * The card each kind runs on while no role names one.
    */
-  automatic: Automatic;
+  recommended: Recommended;
   /**
    * The choice of each kind for each enabled app, by app id; the kind of
    * an app's agent is chosen for the agent's need.
@@ -2741,10 +2742,11 @@ export interface Effective {
   utility: EffectiveModel;
 }
 /**
- * The card the daemon's own rule picks for each kind, whatever role is
- * set: null where none fits.
+ * The card each kind runs on while no role names one, whatever role is
+ * set: among the usable cards of the kind, the one a Server recommends
+ * for its computer, else the first; null where none is usable.
  */
-export interface Automatic {
+export interface Recommended {
   chat: string | null;
   embedding: string | null;
   rerank: string | null;

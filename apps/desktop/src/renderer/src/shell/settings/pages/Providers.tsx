@@ -363,10 +363,10 @@ export function ProvidersPage() {
       ...((windowless || card.state !== 'ready') && { disabled: true }),
     };
   };
-  /** The name of the card a role runs on while it is unset: the daemon's
-   *  own pick for a kind, the chat model for the utility role. */
-  const automaticLabel = (kind: ModelKind | 'utility') => {
-    const card = kind === 'utility' ? models?.effective.utility.card : models?.automatic[kind];
+  /** The name of the card a role runs on while it is unset: the
+   *  recommended card of its kind, or of the utility role. */
+  const recommendedLabel = (kind: ModelKind | 'utility') => {
+    const card = kind === 'utility' ? models?.effective.utility.card : models?.recommended[kind];
     return card ? cards.find((c) => c.id === card)?.label : undefined;
   };
 
@@ -830,15 +830,8 @@ export function ProvidersPage() {
                 disabled: true,
               });
             }
-            const automatic = automaticLabel(role.kind);
-            const unset =
-              role.kind === 'utility'
-                ? automatic
-                  ? `The chat model (${automatic})`
-                  : 'The chat model'
-                : automatic
-                  ? `Automatic (${automatic})`
-                  : 'Automatic';
+            const recommended = recommendedLabel(role.kind);
+            const unset = recommended ? `Recommended (${recommended})` : 'Recommended';
             return (
               <InfoRow
                 key={role.kind}
@@ -854,7 +847,7 @@ export function ProvidersPage() {
                         await client.models.setRole(role.kind, card || null);
                         settingChanged({
                           setting: 'role_model',
-                          value: card ? 'chosen' : 'automatic',
+                          value: card ? 'chosen' : 'recommended',
                         });
                       })
                     }

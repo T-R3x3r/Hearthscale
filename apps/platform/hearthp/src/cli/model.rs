@@ -38,8 +38,8 @@ fn effective<'a>(models: &'a ModelsAnswer, role: &str) -> &'a EffectiveModel {
     }
 }
 
-/// What a role runs on outside any app, in words: "automatic (<label>)"
-/// for the daemon's own choice, the card's label for a role the person
+/// What a role runs on outside any app, in words: "recommended (<label>)"
+/// for a card no one chose, the card's label for a role the person
 /// set, or the reason none can run.
 pub fn choice_words(models: &ModelsAnswer, role: &str) -> String {
     match effective(models, role) {
@@ -50,8 +50,8 @@ pub fn choice_words(models: &ModelsAnswer, role: &str) -> String {
                 .iter()
                 .find(|c| &c.id == card)
                 .map_or(card.as_str(), |c| c.label.as_str());
-            if *source == ModelSource::Automatic {
-                format!("automatic ({label})")
+            if *source == ModelSource::Recommended {
+                format!("recommended ({label})")
             } else {
                 label.to_string()
             }

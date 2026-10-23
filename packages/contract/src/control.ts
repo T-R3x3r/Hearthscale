@@ -56,7 +56,8 @@ export type CatalogRole =
   | 'draft-eagle3'
   | 'draft-dflash'
   | 'draft-dspark'
-  | 'draft-mtp';
+  | 'draft-mtp'
+  | 'adapter';
 
 export type CatalogModelState =
   'absent' | 'downloading' | 'present' | 'loading' | 'resident' | 'failed' | 'unavailable';
@@ -179,14 +180,13 @@ export interface DownloadProgressBytes {
  *  and the load shows in `model/residency` frames. */
 export interface ModelCatalog {
   catalogVersion: string;
-  /** The tier this host's device memory earns: `small`, `mid` or `large`. */
-  tier: string;
-  /** Every byte the tier holds, downloaded or not. */
-  tierBytes: number;
-  /** The ids the tier offers this machine, in the tier's order. */
-  tierModels: string[];
-  /** The Server still installs a runtime the tier and its models wait
-   *  on; the tier settles once every one is in or has failed. */
+  /** The model the catalogue recommends for this computer for each role,
+   *  by role; a first run downloads them. */
+  recommended: Record<string, string>;
+  /** Every byte the recommended models hold, downloaded or not. */
+  recommendedBytes: number;
+  /** The Server still installs a runtime the recommendation and its
+   *  models wait on; it settles once every one is in or has failed. */
   runtimesInstalling: boolean;
   /** The `role: "vision"` model that describes images for a text-only
    *  chat model, or null. */

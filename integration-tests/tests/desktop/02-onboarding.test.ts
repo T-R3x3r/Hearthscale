@@ -81,7 +81,8 @@ async function expectedCards(): Promise<{ titles: string[]; libraryProblem: stri
   let needsModels = false;
   try {
     const library = await daemon.client.models.device();
-    const rows = library.models.filter((m) => library.tierModels.includes(m.id));
+    const recommended = Object.values(library.recommended);
+    const rows = library.models.filter((m) => recommended.includes(m.id));
     needsModels =
       library.runtimesInstalling ||
       rows.some((m) => !['present', 'loading', 'resident'].includes(m.state));

@@ -313,6 +313,15 @@ impl ModelSettings {
             }
             return Ok(());
         }
+        if crate::library::is_adapter(model) {
+            if self != &Self::default() {
+                return Err(fail(
+                    "invalid_config",
+                    "A LoRA adapter has no settings of its own; its base model's settings choose it",
+                ));
+            }
+            return Ok(());
+        }
         if crate::library::text_role(&model.role) {
             if matches!(model.role.as_str(), "embedding" | "rerank")
                 && (!self.generation.is_empty() || !self.prompt.is_empty())

@@ -83,20 +83,19 @@ pub struct CatalogModel {
     /// On `unavailable`, what the model needs to run, in words.
     pub reason: Option<String>,
     pub load: Option<JsNumber>,
-    /// Why this computer cannot hold the model with room to spare for
-    /// everything else, in the Server's words; none where it can.
-    pub cramped: Option<String>,
     /// What loading the model takes now, as the Server plans it.
     pub memory: Option<MemoryPlan>,
 }
 
-/// `GET /control/models`, as far as the platform reads it: the rows, and
-/// the row the engine names as its image describer.
+/// `GET /control/models`, as far as the platform reads it: the rows, the
+/// row the engine names as its image describer, and the model the Server
+/// recommends for its computer for each role.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     pub models: Vec<CatalogModel>,
     pub vision_model: Option<String>,
+    pub recommended: HashMap<String, String>,
 }
 
 /// A `model/residency` frame of the Server's event stream.
@@ -177,16 +176,12 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
     cards
 }
 
-/// The cards of the models a Server says this computer cannot hold with
-/// room to spare for everything else, each with the Server's words why.
-pub fn cramped(provider: &str, catalog: &ModelCatalog) -> HashMap<String, String> {
+/// The card a Server recommends for its computer for each role, by role.
+pub fn recommended(provider: &str, catalog: &ModelCatalog) -> HashMap<String, String> {
     catalog
-        .models
+        .recommended
         .iter()
-        .filter_map(|row| {
-            let words = row.cramped.clone()?;
-            Some((format!("{provider}/{}", row.id), words))
-        })
+        .map(|(role, model)| (role.clone(), format!("{provider}/{model}")))
         .collect()
 }
 

@@ -612,7 +612,8 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       ),
   });
 
-  const rows = (library?.models ?? []).filter((m) => library?.tierModels.includes(m.id));
+  const recommended = Object.values(library?.recommended ?? {});
+  const rows = (library?.models ?? []).filter((m) => recommended.includes(m.id));
   const installing = library?.runtimesInstalling === true;
   const modelsReady = !installing && rows.length > 0 && rows.every((m) => HELD.has(m.state));
   const needsModels = libraryProblem !== null || installing || rows.some((m) => !HELD.has(m.state));

@@ -135,18 +135,18 @@ Lines look like `2026-10-09T21:30:20.316Z INFO  [app:hello-hearthscale] host sta
 daemon http://127.0.0.1:64455: api 3, seq 8010, 0 running
 fence: enforced, keychain blocked, port blocked, …
 attachment 389c5252-…: commands true
-environment process: files true, network true, children true, listen false
+environment process: files true, network true, children true, listen true
 hello-hearthscale@0.1.0: enabled, available
 provider hearthd: hearthd, ready, 20 cards
-chat: automatic (Qwen3 4B)
-embedding: automatic (nomic embed text v1.5)
+chat: recommended (Qwen3 4B)
+embedding: recommended (nomic embed text v1.5)
 …
-utility: automatic (Qwen3 4B)
+utility: recommended (Qwen3 0.6B)
 engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 ```
 
 - An app that is not available shows the reason at the end of its line.
-- A kind the daemon picks a model for reads `automatic` with the model's name. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
+- A kind no role names reads `recommended` with the model's name: the model the Server recommends for this computer, or else the first one that can run it. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
 - `doctor` lists its own attachment as `commands false`.
 
 Each check waits up to ten seconds for a response from the daemon or engine. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s); log …`, and one that refuses reads `engine hearthd answered HTTP <status>: <reason>; log …`. A daemon that does not answer ends the command with a line that says what did not answer. An unavailable app or an engine error is printed but does not by itself make `doctor` exit with status 1.
@@ -156,14 +156,14 @@ If the data root's path names Dropbox, OneDrive, Google Drive or iCloud, the las
 ## Choose the model for a kind (`model role`) {#model-role}
 
 ```text
-chat: automatic (Qwen3 4B)
+chat: recommended (Qwen3 4B)
   Qwen3 4B (hearthd/hearthscale/qwen3-4b): ready, 16384 tokens, tools
   Qwen3 0.6B (hearthd/hearthscale/qwen3-0.6b): ready, 8192 tokens, tools
 ```
 
 Each card line shows the card's name, its id, its state, its context window and what it can do. Give a card's id to set the role, and the command then prints only the role line.
 
-The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `automatic` with the chat model's name. An unknown kind fails with `no role "<kind>"; one of chat, embedding, image, music, speech, transcription, utility`.
+The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `recommended` with the name of the model the Server recommends for it, or of the chat model. An unknown kind fails with `no role "<kind>"; one of chat, embedding, image, music, speech, transcription, utility`.
 
 ## Set a permission level (`level`) {#level}
 

@@ -257,7 +257,7 @@ pub fn wait_engines(
 }
 
 /// Waits for the text engine's process to be up, which is what the
-/// survey's devices and the tier are read from.
+/// survey's devices and the recommended models are read from.
 fn wait_text_engine(d: &Daemon) -> Result<(), Fail> {
     let began = Instant::now();
     loop {
@@ -306,7 +306,7 @@ pub struct ModelIdentity {
     pub repository: Option<String>,
 }
 
-/// One model of the tier, and whether it is on disk already.
+/// One recommended model, and whether it is on disk already.
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Model {
@@ -325,7 +325,6 @@ pub struct Offer {
     pub devices: Vec<Device>,
     /// The machine's physical memory, in MiB.
     pub memory_mib: u64,
-    pub tier: String,
     pub pack: Option<Pack>,
     pub models: Vec<Model>,
 }
@@ -335,7 +334,7 @@ fn present(state: &Value) -> bool {
 }
 
 /// Reads the survey, the pack this machine's graphics make earns and the
-/// tier's models into one offer.
+/// models the Server recommends for it into one offer.
 pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     let host = d.get("/local/host")?;
     let devices: Vec<Device> = host["devices"]
@@ -350,7 +349,6 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
         })
         .unwrap_or_default();
     let memory_mib = host["memoryMib"].as_u64().unwrap_or(0);
-    let tier = text(&host["tier"]);
 
     // A graphics make one of the surveyed devices carries.
     let carried = |make: &str| {
@@ -387,10 +385,15 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
 
     let catalog = d.get("/control/models")?;
     let all = catalog["models"].as_array().cloned().unwrap_or_default();
-    let models = catalog["tierModels"]
-        .as_array()
+    let mut recommended: Vec<&Value> = catalog["recommended"]
+        .as_object()
         .into_iter()
-        .flatten()
+        .flat_map(|by_role| by_role.values())
+        .collect();
+    recommended.sort_by_key(|id| id.as_str().unwrap_or(""));
+    recommended.dedup();
+    let models = recommended
+        .into_iter()
         .filter_map(|id| all.iter().find(|m| m["id"] == *id))
         .map(|m| {
             Ok(Model {
@@ -411,7 +414,6 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     Ok(Offer {
         devices,
         memory_mib,
-        tier,
         pack,
         models,
     })
