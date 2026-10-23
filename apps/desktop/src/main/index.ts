@@ -46,7 +46,7 @@ import { registerFiles } from './files.ts';
 import { isViewProxy, ViewNetwork } from './view-network.ts';
 import { AppStorage } from './app-storage.ts';
 import { registerViews } from './views.ts';
-import { WebCredentials } from './web-credentials.ts';
+import { WebCredentials, contactOf } from './web-credentials.ts';
 import { AdBlocking } from './ad-blocking.ts';
 import { DarkPages } from './dark-pages.ts';
 import { BrowserChoice } from './browser-choice.ts';
@@ -377,7 +377,8 @@ async function start(): Promise<void> {
     isBrowser: (owner) => browser.isBrowser(owner),
   });
   await darkPages.start();
-  const webSurfaces = new WebSurfaces({ daemon, window: win, adBlocking });
+  const webSurfaces = new WebSurfaces({ daemon, window: win, adBlocking, sharedDir });
+  await webSurfaces.start();
   const credentials = new WebCredentials({ window: win, profile: app.getPath('userData') });
   const appStorage = new AppStorage({
     daemon,
@@ -386,6 +387,7 @@ async function start(): Promise<void> {
       await webSurfaces.clear(id, { cookies: true, cache: true });
       for (const login of credentials.list(id))
         credentials.remove(id, login.origin, login.username);
+      credentials.setContact(id, null);
     },
   });
   // The sandbox proxy serves the shell's own view frames, each view under
@@ -412,20 +414,32 @@ async function start(): Promise<void> {
   hear('hs:keybindings', () => {
     bindings = readKeybindings(sharedDir);
   });
-  const relayKey = (event: Electron.Event, input: Electron.Input) => {
-    if (input.type !== 'keyDown' || quitting) return;
-    const combo = comboOf({
-      code: input.code,
-      control: input.control,
-      shift: input.shift,
-      alt: input.alt,
-      meta: input.meta,
-    });
+  /** The combination of a key press, or null for anything but a key
+   *  going down. */
+  const pressed = (input: Electron.Input) =>
+    input.type === 'keyDown' && !quitting
+      ? comboOf({
+          code: input.code,
+          control: input.control,
+          shift: input.shift,
+          alt: input.alt,
+          meta: input.meta,
+        })
+      : null;
+  /** Fires the shell's command a press is bound to; answers whether it
+   *  did. */
+  const relayKey = (event: Electron.Event, input: Electron.Input): boolean => {
+    const combo = pressed(input);
     const command = combo ? commandIn(bindings, combo) : null;
-    if (!command) return;
+    if (!command) return false;
     event.preventDefault();
     win.webContents.send('hs:command', command);
+    return true;
   };
+  /** The keys each app's views take from the app's pages. */
+  const pageKeys = new Map<string, Set<string>>();
+  /** The popups an app's pages opened, by their contents ids. */
+  const popupPages = new Set<number>();
   win.webContents.on('before-input-event', (event, input) => {
     if (win.webContents.focusedFrame?.parent) relayKey(event, input);
   });
@@ -457,8 +471,14 @@ async function start(): Promise<void> {
     void appStorage.remember(web);
   });
   win.webContents.on('did-attach-webview', (_event, contents) => {
-    contents.on('before-input-event', relayKey);
     const owner = webSurfaces.appFor(contents.session);
+    contents.on('before-input-event', (event, input) => {
+      if (relayKey(event, input)) return;
+      const combo = pressed(input);
+      if (!combo || !owner || !pageKeys.get(owner)?.has(combo)) return;
+      event.preventDefault();
+      win.webContents.send('hs:web-key', contents.id, combo);
+    });
     if (owner) darkPages.attach(owner, contents);
     // A page takes the pointer's own events, so a side button pressed over
     // a guest reaches neither the document nor the window; the guest names
@@ -471,14 +491,32 @@ async function start(): Promise<void> {
       const { button } = mouse as { button?: string };
       if (button === 'back' || button === 'forward') win.webContents.send('hs:tab-step', button);
     });
-    // An app's web page navigates within the hosts its app declares and
-    // opens no window: the window it asks for goes to the shell, which may
-    // open its address in a tab.
-    contents.setWindowOpenHandler(({ url }) => {
-      if (!quitting && /^https?:\/\//i.test(url)) {
-        win.webContents.send('hs:web-window', contents.id, url);
+    // An app's web page navigates within the hosts its app declares. A
+    // popup it opens with a size of its own, as a sign-in does, opens as a
+    // window on the page's partition that keeps the page as its opener;
+    // any other window it asks for goes to the shell, which may open its
+    // address in a tab.
+    contents.setWindowOpenHandler(({ url, disposition }) => {
+      if (quitting || !/^https?:\/\//i.test(url)) return { action: 'deny' };
+      if (disposition === 'new-window') {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            parent: win,
+            autoHideMenuBar: true,
+            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+          },
+        };
       }
+      win.webContents.send('hs:web-window', contents.id, url);
       return { action: 'deny' };
+    });
+    contents.on('did-create-window', (popup) => {
+      const opened = popup.webContents;
+      popupPages.add(opened.id);
+      opened.once('destroyed', () => popupPages.delete(opened.id));
+      opened.setWindowOpenHandler(() => ({ action: 'deny' }));
+      if (owner) darkPages.attach(owner, opened);
     });
   });
   // An OS notification the window asks for, an app's own prefixed with the
@@ -706,6 +744,10 @@ async function start(): Promise<void> {
     const w = (what ?? {}) as Record<string, unknown>;
     await webSurfaces.clear(id, { cookies: w.cookies === true, cache: w.cache === true });
   });
+  /** Whether a contents is a page of an app in this window: a guest of
+   *  the window, or a popup one of them opened. */
+  const appPage = (contents: WebContents) =>
+    contents.hostWebContents === win.webContents || popupPages.has(contents.id);
   // A page's sign-in form sends its password, and a frame of a page asks
   // for the passwords of its own origin: each told by the frame the
   // message came from, never by the message.
@@ -713,7 +755,7 @@ async function start(): Promise<void> {
     const contents = event.sender;
     const owner = webSurfaces.appFor(contents.session);
     const origin = event.senderFrame?.origin ?? '';
-    return owner && contents.hostWebContents === win.webContents && /^https?:\/\//.test(origin)
+    return owner && appPage(contents) && /^https?:\/\//.test(origin)
       ? { app: owner, origin, contents: contents.id }
       : null;
   };
@@ -732,15 +774,17 @@ async function start(): Promise<void> {
     const page = signInPage(event);
     return page ? credentials.fill(page.app, page.origin) : [];
   });
+  ipcMain.handle('hs:web-contact-fill', (event) => {
+    const page = signInPage(event);
+    return page ? credentials.contact(page.app) : null;
+  });
   // The local storage a page's app declares for its origin, which the
   // page's preload sets before the page's own scripts run.
   ipcMain.on('hs:web-storage', (event) => {
     const contents = event.sender;
     const owner = webSurfaces.appFor(contents.session);
     event.returnValue =
-      owner && contents.hostWebContents === win.webContents
-        ? webSurfaces.storage(owner, event.senderFrame?.origin ?? '')
-        : {};
+      owner && appPage(contents) ? webSurfaces.storage(owner, event.senderFrame?.origin ?? '') : {};
   });
   // The icon of an app's page, for its tab.
   answer('hs:web-icon', (_event, owner: unknown, url: unknown) => {
@@ -764,6 +808,21 @@ async function start(): Promise<void> {
     if (id && typeof origin === 'string' && typeof username === 'string') {
       credentials.remove(id, origin, username);
     }
+  });
+  answer('hs:web-contact', (_event, owner: unknown) => {
+    const id = appId(owner);
+    return id ? credentials.contact(id) : null;
+  });
+  answer('hs:web-set-contact', (_event, owner: unknown, contact: unknown) => {
+    const id = appId(owner);
+    if (!id) return;
+    if (contact === null) {
+      credentials.setContact(id, null);
+      return;
+    }
+    const kept = contactOf(contact);
+    if (!kept) throw new Error('contact details are an object of words');
+    credentials.setContact(id, kept);
   });
   answer('hs:web-passwords-import', async (_event, owner: unknown) => {
     const id = appId(owner);
@@ -827,6 +886,31 @@ async function start(): Promise<void> {
   answer('hs:web-downloads', (_event, owner: unknown, ask: unknown) => {
     const id = appId(owner);
     if (id) webSurfaces.setAsking(id, ask === true);
+  });
+  answer('hs:web-downloads-folder', (_event, owner: unknown) => {
+    const id = appId(owner);
+    return id ? webSurfaces.folder(id) : null;
+  });
+  answer('hs:web-set-downloads-folder', async (_event, owner: unknown, pick: unknown) => {
+    const id = appId(owner);
+    if (!id) return null;
+    if (pick !== true) {
+      await webSurfaces.setFolder(id, null);
+      return null;
+    }
+    const picked = await dialog.showOpenDialog(win, {
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: webSurfaces.folder(id) ?? app.getPath('downloads'),
+    });
+    const folder = picked.canceled ? undefined : picked.filePaths[0];
+    if (folder) await webSurfaces.setFolder(id, folder);
+    return webSurfaces.folder(id);
+  });
+  answer('hs:web-keys', (_event, owner: unknown, keys: unknown) => {
+    const id = appId(owner);
+    if (id && Array.isArray(keys) && keys.every((k) => typeof k === 'string')) {
+      pageKeys.set(id, new Set(keys as string[]));
+    }
   });
   answer('hs:web-download', (_event, owner: unknown, download: unknown, action: unknown) => {
     const id = appId(owner);

@@ -80,28 +80,33 @@ See [Host slots](/docs/developers/views/slots).
 
 Tab-filling views can control their web page without a `uses` entry.
 
-| Method                             | Params                                                 | Result                                                    |
-| ---------------------------------- | ------------------------------------------------------ | --------------------------------------------------------- |
-| `hearthscale/web/navigate`         | `{ url }`                                              | `{}`                                                      |
-| `hearthscale/web/go`               | `{ to: 'back' \| 'forward' \| 'reload' \| 'stop' }`    | `{}`                                                      |
-| `hearthscale/web/find`             | `{ text, forward?, next? }`                            | `{}`                                                      |
-| `hearthscale/web/zoom`             | `{ factor }`, 0.25 to 5                                | `{}`                                                      |
-| `hearthscale/web/print`            | `{}`. Click.                                           | `{}`                                                      |
-| `hearthscale/web/capture`          | `{}`                                                   | `{ png }`, base64                                         |
-| `hearthscale/web/open-tab`         | `{ url?, state? }`. Click.                             | `{}`                                                      |
-| `hearthscale/web/device`           | `{ device: { width, height, scale, mobile } \| null }` | `{}`                                                      |
-| `hearthscale/web/inspect`          | `{ x, y }`                                             | `{ element }`                                             |
-| `hearthscale/web/clear`            | `{ cookies, cache }`. Click.                           | `{}`                                                      |
-| `hearthscale/web/downloads`        | `{ ask }`                                              | `{}`                                                      |
-| `hearthscale/web/download`         | `{ id, action: 'open' \| 'show' \| 'cancel' }`. Click. | `{}`                                                      |
-| `hearthscale/web/passwords`        | `{}`                                                   | `{ logins }`                                              |
-| `hearthscale/web/password-save`    | `{ id }`. Click.                                       | `{}`                                                      |
-| `hearthscale/web/password-remove`  | `{ origin, username }`. Click.                         | `{}`                                                      |
-| `hearthscale/web/passwords-import` | `{}`. Click.                                           | `{ count }`, with `count: null` if the user cancels       |
-| `hearthscale/web/ad-blocking`      | `{}`                                                   | `{ enabled }`, with `enabled: null` for a non-browser app |
-| `hearthscale/web/set-ad-blocking`  | `{ enabled }`. Click.                                  | `{}`                                                      |
-| `hearthscale/web/dark-pages`       | `{}`                                                   | `{ enabled }`, with `enabled: null` for a non-browser app |
-| `hearthscale/web/set-dark-pages`   | `{ enabled }`. Click.                                  | `{}`                                                      |
+| Method                                 | Params                                                 | Result                                                    |
+| -------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------- |
+| `hearthscale/web/navigate`             | `{ url }`                                              | `{}`                                                      |
+| `hearthscale/web/go`                   | `{ to: 'back' \| 'forward' \| 'reload' \| 'stop' }`    | `{}`                                                      |
+| `hearthscale/web/find`                 | `{ text, forward?, next? }`                            | `{}`                                                      |
+| `hearthscale/web/zoom`                 | `{ factor }`, 0.25 to 5                                | `{}`                                                      |
+| `hearthscale/web/print`                | `{}`. Click.                                           | `{}`                                                      |
+| `hearthscale/web/capture`              | `{}`                                                   | `{ png }`, base64                                         |
+| `hearthscale/web/open-tab`             | `{ url?, state? }`. Click.                             | `{}`                                                      |
+| `hearthscale/web/device`               | `{ device: { width, height, scale, mobile } \| null }` | `{}`                                                      |
+| `hearthscale/web/inspect`              | `{ x, y }`                                             | `{ element }`                                             |
+| `hearthscale/web/clear`                | `{ cookies, cache }`. Click.                           | `{}`                                                      |
+| `hearthscale/web/downloads`            | `{ ask }`                                              | `{}`                                                      |
+| `hearthscale/web/downloads-folder`     | `{}`                                                   | `{ folder }`, with `folder: null` for the system's folder |
+| `hearthscale/web/set-downloads-folder` | `{ pick }`. Click.                                     | `{ folder }`                                              |
+| `hearthscale/web/keys`                 | `{ keys }`, as `Control+F`                             | `{}`                                                      |
+| `hearthscale/web/contact`              | `{}`                                                   | `{ contact }`, with `contact: null` before any is kept    |
+| `hearthscale/web/set-contact`          | `{ contact }`, or `null` to forget. Click.             | `{}`                                                      |
+| `hearthscale/web/download`             | `{ id, action: 'open' \| 'show' \| 'cancel' }`. Click. | `{}`                                                      |
+| `hearthscale/web/passwords`            | `{}`                                                   | `{ logins }`                                              |
+| `hearthscale/web/password-save`        | `{ id }`. Click.                                       | `{}`                                                      |
+| `hearthscale/web/password-remove`      | `{ origin, username }`. Click.                         | `{}`                                                      |
+| `hearthscale/web/passwords-import`     | `{}`. Click.                                           | `{ count }`, with `count: null` if the user cancels       |
+| `hearthscale/web/ad-blocking`          | `{}`                                                   | `{ enabled }`, with `enabled: null` for a non-browser app |
+| `hearthscale/web/set-ad-blocking`      | `{ enabled }`. Click.                                  | `{}`                                                      |
+| `hearthscale/web/dark-pages`           | `{}`                                                   | `{ enabled }`, with `enabled: null` for a non-browser app |
+| `hearthscale/web/set-dark-pages`       | `{ enabled }`. Click.                                  | `{}`                                                      |
 
 Notifications under `hearthscale/web/`:
 
@@ -109,6 +114,7 @@ Notifications under `hearthscale/web/`:
 - `found`: `{ active, total }`.
 - `download`: the download and `mine`.
 - `password`: `{ id, origin, username }`.
+- `key`: `{ key }`, a key named by `keys` that the page did not receive.
 
 See [Show web pages](/docs/developers/views/web).
 
@@ -158,18 +164,19 @@ or `-`. A set request accepts at most 2 MiB of JSON.
 
 ## Folders and files (`roots`) {#roots}
 
-| Method                      | Params                                                                         | Result                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `hearthscale/roots/list`    | `{}`                                                                           | `{ mounts }`                                                                        |
-| `hearthscale/roots/request` | `{ purpose, shape: 'folder' \| 'file', mode: 'read' \| 'read-write' }`. Click. | `{ mount }`, with `mount: null` when refused                                        |
-| `hearthscale/fs/list`       | `{ path }`                                                                     | `{ path, root, dirs, files }`, hidden ones left out                                 |
-| `hearthscale/fs/read`       | `{ path }`                                                                     | The file's size and its initial text, unless it is binary                           |
-| `hearthscale/fs/raw`        | `{ path }`                                                                     | `{ data, mediaType }`, a whole file of at most 64 MiB in base64                     |
-| `hearthscale/fs/icon`       | `{ path, folder? }`                                                            | `{ icon }`, with a PNG `data:` URL for the system's file-type icon, or `icon: null` |
-| `hearthscale/vcs/repo`      | `{ path }`                                                                     | `{ repo }`, with the repository and branch, or `repo: null`                         |
-| `hearthscale/vcs/refs`      | `{ root }`                                                                     | The branches available for comparison and the checked-out branch                    |
-| `hearthscale/vcs/diff`      | One scope of a comparison                                                      | The scope's patch                                                                   |
-| `hearthscale/vcs/file`      | One file of a scope                                                            | The complete file from the comparison's new side                                    |
+| Method                      | Params                                                                                                         | Result                                                                                                                   |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `hearthscale/roots/list`    | `{}`                                                                                                           | `{ mounts }`                                                                                                             |
+| `hearthscale/roots/request` | `{ purpose, shape: 'folder' \| 'file', mode: 'read' \| 'read-write' }`. Click.                                 | `{ mount }`, with `mount: null` when refused                                                                             |
+| `hearthscale/fs/list`       | `{ path }`                                                                                                     | `{ path, root, dirs, files }`, hidden ones left out                                                                      |
+| `hearthscale/fs/read`       | `{ path }`                                                                                                     | `{ path, size, binary, text?, cut? }`: the first 256 KiB as text unless binary, with `cut: true` when the file is longer |
+| `hearthscale/fs/raw`        | `{ path }`                                                                                                     | `{ data, mediaType }`, a whole file of at most 64 MiB in base64                                                          |
+| `hearthscale/fs/icon`       | `{ path, folder? }`                                                                                            | `{ icon }`, with a PNG `data:` URL for the system's file-type icon, or `icon: null`                                      |
+| `hearthscale/vcs/repo`      | `{ path }`                                                                                                     | `{ repo }`, with the repository and branch, or `repo: null`                                                              |
+| `hearthscale/vcs/refs`      | `{ root }`                                                                                                     | The branches available for comparison and the checked-out branch                                                         |
+| `hearthscale/vcs/log`       | `{ root, base }`                                                                                               | `{ commits, truncated }`: the current branch's commits that `base` does not hold, newest first, at most 200              |
+| `hearthscale/vcs/diff`      | One scope of a comparison: `working`, `staged`, `branch` with `base`, or `commit` with its full id in `commit` | The scope's patch                                                                                                        |
+| `hearthscale/vcs/file`      | One file of a scope                                                                                            | The complete file from the comparison's new side                                                                         |
 
 Paths are absolute on the daemon's computer and must stay within granted
 files or folders, including repository access. Credential paths are refused

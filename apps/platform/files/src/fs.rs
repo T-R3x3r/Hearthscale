@@ -12,7 +12,7 @@ use axum::routing::get;
 use axum::{Extension, Router};
 use contract::app::AgentDefinition;
 use contract::files::{FoundEntry, FoundFiles, FsListing, FsRead};
-use contract::schema::JsNumber;
+use contract::schema::{JsNumber, True};
 use contract::session::{MountMode, RootKind, SessionRoot};
 use contract::surface::ErrorCode;
 use harness::{folder_handle, project_root};
@@ -125,13 +125,13 @@ async fn read(
 ) -> Answer {
     let (path, _) = files.panel_path(&caller, &Query::of(query.as_deref()), "path")?;
     let size = file_size(&path).await?;
-    let head = tokio::task::spawn_blocking({
+    let mut head = tokio::task::spawn_blocking({
         let path = path.clone();
         move || -> std::io::Result<Vec<u8>> {
             use std::io::Read;
-            let mut head = Vec::with_capacity(HEAD_BYTES);
+            let mut head = Vec::with_capacity(HEAD_BYTES + 1);
             std::fs::File::open(&path)?
-                .take(HEAD_BYTES as u64)
+                .take(HEAD_BYTES as u64 + 1)
                 .read_to_end(&mut head)?;
             Ok(head)
         }
@@ -140,11 +140,14 @@ async fn read(
     .map_err(|e| Error::Failed(e.to_string()))?
     .map_err(|e| read_refusal(&e, Kind::File, "open", &path))?;
     let binary = head[..head.len().min(SNIFF_BYTES)].contains(&0);
+    let cut = head.len() > HEAD_BYTES;
+    head.truncate(HEAD_BYTES);
     ok(FsRead {
         path: path.to_string_lossy().into_owned(),
         size: JsNumber(size as f64),
         binary,
         text: (!binary).then(|| String::from_utf8_lossy(&head).into_owned()),
+        cut: (cut && !binary).then_some(True),
     })
 }
 

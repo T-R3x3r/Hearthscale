@@ -371,6 +371,7 @@ function buildContext(params) {
     };
   }
   ctx.ask = (question) => rpc('ask', question);
+  ctx.surfaces = { show: (surface) => rpc('surfaces.show', { surface }) };
   if (uses.has('surface')) {
     ctx.surface = { command: (op, args) => rpc('surface.command', { op, args: args ?? {} }) };
   }

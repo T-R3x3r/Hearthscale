@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use contract::files::{VcsDiff, VcsFile, VcsRefs, VcsRepo, VcsScope};
+use contract::files::{VcsCommit, VcsDiff, VcsFile, VcsLog, VcsRefs, VcsRepo, VcsScope};
 use contract::schema::JsNumber;
 use fence::runs::shell_quote;
 use fence::{Fence, Folders, RunPolicy, WrapOptions, app_owner};
@@ -373,24 +373,71 @@ async fn exclusions_of(root: &Path, hidden: &[PathBuf]) -> Result<Vec<String>, S
         .collect())
 }
 
-/// One scope's patch, without anything inside `hidden`; `paths` are
+/// The most commits a log answers.
+const LOG_COMMITS: usize = 200;
+
+/// The commits of the current branch that `base` does not hold, newest
+/// first, at most `LOG_COMMITS`.
+pub async fn log_of(root: &Path, base: &str, reader: &Reader<'_>) -> Result<VcsLog, String> {
+    let range = format!("{base}..HEAD");
+    let count = format!("--max-count={}", LOG_COMMITS + 1);
+    let outcome = git_reading(
+        &[
+            "--no-pager",
+            "log",
+            "--format=%H%x1f%s%x1f%an%x1f%aI%x1e",
+            &count,
+            &range,
+            "--",
+        ],
+        root,
+        reader,
+    )
+    .await?;
+    let text = answered(outcome, "read this branch\u{2019}s commits")?;
+    let mut commits: Vec<VcsCommit> = text
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let mut fields = toolkit::js::trim(record).split('\u{1f}');
+            Some(VcsCommit {
+                sha: fields.next().filter(|sha| !sha.is_empty())?.to_string(),
+                subject: fields.next()?.to_string(),
+                author: fields.next()?.to_string(),
+                date: fields.next()?.to_string(),
+            })
+        })
+        .collect();
+    let truncated = commits.len() > LOG_COMMITS;
+    commits.truncate(LOG_COMMITS);
+    Ok(VcsLog { commits, truncated })
+}
+
+/// What a scope compares, as the arguments of `git diff`: the base or the
+/// commit it names.
+fn scope_args(scope: VcsScope, against: Option<&str>) -> Vec<String> {
+    match (scope, against) {
+        (VcsScope::Staged, _) => vec!["--cached".into()],
+        (VcsScope::Branch, Some(base)) => vec![format!("{base}...HEAD")],
+        (VcsScope::Commit, Some(commit)) => vec![format!("{commit}~1"), commit.to_string()],
+        _ => Vec::new(),
+    }
+}
+
+/// One scope's patch, without anything inside `hidden`; `against` is the
+/// base of a `branch` scope or the commit of a `commit` one. `paths` are
 /// literal, so no glob or pathspec magic reaches past them. `truncated`
 /// says the cap cut the patch, and what comes back is then whole files up
 /// to the cut; `hidden` counts the changed files the patch leaves out.
 pub async fn diff_of(
     root: &Path,
     scope: VcsScope,
-    base: Option<&str>,
+    against: Option<&str>,
     paths: &[String],
     hidden: &[PathBuf],
     reader: &Reader<'_>,
 ) -> Result<VcsDiff, String> {
-    let range = base.map(|base| format!("{base}...HEAD"));
-    let scoped: Vec<&str> = match scope {
-        VcsScope::Staged => vec!["--cached"],
-        VcsScope::Branch => range.iter().map(String::as_str).collect(),
-        VcsScope::Working => Vec::new(),
-    };
+    let range = scope_args(scope, against);
+    let scoped: Vec<&str> = range.iter().map(String::as_str).collect();
     let literal: Vec<String> = paths.iter().map(|p| format!(":(literal){p}")).collect();
     let exclusions = exclusions_of(root, hidden).await?;
     let changed = |pathspecs: Vec<String>| {
@@ -450,10 +497,11 @@ pub enum FileFailure {
 }
 
 /// One file whole, as the scope's new side holds it: the working tree's
-/// copy, the index's, or `HEAD`'s.
+/// copy, the index's, `HEAD`'s, or the commit's that `commit` names.
 pub async fn file_of(
     root: &Path,
     scope: VcsScope,
+    commit: Option<&str>,
     path: &str,
     reader: &Reader<'_>,
 ) -> Result<VcsFile, FileFailure> {
@@ -469,10 +517,10 @@ pub async fn file_of(
         let bytes = tokio::fs::read(&full).await.map_err(FileFailure::Io)?;
         return text_of(String::from_utf8_lossy(&bytes).into_owned());
     }
-    let at = if scope == VcsScope::Staged {
-        ""
-    } else {
-        "HEAD"
+    let at = match (scope, commit) {
+        (VcsScope::Staged, _) => "",
+        (VcsScope::Commit, Some(commit)) => commit,
+        _ => "HEAD",
     };
     let named = format!("{at}:{path}");
     let outcome = git_reading(&["--no-pager", "show", &named], root, reader)

@@ -13,8 +13,10 @@
  * only the device capabilities its app declares. The filter reads the
  * app's record again at each top-level navigation, so an app that is
  * disabled, removed or changed is held to what it is now. A page's
- * downloads go to the system's downloads folder, or where the person
- * picks while the app asks, and the window hears each one move.
+ * downloads go to the folder the person picked for the app's downloads,
+ * which `download-folders.json` of the client's shared folder keeps, else
+ * to the system's downloads folder, or where the person picks while the
+ * app asks or the picked folder is gone; the window hears each one move.
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -38,6 +40,7 @@ import {
   type WebDownload,
 } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
+import { readSettings, writeSettings } from './setting-file.ts';
 import type { AdBlocking } from './ad-blocking.ts';
 
 const PARTITION = /^persist:web-([a-z0-9][a-z0-9-]*)$/;
@@ -99,6 +102,8 @@ export class WebSurfaces {
   private readonly known = new Map<string, AppRecord | null>();
   /** The apps whose downloads ask where to save them. */
   private readonly asking = new Set<string>();
+  /** The folder the person picked for each app's downloads. */
+  private folders = new Map<string, string>();
   /** The downloads of this window's pages, by their ids. */
   private readonly downloads = new Map<string, HeldDownload>();
 
@@ -107,8 +112,23 @@ export class WebSurfaces {
       daemon: Daemon;
       window: BrowserWindow;
       adBlocking: AdBlocking;
+      sharedDir: string;
     },
   ) {}
+
+  private get foldersFile(): string {
+    return join(this.options.sharedDir, 'download-folders.json');
+  }
+
+  /** Reads the folders the person picked for apps' downloads. */
+  async start(): Promise<void> {
+    const held = (await readSettings(this.foldersFile)) ?? {};
+    for (const [app, folder] of Object.entries(held)) {
+      if (typeof folder !== 'string')
+        throw new Error(`${this.foldersFile} holds no folder of ${app}.`);
+      this.folders.set(app, folder);
+    }
+  }
 
   /** The app whose pages a partition holds; null for any other partition. */
   appOf(partition: string): string | null {
@@ -207,6 +227,22 @@ export class WebSurfaces {
     else this.asking.delete(app);
   }
 
+  /** The folder the person picked for an app's downloads; null for the
+   *  system's downloads folder. */
+  folder(app: string): string | null {
+    return this.folders.get(app) ?? null;
+  }
+
+  /** Keeps the folder an app's downloads go to, or the system's downloads
+   *  folder again with null. */
+  async setFolder(app: string, folder: string | null): Promise<void> {
+    const next = new Map(this.folders);
+    if (folder === null) next.delete(app);
+    else next.set(app, folder);
+    await writeSettings(this.foldersFile, Object.fromEntries(next));
+    this.folders = next;
+  }
+
   /** Opens a finished download, shows it in its folder, or cancels it;
    *  only a download of `app`'s pages. */
   act(app: string, id: string, action: 'open' | 'show' | 'cancel'): void {
@@ -219,15 +255,16 @@ export class WebSurfaces {
     }
   }
 
-  /** A download of an app's page: into the system's downloads folder
-   *  under a name no file there holds, or where the person picks when the
-   *  app asks; the window hears it start, move and end. */
+  /** A download of an app's page: into the app's downloads folder under
+   *  a name no file there holds, or where the person picks when the app
+   *  asks or the folder is gone; the window hears it start, move and
+   *  end. */
   private download(app: string, item: DownloadItem, contents: WebContents | undefined): void {
     const id = randomUUID();
     const held: HeldDownload = { app, item, path: null };
     this.downloads.set(id, held);
-    const folder = electronApp.getPath('downloads');
-    if (this.asking.has(app)) {
+    const folder = this.folders.get(app) ?? electronApp.getPath('downloads');
+    if (this.asking.has(app) || !existsSync(folder)) {
       item.setSaveDialogOptions({ defaultPath: join(folder, item.getFilename()) });
     } else {
       item.setSavePath(freePath(folder, item.getFilename()));

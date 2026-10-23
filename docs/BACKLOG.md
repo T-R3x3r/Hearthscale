@@ -79,7 +79,10 @@ person's decision or on a step outside the repository.
   Artifacts is api 1, so the platform refuses all four; their views are on
   the branches `parity/c3`, `parity/c1`, `parity/c4` and `parity/c5`. Files,
   Diff and Terminal are api 6 on `main` with no release tag, so no listing
-  reads them. Each needs its `main`, a tag and a publish.
+  reads them. Browser, Diff, Files, Terminal and Whiteboard carry their
+  newest work on `backlog/06-first-party-apps`, which builds on their
+  `release/hearthscale-0.2.0` (Browser's holds `parity/c1`). Each needs its
+  `main`, a tag and a publish.
 
 ## Foundations for new app capabilities
 
@@ -121,26 +124,6 @@ person's decision or on a step outside the repository.
   records the level a conversation's turns run at as each turn starts, and
   the transcript marks where it changes; a change while a turn runs shows
   only from the next turn, though the calls after it ran at the new level.
-
-## First-party apps, in their own repositories
-
-- **The Whiteboard's pictures, copy as a picture and bring to front.** The
-  board holds no pictures (a pasted picture is refused), its "Copy to
-  clipboard as PNG" is hidden because it needs the `clipboard-write`
-  permission, a tool cannot bring its tab to the front, and a board is kept
-  in the app's store, whose one write holds at most 2 MB.
-- **Files and Terminal name their tabs.** The Files view names the file it
-  shows and the Terminal view its folder, with `hearthscale/ui/set-tab`.
-- **The Files app's cut note for a file that is not UTF-8.** "This file
-  is long, and only its first part shows here." can be missing for such a
-  file, because the app guesses the cut from the decoded text; `FsRead`
-  needs a field that says the preview was cut.
-- **The rest of the Browser.** Contact details filled into forms; a
-  downloads folder of the person's choice; find and address keys in the
-  Browser view, also while a page has the keyboard; a popup that needs its
-  opener, as some sign-ins do, opens as a tab without it.
-- **Syntax highlighting, split view and word wrap in the Diff app; a
-  pull-request surface of any kind.**
 
 ## Next platform layers
 

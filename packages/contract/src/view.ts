@@ -57,6 +57,7 @@ import type {
   VcsDiffQuery,
   VcsFile,
   VcsFileQuery,
+  VcsLog,
   VcsRefs,
   VcsRepo,
 } from './platform.ts';
@@ -357,7 +358,10 @@ export type HostSlotNotification =
   /** The tab's page sent a password with a sign-in form, which the host
    *  holds for ten minutes and keeps in the system's keychain once the
    *  view asks with `hearthscale/web/password-save`. */
-  | { method: 'hearthscale/web/password'; params: { id: string } & WebLogin };
+  | { method: 'hearthscale/web/password'; params: { id: string } & WebLogin }
+  /** The person pressed a key that `hearthscale/web/keys` names while the
+   *  tab's page had the keyboard; the page did not hear it. */
+  | { method: 'hearthscale/web/key'; params: { key: string } };
 
 // ---------- The web page of a tab ----------
 
@@ -500,8 +504,34 @@ export interface ViewHostMethods {
    *  and their cached files; needs a click. */
   'hearthscale/web/clear': { params: { cookies: boolean; cache: boolean }; result: Empty };
   /** Whether a download of the app's pages asks where to save it, with
-   *  the system's dialog, or goes to the system's downloads folder. */
+   *  the system's dialog, or goes to the app's downloads folder. */
   'hearthscale/web/downloads': { params: { ask: boolean }; result: Empty };
+  /** The folder the downloads of the app's pages go to; null for the
+   *  system's downloads folder. */
+  'hearthscale/web/downloads-folder': { params: Empty; result: { folder: string | null } };
+  /** With `pick`, the person picks the folder the downloads of the app's
+   *  pages go to with the system's dialog, which keeps the folder before
+   *  for a cancelled pick; without it, they go to the system's downloads
+   *  folder again. Answers the folder they go to now. Needs a click. */
+  'hearthscale/web/set-downloads-folder': {
+    params: { pick: boolean };
+    result: { folder: string | null };
+  };
+  /** The keys the app's views take from their pages: while a page has the
+   *  keyboard, a press of one of them reaches the view of the page's tab
+   *  as `hearthscale/web/key`, and the page does not hear it. A key is
+   *  written as the shell's keybindings write it (`Control+F`, `Meta+L`,
+   *  `F6`); the list replaces the one before. */
+  'hearthscale/web/keys': { params: { keys: string[] }; result: Empty };
+  /** The person's contact details the system's keychain keeps for the
+   *  app's pages; null before the person saves any. When the person
+   *  presses a field of a page's form that names one of them in its
+   *  `autocomplete`, or moves into one with Tab, the host fills the
+   *  empty fields of that form that name one. */
+  'hearthscale/web/contact': { params: Empty; result: { contact: WebContact | null } };
+  /** Keeps the person's contact details, or forgets them with null; needs
+   *  a click. */
+  'hearthscale/web/set-contact': { params: { contact: WebContact | null }; result: Empty };
   /** The origins and accounts the system's keychain keeps passwords of
    *  the app's pages for. No view reads a password: the host fills a
    *  sign-in form of a page with the password of the page's own origin
@@ -557,6 +587,39 @@ export type WebElement = {
 
 /** An account a page signs in with: its page's origin and its name. */
 export type WebLogin = { origin: string; username: string };
+
+/** The person's contact details, each one a form may ask for by its
+ *  `autocomplete`: `given-name`, `family-name` and `name`; `email`;
+ *  `tel`; `organization`; `street-address`, and `address-line1` and
+ *  `address-line2` from its lines; `address-level2`, the city;
+ *  `address-level1`, the region; `postal-code`; and `country-name` and
+ *  `country`. */
+export type WebContact = {
+  givenName?: string;
+  familyName?: string;
+  email?: string;
+  tel?: string;
+  organization?: string;
+  street?: string;
+  city?: string;
+  region?: string;
+  postalCode?: string;
+  country?: string;
+};
+
+/** The fields of `WebContact`, in the order a form shows them. */
+export const WEB_CONTACT_FIELDS = [
+  'givenName',
+  'familyName',
+  'email',
+  'tel',
+  'organization',
+  'street',
+  'city',
+  'region',
+  'postalCode',
+  'country',
+] as const satisfies readonly (keyof WebContact)[];
 
 /** A download of one of the app's pages, as its tab's view hears it. */
 export type WebDownload = {
@@ -701,6 +764,13 @@ export interface ViewExtensionMethods {
   };
   /** The branches a comparison may use, and the one checked out. */
   'hearthscale/vcs/refs': { uses: 'roots'; params: { root: string }; result: VcsRefs };
+  /** The commits of the current branch that `base` does not hold, newest
+   *  first. */
+  'hearthscale/vcs/log': {
+    uses: 'roots';
+    params: { root: string; base: string };
+    result: VcsLog;
+  };
   /** One scope's patch. */
   'hearthscale/vcs/diff': { uses: 'roots'; params: VcsDiffQuery; result: VcsDiff };
   /** One file whole, as the scope's new side holds it. */
@@ -808,6 +878,7 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/fs/icon': 'roots',
   'hearthscale/vcs/repo': 'roots',
   'hearthscale/vcs/refs': 'roots',
+  'hearthscale/vcs/log': 'roots',
   'hearthscale/vcs/diff': 'roots',
   'hearthscale/vcs/file': 'roots',
   'hearthscale/models/complete': 'models',

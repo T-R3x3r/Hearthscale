@@ -66,8 +66,11 @@ the view draws nothing. The same call lays the chat and the composer of the
 view's slots under it; the terminal and the cards stay above. The view drives the page with the other
 `hearthscale/web/*` methods and hears its state as `hearthscale/web/page`
 (`WebPageState`). A link the page opens in a new window opens a tab of the
-same surface. The page keeps its address through a restart, and the app's
-tools drive it through `surface.command`.
+same surface, and a popup with a size of its own opens as a window that
+keeps its opener. The keys the view names with `hearthscale/web/keys` reach
+the view as `hearthscale/web/key` while the page has the keyboard. The page
+keeps its address through a restart, and the app's tools drive it through
+`surface.command`.
 
 An app that names `peers` in `uses` talks to itself on other computers in
 rooms. A view opens a room with `hearthscale/peers/create` and shows the

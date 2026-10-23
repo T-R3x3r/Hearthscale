@@ -1582,9 +1582,10 @@ export type WarmRequest =
     };
 /**
  * What a patch compares: the working tree with the index, the index with
- * `HEAD`, or the current branch with a base.
+ * `HEAD`, the current branch with a base from where they part, or one
+ * commit with its first parent.
  */
-export type VcsScope = 'working' | 'staged' | 'branch';
+export type VcsScope = 'working' | 'staged' | 'branch' | 'commit';
 /**
  * What one job takes.
  */
@@ -3473,6 +3474,10 @@ export interface FsRead {
   size: number;
   binary: boolean;
   text?: string;
+  /**
+   * Set when the text holds only the file's first part.
+   */
+  cut?: true;
 }
 /**
  * What `/fs/find` answers: paths inside the roots of the target, best
@@ -3526,6 +3531,35 @@ export interface VcsDiff {
  */
 export interface VcsFile {
   text: string;
+}
+/**
+ * `GET /vcs/log`: the commits of the current branch that a base does not
+ * hold, newest first.
+ */
+export interface VcsLog {
+  commits: VcsCommit[];
+  /**
+   * The branch holds more commits than the log answers.
+   */
+  truncated: boolean;
+}
+/**
+ * One commit as a log lists it.
+ */
+export interface VcsCommit {
+  /**
+   * The commit's full id.
+   */
+  sha: string;
+  /**
+   * The first line of its message.
+   */
+  subject: string;
+  author: string;
+  /**
+   * When it was made, as an ISO 8601 date.
+   */
+  date: string;
 }
 /**
  * One terminal as `POST /terminals` answers it and as its stream's first
@@ -3790,6 +3824,10 @@ export interface VcsDiffQuery {
    */
   base?: string;
   /**
+   * The full id of the commit a `commit` scope reads.
+   */
+  commit?: string;
+  /**
    * Root-relative pathspecs the patch is narrowed to.
    */
   paths?: string[];
@@ -3797,11 +3835,16 @@ export interface VcsDiffQuery {
 /**
  * `GET /vcs/file`: one file whole, as a scope's new side holds it, which
  * the diff panel's unmodified runs are read from: the working tree's copy
- * for `working`, the index's for `staged` and `HEAD`'s for `branch`.
+ * for `working`, the index's for `staged`, `HEAD`'s for `branch` and the
+ * commit's for `commit`.
  */
 export interface VcsFileQuery {
   root: string;
   scope: VcsScope;
+  /**
+   * The full id of the commit a `commit` scope reads.
+   */
+  commit?: string;
   /**
    * Relative to the repository's top, as the patch names it.
    */

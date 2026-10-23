@@ -1,15 +1,41 @@
 /**
- * The passwords of apps' web pages, kept in the system's keychain and in
- * nothing else: one entry per origin and account, under a service of the
- * app and of this client's profile. A password a page's sign-in form sent
- * waits here, in memory only, until the person saves it from the app's
- * view or ten minutes pass. No view, backend or agent reads a password: a
- * view lists the origins and the accounts, and only the page preload of a
- * frame on the same origin gets the password back to fill its form.
+ * The passwords and the contact details of apps' web pages, kept in the
+ * system's keychain and in nothing else: one entry per origin and account,
+ * under a service of the app and of this client's profile, and one entry
+ * of the contact details under a service of their own. A password a
+ * page's sign-in form sent waits here, in memory only, until the person
+ * saves it from the app's view or ten minutes pass. No view, backend or
+ * agent reads a password: a view lists the origins and the accounts, and
+ * only the page preload of a frame on the same origin gets the password
+ * back to fill its form. The app's view reads and keeps the contact
+ * details, and a page preload gets them to fill a form the person
+ * reaches for.
  */
 import { randomUUID } from 'node:crypto';
 import type { BrowserWindow } from 'electron';
 import { Entry, findCredentials } from '@napi-rs/keyring';
+import { WEB_CONTACT_FIELDS, type WebContact } from '@hearthscale/contract';
+
+/** The account of the contact details' entry. */
+const CONTACT_ACCOUNT = 'contact';
+
+/** Contact details as a view or the keychain hands them: an object of
+ *  the known fields, each one words; null for anything else. */
+export function contactOf(value: unknown): WebContact | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const held = value as Record<string, unknown>;
+  if (Object.keys(held).some((k) => !(WEB_CONTACT_FIELDS as readonly string[]).includes(k))) {
+    return null;
+  }
+  const contact: WebContact = {};
+  for (const field of WEB_CONTACT_FIELDS) {
+    const words = held[field];
+    if (words === undefined) continue;
+    if (typeof words !== 'string') return null;
+    if (words.trim()) contact[field] = words.trim();
+  }
+  return contact;
+}
 
 /** How long a password a form sent waits for the person to save it. */
 const OFFER_MS = 10 * 60_000;
@@ -41,6 +67,28 @@ export class WebCredentials {
   /** The keychain service of one app's passwords in this profile. */
   private service(app: string): string {
     return `hearthscale-web ${app} (${this.options.profile})`;
+  }
+
+  /** The keychain service of one app's contact details in this profile. */
+  private contactService(app: string): string {
+    return `hearthscale-web-contact ${app} (${this.options.profile})`;
+  }
+
+  /** The contact details an app's pages fill forms with; null before the
+   *  person keeps any. */
+  contact(app: string): WebContact | null {
+    const held = new Entry(this.contactService(app), CONTACT_ACCOUNT).getPassword();
+    if (held === null) return null;
+    const contact = contactOf(JSON.parse(held));
+    if (!contact) throw new Error(`the keychain holds no contact details of ${app}`);
+    return contact;
+  }
+
+  /** Keeps an app's contact details, or forgets them with null. */
+  setContact(app: string, contact: WebContact | null): void {
+    const entry = new Entry(this.contactService(app), CONTACT_ACCOUNT);
+    if (contact === null) entry.deletePassword();
+    else entry.setPassword(JSON.stringify(contact));
   }
 
   /** The account name of one origin's account. */

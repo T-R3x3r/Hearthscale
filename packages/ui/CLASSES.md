@@ -243,19 +243,21 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 
 ## Diff
 
-| Class                                        | Marks                                                                                   |
-| -------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `hs-diff`                                    | the diff view, carrying the mono face its rows are set in                               |
-| `hs-diff-bar`                                | its bar: the counts, collapse-all, and a raw patch's reason                             |
-| `hs-diff-act`                                | a control on that bar                                                                   |
-| `hs-diff-reason`, `hs-diff-picked`           | a raw patch's reason on the bar; the number of lines selected                           |
-| `hs-diff-counts`                             | the added and deleted counts, each a `hs-diff-count`                                    |
-| `hs-diff-chevron`, `hs-diff-status`          | a file header's chevron; its state: added, deleted or renamed                           |
-| `hs-diff-file`, `hs-diff-path`               | one file's header, sticky over that file's rows; the path on it                         |
-| `hs-diff-row`                                | one unified row; `data-kind` is `add`, `del` or `ctx`, and `data-sel` marks it selected |
-| `hs-diff-no`, `hs-diff-sign`, `hs-diff-text` | a row's two line-number gutters, its marker column, its text                            |
-| `hs-diff-gap`, `hs-diff-hunk`                | an unmodified run that expands in place; the hunk header beside it                      |
-| `hs-diff-raw`                                | a patch the parser did not read, shown as text                                          |
+| Class                                        | Marks                                                                                                                                                                   |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hs-diff`                                    | the diff view, carrying the mono face its rows are set in; `data-wrap` wraps its rows                                                                                   |
+| `hs-diff-bar`                                | its bar: the counts, collapse-all, and a raw patch's reason                                                                                                             |
+| `hs-diff-act`                                | a control on that bar                                                                                                                                                   |
+| `hs-diff-reason`, `hs-diff-picked`           | a raw patch's reason on the bar; the number of lines selected                                                                                                           |
+| `hs-diff-counts`                             | the added and deleted counts, each a `hs-diff-count`                                                                                                                    |
+| `hs-diff-chevron`, `hs-diff-status`          | a file header's chevron; its state: added, deleted or renamed                                                                                                           |
+| `hs-diff-file`, `hs-diff-path`               | one file's header, sticky over that file's rows; the path on it                                                                                                         |
+| `hs-diff-row`                                | one unified row; `data-kind` is `add`, `del` or `ctx`, and `data-sel` marks it selected                                                                                 |
+| `hs-diff-no`, `hs-diff-sign`, `hs-diff-text` | a row's two line-number gutters, its marker column, its text                                                                                                            |
+| `hs-diff-split`, `hs-diff-side`              | a split row, `data-sel` marking it selected; its old or new half, `data-kind` `add`, `del`, `ctx` or `none` for an empty one, each with one gutter, a marker and a text |
+| `hs-diff-tok`                                | a coloured token of a row's text, in `--shiki-light` or `--shiki-dark` by the scheme                                                                                    |
+| `hs-diff-gap`, `hs-diff-hunk`                | an unmodified run that expands in place; the hunk header beside it                                                                                                      |
+| `hs-diff-raw`                                | a patch the parser did not read, shown as text                                                                                                                          |
 
 ## Product components (`packages/ui/src`)
 

@@ -680,6 +680,7 @@ async fn boot(
             settings: settings.clone(),
             readers: readers.clone(),
             surface: surface.clone(),
+            workspace: workspaces.clone(),
             logins: mcp.logins.clone(),
             peers: peers.clone(),
             emit: Arc::new(move |event| emit.emit(event)),

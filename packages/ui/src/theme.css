@@ -1602,6 +1602,69 @@
     flex: none;
     padding-right: calc(var(--space) * 3.5);
   }
+  /* A split row: the old side on the left and the new one on the right,
+     each half with its own number gutter, marker and text, and cut at its
+     edge; a side the other outlasts is empty. */
+  .hs-diff-split {
+    display: flex;
+    box-sizing: border-box;
+    height: calc(var(--space) * 5);
+    line-height: calc(var(--space) * 5);
+    white-space: pre;
+  }
+  .hs-diff-side {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .hs-diff-side + .hs-diff-side {
+    border-left: var(--bw) solid var(--line);
+  }
+  .hs-diff-side[data-kind='add'] {
+    background: var(--diff-add);
+  }
+  .hs-diff-side[data-kind='del'] {
+    background: var(--diff-del);
+  }
+  .hs-diff-side[data-kind='none'] {
+    background: var(--hov);
+  }
+  .hs-diff-split[data-sel='1'] .hs-diff-side {
+    background: var(--diff-pick);
+  }
+  .hs-diff-side[data-kind='add'] .hs-diff-no {
+    background: var(--diff-add-gutter);
+  }
+  .hs-diff-side[data-kind='del'] .hs-diff-no {
+    background: var(--diff-del-gutter);
+  }
+  .hs-diff-side[data-kind='add'] .hs-diff-sign {
+    color: var(--ok);
+  }
+  .hs-diff-side[data-kind='del'] .hs-diff-sign {
+    color: var(--bad);
+  }
+  /* Wrapped rows take the height of their text, which breaks at the edge
+     of the row or of its side. */
+  .hs-diff[data-wrap='true'] :is(.hs-diff-row, .hs-diff-split) {
+    height: auto;
+    min-height: calc(var(--space) * 5);
+    white-space: pre-wrap;
+  }
+  .hs-diff[data-wrap='true'] .hs-diff-text {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* A token of a coloured line, in the colour its theme gives the scheme
+     on the page. */
+  .hs-diff-tok {
+    color: var(--shiki-light, inherit);
+  }
+  [data-theme='dark'] .hs-diff-tok {
+    color: var(--shiki-dark, inherit);
+  }
   .hs-diff-gap {
     display: flex;
     align-items: center;

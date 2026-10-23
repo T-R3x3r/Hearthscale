@@ -28,7 +28,14 @@ read access. Split a tile to place Diff beside the conversation.
 
 Choose **Working tree** for unstaged changes, **Staged**, or **Compared with**
 a branch. Click **unmodified lines** to expand context, filenames to collapse
-files, or the reload button to refresh.
+files, or the reload button to refresh. Lines are coloured by their
+language. **Split** shows the old file beside the new one, and **Wrap** wraps
+long lines; the tab keeps both choices.
+
+To review a branch as a pull request, open **Pull request** from a new tab.
+It lists the commits the base branch does not hold. **All changes** shows the
+whole branch from where it left the base, and a commit shows its own change.
+Choose the base from the menu beside the repository.
 
 To comment, click a changed line and optionally Shift-click another in the
 same file. Choose **Comment**, write your message and send. The selected

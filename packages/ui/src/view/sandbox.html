@@ -36,7 +36,9 @@
       // file saved, a link, the view's context, every `hearthscale/*`
       // request and `openai/files/open` carry whether a click inside the
       // view started them, read from this frame's own user activation,
-      // which a click in the view grants and nothing outside it does.
+      // which a click in the view grants and nothing outside it does. A key
+      // the view takes from its tab's page hands the view the keyboard the
+      // host gave this frame.
       const host = window.parent;
       const origin = `${location.protocol}//${location.host.slice('proxy.'.length)}`;
       let inner = null;
@@ -78,7 +80,10 @@
             document.body.appendChild(frame);
             return;
           }
-          if (inner && inner.contentWindow) inner.contentWindow.postMessage(message, '*');
+          if (inner && inner.contentWindow) {
+            if (message.method === 'hearthscale/web/key') inner.focus();
+            inner.contentWindow.postMessage(message, '*');
+          }
           return;
         }
         if (inner && event.source === inner.contentWindow) {

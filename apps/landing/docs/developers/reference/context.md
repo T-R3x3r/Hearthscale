@@ -148,6 +148,7 @@ backend stops after one minute unless `lifetime` is `service`.
 | Member                                                         | Needs           | What it does                                                                                                                                     |
 | -------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ctx.ask({ kind, text })`                                      |                 | A card of a kind declared in `asks`, from inside a tool function. Returns `{ allow, option? }`.                                                  |
+| `ctx.surfaces.show(surface)`                                   |                 | Brings the app's own rail or tab surface to the front beside the conversation of the tool call, or opens it there. Returns what the window does. |
 | `ctx.notify({ title, body, session? })`                        | `notifications` | A system notification from the app. A click opens `session`, a conversation of this app or one it started.                                       |
 | `ctx.events.emit({ name, data, durable, session?, context? })` | `events`        | An event for the app's views. A durable event with a session is also an entry in that conversation, which the model reads when `context` is set. |
 

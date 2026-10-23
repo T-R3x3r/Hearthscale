@@ -28,8 +28,8 @@ use crate::connectors::{AppServerInfo, AppSignIn, ConnectorInfo, ConnectorLogin,
 use crate::consent::LevelState;
 use crate::events::{AttachedHello, PlatformEvent, SettingsPatch, SurfaceResult};
 use crate::files::{
-    FoundFiles, FsListing, FsRead, TerminalFrame, VcsDiff, VcsDiffQuery, VcsFile, VcsFileQuery,
-    VcsRefs, VcsRepo,
+    FoundFiles, FsListing, FsRead, TerminalFrame, VcsCommit, VcsDiff, VcsDiffQuery, VcsFile,
+    VcsFileQuery, VcsLog, VcsRefs, VcsRepo,
 };
 use crate::harness::{
     CapabilityEntry, CompactResult, CompletionRequest, HarnessView, MemoryState, SkillDetail,
@@ -349,6 +349,8 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<VcsRefs>,
     SchemaGenerator::subschema_for::<VcsDiff>,
     SchemaGenerator::subschema_for::<VcsFile>,
+    SchemaGenerator::subschema_for::<VcsLog>,
+    SchemaGenerator::subschema_for::<VcsCommit>,
     SchemaGenerator::subschema_for::<TerminalFrame>,
     SchemaGenerator::subschema_for::<ViewPolicy>,
     SchemaGenerator::subschema_for::<HostedView>,

@@ -20,14 +20,17 @@ Terminal links open in your system browser.
 
 ## Use the toolbar and menu {#toolbar}
 
-Use the back, forward and reload buttons to navigate. Click the address to
-edit its full URL. Hover over it for the connection status and a button to
-open HTTPS pages in your system browser.
+Use the back, forward and reload buttons to navigate. Click the address, or
+press **Ctrl+L** (**⌘L** on a Mac), to edit its full URL. Hover over it for
+the connection status and a button to open HTTPS pages in your system
+browser. **Ctrl+F** (**⌘F**) finds in the page. Both keys work while the page
+has the keyboard.
 
 The **⋯** menu contains page search, printing, zoom, a device-size preview,
-screenshots, passwords, downloads, history and settings. Site pop-ups open
-as tabs. Sites cannot use the camera, microphone, location, notifications
-or clipboard writing.
+screenshots, passwords, downloads, history and settings. Links that open a
+new window open as tabs. A sign-in pop-up opens in a window of its own and
+returns you to the page that opened it. Sites cannot use the camera,
+microphone, location, notifications or clipboard writing.
 
 :::figure{caption="The Browser's menu."}
 ![The Browser's menu open over a web page, with Find in page, Print…, the zoom, Show device toolbar, Take a screenshot, Passwords and autofill, Downloads, History, Clear browsing data, Browser settings, Open in your browser and New tab.](/docs/images/browser-menu-light.jpg)
@@ -45,8 +48,10 @@ or clipboard writing.
 ## Browser settings {#settings}
 
 Open **⋯ → Browser settings** to control agent access, password saving, full
-URLs, annotation screenshots and download locations. Turn off **Let the agent
-control the browser** to disable all Browser tools.
+URLs, annotation screenshots and download locations. Under **Downloads**,
+**Change** picks the folder your downloads go to, and **Use Downloads** goes
+back to your system's Downloads folder. Turn off **Let the agent control the
+browser** to disable all Browser tools.
 
 You can clear download history, browsing history, cookies and site data, or
 cached files separately. Clearing cookies and site data signs you out of sites.
@@ -58,7 +63,7 @@ apply to its pages. Ad blocking is on by default.
 ![The Browser settings page in a Browser tab beside Ash, with the Downloads, Browsing data, Appearance and Ads sections, the switches Dark web pages and Block ads among them.](/docs/images/browser-settings-light.jpg)
 :::
 
-## Save and fill passwords {#passwords}
+## Save and fill passwords and contact details {#passwords}
 
 Browser can save passwords in the operating system's keychain. It fills them
 only on the same site after you click or focus a sign-in field; a page cannot
@@ -66,6 +71,12 @@ trigger autofill itself.
 
 Use **Passwords and autofill** to remove entries or import a browser's CSV
 export. Agents cannot retrieve saved passwords, and page reads hide password fields.
+
+Under **Contact details** on the same page, enter your name, email, phone,
+organization and address. They are kept in the keychain too. When you click
+or Tab into a form field that asks for one of them, Browser fills the empty
+fields of that form. Sign-in forms are left alone. **Remove** forgets all of
+them.
 
 ## Choose where web links open {#links}
 

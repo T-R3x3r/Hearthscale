@@ -406,6 +406,14 @@ export interface AppContext {
   notify?(notice: AppNotice): Promise<void>;
   /** Drawn in the conversation at every level, from inside a tool body. */
   ask(question: AppQuestion): Promise<AppAnswer>;
+  surfaces: {
+    /** Brings this app's surface, one its manifest places in the rail or a
+     *  tab, to the front beside the conversation of the tool call, opening
+     *  it there when no tab shows it; answers what the window does, in
+     *  words. Rejects outside a conversation's tool call, or while no
+     *  window shows the conversation. */
+    show(surface: string): Promise<string>;
+  };
   sessions?: {
     /** This app's sessions and the ones it started in other apps. */
     list(): Promise<SessionListing[]>;

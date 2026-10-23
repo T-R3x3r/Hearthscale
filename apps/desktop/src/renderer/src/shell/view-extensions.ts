@@ -89,8 +89,8 @@ function count(params: Record<string, unknown>, key: string): number {
 /** The scope of a repository read a call names. */
 function scopeOf(params: Record<string, unknown>): VcsDiffQuery['scope'] {
   const scope = params.scope;
-  if (scope !== 'working' && scope !== 'staged' && scope !== 'branch') {
-    throw new Error('"scope" is working, staged or branch');
+  if (scope !== 'working' && scope !== 'staged' && scope !== 'branch' && scope !== 'commit') {
+    throw new Error('"scope" is working, staged, branch or commit');
   }
   return scope;
 }
@@ -335,8 +335,13 @@ export function viewExtensions(
           return { repo: await own.vcs.repo(text(params, 'path'), view.app) };
         case 'hearthscale/vcs/refs':
           return { ...(await own.vcs.refs(text(params, 'root'), view.app)) };
+        case 'hearthscale/vcs/log':
+          return {
+            ...(await own.vcs.log(text(params, 'root'), text(params, 'base'), view.app)),
+          };
         case 'hearthscale/vcs/diff': {
           const base = maybeText(params, 'base');
+          const commit = maybeText(params, 'commit');
           const paths = params.paths;
           if (
             paths !== undefined &&
@@ -350,19 +355,27 @@ export function viewExtensions(
                 root: text(params, 'root'),
                 scope: scopeOf(params),
                 ...(base !== undefined && { base }),
+                ...(commit !== undefined && { commit }),
                 ...(paths !== undefined && { paths: paths as string[] }),
               },
               view.app,
             )),
           };
         }
-        case 'hearthscale/vcs/file':
+        case 'hearthscale/vcs/file': {
+          const commit = maybeText(params, 'commit');
           return {
             ...(await own.vcs.file(
-              { root: text(params, 'root'), scope: scopeOf(params), path: text(params, 'path') },
+              {
+                root: text(params, 'root'),
+                scope: scopeOf(params),
+                ...(commit !== undefined && { commit }),
+                path: text(params, 'path'),
+              },
               view.app,
             )),
           };
+        }
         case 'hearthscale/models/complete': {
           const stream = text(params, 'stream');
           if (completions.has(stream)) throw new Error(`the completion "${stream}" is running`);
