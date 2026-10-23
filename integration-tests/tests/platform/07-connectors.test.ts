@@ -341,6 +341,7 @@ test('a stdio connector installs from a folder: copied, its secret in the keycha
     state: 'connecting',
     tools: [],
     bindings: [],
+    version: '1.0.0',
   });
   const changed = events.filter((e) => e.type === 'connector.changed');
   assert.ok(changed.length >= 2, `connector.changed events: ${changed.length}`);
@@ -843,7 +844,7 @@ test('switching a connector off for one app holds its tools back and keeps the a
     await daemon.raw('PATCH', '/connectors/echo/attach', { app: 'alpha', disabled: 'yes' }),
     400,
     'invalid',
-    'disabled is a boolean',
+    'disabled or loaded is a boolean',
   );
   isRefusal(
     await daemon.raw('PATCH', '/connectors/echo/attach', { disabled: false }),

@@ -696,22 +696,19 @@ test('a second install of the same package while one runs is refused as busy', a
   assert.equal((await daemon.client.apps.get('slow')).state, 'enabled');
 });
 
-test('a listing of another version of a connector is flagged on the installed connector', async () => {
+test('the next fetch installs another version of an installed connector', async () => {
+  const webOf = async () =>
+    (await daemon.client.connectors.list()).find((c) => c.config.id === 'web')!;
+  assert.equal((await webOf()).version, '1.0.0');
   catalogue.list(catalogue.listed.map((e) => (e.id === 'web' ? entries.get('web-1.1.0')! : e)));
   await daemon.client.market.refresh();
-  const web1 = (await daemon.client.connectors.list()).find((c) => c.config.id === 'web')!;
-  assert.equal(web1.registryChanged, true);
-  assert.equal(
-    web1.config.transport.kind === 'http' && web1.config.transport.url,
-    web.url,
-    'the catalogue never rewrites it',
-  );
+  await until('web 1.1.0 is installed', async () => (await webOf()).version === '1.1.0');
+  const web11 = await webOf();
+  assert.equal(web11.registryChanged, undefined);
+  assert.equal(web11.config.transport.kind === 'http' && web11.config.transport.url, web.url);
   catalogue.list(catalogue.listed.map((e) => (e.id === 'web' ? entries.get('web')! : e)));
   await daemon.client.market.refresh();
-  assert.equal(
-    (await daemon.client.connectors.list()).find((c) => c.config.id === 'web')!.registryChanged,
-    undefined,
-  );
+  await until('web 1.0.0 is installed again', async () => (await webOf()).version === '1.0.0');
 });
 
 test('the next fetch installs a new version of a package, and one that asks for more access waits for review', async () => {
