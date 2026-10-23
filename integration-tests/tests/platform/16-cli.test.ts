@@ -40,6 +40,7 @@ const USAGE =
 const KINDS: (ModelKind | 'utility')[] = [
   'chat',
   'embedding',
+  'rerank',
   'image',
   'music',
   'speech',
@@ -347,7 +348,7 @@ test('model role shows what a kind runs on and sets a role', async () => {
     code: 1,
     stdout: '',
     stderr:
-      'no role "bogus"; one of chat, embedding, image, music, speech, transcription, utility\n',
+      'no role "bogus"; one of chat, embedding, rerank, image, music, speech, transcription, utility\n',
   });
   for (const args of [['model'], ['model', 'role'], ['model', 'kinds', 'chat']]) {
     assert.deepEqual(

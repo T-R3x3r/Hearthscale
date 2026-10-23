@@ -33,7 +33,7 @@ import type {
   ProviderSummary,
 } from '../../../packages/contract/src/index.ts';
 
-const KINDS = ['chat', 'embedding', 'image', 'music', 'speech', 'transcription'] as const;
+const KINDS = ['chat', 'embedding', 'rerank', 'image', 'music', 'speech', 'transcription'] as const;
 const NOTHING = (kind: string) =>
   `No ${kind} model is set, and the Server on this computer is not running. Start it in Settings, Providers.`;
 const ROLE_KINDS = [...KINDS, 'utility'] as const;
@@ -720,7 +720,7 @@ describe('the catalogue, roles and app cards', () => {
       card: 'ollama/embed-a:latest',
       source: 'automatic',
     });
-    for (const kind of ['image', 'music', 'speech', 'transcription'] as const) {
+    for (const kind of ['rerank', 'image', 'music', 'speech', 'transcription'] as const) {
       assert.deepEqual(models.effective[kind], { card: null, reason: NOTHING(kind) });
     }
     assert.deepEqual(Object.keys(models.appEffective).sort(), ['job-app', 'pick-app']);
