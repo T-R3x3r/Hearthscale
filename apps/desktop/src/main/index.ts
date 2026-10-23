@@ -69,7 +69,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'hs-view', privileges: { standard: true, secure: true } },
 ]);
 import { LoginStart } from './login-start.ts';
-import { loadPlatform } from './platform/platform.ts';
+import { platform } from './platform/index.ts';
 import { ServerApp } from './server-app.ts';
 import { Overlays } from './overlays.ts';
 import { ComputerSensors } from './sensors.ts';
@@ -103,22 +103,11 @@ const PLATFORM = join(
   app.isPackaged
     ? join(RESOURCES, 'hearthp')
     : join(import.meta.dirname, '..', '..', '..', 'platform', 'target', 'release'),
-  process.platform === 'win32' ? 'hearthp.exe' : 'hearthp',
+  platform.programFile('hearthp'),
 );
 /** The views' sandbox proxy pages, which the main build carries beside
  *  itself from the design system's build. */
 const VIEW_PROXY = join(import.meta.dirname, 'view-host');
-
-/** The engine is the Server app's to hold, on every machine. Tauri's
- *  bundler names its output per platform: an executable on Windows and
- *  Linux, and on macOS an application bundle whose executable inside keeps
- *  the crate's name. */
-const SERVER_PROGRAM =
-  process.platform === 'win32'
-    ? 'Hearthscale Server.exe'
-    : process.platform === 'darwin'
-      ? join('Hearthscale Server.app', 'Contents', 'MacOS', 'hearthscale-server')
-      : 'hearthscale-server';
 
 /** The widest picture of a tab's page the hover card takes, in device
  *  pixels: its 320 pixel card at a device scale of 2. */
@@ -153,22 +142,18 @@ const TRANSPARENT = '#00000000';
 /** The top lane row's height, `--h-lane`, which the overlay matches. */
 const CAPTION_HEIGHT = 42;
 
-/** On Windows the overlay paints no symbols either: the page draws them,
- *  which is the only way one button can answer the pointer on its own.
- *  What stays the system's there is what matters: the hit testing Snap
- *  Layouts reads, the hover plates, and the clicks. Elsewhere the system
- *  draws its own, in the caption ink. */
+/** The system's caption buttons over the grab bar, their symbols in the
+ *  caption ink unless the page draws them. */
 function captionOverlay(symbol: string) {
   return {
     color: TRANSPARENT,
-    symbolColor: process.platform === 'win32' ? TRANSPARENT : symbol,
+    symbolColor: platform.caption === 'page' ? TRANSPARENT : symbol,
     height: CAPTION_HEIGHT,
   };
 }
 
 async function start(): Promise<void> {
-  const platform = await loadPlatform();
-  const dataDir = platform.dataDir();
+  const dataDir = join(platform.productRoot(), 'desktop');
 
   // The files every Hearthscale surface on the machine shares (appearance,
   // themes, keybindings, updates) sit in the shared folder beside the
@@ -193,7 +178,7 @@ async function start(): Promise<void> {
   // engine takes the longer to answer, and the daemon's engine link dials
   // again every 2 s, so the order does not matter to the daemon.
   const serverApp = new ServerApp(
-    join(RESOURCES, 'inference', SERVER_PROGRAM),
+    join(RESOURCES, 'inference', platform.serverProgram),
     join(sharedDir, 'server-startup.json'),
   );
   await serverApp.initialize();
@@ -299,7 +284,7 @@ async function start(): Promise<void> {
     // lights on the left, which cannot be restyled, only placed: centred
     // here in the bar's 42px.
     titleBarStyle: 'hidden',
-    ...(process.platform === 'darwin'
+    ...(platform.caption === 'traffic-lights'
       ? { trafficLightPosition: { x: 13, y: 15 } }
       : { titleBarOverlay: captionOverlay(symbol) }),
     webPreferences: {
@@ -950,7 +935,7 @@ async function start(): Promise<void> {
   // half of the bar ends and when the pointer has reached the bar, and the
   // cursor is read from here for as long as it stays; nothing polls while
   // the pointer is anywhere else.
-  if (process.platform === 'win32') {
+  if (platform.caption === 'page') {
     const WM_NCMOUSEMOVE = 0x00a0;
     const CAPTION_BUTTONS = 3;
     let captionArea = 0;
@@ -1022,7 +1007,7 @@ async function start(): Promise<void> {
     if (nativeTheme.themeSource !== next.source) nativeTheme.themeSource = next.source;
     win.setBackgroundColor(next.bg);
     // Where the system draws the symbols, they follow the colourway too.
-    if (process.platform === 'linux') win.setTitleBarOverlay(captionOverlay(next.symbol));
+    if (platform.caption === 'system') win.setTitleBarOverlay(captionOverlay(next.symbol));
   };
   nativeTheme.on('updated', recolorFrame);
 
@@ -1076,13 +1061,7 @@ async function start(): Promise<void> {
     clearTimeout(bounce);
   });
 
-  // Electron decodes an ICO on Windows alone; the other platforms read the
-  // PNG and its 2x companion.
-  const tray = new Tray(
-    nativeImage.createFromPath(
-      join(RESOURCES, process.platform === 'win32' ? 'tray.ico' : 'tray.png'),
-    ),
-  );
+  const tray = new Tray(nativeImage.createFromPath(join(RESOURCES, platform.trayIcon)));
   tray.setToolTip('Hearthscale');
   // The apps' tray items sit between Open and Quit.
   const trayMenu = (items: MenuItemConstructorOptions[]) =>
@@ -1322,10 +1301,7 @@ function linkIn(argv: string[]): string | null {
   return argv.find((arg) => arg.startsWith(`${SCHEME}://`)) ?? null;
 }
 
-// Windows shows a notification and routes its click by the app id a
-// Start menu shortcut registers: the installed client's is the id the
-// installer gives its shortcut, and a development build has none.
-if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(build.appId);
+platform.nameForNotifications(build.appId);
 
 // The permissions policy `focus-without-user-activation`, which every
 // view's frame sets to 'none': the frame takes the keyboard focus only

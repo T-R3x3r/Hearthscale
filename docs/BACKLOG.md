@@ -180,14 +180,6 @@ person's decision or on a step outside the repository.
 
 ## Code and tooling
 
-- **One home for the data-root, discovery and keychain names.** The
-  desktop's `data-root.ts`, `daemon.ts` and `inference-token.ts` copy names
-  that the platform holds in `hearthp/src/paths.rs`, `hearthp/src/discovery.rs`,
-  `authority/src/secrets.rs` and `models/src/hearthd.rs`, so the client and
-  the daemon agree only by copy.
-- **The desktop client's OS branches behind `Platform`.** Six files
-  outside `src/main/platform/` branch on `process.platform`, as the desktop
-  README lists them; they move behind the `Platform` interface.
 - **The Windows sandbox without a helper executable.** The fence starts
   every fenced command through `srt-win.exe`; the platform calls the system
   itself in its place, and no copy of the helper is placed.
@@ -197,13 +189,6 @@ person's decision or on a step outside the repository.
   project refusal of `02-sessions`, `23-fence` a Supervised command of
   `04-consent-supervised`, `04-consent-floor` the skill-root read of
   `11-memory-skills`, and `05-apps` the revoke test of `04-consent-levels`.
-- **Differential updates from the mock feed.**
-  `tools/release/mock-update-server.mjs` answers only a single `bytes=a-b`
-  range. electron-updater's generic provider asks for all the changed
-  blocks in one multi-range request and needs a `multipart/byteranges`
-  answer, so the mock sends the whole package with status 200, the updater
-  refuses it as not multipart and then downloads the whole package again:
-  two full packages after both blockmaps.
 
 ## Site, documentation and Marketplace
 

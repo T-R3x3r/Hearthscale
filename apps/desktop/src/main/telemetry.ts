@@ -13,7 +13,6 @@
  */
 import { randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, rm } from 'node:fs/promises';
-import { release } from 'node:os';
 import { dirname, join } from 'node:path';
 import { app, powerMonitor, session } from 'electron';
 import { ClientError, type Client } from '@hearthscale/client';
@@ -36,6 +35,7 @@ import {
   type UsageState,
 } from '../shared/telemetry.ts';
 import { inferenceDataRoot } from './data-root.ts';
+import { platform } from './platform/index.ts';
 import { readSettings, writeSettings, writeWhole } from './setting-file.ts';
 
 /** How long one send may wait for the api's answer: longer than the api's
@@ -60,44 +60,10 @@ const SIGN_OUT_MS = 60_000;
 /** What a system name may hold: the contract's `os_version` pattern. */
 const SYSTEM_NAME = /[^A-Za-z0-9 ()[\]@.,:;+/_#*!~-]/g;
 
-/** macOS releases by their major version, as the Server's reports name
- *  them. */
-const MACOS: Record<string, string> = {
-  '12': 'Monterey',
-  '13': 'Ventura',
-  '14': 'Sonoma',
-  '15': 'Sequoia',
-  '26': 'Tahoe',
-};
-
-/** The system's name for its release, in the form the Server's reports
- *  give it: `Windows 11 (26200)`, `macOS 15.4 Sequoia`,
- *  `Linux (Ubuntu 24.04), kernel 6.8.0-45-generic`. Null where the system
- *  states none. */
+/** The system's name for its release as the platform gives it, held to
+ *  what the contract's `os_version` takes. */
 async function systemVersion(): Promise<string | null> {
-  let name: string | null = null;
-  if (process.platform === 'win32') {
-    const [major, , build] = release().split('.');
-    const eleven = Number(build) >= 22000;
-    name = build ? `Windows ${eleven ? '11' : major} (${build})` : null;
-  } else if (process.platform === 'darwin') {
-    const version = process.getSystemVersion().replace(/\.0$/, '');
-    const friendly = MACOS[version.split('.')[0] ?? ''];
-    name = friendly ? `macOS ${version} ${friendly}` : `macOS ${version}`;
-  } else {
-    const fields = await readFile('/etc/os-release', 'utf8')
-      .then((text) =>
-        Object.fromEntries(
-          text.split('\n').flatMap((line) => {
-            const at = line.indexOf('=');
-            return at > 0 ? [[line.slice(0, at), line.slice(at + 1).replace(/^"|"$/g, '')]] : [];
-          }),
-        ),
-      )
-      .catch(() => ({}) as Record<string, string>);
-    const distro = [fields.NAME, fields.VERSION_ID].filter(Boolean).join(' ');
-    name = `Linux${distro ? ` (${distro})` : ''}, kernel ${release()}`;
-  }
+  const name = await platform.systemVersion();
   const clean = name?.replace(SYSTEM_NAME, ' ').trim().slice(0, 128);
   return clean ? clean : null;
 }
@@ -435,12 +401,7 @@ export class Telemetry {
   private common() {
     return {
       app_version: app.getVersion(),
-      os:
-        process.platform === 'win32'
-          ? 'windows'
-          : process.platform === 'darwin'
-            ? 'macos'
-            : 'linux',
+      os: platform.os,
       ...(this.osVersion && { os_version: this.osVersion }),
       arch: process.arch,
       ...(this.account && { account_id: this.account }),

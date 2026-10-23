@@ -40,10 +40,14 @@ src/
                         (sensors.ts), the apps' notes over other programs
                         (overlays.ts), the apps' hotkeys and tray items
                         (triggers.ts); windows, IPC
-    platform/           the client's folder, its start at sign-in and its
-                        reach into other programs (X11 through koffi on
-                        Linux), one module per OS behind one interface
+    platform/           everything that differs per OS, one module per OS
+                        behind one interface: the product's folder, the
+                        programs' names, the caption, a child's process
+                        tree, a folder's icon, the system's release, the
+                        senses, the start at sign-in and the reach into
+                        other programs (X11 through koffi on Linux)
       platform.ts         the interface every OS module implements
+      index.ts            the module of the OS the client runs on
       windows/ macos/ linux/
   preload/              what the renderer may reach: the window's, the web
                         pages' and the notes' (overlay.ts)
@@ -322,17 +326,12 @@ or the address the page showed.
 ## Rules
 
 - **What differs per OS lives under `src/main/platform/`**, behind
-  `platform.ts`, where it can: the client's folder and its start at
-  sign-in. Seven other files branch on `process.platform` in place:
-  `data-root.ts` (the product's folder), `inference-token.ts` (where the
-  token is kept), `kill-tree.ts` (a child's process tree),
-  `folder-icon.ts` (the system's icon for a folder), `telemetry.ts` (the
-  system and its release in a usage event), `index.ts`
-  (the platform's and the Server's program names, the caption buttons,
-  the tray icon and the notification id) and `src/preload/index.ts` (the
-  caption area on Windows). The preload hands the renderer `platformName`,
-  which the grab bar, the key names, the sandbox's words and
-  `shell/paths.ts` read.
+  `platform.ts`; the rest of the main process asks `platform/index.ts`
+  and never reads `process.platform`. The preload runs in the window's
+  own process, where the main's `Platform` is not, and reads it itself:
+  for the caption area on Windows, and for `platformName`, which it hands
+  the renderer for the grab bar, the key names, the sandbox's words and
+  `shell/paths.ts`.
 - **Every UI element starts from `@hearthscale/ui`** — no one-off elements
   outside the design system.
 - The renderer renders what the daemon says and decides nothing on its

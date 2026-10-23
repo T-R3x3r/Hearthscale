@@ -7,7 +7,7 @@
  * ends what sent it.
  */
 import { hostname } from 'node:os';
-import { clipboard, desktopCapturer, screen, systemPreferences } from 'electron';
+import { clipboard, desktopCapturer, screen } from 'electron';
 import { ClientError, type Client } from '@hearthscale/client';
 import type {
   Ability,
@@ -17,7 +17,13 @@ import type {
   SensorRequest,
 } from '@hearthscale/contract';
 import type { Overlays } from './overlays.ts';
-import { KEY_NAMES, MODIFIER_NAMES, type Combination, type Platform } from './platform/platform.ts';
+import {
+  KEY_NAMES,
+  MODIFIER_NAMES,
+  type Combination,
+  type Platform,
+  type Sense,
+} from './platform/platform.ts';
 
 /** How often a watch reads the desktop again. */
 const WATCH_MS = 500;
@@ -32,26 +38,10 @@ const TEXT_MOST = 32_768;
  *  what the clipboard held. */
 const PASTE_SETTLE_MS = 250;
 
-const OS_WORDS: Partial<Record<NodeJS.Platform, string>> = {
-  win32: 'Windows',
-  darwin: 'macOS',
-  linux: 'Linux',
-};
-
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function ability(sensor: Sensor, reason: string | null): Ability {
   return reason ? { sensor, available: false, reason } : { sensor, available: true };
-}
-
-/** Why macOS keeps a device from the client, or null where it does not. */
-function macDenied(device: 'microphone' | 'screen'): string | null {
-  if (process.platform !== 'darwin') return null;
-  const status = systemPreferences.getMediaAccessStatus(device);
-  if (status !== 'denied' && status !== 'restricted') return null;
-  return device === 'microphone'
-    ? 'macOS Privacy & Security settings do not let Hearthscale use the microphone.'
-    : 'macOS Privacy & Security settings do not let Hearthscale record the screen.';
 }
 
 const clip = (text: string) => (text.length > TEXT_MOST ? text.slice(0, TEXT_MOST) : text);
@@ -105,35 +95,17 @@ export class ComputerSensors {
   /** What this computer can serve; the window page tells the microphone
    *  and the sound the computer plays by the devices it finds. */
   report(): ComputerReport {
-    const os = OS_WORDS[process.platform] ?? process.platform;
-    const desktop = this.platform.desktop();
-    const wayland =
-      process.platform === 'linux' &&
-      (process.env.XDG_SESSION_TYPE === 'wayland' ||
-        (Boolean(process.env.WAYLAND_DISPLAY) && !process.env.DISPLAY));
+    const reason = (sense: Sense) => this.platform.senseReason(sense);
     return {
       name: hostname(),
-      os,
+      os: this.platform.name,
       abilities: [
-        ability('capture.microphone', macDenied('microphone')),
-        ability(
-          'capture.system-sound',
-          process.platform === 'linux'
-            ? null
-            : `Hearing the sound the computer plays is not built for ${os} yet.`,
-        ),
-        ability(
-          'capture.screen',
-          wayland
-            ? 'Wayland lets a program see the screen only through a picker the person answers each time.'
-            : macDenied('screen'),
-        ),
+        ability('capture.microphone', reason('microphone')),
+        ability('capture.system-sound', reason('system-sound')),
+        ability('capture.screen', reason('screen')),
         ability('desktop.context', null),
-        ability('desktop.actions', desktop.typingReason),
-        ability(
-          'desktop.overlay',
-          wayland ? 'Wayland does not let a program place a window over the others.' : null,
-        ),
+        ability('desktop.actions', this.platform.desktop().typingReason),
+        ability('desktop.overlay', reason('overlay')),
       ],
     };
   }
@@ -247,7 +219,7 @@ export class ComputerSensors {
   private context(): DesktopContext {
     const desktop = this.platform.desktop();
     const front = desktop.frontReason === null ? desktop.front() : {};
-    const selection = process.platform === 'linux' ? clip(clipboard.readText('selection')) : '';
+    const selection = clip(this.platform.selection());
     const text = clip(clipboard.readText());
     const pointer = screen.getCursorScreenPoint();
     return {
@@ -294,7 +266,7 @@ export class ComputerSensors {
     clipboard.writeText(text);
     try {
       await desktop.press({
-        modifiers: [process.platform === 'darwin' ? 'meta' : 'ctrl'],
+        modifiers: [this.platform.commandKey],
         key: 'v',
       });
       await sleep(PASTE_SETTLE_MS);

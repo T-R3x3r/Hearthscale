@@ -1,14 +1,12 @@
 /**
- * A folder's face as the system's file manager draws it, as a picture
- * address. Windows answers through `SHGetFileInfoW`, which honours the
- * marks the shell puts on its special folders; macOS through Quick Look;
- * Linux through the icon theme's entry for the folder's type. None
- * answers null.
+ * A folder's face as Windows' file manager draws it, through
+ * `SHGetFileInfoW`, which honours the marks the shell puts on its special
+ * folders.
  */
 import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, nativeImage } from 'electron';
+import { nativeImage } from 'electron';
 import type * as Koffi from 'koffi';
 
 /** How long a folder may take to answer before its face is given up:
@@ -182,20 +180,13 @@ function windowsIcon(path: string): string | null {
   }
 }
 
-export async function folderIconOf(path: string): Promise<string | null> {
-  if (process.platform === 'win32') {
-    const answered = await Promise.race([
-      stat(path).then(
-        () => true,
-        () => false,
-      ),
-      sleep(ANSWER_MS, false, { ref: false }),
-    ]);
-    return answered ? windowsIcon(path) : null;
-  }
-  const image =
-    process.platform === 'darwin'
-      ? await nativeImage.createThumbnailFromPath(path, { width: 32, height: 32 })
-      : await app.getFileIcon(path, { size: 'normal' });
-  return image.isEmpty() ? null : image.toDataURL();
+export async function folderIcon(path: string): Promise<string | null> {
+  const answered = await Promise.race([
+    stat(path).then(
+      () => true,
+      () => false,
+    ),
+    sleep(ANSWER_MS, false, { ref: false }),
+  ]);
+  return answered ? windowsIcon(path) : null;
 }

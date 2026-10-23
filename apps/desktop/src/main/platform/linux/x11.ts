@@ -348,12 +348,18 @@ class Keys {
   }
 }
 
+/** Whether the desktop session is Wayland's rather than X11's. */
+export function onWayland(): boolean {
+  return (
+    process.env.XDG_SESSION_TYPE === 'wayland' ||
+    (Boolean(process.env.WAYLAND_DISPLAY) && !process.env.DISPLAY)
+  );
+}
+
 /** The desktop of an X11 session; on Wayland, or with no display to open,
  *  each part says why it is not there. */
 export function x11Desktop(): Desktop {
-  const wayland =
-    process.env.XDG_SESSION_TYPE === 'wayland' ||
-    (Boolean(process.env.WAYLAND_DISPLAY) && !process.env.DISPLAY);
+  const wayland = onWayland();
   const x = wayland ? null : openXlib();
   if (!x) {
     const front = wayland

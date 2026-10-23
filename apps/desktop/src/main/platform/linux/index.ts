@@ -1,9 +1,12 @@
 import { existsSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, release } from 'node:os';
 import { dirname, join } from 'node:path';
+import { app, clipboard } from 'electron';
+import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
-import { x11Desktop } from './x11.ts';
+import { killGroup } from '../process-group.ts';
+import { onWayland, x11Desktop } from './x11.ts';
 
 /** The desktop session's autostart entry for the client. */
 function autostartFile(): string {
@@ -21,13 +24,57 @@ function execArgument(path: string): string {
 
 let desktop: Desktop | null = null;
 
+/** The fields of `/etc/os-release`; none where it cannot be read. */
+async function osRelease(): Promise<Record<string, string>> {
+  const text = await readFile('/etc/os-release', 'utf8').catch(() => '');
+  return Object.fromEntries(
+    text.split('\n').flatMap((line) => {
+      const at = line.indexOf('=');
+      return at > 0 ? [[line.slice(0, at), line.slice(at + 1).replace(/^"|"$/g, '')]] : [];
+    }),
+  );
+}
+
 /** Linux implementation. The start at sign-in is an XDG autostart entry
  *  whose command carries `LOGIN_ARG`; other programs are X11's. */
 export const platform: Platform = {
-  dataDir() {
+  os: 'linux',
+  name: 'Linux',
+  productRoot() {
     const base = process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share');
-    return join(base, 'hearthscale', 'desktop');
+    return join(base, PLATFORM_NAMES.productFolderXdg);
   },
+  programFile: (name) => name,
+  serverProgram: 'hearthscale-server',
+  // Electron reads the PNG and its 2x companion.
+  trayIcon: 'tray.png',
+  caption: 'system',
+  nameForNotifications() {},
+  serverTokenInFile: true,
+  childLeadsGroup: true,
+  killTree: killGroup,
+  async folderIcon(path) {
+    const image = await app.getFileIcon(path, { size: 'normal' });
+    return image.isEmpty() ? null : image.toDataURL();
+  },
+  async systemVersion() {
+    const fields = await osRelease();
+    const distro = [fields.NAME, fields.VERSION_ID].filter(Boolean).join(' ');
+    return `Linux${distro ? ` (${distro})` : ''}, kernel ${release()}`;
+  },
+  senseReason(sense) {
+    if (!onWayland()) return null;
+    switch (sense) {
+      case 'screen':
+        return 'Wayland lets a program see the screen only through a picker the person answers each time.';
+      case 'overlay':
+        return 'Wayland does not let a program place a window over the others.';
+      default:
+        return null;
+    }
+  },
+  selection: () => clipboard.readText('selection'),
+  commandKey: 'ctrl',
   async opensAtLogin() {
     return existsSync(autostartFile());
   },
