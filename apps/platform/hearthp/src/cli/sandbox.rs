@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 use toolkit::ids::random_hex;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 use super::model::word;
 use crate::discovery::read_discovery;
 use crate::log::LocalLog;
@@ -84,7 +84,7 @@ pub async fn sandbox(data_root: PathBuf, verb: Option<String>) -> Outcome {
         Some(_) => return Err("usage: hearthscale sandbox <status | setup>".into()),
     }
     let report = if read_discovery(&data_root).is_some() {
-        with_daemon(&data_root, |client, _| async move {
+        with_daemon(&Target::local(data_root.clone()), |client, _| async move {
             let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
             Ok(hello.sandbox)
         })

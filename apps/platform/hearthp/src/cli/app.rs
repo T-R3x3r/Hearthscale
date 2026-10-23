@@ -6,7 +6,6 @@
 //! listener of its own and opens the browser; the daemon holds the
 //! verifier and redeems what comes back.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use contract::events::{AttachedHello, PlatformEvent};
@@ -17,7 +16,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 use super::browser::Loopback;
 use super::client::Client;
 use super::terminal::{answer, confirm, open_card};
@@ -51,8 +50,8 @@ async fn card_of(client: &Client, app: &str) -> Result<Ask, String> {
     Err("the daemon's event stream ended".into())
 }
 
-pub async fn login(data_root: PathBuf, app: String) -> Outcome {
-    with_daemon(&data_root, |client, _| async move {
+pub async fn login(target: Target, app: String) -> Outcome {
+    with_daemon(&target, |client, _| async move {
         let mut loopback = Loopback::bind().await?;
         // A remote MCP server of the app that waits for a sign-in raises
         // its card as well.

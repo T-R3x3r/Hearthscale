@@ -103,27 +103,28 @@ the file's name as its path.
 | -------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ctx.net.fetch({ url, method?, headers?, body? })` | `environment.network` | One request through the relay, to a declared host or a host the user granted. Bodies are base64.                                                                   |
 | `ctx.net.connect(host, port, tls)`                 | `environment.network` | A relayed TCP or TLS stream to a declared or granted host, as a [connection](#connections).                                                                        |
+| `ctx.net.listen(port, onConnection)`               | `environment.listen`  | Takes connections on a declared port of `127.0.0.1`. Each reaches `onConnection` as a [connection](#connections). Returns `{ port, close() }`.                     |
 | `ctx.exec.run(argv, cwd, { wall? })`               | `exec`                | Runs a program in the sandbox, inside a mount, as a [run](#runs).                                                                                                  |
 | `ctx.surface.command(op, args)`                    | `surface`             | A command to the app's web page, from an outbound tool; `show` from any tool. Only inside a tool call. See [Surface commands](/docs/developers/reference/surface). |
 
 `surface.command`, including `show`, requires a tool call in a conversation.
 
-### Connections from `ctx.net.connect` {#connections}
+### Connections {#connections}
 
-The returned connection is a byte stream without message boundaries. Each
-`on` returns an unsubscribe function.
+A connection from `ctx.net.connect` or `ctx.net.listen` is a byte stream
+without message boundaries. Each `on` returns an unsubscribe function.
 
-| Member             | What it is                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `id`               | The connection's id.                                                                                               |
-| `state`            | `plain` or `tls`.                                                                                                  |
-| `write(bytes)`     | Sends a `Uint8Array` or a string.                                                                                  |
-| `startTls()`       | Upgrades the same socket to TLS when your protocol asks for it, as `STARTTLS` does in mail. `state` becomes `tls`. |
-| `close()`          | Closes the stream.                                                                                                 |
-| `on('data', fn)`   | `fn(bytes)` for each chunk that arrives.                                                                           |
-| `on('end', fn)`    | The other side has finished sending. The stream closes next.                                                       |
-| `on('error', fn)`  | `fn({ code, message })` when the stream fails, such as `ECONNRESET`. `closed` follows.                             |
-| `on('closed', fn)` | The stream is closed, by either side or by an error. Nothing arrives after it.                                     |
+| Member             | What it is                                                                                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | The connection's id.                                                                                                                                        |
+| `state`            | `plain` or `tls`.                                                                                                                                           |
+| `write(bytes)`     | Sends a `Uint8Array` or a string.                                                                                                                           |
+| `startTls()`       | Upgrades the same socket to TLS when your protocol asks for it, as `STARTTLS` does in mail. `state` becomes `tls`. A connection a listener took refuses it. |
+| `close()`          | Closes the stream.                                                                                                                                          |
+| `on('data', fn)`   | `fn(bytes)` for each chunk that arrives.                                                                                                                    |
+| `on('end', fn)`    | The other side has finished sending. The stream closes next.                                                                                                |
+| `on('error', fn)`  | `fn({ code, message })` when the stream fails, such as `ECONNRESET`. `closed` follows.                                                                      |
+| `on('closed', fn)` | The stream is closed, by either side or by an error. Nothing arrives after it.                                                                              |
 
 ### Programs from `ctx.exec.run` {#runs}
 
@@ -207,7 +208,8 @@ validated schema. Gated members are optional, so strict TypeScript uses
 | `ToolBody`          | One tool function: `(input, run) => answer`, where the answer is text, `Content[]`, a `ToolAnswer` or one structured object. |
 | `ToolRun`           | A tool function's `run`.                                                                                                     |
 | `CapabilityAnswer`  | What `ctx.capabilities.call` returns.                                                                                        |
-| `Connection`        | A [connection](#connections) from `ctx.net.connect`.                                                                         |
+| `Connection`        | A [connection](#connections) from `ctx.net.connect` or `ctx.net.listen`.                                                     |
+| `Listener`          | What `ctx.net.listen` returns.                                                                                               |
 | `Run`               | A [run](#runs) from `ctx.exec.run`.                                                                                          |
 | `HostSlot`          | A slot a view reserves. See [Host slots](/docs/developers/views/slots).                                                      |
 | `ViewExtensionCall` | One call of the view bridge, typed by its method.                                                                            |

@@ -123,8 +123,9 @@ pub enum ProviderStatus {
     Stopped,
 }
 
-/// A paired Server: the endpoint id dialled over iroh, and the machine
-/// name the person was shown when they added it.
+/// A Server on another computer: the endpoint id dialled over iroh, and
+/// the computer's name, as the person was shown it when they added it or
+/// as the network's mDNS states it in `GET /models/providers/nearby`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteServer {

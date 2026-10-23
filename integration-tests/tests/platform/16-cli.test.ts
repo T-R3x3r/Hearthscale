@@ -35,7 +35,7 @@ const fflate = requireFrom('apps/desktop')('fflate') as {
 };
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>';
 
 const KINDS: (ModelKind | 'utility')[] = [
   'chat',

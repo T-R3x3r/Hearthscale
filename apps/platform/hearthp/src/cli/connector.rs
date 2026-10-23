@@ -5,7 +5,6 @@
 //! verifier and the redemption. A server that offers the device grant
 //! prints the code to type instead, and the daemon finishes on its own.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use contract::connectors::ConnectorLogin;
@@ -17,7 +16,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 use super::browser::Loopback;
 use super::client::Client;
 use super::terminal::{answer, confirm, open_card};
@@ -63,8 +62,8 @@ async fn answer_in_terminal(
     }
 }
 
-pub async fn login(data_root: PathBuf, id: String) -> Outcome {
-    with_daemon(&data_root, |client, _| async move {
+pub async fn login(target: Target, id: String) -> Outcome {
+    with_daemon(&target, |client, _| async move {
         let mut loopback = Loopback::bind().await?;
         sign_in(&client, &id, &mut loopback).await
     })

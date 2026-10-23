@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use toolkit::files::node_words;
 
 use super::Outcome;
-use super::attach::{Attached, attach};
+use super::attach::{Attached, Target, attach};
 use super::client::{Client, Failure};
 use super::model::word;
 use super::pack::{build_folder, build_package};
@@ -99,7 +99,7 @@ async fn link(client: &Client, source: &Path, built: &Path) -> Result<AppRecord,
 pub async fn dev(data_root: PathBuf, source: PathBuf) -> Outcome {
     let app = project_id(&source)?;
     let built = build_folder(&source, "dev");
-    let attached = attach(&data_root).await?;
+    let attached = attach(&Target::local(data_root.clone())).await?;
     let outcome = run(&attached, &app, &source, &built).await;
     attached.detach().await;
     outcome

@@ -20,11 +20,15 @@ pub struct DiscoveryFile {
 
 /// One registered client: a desktop window, the desktop's tray, or one
 /// CLI command. `commands: true` means a desktop window, which can draw
-/// cards and execute surface commands.
+/// cards and execute surface commands. `peer` is the endpoint id of the
+/// paired computer an attachment drives this one from; none for a client
+/// on this computer.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SurfaceAttachment {
     pub id: String,
     pub commands: bool,
+    pub peer: Option<String>,
 }
 
 /// `GET /hello` before a token, with the proof of the daemon's identity

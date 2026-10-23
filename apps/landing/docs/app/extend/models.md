@@ -56,9 +56,11 @@ you can edit or remove it. Enable capabilities only when the provider supports t
 
 ## Add a computer {#add-computer}
 
-Choose **Add a computer** in Providers, sign in if asked, and choose **Add**
-beside the Server. Approve the connection on that computer. See
-[Share models](/docs/server/sharing).
+Choose **Add a computer** in Providers and choose **Add** beside the Server.
+A Server on the same network shows by its computer's name; the Servers on
+your account show once you sign in. A Server on neither is added by its
+endpoint id and a name you give it, with **Add by endpoint id**. Approve the
+connection on that computer. See [Share models](/docs/server/sharing).
 
 Its models appear under **Other computers**; **Detach** removes the connection.
 Using its models grants no access to its files or shell.

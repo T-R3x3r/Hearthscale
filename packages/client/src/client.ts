@@ -60,6 +60,8 @@ import type {
   PrincipalRef,
   ProviderPatch,
   ProviderSummary,
+  RemoteServer,
+  RemoteState,
   ProjectRecord,
   MemoryState,
   MentionGroup,
@@ -394,6 +396,7 @@ export interface Client {
   };
   providers: {
     list(): Promise<ProviderSummary[]>;
+    nearby(): Promise<RemoteServer[]>;
     create(body: NewProvider): Promise<ProviderSummary>;
     update(id: string, patch: ProviderPatch): Promise<ProviderSummary>;
     remove(id: string): Promise<void>;
@@ -410,6 +413,10 @@ export interface Client {
     cancelLink(): Promise<void>;
     unlink(): Promise<void>;
     directory(): Promise<AccountDirectory>;
+  };
+  remote: {
+    state(): Promise<RemoteState>;
+    unpair(endpointId: string): Promise<void>;
   };
   apps: {
     list(): Promise<AppRecord[]>;
@@ -844,6 +851,7 @@ export function connect(
     },
     providers: {
       list: () => call('GET', '/models/providers'),
+      nearby: () => call('GET', '/models/providers/nearby'),
       create: (body) => call('POST', '/models/providers', body),
       update: (id, patch) => call('PATCH', `/models/providers/${id}`, patch),
       remove: (id) => act('DELETE', `/models/providers/${id}`),
@@ -860,6 +868,10 @@ export function connect(
       cancelLink: () => act('DELETE', '/account/link'),
       unlink: () => act('POST', '/account/unlink'),
       directory: () => call('GET', '/account/directory'),
+    },
+    remote: {
+      state: () => call('GET', '/remote'),
+      unpair: (endpointId) => act('DELETE', `/remote/paired/${endpointId}`),
     },
     apps: {
       list: () => call('GET', '/apps'),

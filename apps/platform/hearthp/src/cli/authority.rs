@@ -2,7 +2,6 @@
 //! with the answering principal, then follows the event stream, which
 //! keeps the attachment alive, until Ctrl-C.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use contract::authority::{AuthorityAct, AuthorityEntry};
@@ -12,13 +11,13 @@ use hyper::Method;
 use tokio_util::sync::CancellationToken;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 use super::client::{Client, Failure};
 use super::model::word;
 use super::terminal::printable;
 
 /// A card of each kind, in words.
-fn card_words(kind: &AskKind) -> String {
+pub fn card_words(kind: &AskKind) -> String {
     match kind {
         AskKind::Core(CoreAskKind::Tool) => "a tool card".into(),
         AskKind::Core(CoreAskKind::Root) => "a folder or file card".into(),
@@ -27,6 +26,7 @@ fn card_words(kind: &AskKind) -> String {
         AskKind::Core(CoreAskKind::AppLogin) => "an app sign-in card".into(),
         AskKind::Core(CoreAskKind::Terminal) => "a terminal card".into(),
         AskKind::Core(CoreAskKind::AppDev) => "a developer link card".into(),
+        AskKind::Core(CoreAskKind::Pair) => "a pairing card".into(),
         AskKind::Core(CoreAskKind::SandboxViolation) => "a sandbox card".into(),
         other => {
             let kind = word(other);
@@ -39,8 +39,19 @@ fn words(entry: &AuthorityEntry) -> String {
     let at = &entry.at;
     let by = entry.by.words();
     match &entry.act {
-        AuthorityAct::SurfaceRegistered { commands, .. } => {
+        AuthorityAct::SurfaceRegistered {
+            commands,
+            peer: None,
+            ..
+        } => {
             format!("{at} {by} registered (commands {commands})")
+        }
+        AuthorityAct::SurfaceRegistered {
+            commands,
+            peer: Some(peer),
+            ..
+        } => {
+            format!("{at} {by} registered from the paired computer {peer} (commands {commands})")
         }
         AuthorityAct::SurfaceDetached { id, reason } => {
             format!("{at} attachment {id} ended: {}", word(reason))
@@ -59,6 +70,10 @@ fn words(entry: &AuthorityEntry) -> String {
         AuthorityAct::AppDevLinked { app, path } => {
             format!("{at} {by} dev-linked {app} from {path}")
         }
+        AuthorityAct::Paired { endpoint_id, name } => {
+            format!("{at} {by} paired {name} ({endpoint_id})")
+        }
+        AuthorityAct::Unpaired { endpoint_id } => format!("{at} {by} unpaired {endpoint_id}"),
         AuthorityAct::GrantAdded { grant } => {
             let session = if grant.session.is_some() {
                 " for one session"
@@ -188,8 +203,8 @@ async fn print(client: &Client, mut after: u64) -> Result<u64, Failure> {
     }
 }
 
-pub async fn authority(data_root: PathBuf) -> Outcome {
-    with_daemon(&data_root, |client, _| async move {
+pub async fn authority(target: Target) -> Outcome {
+    with_daemon(&target, |client, _| async move {
         let mut after = print(&client, 0).await?;
         let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
         let stop = CancellationToken::new();

@@ -41,10 +41,13 @@ pub struct Conn {
 }
 
 /// The events of one relayed stream, in the order the socket raises them:
-/// its bytes, its end, an error, and last its close.
+/// for a stream a listener accepted its acceptance first, then its bytes,
+/// its end, an error, and last its close.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "name", content = "data")]
 pub enum NetEvent {
+    #[serde(rename = "net.accepted")]
+    Accepted { listener: String, conn: String },
     #[serde(rename = "net.data")]
     Data { conn: String, bytes: String },
     #[serde(rename = "net.end")]

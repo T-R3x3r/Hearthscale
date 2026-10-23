@@ -18,7 +18,8 @@ beside each method, and the [View bridge](/docs/developers/reference/bridge)
 lists view requirements.
 
 `ctx.assets`, `ctx.apps`, `ctx.settings` and `ctx.ask` need no entry, except
-`ctx.assets.import`, which needs `roots`. `ctx.net` follows `environment.network`.
+`ctx.assets.import`, which needs `roots`. `ctx.net` follows `environment.network`
+and `environment.listen`.
 Slots, tab names, modals, widget state and web-page controls need no `uses` entry.
 
 Inside tool functions, writes, programs and conversation creation also require

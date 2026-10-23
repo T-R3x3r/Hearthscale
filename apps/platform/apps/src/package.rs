@@ -283,6 +283,9 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
         for host in environment.network.iter().flatten() {
             facts.push(format!("network:{}", host.0));
         }
+        for port in environment.listen.iter().flatten() {
+            facts.push(format!("listen:{}", port.0));
+        }
         if environment.lifetime.is_some() {
             facts.push("lifetime:service".to_string());
         }

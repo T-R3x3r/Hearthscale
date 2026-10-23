@@ -471,7 +471,15 @@ impl Hosts {
             "version": manifest.version,
             "api": manifest.api,
             "mounts": mounts,
-            "environment": { "network": network },
+            "environment": {
+                "network": network,
+                "listen": manifest
+                    .environment
+                    .iter()
+                    .flat_map(|e| e.listen.iter().flatten())
+                    .map(|port| port.0)
+                    .collect::<Vec<_>>(),
+            },
             "uses": uses,
             "tools": manifest.tools.iter().flatten().map(|t| t.name.clone()).collect::<Vec<_>>(),
             "triggers": manifest

@@ -10,8 +10,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use contract::app::{
-    AgentDefinition, MANIFEST_API, Manifest, McpServerDeclaration, Placement, SettingsItem,
-    SurfaceDeclaration, ToolVisibility,
+    AgentDefinition, Lifetime, MANIFEST_API, Manifest, McpServerDeclaration, Placement,
+    SettingsItem, SurfaceDeclaration, ToolVisibility,
 };
 use serde_json::{Map, Value};
 use url::Url;
@@ -557,6 +557,20 @@ fn network_checks(m: &Manifest) -> Vec<String> {
             "\"environment.network\" names \"*\", which covers every host, beside other hosts"
                 .into(),
         );
+    }
+    let Some(environment) = &m.environment else {
+        return problems;
+    };
+    let listen: Vec<String> = environment
+        .listen
+        .iter()
+        .flatten()
+        .map(|port| port.0.to_string())
+        .collect();
+    let ports: Vec<&str> = listen.iter().map(String::as_str).collect();
+    problems.extend(twice(&ports, "\"environment.listen\""));
+    if !listen.is_empty() && environment.lifetime != Some(Lifetime::Service) {
+        problems.push("\"environment.listen\" needs \"lifetime\": \"service\"".into());
     }
     problems
 }

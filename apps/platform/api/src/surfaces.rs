@@ -1,10 +1,10 @@
 //! The attachment routes: `/hello`, the one exchange of the bootstrap
-//! token for an attachment, the detach, the authority log and the
-//! shutdown.
+//! token for an attachment, which a paired computer makes over iroh
+//! without it, the detach, the authority log and the shutdown.
 
 use authority::Error;
 use authority::http::body_of;
-use authority::principals::Caller;
+use authority::principals::{Caller, Peer};
 use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -97,10 +97,12 @@ pub async fn hello(
 /// token from the keychain for one attachment and its token.
 pub async fn register(
     State(platform): State<Shared>,
+    peer: Option<Extension<Peer>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
-    if !is_bootstrap(&platform.bootstrap, bearer(&headers).as_deref()) {
+    let peer = peer.map(|Extension(Peer(id))| id);
+    if peer.is_none() && !is_bootstrap(&platform.bootstrap, bearer(&headers).as_deref()) {
         return Err(Error::refused(
             ErrorCode::Unauthorized,
             "registering an attachment needs the bootstrap token",
@@ -112,7 +114,7 @@ pub async fn register(
             "commands is true or false",
         ));
     };
-    let (surface, token) = platform.attachments.register(commands);
+    let (surface, token) = platform.attachments.register(commands, peer.clone());
     platform
         .authority
         .append(
@@ -122,6 +124,7 @@ pub async fn register(
             AuthorityAct::SurfaceRegistered {
                 id: surface.id.clone(),
                 commands,
+                peer,
             },
         )
         .map_err(|e| platform.logged("POST /surfaces", Error::Failed(e.to_string())))?;

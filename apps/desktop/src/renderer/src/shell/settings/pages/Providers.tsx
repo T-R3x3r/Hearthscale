@@ -18,6 +18,7 @@ import type {
   NewProvider,
   ProviderPatch,
   ProviderSummary,
+  RemoteServer,
 } from '@hearthscale/contract';
 import {
   BrandMark,
@@ -268,10 +269,12 @@ export function ProvidersPage() {
   // The Server's window belongs to the Server that runs on this computer.
   const serverHere = server?.kind === 'running' || server?.kind === 'attached';
 
-  // The account's computers, read while the control is open and never
-  // cached. The list leaves out every computer a record already names,
-  // this device's own Server included.
+  // The computers the network and the account name, read while the
+  // control is open and never cached. The list leaves out every computer
+  // a record already names, this device's own Server included.
   const [offering, setOffering] = useState(false);
+  const [nearby, setNearby] = useState<RemoteServer[]>([]);
+  const [typed, setTyped] = useState<RemoteServer>({ endpointId: '', name: '' });
   const [listing, setListing] = useState<AccountDirectory | 'unlinked' | 'unavailable' | null>(
     null,
   );
@@ -293,6 +296,19 @@ export function ProvidersPage() {
   useEffect(() => {
     if (offering) readListing();
   }, [offering, readListing]);
+  // A Server on the network is heard over a few seconds and goes quiet
+  // when its computer sleeps, so the list is read again while open.
+  useEffect(() => {
+    if (!offering) return;
+    const read = () =>
+      void client.providers
+        .nearby()
+        .then(setNearby)
+        .catch(() => setNearby([]));
+    read();
+    const timer = setInterval(read, 2000);
+    return () => clearInterval(timer);
+  }, [offering]);
   // The approval happens in a browser and raises nothing here, so the
   // listing is read again while a link is in flight.
   useEffect(() => {
@@ -303,10 +319,23 @@ export function ProvidersPage() {
   const served = new Set(
     providers.map((p) => p.remote?.endpointId ?? p.endpointId).filter(Boolean),
   );
-  const offered =
+  const listed: RemoteServer[] =
     typeof listing === 'object' && listing
-      ? listing.devices.filter((d) => d.kind === 'inference' && !served.has(d.endpointId))
+      ? listing.devices
+          .filter((d) => d.kind === 'inference')
+          .map((d) => ({ endpointId: d.endpointId, name: d.name }))
       : [];
+  const offered = [
+    ...nearby,
+    ...listed.filter((d) => !nearby.some((n) => n.endpointId === d.endpointId)),
+  ].filter((d) => !served.has(d.endpointId));
+  const addComputer = (remote: RemoteServer) =>
+    act(() =>
+      client.providers.create({ kind: 'hearthd', label: remote.name, remote }).then(() => {
+        setOffering(false);
+        setTyped({ endpointId: '', name: '' });
+      }),
+    );
   const signIn = () =>
     act(async () => {
       window.hearthscale.telemetry.account('providers');
@@ -554,7 +583,7 @@ export function ProvidersPage() {
         <InfoRow
           id="add-computer"
           title="Add a computer"
-          sub="A Server on your account serves its models to this computer once it approves it."
+          sub="A Server on your network or your account serves its models to this computer once it approves it."
           help="The models run on that computer. Its files and its shell stay out of reach of this one."
           value={
             <Button onClick={() => setOffering(!offering)}>
@@ -587,7 +616,7 @@ export function ProvidersPage() {
             )}
             {typeof listing === 'object' && listing !== null && offered.length === 0 && (
               <SettingsNote>
-                Every computer on this account already serves models on this one.
+                Every computer on this account and this network already serves models on this one.
               </SettingsNote>
             )}
             {offered.map((d) => (
@@ -597,25 +626,51 @@ export function ProvidersPage() {
                 data-row={`computer-${d.endpointId.slice(0, 8)}`}
               >
                 <span className="hs-provider-offer-name">{d.name}</span>
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    act(() =>
-                      client.providers
-                        .create({
-                          kind: 'hearthd',
-                          label: d.name,
-                          remote: { endpointId: d.endpointId, name: d.name },
-                        })
-                        .then(() => setOffering(false)),
-                    )
-                  }
-                >
+                <Button variant="primary" onClick={() => addComputer(d)}>
                   Add
                 </Button>
               </div>
             ))}
           </div>
+        )}
+        {offering && (
+          <>
+            <InfoRow
+              id="add-computer-id"
+              title="Endpoint id"
+              help="The id a Server's window shows on its API & access page, under This device."
+              value={
+                <TextInput
+                  aria-label="Endpoint id"
+                  value={typed.endpointId}
+                  onChange={(e) => setTyped({ ...typed, endpointId: e.target.value })}
+                />
+              }
+            />
+            <InfoRow
+              id="add-computer-name"
+              title="Name"
+              value={
+                <TextInput
+                  aria-label="Computer name"
+                  placeholder="Workstation"
+                  value={typed.name}
+                  onChange={(e) => setTyped({ ...typed, name: e.target.value })}
+                />
+              }
+            />
+            <SettingsActions>
+              <Button
+                variant="primary"
+                disabled={!typed.endpointId.trim() || !typed.name.trim()}
+                onClick={() =>
+                  addComputer({ endpointId: typed.endpointId.trim(), name: typed.name.trim() })
+                }
+              >
+                Add by endpoint id
+              </Button>
+            </SettingsActions>
+          </>
         )}
       </SettingsCard>
 

@@ -1,8 +1,8 @@
 //! The model routes: the merged catalogue with its roles and app cards,
 //! this device's library and its Server's usage data, the role per kind and
 //! the card per app and kind, a download, the provider records and their
-//! four writes, one streaming completion answered as server-sent events,
-//! and the jobs.
+//! four writes, the Servers nearby, one streaming completion answered as
+//! server-sent events, and the jobs.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -64,6 +64,7 @@ pub fn routes(models: Shared) -> Router {
         .route("/pull", post(pull))
         .route("/complete", post(complete))
         .route("/providers", get(providers).post(create))
+        .route("/providers/nearby", get(nearby))
         .route("/providers/{id}", patch(update).delete(remove))
         .route("/providers/{id}/check", post(check))
         .route("/jobs", post(submit))
@@ -375,6 +376,11 @@ async fn complete(
 async fn providers(State(models): State<Shared>) -> Response {
     models.registry.discover().await;
     Json(models.registry.statuses()).into_response()
+}
+
+/// The Servers this computer's network answers for, by mDNS.
+async fn nearby(State(models): State<Shared>) -> Response {
+    Json(models.nearby.as_ref().map_or(Vec::new(), |n| n.servers())).into_response()
 }
 
 async fn create(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {

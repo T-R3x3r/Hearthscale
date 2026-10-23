@@ -4,7 +4,6 @@
 //! what prints.
 
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use contract::events::{AttachedHello, PlatformEvent};
@@ -19,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use toolkit::js;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 use super::model::word;
 
 /// A model loading into memory, in the chat's and the CLI's words, with
@@ -40,11 +39,11 @@ fn write(text: &str) {
     let _ = out.flush();
 }
 
-pub async fn chat(data_root: PathBuf, text: String) -> Outcome {
+pub async fn chat(target: Target, text: String) -> Outcome {
     if js::trim(&text).is_empty() {
         return Err("usage: hearthscale chat <text>".into());
     }
-    with_daemon(&data_root, |client, _| async move {
+    with_daemon(&target, |client, _| async move {
         let models: ModelsAnswer = client.call(Method::GET, "/models", None).await?;
         let card = match &models.effective.chat {
             EffectiveModel::Refused { reason, .. } => return Err(reason.clone()),

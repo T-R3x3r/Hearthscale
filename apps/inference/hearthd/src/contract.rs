@@ -16,6 +16,11 @@ pub const LOOPBACK_PORT: u16 = 7283;
 /// ALPN for the identical protocol served over iroh streams.
 pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 
+/// The mDNS service a Server advertises itself under, its computer's name
+/// the record's user data, so a computer on its network finds it with no
+/// internet at all.
+pub const MDNS_SERVICE: &str = "hearthscale-server";
+
 /// `POST /control/renders`: one media job, answered with its id at once.
 /// An interactive job, one a person waits on, runs before every batch job
 /// of its lane; a job is batch unless it says so.

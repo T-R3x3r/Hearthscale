@@ -415,7 +415,7 @@ impl Fence {
         Enforcement {
             files: true,
             network,
-            listen: false,
+            listen: network,
             children: true,
             reason: (!network).then(|| {
                 if self.enforced() {

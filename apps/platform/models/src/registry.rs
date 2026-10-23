@@ -10,11 +10,12 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use authority::secrets::{KeychainStore, iroh_secret};
+use authority::secrets::{KeychainStore, hex_key};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
     AppCards, AppEffective, AppEffectiveModel, Automatic, CardState, CompletionDelta, Effective,
@@ -24,6 +25,7 @@ use contract::models::{
 use contract::session::{ModelLocation, Usage};
 use futures_util::future::join_all;
 use indexmap::IndexMap;
+use iroh::{EndpointId, SecretKey};
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
 use tokio::sync::mpsc;
@@ -31,10 +33,10 @@ use tokio_util::sync::CancellationToken;
 use toolkit::files::atomic_write;
 
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
-use crate::dial::{EngineDial, dial};
+use crate::dial::{Dial, dial};
 use crate::hearthd::{
-    EngineLink, LOOPBACK_PORT, LinkError, LinkEvents, ModelCatalog, Residency, cards_of, cramped,
-    endpoint_id_of, hello, vision_rows,
+    EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
+    Residency, cards_of, cramped, endpoint_id_of, hello, vision_rows,
 };
 use crate::http::{Answer, Http};
 use crate::openai::{
@@ -223,7 +225,7 @@ struct State {
     checked_at: u64,
     has_key: bool,
     link: Option<EngineLink>,
-    dial: Option<Arc<EngineDial>>,
+    dial: Option<Arc<Dial>>,
     /// Whether a dial of a paired Server that did not answer waits to run.
     redialing: bool,
     endpoint_id: Option<String>,
@@ -873,7 +875,7 @@ impl Registry {
     }
 
     pub async fn close(&self) {
-        let dials: Vec<Arc<EngineDial>> = {
+        let dials: Vec<Arc<Dial>> = {
             let mut inner = self.lock();
             inner
                 .states
@@ -1376,6 +1378,14 @@ impl Registry {
         if kind == ProviderKind::Hearthd && endpoint_id.is_none() {
             return Err("a paired Server states its endpoint id".into());
         }
+        let endpoint_id = match endpoint_id {
+            Some(id) => Some(
+                EndpointId::from_str(id.trim())
+                    .map_err(|_| format!("\"{id}\" is not an endpoint id"))?
+                    .to_string(),
+            ),
+            None => None,
+        };
         if kind == ProviderKind::OpenaiCompatible && !truthy(body.get("baseUrl")) {
             return Err("a base URL is required".into());
         }
@@ -1386,6 +1396,7 @@ impl Registry {
             Some(_) => format!(
                 "hearthd-{}",
                 endpoint_id
+                    .as_deref()
                     .unwrap_or("")
                     .chars()
                     .take(8)
@@ -1992,10 +2003,15 @@ impl Registry {
         let Some(remote) = remote else {
             return false;
         };
-        let dialled = match iroh_secret(&self.options.secrets) {
-            Ok(secret) => dial(&secret, &remote.endpoint_id)
-                .await
-                .map_err(|f| f.close_reason),
+        let dialled = match hex_key(&self.options.secrets, "iroh-secret") {
+            Ok(key) => dial(
+                SecretKey::from_bytes(&key),
+                &remote.endpoint_id,
+                IROH_ALPN.as_bytes(),
+                MDNS_SERVICE,
+            )
+            .await
+            .map_err(|f| f.close_reason),
             Err(_) => Err(None),
         };
         let dialled = match dialled {

@@ -35,6 +35,10 @@ pub const CONTRACT_VERSION: &str = "5.0.0";
 /// The ALPN of the inference contract served over iroh streams.
 pub const IROH_ALPN: &str = "hearthscale/contract/5";
 
+/// The mDNS service a Server advertises itself under on its network, its
+/// computer's name the record's user data.
+pub const MDNS_SERVICE: &str = "hearthscale-server";
+
 /// The well-known loopback port of this device's Server.
 pub const LOOPBACK_PORT: u16 = 7283;
 

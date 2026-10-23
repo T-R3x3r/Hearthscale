@@ -5,6 +5,11 @@
 use contract::principal::{Origin, PrincipalRef};
 use contract::surface::{ErrorCode, SurfaceAttachment};
 
+/// The paired computer a request came from over iroh, by its endpoint id;
+/// absent on a request over loopback.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Peer(pub String);
+
 /// Who calls: a surface through its attachment, or a view that a window
 /// hosts, through that window's attachment, as its app.
 #[derive(Debug, Clone, PartialEq)]

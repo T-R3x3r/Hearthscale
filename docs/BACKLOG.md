@@ -127,26 +127,15 @@ person's decision or on a step outside the repository.
 
 ## Next platform layers
 
-- **Adding a Server by its endpoint id.** Settings → Providers → Add a
-  computer lists only the computers on the signed-in account and has no
-  field for an endpoint id, yet the Server window's endpoint id help ("What
-  this device serves") tells a person to enter the id in an app on another
-  device.
-- **Offline discovery of nearby Servers.** hearthd registers mDNS; the
-  platform's iroh dialer does not use it, and no surface lists a nearby
-  Server.
-- **Remote surfaces.** The platform's API answers only on loopback. An
-  iroh listener and pairing with the confirm as a gesture in the desktop,
-  `hearthscale pair` and `unpair`, attachments registered by a paired peer,
-  and a second desktop driving sessions and answering cards with the
-  person's full authority; then surfaces on a phone or in a chat channel
-  that show cards, questions and results and take the answers.
+- **Remote surfaces beyond the command line.** A paired computer drives
+  this one from the command line (`hearthscale --on`), with the cards
+  answered by `hearthscale cards`. A second desktop that attaches to a
+  paired computer's platform and drives its sessions and cards in its
+  windows, and surfaces on a phone or in a chat channel that show cards,
+  questions and results and take the answers, are not built.
 - **Native binaries in a package.** A `binaries` manifest field, after the
   Marketplace's verified-source pipeline builds per-target artifacts; it
   builds one package per tag.
-- **Listening ports for services.** A manifest declaration and a `ctx.net`
-  call for a port other programs connect to, enforced by the fence; the
-  environment has no `listen`, so no manifest may rely on one.
 - **The `vm` environment kind.** The manifest names it and the catalogue
   marks an app that asks for it unavailable; nothing runs it. It waits on
   the device tests of the on-device VM study.

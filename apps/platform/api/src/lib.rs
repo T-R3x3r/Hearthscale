@@ -27,14 +27,14 @@ use ::authority::Error;
 use ::authority::grants::GrantStore;
 use ::authority::http::refused;
 use ::authority::log::AuthorityLog;
-use ::authority::principals::{Caller, bearer_of};
+use ::authority::principals::{Caller, Peer, bearer_of};
 use ::authority::tokens::Attachments;
-use axum::Router;
 use axum::extract::{OriginalUri, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use axum::{Extension, Router};
 use contract::surface::ErrorCode;
 use ports::{Log, LogLevel};
 use sha2::{Digest, Sha256};
@@ -92,13 +92,19 @@ struct Gate {
 }
 
 impl Gate {
-    /// The caller a request's token names. A surface whose attachment
-    /// ended retries with the same token from every call it has in flight,
+    /// The caller a request's token names, over the channel its attachment
+    /// registered on: loopback, or iroh from the same paired computer. A
+    /// surface whose attachment ended retries with the same token from
+    /// every call it has in flight,
     /// so a refused token is one log line, which names the start of the
     /// token's SHA-256 and no part of the token.
-    fn admit(&self, headers: &HeaderMap) -> Result<Caller, Error> {
+    fn admit(&self, headers: &HeaderMap, peer: Option<&Peer>) -> Result<Caller, Error> {
         let token = bearer(headers);
-        if let Some(attachment) = token.as_deref().and_then(|t| self.attachments.resolve(t)) {
+        if let Some(attachment) = token
+            .as_deref()
+            .and_then(|t| self.attachments.resolve(t))
+            .filter(|a| a.peer.as_deref() == peer.map(|Peer(id)| id.as_str()))
+        {
             return Ok(Caller::of(attachment));
         }
         if let Some(token) = token {
@@ -162,8 +168,11 @@ pub fn router(platform: Shared, open: Router, modules: Router) -> Router {
         .route_layer(middleware::from_fn_with_state(gate.clone(), authenticate));
     let unknown = {
         let gate = gate.clone();
-        move |method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap| async move {
-            not_found(&gate, &method, &headers, uri.path())
+        move |method: Method,
+              OriginalUri(uri): OriginalUri,
+              peer: Option<Extension<Peer>>,
+              headers: HeaderMap| async move {
+            not_found(&gate, &method, &headers, peer.as_deref(), uri.path())
         }
     };
     open.merge(attached)
@@ -225,7 +234,7 @@ async fn cors(request: Request, next: Next) -> Response {
 
 /// Derives the caller from the token for a route that needs one.
 async fn authenticate(State(gate): State<Arc<Gate>>, mut request: Request, next: Next) -> Response {
-    match gate.admit(request.headers()) {
+    match gate.admit(request.headers(), request.extensions().get::<Peer>()) {
         Ok(caller) => {
             request.extensions_mut().insert(caller);
             next.run(request).await
@@ -236,8 +245,14 @@ async fn authenticate(State(gate): State<Arc<Gate>>, mut request: Request, next:
 
 /// An unknown path or method: refused without a live token, else
 /// `not-found` with what was asked.
-fn not_found(gate: &Gate, method: &Method, headers: &HeaderMap, path: &str) -> Error {
-    match gate.admit(headers) {
+fn not_found(
+    gate: &Gate,
+    method: &Method,
+    headers: &HeaderMap,
+    peer: Option<&Peer>,
+    path: &str,
+) -> Error {
+    match gate.admit(headers, peer) {
         Ok(_) => Error::refused(ErrorCode::NotFound, format!("{method} {path}")),
         Err(refusal) => refusal,
     }

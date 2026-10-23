@@ -186,6 +186,8 @@ export const ChevronDownGlyph = remix('chevron-down', 'arrow-down-s-line');
 export const LaptopGlyph = remix('laptop', 'cpu-line');
 /** A model on another machine the user owns. @category Icons */
 export const NetworkGlyph = remix('network', 'server-line');
+/** A computer paired to drive this one. @category Icons */
+export const PairedGlyph = remix('paired', 'computer-line');
 /** Cloud model. @category Icons */
 export const CloudGlyph = remix('cloud', 'cloud-line');
 /** Confirmation tick. @category Icons */

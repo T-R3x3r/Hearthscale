@@ -30,6 +30,10 @@ pub enum CoreAskKind {
     Terminal,
     #[serde(rename = "app.dev")]
     AppDev,
+    /// A computer that asks to drive this one; only a desktop window on
+    /// this computer answers it.
+    #[serde(rename = "pair")]
+    Pair,
     #[serde(rename = "sandbox.violation")]
     SandboxViolation,
     /// The agent's own question to the person, which grants nothing.
@@ -158,6 +162,10 @@ pub struct AskFacts {
     pub scopes: Option<Vec<String>>,
     pub login: Option<String>,
     pub authorization_endpoint: Option<String>,
+    /// On a `pair` card: the computer that asks to drive this one, by its
+    /// name and its endpoint id.
+    pub computer: Option<String>,
+    pub endpoint_id: Option<String>,
 }
 
 #[skip_serializing_none]

@@ -12,7 +12,7 @@ use hyper_util::rt::TokioIo;
 use iroh::{Endpoint, EndpointId};
 use serde_json::json;
 
-use crate::contract::{HelloResponse, CONTRACT_VERSION, IROH_ALPN, LOOPBACK_PORT};
+use crate::contract::{HelloResponse, CONTRACT_VERSION, IROH_ALPN, LOOPBACK_PORT, MDNS_SERVICE};
 
 /// One HTTP/1.1 request over a fresh iroh bi-stream; returns the response
 /// body as a byte stream.
@@ -25,7 +25,11 @@ async fn iroh_request(
     let id = EndpointId::from_str(node).context("parsing endpoint id")?;
     let endpoint = Endpoint::builder(iroh::endpoint::presets::N0)
         .secret_key(crate::iroh_srv::client_secret_key()?)
-        .address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder())
+        .address_lookup(
+            iroh_mdns_address_lookup::MdnsAddressLookup::builder()
+                .service_name(MDNS_SERVICE)
+                .advertise(false),
+        )
         .bind()
         .await?;
     let conn = endpoint.connect(id, IROH_ALPN).await?;

@@ -251,8 +251,16 @@ pub struct Environment {
     /// The hosts the app reaches: its backend through the relay, its views
     /// and its web surfaces. Each is a consent fact.
     pub network: Option<Vec<NetworkEntry>>,
+    /// The ports of this computer's loopback the backend listens on, for
+    /// programs on this computer to connect to. Each is a consent fact,
+    /// and a backend that listens is a service.
+    pub listen: Option<Vec<ListenPort>>,
     pub lifetime: Option<Lifetime>,
 }
+
+/// An entry of `environment.listen`: a port no system service holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ListenPort(#[schemars(range(min = 1024))] pub u16);
 
 /// The kinds a model card answers on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]

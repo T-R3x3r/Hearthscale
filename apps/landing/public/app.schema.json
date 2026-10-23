@@ -290,6 +290,13 @@
             "$ref": "#/definitions/NetworkEntry"
           }
         },
+        "listen": {
+          "description": "The ports of this computer's loopback the backend listens on, for\nprograms on this computer to connect to. Each is a consent fact,\nand a backend that listens is a service.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ListenPort"
+          }
+        },
         "lifetime": {
           "$ref": "#/definitions/Lifetime"
         }
@@ -311,6 +318,12 @@
       "type": "string",
       "pattern": "^\\*$|^(\\*\\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\\d{1,5})?$",
       "errorMessage": "is not a host[:port] or \"*\""
+    },
+    "ListenPort": {
+      "description": "An entry of `environment.listen`: a port no system service holds.",
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
     },
     "Lifetime": {
       "type": "string",

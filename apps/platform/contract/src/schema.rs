@@ -40,6 +40,7 @@ use crate::models::{
 };
 use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
+use crate::remote::{PairAnswer, RemoteState};
 use crate::sensors::{
     CaptureChunk, ComputerReport, DesktopContext, SensorAnswer, SensorLogEntry, SensorsState,
 };
@@ -303,6 +304,8 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AttachedHello>,
     SchemaGenerator::subschema_for::<PlatformEvent>,
     SchemaGenerator::subschema_for::<SurfaceAttachment>,
+    SchemaGenerator::subschema_for::<RemoteState>,
+    SchemaGenerator::subschema_for::<PairAnswer>,
     SchemaGenerator::subschema_for::<DiscoveryFile>,
     SchemaGenerator::subschema_for::<ErrorBody>,
     SchemaGenerator::subschema_for::<Asset>,

@@ -76,8 +76,8 @@ Use names or IPv4 addresses without schemes or paths. Local and private
 network hosts require explicit entries; wildcards do not grant them.
 
 `ctx.net` uses Hearthscale's relay. Calls inside tools require `outbound: true`.
-Without declared or granted network access, the namespace is absent.
-The relay always refuses the platform's own port.
+Without a declared or granted host and without a declared port, the namespace
+is absent. The relay always refuses the platform's own port.
 
 ## Keep the backend running (`lifetime`) {#services}
 
@@ -91,6 +91,33 @@ them; they restart when needed or when app state changes.
 
 Without `lifetime`, an idle backend stops after one minute without active
 calls. Three crashes in five minutes quarantine an app, except development-linked apps.
+
+## Take connections from programs (`listen`) {#listen}
+
+A service can take connections from other programs on the same computer, such
+as a tool that speaks its protocol. Declare each port:
+
+```json
+"environment": { "kind": "process", "lifetime": "service", "listen": [4318] }
+```
+
+Then listen in `activate`:
+
+```javascript
+const listener = await ctx.net.listen(4318, (connection) => {
+  connection.on('data', (bytes) => connection.write(bytes));
+});
+```
+
+Hearthscale opens the port on `127.0.0.1` itself and relays each connection as
+a [connection](/docs/developers/reference/context#connections). Programs on other
+computers cannot reach it, and the backend cannot listen on a port the manifest
+does not declare. Users review each port when enabling the app.
+
+Set a connection's hooks in the callback: they receive every byte from the
+first. `listener.close()` stops new connections and keeps the open ones. A port
+another program holds fails with `listen EADDRINUSE`. The port closes when the
+backend stops.
 
 ## Run programs from the backend (`exec`) {#running-programs}
 

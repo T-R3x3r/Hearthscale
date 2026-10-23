@@ -18,6 +18,7 @@ pub mod models;
 pub mod peers;
 pub mod principal;
 pub mod relay;
+pub mod remote;
 pub mod schema;
 pub mod sensors;
 pub mod session;

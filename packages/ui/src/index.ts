@@ -129,6 +129,7 @@ export {
   RestartGlyph,
   progressGlyph,
   ServerGlyph,
+  PairedGlyph,
   SensingGlyph,
   PowerGlyph,
   WinMinGlyph,

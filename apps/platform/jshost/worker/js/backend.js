@@ -80,6 +80,31 @@ function connectionOf(id, state) {
   return conn;
 }
 
+let nextListener = 1;
+
+/** A port the backend listens on. The id is chosen here and its handler
+ *  set before the core binds the port, so no connection arrives unheard;
+ *  each connection reaches `onConnection` before its first bytes. */
+async function listenerOf(port, onConnection) {
+  const id = `l${nextListener++}`;
+  const off = onEvent('net.accepted', (d) => {
+    if (d.listener === id) onConnection(connectionOf(d.conn, 'plain'));
+  });
+  try {
+    await rpc('net.listen', { listener: id, port });
+  } catch (e) {
+    off();
+    throw e;
+  }
+  return {
+    port,
+    close: async () => {
+      off();
+      await rpc('net.unlisten', { listener: id });
+    },
+  };
+}
+
 let nextStream = 1;
 let nextCapabilityCall = 1;
 
@@ -287,7 +312,7 @@ function buildContext(params) {
       export: (asset, at) => rpc('fs.export', { ...at, asset }),
     };
   }
-  if (params.environment.network.length > 0) {
+  if (params.environment.network.length > 0 || params.environment.listen.length > 0) {
     ctx.net = {
       fetch: (request) => rpc('net.fetch', request),
       connect: async (host, port, tls) => {
@@ -295,6 +320,9 @@ function buildContext(params) {
         return connectionOf(answer.conn, answer.state);
       },
     };
+  }
+  if (params.environment.listen.length > 0) {
+    ctx.net.listen = (port, onConnection) => listenerOf(port, onConnection);
   }
   if (uses.has('exec')) {
     ctx.exec = {
