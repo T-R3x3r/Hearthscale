@@ -102,16 +102,14 @@ export function fetchManifest(): Promise<DocsManifest> {
   return manifest;
 }
 
-/** A twin names its pictures on the site; they are read from the copy. */
-const picturesFromDocs = (text: string) =>
-  text.replace(/!\[([^\]]*)\]\(https?:\/\/[^/)\s]+\/docs\//g, `![$1](${COPY}/docs/`);
+/** Where a picture a twin names on the site is read from: the copy. */
+export const pictureOf = (src: string) => src.replace(/^https?:\/\/[^/]+\/docs\//, `${COPY}/docs/`);
 
 export function fetchPage(entry: DocsPageEntry): Promise<string> {
   let body = bodies.get(entry.slug);
   if (!body) {
     body = read(`${COPY}${entry.path}.md`)
       .then((response) => response.text())
-      .then(picturesFromDocs)
       .catch((error: unknown) => {
         bodies.delete(entry.slug);
         throw error;

@@ -28,7 +28,7 @@ import {
 } from '@hearthscale/ui';
 import { NARROW_PAGE } from '../pages.ts';
 import { DocsNav } from './DocsNav.tsx';
-import { SITE, fetchPage, pageOf, rootOf, type DocsManifest } from './manifest.ts';
+import { SITE, fetchPage, pageOf, pictureOf, rootOf, type DocsManifest } from './manifest.ts';
 
 export function DocsView(props: {
   /** The site's manifest, `failed` while it could not be read, null while
@@ -150,7 +150,12 @@ export function DocsView(props: {
       <Unreachable what="The page" onRetry={() => setTries((n) => n + 1)} />
     ) : body?.slug !== page.slug ? null : (
       <>
-        <DocsMarkdown source={body.text} onNavigate={navigate} onExternal={navigate} />
+        <DocsMarkdown
+          source={body.text}
+          onNavigate={navigate}
+          onExternal={navigate}
+          pictureOf={pictureOf}
+        />
         <div className="hs-docs-page-foot">
           <DocsUpdated date={page.lastModified} />
         </div>

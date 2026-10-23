@@ -10,7 +10,6 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { existsSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { freemem } from 'node:os';
 import { join, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import {
   BrowserWindow,
   Menu,
@@ -21,7 +20,6 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
-  net,
   protocol,
   screen,
   session,
@@ -32,6 +30,7 @@ import {
 } from 'electron';
 import {
   APP_ID_PATTERN,
+  mediaTypeOf,
   themeColor,
   type SensorRequest,
   type TriggerState,
@@ -70,7 +69,10 @@ protocol.registerSchemesAsPrivileged([
   // distinct from the shell's, with browser storage.
   { scheme: 'hs-view', privileges: { standard: true, secure: true } },
   // The copy of the documentation this build carries, which Help reads.
-  { scheme: 'hs-docs', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  {
+    scheme: 'hs-docs',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+  },
 ]);
 import { LoginStart } from './login-start.ts';
 import { platform } from './platform/index.ts';
@@ -247,14 +249,20 @@ async function start(): Promise<void> {
     themesDir,
     bundledThemes,
   ];
-  // `hs-docs://copy/docs/<path>` is the file at `<path>` in the copy.
-  protocol.handle('hs-docs', (request) => {
+  // `hs-docs://copy/docs/<path>` is the file at `<path>` in the copy. The
+  // shell's page is a file, whose origin is no one's, so every origin may
+  // read the copy, which holds only what the site publishes.
+  protocol.handle('hs-docs', async (request) => {
     const { pathname } = new URL(request.url);
     const file = resolve(DOCS, `.${decodeURIComponent(pathname).replace(/^\/docs\//, '/')}`);
     if (!pathname.startsWith('/docs/') || !file.startsWith(`${DOCS}${sep}`)) {
       return new Response(null, { status: 404 });
     }
-    return net.fetch(pathToFileURL(file).href);
+    const body = await readFile(file).catch(() => null);
+    if (!body) return new Response(null, { status: 404 });
+    return new Response(body, {
+      headers: { 'content-type': mediaTypeOf(file), 'access-control-allow-origin': '*' },
+    });
   });
 
   // The window paints its background before the renderer resolves the
