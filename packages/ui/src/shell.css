@@ -1083,6 +1083,20 @@
   flex: none;
 }
 
+/* The drawn rows of a transcript, each placed in a list as tall as all of
+   them. */
+.hs-transcript-rows {
+  position: relative;
+  flex: none;
+  width: 100%;
+}
+.hs-transcript-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
 /* The top edge of the transcript fades into the window. */
 .hs-chat-fade {
   position: absolute;
@@ -1315,6 +1329,14 @@
   background: transparent;
   color: var(--mut);
   cursor: pointer;
+}
+
+.hs-composer-tool[data-state='listening'] {
+  color: var(--bad);
+}
+.hs-composer-tool[data-state='transcribing'] {
+  color: var(--dim);
+  cursor: progress;
 }
 
 .hs-composer-stop,
@@ -3056,8 +3078,8 @@
 }
 
 .hs-diff-count {
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
+  font-size: var(--fs-cap);
+  font-variant-numeric: tabular-nums;
 }
 
 .hs-diff-count[data-kind='add'] {
@@ -5016,8 +5038,36 @@ html.hs-view .hs-tooltip {
   background: var(--hov);
 }
 .hs-caption-button[data-danger='true']:hover {
-  color: #fff;
+  color: var(--capt-close-ink);
   background: var(--capt-close);
+}
+
+/* The onboarding pictures: white ink over the mesh, glass tiles and the
+   lines between them. */
+.hs-server-picture,
+.hs-apps-picture {
+  color: var(--picture-ink);
+}
+.hs-picture-mesh {
+  position: absolute;
+  inset: 0;
+}
+.hs-heatmap-picture {
+  width: 100%;
+  height: 100%;
+}
+.hs-picture-tile {
+  display: grid;
+  place-items: center;
+  border: var(--bw) solid var(--picture-rim);
+  background: var(--picture-film);
+  box-shadow: var(--picture-gloss);
+  backdrop-filter: var(--blur-film);
+  -webkit-backdrop-filter: var(--blur-film);
+}
+.hs-picture-line {
+  height: var(--bw);
+  background: var(--picture-line);
 }
 
 /* A caption glyph drawn under the system's own caption button, in the
@@ -5116,17 +5166,13 @@ html.hs-view .hs-tooltip {
   width: calc(var(--space) * 16.5);
   height: calc(var(--space) * 16.5);
   border-radius: var(--r-round);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.5),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.16),
-    0 2px 8px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-orb), var(--shadow-orb-lift);
   cursor: pointer;
   flex: none;
 }
 .hs-orb[data-sel='true'] {
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.5),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.16),
+    var(--shadow-orb),
     0 0 0 5px var(--card);
   cursor: auto;
 }
@@ -5219,7 +5265,7 @@ html.hs-view .hs-tooltip {
   margin-left: calc(var(--space) * -0.75);
   border-radius: var(--r-pill);
   background: var(--win);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--ring-marker);
 }
 
 .hs-colour-editor {
@@ -5518,7 +5564,7 @@ html.hs-view .hs-tooltip {
   inset: 0;
   z-index: 1;
   border: 0;
-  background: #fff;
+  background: var(--page-ground);
   visibility: hidden;
 }
 
@@ -6152,9 +6198,6 @@ html.hs-view .hs-tooltip {
   border-bottom: var(--bw) solid var(--line);
   font-size: 0.75em;
   color: var(--dim);
-}
-.hs-code-language {
-  font-family: var(--font-mono);
 }
 .hs-code-reason {
   min-width: 0;
@@ -7027,7 +7070,7 @@ h6.hs-docs-heading {
   top: calc(var(--space) * 2);
   right: calc(var(--space) * 2);
   opacity: 0;
-  backdrop-filter: blur(8px);
+  backdrop-filter: var(--blur-copy);
 }
 .hs-docs-code-body:hover > .hs-docs-code-copy,
 .hs-docs-code-copy:focus-visible,
@@ -7736,7 +7779,7 @@ a.hs-docs-card:hover {
 
 .hs-market-tile-plate .hs-market-logo {
   translate: 0 calc(var(--space) * -3);
-  box-shadow: 0 16px 28px -14px rgb(0 0 0 / 0.5);
+  box-shadow: var(--shadow-tile-logo);
 }
 
 /* Beside the first tile there is room for the mark or the words, not both. */
@@ -7754,8 +7797,8 @@ a.hs-docs-card:hover {
   flex-direction: column;
   gap: var(--space);
   padding: calc(var(--space) * 4.5) calc(var(--space) * 5) calc(var(--space) * 7);
-  background: linear-gradient(to bottom, rgb(0 0 0 / 0.32), transparent);
-  color: #fff;
+  background: var(--scrim-tile);
+  color: var(--scrim-ink);
 }
 
 .hs-market-tile-kind {
@@ -7916,23 +7959,9 @@ a.hs-docs-card:hover {
   overflow: hidden;
   border-radius: var(--r-icon);
   background: color-mix(in srgb, var(--card) 55%, transparent);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.1),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.22),
-    0 0.3em 0.9em rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-logo);
   color: var(--mut);
   transition: transform calc(var(--dur) * 3) var(--ease-out);
-}
-
-.hs-shell[data-theme='dark'] .hs-market-logo {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 0.3em 0.9em rgba(0, 0, 0, 0.32);
 }
 
 /* A soft light from the top edge, over whatever the tile holds. */
@@ -7941,7 +7970,7 @@ a.hs-docs-card:hover {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 62%);
+  background: var(--gloss-logo);
   pointer-events: none;
 }
 
@@ -9379,10 +9408,8 @@ a.hs-docs-card:hover {
 }
 .hs-installer-fill {
   height: 100%;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 55%),
-    linear-gradient(90deg, var(--mark-lo), var(--mark-hi));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  background: var(--gloss-fill), linear-gradient(90deg, var(--mark-lo), var(--mark-hi));
+  box-shadow: var(--gloss-fill-edge);
   transition: clip-path var(--dur) var(--ease-out);
 }
 .hs-installer-rows {

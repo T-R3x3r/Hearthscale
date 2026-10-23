@@ -304,6 +304,14 @@ pub struct Recommended {
     pub transcription: Option<String>,
 }
 
+/// What `POST /models/transcriptions` answers: the words of the WAV
+/// recording its body carries, heard by the caller's app's transcription
+/// model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Transcript {
+    pub text: String,
+}
+
 /// The kinds a job runs on: every kind but chat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]

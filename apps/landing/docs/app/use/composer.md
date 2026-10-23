@@ -65,6 +65,15 @@ access rules and supported formats.
 The Attach menu also lets you switch attached connectors on or off and open
 **Manage connectors**.
 
+## Dictate a message {#dictate}
+
+Click the microphone, speak, then click it again. Hearthscale writes what
+you said at the cursor; read it, change it if needed, and send it. The
+recording goes to the transcription model of the conversation's app (see
+[Set default models](/docs/app/extend/models#defaults)) and is not kept.
+Without a transcription model, a note above your text says why nothing was
+written.
+
 ## Choose the model {#model}
 
 Click the model's name to select a model for this conversation. See

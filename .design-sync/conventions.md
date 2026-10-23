@@ -162,7 +162,17 @@ still wins, and a row can never touch its card's edge.
 `--shadow-raise` is a whole `box-shadow` value, not a layer: a rule that
 already casts a shadow cannot read it as one.
 
-**Material — 5.**
+One part's own light and shade is a token of its own, never a literal in
+its rule: a swatch's glass (`--shadow-orb`, `--shadow-orb-lift`,
+`--gloss-orb`), a slider's thumb and a colour track's marker
+(`--shadow-thumb`, `--ring-marker`), an app's mark on the Marketplace
+(`--shadow-logo`, `--gloss-logo`, `--shadow-tile-logo`, `--scrim-tile`),
+the installer's fill (`--gloss-fill`, `--gloss-fill-edge`), a walkthrough's
+glass press (`--film-*`, `--shadow-press`, `--shadow-ticked`), a control's
+glass over a picture (`--glass-on-light*`, `--glass-on-dark*`) and the
+onboarding pictures (`--picture-*`, `--heat-*`).
+
+**Material — 8.**
 
 | Token            | Value                       | Where                                        |
 | ---------------- | --------------------------- | -------------------------------------------- |
@@ -170,6 +180,9 @@ already casts a shadow cannot read it as one.
 | `--blur-overlay` | `blur(24px) saturate(1.4)`  | confirm, sheet                               |
 | `--blur-sheet`   | `blur(36px) saturate(1.45)` | the window frame                             |
 | `--blur-tip`     | `blur(1px)`                 | the tooltip's veil                           |
+| `--blur-glass`   | `blur(10px)`                | a control's glass over a picture             |
+| `--blur-film`    | `blur(14px)`                | a walkthrough's press, a picture's tile      |
+| `--blur-copy`    | `blur(8px)`                 | a code sample's copy button                  |
 | `--grain-image`  | the `feTurbulence` data URL | the grain the frame lays over its background |
 
 `--grain` (the grain's opacity) and `--fadeL` (six radial gradients) are the
@@ -331,7 +344,10 @@ not a substitute for styling those roles.
 
 ### Sites that keep a literal, and why
 
-Two places do not read a token, and neither is an oversight:
+These places do not read a token, and none is an oversight. The
+stylesheet lint refuses any other colour, blur or duration literal outside
+a token declaration; a mask's black and its fades are coverage, not
+colour.
 
 - **The miniature window inside an Appearance preview tile.** Its corners are
   computed from its own tiny box, because the tile draws a _picture_ of a
@@ -339,6 +355,12 @@ Two places do not read a token, and neither is an oversight:
 - **The wordmark's geometry.** `Lockup` holds tuned numbers that move together
   under one scale. The lockup is one artefact, not a set of type and shape
   roles — never re-space it by eye.
+- **The terminal's sixteen ANSI colours.** A program picks them by index and
+  means "red", so they are fixed per scheme rather than a theme's.
+- **The sign-in email.** A mail reader reads no stylesheet and no custom
+  property, so `SignInEmail` sets every colour and inset inline.
+- **The window's ground before its page loads.** The main process paints the
+  window with `palette.ts` until the shell's tokens are there to read.
 
 ## 4. House rules the components encode
 

@@ -74,7 +74,7 @@ impl Client {
             method,
             &format!("{}{path}", self.url),
             &headers,
-            body.map(Value::to_string),
+            body.map(|body| body.to_string().into()),
         )
         .await
         .map_err(Failure::Transport)

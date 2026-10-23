@@ -94,6 +94,7 @@ import type {
   TelemetryState,
   TerminalFrame,
   TerminalSnapshot,
+  Transcript,
   UserPart,
   ViewPolicy,
   ViewResourceRead,
@@ -393,6 +394,9 @@ export interface Client {
       request: CompletionRequest & { model?: string; app?: string },
       signal: AbortSignal,
     ): AsyncIterable<CompletionDelta>;
+    /** The words of a whole WAV recording, heard by the app's
+     *  transcription model; nothing of it is kept. */
+    transcribe(app: string, wav: Uint8Array): Promise<Transcript>;
   };
   providers: {
     list(): Promise<ProviderSummary[]>;
@@ -847,6 +851,12 @@ export function connect(
       complete: async function* (request, signal) {
         const body = await transport.stream('POST', '/models/complete', request, signal);
         yield* sseFrames<CompletionDelta>(body, signal);
+      },
+      transcribe: async (app, wav) => {
+        const path = `/models/transcriptions${query({ app })}`;
+        const answer = await transport.upload(path, wav, 'audio/wav');
+        checkAnswer(answer, path);
+        return answer.body as Transcript;
       },
     },
     providers: {

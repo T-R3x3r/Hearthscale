@@ -17,6 +17,7 @@ import { parsePatch, type ChatContext, type ChatSource, type ShelfItem } from '@
 import { client } from '../platform.ts';
 import { appPicture } from './appPicture.ts';
 import { attachHeld, heldPath, pickFiles, takeFiles } from './attach.ts';
+import { dictate } from './dictation.ts';
 import type { MemoryState } from './memory.ts';
 import { notifyRefusal, type PanelsState } from './panels.tsx';
 import { kindOf, placesOf, type PlatformState } from './platform.ts';
@@ -228,6 +229,11 @@ export function useChat({
       takeFiles,
       attachHeld,
       pickFolder: () => window.hearthscale.pickFolder(),
+      dictate: async () => {
+        const app = chatLive.current.app;
+        if (!app) throw new Error('no app holds this conversation');
+        return dictate(app);
+      },
       attachFolder: async (session, path, mode) => {
         await client.sessions.attachRoot(session, path, mode);
       },

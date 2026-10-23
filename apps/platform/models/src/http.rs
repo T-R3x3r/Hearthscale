@@ -231,14 +231,14 @@ pub async fn request(
     method: Method,
     url: &str,
     headers: &[(&str, String)],
-    body: Option<String>,
+    body: Option<Bytes>,
 ) -> Result<Answer, String> {
     let mut builder = Request::builder().method(method).uri(url);
     for (name, value) in headers {
         builder = builder.header(*name, value);
     }
     let request = builder
-        .body(Full::new(Bytes::from(body.unwrap_or_default())))
+        .body(Full::new(body.unwrap_or_default()))
         .map_err(|_| "Invalid URL".to_string())?;
     let res = http
         .request(request)

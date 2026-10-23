@@ -166,28 +166,10 @@ person's decision or on a step outside the repository.
 
 ## Client and design system
 
-- **The rest of the token contract.** No colour, alpha, blur, size or
-  duration hardcoded in a component, checked in light and dark: rules in
-  `shell.css` and some components set their own (`blur(8px)` on the docs
-  code copy button and rgba shadows in `shell.css`, `#fff` in
-  `ServerPicture.tsx` and `AppsPicture.tsx`). The settings and Server
-  dashboard cards use seven insets, and some small labels are monospace.
-- **A virtual transcript.** Every row of a long conversation is mounted,
-  so its opening, its memory and every layout of its tile grow with its
-  length: eleven long replies take 88 ms to open in a production build. A
-  list such as `@legendapp/list`, which T3 Code uses with a patch of its
-  own, mounts only the rows near the view. The scroll behaviour moves onto
-  it (the held prompt, following the end, the restored place, the turn
-  rail), and a view in the transcript loads again when it comes back into
-  sight.
-- **Voice dictation in the client**, over the transcription the Server
-  serves; hands-free conversation needs voice activity on top.
-- **A picture on the tile of a held BMP.** A BMP held in the composer
-  before the first message shows no picture on its tile, because the tile
-  reads it with Electron's `nativeImage`, which does not decode BMP.
-- **The theme update over a broken Marketplace theme.** The update at start
-  and every six hours lists only the Marketplace theme folders with a whole
-  manifest, so it never repairs a broken one; Install on its page does.
+- **Hands-free conversation.** Dictation records until the person presses
+  again and sends the whole recording to transcription; a conversation by
+  voice needs voice activity to end a turn, and the streamed transcription
+  the Server serves, on top.
 - **Media rows for video**, once a video runtime family exists.
 - **A product tour; importing data from another AI app; restoring a
   profile from another machine.**
@@ -265,6 +247,11 @@ person's decision or on a step outside the repository.
 - **The Server download's step list in its final wording**, on the
   installer's cards.
 - **The design pass over the store**, on the site and in the client.
+- **One inset for the settings and Server dashboard cards.** Beside
+  `--pad-card` (13 by 15 px), the settings rows and card headers stand in
+  18 px, a model card 4 by 18, a model's settings 8 and 20, a text area 16,
+  the Server's log 12 by 16 and its help 18 to 22; which of them become
+  one is a change of look.
 - **Hearthscale over the data root of 0.1.0.** The platform refuses the
   folder, and the client shows the reason and closes at every start until
   the person moves or deletes the folder by hand; whether the client moves

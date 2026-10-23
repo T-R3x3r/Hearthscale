@@ -239,7 +239,7 @@ impl<'a> Call<'a> {
 pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelError> {
     let url = format!("{}{}", endpoint.base, call.path);
     let headers = endpoint.headers(call.body.is_some());
-    let body = call.body.map(Value::to_string);
+    let body = call.body.map(|body| body.to_string().into());
     let deadline = call.deadline.map(|d| tokio::time::Instant::now() + d);
     let sending = request(&endpoint.http, call.method, &url, &headers, body);
     match within(deadline, call.cancel, sending).await {
@@ -247,6 +247,53 @@ pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelEr
         Ok(Err(words)) => Err(ModelError::unreachable(words, &endpoint.provider)),
         Ok(Ok(answer)) => Ok(answer.under(deadline)),
     }
+}
+
+/// The words of a whole recording, from the OpenAI route of the
+/// endpoint: the WAV goes up as the `file` of a multipart form.
+pub async fn transcribe(
+    endpoint: &Endpoint,
+    model: &str,
+    wav: Vec<u8>,
+    cancel: &CancellationToken,
+) -> Result<String, ModelError> {
+    let boundary = format!("hearthscale-{}", toolkit::ids::random_hex(12));
+    let mut form = format!(
+        "--{boundary}\r\ncontent-disposition: form-data; name=\"model\"\r\n\r\n{model}\r\n\
+         --{boundary}\r\ncontent-disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\n\
+         content-type: audio/wav\r\n\r\n"
+    )
+    .into_bytes();
+    form.extend_from_slice(&wav);
+    form.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let mut headers = endpoint.headers(false);
+    headers.push((
+        "content-type",
+        format!("multipart/form-data; boundary={boundary}"),
+    ));
+    let url = format!("{}/audio/transcriptions", endpoint.openai);
+    let sending = request(
+        &endpoint.http,
+        Method::POST,
+        &url,
+        &headers,
+        Some(form.into()),
+    );
+    let answer = match within(None, Some(cancel), sending).await {
+        Err(_) => return Err(ModelError::cancelled(&endpoint.provider)),
+        Ok(Err(words)) => return Err(ModelError::unreachable(words, &endpoint.provider)),
+        Ok(Ok(answer)) => answer,
+    };
+    if !answer.ok() {
+        return Err(refusal_of(answer, &endpoint.provider).await);
+    }
+    let body = body_json(answer, Some(cancel))
+        .await
+        .map_err(|words| ModelError::unreachable(words, &endpoint.provider))?;
+    body.get("text")
+        .and_then(Value::as_str)
+        .map(|text| text.trim().to_string())
+        .ok_or_else(|| ModelError::unreachable("the answer holds no text", &endpoint.provider))
 }
 
 /// A body read as JSON, or the words of what ended it.
@@ -710,7 +757,7 @@ pub async fn stream_chat(
         Method::POST,
         &url,
         &headers,
-        Some(body.to_string()),
+        Some(body.to_string().into()),
     );
     let answer = match idle.run(cancel, sending).await {
         Err(why) => return Err(ended(why, provider)),

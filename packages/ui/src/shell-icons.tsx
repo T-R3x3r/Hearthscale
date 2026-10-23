@@ -302,6 +302,10 @@ export const DownloadGlyph = remix('download', 'download-2-line');
 export const HeartGlyph = remix('heart', 'heart-line');
 /** A model task that hears or speaks. @category Icons */
 export const MicrophoneGlyph = remix('microphone', 'mic-line');
+/** Dictate into the composer. @category Icons */
+export const DictateGlyph = remix('dictate', 'mic-line');
+/** The composer's dictation while it listens. @category Icons */
+export const DictatingGlyph = remix('dictating', 'mic-fill');
 /** A model task on sound. @category Icons */
 export const MusicGlyph = remix('music', 'music-2-line');
 /** A model task on video. @category Icons */

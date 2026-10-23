@@ -252,13 +252,17 @@ export function usePlatform() {
   }, [apps]);
 
   // A theme the Marketplace installed follows the version the catalogue
-  // lists, at start and every six hours while one is there: a theme has
-  // no facts to consent to, so a differing version is put in place
-  // silently. The daemon refreshes the catalogue only for what it
-  // installed, so the check reads it afresh.
+  // lists, at start and every six hours while one is there, and one whose
+  // manifest no longer makes a theme is put in place again: a theme has
+  // no facts to consent to, so this happens silently. The daemon
+  // refreshes the catalogue only for what it installed, so the check
+  // reads it afresh.
   useEffect(() => {
     const check = () => {
-      const installed = window.hearthscale.marketThemes();
+      const installed: { folder: string; version: string | null }[] = [
+        ...window.hearthscale.marketThemes(),
+        ...window.hearthscale.brokenThemes().map(({ folder }) => ({ folder, version: null })),
+      ];
       if (installed.length === 0) return;
       void client.market
         .refresh()

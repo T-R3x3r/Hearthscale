@@ -113,7 +113,7 @@ async fn registered(http: &Http, url: &str, bootstrap: Option<&str>) -> Result<R
         Method::POST,
         &format!("{url}/surfaces"),
         &headers,
-        Some(body),
+        Some(body.into()),
     )
     .await?;
     if !registered.ok() {

@@ -30,6 +30,8 @@ import { SystemIcon } from '../fileIcons.js';
 import {
   AttachPlusGlyph,
   CommandGlyph,
+  DictateGlyph,
+  DictatingGlyph,
   DocGlyph,
   FileAddGlyph,
   FolderAddGlyph,
@@ -54,7 +56,7 @@ import { ContextRing, type ContextRingHandle } from './ContextRing.js';
 import { WorkBanner } from './Dock.js';
 import type { EditorTrigger, PromptEditorHandle } from './editor.js';
 import { selectionBlock, Shelf, shelfKey, type ShelfItem } from './shelf.js';
-import { useChat } from './source.js';
+import { useChat, type Dictation } from './source.js';
 import { baseName } from './tool-words.js';
 
 interface ChatComposerProps {
@@ -139,6 +141,16 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const { source, openSession } = useChat();
     const tips = useFloatingTips();
     const attachTip = tips('attach', 'Attach');
+    const [dictating, setDictating] = useState<'listening' | 'transcribing' | null>(null);
+    const dictation = useRef<Dictation | null>(null);
+    const dictateTip = tips(
+      'dictate',
+      dictating === 'listening'
+        ? 'Stop dictation'
+        : dictating === 'transcribing'
+          ? 'Transcribing'
+          : 'Dictate',
+    );
     const editor = useRef<PromptEditorHandle | null>(null);
     const ring = useRef<ContextRingHandle | null>(null);
     const [empty, setEmpty] = useState(true);
@@ -437,6 +449,34 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       editor.current?.setText([...left, now].filter(Boolean).join('\n\n'));
     };
 
+    useEffect(() => () => dictation.current?.cancel(), []);
+
+    // A first press opens the microphone, a second one ends the recording
+    // and puts the words heard at the caret.
+    const dictate = async () => {
+      const held = dictation.current;
+      if (held) {
+        dictation.current = null;
+        setDictating('transcribing');
+        try {
+          const text = await held.stop();
+          if (text) editor.current?.insertText(text);
+        } catch (e) {
+          setRefused([`Dictation was not transcribed: ${String((e as Error).message ?? e)}`]);
+        } finally {
+          setDictating(null);
+        }
+        return;
+      }
+      if (!source.dictate) return;
+      try {
+        dictation.current = await source.dictate();
+        setDictating('listening');
+      } catch (e) {
+        setRefused([`The microphone did not open: ${String((e as Error).message ?? e)}`]);
+      }
+    };
+
     const openAttach = (element: HTMLElement) => {
       setAttach({ key: 'attach', element });
       if (source.connectors) void source.connectors().then(setConnectors, () => setConnectors([]));
@@ -546,6 +586,25 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 compact={source.compact}
                 {...(source.modelLabel && { modelLabel: source.modelLabel })}
               />
+            )}
+            {source.dictate && (
+              <button
+                type="button"
+                className="hs-composer-tool hs-hovbox"
+                aria-label={dictating === 'listening' ? 'Stop dictation' : 'Dictate'}
+                aria-pressed={dictating === 'listening'}
+                data-state={dictating ?? undefined}
+                disabled={dictating === 'transcribing'}
+                onClick={() => void dictate()}
+                {...dictateTip.hover}
+              >
+                {dictating === 'listening' ? (
+                  <DictatingGlyph size={16} />
+                ) : (
+                  <DictateGlyph size={16} />
+                )}
+                {dictateTip.tip}
+              </button>
             )}
             {attach && (
               <MenuSurface

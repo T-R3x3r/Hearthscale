@@ -2768,6 +2768,14 @@ export interface AppEffective {
   transcription: AppEffectiveModel;
 }
 /**
+ * What `POST /models/transcriptions` answers: the words of the WAV
+ * recording its body carries, heard by the caller's app's transcription
+ * model.
+ */
+export interface Transcript {
+  text: string;
+}
+/**
  * What `net.fetch` takes.
  */
 export interface FetchParams {

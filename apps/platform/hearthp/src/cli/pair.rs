@@ -70,7 +70,7 @@ pub async fn pair(data_root: PathBuf, word: String) -> Outcome {
             Method::POST,
             &format!("{}/pair", dial.base_url),
             &headers,
-            Some(body),
+            Some(body.into()),
         )
         .await?;
         let ok = answer.ok();
