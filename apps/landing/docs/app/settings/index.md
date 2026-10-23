@@ -10,17 +10,17 @@ use **Search settings**. **Ctrl+W** closes the tab.
 ![A tile with Ash's conversation and Settings in its strip, showing the column of pages with General, Appearance and Keybindings, the Platform pages and the Apps, and the General page with its Startup, Updates and Web sections.](/docs/images/settings-light.jpg)
 :::
 
-| Page                                          | Settings                                                 |
-| --------------------------------------------- | -------------------------------------------------------- |
-| General                                       | Startup, updates, onboarding, default apps and services. |
-| [Appearance](/docs/app/settings/appearance)   | Theme, colours, fonts and sizing.                        |
-| [Keybindings](/docs/app/settings/keyboard)    | Keyboard shortcuts.                                      |
-| [Providers](/docs/app/extend/models)          | Providers and default models.                            |
-| [Permissions](/docs/app/settings/permissions) | Sandbox, permission levels and grants.                   |
-| [Connectors](/docs/app/extend/connectors)     | Tool servers and their attached apps.                    |
-| [Memory](/docs/app/settings/memory)           | Notes kept between conversations.                        |
-| [Skills](/docs/app/extend/skills)             | Available instructions.                                  |
-| [Privacy](/docs/app/settings/privacy)         | Usage data sharing, and what is sent.                    |
+| Page                                          | Settings                                                          |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| General                                       | Startup, updates, onboarding, imports, default apps and services. |
+| [Appearance](/docs/app/settings/appearance)   | Theme, colours, fonts and sizing.                                 |
+| [Keybindings](/docs/app/settings/keyboard)    | Keyboard shortcuts.                                               |
+| [Providers](/docs/app/extend/models)          | Providers and default models.                                     |
+| [Permissions](/docs/app/settings/permissions) | Sandbox, permission levels and grants.                            |
+| [Connectors](/docs/app/extend/connectors)     | Tool servers and their attached apps.                             |
+| [Memory](/docs/app/settings/memory)           | Notes kept between conversations.                                 |
+| [Skills](/docs/app/extend/skills)             | Available instructions.                                           |
+| [Privacy](/docs/app/settings/privacy)         | Usage data sharing, and what is sent.                             |
 
 ## App settings {#apps}
 
@@ -57,10 +57,23 @@ After an unexpected exit, the update installs on the next start if that
 version is still offered. Source builds do not update. Failed checks or
 downloads show a reason; **Check now** retries.
 
+**Release channel** chooses which versions arrive. **Stable** brings each
+version once it is released to everyone. **Beta** also brings the versions
+before that, and checks at once when you choose it. Back on **Stable**,
+Hearthscale keeps the version it has until a newer stable one.
+
+A new version can reach some computers before others; yours may see it a
+few days later.
+
 ## Show the first-run steps again {#reopen-setup}
 
 Choose **General → Show onboarding → Show** to reopen setup using the
 computer's current state.
+
+After **Finish**, a tour lights the parts of the window one at a time: the
+rail, the composer, the model, the permission level and the system ladder.
+**Next** and **Back** move along it, and **Close** or Esc ends it. Choose
+**General → Take the tour → Start** to take it again.
 
 ## Where web links open {#web}
 

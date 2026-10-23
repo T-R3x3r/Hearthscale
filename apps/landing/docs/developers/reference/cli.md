@@ -3,7 +3,7 @@ title: hearthscale CLI
 description: hearthscale commands, arguments, output and exit status.
 ---
 
-`hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs` and `fsck` read the data root, while `pack`, `publish` and `import` work on your folder.
+`hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, while `pack`, `publish` and `import` work on your folder.
 
 Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-the-hearthscale-command). Installed copies include the bundler and JavaScript host, so you can also pack, publish and import with the installed `hearthscale` command. `dev` needs a daemon started with `--dev`.
 
@@ -27,6 +27,8 @@ Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-
 | `hearthscale import <dir>`                                   | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.** |
 | `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or from its own checks when none runs. `setup` runs the one elevated Windows step, **Standalone**.   |
 | `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                     |
+| `hearthscale backup <file>`                                  | Writes the profile of the data root to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**                         |
+| `hearthscale restore <file>`                                 | Unpacks a backup into an empty data root while no daemon runs on it. See [backup and restore](#backup). **Standalone.**                                        |
 | `hearthscale pair [endpoint id]`                             | Pairs this computer with another, so it can drive that computer's Hearthscale. Alone, lists the pairings. See [pair](#pair).                                   |
 | `hearthscale unpair <computer>`                              | Forgets a paired computer on both sides. See [pair](#pair).                                                                                                    |
 
@@ -177,6 +179,32 @@ ash: Auto
 - A level after the app sets it: `supervised`, `auto`, `full` or `bypass`, or `global` to make the app follow the global level again. The command cannot set the global level.
 
 `bypass` prints the warning the window shows before Bypass all permissions, changes nothing, and exits with status 1. Run it again with `--confirm` to set it. See [the permission levels](/docs/developers/apps/permissions#levels).
+
+## Move a profile to another computer (`backup`, `restore`) {#backup}
+
+Stop Hearthscale, then write the backup:
+
+```sh
+hearthscale backup ~/hearthscale-profile.tar.gz
+```
+
+On the other computer, install Hearthscale without opening it, and restore
+into its empty data root:
+
+```sh
+hearthscale restore ~/hearthscale-profile.tar.gz
+```
+
+The backup holds the conversations, projects, apps and their data, assets,
+skills, memory, grants, permission levels, providers and settings. It leaves
+out what belongs to one computer: the logs, the running programs and
+commands, the pairings and every secret in the system's keychain. After the
+restore, sign in again to the providers, connectors, apps and the account
+that need it. A folder a grant names that does not exist on the new
+computer stays refused until you grant it again.
+
+`restore` refuses a data root that holds anything, a file that is not a
+backup, and a link or a path that leaves the data root.
 
 ## Drive another computer (`pair`) {#pair}
 

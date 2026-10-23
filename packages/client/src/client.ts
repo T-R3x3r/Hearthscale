@@ -23,6 +23,7 @@ import type {
   CompactResult,
   CapabilityEntry,
   ComposerTarget,
+  ConversationImport,
   ConnectorConfig,
   ConnectorInfo,
   ConnectorLogin,
@@ -140,6 +141,8 @@ export interface Client {
       title?: string;
       message?: { parts: UserPart[] };
     }): Promise<Session>;
+    /** A conversation another AI app kept, as a conversation of an app. */
+    import(body: ConversationImport): Promise<Session>;
     list(options?: {
       app?: string;
       archived?: boolean;
@@ -652,6 +655,7 @@ export function connect(
     shutdown: () => act('POST', '/shutdown'),
     sessions: {
       create: (body) => call('POST', '/sessions', body),
+      import: (body) => call('POST', '/sessions/import', body),
       list: (options = {}) =>
         call(
           'GET',

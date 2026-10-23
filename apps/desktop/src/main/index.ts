@@ -76,6 +76,7 @@ import { ComputerSensors } from './sensors.ts';
 import { TriggerKeys } from './triggers.ts';
 import createShotEncoder from './shot-png.ts?nodeWorker';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
+import { readConversationExport } from './conversation-export.ts';
 import { Updates } from './updates.ts';
 import { build } from '../../package.json';
 
@@ -586,6 +587,15 @@ async function start(): Promise<void> {
   answer('hs:pick-file', async () => {
     const picked = await dialog.showOpenDialog(win, { properties: ['openFile'] });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
+  });
+  // The conversations of a data export the person picks.
+  answer('hs:read-conversation-export', async () => {
+    const picked = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'ChatGPT or Claude data export', extensions: ['zip', 'json'] }],
+    });
+    const path = picked.canceled ? null : picked.filePaths[0];
+    return path ? readConversationExport(path) : null;
   });
   // A theme from the Marketplace, checked and put under the themes folder.
   answer('hs:theme-install', async (_event, entry: ThemeInstall) => {

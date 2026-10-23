@@ -395,6 +395,8 @@
     --scrim-ink: #fff;
     /* What lies under a walkthrough over the window: a blue-black veil. */
     --scrim-walk: rgba(4, 9, 18, 0.45);
+    /* The same veil around the part of the window a tour lights. */
+    --scrim-tour: 0 0 0 100vmax var(--scrim-walk);
     /* What lies under a request floating over the window or files dragged
        over the chat: the window itself, thinned. */
     --scrim-soft: color-mix(in srgb, var(--win) 55%, transparent);

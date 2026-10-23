@@ -312,7 +312,14 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
 }
 
 /** The client's own first run. */
-export function ClientOnboarding({ onClose }: { onClose: () => void }) {
+export function ClientOnboarding({
+  onClose,
+  onFinish,
+}: {
+  onClose: () => void;
+  /** The walkthrough's end, past its last card. */
+  onFinish: () => void;
+}) {
   // Undefined until `hello` has answered; null where the daemon could not
   // be asked.
   const [sandbox, setSandbox] = useState<SandboxReport | null | undefined>(undefined);
@@ -722,7 +729,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
         leave();
         record({ event: 'onboarding_finished', properties: {} });
         window.hearthscale.markOnboardingSeen('client', true);
-        onClose();
+        onFinish();
       }}
     />
   );

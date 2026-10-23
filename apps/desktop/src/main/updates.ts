@@ -30,6 +30,10 @@ const { autoUpdater, CancellationToken } = createRequire(import.meta.url)(
   'electron-updater',
 ) as typeof import('electron-updater');
 
+/** The releases the client follows: Stable the latest release, Beta the
+ *  newest release or pre-release. */
+export type UpdateChannel = 'stable' | 'beta';
+
 type UpdateStatus =
   | 'disabled'
   | 'idle'
@@ -60,6 +64,8 @@ export interface UpdateState {
   /** Whether the automatic check runs, as `<shared>/updates.json` holds
    *  it. The General page's toggle draws from here. */
   auto: boolean;
+  /** The releases followed, as `<shared>/updates.json` holds it. */
+  channel: UpdateChannel;
 }
 
 /** The only reason updates are unavailable: a build that was never
@@ -90,7 +96,12 @@ const START_CHECK_MS = 10_000;
  *  the whole flow can be driven without cutting a public release. */
 const MOCK_FEED_URL = 'http://127.0.0.1:7284';
 
-function initial(currentVersion: string, packaged: boolean, auto: boolean): UpdateState {
+function initial(
+  currentVersion: string,
+  packaged: boolean,
+  auto: boolean,
+  channel: UpdateChannel,
+): UpdateState {
   return {
     status: packaged ? 'idle' : 'disabled',
     currentVersion,
@@ -102,7 +113,17 @@ function initial(currentVersion: string, packaged: boolean, auto: boolean): Upda
     notes: null,
     draining: null,
     auto,
+    channel,
   };
+}
+
+/** Points the updater at a channel's releases. The feed publishes a
+ *  version with a pre-release part as a pre-release: Beta reads the newest
+ *  release or pre-release, Stable the latest release. Leaving Beta keeps the
+ *  version installed until a newer stable one. */
+function follow(channel: UpdateChannel): void {
+  autoUpdater.allowPrerelease = channel === 'beta';
+  autoUpdater.allowDowngrade = false;
 }
 
 /** A check keeps a ready install on offer: a routine poll that hid it
@@ -260,17 +281,22 @@ export class Updates {
   private constructor(
     private readonly file: string,
     auto: boolean,
+    channel: UpdateChannel,
   ) {
-    this.state = initial(app.getVersion(), app.isPackaged, auto);
+    this.state = initial(app.getVersion(), app.isPackaged, auto, channel);
   }
 
   /** Reads the stored preference and sets the updater up. */
   static async load(sharedDir: string): Promise<Updates> {
     const file = join(sharedDir, 'updates.json');
     const stored = await readFile(file, 'utf8')
-      .then((text) => JSON.parse(text) as { auto?: boolean })
-      .catch(() => ({}) as { auto?: boolean });
-    const updates = new Updates(file, stored.auto !== false);
+      .then((text) => JSON.parse(text) as { auto?: boolean; channel?: UpdateChannel })
+      .catch(() => ({}) as { auto?: boolean; channel?: UpdateChannel });
+    const updates = new Updates(
+      file,
+      stored.auto !== false,
+      stored.channel === 'beta' ? 'beta' : 'stable',
+    );
     if (updates.state.status === 'disabled') return updates;
     autoUpdater.logger = {
       info: (message?: unknown) => console.log(`update: ${String(message)}`),
@@ -282,6 +308,7 @@ export class Updates {
     if (process.env.HEARTHSCALE_MOCK_UPDATES === '1') {
       autoUpdater.setFeedURL({ provider: 'generic', url: MOCK_FEED_URL });
     }
+    follow(updates.state.channel);
     // Emitting `error` with no listener would end the process; the failures
     // themselves are reduced where the action was started, which is the
     // only place that knows which state to fall back to.
@@ -329,6 +356,9 @@ export class Updates {
     answer('hs:update:download', () => this.download());
     answer('hs:update:install', () => this.install());
     answer('hs:update:auto', (_event, on: boolean) => this.setAuto(Boolean(on)));
+    answer('hs:update:channel', (_event, channel: unknown) =>
+      this.setChannel(channel === 'beta' ? 'beta' : 'stable'),
+    );
     if (this.state.status === 'disabled') return;
 
     autoUpdater.on('update-available', (info) =>
@@ -460,8 +490,23 @@ export class Updates {
 
   private async setAuto(on: boolean): Promise<UpdateState> {
     this.push({ ...this.state, auto: on });
-    await writeFile(this.file, `${JSON.stringify({ auto: on }, null, 2)}\n`);
+    await this.save();
     this.startPoll();
     return this.state;
+  }
+
+  /** Follows another channel, and checks it at once in a build that
+   *  updates. */
+  private async setChannel(channel: UpdateChannel): Promise<UpdateState> {
+    this.push({ ...this.state, channel });
+    await this.save();
+    if (this.state.status === 'disabled') return this.state;
+    follow(channel);
+    return this.check();
+  }
+
+  private save(): Promise<void> {
+    const { auto, channel } = this.state;
+    return writeFile(this.file, `${JSON.stringify({ auto, channel }, null, 2)}\n`);
   }
 }

@@ -171,10 +171,6 @@ person's decision or on a step outside the repository.
   voice needs voice activity to end a turn, and the streamed transcription
   the Server serves, on top.
 - **Media rows for video**, once a video runtime family exists.
-- **A product tour; importing data from another AI app; restoring a
-  profile from another machine.**
-- **A second release channel; staged rollouts; an in-app updater for the
-  Server.**
 - **The DesignSync upload.** Nineteen mapped components have no preview
   (among them the docs parts, a few glyphs and marks, and the model
   details), the frame's components (`Rail`, `Workspace`, `ViewFrame`,
@@ -268,6 +264,9 @@ person's decision or on a step outside the repository.
   fix or on a person's choice of another shell for agent commands on
   Windows, and on a person's yes to that version floor; a spike of 2 to
   3 days comes first.
+- **An in-app updater for the Server.** Tauri's updater installs only a
+  package signed by a key whose public half the Server carries; the private
+  half must be a secret of the release workflow, which a person creates.
 - **Windows code signing.** Nothing signs the installers, the client package
   or the Server bundle; an Azure Trusted Signing account is needed. Signed,
   an installer can run the Windows sandbox's elevated setup step, which the

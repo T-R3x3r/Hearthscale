@@ -3964,6 +3964,67 @@ span.hs-chip[data-tone]:hover {
   width: 0;
   overflow: hidden;
 }
+/* A tour over the window: the veil, which takes the window's clicks while
+   the tour stands, the part of the window lit through it, and the card that
+   names the part. */
+.hs-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+.hs-tour-part {
+  position: fixed;
+  border-radius: var(--r-card);
+  box-shadow: var(--scrim-tour);
+  pointer-events: none;
+  transition:
+    top var(--dur-slow) var(--ease-out),
+    left var(--dur-slow) var(--ease-out),
+    width var(--dur-slow) var(--ease-out),
+    height var(--dur-slow) var(--ease-out);
+}
+.hs-tour-card {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+  width: calc(var(--space) * 80);
+  padding: var(--pad-card);
+  box-sizing: border-box;
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-tile);
+  background: var(--plate-menu);
+  box-shadow: var(--gloss-edge), var(--shadow-modal);
+  backdrop-filter: var(--blur-overlay);
+  -webkit-backdrop-filter: var(--blur-overlay);
+}
+.hs-tour-card[data-placed='false'] {
+  visibility: hidden;
+}
+.hs-tour-count {
+  font-size: var(--fs-cap);
+  color: var(--mut);
+}
+.hs-tour-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+.hs-tour-text {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--mut);
+}
+.hs-tour-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  margin-top: var(--space);
+}
+.hs-tour-fill {
+  flex: 1;
+}
+
 .hs-confirm {
   inset: 0;
   z-index: 70;

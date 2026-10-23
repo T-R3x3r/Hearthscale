@@ -201,6 +201,11 @@ the notices are committed.
 `package` runs the release job's own step list and writes the installer to
 `build-output/` at the repository root, as the release job does.
 
+A version with a pre-release part, such as 1.3.0-beta.1, is published as a
+pre-release, which only the Beta channel of General reads; Beta reads every
+release too. `node tools/release/rollout.mjs <tag> <percent>` stages a
+published release to a share of the installs.
+
 `HEARTHSCALE_DOCS_ORIGIN=http://localhost:4173` makes a development run read Help from a local build of the site (`pnpm --filter @hearthscale/landing build`, then `pnpm --filter @hearthscale/landing preview`); a packaged build always reads https://hearthscale.com.
 
 ## Guests

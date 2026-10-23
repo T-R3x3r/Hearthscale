@@ -68,6 +68,9 @@ Beside `platform`:
 - `desktop` holds the desktop app's files.
 - `shared` holds your themes, fonts, icon sets, keybindings and appearance.
 
+To move this data to another computer, use `hearthscale backup` and
+`hearthscale restore` ([Move a profile](/docs/developers/reference/cli#backup)).
+
 Do not keep this data in a folder that Dropbox, OneDrive or a similar service syncs. Do not delete the data folder as a first step to fix a problem: it holds your conversations and app data.
 
 ## Find the logs {#logs}

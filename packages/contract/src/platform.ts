@@ -1589,6 +1589,7 @@ export type ComposerTarget =
       app: string;
       project?: string;
     };
+export type ImportedRole = 'user' | 'assistant';
 /**
  * What the next turn of the composer's target reads, for the warm-up
  * while the person writes the message: a session, with the folders on
@@ -3856,6 +3857,34 @@ export interface AskAnswer {
 export interface AskPreviewRequest {
   field: string;
   uri: string;
+}
+/**
+ * `POST /sessions/import`: a conversation another AI app kept, as its
+ * words. It becomes a conversation of `app` whose agent reads its history
+ * as its own, the replies shown as written by the model `source` names.
+ */
+export interface ConversationImport {
+  app: string;
+  title: string;
+  /**
+   * The app it comes from, by the name the person knows it by.
+   */
+  source: string;
+  /**
+   * The person's messages and the replies in turn, the person's first.
+   */
+  messages: ImportedMessage[];
+}
+/**
+ * One message of an imported conversation.
+ */
+export interface ImportedMessage {
+  role: ImportedRole;
+  text: string;
+  /**
+   * The model that wrote a reply, as the other app names it.
+   */
+  model?: string;
 }
 /**
  * A folder on the composer's shelf, which the message attaches to its

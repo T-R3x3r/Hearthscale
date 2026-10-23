@@ -46,6 +46,7 @@ mod logs;
 mod model;
 mod pack;
 mod pair;
+mod profile;
 mod publish;
 mod sandbox;
 mod serve;
@@ -63,7 +64,7 @@ use toolkit::paths::resolve;
 use crate::paths::platform_data_root;
 use attach::Target;
 
-pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>";
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck | backup <file> | restore <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>";
 
 #[derive(Parser)]
 #[command(
@@ -127,6 +128,12 @@ enum Command {
         verb: Option<String>,
     },
     Fsck,
+    Backup {
+        file: PathBuf,
+    },
+    Restore {
+        file: PathBuf,
+    },
     Pair {
         endpoint_id: Option<String>,
     },
@@ -157,7 +164,7 @@ struct LevelArgs {
 
 /// The names of the commands, so a word that names none prints the usage
 /// as an answer rather than as a refusal.
-const COMMANDS: [&str; 19] = [
+const COMMANDS: [&str; 21] = [
     "serve",
     "stop",
     "doctor",
@@ -175,6 +182,8 @@ const COMMANDS: [&str; 19] = [
     "import",
     "sandbox",
     "fsck",
+    "backup",
+    "restore",
     "pair",
     "unpair",
 ];
@@ -370,6 +379,8 @@ async fn dispatch(command: Command, on: Option<String>) -> Outcome {
         }
         Command::Sandbox { verb } => with_root(|root| sandbox::sandbox(root, verb)).await,
         Command::Fsck => fsck::fsck(&platform_data_root()?),
+        Command::Backup { file } => profile::backup(&platform_data_root()?, &file),
+        Command::Restore { file } => profile::restore(&platform_data_root()?, &resolve(&file)),
         Command::Pair { endpoint_id: None } => with_root(pair::list).await,
         Command::Pair {
             endpoint_id: Some(id),

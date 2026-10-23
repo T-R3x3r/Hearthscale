@@ -268,6 +268,7 @@ export {
   type WalkthroughCard,
   type WalkthroughRow,
 } from './Walkthrough.js';
+export { Tour, type TourProps, type TourStop } from './Tour.js';
 export { ShellTextSheet, type ShellTextSheetProps } from './ShellTextSheet.js';
 export {
   MenuSurface,

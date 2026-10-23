@@ -146,8 +146,11 @@ account/     the account link and the routes under /account: the state
 hearthp/     the binary and the `hearthscale` command: `serve` boots the
              data root, builds the crates, runs the harness on the ladder
              and serves the api's router, `--dev` admitting dev-links;
-             `sandbox`, `fsck`, `logs`, `pack`, `publish`, `import` and
-             `pair` with an endpoint id run alone; every other command
+             `sandbox`, `fsck`, `logs`, `pack`, `publish`, `import`,
+             `backup`, `restore` and `pair` with an endpoint id run alone,
+             `backup` and `restore` carrying a profile to another computer
+             without this computer's discovery, lock, logs, runs, staging,
+             pairings and keychain secrets; every other command
              attaches to the running daemon through the discovery file and
              the bootstrap token, or with `--on` to a paired computer's
              daemon over iroh as its peer. Its build

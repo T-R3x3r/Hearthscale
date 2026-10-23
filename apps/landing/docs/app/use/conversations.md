@@ -96,3 +96,15 @@ last answer. The original stays unchanged, and the copy links back to it.
 
 After three messages, markers on the left let you preview or jump to each
 exchange. **Scroll to end** returns to the newest message.
+
+## Import conversations from ChatGPT or Claude {#import}
+
+Ask ChatGPT or Claude for a data export of your account, then choose
+**Settings → General → Import conversations** and pick the app that keeps
+them, such as Ash. Select the ZIP file of the export, or the
+`conversations.json` inside it.
+
+Each conversation keeps its title and the text of its messages. For a
+ChatGPT conversation with edited messages, only the branch you saw last
+comes in. Pictures, files and tool results stay behind. Continue an
+imported conversation as any other: the agent reads its earlier messages.

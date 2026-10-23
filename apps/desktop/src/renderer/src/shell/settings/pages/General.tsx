@@ -70,6 +70,66 @@ function ReleaseLink({ version }: { version: string }) {
   );
 }
 
+/** Conversations from a ChatGPT or Claude data export, into the app the
+ *  person picks, one conversation at a time; what was not imported is
+ *  named with the reason. */
+function ImportRow({ apps }: { apps: AppRecord[] }) {
+  const agents = apps.filter((a) => a.state === 'enabled' && a.manifest.agent);
+  const [importing, setImporting] = useState(false);
+  const [note, setNote] = useState<{ words: string; bad: boolean } | null>(null);
+  const importInto = async (app: AppRecord) => {
+    setNote(null);
+    setImporting(true);
+    try {
+      const read = await window.hearthscale.readConversationExport();
+      if (!read) return;
+      const failures: string[] = [];
+      for (const conversation of read.conversations) {
+        await client.sessions
+          .import({ app: app.id, source: read.source, ...conversation })
+          .catch((e: unknown) =>
+            failures.push(`${conversation.title || 'Untitled'}: ${problemWords(e)}`),
+          );
+      }
+      const done = read.conversations.length - failures.length;
+      setNote({
+        words:
+          `Imported ${plural(done, 'conversation')} from ${read.source} into ${appTitle(app)}.` +
+          (failures.length > 0 ? ` Not imported: ${failures.join('; ')}` : ''),
+        bad: failures.length > 0,
+      });
+    } catch (e) {
+      setNote({ words: problemWords(e), bad: true });
+    } finally {
+      setImporting(false);
+    }
+  };
+  return (
+    <>
+      <InfoRow
+        id="import-conversations"
+        title="Import conversations"
+        help="Reads a ChatGPT or Claude data export, the ZIP or its conversations.json, and adds each conversation to the app you pick."
+        value={
+          <SettingsSelect
+            value=""
+            placeholder={importing ? 'Importing…' : 'Import into…'}
+            options={agents.map((a) => ({ value: a.id, label: appTitle(a) }))}
+            onPick={(id) => {
+              const app = agents.find((a) => a.id === id);
+              if (app) void importInto(app);
+            }}
+            disabled={importing || agents.length === 0}
+          />
+        }
+      />
+      {note && (
+        <SettingsNote {...(note.bad && { tone: 'bad' as const })}>{note.words}</SettingsNote>
+      )}
+    </>
+  );
+}
+
 /** The choice in a file kind's row that drops its default. */
 const CHOOSE_EACH_TIME = '';
 
@@ -88,7 +148,7 @@ export function GeneralPage({
   onShowOnboarding: () => void;
 }) {
   const services = useServices(apps);
-  const { panels } = useShell();
+  const { panels, walk, pages } = useShell();
   const fileDefaults = Object.entries(panels.fileDefaults ?? {})
     .filter(([kind, place]) => placesOf(apps, kind).includes(place))
     .sort(([a], [b]) => a.localeCompare(b));
@@ -178,6 +238,22 @@ export function GeneralPage({
         sub="The first-run steps again. Each one reads what this computer already has."
         value={<Button onClick={onShowOnboarding}>Show</Button>}
       />
+      <InfoRow
+        id="tour"
+        title="Take the tour"
+        help="Closes Settings, then lights the parts of the window one at a time and says what each is for."
+        value={
+          <Button
+            onClick={() => {
+              pages.closeSettings();
+              walk.setTouring(true);
+            }}
+          >
+            Start
+          </Button>
+        }
+      />
+      <ImportRow apps={apps} />
       <SettingsSection>Updates</SettingsSection>
       {state && (
         <>
@@ -243,6 +319,22 @@ export function GeneralPage({
               settingChanged({ setting: 'automatic_updates', value: !state.auto });
               updates.setAuto(!state.auto);
             }}
+          />
+          <InfoRow
+            id="update-channel"
+            title="Release channel"
+            help="Beta brings each version before it is released to everyone. Back on Stable, Hearthscale keeps the version it has until a newer stable one."
+            value={
+              <SettingsSelect
+                value={state.channel}
+                options={[
+                  { value: 'stable', label: 'Stable' },
+                  { value: 'beta', label: 'Beta' },
+                ]}
+                onPick={updates.setChannel}
+                minWidth={120}
+              />
+            }
           />
         </>
       )}
