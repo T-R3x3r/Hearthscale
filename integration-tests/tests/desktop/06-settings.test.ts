@@ -81,6 +81,7 @@ test('the nav lists the fixed pages, then every app under Apps', async () => {
     'Connectors',
     'Memory',
     'Skills',
+    'Sensors',
     'Privacy',
     ...named,
   ]);
