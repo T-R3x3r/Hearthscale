@@ -9,7 +9,8 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { existsSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { freemem } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   BrowserWindow,
   Menu,
@@ -20,6 +21,7 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
+  net,
   protocol,
   screen,
   session,
@@ -67,6 +69,8 @@ protocol.registerSchemesAsPrivileged([
   // The views and their sandbox proxies: origins of each app's own,
   // distinct from the shell's, with browser storage.
   { scheme: 'hs-view', privileges: { standard: true, secure: true } },
+  // The copy of the documentation this build carries, which Help reads.
+  { scheme: 'hs-docs', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 import { LoginStart } from './login-start.ts';
 import { platform } from './platform/index.ts';
@@ -105,6 +109,12 @@ const PLATFORM = join(
     : join(import.meta.dirname, '..', '..', '..', 'platform', 'target', 'release'),
   platform.programFile('hearthp'),
 );
+/** The documentation this build carries: the Markdown twins, the
+ *  manifest and the pictures of the site's build, which a development run
+ *  reads where the site's build wrote them. */
+const DOCS = app.isPackaged
+  ? join(RESOURCES, 'docs')
+  : join(import.meta.dirname, '..', '..', '..', 'landing', 'dist', 'docs');
 /** The views' sandbox proxy pages, which the main build carries beside
  *  itself from the design system's build. */
 const VIEW_PROXY = join(import.meta.dirname, 'view-host');
@@ -237,12 +247,15 @@ async function start(): Promise<void> {
     themesDir,
     bundledThemes,
   ];
-  // The site Help reads the documentation from: in a development build the
-  // one `HEARTHSCALE_DOCS_ORIGIN` names, such as a local build of the site,
-  // so Help can be checked before a deploy; in a packaged build always the
-  // published one.
-  process.env.HEARTHSCALE_DOCS_ORIGIN =
-    (!app.isPackaged && process.env.HEARTHSCALE_DOCS_ORIGIN) || 'https://hearthscale.com';
+  // `hs-docs://copy/docs/<path>` is the file at `<path>` in the copy.
+  protocol.handle('hs-docs', (request) => {
+    const { pathname } = new URL(request.url);
+    const file = resolve(DOCS, `.${decodeURIComponent(pathname).replace(/^\/docs\//, '/')}`);
+    if (!pathname.startsWith('/docs/') || !file.startsWith(`${DOCS}${sep}`)) {
+      return new Response(null, { status: 404 });
+    }
+    return net.fetch(pathToFileURL(file).href);
+  });
 
   // The window paints its background before the renderer resolves the
   // palette; matching it here is what keeps the first frame from flashing

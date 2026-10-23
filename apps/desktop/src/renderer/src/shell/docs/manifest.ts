@@ -1,16 +1,18 @@
 /**
- * The documentation as the site publishes it: `docs/manifest.json` names
- * every root — the desktop app, the server, the command line, the
- * marketplace — with its sidebar tree and its pages and their headings,
- * and each page's Markdown twin stands beside it. Both are read live from
- * the site, once per run: the manifest when the documentation opens, and
- * every page straight after it, so a page opens without a wait. A read
- * that fails is forgotten, so the next try reads again.
+ * The documentation of this version of Hearthscale, as the site's build
+ * writes it and this build carries it: `docs/manifest.json` names every
+ * root — the desktop app, the server, the command line, the marketplace —
+ * with its sidebar tree and its pages and their headings, and each page's
+ * Markdown twin stands beside it. Both are read from the copy once per
+ * run: the manifest when the documentation opens, and every page straight
+ * after it. A read that fails is forgotten, so the next try reads again.
  */
 
-/** The site the documentation is read from: the published one, or in a
- *  development build the one `HEARTHSCALE_DOCS_ORIGIN` names. */
-export const DOCS_ORIGIN = window.hearthscale.docsOrigin;
+/** The copy of the documentation this build carries. */
+const COPY = 'hs-docs://copy';
+
+/** The published site, which the documentation's links name. */
+export const SITE = 'https://hearthscale.com';
 
 export type DocsNode =
   | { kind: 'page'; slug: string; title: string; icon: string | null }
@@ -87,7 +89,7 @@ async function read(url: string): Promise<Response> {
 }
 
 export function fetchManifest(): Promise<DocsManifest> {
-  manifest ??= read(`${DOCS_ORIGIN}/docs/manifest.json`)
+  manifest ??= read(`${COPY}/docs/manifest.json`)
     .then((response) => response.json() as Promise<DocsManifest>)
     .then((read) => {
       for (const root of read.roots) for (const page of root.pages) fetchPage(page).catch(() => {});
@@ -100,15 +102,14 @@ export function fetchManifest(): Promise<DocsManifest> {
   return manifest;
 }
 
-/** A twin names its pictures on the site it was built for; they are read
- *  from the site the documentation is read from. */
+/** A twin names its pictures on the site; they are read from the copy. */
 const picturesFromDocs = (text: string) =>
-  text.replace(/!\[([^\]]*)\]\(https?:\/\/[^/)\s]+\/docs\//g, `![$1](${DOCS_ORIGIN}/docs/`);
+  text.replace(/!\[([^\]]*)\]\(https?:\/\/[^/)\s]+\/docs\//g, `![$1](${COPY}/docs/`);
 
 export function fetchPage(entry: DocsPageEntry): Promise<string> {
   let body = bodies.get(entry.slug);
   if (!body) {
-    body = read(`${DOCS_ORIGIN}${entry.path}.md`)
+    body = read(`${COPY}${entry.path}.md`)
       .then((response) => response.text())
       .then(picturesFromDocs)
       .catch((error: unknown) => {

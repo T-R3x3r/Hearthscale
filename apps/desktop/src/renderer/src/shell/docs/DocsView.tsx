@@ -28,7 +28,7 @@ import {
 } from '@hearthscale/ui';
 import { NARROW_PAGE } from '../pages.ts';
 import { DocsNav } from './DocsNav.tsx';
-import { DOCS_ORIGIN, fetchPage, pageOf, rootOf, type DocsManifest } from './manifest.ts';
+import { SITE, fetchPage, pageOf, rootOf, type DocsManifest } from './manifest.ts';
 
 export function DocsView(props: {
   /** The site's manifest, `failed` while it could not be read, null while
@@ -116,10 +116,10 @@ export function DocsView(props: {
       scrollTo(href.slice(1));
       return;
     }
-    const url = new URL(href, DOCS_ORIGIN);
+    const url = new URL(href, SITE);
     const slug = url.pathname.slice('/docs/'.length);
     if (
-      url.origin === DOCS_ORIGIN &&
+      url.origin === SITE &&
       url.pathname.startsWith('/docs/') &&
       manifest &&
       pageOf(manifest, slug)
@@ -136,7 +136,7 @@ export function DocsView(props: {
     void fetchPage(page).then((text) =>
       props.onAsk(
         app,
-        `Read ${DOCS_ORIGIN}${page.path}, I want to ask questions about it. Every page of the documentation is listed at ${DOCS_ORIGIN}/llms.txt, and each one is Markdown at its address with .md appended.\n\n---\n\n${text}`,
+        `Read ${SITE}${page.path}, I want to ask questions about it. Every page of the documentation is listed at ${SITE}/llms.txt, and each one is Markdown at its address with .md appended.\n\n---\n\n${text}`,
       ),
     );
   };
@@ -213,7 +213,7 @@ function Unreachable({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
     <div className="hs-docs-unreachable">
       <span className="hs-search-summary">
-        {what} could not be read from {DOCS_ORIGIN}. Check the connection and try again.
+        {what} could not be read from this copy of Hearthscale.
       </span>
       <Button onClick={onRetry}>Try again</Button>
     </div>

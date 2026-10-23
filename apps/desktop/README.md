@@ -210,7 +210,12 @@ pre-release, which only the Beta channel of General reads; Beta reads every
 release too. `node tools/release/rollout.mjs <tag> <percent>` stages a
 published release to a share of the installs.
 
-`HEARTHSCALE_DOCS_ORIGIN=http://localhost:4173` makes a development run read Help from a local build of the site (`pnpm --filter @hearthscale/landing build`, then `pnpm --filter @hearthscale/landing preview`); a packaged build always reads https://hearthscale.com.
+Help reads the documentation of its own version, which the client carries:
+the Markdown twins, the manifest and the pictures of the site's build
+under `docs/` in its resources, served as `hs-docs://copy/docs/`. A
+development run reads them where the site's build writes them, so it
+shows Help after `pnpm --filter @hearthscale/landing build`. The links of
+the documentation name https://hearthscale.com.
 
 ## Guests
 

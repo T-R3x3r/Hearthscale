@@ -67,6 +67,14 @@
       {
         "from": "resources/inference",
         "to": "inference"
+      },
+      {
+        "from": "../landing/dist/docs",
+        "to": "docs",
+        "filter": [
+          "**/*",
+          "!**/*.html"
+        ]
       }
     ],
     "asarUnpack": [

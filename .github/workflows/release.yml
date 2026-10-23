@@ -96,7 +96,11 @@ jobs:
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
     steps:
+      # The documentation the client carries dates each page from the
+      # history.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -144,6 +148,9 @@ jobs:
         run: cargo build --release
 
       - run: pnpm --filter @hearthscale/desktop build
+
+      # The documentation the client carries for its Help.
+      - run: pnpm --filter @hearthscale/landing build
 
       # The Tauri shell embeds this build at compile time, so it precedes the
       # cargo build rather than following it.
@@ -219,7 +226,7 @@ jobs:
                         inference/hearthd inference/hearthscale-server)
               ;;
           esac
-          for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts \
+          for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts docs/manifest.json \
                        inference/catalog.json app.asar.unpacked/node_modules/@napi-rs/keyring \
                        hearthp/ui/ui.css hearthp/ui/mcp-apps.js \
                        hearthp/node_modules/@modelcontextprotocol/sdk hearthp/node_modules/zod \

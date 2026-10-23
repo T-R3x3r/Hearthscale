@@ -115,7 +115,6 @@ function clientEnv(localAppData: string, dataRoot: string) {
     'HEARTHSCALE_SHOT',
     'HEARTHSCALE_DRIVE',
     'HEARTHSCALE_MOCK_UPDATES',
-    'HEARTHSCALE_DOCS_ORIGIN',
   ]) {
     delete env[key];
   }
