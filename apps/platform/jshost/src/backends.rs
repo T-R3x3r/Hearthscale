@@ -24,6 +24,10 @@ impl Backends for Hosts {
         Hosts::instance_of(self, app).await
     }
 
+    fn deliver(&self, app: &str, name: &str, data: Value) {
+        Hosts::deliver(self, app, name, data);
+    }
+
     async fn read(
         &self,
         app: &str,

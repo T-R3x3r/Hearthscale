@@ -18,6 +18,7 @@ import type { PlatformState } from './platform.ts';
 import type { TicketsState } from './rooms.tsx';
 import type { SessionsState } from './sessions.tsx';
 import type { SensorsWindow } from './sensors.ts';
+import type { TriggersWindow } from './triggers.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export interface ShellState {
@@ -38,6 +39,7 @@ export interface ShellState {
   asks: AsksState;
   commands: CommandsState;
   sensors: SensorsWindow;
+  triggers: TriggersWindow;
 }
 
 export const ShellContext = createContext<ShellState | null>(null);

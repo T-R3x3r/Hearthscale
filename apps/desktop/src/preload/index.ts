@@ -12,13 +12,19 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame, type IpcRendererEvent } from 'electron';
 import type { Answer, Mount } from '@hearthscale/client';
-import type { ComputerReport, SensorRequest } from '@hearthscale/contract';
+import type {
+  ComputerReport,
+  SensorRequest,
+  TriggerState,
+  ViewAppearance,
+} from '@hearthscale/contract';
 import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
 import type { CredentialOffer } from '../main/web-credentials.ts';
+import type { Unregistered } from '../main/triggers.ts';
 import type { WebDownloadNote } from '../main/web-surfaces.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets } from '../shared/interface.ts';
@@ -136,16 +142,29 @@ function subscribe<A extends unknown[]>(channel: string, fn: (...args: A) => voi
 }
 
 const bridge = {
-  /** The platform through the main process, which holds this window's
-   *  attachment: one request with a JSON answer, one streamed answer, and
-   *  the daemon's state with the Restart a crash bar offers. */
+  /** The apps' hotkeys and tray items, registered from the triggers the
+   *  page reads; answers the hotkeys another program holds. */
+  triggers: {
+    set: (states: TriggerState[]): Promise<Unregistered[]> =>
+      ipcRenderer.invoke('hs:triggers:set', states),
+  },
+  /** The look the window wears, which the apps' notes over other programs
+   *  wear too. */
+  wearOverlays: (appearance: ViewAppearance): void =>
+    ipcRenderer.send('hs:overlay:appearance', appearance),
   /** This computer's sensors and actions, which the main process serves
    *  but for the microphone and the sound the computer plays. */
   sensors: {
     report: (): Promise<ComputerReport> => ipcRenderer.invoke('hs:sensors:report'),
     perform: (request: SensorRequest): Promise<unknown> =>
       ipcRenderer.invoke('hs:sensors:perform', request),
+    /** Ends every capture and watch the main process runs and hides
+     *  every note. */
+    stopAll: (): Promise<void> => ipcRenderer.invoke('hs:sensors:stop-all'),
   },
+  /** The platform through the main process, which holds this window's
+   *  attachment: one request with a JSON answer, one streamed answer, and
+   *  the daemon's state with the Restart a crash bar offers. */
   platform: {
     request: (method: string, path: string, body?: unknown): Promise<Answer> =>
       ipcRenderer.invoke('hs:platform:request', method, path, body),

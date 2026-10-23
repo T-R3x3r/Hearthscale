@@ -90,6 +90,7 @@ export const SENSOR_TITLES: Record<Sensor, string> = {
   'capture.screen': 'Screen',
   'desktop.context': 'What other programs show',
   'desktop.actions': 'Typing into other apps',
+  'desktop.overlay': 'Notes over other apps',
 };
 
 /** What an app does with each sensor or action, after its name. */
@@ -99,6 +100,7 @@ export const SENSOR_USES: Record<Sensor, string> = {
   'capture.screen': 'sees your screen',
   'desktop.context': 'reads what other programs show',
   'desktop.actions': 'types into another app',
+  'desktop.overlay': 'shows a note over your other apps',
 };
 
 export const SENSOR_ACTS: Record<SensorAct, string> = {

@@ -419,23 +419,28 @@ impl Sensors {
         }
     }
 
-    /// Types, pastes or presses keys in the program in front, for an app.
+    /// Types, pastes, copies or presses keys in the program in front, or
+    /// shows or hides a note over other programs, for an app.
     pub async fn act(
         &self,
         app: &str,
         op: SensorOp,
         args: Map<String, Value>,
     ) -> Result<(), String> {
+        let sensor = match op {
+            SensorOp::OverlayShow | SensorOp::OverlayHide => Sensor::Overlay,
+            _ => Sensor::Actions,
+        };
         let detail = match op {
-            SensorOp::Type | SensorOp::Paste => {
+            SensorOp::Type | SensorOp::Paste | SensorOp::Copy => {
                 let count = args
                     .get("text")
                     .and_then(Value::as_str)
                     .map_or(0, |text| text.chars().count());
-                let verb = if op == SensorOp::Type {
-                    "typed"
-                } else {
-                    "pasted"
+                let verb = match op {
+                    SensorOp::Type => "typed",
+                    SensorOp::Paste => "pasted",
+                    _ => "copied",
                 };
                 format!("{verb} {count} characters")
             }
@@ -451,18 +456,25 @@ impl Sensors {
                     })
                     .unwrap_or_default()
             ),
-            _ => return Err("an action types, pastes or presses keys".into()),
+            SensorOp::OverlayShow => format!(
+                "showed {} characters",
+                args.get("text")
+                    .and_then(Value::as_str)
+                    .map_or(0, |text| text.chars().count())
+            ),
+            SensorOp::OverlayHide => "hid its note".to_string(),
+            _ => {
+                return Err("an action types, pastes, copies, presses keys or shows a note".into());
+            }
         };
-        let attachment = self.served(app, Sensor::Actions)?;
-        let id = self.begin(app, Sensor::Actions, Kind::Act, &attachment)?;
+        let attachment = self.served(app, sensor)?;
+        let id = self.begin(app, sensor, Kind::Act, &attachment)?;
         let acted = self.ask(&attachment, app, op, args).await;
         match &acted {
-            Ok(_) => self
-                .log
-                .record(app, Sensor::Actions, SensorAct::Acted, Some(detail)),
+            Ok(_) => self.log.record(app, sensor, SensorAct::Acted, Some(detail)),
             Err(words) => self.log.record(
                 app,
-                Sensor::Actions,
+                sensor,
                 SensorAct::Refused,
                 Some(format!("{detail}: {words}")),
             ),

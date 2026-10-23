@@ -221,6 +221,21 @@ function buildContext(params) {
       });
     }
   }
+  if (uses.has('desktop.overlay')) {
+    ctx.overlay = {
+      show: (note) => rpc('overlay.show', note),
+      hide: () => rpc('overlay.hide', {}),
+    };
+  }
+  if (uses.has('sessions')) ctx.handoff = (request) => rpc('handoff', request);
+  if (params.triggers.length > 0) {
+    ctx.triggers = {
+      on: (name, fn) =>
+        onEvent('trigger', (d) => {
+          if (d.name === name) fn(d.data, { kind: d.kind });
+        }),
+    };
+  }
   if (uses.has('index')) {
     ctx.index = {
       put: async (document) => (await rpc('index.put', { document })).passages,

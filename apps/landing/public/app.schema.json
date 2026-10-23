@@ -135,6 +135,14 @@
         "$ref": "#/definitions/FormatDeclaration"
       }
     },
+    "triggers": {
+      "description": "The events that start the app's backend and reach its\n`ctx.triggers.on(name)`, each a consent fact.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/TriggerDeclaration"
+      },
+      "minItems": 1
+    },
     "uses": {
       "type": "array",
       "items": {
@@ -669,6 +677,79 @@
         "extensions"
       ]
     },
+    "TriggerDeclaration": {
+      "description": "An event that starts the app's backend.",
+      "oneOf": [
+        {
+          "description": "A combination of keys pressed in any program.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "keys": {
+              "type": "string",
+              "pattern": "^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "hotkey"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "keys"
+          ]
+        },
+        {
+          "description": "An item of the tray's menu.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "kind": {
+              "type": "string",
+              "const": "tray"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "title"
+          ]
+        },
+        {
+          "description": "A call on the local inbound API, from a script, a webhook relay or a\nbrowser extension on this computer.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "inbound"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ]
+        }
+      ]
+    },
     "Uses": {
       "description": "The namespaces `uses` may name: the backend's channel namespaces, the\nview extensions, and `files.open`. A backend and a view reach `store`,\n`events`, `models`, `jobs` and `peers` alike, each only when its app\nnames it here. An agent's core tools need no namespace here.",
       "type": "string",
@@ -696,7 +777,8 @@
         "capture.system-sound",
         "capture.screen",
         "desktop.context",
-        "desktop.actions"
+        "desktop.actions",
+        "desktop.overlay"
       ]
     },
     "Onboarding": {

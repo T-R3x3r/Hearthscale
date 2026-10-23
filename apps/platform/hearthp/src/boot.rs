@@ -31,6 +31,7 @@ use apps::opens::Opens;
 use apps::projects::ProjectStore;
 use apps::readers::Readers;
 use apps::settings::AppSettings;
+use apps::triggers::Triggers;
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
@@ -687,6 +688,7 @@ async fn boot(
     });
     started.hosts = Some(hosts.clone());
     sensors.set_backends(hosts.clone());
+    let triggers = Arc::new(Triggers::open(data_root, catalogue.clone(), hosts.clone()));
     started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp));
     let ports = Ports {
         log: log.clone(),
@@ -793,7 +795,8 @@ async fn boot(
     let open = apps::open_routes(
         catalogue.clone(),
         std::env::current_exe()?.with_file_name("ui"),
-    );
+    )
+    .merge(apps::triggers::inbound_route(triggers.clone()));
     let (rejoining, members) = (peers.clone(), catalogue.clone());
     let emit = events.clone();
     // The routes a view reaches through the window that hosts it, which a
@@ -855,6 +858,7 @@ async fn boot(
         .merge(account::routes(account))
         .merge(jshost::surface::routes(surface))
         .merge(sensors::routes(sensors))
+        .merge(apps::triggers::routes(triggers))
         .merge(mcp::routes(mcp.clone(), hosts.clone()));
 
     let (closing, closed) = watch::channel(false);

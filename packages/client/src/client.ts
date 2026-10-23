@@ -73,6 +73,7 @@ import type {
   Right,
   Roles,
   SecretSlot,
+  TriggerState,
   SensorAnswer,
   SensorLogEntry,
   SensorsState,
@@ -282,6 +283,13 @@ export interface Client {
   levels: {
     get(): Promise<LevelState>;
     set(app: string | undefined, level: PermissionLevel | null): Promise<LevelState>;
+  };
+  /** The triggers of the enabled apps: the hotkeys and tray items a
+   *  window registers, and the inbound addresses. */
+  triggers: {
+    list(): Promise<TriggerState[]>;
+    /** A hotkey pressed or a tray item chosen. */
+    fire(app: string, name: string): Promise<void>;
   };
   /** The sensors and actions of the person's computers. */
   sensors: {
@@ -736,6 +744,10 @@ export function connect(
     levels: {
       get: () => call('GET', '/levels'),
       set: (app, level) => call('PUT', '/levels', { ...(app && { app }), level }),
+    },
+    triggers: {
+      list: () => call('GET', '/triggers'),
+      fire: (app, name) => act('POST', `/triggers/${app}/${name}`),
     },
     sensors: {
       get: () => call('GET', '/sensors'),

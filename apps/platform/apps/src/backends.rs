@@ -1,10 +1,11 @@
 //! What the apps module reaches of the apps' backends: the mounts a
-//! backend gets, the one that runs now, and the reader calls a backend
-//! answers. The JS host implements it.
+//! backend gets, the one that runs now, the reader calls a backend
+//! answers, and the events that start one. The JS host implements it.
 
 use contract::catalogue::{Mount, RunningHost};
 use contract::principal::CallContext;
 use ports::{CancellationToken, async_trait};
+use serde_json::Value;
 
 #[async_trait]
 pub trait Backends: Send + Sync {
@@ -16,6 +17,9 @@ pub trait Backends: Send + Sync {
     fn running(&self, app: &str) -> Option<(RunningHost, String)>;
     /// Starts an app's backend when it is not up, answering its instance.
     async fn instance_of(&self, app: &str) -> Result<String, String>;
+    /// Tells an app's backend an event, starting the backend when it is
+    /// not up.
+    fn deliver(&self, app: &str, name: &str, data: Value);
     /// One file read through a format an app's backend registered, as a
     /// call that changes nothing and reaches nowhere; the bytes come in
     /// base64.

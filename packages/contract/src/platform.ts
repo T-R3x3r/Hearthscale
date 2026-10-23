@@ -878,14 +878,19 @@ export type SurfaceOp = 'navigate' | 'evaluate' | 'screenshot' | 'show' | 'close
  * What a request asks of the computer that serves the sensors.
  */
 export type SensorOp =
-  | 'capture.start'
-  | 'capture.stop'
-  | 'context.read'
-  | 'context.watch'
-  | 'context.unwatch'
-  | 'type'
-  | 'paste'
-  | 'keys';
+  | (
+      | 'capture.start'
+      | 'capture.stop'
+      | 'context.read'
+      | 'context.watch'
+      | 'context.unwatch'
+      | 'type'
+      | 'paste'
+      | 'keys'
+      | 'overlay.hide'
+    )
+  | 'copy'
+  | 'overlay.show';
 /**
  * Where an app stands in the catalogue.
  */
@@ -1022,6 +1027,24 @@ export type AgentRoot = 'home' | 'workspace' | 'memory';
  */
 export type ToolVisibility = 'model' | 'app';
 /**
+ * An event that starts the app's backend.
+ */
+export type TriggerDeclaration =
+  | {
+      name: string;
+      keys: string;
+      kind: 'hotkey';
+    }
+  | {
+      name: string;
+      title: string;
+      kind: 'tray';
+    }
+  | {
+      name: string;
+      kind: 'inbound';
+    };
+/**
  * The namespaces `uses` may name: the backend's channel namespaces, the
  * view extensions, and `files.open`. A backend and a view reach `store`,
  * `events`, `models`, `jobs` and `peers` alike, each only when its app
@@ -1051,7 +1074,8 @@ export type Uses =
   | 'capture.system-sound'
   | 'capture.screen'
   | 'desktop.context'
-  | 'desktop.actions';
+  | 'desktop.actions'
+  | 'desktop.overlay';
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own
@@ -1575,7 +1599,8 @@ export type Sensor =
   | 'capture.system-sound'
   | 'capture.screen'
   | 'desktop.context'
-  | 'desktop.actions';
+  | 'desktop.actions'
+  | 'desktop.overlay';
 /**
  * What an entry of the log of use records.
  */
@@ -2202,6 +2227,13 @@ export interface Manifest {
    * tool, each an id and the extensions it claims.
    */
   formats?: FormatDeclaration[];
+  /**
+   * The events that start the app's backend and reach its
+   * `ctx.triggers.on(name)`, each a consent fact.
+   *
+   * @minItems 1
+   */
+  triggers?: TriggerDeclaration[];
   uses?: Uses[];
   recommends?: string[];
   onboarding?: Onboarding;
@@ -4032,6 +4064,22 @@ export interface MentionResult {
  */
 export interface SettingsPatch {
   set: SettingValues;
+}
+/**
+ * A trigger of an enabled app, as `GET /triggers` lists it.
+ */
+export interface TriggerState {
+  app: string;
+  trigger: TriggerDeclaration;
+  /**
+   * For an inbound trigger: the path on this platform's address that a
+   * program on this computer posts to.
+   */
+  path?: string;
+  /**
+   * For a hotkey another app holds: that app.
+   */
+  takenBy?: string;
 }
 /**
  * `GET /sensors`.

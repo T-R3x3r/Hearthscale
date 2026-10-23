@@ -1,9 +1,10 @@
 /**
  * This computer's sensors and actions as the main process serves them for
  * the platform: the computer's report, the pictures of the screen, what
- * other programs show, and typing into them. The microphone and the sound
- * the computer plays are the window page's, which can open them. A
- * picture or a change the platform no longer takes ends what sent it.
+ * other programs show, typing into them, and the apps' notes over them.
+ * The microphone and the sound the computer plays are the window page's,
+ * which can open them. A picture or a change the platform no longer takes
+ * ends what sent it.
  */
 import { hostname } from 'node:os';
 import { clipboard, desktopCapturer, screen, systemPreferences } from 'electron';
@@ -15,6 +16,7 @@ import type {
   Sensor,
   SensorRequest,
 } from '@hearthscale/contract';
+import type { Overlays } from './overlays.ts';
 import { KEY_NAMES, MODIFIER_NAMES, type Combination, type Platform } from './platform/platform.ts';
 
 /** How often a watch reads the desktop again. */
@@ -97,6 +99,7 @@ export class ComputerSensors {
   constructor(
     private readonly platform: Platform,
     private readonly client: () => Client | null,
+    private readonly overlays: Overlays,
   ) {}
 
   /** What this computer can serve; the window page tells the microphone
@@ -127,6 +130,10 @@ export class ComputerSensors {
         ),
         ability('desktop.context', null),
         ability('desktop.actions', desktop.typingReason),
+        ability(
+          'desktop.overlay',
+          wayland ? 'Wayland does not let a program place a window over the others.' : null,
+        ),
       ],
     };
   }
@@ -156,6 +163,15 @@ export class ComputerSensors {
       case 'paste':
         await this.paste(textOf(args));
         return null;
+      case 'copy':
+        clipboard.writeText(textOf(args));
+        return null;
+      case 'overlay.show':
+        this.overlays.show(request.app, args);
+        return null;
+      case 'overlay.hide':
+        this.overlays.hide(request.app);
+        return null;
       case 'keys': {
         const words = Array.isArray(args.keys) ? args.keys : [];
         const combinations = words.map((w) => combinationOf(String(w)));
@@ -165,10 +181,12 @@ export class ComputerSensors {
     }
   }
 
-  /** Ends every capture and watch this process runs. */
+  /** Ends every capture and watch this process runs, and hides every
+   *  note. */
   stopAll(): void {
     for (const run of this.frames.values()) run.stop = true;
     this.unwatch();
+    this.overlays.hideAll();
   }
 
   /** A picture of the primary screen, cut to a region when one is named. */

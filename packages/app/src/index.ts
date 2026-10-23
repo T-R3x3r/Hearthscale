@@ -146,6 +146,38 @@ export interface Connection {
   on(event: 'error', fn: (error: { code: string; message: string }) => void): () => void;
 }
 
+/** What `ctx.handoff` hands an agent, and where its answer goes. */
+export interface Handoff {
+  /** The app whose agent answers; this app when absent. */
+  app?: string;
+  title?: string;
+  /** What the agent is asked. */
+  text: string;
+  material?: (
+    | { kind: 'text'; text: string; source: string }
+    | { kind: 'file'; root: string; path: string; source: string }
+  )[];
+  answer?:
+    | 'reply'
+    | 'clipboard'
+    | 'caret'
+    | 'selection'
+    | 'notification'
+    | 'overlay'
+    | { file: MountPath };
+}
+
+/** A note an app shows over the person's other programs. */
+export interface OverlayNote {
+  text: string;
+  title?: string;
+  /** Where the note shows: by the pointer, at the top or the bottom of
+   *  the screen, or by the tray; by the pointer when absent. */
+  at?: 'cursor' | 'top' | 'bottom' | 'tray';
+  /** The milliseconds after which the note hides itself. */
+  hideAfter?: number;
+}
+
 /** A part of a capture: sound as 16-bit little-endian mono PCM with its
  *  loudness in dBFS and whether it holds a voice, or one picture of the
  *  screen. */
@@ -285,6 +317,25 @@ export interface AppContext {
   events?: {
     emit(event: AppEvent): Promise<void>;
   };
+  /** With `sessions`: one turn of an agent on what the app hands it, in a
+   *  new conversation of this app or, with `sessions.create`, another
+   *  app's. The material reaches the model fenced as untrusted, each with
+   *  its source. Once the turn ends, the answer goes where `answer`
+   *  names, which needs `desktop.actions` for the clipboard, the caret and
+   *  the selection, `notifications` for a notification, `desktop.overlay`
+   *  for a note over other programs and `roots` for a file, and comes
+   *  back in the result. From inside a tool body, the
+   *  tool must be declared `mutating`. */
+  handoff?(request: Handoff): Promise<{ session: string; text: string; stopReason: string }>;
+  /** With `triggers` in the manifest: each trigger's handler, called
+   *  with the data it carries, the JSON body of an inbound call or null. A
+   *  trigger starts the backend when it is not up. */
+  triggers?: {
+    on(
+      name: string,
+      fn: (data: unknown, trigger: { kind: 'hotkey' | 'tray' | 'inbound' }) => void,
+    ): () => void;
+  };
   capture?: {
     /** Starts capturing a source of the person's computer, which the
      *  manifest's `uses` names as `capture.<source>`, and answers the
@@ -325,6 +376,13 @@ export interface AppContext {
     /** Presses each combination in turn, such as `ctrl+a` or `enter`: a
      *  key with `ctrl`, `shift`, `alt` or `meta` before it. */
     keys?(keys: string[]): Promise<void>;
+  };
+  /** With `desktop.overlay`: one note of the app over the person's other
+   *  programs, which never takes the focus. A note shown replaces the
+   *  app's last. */
+  overlay?: {
+    show(note: OverlayNote): Promise<void>;
+    hide(): Promise<void>;
   };
   /** The shared index, where the app finds again what it put and the
    *  text files of the places it watches. */

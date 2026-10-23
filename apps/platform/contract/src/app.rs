@@ -110,6 +110,10 @@ pub struct Manifest {
     /// The file formats the app's backend turns into text for the read
     /// tool, each an id and the extensions it claims.
     pub formats: Option<Vec<FormatDeclaration>>,
+    /// The events that start the app's backend and reach its
+    /// `ctx.triggers.on(name)`, each a consent fact.
+    #[schemars(length(min = 1))]
+    pub triggers: Option<Vec<TriggerDeclaration>>,
     pub uses: Option<Vec<Uses>>,
     #[schemars(inner(regex(pattern = APP_ID)))]
     pub recommends: Option<Vec<String>>,
@@ -813,6 +817,60 @@ pub struct AskDeclaration {
     pub title: String,
 }
 
+/// A combination of keys as Electron's accelerators write it, with at
+/// least one modifier: `CommandOrControl+Shift+Space`.
+pub const ACCELERATOR: &str = r"^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$";
+
+/// An event that starts the app's backend.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+pub enum TriggerDeclaration {
+    /// A combination of keys pressed in any program.
+    Hotkey {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+        #[schemars(regex(pattern = ACCELERATOR))]
+        keys: String,
+    },
+    /// An item of the tray's menu.
+    Tray {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+        #[schemars(length(min = 1, max = 60))]
+        title: String,
+    },
+    /// A call on the local inbound API, from a script, a webhook relay or a
+    /// browser extension on this computer.
+    Inbound {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+    },
+}
+
+/// A trigger of an enabled app, as `GET /triggers` lists it.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TriggerState {
+    pub app: String,
+    pub trigger: TriggerDeclaration,
+    /// For an inbound trigger: the path on this platform's address that a
+    /// program on this computer posts to.
+    pub path: Option<String>,
+    /// For a hotkey another app holds: that app.
+    pub taken_by: Option<String>,
+}
+
+impl TriggerDeclaration {
+    pub fn name(&self) -> &str {
+        match self {
+            TriggerDeclaration::Hotkey { name, .. }
+            | TriggerDeclaration::Tray { name, .. }
+            | TriggerDeclaration::Inbound { name } => name,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FormatDeclaration {
@@ -876,6 +934,8 @@ pub enum Uses {
     DesktopContext,
     #[serde(rename = "desktop.actions")]
     DesktopActions,
+    #[serde(rename = "desktop.overlay")]
+    DesktopOverlay,
 }
 
 impl EnvironmentKind {
@@ -916,6 +976,7 @@ impl Uses {
             Uses::CaptureScreen => "capture.screen",
             Uses::DesktopContext => "desktop.context",
             Uses::DesktopActions => "desktop.actions",
+            Uses::DesktopOverlay => "desktop.overlay",
         }
     }
 
@@ -927,6 +988,7 @@ impl Uses {
             Sensor::Screen => Uses::CaptureScreen,
             Sensor::Context => Uses::DesktopContext,
             Sensor::Actions => Uses::DesktopActions,
+            Sensor::Overlay => Uses::DesktopOverlay,
         }
     }
 }

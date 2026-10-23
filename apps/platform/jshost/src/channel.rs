@@ -669,6 +669,7 @@ impl Hosts {
                 let place = in_mount(running, &params, false)?;
                 Ok(Value::Bool(deps.index.unwatch(app, &place)?))
             }
+            "handoff" => self.handoff(running, &params, call).await,
             "capture.start" => {
                 let source = str_of(&params, "source")?;
                 let sensor = match source {
@@ -737,6 +738,35 @@ impl Hosts {
                 }
                 deps.sensors
                     .act(app, op, args)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
+            }
+            "overlay.show" => {
+                needs(manifest, Uses::DesktopOverlay)?;
+                let args = params.as_object().cloned().unwrap_or_default();
+                let well_formed = args.get("text").is_some_and(Value::is_string)
+                    && args.get("title").is_none_or(Value::is_string)
+                    && args.get("at").is_none_or(|at| {
+                        matches!(at.as_str(), Some("cursor" | "top" | "bottom" | "tray"))
+                    })
+                    && args.get("hideAfter").is_none_or(Value::is_u64);
+                if !well_formed {
+                    return Err(
+                        "a note is { text, title?, at?: cursor | top | bottom | tray, hideAfter?: milliseconds }"
+                            .into(),
+                    );
+                }
+                deps.sensors
+                    .act(app, SensorOp::OverlayShow, args)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
+            }
+            "overlay.hide" => {
+                needs(manifest, Uses::DesktopOverlay)?;
+                deps.sensors
+                    .act(app, SensorOp::OverlayHide, Map::new())
                     .await
                     .map_err(|words| denied(&words))?;
                 Ok(Value::Null)
@@ -1337,6 +1367,123 @@ impl Hosts {
             )?;
         }
         Ok(json!({ "id": id }))
+    }
+
+    /// One turn of an app's agent on what the caller hands it: the text,
+    /// then each material fenced as untrusted with its source. Once the
+    /// turn ends, the answer goes where the caller named, and back to it.
+    async fn handoff(
+        &self,
+        running: &Running,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        let manifest = &running.manifest;
+        let app = running.app.as_str();
+        let deps = &self.options.deps;
+        let answer = params.get("answer").cloned().unwrap_or(json!("reply"));
+        let goes = match answer.as_str() {
+            Some("reply") => None,
+            Some(word @ ("clipboard" | "caret" | "selection")) => {
+                needs(manifest, Uses::DesktopActions)?;
+                Some(word)
+            }
+            Some("notification") => {
+                needs(manifest, Uses::Notifications)?;
+                Some("notification")
+            }
+            Some("overlay") => {
+                needs(manifest, Uses::DesktopOverlay)?;
+                Some("overlay")
+            }
+            None if answer.get("file").is_some() => {
+                needs(manifest, Uses::Roots)?;
+                mutating(call)?;
+                in_mount(running, &answer["file"], true)?;
+                Some("file")
+            }
+            _ => {
+                return Err(
+                    "\"answer\" is reply, clipboard, caret, selection, notification, overlay or { file }"
+                        .into(),
+                );
+            }
+        };
+        let mut message = str_of(params, "text")?.to_string();
+        for material in params
+            .get("material")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let source = str_of(material, "source")?;
+            let text = match material.get("kind").and_then(Value::as_str) {
+                Some("text") => str_of(material, "text")?.to_string(),
+                Some("file") => {
+                    let target = in_mount(running, material, false)?;
+                    let bytes =
+                        std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
+                    if bytes.len() > READ_MAX_BYTES || bytes.contains(&0) {
+                        return Err(format!("{source} is not a text file of at most 256 KiB"));
+                    }
+                    String::from_utf8_lossy(&bytes).into_owned()
+                }
+                _ => return Err("a material is text or a file".into()),
+            };
+            message.push_str("\n\n");
+            message.push_str(&harness::fenced(source, &text));
+        }
+        let mut create = Map::new();
+        create.insert("message".into(), json!(message));
+        for key in ["app", "title"] {
+            if let Some(value) = params.get(key) {
+                create.insert(key.into(), value.clone());
+            }
+        }
+        let created = self.sessions_create(running, &Value::Object(create), call)?;
+        let id = created
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or("the conversation was not made")?
+            .to_string();
+        let end = self.harness()?.wait(&id).await?;
+        let mut text = Map::from_iter([("text".to_string(), json!(end.text))]);
+        let title = || {
+            let target = deps
+                .store
+                .summary(&id)
+                .ok()
+                .flatten()
+                .map(|s| s.app)
+                .unwrap_or_else(|| app.to_string());
+            deps.catalogue.manifest(&target).map_or(target, |m| m.name)
+        };
+        match goes {
+            Some("clipboard") => deps.sensors.act(app, SensorOp::Copy, text).await,
+            Some("caret") => deps.sensors.act(app, SensorOp::Type, text).await,
+            Some("selection") => deps.sensors.act(app, SensorOp::Paste, text).await,
+            Some("overlay") => {
+                text.insert("title".into(), json!(title()));
+                deps.sensors.act(app, SensorOp::OverlayShow, text).await
+            }
+            Some("notification") => {
+                (deps.emit)(PlatformEvent::Notify {
+                    app: app.to_string(),
+                    title: title(),
+                    body: js::slice(&end.text, 0, 500),
+                    session: Some(id.clone()),
+                });
+                Ok(())
+            }
+            Some("file") => {
+                let target = in_mount(running, &answer["file"], true)?;
+                atomic_write(&target, end.text.as_bytes())
+                    .map_err(|e| node_words(&e, "open", &target))
+            }
+            _ => Ok(()),
+        }
+        .map_err(|words| denied(&words))?;
+        Ok(json!({ "session": id, "text": end.text, "stopReason": end.stop_reason }))
     }
 
     fn events_emit(&self, running: &Running, params: &Value) -> Answer {

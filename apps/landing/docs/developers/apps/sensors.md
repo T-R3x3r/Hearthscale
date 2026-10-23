@@ -1,6 +1,6 @@
 ---
 title: Capture and act on the desktop
-description: Record the microphone or the screen, read what other programs show, and type into them, with the person's sensors and actions.
+description: Record the microphone or the screen, read what other programs show, type into them and show notes over them, with the person's sensors and actions.
 ---
 
 An app's backend never opens a device itself. It asks the platform, and the
@@ -15,11 +15,12 @@ line:
 | `capture.screen`       | `ctx.capture.start('screen', options)`    | Sees your screen                                                     |
 | `desktop.context`      | `ctx.desktop.context`, `watch`, `unwatch` | Reads which program is in front, the selected text and the clipboard |
 | `desktop.actions`      | `ctx.desktop.type`, `paste`, `keys`       | Types into other apps                                                |
+| `desktop.overlay`      | `ctx.overlay.show`, `hide`                | Shows notes over your other apps                                     |
 
 While an app captures or acts, a mark in the rail names it, and every use
 goes into a log the person reads in **Settings > Sensors**. The person can
-stop all sensors and actions at once: then every capture and watch ends and
-every request is refused until they switch it off.
+stop all sensors and actions at once: then every capture and watch ends, every
+note hides, and every request is refused until they switch it off.
 
 ## Capture sound {#sound}
 
@@ -95,6 +96,23 @@ such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 An action inside a tool body needs the tool to be declared `mutating`.
 Typing works on Linux with X11; elsewhere the request is refused with the
 reason.
+
+## Show a note over other programs {#overlay}
+
+```javascript
+await ctx.overlay.show({ title: 'Dictation', text: 'Listening…', at: 'cursor' });
+await ctx.overlay.show({ text: 'Copied the summary.', at: 'tray', hideAfter: 4000 });
+await ctx.overlay.hide();
+```
+
+A note floats on top of every other window and never takes the focus, so the
+person keeps typing where they were. It sits by the pointer unless `at` names
+`top` or `bottom` of the screen the pointer is on, or `tray`; where the system
+gives no tray position, as on Linux, `tray` is the top right corner. An app
+has one note: `show` replaces the last one. The note hides after `hideAfter`
+milliseconds when that is named, when the app calls `hide`, or when the
+person presses it. Notes need X11 on Linux; on Wayland the request is refused
+with the reason.
 
 ## When a request is refused {#refusals}
 

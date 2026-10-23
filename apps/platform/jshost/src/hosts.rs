@@ -474,6 +474,12 @@ impl Hosts {
             "environment": { "network": network },
             "uses": uses,
             "tools": manifest.tools.iter().flatten().map(|t| t.name.clone()).collect::<Vec<_>>(),
+            "triggers": manifest
+                .triggers
+                .iter()
+                .flatten()
+                .map(|t| t.name().to_string())
+                .collect::<Vec<_>>(),
         });
         let activation = tokio::time::timeout(
             Duration::from_millis(ACTIVATE_MS),

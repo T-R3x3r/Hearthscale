@@ -11,7 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::account::{AccountDirectory, AccountState};
-use crate::app::{AppRecord, Manifest};
+use crate::app::{AppRecord, Manifest, TriggerState};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::backend::{
@@ -395,6 +395,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<MentionSearch>,
     SchemaGenerator::subschema_for::<MentionResult>,
     SchemaGenerator::subschema_for::<SettingsPatch>,
+    SchemaGenerator::subschema_for::<TriggerState>,
     SchemaGenerator::subschema_for::<SensorsState>,
     SchemaGenerator::subschema_for::<SensorLogEntry>,
     SchemaGenerator::subschema_for::<ComputerReport>,

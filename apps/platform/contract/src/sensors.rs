@@ -25,17 +25,11 @@ pub enum Sensor {
     Context,
     #[serde(rename = "desktop.actions")]
     Actions,
+    #[serde(rename = "desktop.overlay")]
+    Overlay,
 }
 
 impl Sensor {
-    pub const ALL: [Sensor; 5] = [
-        Sensor::Microphone,
-        Sensor::SystemSound,
-        Sensor::Screen,
-        Sensor::Context,
-        Sensor::Actions,
-    ];
-
     /// The word the sensor is written as.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -44,6 +38,7 @@ impl Sensor {
             Sensor::Screen => "capture.screen",
             Sensor::Context => "desktop.context",
             Sensor::Actions => "desktop.actions",
+            Sensor::Overlay => "desktop.overlay",
         }
     }
 }
@@ -139,6 +134,14 @@ pub enum SensorOp {
     Paste,
     #[serde(rename = "keys")]
     Keys,
+    /// Puts text on the clipboard.
+    #[serde(rename = "copy")]
+    Copy,
+    /// Shows a note over other programs.
+    #[serde(rename = "overlay.show")]
+    OverlayShow,
+    #[serde(rename = "overlay.hide")]
+    OverlayHide,
 }
 
 /// A request for the window that serves the sensors, answered with

@@ -1,8 +1,8 @@
 //! Apps: the manifest read and checked, the consent facts, the catalogue
 //! of installed folders and dev-links, the capability bus, settings,
 //! projects, readers, the Marketplace's client, the calls a window makes
-//! of the apps' tools, the files and links a window opens, and the routes
-//! that reach them.
+//! of the apps' tools, the files and links a window opens, the triggers
+//! that start a backend, and the routes that reach them.
 
 mod agents;
 pub mod backends;
@@ -21,6 +21,7 @@ mod routes;
 pub mod settings;
 mod stem;
 mod tools;
+pub mod triggers;
 mod watch;
 
 pub use manifest::{

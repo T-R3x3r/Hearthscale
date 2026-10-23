@@ -6083,6 +6083,40 @@ html.hs-view .hs-tooltip {
   color: var(--mut);
 }
 
+/* An app's note over other programs, alone in a window of its own that
+   shows the programs behind it around the note and its shadow. */
+.hs-shell.hs-overlay-page {
+  padding: calc(var(--space) * 3);
+  background: transparent;
+}
+
+.hs-overlay-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  padding: calc(var(--space) * 2.75) calc(var(--space) * 3.5);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--win);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: var(--fs-row);
+  cursor: default;
+  user-select: none;
+}
+
+.hs-overlay-note-title {
+  font-weight: var(--fw-semi);
+}
+
+.hs-overlay-note-text {
+  max-height: calc(var(--space) * 60);
+  overflow: hidden;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* A chart or a diagram drawn in a reply: a card the picture scrolls
    across. */
 .hs-chart,

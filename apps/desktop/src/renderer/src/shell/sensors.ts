@@ -2,8 +2,9 @@
  * The window's part of the sensors: it reports this computer when it
  * attaches, when it comes to the front and when a device comes or goes;
  * runs each request the platform sends it, the microphone and the sound
- * the computer plays here and the rest in the main process; and keeps
- * what runs now, which the rail's indicator and Settings read.
+ * the computer plays here and the rest in the main process; ends what the
+ * main process runs once the person stops all sensors; and keeps what
+ * runs now, which the rail's indicator and Settings read.
  */
 import { useEffect, useState } from 'react';
 import { ClientError } from '@hearthscale/client';
@@ -153,7 +154,14 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
   useEffect(() => {
     if (!instance) return;
     const sounds = new Map<string, () => void>();
-    const refresh = () => void client.sensors.get().then(setState, () => {});
+    const refresh = () =>
+      void client.sensors.get().then(
+        (next) => {
+          setState(next);
+          if (next.stopped) void window.hearthscale.sensors.stopAll();
+        },
+        () => {},
+      );
     const report = async () => {
       const base = await window.hearthscale.sensors.report();
       await client.sensors.report({ ...base, abilities: await refined(base.abilities) });

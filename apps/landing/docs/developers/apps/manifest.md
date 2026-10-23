@@ -142,6 +142,12 @@ See [MCP servers](/docs/developers/apps/mcp).
 
 See [Share tools](/docs/developers/apps/capabilities).
 
+## Triggers (`triggers`) {#triggers}
+
+The events that start the app's backend: a hotkey in any program, a tray item,
+or a call from a program on this computer. Each is a line of the install
+sheet. See [Triggers](/docs/developers/apps/triggers).
+
 ## Platform APIs (`uses`) {#what-the-backend-and-the-views-call}
 
 Undeclared namespaces are unavailable to backends and views.
@@ -162,6 +168,7 @@ Undeclared namespaces are unavailable to backends and views.
 | `capture.screen`       | `ctx.capture`: pictures of the screen.                                                                    |                                                       |
 | `desktop.context`      | `ctx.desktop`: what other programs show.                                                                  |                                                       |
 | `desktop.actions`      | `ctx.desktop`: typing into other programs.                                                                |                                                       |
+| `desktop.overlay`      | `ctx.overlay`: notes over other programs.                                                                 |                                                       |
 | `terminals`            |                                                                                                           | `hearthscale/terminals/*`: the user's shell.          |
 | `files.open`           |                                                                                                           | `openai/files/open`.                                  |
 | `surfaces.open`        |                                                                                                           | `hearthscale/surfaces/open`.                          |

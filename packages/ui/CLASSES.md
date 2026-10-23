@@ -295,6 +295,8 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-report-body`                                                                                                    | a dialog of what is sent: usage events as they leave, and performance reports in words with the text that is sent behind a press                                                |
 | `hs-report-exact`                                                                                                   | the press of a report that shows the text that is sent, and that text                                                                                                           |
 | `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint`                                                | a text field's label, input, the note beside the label, the line under the input                                                                                                |
+| `hs-overlay-note`, `hs-overlay-note-title`, `hs-overlay-note-text`                                                  | an app's note over the person's other programs (`OverlayNote`), its title and its text                                                                                          |
+| `hs-overlay-page`                                                                                                   | with `hs-shell`, the theme root of the window an app's note shows in, which shows the programs behind it                                                                        |
 
 ## Server dashboard and installer
 
