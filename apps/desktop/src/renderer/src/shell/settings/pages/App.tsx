@@ -8,10 +8,11 @@
  * environment it runs in, what it offers to other apps, its archived and
  * stored conversations, and the removal.
  */
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type {
   AppEnvironment,
   AppRecord,
+  AppServerInfo,
   AppSignIn,
   ConnectorInfo,
   Grant,
@@ -54,17 +55,16 @@ import {
   ToggleRow,
   TrashGlyph,
   MODEL_KIND_WORDS,
-  factLines,
   percentWords,
   reviewLines,
   serviceOf,
   sizeWords,
   type ModelPickerKind,
-  type StatusTone,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark } from '../../AppMark.tsx';
+import { AppConsentRow, AppStateRow } from '../../appFacts.tsx';
 import { useShell } from '../../context.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { kindWords, listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
@@ -74,15 +74,7 @@ import { ConnectorMark } from '../ConnectorMark.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 import { SecretsSection } from '../SecretsSection.tsx';
-
-const STATE: Record<AppRecord['state'], [string, StatusTone]> = {
-  enabled: ['Enabled', 'ok'],
-  found: ['Not enabled', 'dim'],
-  'needs-review': ['Needs review', 'warn'],
-  disabled: ['Switched off', 'dim'],
-  quarantined: ['Quarantined', 'bad'],
-  error: ['Not usable', 'bad'],
-};
+import { ServerStateWord } from '../ServerState.tsx';
 
 /** How far this computer keeps the app apart, in words. A `vm` app does
  *  not run: Hearthscale provides no virtual machine. */
@@ -216,18 +208,12 @@ export function AppPage({
   };
 
   const manifest = app.manifest;
-  const [stateWords, stateTone] = STATE[app.state];
-  const { recommends = [], ...unrecommended } = manifest;
   /** A recommended id by the name a person knows it by. */
   const nameOf = (other: string) =>
     connectors.find((c) => c.config.id === other)?.config.name ??
     apps.find((a) => a.id === other)?.manifest.name ??
     listing?.entries.find((e) => e.id === other)?.name ??
     other;
-  const lines = [
-    ...factLines(unrecommended, nameOf),
-    ...recommends.map((other) => `Works with ${nameOf(other)}`),
-  ];
   const delisted =
     listing !== null &&
     listing.fetchedAt !== null &&
@@ -318,7 +304,7 @@ export function AppPage({
 
       <SettingsSection>Information</SettingsSection>
       <SettingsCard>
-        <FactRow label="State" value={<StatusWord tone={stateTone}>{stateWords}</StatusWord>} />
+        <AppStateRow app={app} />
         {app.reason && app.state !== 'quarantined' && (
           <FactRow label={app.available ? 'Reason' : 'Cannot run here'} value={app.reason} />
         )}
@@ -333,17 +319,7 @@ export function AppPage({
             value={<StatusWord tone="warn">No longer listed in the Marketplace</StatusWord>}
           />
         )}
-        <FactRow
-          label={app.state === 'enabled' ? 'Agreed to' : 'Would allow'}
-          value={
-            <span className="hs-fact-lines">
-              {lines.length === 0 && <span>Nothing beyond talking with you.</span>}
-              {lines.map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </span>
-          }
-        />
+        <AppConsentRow app={app} nameOf={nameOf} />
         {app.state === 'found' && (
           <SettingsActions>
             <Button
@@ -387,7 +363,12 @@ export function AppPage({
         </>
       )}
 
-      {manifest.uses?.includes('oauth') && <SignInSection app={app} busy={busy} act={act} />}
+      {app.state === 'enabled' && manifest.mcp && (
+        <ServersSection app={app} busy={busy} act={act} />
+      )}
+      {(manifest.uses?.includes('oauth') || manifest.mcp?.some((server) => 'url' in server)) && (
+        <SignInSection app={app} busy={busy} act={act} />
+      )}
       {manifest.mcp?.some((server) => 'entry' in server && server.env?.length) && (
         <SecretsSection of="apps" id={app.id} busy={busy} act={act} />
       )}
@@ -804,6 +785,66 @@ function SignInSection({
   );
 }
 
+/** The MCP servers the app's manifest names, each with its state: Sign in
+ *  where a remote one waits for a sign-in, and Review where the app waits
+ *  to take tools a server added or changed. */
+function ServersSection({
+  app,
+  busy,
+  act,
+}: {
+  app: AppRecord;
+  busy: boolean;
+  act: (work: () => Promise<unknown>) => Promise<void>;
+}) {
+  const id = app.id;
+  const [servers, setServers] = useState<AppServerInfo[]>([]);
+  const read = useCallback(() => {
+    void client.apps
+      .servers(id)
+      .then(setServers)
+      .catch(() => {});
+  }, [id]);
+  useEffect(read, [read]);
+  usePlatformEvent(['app.changed', 'authority.appended'], read);
+
+  return (
+    <>
+      <SettingsSection>Servers</SettingsSection>
+      <SettingsCard>
+        {servers.map((server) => (
+          <InfoRow
+            key={server.server}
+            id={`server-${server.server}`}
+            title={<span className="hs-mono">{server.server}</span>}
+            value={
+              <span className="hs-key-control">
+                <ServerStateWord state={server.state} />
+                {server.state === 'needs_auth' && (
+                  <Button
+                    disabled={busy}
+                    onClick={() => void act(() => client.apps.signInServers(id))}
+                  >
+                    Sign in
+                  </Button>
+                )}
+                {server.pending.length > 0 && (
+                  <Button
+                    disabled={busy}
+                    onClick={() => void act(() => client.apps.reviewServers(id))}
+                  >
+                    Review new tools
+                  </Button>
+                )}
+              </span>
+            }
+          />
+        ))}
+      </SettingsCard>
+    </>
+  );
+}
+
 /** The rooms the app is in, each with the others in it, and the press
  *  that takes the app out: a room this computer opened ends for everyone
  *  in it. A room this computer joined and is with no one in is out of
@@ -1059,37 +1100,50 @@ function ConnectorSection({
         )}
         {attached.map((c) => {
           const off = bindingOf(c)?.disabled === true;
+          const loaded = bindingOf(c)?.loaded === true;
           return (
-            <ListRow
-              key={c.config.id}
-              id={`connector-${c.config.id}`}
-              mark={<ConnectorMark connector={c} size={16} />}
-              title={c.config.name}
-              sub={off ? `${tools(c)}, switched off for ${app.manifest.name}` : tools(c)}
-              actions={
-                <>
-                  <Button
-                    variant="ghost"
-                    icon={<CloseGlyph size={11} />}
-                    disabled={busy}
-                    onClick={() => void act(() => attach(c.config.id, false))}
-                  >
-                    Detach
-                  </Button>
-                  <Toggle
-                    checked={!off}
-                    disabled={busy}
-                    aria-label={`${app.manifest.name} uses ${c.config.name}`}
-                    onChange={(on) =>
-                      void act(async () => {
-                        await client.connectors.setDisabled(c.config.id, id, !on);
-                        settingChanged({ setting: 'connector_attached', value: on });
-                      })
-                    }
-                  />
-                </>
-              }
-            />
+            <Fragment key={c.config.id}>
+              <ListRow
+                id={`connector-${c.config.id}`}
+                mark={<ConnectorMark connector={c} size={16} />}
+                title={c.config.name}
+                sub={off ? `${tools(c)}, switched off for ${app.manifest.name}` : tools(c)}
+                actions={
+                  <>
+                    <Button
+                      variant="ghost"
+                      icon={<CloseGlyph size={11} />}
+                      disabled={busy}
+                      onClick={() => void act(() => attach(c.config.id, false))}
+                    >
+                      Detach
+                    </Button>
+                    <Toggle
+                      checked={!off}
+                      disabled={busy}
+                      aria-label={`${app.manifest.name} uses ${c.config.name}`}
+                      onChange={(on) =>
+                        void act(async () => {
+                          await client.connectors.setDisabled(c.config.id, id, !on);
+                          settingChanged({ setting: 'connector_attached', value: on });
+                        })
+                      }
+                    />
+                  </>
+                }
+              />
+              {!off && app.manifest.agent && (
+                <ToggleRow
+                  id={`connector-${c.config.id}-loaded`}
+                  title={`Always load ${c.config.name}`}
+                  help={`Its tools are in every request of ${app.manifest.name}'s agent, not only found through the tool search, and take room in the model's context.`}
+                  on={loaded}
+                  onFlip={() =>
+                    void act(() => client.connectors.setLoaded(c.config.id, id, !loaded))
+                  }
+                />
+              )}
+            </Fragment>
           );
         })}
         {hints.map((hint) => (

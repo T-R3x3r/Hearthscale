@@ -5,7 +5,8 @@
  * disagree. A combination is the modifiers in the fixed order Control,
  * Shift, Alt, Meta, then the physical key from `KeyboardEvent.code`,
  * joined by `+`. A command the overrides do not name uses its default; a
- * null override is an unbound command.
+ * null override is an unbound command. Beside the fixed commands, each
+ * surface an app places in the rail or a tab has a command that opens it.
  */
 
 interface ShellCommand {
@@ -84,13 +85,29 @@ export function comboOf(press: KeyPress): string | null {
   return [...modifierNames(press), keyName(press.code)].join('+');
 }
 
+/** The command that opens a surface an app places in the rail or a tab,
+ *  which starts unbound. */
+export function surfaceCommand(app: string, surface: string): string {
+  return `surface:${app}/${surface}`;
+}
+
+/** The app and the surface a surface command opens; null for any other
+ *  command. */
+export function surfaceOf(command: string): { app: string; surface: string } | null {
+  const named = /^surface:([^/]+)\/(.+)$/.exec(command);
+  return named ? { app: named[1]!, surface: named[2]! } : null;
+}
+
 /** The combination bound to a command under the overrides. */
 export function bindingIn(overrides: Record<string, string | null>, id: string): string | null {
   if (id in overrides) return overrides[id] ?? null;
   return COMMANDS.find((c) => c.id === id)?.default ?? null;
 }
 
-/** The command a combination fires under the overrides, if any. */
+/** The command a combination fires under the overrides, if any: a command
+ *  the overrides bind to it, a surface command among them, or else one
+ *  whose default it is. */
 export function commandIn(overrides: Record<string, string | null>, combo: string): string | null {
-  return COMMANDS.find((c) => bindingIn(overrides, c.id) === combo)?.id ?? null;
+  const bound = Object.keys(overrides).find((id) => overrides[id] === combo);
+  return bound ?? COMMANDS.find((c) => !(c.id in overrides) && c.default === combo)?.id ?? null;
 }

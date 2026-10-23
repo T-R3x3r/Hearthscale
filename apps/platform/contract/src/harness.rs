@@ -192,6 +192,7 @@ pub struct FoundTools {
 }
 
 /// The prompt as the next turn will send it, for the harness view.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessView {
@@ -206,6 +207,23 @@ pub struct HarnessView {
     pub estimate: ContextEstimate,
     pub spent: SpentTokens,
     pub roots: Vec<SessionRoot>,
+    /// The running turn's limits, none while no turn runs or while its
+    /// agent sets none.
+    pub budget: Option<TurnBudget>,
+}
+
+/// Each limit a running turn's agent sets, with what the turn spent of it.
+#[skip_serializing_none]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TurnBudget {
+    pub tokens: Option<Spending>,
+    pub rounds: Option<Spending>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Spending {
+    pub spent: u64,
+    pub limit: u64,
 }
 
 /// The literal `false`, the flag of a fold that did not fold.

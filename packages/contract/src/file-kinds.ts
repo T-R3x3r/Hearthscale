@@ -4,7 +4,9 @@
  * under, and whether a copy may open in the system's own app. A kind opens
  * when the system shows it in a viewer or an editor and never runs it as
  * a program; a page, a script, a font or a drawing that can carry script
- * does not. Where two extensions share a type, the first names the copy.
+ * does not. Where two extensions share a type, the first names the copy,
+ * so a source file, plain text, opens as `.txt` in the system's editor and
+ * never in a program that would run it.
  */
 const KINDS: Readonly<Record<string, { type: string; opens: boolean }>> = {
   '.pdf': { type: 'application/pdf', opens: true },
@@ -57,6 +59,38 @@ const KINDS: Readonly<Record<string, { type: string; opens: boolean }>> = {
   '.odt': { type: 'application/vnd.oasis.opendocument.text', opens: true },
   '.ods': { type: 'application/vnd.oasis.opendocument.spreadsheet', opens: true },
   '.odp': { type: 'application/vnd.oasis.opendocument.presentation', opens: true },
+  '.doc': { type: 'application/msword', opens: true },
+  '.xls': { type: 'application/vnd.ms-excel', opens: true },
+  '.ppt': { type: 'application/vnd.ms-powerpoint', opens: true },
+  '.zip': { type: 'application/zip', opens: true },
+  '.7z': { type: 'application/x-7z-compressed', opens: true },
+  '.tar': { type: 'application/x-tar', opens: true },
+  '.gz': { type: 'application/gzip', opens: true },
+  '.rar': { type: 'application/vnd.rar', opens: true },
+  '.py': { type: 'text/plain', opens: true },
+  '.rs': { type: 'text/plain', opens: true },
+  '.ts': { type: 'text/plain', opens: true },
+  '.tsx': { type: 'text/plain', opens: true },
+  '.jsx': { type: 'text/plain', opens: true },
+  '.c': { type: 'text/plain', opens: true },
+  '.h': { type: 'text/plain', opens: true },
+  '.cpp': { type: 'text/plain', opens: true },
+  '.hpp': { type: 'text/plain', opens: true },
+  '.cs': { type: 'text/plain', opens: true },
+  '.java': { type: 'text/plain', opens: true },
+  '.kt': { type: 'text/plain', opens: true },
+  '.go': { type: 'text/plain', opens: true },
+  '.rb': { type: 'text/plain', opens: true },
+  '.php': { type: 'text/plain', opens: true },
+  '.swift': { type: 'text/plain', opens: true },
+  '.sh': { type: 'text/plain', opens: true },
+  '.ps1': { type: 'text/plain', opens: true },
+  '.toml': { type: 'text/plain', opens: true },
+  '.yaml': { type: 'text/plain', opens: true },
+  '.yml': { type: 'text/plain', opens: true },
+  '.xml': { type: 'text/plain', opens: true },
+  '.ini': { type: 'text/plain', opens: true },
+  '.sql': { type: 'text/plain', opens: true },
 };
 
 const extensionOf = (name: string) => {

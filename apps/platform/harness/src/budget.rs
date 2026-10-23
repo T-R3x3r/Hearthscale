@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 
 use ports::CancellationToken;
 use ports::contract::app::Budget;
-use ports::contract::harness::SpentTokens;
+use ports::contract::harness::{Spending, SpentTokens, TurnBudget};
 use ports::contract::session::BudgetWhat;
 use ports::sessions::SessionLog;
 use tokio::sync::Notify;
@@ -136,6 +136,30 @@ impl Budgets {
             recorded: self.recorded_of(session),
         };
         self.held().turns.insert(session.to_string(), turn);
+    }
+
+    /// Each limit of a session's turn with what its tree spent of it since
+    /// the turn began; none where no turn was begun or it sets no limit.
+    pub fn of(&self, session: &str) -> Option<TurnBudget> {
+        let (budget, start) = self
+            .held()
+            .turns
+            .get(session)
+            .map(|t| (t.budget.clone(), t.start))?;
+        if budget.tokens.is_none() && budget.rounds.is_none() {
+            return None;
+        }
+        let now = self.spent_of(session);
+        Some(TurnBudget {
+            tokens: budget.tokens.map(|limit| Spending {
+                spent: now.tokens.saturating_sub(start.tokens),
+                limit,
+            }),
+            rounds: budget.rounds.map(|limit| Spending {
+                spent: now.rounds.saturating_sub(start.rounds),
+                limit,
+            }),
+        })
     }
 
     /// Drops the turn held for a deleted session.

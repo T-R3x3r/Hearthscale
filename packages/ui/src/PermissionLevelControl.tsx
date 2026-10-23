@@ -30,7 +30,7 @@ import { ShellConfirm } from './ShellConfirm.js';
 
 /** The marks take the surrounding ink, so a level is never a colour; only
  *  Bypass all permissions wears the error colour, as a warning. */
-const MARKS: Record<PermissionLevel, ReactNode> = {
+export const LEVEL_MARKS: Record<PermissionLevel, ReactNode> = {
   manual: <LevelManualGlyph size={14} />,
   auto: <LevelAutoGlyph size={14} />,
   skip: <LevelSkipGlyph size={14} />,
@@ -94,7 +94,7 @@ export function LevelMark({
       data-level={inForce}
       onClick={(e) => onPress(e.currentTarget)}
     >
-      {MARKS[inForce]}
+      {LEVEL_MARKS[inForce]}
       <span className="hs-level-name">{PERMISSION_LEVEL_LABELS[inForce]}</span>
       <ChevronDownGlyph size={11} className="hs-level-chevron" />
     </span>
@@ -114,7 +114,7 @@ function LevelRows({
   return ROWS.map((row) => (
     <MItem
       key={row.level}
-      icon={MARKS[row.level]}
+      icon={LEVEL_MARKS[row.level]}
       label={PERMISSION_LEVEL_LABELS[row.level]}
       sub={row.level === 'auto' && autoUnavailable ? autoUnavailable : row.sub}
       disabled={row.level === 'auto' && autoUnavailable !== undefined}
@@ -211,7 +211,7 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
           <LevelRows checked={level} autoUnavailable={autoUnavailable} onPick={pick} />
           {props.scope === 'app' && props.bypass === true && (
             <MItem
-              icon={MARKS.bypass}
+              icon={LEVEL_MARKS.bypass}
               label={PERMISSION_LEVEL_LABELS.bypass}
               sub="No sandbox and no checks: the agent can do anything you can."
               danger

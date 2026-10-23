@@ -125,6 +125,12 @@ export function MarketView(props: {
       ),
     [entries, appearance],
   );
+  /** The version this machine holds of an app or a connector; null for
+   *  one it does not hold. */
+  const versionOf = (id: string) =>
+    props.apps.find((a) => a.id === id)?.manifest.version ??
+    connectors.find((c) => c.config.id === id)?.version ??
+    null;
   const installed = (entry: MarketEntry) =>
     entry.kind === 'connector'
       ? connectors.some((c) => c.config.id === entry.id)
@@ -158,7 +164,7 @@ export function MarketView(props: {
             <Entry
               entry={open}
               entries={entries}
-              apps={props.apps}
+              versionOf={versionOf}
               installed={installed}
               onOpen={props.onOpen}
               onSettings={props.onSettings}
@@ -185,7 +191,7 @@ export function MarketView(props: {
 function Entry({
   entry,
   entries,
-  apps,
+  versionOf,
   installed,
   onOpen,
   onSettings,
@@ -193,7 +199,7 @@ function Entry({
 }: {
   entry: MarketEntry;
   entries: MarketEntry[];
-  apps: AppRecord[];
+  versionOf: (id: string) => string | null;
   installed: (entry: MarketEntry) => boolean;
   onOpen: (id: string | null) => void;
   onSettings: (page: string) => void;
@@ -221,7 +227,7 @@ function Entry({
           <Install
             entry={entry}
             entries={entries}
-            apps={apps}
+            versionOf={versionOf}
             installed={installed}
             onSettings={openSettings}
           />
@@ -262,13 +268,13 @@ function Installed({ onSettings }: { onSettings: () => void }) {
 function Install({
   entry,
   entries,
-  apps,
+  versionOf,
   installed,
   onSettings,
 }: {
   entry: MarketEntry;
   entries: MarketEntry[];
-  apps: AppRecord[];
+  versionOf: (id: string) => string | null;
   installed: (entry: MarketEntry) => boolean;
   onSettings: () => void;
 }) {
@@ -295,9 +301,7 @@ function Install({
         ? 'Needs a newer Hearthscale'
         : 'Built for an older Hearthscale'
       : null;
-  const version = packaged
-    ? (apps.find((a) => a.id === packaged.id)?.manifest.version ?? null)
-    : null;
+  const version = packaged ? versionOf(packaged.id) : null;
   const updateTo =
     packaged && version !== null && version !== packaged.version ? packaged.version : null;
   const recommended = recommendsOf(entry)

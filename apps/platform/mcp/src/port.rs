@@ -100,12 +100,14 @@ impl apps::mcp::Mcp for Mcp {
                 .map(|(t, _, _)| t.name.as_str())
                 .collect::<Vec<_>>(),
         );
+        let pending = self.servers.pending(app);
         served
             .into_iter()
             .map(|(tool, server, _)| {
                 let state = server.state();
                 let up = state == contract::connectors::ConnectorState::Connected
                     && tool.problem.is_none();
+                let waits = pending.contains(&tool.name);
                 CapabilityEntry {
                     id: format!("app:{app}/{}", tool.name),
                     name: names[&tool.name].clone(),
@@ -120,10 +122,12 @@ impl apps::mcp::Mcp for Mcp {
                     pin: Some(tool_pin(&tool)),
                     mutating: !tool.read_only,
                     outbound: tool.open_world,
-                    state: if up {
-                        CapabilityState::Available
-                    } else {
+                    state: if !up {
                         CapabilityState::Unavailable
+                    } else if waits {
+                        CapabilityState::Pending
+                    } else {
+                        CapabilityState::Available
                     },
                     reason: (!up).then(|| {
                         tool.problem
@@ -221,6 +225,7 @@ impl apps::mcp::Mcp for Mcp {
             }
         }
         self.servers.stop(app).await;
+        self.servers.forget(app);
     }
 
     async fn app_stopped(&self, app: &str) {
@@ -231,8 +236,16 @@ impl apps::mcp::Mcp for Mcp {
         self.connectors.has(id)
     }
 
+    fn connector_loaded(&self, app: &str, connector: &str) -> bool {
+        self.connectors.loaded(app, connector)
+    }
+
     fn connector_enabled(&self, id: &str) -> Option<bool> {
         self.connectors.config_of(id).map(|c| c.enabled)
+    }
+
+    fn connector_version(&self, id: &str) -> Option<String> {
+        self.connectors.version_of(id)
     }
 
     fn connector_folder(&self, id: &str) -> PathBuf {

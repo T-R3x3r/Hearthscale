@@ -103,8 +103,24 @@ Hearthscale.
 
 Remote servers use Streamable HTTP over `https:`, or `http:` on this computer.
 Users review the address before enabling. App servers receive no custom
-headers or sign-in; publish servers needing authentication as
-[connectors](/docs/developers/extensions/connectors#a-remote-server).
+headers.
+
+A server that refuses for want of a sign-in shows **Not signed in** under
+**Servers** on the app's settings page, and **Sign in** signs the app in
+through its own [sign-ins](/docs/developers/apps/sign-in): the server's
+discovery names the issuer and its endpoints, or the entry's `oauth` names
+them for a server that publishes none, as a
+[connector's](/docs/developers/extensions/connectors#sign-in-to-a-server-with-oauth)
+does. The sign-in and its refresh reach only the hosts of those endpoints, and
+the token then rides each request to the server.
+
+## Tool changes need review {#tool-review}
+
+The app takes the tools its servers list once it is enabled. A tool a server
+adds or changes later follows the app's permission level, as a connector's
+does: **Supervised** asks, **Auto** reviews the change, and **Full access** or
+**Bypass all permissions** takes it. Until then its calls are refused, and
+**Review new tools** under **Servers** asks again.
 
 ## Use the server's tools {#tools}
 

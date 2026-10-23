@@ -66,6 +66,10 @@ export type Entry = {
       type: 'session.roots';
     }
   | {
+      level: PermissionLevel;
+      type: 'session.level';
+    }
+  | {
       turn: string;
       model: string;
       provider: string;
@@ -335,6 +339,12 @@ export type PrincipalRef =
 export type Origin = 'user' | 'steer' | 'app' | 'agent' | 'view' | 'surface' | 'core';
 export type MountMode = 'read' | 'read-write';
 export type RootKind = 'home' | 'workspace' | 'project' | 'memory' | 'skill' | 'folder' | 'file';
+/**
+ * `manual` is Supervised, `auto` is Auto, `skip` is Full access and
+ * `bypass` is Bypass all permissions, which only an app's own level
+ * holds.
+ */
+export type PermissionLevel = 'manual' | 'auto' | 'skip' | 'bypass';
 export type ModelLocation = 'local' | 'lan' | 'cloud';
 export type StopReason =
   | (
@@ -647,6 +657,12 @@ export type AuthorityEntry = {
       type: 'connector.tool-off';
     }
   | {
+      app: string;
+      server: string;
+      accepted: string[];
+      type: 'server.tools';
+    }
+  | {
       connector: string;
       issuer: string;
       type: 'connector.login';
@@ -682,12 +698,6 @@ export type AuthorityEntry = {
  */
 export type DetachReason = 'closed' | 'detached' | 'restart';
 export type TokenKind = 'bootstrap' | 'view';
-/**
- * `manual` is Supervised, `auto` is Auto, `skip` is Full access and
- * `bypass` is Bypass all permissions, which only an app's own level
- * holds.
- */
-export type PermissionLevel = 'manual' | 'auto' | 'skip' | 'bypass';
 /**
  * What one fenced try showed: the target was blocked, it was reachable,
  * or it was not tried because it is not reachable outside the fence
@@ -2440,10 +2450,33 @@ export interface Mentions {
   tool: string;
 }
 /**
- * A remote MCP server, by its address.
+ * A remote MCP server, by its address, with the sign-in its service
+ * documents where the server publishes no OAuth metadata.
  */
 export interface RemoteMcpServer {
   url: string;
+  oauth?: RemoteOAuth;
+}
+/**
+ * The sign-in of a remote MCP server that publishes no OAuth metadata, as
+ * its service documents it: the public client the service issued, its
+ * endpoints as `ctx.oauth.login` names them, and the scopes a sign-in asks
+ * for. With a device endpoint the person types a code at the service;
+ * without one the browser comes back to this computer, which needs the
+ * authorization endpoint.
+ */
+export interface RemoteOAuth {
+  clientId: string;
+  endpoints: OAuthEndpoints;
+  scopes?: string[];
+}
+/**
+ * The endpoints of an authorization server that publishes no metadata.
+ */
+export interface OAuthEndpoints {
+  authorization?: string;
+  token: string;
+  device?: string;
 }
 /**
  * A JavaScript file in the package the platform runs in the app's
@@ -2821,6 +2854,11 @@ export interface HarnessView {
   estimate: ContextEstimate;
   spent: SpentTokens;
   roots: SessionRoot[];
+  /**
+   * The running turn's limits, none while no turn runs or while its
+   * agent sets none.
+   */
+  budget?: TurnBudget;
 }
 /**
  * One layer of a prompt: its text, its cost by the estimator, and
@@ -2861,6 +2899,17 @@ export interface ContextEstimate {
 export interface SpentTokens {
   tokens: number;
   rounds: number;
+}
+/**
+ * Each limit a running turn's agent sets, with what the turn spent of it.
+ */
+export interface TurnBudget {
+  tokens?: Spending;
+  rounds?: Spending;
+}
+export interface Spending {
+  spent: number;
+  limit: number;
 }
 export interface SkillIndex {
   skills: SkillRow[];
@@ -2972,9 +3021,14 @@ export interface ConnectorInfo {
   bindings: ConnectorBinding[];
   /**
    * Set while the catalogue lists another version of the package this
-   * connector was installed from; the page offers a re-install.
+   * connector was installed from, until the update run installs it.
    */
   registryChanged?: boolean;
+  /**
+   * The version its `app.json` declares; none for a connector configured
+   * by address.
+   */
+  version?: string;
   /**
    * The icon its `app.json` declares.
    */
@@ -3015,6 +3069,11 @@ export interface ConnectorConfig {
    * challenge names.
    */
   scope?: string;
+  /**
+   * The endpoints of a server that publishes no OAuth metadata, from its
+   * package: a sign-in uses them with `clientId` in place of discovery.
+   */
+  oauth?: OAuthEndpoints;
 }
 /**
  * One tool as the connector's page and the bulk card list it. `pinned`
@@ -3046,6 +3105,11 @@ export interface ConnectorBinding {
    * the attachment and its grant stay.
    */
   disabled?: true;
+  /**
+   * Loaded for the app: the connector's tools ride every request of its
+   * agent as the agent's own, beside the bridge.
+   */
+  loaded?: true;
 }
 /**
  * An icon as a data URL per scheme.
@@ -3053,6 +3117,17 @@ export interface ConnectorBinding {
 export interface SchemedIcon {
   light: string;
   dark: string;
+}
+/**
+ * One MCP server an app's manifest names, as `GET /apps/:id/servers` lists
+ * it: its address or entry, its state, and the tools the app waits to take
+ * as they are now.
+ */
+export interface AppServerInfo {
+  server: string;
+  state: ConnectorState;
+  error?: string;
+  pending: string[];
 }
 /**
  * A secret an MCP server's `env` names, and whether this computer's
@@ -4035,14 +4110,6 @@ export interface OAuthLogin {
   params?: {
     [k: string]: string;
   };
-}
-/**
- * The endpoints of an authorization server that publishes no metadata.
- */
-export interface OAuthEndpoints {
-  authorization?: string;
-  token: string;
-  device?: string;
 }
 /**
  * The input of an app's mention tool: the words typed after `@`, empty

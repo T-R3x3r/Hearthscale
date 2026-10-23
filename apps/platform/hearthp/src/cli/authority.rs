@@ -144,6 +144,14 @@ fn words(entry: &AuthorityEntry) -> String {
         AuthorityAct::ConnectorToolOff { connector, tool } => {
             format!("{at} {by} switched off {connector} {tool}")
         }
+        AuthorityAct::ServerTools {
+            app,
+            server,
+            accepted,
+        } => format!(
+            "{at} {by} gave {app} the tools of its server {server}: {}",
+            accepted.join(", ")
+        ),
         AuthorityAct::ConnectorLogin { connector, issuer } => {
             format!("{at} {by} signed {connector} in at {issuer}")
         }

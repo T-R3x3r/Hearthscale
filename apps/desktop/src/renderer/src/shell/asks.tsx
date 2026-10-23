@@ -32,6 +32,10 @@ import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 /** The press guard's clock: when each request was first drawn, where. */
+/** The hosts of a request no app's manifest names: none, one list for
+ *  every draw so a form is not read again. */
+const NO_HOSTS: string[] = [];
+
 const shownAt = new Map<string, number>();
 const firstShown = (ask: string, place: string) => {
   const key = `${ask}:${place}`;
@@ -90,6 +94,13 @@ export function useAsks({
   const { children, openApp } = sessions;
   /** The app sign-ins whose browser half this window runs. */
   const signingIn = useRef(new Set<string>());
+  /** The offline switch, which takes the network away from forms'
+   *  pictures as from views. */
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    void window.hearthscale.views.offline().then(setOffline);
+    return window.hearthscale.views.onOffline(setOffline);
+  }, []);
   /** What each page in a tab shows, by its tab. */
   const [pages, setPages] = useState<Record<string, PageDocks>>({});
   const reportPage = (tab: string, docks: PageDocks | null) =>
@@ -294,7 +305,8 @@ export function useAsks({
     const ask = list[0];
     if (!ask) return null;
     const owner = ask.principal.kind === 'app' ? ask.principal.id : 'Hearthscale';
-    const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
+    const asker = apps.find((a) => a.id === owner);
+    const name = asker?.manifest.name ?? owner;
     const helper =
       ask.session && ask.session !== ask.authoritySession
         ? children.find((s) => s.id === ask.session)?.title
@@ -309,6 +321,7 @@ export function useAsks({
         key={ask.id}
         ask={ask}
         appName={name}
+        network={offline ? NO_HOSTS : (asker?.manifest.environment?.network ?? NO_HOSTS)}
         {...(helper && { helper })}
         {...(conversation && { conversation })}
         count={list.length}

@@ -7,7 +7,7 @@
  * row that names what runs now. What a call made for the person, its
  * pictures, sounds and views, and the helpers it started, never folds.
  */
-import type { Entry, UserPart } from '@hearthscale/contract';
+import type { Entry, PermissionLevel, UserPart } from '@hearthscale/contract';
 import { changedOf, mediaOf, settledTurns, type MediaItem, type WorkEntry } from './work.js';
 import { formatDuration } from './tool-words.js';
 
@@ -47,6 +47,7 @@ type TimelineEntry =
   | { kind: 'changed-files'; id: string; turn: string; paths: string[] }
   | { kind: 'compaction'; id: string; entry: Folded }
   | { kind: 'thread-mark'; id: string }
+  | { kind: 'level'; id: string; level: PermissionLevel }
   | { kind: 'notice'; id: string; turn: string | null; tone: NoticeTone; text: string }
   | { kind: 'app-entry'; id: string; entry: AppEntry };
 
@@ -127,6 +128,9 @@ export type TimelineRow =
   | { kind: 'thinking'; id: string; waitingForYou: boolean }
   | { kind: 'compaction'; id: string; entry: Folded }
   | { kind: 'thread-mark'; id: string }
+  /** Where the level the turns run at changes, before the first reply at
+   *  the new one. */
+  | { kind: 'level'; id: string; level: PermissionLevel }
   | { kind: 'notice'; id: string; tone: NoticeTone; text: string }
   | { kind: 'app-entry'; id: string; entry: AppEntry }
   /** A message sent while the turn runs, which the turn has not read yet. */
@@ -200,6 +204,22 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     return `answer:${turn}:${n}`;
   };
   const settled = settledTurns(all);
+  // The level each turn ran at: the newest `session.level` before its
+  // start. A mark stands before the first reply of a turn whose level is
+  // not the one the transcript shows last.
+  const levels = new Map<string, PermissionLevel>();
+  let logged: PermissionLevel | undefined;
+  for (const entry of all) {
+    if (entry.type === 'session.level') logged = entry.level;
+    if (entry.type === 'turn.started' && logged) levels.set(entry.turn, logged);
+  }
+  let shownLevel: PermissionLevel | undefined;
+  const markLevel = (turn: string) => {
+    const level = levels.get(turn);
+    if (level === undefined || level === shownLevel) return;
+    shownLevel = level;
+    out.push({ kind: 'level', id: `level:${turn}`, level });
+  };
   const cards = all
     .filter((e) => e.type === 'compaction.folded' || e.type === 'compaction.failed')
     .sort((a, b) => a.seq - b.seq);
@@ -243,6 +263,7 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
         out.push({ kind: 'user', id: entry.id, at: entry.at, entry, text: promptText(entry) });
         break;
       case 'agent.message': {
+        markLevel(entry.turn);
         const reasoning = entry.parts
           .filter((p) => p.kind === 'reasoning')
           .map((p) => p.text)
@@ -736,6 +757,9 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
         break;
       case 'thread-mark':
         rows.push({ kind: 'thread-mark', id: entry.id });
+        break;
+      case 'level':
+        rows.push({ kind: 'level', id: entry.id, level: entry.level });
         break;
       case 'notice':
         rows.push({ kind: 'notice', id: entry.id, tone: entry.tone, text: entry.text });

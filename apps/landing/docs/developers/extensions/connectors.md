@@ -95,6 +95,24 @@ Choose **Sign in** on the connector's page and finish in your browser within ten
 
 Never put tokens in the URL. Without a desktop window, use [`hearthscale connector login`](/docs/developers/reference/cli#connector-login).
 
+A server that publishes no OAuth metadata, such as one behind a service's own sign-in, signs in with what its package names: the public client the service issued, its endpoints and the scopes to ask for. With a `device` endpoint the person types a code at the service; without one the browser comes back to this computer through `authorization`.
+
+```json title="app.json"
+"mcp": [
+  {
+    "url": "https://mcp.example.com/mcp",
+    "oauth": {
+      "clientId": "Iv1.0123456789abcdef",
+      "endpoints": {
+        "device": "https://example.com/login/device/code",
+        "token": "https://example.com/login/oauth/access_token"
+      },
+      "scopes": ["repo", "read:org"]
+    }
+  }
+]
+```
+
 ## Tool changes need review
 
 An app accepts a connector's tool list when attached, or its first list if none has arrived yet, including an empty list. Hearthscale records descriptions and input/output schemas per app.
@@ -103,13 +121,13 @@ New or changed tools follow that app's permission level: **Supervised** asks the
 
 ## How apps call a connector's tools
 
-Agents find tools with `tool_search` and call them with `tool_call`. See [shared tools](/docs/developers/apps/capabilities).
+Agents find tools with `tool_search` and call them with `tool_call`. See [shared tools](/docs/developers/apps/capabilities). On an app's settings page, **Always load** under a connector puts its tools in every request of the app's agent, beside the bridge, where the model calls them by name; each one takes room in the model's context.
 
 Every connector call sends a request to a server, including tools marked `readOnlyHint`. Without a lasting grant, **Supervised** asks and **Auto** reviews. **Always allow** grants a tool until its definition changes.
 
 ## Publish a connector {#publish-it}
 
-Follow [Package an app](/docs/developers/publish/packaging). Marketplace installation does not collect secrets: the user enters them under **Secrets** on the connector's page. Until then, a connector whose `env` secret isn't stored shows **Failed** with `secret connector:<id>/<NAME> is not in the keychain`.
+Follow [Package an app](/docs/developers/publish/packaging). An installed connector takes a new version from the Marketplace on its own, as an app does; its new or changed tools then wait for review. Marketplace installation does not collect secrets: the user enters them under **Secrets** on the connector's page. Until then, a connector whose `env` secret isn't stored shows **Failed** with `secret connector:<id>/<NAME> is not in the keychain`.
 
 ## If the connector does not connect {#if-it-does-not-connect}
 

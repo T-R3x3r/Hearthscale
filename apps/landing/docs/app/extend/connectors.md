@@ -27,6 +27,10 @@ use **Attach a connector** or **Detach** in an app's settings.
 An attached connector's switch in app settings or the composer's **+** menu
 disables its tools for that app without detaching it.
 
+**Always load** under an attached connector in app settings gives the app's
+agent the connector's tools in every request, so the model calls them without
+searching for them first. Each loaded tool takes room in the model's context.
+
 ## Review a connector's tools {#tools}
 
 Connector settings list tools with individual switches. Added tools or changed
@@ -62,7 +66,9 @@ off for individual apps.
 - **Reconnect** retries a failed connection.
 - **Remove** signs out and deletes configuration, the copied folder and secrets
   after confirmation.
-- **Re-install** appears when the Marketplace version changes.
+- A new version in the Marketplace installs on its own, as an app's does;
+  **Update** installs it at once. Its new or changed tools then wait for
+  review.
 
 To remove access from one app, switch that app off in connector settings.
 See [Build a connector](/docs/developers/extensions/connectors) to make your own.

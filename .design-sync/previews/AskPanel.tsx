@@ -81,6 +81,7 @@ export function Command() {
       <AskPanel
         ask={command}
         appName="Ash"
+        network={[]}
         count={1}
         placement="floating"
         since={0}
@@ -99,6 +100,7 @@ export function Folder() {
       <AskPanel
         ask={folder}
         appName="Scratch Note"
+        network={[]}
         count={2}
         placement="floating"
         since={0}
@@ -117,6 +119,7 @@ export function Question() {
       <AskPanel
         ask={question}
         appName="Ash"
+        network={[]}
         helper="Quarterly report"
         count={1}
         placement="floating"
@@ -136,6 +139,7 @@ export function Form() {
       <AskPanel
         ask={form}
         appName="Bits & Bolts"
+        network={[]}
         count={1}
         placement="floating"
         since={0}

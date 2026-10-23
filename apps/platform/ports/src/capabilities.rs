@@ -30,6 +30,10 @@ pub trait CapabilityIndex: Send + Sync {
     fn resolve(&self, caller: &str, name: &str) -> Option<CapabilityEntry>;
     /// The deferred listing a prompt carries, sized to the window.
     fn listing(&self, caller: &str, window: u64) -> String;
+    /// The connector tools the caller's agent carries as its own: the
+    /// callable ones of each attached connector the person keeps loaded
+    /// for it.
+    fn loaded(&self, caller: &str) -> Vec<CapabilityEntry>;
     /// The tools the caller can call now.
     fn callable(&self, caller: &str) -> Vec<Callable>;
     /// The tools of the named apps the caller can call now, under each

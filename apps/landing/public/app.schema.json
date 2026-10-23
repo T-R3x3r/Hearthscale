@@ -1347,16 +1347,60 @@
       "errorMessage": "is { \"url\" } or { \"entry\", \"env\" }"
     },
     "RemoteMcpServer": {
-      "description": "A remote MCP server, by its address.",
+      "description": "A remote MCP server, by its address, with the sign-in its service\ndocuments where the server publishes no OAuth metadata.",
       "type": "object",
       "properties": {
         "url": {
           "type": "string"
+        },
+        "oauth": {
+          "$ref": "#/definitions/RemoteOAuth"
         }
       },
       "additionalProperties": false,
       "required": [
         "url"
+      ]
+    },
+    "RemoteOAuth": {
+      "description": "The sign-in of a remote MCP server that publishes no OAuth metadata, as\nits service documents it: the public client the service issued, its\nendpoints as `ctx.oauth.login` names them, and the scopes a sign-in asks\nfor. With a device endpoint the person types a code at the service;\nwithout one the browser comes back to this computer, which needs the\nauthorization endpoint.",
+      "type": "object",
+      "properties": {
+        "clientId": {
+          "type": "string"
+        },
+        "endpoints": {
+          "$ref": "#/definitions/OAuthEndpoints"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "clientId",
+        "endpoints"
+      ]
+    },
+    "OAuthEndpoints": {
+      "description": "The endpoints of an authorization server that publishes no metadata.",
+      "type": "object",
+      "properties": {
+        "authorization": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        },
+        "device": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "token"
       ]
     },
     "BundledMcpServer": {

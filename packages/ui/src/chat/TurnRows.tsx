@@ -1,17 +1,18 @@
 /**
  * The rows around a turn's work: the live turn's header and its end
- * placeholder, the fold of a settled turn, the compaction separator and
- * the mark where the model reads word for word again, notices of what
- * went wrong, an app's own entry, and the card of the files a turn
+ * placeholder, the fold of a settled turn, the compaction separator, the
+ * mark where the model reads word for word again and the one where the
+ * level the turns run at changes, notices of what went wrong, an app's own entry, and the card of the files a turn
  * changed.
  */
 import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
-import type { Entry } from '@hearthscale/contract';
+import { PERMISSION_LEVEL_LABELS, type Entry, type PermissionLevel } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
 import { ChatIcon } from '../chat-icons.js';
 import { Chip } from '../Chip.js';
 import { SystemIcon } from '../fileIcons.js';
 import { ChevronRightGlyph, DocGlyph } from '../shell-icons.js';
+import { LEVEL_MARKS } from '../PermissionLevelControl.js';
 import { ThreadMark } from '../ThreadMark.js';
 import { Markdown } from './markdown.js';
 import { useAppIcon, WorkLabel } from './ActivityRows.js';
@@ -149,6 +150,18 @@ export const TailMarkRow = memo(function TailMarkRow() {
   return (
     <div className="hs-tail-mark">
       <ThreadMark>The model reads word for word from here</ThreadMark>
+    </div>
+  );
+});
+
+/** Where the level the turns run at changes: the level's mark and name. */
+export const LevelMarkRow = memo(function LevelMarkRow({ level }: { level: PermissionLevel }) {
+  return (
+    <div className="hs-level-mark" data-level={level}>
+      <ThreadMark>
+        {LEVEL_MARKS[level]}
+        {PERMISSION_LEVEL_LABELS[level]}
+      </ThreadMark>
     </div>
   );
 });

@@ -519,6 +519,17 @@ impl CapabilityIndex for Capabilities {
         lines.join("\n")
     }
 
+    fn loaded(&self, caller: &str) -> Vec<CapabilityEntry> {
+        self.entries_for(caller)
+            .into_iter()
+            .filter(|e| {
+                is_callable(e)
+                    && e.id.starts_with("connector:")
+                    && self.mcp.connector_loaded(caller, &e.source)
+            })
+            .collect()
+    }
+
     fn callable(&self, caller: &str) -> Vec<Callable> {
         self.entries_for(caller)
             .into_iter()

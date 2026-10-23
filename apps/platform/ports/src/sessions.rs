@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use contract::authority::PermissionLevel;
 use contract::harness::SpentTokens;
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::{
@@ -63,6 +64,8 @@ pub struct SessionState {
     pub spent: SpentTokens,
     /// The folders attached to the session by `session.roots` entries.
     pub roots: Vec<SessionRoot>,
+    /// The level the newest `session.level` entry holds.
+    pub level: Option<PermissionLevel>,
     /// Every path a completed call read or wrote, in the form two paths
     /// compare in.
     pub read_paths: HashSet<String>,

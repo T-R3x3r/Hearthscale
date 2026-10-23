@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use authority::secrets::KeychainStore;
 use consent::asks::Asks;
+use contract::backend::OAuthEndpoints;
 use contract::connectors::{ConnectorConfig, ConnectorLogin, ConnectorTransport};
 use contract::principal::PrincipalRef;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
@@ -97,20 +98,20 @@ pub struct OAuthRelay {
 }
 
 /// The MCP authorization discovery's findings.
-struct Discovery {
+pub(crate) struct Discovery {
     /// The RFC 8707 resource identifier the protected-resource document
     /// states; it is not the configured URL.
-    resource: String,
-    issuer: String,
-    authorization_endpoint: String,
-    token_endpoint: String,
-    registration_endpoint: Option<String>,
-    device_authorization_endpoint: Option<String>,
-    revocation_endpoint: Option<String>,
+    pub(crate) resource: String,
+    pub(crate) issuer: String,
+    pub(crate) authorization_endpoint: String,
+    pub(crate) token_endpoint: String,
+    pub(crate) registration_endpoint: Option<String>,
+    pub(crate) device_authorization_endpoint: Option<String>,
+    pub(crate) revocation_endpoint: Option<String>,
     /// The token endpoint accepts a client that proves nothing but PKCE.
-    public_client: bool,
+    pub(crate) public_client: bool,
     /// The scope the challenge named.
-    scope: Option<String>,
+    pub(crate) scope: Option<String>,
 }
 
 fn http_url(config: &ConnectorConfig) -> Option<&str> {
@@ -308,7 +309,7 @@ impl OAuthRelay {
     ) -> Result<ConnectorLogin, String> {
         let local = is_local(url).await?;
         let fetch = via(local);
-        let meta = discover(url, local).await?;
+        let meta = discovered(url, config.oauth.as_ref(), local).await?;
         self.note(
             &config.id,
             &format!(
@@ -730,6 +731,62 @@ async fn discover(server_url: &str, local: bool) -> Result<Discovery, String> {
     })
 }
 
+/// What a server's sign-in needs: from the endpoints its package names,
+/// else from the server's own discovery. `local` is whether the server is
+/// on this computer or the local network, so its sign-in may reach
+/// addresses there.
+pub(crate) async fn discovered(
+    server_url: &str,
+    endpoints: Option<&OAuthEndpoints>,
+    local: bool,
+) -> Result<Discovery, String> {
+    match endpoints {
+        Some(endpoints) => configured(server_url, endpoints, local).await,
+        None => discover(server_url, local).await,
+    }
+}
+
+/// The sign-in of a server that publishes no metadata, from the endpoints
+/// its package names: the resource is the server's own address, the issuer
+/// the origin of the endpoint the person signs in at, and the client a
+/// public one, as the package declares it. Each endpoint passes the checks
+/// its requests will, before any card.
+async fn configured(
+    server_url: &str,
+    endpoints: &OAuthEndpoints,
+    local: bool,
+) -> Result<Discovery, String> {
+    let named = [
+        endpoints.authorization.as_ref(),
+        Some(&endpoints.token),
+        endpoints.device.as_ref(),
+    ];
+    for endpoint in named.into_iter().flatten() {
+        let url = Url::parse(endpoint).map_err(|_| format!("{endpoint} is not a URL"))?;
+        checked_address(&url, local).await?;
+    }
+    let signs_in = endpoints
+        .device
+        .as_ref()
+        .or(endpoints.authorization.as_ref())
+        .ok_or("the package names neither an authorization nor a device endpoint")?;
+    let issuer = Url::parse(signs_in)
+        .map_err(|_| format!("{signs_in} is not a URL"))?
+        .origin()
+        .ascii_serialization();
+    Ok(Discovery {
+        resource: server_url.to_string(),
+        issuer,
+        authorization_endpoint: endpoints.authorization.clone().unwrap_or_default(),
+        token_endpoint: endpoints.token.clone(),
+        registration_endpoint: None,
+        device_authorization_endpoint: endpoints.device.clone(),
+        revocation_endpoint: None,
+        public_client: true,
+        scope: None,
+    })
+}
+
 /// One request a safe fetch sends.
 struct Outgoing {
     method: String,
@@ -795,7 +852,7 @@ fn via_connector(config: &ConnectorConfig) -> OAuthFetch {
 /// network. Only then may its sign-in reach addresses there: a remote
 /// connector's metadata cannot steer a request, the token request included,
 /// to this computer or into the local network.
-async fn is_local(url: &str) -> Result<bool, String> {
+pub(crate) async fn is_local(url: &str) -> Result<bool, String> {
     let parsed = Url::parse(url).map_err(|_| format!("{url} is not a URL"))?;
     let addresses = resolve_all(bare(parsed.host_str().unwrap_or_default())).await?;
     Ok(addresses.into_iter().all(is_private_address))

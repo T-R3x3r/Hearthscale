@@ -25,6 +25,8 @@ On macOS, **⌃ is Control**, not Command. A binding you change in Settings repl
 - **Open settings** opens Settings as a tab, or brings its tab to the front.
 - **Split right**, **Maximize or restore tile** and **Close tab** act on the active tile ([Tiles, tabs and the rail](/docs/app/use/workspace)).
 
+Each app's screen in the rail or a tab has its own command, such as **Open Files**, which opens it in the active tile. These commands have no shortcut until you assign one.
+
 **Toggle settings navigation** collapses the Settings column to its icons, or expands it again. In a tile narrower than 640 pixels, the column always shows only its icons. The command has no shortcut until you assign one. Ash's sidebar has its own **Hide sidebar** button.
 
 ## Change a binding

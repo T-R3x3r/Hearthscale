@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
+use crate::backend::OAuthEndpoints;
 use crate::schema::True;
 
 /// How the platform reaches a connector's one MCP server.
@@ -50,6 +51,9 @@ pub struct ConnectorConfig {
     /// connector asks for. It wins over the scope a `WWW-Authenticate`
     /// challenge names.
     pub scope: Option<String>,
+    /// The endpoints of a server that publishes no OAuth metadata, from its
+    /// package: a sign-in uses them with `clientId` in place of discovery.
+    pub oauth: Option<OAuthEndpoints>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -88,6 +92,9 @@ pub struct ConnectorBinding {
     /// Switched off for the app: it gets none of the connector's tools, and
     /// the attachment and its grant stay.
     pub disabled: Option<True>,
+    /// Loaded for the app: the connector's tools ride every request of its
+    /// agent as the agent's own, beside the bridge.
+    pub loaded: Option<True>,
 }
 
 /// An icon as a data URL per scheme.
@@ -109,10 +116,25 @@ pub struct ConnectorInfo {
     /// The apps the connector is attached to.
     pub bindings: Vec<ConnectorBinding>,
     /// Set while the catalogue lists another version of the package this
-    /// connector was installed from; the page offers a re-install.
+    /// connector was installed from, until the update run installs it.
     pub registry_changed: Option<bool>,
+    /// The version its `app.json` declares; none for a connector configured
+    /// by address.
+    pub version: Option<String>,
     /// The icon its `app.json` declares.
     pub icon: Option<SchemedIcon>,
+}
+
+/// One MCP server an app's manifest names, as `GET /apps/:id/servers` lists
+/// it: its address or entry, its state, and the tools the app waits to take
+/// as they are now.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AppServerInfo {
+    pub server: String,
+    pub state: ConnectorState,
+    pub error: Option<String>,
+    pub pending: Vec<String>,
 }
 
 /// A secret an MCP server's `env` names, and whether this computer's

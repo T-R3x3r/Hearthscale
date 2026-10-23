@@ -10,6 +10,7 @@
 //!   hearthscale level [app] [level] [--confirm]          read or set an app's permission level
 //!   hearthscale account [link|unlink|cancel]             the account link and the account's computers
 //!   hearthscale connector login <id>                     sign an http connector in with no window
+//!   hearthscale app login <app>                          sign an app in to its service with no window
 //!   hearthscale chat <text>                              one completion on the chat role
 //!   hearthscale dev [dir]                                build and dev-link a project, rebuilding on change
 //!   hearthscale logs [app]                               follow the daemon's local log
@@ -20,8 +21,10 @@
 //!   hearthscale fsck                                     check and repair a data root, alone
 
 mod account;
+mod app;
 mod attach;
 mod authority;
+mod browser;
 mod bundle;
 mod chat;
 mod client;
@@ -50,7 +53,7 @@ use toolkit::paths::resolve;
 
 use crate::paths::platform_data_root;
 
-pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck>";
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck>";
 
 #[derive(Parser)]
 #[command(
@@ -79,6 +82,10 @@ enum Command {
         verb: Option<String>,
     },
     Connector {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        words: Vec<String>,
+    },
+    App {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         words: Vec<String>,
     },
@@ -261,6 +268,16 @@ async fn dispatch(command: Command) -> Outcome {
             };
             let id = id.clone();
             with_root(|root| connector::login(root, id)).await
+        }
+        Command::App { words } => {
+            let (Some("login"), Some(app)) = (
+                words.first().map(String::as_str),
+                words.get(1).filter(|app| !app.is_empty()),
+            ) else {
+                return Err("usage: hearthscale app login <app>".into());
+            };
+            let app = app.clone();
+            with_root(|root| app::login(root, app)).await
         }
         Command::Chat { words } => {
             let text = words.join(" ");

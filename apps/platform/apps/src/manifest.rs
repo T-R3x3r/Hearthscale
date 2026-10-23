@@ -581,6 +581,47 @@ fn mcp_checks(m: &Manifest) -> Vec<String> {
                         remote.url
                     ));
                 }
+                if let Some(oauth) = &remote.oauth {
+                    if oauth.client_id.trim().is_empty() {
+                        problems.push(format!(
+                            "\"mcp\" entry {} names an empty \"oauth.clientId\"",
+                            remote.url
+                        ));
+                    }
+                    let endpoints = &oauth.endpoints;
+                    if endpoints.authorization.is_none() && endpoints.device.is_none() {
+                        problems.push(format!(
+                            "\"mcp\" entry {} names neither \"oauth.endpoints.authorization\" nor \"oauth.endpoints.device\"",
+                            remote.url
+                        ));
+                    }
+                    for endpoint in [
+                        endpoints.authorization.as_ref(),
+                        Some(&endpoints.token),
+                        endpoints.device.as_ref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        if !reachable_url(endpoint) {
+                            problems.push(format!(
+                                "\"mcp\" entry {} names the endpoint {endpoint}, which is not an https: address, nor an http: address on this computer",
+                                remote.url
+                            ));
+                        }
+                    }
+                    if oauth
+                        .scopes
+                        .iter()
+                        .flatten()
+                        .any(|scope| scope.is_empty() || scope.contains(char::is_whitespace))
+                    {
+                        problems.push(format!(
+                            "\"mcp\" entry {} names a scope that is empty or holds a space",
+                            remote.url
+                        ));
+                    }
+                }
             }
             McpServerDeclaration::Bundled(bundled) => {
                 let entry = &bundled.entry;

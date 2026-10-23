@@ -669,6 +669,18 @@ impl Inner {
                 "{subject}, and none is on this computer yet. Download one from the model picker, or add a provider in Settings, Providers."
             );
         }
+        let paired = met.iter().find(|c| {
+            c.state == CardState::Absent
+                && self.states.get(&c.provider).is_some_and(|s| {
+                    s.record.kind == ProviderKind::Hearthd && s.record.remote.is_some()
+                })
+        });
+        if let Some(card) = paired {
+            let label = self.label(&card.provider);
+            return format!(
+                "{subject}, and none is on {label} yet. Ask {label} for one from the model picker; it installs once the person there approves."
+            );
+        }
         format!("{subject}, and no provider offers one. Add a provider in Settings, Providers.")
     }
 
@@ -1837,10 +1849,19 @@ impl Registry {
     pub async fn pull(&self, card: &str) -> Result<Result<Answer, String>, ModelError> {
         let (provider, model) = card.split_once('/').unwrap_or((card, card));
         if provider != LOCAL_ENGINE_ID {
-            let label = self.lock().label(provider);
-            return Ok(Err(format!(
-                "{card} is served by {label}; its models are downloaded there"
-            )));
+            let (label, paired) = {
+                let inner = self.lock();
+                let paired = inner.states.get(provider).is_some_and(|s| {
+                    s.record.kind == ProviderKind::Hearthd && s.record.remote.is_some()
+                });
+                (inner.label(provider), paired)
+            };
+            if !paired {
+                return Ok(Err(format!(
+                    "{card} is served by {label}; its models are downloaded there"
+                )));
+            }
+            return self.ask_install(provider, &label, model).await;
         }
         let local = self
             .local()
@@ -1849,6 +1870,46 @@ impl Registry {
         send(&local, Call::post("/local/models/pull", Some(&body)))
             .await
             .map(Ok)
+    }
+
+    /// Asks a paired Server to install a row of its catalogue: a plan the
+    /// person approves on that computer, answered as it now stands.
+    async fn ask_install(
+        &self,
+        provider: &str,
+        label: &str,
+        model: &str,
+    ) -> Result<Result<Answer, String>, ModelError> {
+        let endpoint = self.endpoint_of(provider).ok_or_else(|| {
+            ModelError::new(
+                "upstream_unavailable",
+                format!("{label} is not reached now"),
+                provider,
+            )
+        })?;
+        let body = json!({ "catalogue": model });
+        let prepared = send(&endpoint, Call::post("/control/plans/prepare", Some(&body))).await?;
+        let ok = prepared.ok();
+        let read: Value = prepared
+            .bytes(None)
+            .await
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or(Value::Null);
+        let digest = read.get("digest").and_then(Value::as_str).filter(|_| ok);
+        let Some(digest) = digest else {
+            let words = read
+                .pointer("/error/message")
+                .and_then(Value::as_str)
+                .unwrap_or("it did not prepare the installation");
+            return Ok(Err(format!("{label} refused: {words}")));
+        };
+        send(
+            &endpoint,
+            Call::post(&format!("/control/plans/{digest}/submit"), None),
+        )
+        .await
+        .map(Ok)
     }
 
     /// Builds the record's endpoint from what it now says and probes again.

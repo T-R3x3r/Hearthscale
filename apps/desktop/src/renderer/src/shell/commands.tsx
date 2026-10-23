@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { textDraft } from '@hearthscale/ui';
+import { surfaceOf } from '../../../shared/commands.ts';
 import type { FrameState } from './frame.ts';
 import {
   bindingOf,
@@ -91,6 +92,9 @@ export function useCommands({
         return page !== null;
       }
     }
+    const named = surfaceOf(command);
+    if (named)
+      return workspace.openSurface(named.app, named.surface, null, { here: true }) === null;
     return workspace.runCommand(command);
   };
   commandRef.current = runCommand;

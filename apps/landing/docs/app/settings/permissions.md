@@ -48,7 +48,8 @@ an action without approval or review.
 
 Open the app's settings, choose **Bypass all permissions** under **Permission
 level**, then read and confirm the warning. The composer can show this level
-but cannot enable it. Choose another level to leave it immediately.
+but cannot enable it, and the app's plate on the rail wears a red warning mark
+while it is set. Choose another level to leave it immediately.
 
 The [`hearthscale level`](/docs/developers/reference/cli#level) command requires
 `--confirm` after printing the warning.
@@ -100,6 +101,14 @@ Manage connected services under **Sign-ins** in the app's settings. **Sign
 out** removes saved credentials and requests revocation where supported.
 If revocation is unsupported or unconfirmed, remove access in the service's
 own settings too. Deleting a removed app's data follows the same process.
+
+An app that talks to its own servers lists them under **Servers** in its
+settings. A server that needs you to sign in shows **Not signed in** and a
+**Sign in** button, which opens the same card. When a server adds or changes
+its tools, the app takes them at its permission level, as it does a
+connector's; at Supervised, **Review new tools** asks you again. Without a
+window, `hearthscale app login <app>` answers an app's sign-in card in the
+terminal.
 
 ## Check the sandbox {#sandbox}
 

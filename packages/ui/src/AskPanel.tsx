@@ -41,6 +41,9 @@ const NARROW_PX = 400;
 export interface AskPanelProps {
   ask: Ask;
   appName: string;
+  /** The asking app's `environment.network`, the hosts a form's pictures
+   *  may come from. */
+  network: string[];
   /** The helper conversation the request was raised in, by its title. */
   helper?: string;
   /** The conversation the request belongs to, by its title, where the
@@ -359,6 +362,7 @@ const editable = (target: EventTarget | null) =>
 export function AskPanel({
   ask,
   appName,
+  network,
   helper,
   conversation,
   count,
@@ -374,7 +378,10 @@ export function AskPanel({
   const question = ask.kind === 'question' || ask.kind.startsWith('app:');
   const asking = ask.kind === 'elicitation';
   /** A form's fields; null for a form the card cannot draw. */
-  const form = useMemo(() => (asking ? readForm(facts.schema) : null), [asking, facts.schema]);
+  const form = useMemo(
+    () => (asking ? readForm(facts.schema, network) : null),
+    [asking, facts.schema, network],
+  );
   const [values, setValues] = useState<FormValues>(() => (form ? initialValues(form) : {}));
   const [checked, setChecked] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);

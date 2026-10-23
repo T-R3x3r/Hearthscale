@@ -79,15 +79,21 @@ changes the level for every conversation of the app.
 is active, choosing another level here lowers it immediately. See
 [Permission levels](/docs/app/settings/permissions#level).
 
+The conversation marks the level its replies ran at: a line with the level's
+name stands before the first reply of the conversation and before each reply
+after the level changed.
+
 ## Check the context ring {#context}
 
 The ring beside **Send** shows how much of the model's context window is in
 use. It appears after the first message and turns red above 90%. Hearthscale
 automatically summarizes older messages as the conversation grows.
 
-Click the ring, then **Compact**, to summarize now. **Details** shows token
-and request counts, discovered tools, and the parts of the prompt. You can
-also tell a manual summary what it must keep.
+Click the ring, then **Compact**, to summarize now. While a reply runs whose
+app limits each turn, **This turn** shows how much of those tokens and
+requests it has used. **Details** shows token and request counts, discovered
+tools, and the parts of the prompt. You can also tell a manual summary what it
+must keep.
 
 :::figure{caption="The context ring's panel, with Compact and the details of what fills the window."}
 ![The context ring's panel open above the composer, showing the share used, the Compact button and the open Details with the summary field, the token counts and the prompt's parts.](/docs/images/context-ring-light.jpg)

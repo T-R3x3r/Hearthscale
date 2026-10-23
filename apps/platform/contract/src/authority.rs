@@ -168,6 +168,14 @@ pub enum AuthorityAct {
     },
     #[serde(rename = "connector.tool-off")]
     ConnectorToolOff { connector: String, tool: String },
+    /// An app took the new or changed tools of one of its own MCP servers,
+    /// by the server's address or entry.
+    #[serde(rename = "server.tools")]
+    ServerTools {
+        app: String,
+        server: String,
+        accepted: Vec<String>,
+    },
     #[serde(rename = "connector.login")]
     ConnectorLogin { connector: String, issuer: String },
     #[serde(rename = "connector.logout")]
