@@ -49,6 +49,7 @@ use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{AuthorityAct, DetachReason, Right, TokenKind};
 use contract::events::PlatformEvent;
 use contract::models::ModelEvent;
+use contract::names::BOOTSTRAP_ACCOUNT;
 use contract::principal::PrincipalRef;
 use contract::session::{EntryBody, StopReason};
 use contract::surface::DiscoveryFile;
@@ -211,11 +212,11 @@ async fn boot(
         &data_root.join("authority.jsonl"),
         move |seq| announce.emit(PlatformEvent::AuthorityAppended { seq }),
     ));
-    let bootstrap = match secrets.get("bootstrap")? {
+    let bootstrap = match secrets.get(BOOTSTRAP_ACCOUNT)? {
         Some(token) => token,
         None => {
             let token = random_hex(32);
-            secrets.set("bootstrap", &token)?;
+            secrets.set(BOOTSTRAP_ACCOUNT, &token)?;
             authority.append(
                 PrincipalRef::Core,
                 AuthorityAct::TokenMinted {

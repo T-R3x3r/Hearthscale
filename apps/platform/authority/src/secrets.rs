@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
+use contract::names::PLATFORM_SERVICE;
 use keyring::Entry;
 use toolkit::ids::random_hex;
 
@@ -189,7 +190,7 @@ fn listed_accounts(service: &str) -> Result<Vec<String>> {
 
 /// The keychain service the platform's own secrets live under.
 pub fn platform_service(data_root: &Path) -> String {
-    format!("hearthscale-platform ({})", data_root.display())
+    format!("{PLATFORM_SERVICE} ({})", data_root.display())
 }
 
 pub fn platform_secrets(data_root: &Path) -> KeychainStore {

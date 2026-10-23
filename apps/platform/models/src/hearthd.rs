@@ -18,6 +18,7 @@ use contract::app::ModelKind;
 use contract::models::{
     CardState, CatalogModelState, DownloadProgressBytes, MemoryPlan, ModelCard, ModelIdentity,
 };
+use contract::names::{INFERENCE_SERVICE, INFERENCE_TOKEN_ACCOUNT};
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
 use http_body_util::BodyExt;
@@ -54,7 +55,7 @@ pub fn read_inference_token(inference_root: &Path) -> Result<String, String> {
             .map(|t| t.trim().to_string())
             .map_err(|e| e.to_string());
     }
-    match KeychainStore::new("hearthscale".into()).get("inference-token") {
+    match KeychainStore::new(INFERENCE_SERVICE.into()).get(INFERENCE_TOKEN_ACCOUNT) {
         Ok(Some(token)) if !token.is_empty() => Ok(token),
         Ok(_) => Err("the inference engine has minted no token on this computer".into()),
         Err(e) => Err(e.to_string()),

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use authority::secrets::KeychainStore;
 use axum::Router;
 use contract::events::{AttachedHello, SandboxReport};
+use contract::names::BOOTSTRAP_ACCOUNT;
 use fence::{Fence, FenceOptions};
 use hyper::Method;
 use jshost::worker::Worker;
@@ -32,10 +33,10 @@ async fn probe_alone(data_root: &Path) -> Result<SandboxReport, String> {
     let service = format!("hearthscale-probe ({})", data_root.display());
     let credential = KeychainStore::new(service.clone());
     credential
-        .set("bootstrap", &random_hex(16))
+        .set(BOOTSTRAP_ACCOUNT, &random_hex(16))
         .map_err(|e| e.to_string())?;
     let report = probe_with(data_root, service).await;
-    let _ = credential.delete("bootstrap");
+    let _ = credential.delete(BOOTSTRAP_ACCOUNT);
     report
 }
 

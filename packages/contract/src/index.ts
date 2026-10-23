@@ -26,6 +26,7 @@ export const IROH_ALPN = 'hearthscale/contract/5';
 export const MDNS_SERVICE = 'hearthscale-server';
 
 export * from './control.ts';
+export * from './names.ts';
 export * from './model-settings.ts';
 export * from './model-tasks.ts';
 export * from './platform.ts';

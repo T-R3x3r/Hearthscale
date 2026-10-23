@@ -16,6 +16,7 @@ import { Entry } from '@napi-rs/keyring';
 import type { WebContents } from 'electron';
 import {
   PLATFORM_API,
+  PLATFORM_NAMES,
   SHUTDOWN_MS,
   type AttachedHello,
   type DiscoveryFile,
@@ -31,7 +32,7 @@ import {
   type Client,
 } from '@hearthscale/client';
 import { platformDataRoot } from './data-root.ts';
-import { LEADS_GROUP, killTree } from './kill-tree.ts';
+import { platform } from './platform/index.ts';
 import { answer, hear } from './window-channels.ts';
 
 /** How long a started child has to write its discovery file. */
@@ -76,7 +77,7 @@ interface HeldWindow {
 async function readDiscovery(dataRoot: string): Promise<DiscoveryFile | null> {
   try {
     const parsed = JSON.parse(
-      await readFile(join(dataRoot, 'hearthp.json'), 'utf8'),
+      await readFile(join(dataRoot, PLATFORM_NAMES.discoveryFile), 'utf8'),
     ) as DiscoveryFile;
     if (typeof parsed.pid !== 'number' || typeof parsed.port !== 'number') return null;
     process.kill(parsed.pid, 0);
@@ -89,7 +90,7 @@ async function readDiscovery(dataRoot: string): Promise<DiscoveryFile | null> {
 /** Removes the discovery file while it still names a child of this
  *  process that has ended: a killed daemon cannot remove its own. */
 async function forgetDiscovery(dataRoot: string, child: ChildProcess): Promise<void> {
-  const path = join(dataRoot, 'hearthp.json');
+  const path = join(dataRoot, PLATFORM_NAMES.discoveryFile);
   const named = await readFile(path, 'utf8')
     .then((text) => (JSON.parse(text) as Partial<DiscoveryFile>).pid)
     .catch(() => undefined);
@@ -166,7 +167,10 @@ export class Daemon {
 
   /** The bootstrap token, which the daemon mints at its first start. */
   private bootstrapToken(): string | null {
-    return new Entry(`hearthscale-platform (${platformDataRoot()})`, 'bootstrap').getPassword();
+    return new Entry(
+      `${PLATFORM_NAMES.platformService} (${platformDataRoot()})`,
+      PLATFORM_NAMES.bootstrapAccount,
+    ).getPassword();
   }
 
   /** Attaches to a live daemon or starts one, then registers the window. */
@@ -197,7 +201,7 @@ export class Daemon {
     const child = spawn(this.options.program, ['serve', ...(this.options.dev ? ['--dev'] : [])], {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
-      detached: LEADS_GROUP,
+      detached: platform.childLeadsGroup,
     });
     this.child = child;
     const startedAt = Date.now();
@@ -246,7 +250,7 @@ export class Daemon {
         }
       }
       if (Date.now() - startedAt > START_MS) {
-        await killTree(child);
+        await platform.killTree(child);
         throw new Error('The platform did not start within 30 seconds.');
       }
       await sleep(200);
@@ -555,7 +559,7 @@ export class Daemon {
       const asked = this.state.kind === 'running' && (await this.call('POST', '/shutdown'))?.ok;
       if (!asked) {
         console.log('the platform did not take the shutdown; killing it');
-        await killTree(child);
+        await platform.killTree(child);
         await forgetDiscovery(platformDataRoot(), child);
         return;
       }
@@ -574,7 +578,7 @@ export class Daemon {
       ended = true;
       if (!clean) {
         console.log(`the platform did not stop within ${SHUTDOWN_MS / 1000} s; killing it`);
-        await killTree(child);
+        await platform.killTree(child);
       }
       await forgetDiscovery(platformDataRoot(), child);
       return;

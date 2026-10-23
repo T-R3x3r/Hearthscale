@@ -6,10 +6,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use contract::names::DISCOVERY_FILE;
 use contract::surface::DiscoveryFile;
 
 fn discovery_path(data_root: &Path) -> PathBuf {
-    data_root.join("hearthp.json")
+    data_root.join(DISCOVERY_FILE)
 }
 
 /// Reads the discovery file; a file whose pid is dead is treated as
