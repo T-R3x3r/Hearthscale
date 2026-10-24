@@ -1,6 +1,6 @@
 # Topology for swarms, and Distributed Cognition
 
-Status: exploratory notes, October 2026. Nothing in this file is implemented. The founder marks topology as an area of focus for swarms. The short version is in the section "Topology is a focus area for swarms" of [plan.md](plan.md).
+Research notes, October 2026. The founder marks topology as an area of focus for swarms. The design that Hearthscale takes from these notes is in [areas/swarms.md](../../areas/swarms.md).
 
 ## What a topology is
 
@@ -99,4 +99,4 @@ One decision stays open: whether the Hearthscale catalogue lists models with ref
 - [Screen Before You Add](https://vault.dcog.com/papers/screen-before-you-add.pdf)
 - [GitHub: distributedcognition](https://github.com/distributedcognition), [jury](https://github.com/distributedcognition/jury), [tsi-simulation](https://github.com/distributedcognition/tsi-simulation)
 - [Hugging Face: distributedcognition](https://huggingface.co/distributedcognition)
-- GPTSwarm, MacNet, G-Designer, AgentPrune, Cache-to-Cache, "Communicating Activations Between Language Model Agents" and Optima are cited from the 2024–2025 literature without links. The Google, DeepMind and MIT study is in [research/swarms/agent-swarms.md](research/swarms/agent-swarms.md).
+- GPTSwarm, MacNet, G-Designer, AgentPrune, Cache-to-Cache, "Communicating Activations Between Language Model Agents" and Optima are cited from the 2024–2025 literature without links. The Google, DeepMind and MIT study is in [agent-swarms.md](agent-swarms.md).
