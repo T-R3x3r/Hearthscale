@@ -465,29 +465,39 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       };
     }, []);
 
-    // A first press opens the microphone, a second one ends the recording
-    // and puts the words heard at the caret. The button waits while the
-    // microphone opens.
+    // Ends a dictation: its final words go where it began, in place of
+    // the words it showed while the person spoke.
+    const finish = async (held: Dictation) => {
+      dictation.current = null;
+      setDictating('transcribing');
+      try {
+        editor.current?.settle(await held.stop());
+      } catch (e) {
+        editor.current?.dictating(null);
+        setRefused([`Dictation was not transcribed: ${String((e as Error).message ?? e)}`]);
+      } finally {
+        setDictating(null);
+      }
+    };
+
+    // A first press opens the microphone at the caret's place, a second
+    // one, or a long silence, ends the dictation. The button waits while
+    // the microphone opens.
     const dictate = async () => {
       const held = dictation.current;
-      if (held) {
-        dictation.current = null;
-        setDictating('transcribing');
-        try {
-          const text = await held.stop();
-          if (text) editor.current?.insertText(text);
-        } catch (e) {
-          setRefused([`Dictation was not transcribed: ${String((e as Error).message ?? e)}`]);
-        } finally {
-          setDictating(null);
-        }
-        return;
-      }
+      if (held) return finish(held);
       if (!source.dictate || opening.current) return;
       opening.current = true;
       setDictating('opening');
+      editor.current?.dictating('');
+      let opened: Dictation | null = null;
       try {
-        const opened = await source.dictate();
+        opened = await source.dictate({
+          heard: (words) => editor.current?.dictating(words),
+          silent: () => {
+            if (opened && dictation.current === opened) void finish(opened);
+          },
+        });
         if (!mounted.current) {
           opened.cancel();
           return;
@@ -496,6 +506,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         setDictating('listening');
       } catch (e) {
         if (!mounted.current) return;
+        editor.current?.dictating(null);
         setRefused([String((e as Error).message ?? e)]);
         setDictating(null);
       } finally {

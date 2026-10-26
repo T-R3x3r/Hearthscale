@@ -1,6 +1,6 @@
 /**
- * Sound as the platform takes it: 16 kHz mono 16-bit PCM, as parts for a
- * sensor and as a WAV file for a whole recording.
+ * Sound as the platform takes it: 16 kHz mono 16-bit PCM, captured from a
+ * sound device in parts, with each part's loudness.
  */
 
 /** The rate sound is recorded and sent at. */
@@ -13,27 +13,73 @@ export function pcm16(samples: Float32Array): Int16Array<ArrayBuffer> {
   return pcm;
 }
 
-/** Samples at `RATE` as a mono 16-bit PCM WAV file. */
-export function wavOf(samples: Float32Array): Uint8Array<ArrayBuffer> {
-  const pcm = pcm16(samples);
-  const wav = new Uint8Array(44 + pcm.byteLength);
-  const view = new DataView(wav.buffer);
-  const word = (at: number, text: string) => {
-    for (const [i, c] of [...text].entries()) view.setUint8(at + i, c.charCodeAt(0));
+/** The loudness of samples, in dBFS. */
+export function loudness(samples: Float32Array): number {
+  let sum = 0;
+  for (const s of samples) sum += s * s;
+  const rms = Math.sqrt(sum / Math.max(1, samples.length));
+  return rms > 0 ? Math.max(-100, 20 * Math.log10(rms)) : -100;
+}
+
+/** The capture worklet: it hands the sound on in parts of the length its
+ *  options name, as it comes. */
+const WORKLET = URL.createObjectURL(
+  new Blob(
+    [
+      `class Capture extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    this.size = options.processorOptions.size;
+    this.part = new Float32Array(this.size);
+    this.at = 0;
+  }
+  process(inputs) {
+    const channel = inputs[0] && inputs[0][0];
+    let from = 0;
+    while (channel && from < channel.length) {
+      const taken = Math.min(this.size - this.at, channel.length - from);
+      this.part.set(channel.subarray(from, from + taken), this.at);
+      this.at += taken;
+      from += taken;
+      if (this.at === this.size) {
+        this.port.postMessage(this.part, [this.part.buffer]);
+        this.part = new Float32Array(this.size);
+        this.at = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('hs-capture', Capture);
+`,
+    ],
+    { type: 'text/javascript' },
+  ),
+);
+
+/** Captures a stream's sound at `RATE` and hands each part of `size`
+ *  samples to `part`; answers how to stop. */
+export async function capture(
+  stream: MediaStream,
+  size: number,
+  part: (samples: Float32Array) => void,
+): Promise<() => void> {
+  const context = new AudioContext({ sampleRate: RATE });
+  try {
+    await context.audioWorklet.addModule(WORKLET);
+  } catch (e) {
+    void context.close();
+    throw e;
+  }
+  const input = context.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(context, 'hs-capture', { processorOptions: { size } });
+  node.port.onmessage = (event: MessageEvent<Float32Array>) => part(event.data);
+  input.connect(node);
+  node.connect(context.destination);
+  return () => {
+    node.port.onmessage = null;
+    input.disconnect();
+    node.disconnect();
+    void context.close();
   };
-  word(0, 'RIFF');
-  view.setUint32(4, 36 + pcm.byteLength, true);
-  word(8, 'WAVE');
-  word(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, RATE, true);
-  view.setUint32(28, RATE * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  word(36, 'data');
-  view.setUint32(40, pcm.byteLength, true);
-  wav.set(new Uint8Array(pcm.buffer), 44);
-  return wav;
 }

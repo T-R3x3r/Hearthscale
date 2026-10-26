@@ -4,6 +4,7 @@
  * caret steps over as one unit. It reports the trigger the caret sits in (`/` at a
  * line start, `@` at a token start), hands every key to the host first,
  * and reads back as the text of a message with the parts its chips name.
+ * A dictation's words show where it began until they are final.
  */
 import {
   createContext,
@@ -14,8 +15,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { mergeAttributes, Node, type JSONContent } from '@tiptap/core';
+import { Extension, mergeAttributes, Node, type JSONContent } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import {
   EditorContent,
   NodeViewWrapper,
@@ -57,9 +60,12 @@ export interface PromptEditorHandle {
   clear(): void;
   /** Puts text in place of the draft, the caret at its end. */
   setText(text: string): void;
-  /** Puts text at the caret, a space before it where the caret follows a
-   *  word. */
-  insertText(text: string): void;
+  /** Shows the words a dictation has heard so far where it began, the
+   *  caret's place at the first call; null ends the showing. */
+  dictating(words: string | null): void;
+  /** Puts a dictation's final words where it began, in place of the words
+   *  it showed. */
+  settle(text: string): void;
   /** Replaces a trigger's range with a chip and the space after it. */
   insertChip(range: { from: number; to: number }, chip: ChipAttrs): void;
   deleteRange(range: { from: number; to: number }): void;
@@ -234,6 +240,61 @@ const Chip = Node.create({
   },
 });
 
+/** Where a dictation began, and the words it has heard so far. */
+interface Dictated {
+  at: number | null;
+  words: string;
+}
+
+const dictatedKey = new PluginKey<Dictated>('dictated');
+
+/** A dictation's words, drawn where it began and kept there as the person
+ *  edits around them; they are not part of the document. */
+const DictatedWords = Extension.create({
+  name: 'dictatedWords',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<Dictated>({
+        key: dictatedKey,
+        state: {
+          init: () => ({ at: null, words: '' }),
+          apply: (tr, value) => {
+            const next = tr.getMeta(dictatedKey) as Dictated | undefined;
+            if (next) return next;
+            return value.at === null ? value : { ...value, at: tr.mapping.map(value.at) };
+          },
+        },
+        props: {
+          decorations: (state) => {
+            const dictated = dictatedKey.getState(state);
+            if (!dictated || dictated.at === null || !dictated.words) return null;
+            const words = dictated.words;
+            return DecorationSet.create(state.doc, [
+              Decoration.widget(
+                dictated.at,
+                () => {
+                  const shown = document.createElement('span');
+                  shown.className = 'hs-composer-dictation';
+                  shown.textContent = words;
+                  return shown;
+                },
+                { key: words, side: 1 },
+              ),
+            ]);
+          },
+        },
+      }),
+    ];
+  },
+});
+
+/** Text as it goes in at a place: with a space before it where the place
+ *  follows a word. */
+function spacedAt(doc: PmNode, at: number, text: string): string {
+  const before = doc.textBetween(Math.max(0, at - 1), at, ' ', ' ');
+  return before && !/\s/.test(before) ? ` ${text}` : text;
+}
+
 /** A line break reads as one; a chip as a character no query holds. */
 const leafText = (node: PmNode) => (node.type.name === 'hardBreak' ? '\n' : '￼');
 
@@ -242,6 +303,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
     const latest = useRef(props);
     latest.current = props;
     const [empty, setEmpty] = useState(true);
+    const [dictated, setDictated] = useState(false);
     const reported = useRef(props.draft);
     const editor = useEditor({
       immediatelyRender: true,
@@ -267,6 +329,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
           trailingNode: false,
         }),
         Chip,
+        DictatedWords,
       ],
       content: props.draft ?? '',
       editable: !props.disabled,
@@ -344,11 +407,25 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
           editor.commands.setContent(textDraft(text), { emitUpdate: true });
           editor.commands.focus('end');
         },
-        insertText: (text) => {
-          const { from } = editor.state.selection;
-          const before = editor.state.doc.textBetween(Math.max(0, from - 1), from, ' ', ' ');
-          const spaced = before && !/\s/.test(before) ? ` ${text}` : text;
-          editor.chain().focus().insertContent({ type: 'text', text: spaced }).run();
+        dictating: (words) => {
+          const { state } = editor;
+          const at =
+            words === null ? null : (dictatedKey.getState(state)?.at ?? state.selection.from);
+          const shown = at === null || !words ? '' : spacedAt(state.doc, at, words);
+          editor.view.dispatch(state.tr.setMeta(dictatedKey, { at, words: shown }));
+          setDictated(shown !== '');
+        },
+        settle: (text) => {
+          const { state } = editor;
+          const at = dictatedKey.getState(state)?.at ?? state.selection.from;
+          editor.view.dispatch(state.tr.setMeta(dictatedKey, { at: null, words: '' }));
+          setDictated(false);
+          if (!text) return;
+          editor
+            .chain()
+            .focus()
+            .insertContentAt(at, { type: 'text', text: spacedAt(editor.state.doc, at, text) })
+            .run();
         },
         insertChip: (range, chip) => {
           editor
@@ -372,7 +449,9 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
       <IconSource.Provider value={props.fileIcon}>
         <div className="hs-composer-field">
           <EditorContent editor={editor} />
-          {empty && <span className="hs-composer-placeholder">{props.placeholder}</span>}
+          {empty && !dictated && (
+            <span className="hs-composer-placeholder">{props.placeholder}</span>
+          )}
         </div>
       </IconSource.Provider>
     );

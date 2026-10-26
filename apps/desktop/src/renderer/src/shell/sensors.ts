@@ -15,7 +15,7 @@ import { client } from '../platform.ts';
 import type { PlatformState } from './platform.ts';
 import { remoteMessage } from './remote-error.ts';
 import { sensingWords } from './words.ts';
-import { pcm16, RATE } from './sound.ts';
+import { capture, loudness, pcm16, RATE } from './sound.ts';
 
 /** About half a second of sound at `RATE`. */
 const PART = 8_000;
@@ -31,13 +31,6 @@ export interface SensorsWindow {
   /** What runs now, the switch and the computers; null before the first
    *  reading. */
   state: SensorsState | null;
-}
-
-function loudness(samples: Float32Array): number {
-  let sum = 0;
-  for (const s of samples) sum += s * s;
-  const rms = Math.sqrt(sum / Math.max(1, samples.length));
-  return rms > 0 ? Math.max(-100, 20 * Math.log10(rms)) : -100;
 }
 
 function voiced(samples: Float32Array): boolean {
@@ -60,7 +53,7 @@ function pcmOf(samples: Float32Array): string {
 /** Opens the microphone or the device that carries the sound the
  *  computer plays, sends its parts, and answers how to stop it. */
 async function openSound(request: SensorRequest): Promise<() => void> {
-  const capture = String(request.args.capture);
+  const id = String(request.args.capture);
   let deviceId: string | undefined;
   if (request.args.source === 'capture.system-sound') {
     const devices = await navigator.mediaDevices.enumerateDevices();
@@ -77,24 +70,19 @@ async function openSound(request: SensorRequest): Promise<() => void> {
       autoGainControl: false,
     },
   });
-  const context = new AudioContext({ sampleRate: RATE });
-  const input = context.createMediaStreamSource(stream);
-  const processor = context.createScriptProcessor(4096, 1, 1);
-  let held = new Float32Array(0);
   let seq = 0;
   let ended = false;
+  let stopCapture = () => {};
   const end = (reason?: string) => {
     if (ended) return;
     ended = true;
-    processor.disconnect();
-    input.disconnect();
+    stopCapture();
     for (const track of stream.getTracks()) track.stop();
-    void context.close();
-    if (reason) void client.sensors.chunk(capture, { kind: 'ended', reason }).catch(() => {});
+    if (reason) void client.sensors.chunk(id, { kind: 'ended', reason }).catch(() => {});
   };
   const send = (part: Float32Array) => {
     void client.sensors
-      .chunk(capture, {
+      .chunk(id, {
         kind: 'audio',
         seq,
         pcm: pcmOf(part),
@@ -107,19 +95,12 @@ async function openSound(request: SensorRequest): Promise<() => void> {
       });
     seq += 1;
   };
-  processor.onaudioprocess = (event) => {
-    const samples = event.inputBuffer.getChannelData(0);
-    const joined = new Float32Array(held.length + samples.length);
-    joined.set(held);
-    joined.set(samples, held.length);
-    held = joined;
-    while (held.length >= PART) {
-      send(held.slice(0, PART));
-      held = held.slice(PART);
-    }
-  };
-  input.connect(processor);
-  processor.connect(context.destination);
+  try {
+    stopCapture = await capture(stream, PART, send);
+  } catch (e) {
+    for (const track of stream.getTracks()) track.stop();
+    throw e;
+  }
   for (const track of stream.getTracks()) {
     track.addEventListener('ended', () => end('The device stopped.'));
   }

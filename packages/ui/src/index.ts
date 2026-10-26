@@ -179,6 +179,7 @@ export {
   type ChatDraft,
   type ChatSource,
   type Dictation,
+  type DictationListener,
 } from './chat/Chat.js';
 export { SuggestionDrawer } from './chat/Dock.js';
 export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';

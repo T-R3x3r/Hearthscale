@@ -81,6 +81,7 @@ export type {
   ChatRecords,
   ChatSource,
   Dictation,
+  DictationListener,
 } from './source.js';
 export type { ChatContext } from './ChatComposer.js';
 

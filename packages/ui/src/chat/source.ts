@@ -37,11 +37,21 @@ export interface ChangedFile {
   opens?: string;
 }
 
-/** A dictation under way: `stop` ends the recording and answers the
- *  words the transcription model heard in it; `cancel` drops it. */
+/** A dictation under way: `stop` ends the recording and answers all the
+ *  words the transcription model heard in it once the last are in;
+ *  `cancel` drops it. */
 export interface Dictation {
   stop(): Promise<string>;
   cancel(): void;
+}
+
+/** What a dictation tells the composer while it runs. */
+export interface DictationListener {
+  /** The words heard so far, while the person speaks, where the model
+   *  hears the sound as it comes. */
+  heard(words: string): void;
+  /** The person has been silent so long that the dictation ends. */
+  silent(): void;
 }
 
 export interface ChatSource {
@@ -139,7 +149,7 @@ export interface ChatSource {
    *  the reason in words, which the composer shows as it is, when no
    *  transcription model serves the conversation's app or the microphone
    *  does not open. */
-  dictate?(): Promise<Dictation>;
+  dictate?(listener: DictationListener): Promise<Dictation>;
   attachFolder?(session: string, path: string, mode: 'read' | 'read-write'): Promise<void>;
   /** The connectors attached to the conversation's app, each on or off
    *  for it. */

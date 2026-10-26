@@ -229,12 +229,12 @@ export function useChat({
       takeFiles,
       attachHeld,
       pickFolder: () => window.hearthscale.pickFolder(),
-      dictate: async () => {
+      dictate: async (listener) => {
         const app = chatLive.current.app;
         if (!app) throw new Error('No app holds this conversation.');
         const transcription = chatLive.current.models?.appEffective[app]?.transcription;
         if (transcription?.card === null) throw new Error(transcription.reason);
-        return dictate(app);
+        return dictate(app, listener);
       },
       attachFolder: async (session, path, mode) => {
         await client.sessions.attachRoot(session, path, mode);
