@@ -10,10 +10,12 @@
 //! endpoints its entry names or else those its discovery finds, which
 //! reach only the hosts of those endpoints. The
 //! servers' tools, `ui://` views and resources are the app's. The app
-//! takes the tools its servers first list once it is enabled; a tool that
-//! is new or changed later waits until the app takes it at its level, as
-//! a connector's does. `app-servers.json` keeps each remote server's
-//! issuer and the tools each app took.
+//! takes the tools each of its servers first lists once it is enabled; a
+//! tool that is new or changed later waits until the app takes it at its
+//! level, as a connector's does. `app-servers.json` keeps each remote
+//! server's issuer and the tools the app took from each server, both by
+//! the server's address or entry, so an update that moves an entry in
+//! `mcp` moves neither a token nor a pin to another server.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -24,14 +26,12 @@ use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::secrets::KeychainStore;
 use consent::asks::Asks;
-use consent::ladder::review_runs;
 use consent::reviewer::Reviewer;
 use contract::app::{Manifest, McpServerDeclaration, RemoteMcpServer};
-use contract::authority::{AuthorityAct, PermissionLevel};
+use contract::authority::AuthorityAct;
 use contract::connectors::{AppServerInfo, ConnectorState, SecretSlot};
 use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
-use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind, ToolSummary};
 use fence::Fence;
 use jshost::channel::AppCard;
 use jshost::logins::{LoginAsk, LoginCaller, Logins};
@@ -47,6 +47,7 @@ use tokio_util::sync::CancellationToken;
 use toolkit::files::atomic_write;
 use toolkit::locked;
 
+use crate::changed::{Change, Deciders, summaries, take_changed};
 use crate::connectors::{Emit, tool_pin, unnamed_secret};
 use crate::oauth::logins::AppLogins;
 use crate::oauth::relay::{discovered, is_local};
@@ -61,14 +62,14 @@ struct SignedIn {
     hosts: Vec<String>,
 }
 
-/// What `app-servers.json` keeps.
+/// What `app-servers.json` keeps, each by the key of its server.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 struct Kept {
-    /// Where each remote server signed in, by `<app>/<index>`.
+    /// Where each remote server signed in.
     #[serde(default)]
     issuers: BTreeMap<String, SignedIn>,
-    /// The tools each app took from its servers: app, then tool name, then
-    /// the pin of the tool as the app took it.
+    /// The tools the app took from each server that listed its tools: tool
+    /// name, then the pin of the tool as the app took it.
     #[serde(default)]
     pins: BTreeMap<String, BTreeMap<String, String>>,
 }
@@ -95,16 +96,18 @@ fn hosts_of_endpoints(endpoints: &[Option<&String>]) -> Vec<String> {
     hosts
 }
 
-fn server_key(app: &str, index: usize) -> String {
-    format!("{app}/{index}")
-}
-
 /// The words a server is named by: its address or its entry.
 fn server_words(declaration: &McpServerDeclaration) -> String {
     match declaration {
         McpServerDeclaration::Remote(remote) => remote.url.clone(),
         McpServerDeclaration::Bundled(bundled) => bundled.entry.clone(),
     }
+}
+
+/// The key of an app's server in `app-servers.json`: the app, and the
+/// server's address or entry.
+fn server_key(app: &str, words: &str) -> String {
+    format!("{app}/{words}")
 }
 
 /// A sign-in card of an app's server, raised outside any conversation.
@@ -298,7 +301,7 @@ impl AppServers {
                     let app = listed.clone();
                     Box::pin(async move {
                         if let Some(servers) = me.upgrade() {
-                            servers.adopt(&app).await;
+                            servers.adopt(&app, index).await;
                         }
                     })
                 })),
@@ -319,7 +322,7 @@ impl AppServers {
         let logins = self.options.logins.clone();
         let signed_in = locked(&self.kept)
             .issuers
-            .get(&server_key(app, index))
+            .get(&server_key(app, &remote.url))
             .cloned();
         let owner = app.to_string();
         let me = self.me.clone();
@@ -493,7 +496,7 @@ impl AppServers {
         let prefix = format!("{app}/");
         {
             let mut kept = locked(&self.kept);
-            kept.pins.remove(app);
+            kept.pins.retain(|key, _| !key.starts_with(&prefix));
             kept.issuers.retain(|key, _| !key.starts_with(&prefix));
         }
         self.save();
@@ -501,18 +504,34 @@ impl AppServers {
 
     // ---- The tools the app took -------------------------------------------
 
+    /// The key of each server of the app, by index.
+    fn keys_of(&self, app: &str) -> Vec<String> {
+        self.options
+            .catalogue
+            .manifest(app)
+            .and_then(|m| m.mcp)
+            .unwrap_or_default()
+            .iter()
+            .map(|declaration| server_key(app, &server_words(declaration)))
+            .collect()
+    }
+
     /// The tools the app's servers list now that the app has not taken as
-    /// they are, each with the index of its server. Until the app holds
-    /// its first listing, nothing waits.
+    /// they are, each with the index of its server. Nothing of a server
+    /// waits until the app holds that server's first listing.
     fn waiting(&self, app: &str) -> Vec<(LiveTool, usize)> {
+        let keys = self.keys_of(app);
         let tools = self.tools(app);
         let kept = locked(&self.kept);
-        let Some(pins) = kept.pins.get(app) else {
-            return Vec::new();
-        };
         tools
             .into_iter()
-            .filter(|(t, _, _)| pins.get(&t.name).map(String::as_str) != Some(tool_pin(t).as_str()))
+            .filter(|(t, _, index)| {
+                keys.get(*index)
+                    .and_then(|key| kept.pins.get(key))
+                    .is_some_and(|pins| {
+                        pins.get(&t.name).map(String::as_str) != Some(tool_pin(t).as_str())
+                    })
+            })
             .map(|(t, _, index)| (t, index))
             .collect()
     }
@@ -522,22 +541,36 @@ impl AppServers {
         self.waiting(app).into_iter().map(|(t, _)| t.name).collect()
     }
 
-    /// A server listed its tools. An app that holds no listing yet takes
-    /// the tools once every server of it has listed, which its enable card
-    /// covered; after that, it decides on the tools that changed.
-    async fn adopt(&self, app: &str) {
-        let first = !locked(&self.kept).pins.contains_key(app);
-        if !first {
-            self.decide(app).await;
+    /// A server listed its tools. The app takes the first listing of each
+    /// server as it is, which its enable card, or the review of the update
+    /// that named the server, covered; after that, it decides on the tools
+    /// that changed.
+    async fn adopt(&self, app: &str, index: usize) {
+        let Some(key) = self.keys_of(app).into_iter().nth(index) else {
             return;
-        }
-        if self.servers_of(app).iter().all(|s| s.listed()) {
-            let all: Vec<(LiveTool, usize)> = self
-                .tools(app)
-                .into_iter()
-                .map(|(t, _, index)| (t, index))
-                .collect();
-            self.pin(app, &all, PrincipalRef::Core);
+        };
+        let listed: Vec<(LiveTool, usize)> = self
+            .tools(app)
+            .into_iter()
+            .filter(|(_, _, i)| *i == index)
+            .map(|(t, _, i)| (t, i))
+            .collect();
+        let first = {
+            let mut kept = locked(&self.kept);
+            let first = !kept.pins.contains_key(&key);
+            if first {
+                let pins = listed
+                    .iter()
+                    .map(|(t, _)| (t.name.clone(), tool_pin(t)))
+                    .collect();
+                kept.pins.insert(key, pins);
+            }
+            first
+        };
+        if first {
+            self.pin(app, &listed, PrincipalRef::Core);
+        } else {
+            self.decide(app).await;
         }
     }
 
@@ -554,88 +587,23 @@ impl AppServers {
     }
 
     async fn take(&self, app: &str, waiting: Vec<(LiveTool, usize)>) {
-        let level = self.options.levels.level_for(app);
-        if matches!(level, PermissionLevel::Bypass | PermissionLevel::Skip) {
-            self.pin(app, &waiting, PrincipalRef::Core);
-            return;
-        }
+        let options = &self.options;
         let servers = self.words_of(app, &waiting).join(", ");
-        if level == PermissionLevel::Auto {
-            let tools = waiting
-                .iter()
-                .map(|(t, _)| format!("{}: {}", t.name, t.description))
-                .collect::<Vec<_>>()
-                .join("\n");
-            let action = format!(
-                "The MCP server {servers} of {app} added or changed these tools, which {app}'s agent would call:\n{tools}"
-            );
-            let verdict = self
-                .options
-                .reviewer
-                .review(app, None, &action, &CancellationToken::new())
-                .await
-                .ok();
-            let taken = verdict.as_ref().is_some_and(review_runs);
-            let words = match &verdict {
-                Some(verdict) if taken => format!(
-                    "{app} takes its servers' changed tools, as the review allowed ({})",
-                    verdict.reason
-                ),
-                Some(verdict) => format!(
-                    "{app} keeps the tools it took: the review refused ({})",
-                    verdict.reason
-                ),
-                None => format!("{app} keeps the tools it took: no review was obtained"),
-            };
-            self.options.log.write(
-                &format!("app:{app}"),
-                if taken {
-                    LogLevel::Info
-                } else {
-                    LogLevel::Warn
-                },
-                &words,
-            );
-            if taken {
-                self.pin(app, &waiting, PrincipalRef::Core);
-            }
-            return;
-        }
-        let principal = PrincipalRef::App {
-            id: app.to_string(),
+        let deciders = Deciders {
+            levels: &options.levels,
+            reviewer: &options.reviewer,
+            asks: &options.asks,
+            log: options.log.as_ref(),
         };
-        let resolution = self
-            .options
-            .asks
-            .ask_outside(OutsideCard {
-                kind: AskKind::Core(CoreAskKind::ConnectorTools),
-                principal: principal.clone(),
-                chain: vec![principal.clone()],
-                facts: AskFacts {
-                    connector: Some(servers),
-                    tools: Some(
-                        waiting
-                            .iter()
-                            .map(|(t, _)| ToolSummary {
-                                name: t.name.clone(),
-                                description: t.description.clone(),
-                            })
-                            .collect(),
-                    ),
-                    ..AskFacts::default()
-                },
-                options: vec![AskOption {
-                    id: "yes".into(),
-                    label: "Accept these tools".into(),
-                    pick: None,
-                    grant: None,
-                }],
-                deadline: None,
-                signal: CancellationToken::new(),
-            })
-            .await;
-        if resolution.allow {
-            let by = resolution.answered_by.unwrap_or(principal);
+        let change = Change {
+            app,
+            tools: summaries(waiting.iter().map(|(t, _)| t)),
+            changed_by: format!("The MCP server {servers} of {app}"),
+            server: servers,
+            taken: "its servers' changed tools",
+            source: format!("app:{app}"),
+        };
+        if let Some(by) = take_changed(deciders, change).await {
             self.pin(app, &waiting, by);
         }
     }
@@ -661,11 +629,16 @@ impl AppServers {
     }
 
     fn pin(&self, app: &str, tools: &[(LiveTool, usize)], by: PrincipalRef) {
+        let keys = self.keys_of(app);
         {
             let mut kept = locked(&self.kept);
-            let pins = kept.pins.entry(app.to_string()).or_default();
-            for (t, _) in tools {
-                pins.insert(t.name.clone(), tool_pin(t));
+            for (t, index) in tools {
+                if let Some(key) = keys.get(*index) {
+                    kept.pins
+                        .entry(key.clone())
+                        .or_default()
+                        .insert(t.name.clone(), tool_pin(t));
+                }
             }
         }
         self.save();
@@ -801,7 +774,7 @@ impl AppServers {
                 continue;
             }
             locked(&self.kept).issuers.insert(
-                server_key(app, index),
+                server_key(app, &remote.url),
                 SignedIn {
                     issuer: found.issuer,
                     hosts,

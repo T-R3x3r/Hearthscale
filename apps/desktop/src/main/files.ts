@@ -20,6 +20,10 @@ const PREVIEW_HEIGHT = 128;
 /** How many kinds of file the icon cache holds. */
 const ICON_KINDS = 256;
 
+/** The alternate data stream Windows reads as a file's Mark of the Web:
+ *  zone 3 is the internet. */
+const INTERNET_ZONE = '[ZoneTransfer]\r\nZoneId=3\r\n';
+
 /** A name made safe to write: no folders, no characters a file system
  *  refuses. */
 export const fileName = (name: string) =>
@@ -116,7 +120,10 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
   });
 
   // A copy opens under the extension its type names, and only a type the
-  // system shows without running it opens at all.
+  // system shows without running it opens at all. On Windows the copy
+  // carries the mark of a file from the internet, so Office opens it in
+  // Protected View with its macros blocked and SmartScreen checks a program
+  // inside an archive.
   answer('hs:asset:open', async (_event, asset: unknown, name: unknown) => {
     if (typeof asset !== 'string' || !ASSET_ID.test(asset) || typeof name !== 'string')
       return false;
@@ -128,6 +135,9 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     const stem = basename(fileName(name), extname(name)) || 'file';
     const file = join(folder, `${stem}${extension}`);
     await writeFile(file, new Uint8Array(await answer.arrayBuffer()));
+    if (process.platform === 'win32') {
+      await writeFile(`${file}:Zone.Identifier`, INTERNET_ZONE);
+    }
     return (await shell.openPath(file)) === '';
   });
 }

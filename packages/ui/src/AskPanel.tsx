@@ -44,6 +44,9 @@ export interface AskPanelProps {
   /** The asking app's `environment.network`, the hosts a form's pictures
    *  may come from. */
   network: string[];
+  /** The host's read of a form's picture from the network: the bytes at
+   *  its `https:` address, with no redirect followed, as a `data:` one. */
+  readPicture?(src: string): Promise<string>;
   /** The helper conversation the request was raised in, by its title. */
   helper?: string;
   /** The conversation the request belongs to, by its title, where the
@@ -373,6 +376,7 @@ export function AskPanel({
   onPick,
   onPickOwn,
   renderPreview,
+  readPicture,
 }: AskPanelProps) {
   const { facts } = ask;
   const question = ask.kind === 'question' || ask.kind.startsWith('app:');
@@ -552,6 +556,7 @@ export function AskPanel({
               onSubmit={() => chooseRef.current(first)}
               {...(onPickOwn && { onPickOwn })}
               {...(renderPreview && { onPreview: openPreview })}
+              {...(readPicture && { readPicture })}
             />
           )}
           {preview && (

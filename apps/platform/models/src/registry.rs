@@ -678,7 +678,7 @@ impl Inner {
         if let Some(card) = paired {
             let label = self.label(&card.provider);
             return format!(
-                "{subject}, and none is on {label} yet. Ask {label} for one from the model picker; it installs once the person there approves."
+                "{subject}, and none is on {label} yet. Press Ask {label} on one in the model picker; it installs once the person there approves."
             );
         }
         format!("{subject}, and no provider offers one. Add a provider in Settings, Providers.")

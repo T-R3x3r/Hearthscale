@@ -76,7 +76,16 @@ sign in at https://accounts.example.com/authorize?response_type=code&client_id=â
 mail-sorter is signed in to https://accounts.example.com
 ```
 
-The command waits for the app's sign-in card, which the app raises when its backend calls `ctx.oauth.login`. The terminal asks the same question as the card; an open desktop window shows the card as well, and the first answer counts. Then the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this computer. A no ends the sign-in and the command exits with 1.
+The command waits for the app's sign-in card, which the app raises when its backend calls `ctx.oauth.login` or when one of its remote MCP servers waits for a sign-in. The terminal asks the same question as the card; an open desktop window shows the card as well, and the first answer counts. When a window answers first, the command stops asking and exits with 1. After a yes, the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this computer. A no ends the sign-in and the command exits with 1.
+
+A service that signs in with a code shows the code instead:
+
+```text
+open https://github.com/login/device and enter the code WDJB-MJHT
+mail-sorter is signed in to https://github.com
+```
+
+The command exits once the service confirms the code, or with 1 when the code expires first.
 
 ## Package a release (`pack`) {#pack}
 

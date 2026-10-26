@@ -33,10 +33,9 @@ use authority::secrets::KeychainStore;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use consent::asks::Asks;
-use consent::ladder::review_runs;
 use consent::reviewer::Reviewer;
 use contract::app::{Manifest, McpServerDeclaration, Schemed};
-use contract::authority::{AuthorityAct, PermissionLevel};
+use contract::authority::AuthorityAct;
 use contract::connectors::{
     ConnectorBinding, ConnectorConfig, ConnectorInfo, ConnectorState, ConnectorTool,
     ConnectorTransport, SchemedIcon, SecretSlot,
@@ -44,11 +43,9 @@ use contract::connectors::{
 use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
 use contract::schema::True;
-use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind, ToolSummary};
 use fence::Fence;
 use indexmap::IndexMap;
 use jshost::servers::{ServerSpec, Servers};
-use ports::policy::OutsideCard;
 use ports::tools::RemoteRun;
 use ports::{Log, LogLevel};
 use reqwest::header::{HeaderName, HeaderValue};
@@ -64,6 +61,7 @@ use toolkit::js;
 use toolkit::kinds::media_type_of;
 use toolkit::locked;
 
+use crate::changed::{Change, Deciders, summaries, take_changed};
 use crate::names::model_names;
 use crate::oauth::relay::{OAuthRelay, OAuthRelayOptions};
 use crate::sdk::{ensure_sdk, link_sdk};
@@ -1075,90 +1073,22 @@ impl Connectors {
     }
 
     async fn take(&self, id: &str, app: &str, waiting: Vec<LiveTool>) {
-        let level = self.options.levels.level_for(app);
-        if matches!(level, PermissionLevel::Bypass | PermissionLevel::Skip) {
-            self.pin_for(id, app, &waiting, PrincipalRef::Core);
-            return;
-        }
-        let tools = waiting
-            .iter()
-            .map(|t| format!("{}: {}", t.name, t.description))
-            .collect::<Vec<_>>()
-            .join("\n");
-        if level == PermissionLevel::Auto {
-            let action = format!(
-                "The connector {id} added or changed these tools, which {app}'s agent would call:\n{tools}"
-            );
-            let verdict = self
-                .options
-                .reviewer
-                .review(app, None, &action, &CancellationToken::new())
-                .await
-                .ok();
-            let taken = verdict.as_ref().is_some_and(review_runs);
-            let (level, words) = match &verdict {
-                Some(verdict) if taken => (
-                    LogLevel::Info,
-                    format!(
-                        "{app} takes the changed tools, as the review allowed ({})",
-                        verdict.reason
-                    ),
-                ),
-                Some(verdict) => (
-                    LogLevel::Warn,
-                    format!(
-                        "{app} keeps the tools it took: the review refused ({})",
-                        verdict.reason
-                    ),
-                ),
-                None => (
-                    LogLevel::Warn,
-                    format!("{app} keeps the tools it took: no review was obtained"),
-                ),
-            };
-            self.options
-                .log
-                .write(&format!("connector:{id}"), level, &words);
-            if taken {
-                self.pin_for(id, app, &waiting, PrincipalRef::Core);
-            }
-            return;
-        }
-        let principal = PrincipalRef::App {
-            id: app.to_string(),
+        let options = &self.options;
+        let deciders = Deciders {
+            levels: &options.levels,
+            reviewer: &options.reviewer,
+            asks: &options.asks,
+            log: options.log.as_ref(),
         };
-        let resolution = self
-            .options
-            .asks
-            .ask_outside(OutsideCard {
-                kind: AskKind::Core(CoreAskKind::ConnectorTools),
-                principal: principal.clone(),
-                chain: vec![principal.clone()],
-                facts: AskFacts {
-                    connector: Some(id.to_string()),
-                    tools: Some(
-                        waiting
-                            .iter()
-                            .map(|t| ToolSummary {
-                                name: t.name.clone(),
-                                description: t.description.clone(),
-                            })
-                            .collect(),
-                    ),
-                    ..AskFacts::default()
-                },
-                options: vec![AskOption {
-                    id: "yes".into(),
-                    label: "Accept these tools".into(),
-                    pick: None,
-                    grant: None,
-                }],
-                deadline: None,
-                signal: CancellationToken::new(),
-            })
-            .await;
-        if resolution.allow {
-            let by = resolution.answered_by.unwrap_or(principal);
+        let change = Change {
+            app,
+            tools: summaries(&waiting),
+            server: id.to_string(),
+            changed_by: format!("The connector {id}"),
+            taken: "the changed tools",
+            source: format!("connector:{id}"),
+        };
+        if let Some(by) = take_changed(deciders, change).await {
             self.pin_for(id, app, &waiting, by);
         }
     }

@@ -2,10 +2,10 @@
  * The shell renderer's one bridge to this machine: the platform through
  * the main process's relay, the daemon's and the Server's states, the
  * appearance, theme, keybinding and onboarding files, and what only the
- * main process can do: the pickers, file icons and saves, notifications,
- * a connector sign-in's loopback, a browser page's capture and waking,
- * the usage events, the updates, the quit, and the window's caption and
- * zoom.
+ * main process can do: the pickers, file icons and saves, a form card's
+ * pictures from the network, notifications, a connector sign-in's
+ * loopback, a browser page's capture and waking, the usage events, the
+ * updates, the quit, and the window's caption and zoom.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -228,6 +228,9 @@ const bridge = {
     open: (asset: string, name: string): Promise<boolean> =>
       ipcRenderer.invoke('hs:asset:open', asset, name),
   },
+  /** A form card's picture from the network, read with no redirect, as a
+   *  `data:` address. */
+  formPicture: (src: string): Promise<string> => ipcRenderer.invoke('hs:form-picture', src),
   /** The views the shell frames: saves a file a view hands over where the
    *  person picks; opens the system's picker for a view's app, whose pick
    *  becomes a grant and a mount; and the offline switch, which takes every

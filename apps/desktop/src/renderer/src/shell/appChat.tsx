@@ -99,6 +99,7 @@ export function AppChat({
               providers={models.providers}
               {...(serverStarting && { waiting: 'Starting the Server…' })}
               downloads={downloads}
+              asked={chosen.asked}
               onPick={chosen.pick}
               onDownload={chosen.download}
             />

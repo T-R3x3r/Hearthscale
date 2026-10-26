@@ -63,6 +63,13 @@ beside the Server. Approve the connection on that computer. See
 Its models appear under **Other computers**; **Detach** removes the connection.
 Using its models grants no access to its files or shell.
 
+In the model picker, a model that computer's Server offers but has not
+installed shows **Ask** with the computer's name, and so does the app's
+settings page when the app has no model it can run. Choose it to send an
+install request; until someone at that computer approves it, the model shows
+**Waiting for** and the computer's name. See
+[Install requests](/docs/server/sharing/requests).
+
 ## Set default models {#defaults}
 
 Under **Defaults**, choose a model for each role or **Automatic**:

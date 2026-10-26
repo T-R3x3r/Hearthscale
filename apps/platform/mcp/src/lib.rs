@@ -6,6 +6,7 @@
 //! them through.
 
 mod app_servers;
+mod changed;
 mod connectors;
 mod names;
 mod oauth;
