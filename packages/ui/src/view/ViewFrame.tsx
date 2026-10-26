@@ -959,10 +959,13 @@ export function ViewFrame({
       : () => {};
     const unhearSlots =
       latest.current.slots?.listen((note) => {
-        if (!disposed)
-          void protocolOf(bridge)
-            .notification(note)
-            .catch(() => undefined);
+        if (disposed) return;
+        // A key the view takes from its page gives the view the keyboard,
+        // as a press inside the view does.
+        if (note.method === 'hearthscale/web/key') frame.focus();
+        void protocolOf(bridge)
+          .notification(note)
+          .catch(() => undefined);
       }) ?? (() => {});
     const transport = new FrameTransport(frame.contentWindow);
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));

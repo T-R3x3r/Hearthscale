@@ -23,6 +23,7 @@ import {
   type AppRecord,
   type HostSlot,
   type HostSlotNotification,
+  type WebContact,
   type WebDownload,
   type WebElement,
   type WebPageState,
@@ -236,6 +237,9 @@ export function WebSurface({
         className="hs-web-page"
         partition={`persist:web-${app}`}
         src={src}
+        // A popup with a size of its own, as a sign-in opens, opens as a
+        // window of the main process, which keeps its opener.
+        allowpopups={'' as never}
       />
       {failure && <PageFailed failure={failure} page={ref} />}
     </>
@@ -404,8 +408,9 @@ function TabPage({
         className="hs-tab-page"
         partition={`persist:web-${app}`}
         src={src}
-        // A page's popups and links that open a window become tabs of its
-        // view's surface; the main process opens none.
+        // A page's links that open a window become tabs of its view's
+        // surface; a popup with a size of its own opens as a window of the
+        // main process, which keeps its opener.
         allowpopups={'' as never}
         data-placed={slot ? 'true' : 'false'}
         data-covered={covered ? 'true' : 'false'}
@@ -437,6 +442,9 @@ export function reaches(app: AppRecord, url: string): boolean {
     return false;
   }
 }
+
+/** A key as the keybindings write it: its modifiers, then the key. */
+const KEY = /^(?:(?:Control|Shift|Alt|Meta)\+)*[^+\s]+$/;
 
 /** The latest word of each download of this window, by app and id, so a
  *  view that starts later hears the downloads it missed. */
@@ -689,6 +697,30 @@ export function useTabPage({
       case 'hearthscale/web/downloads':
         await window.hearthscale.webDownloads(record.id, params.ask === true);
         return {};
+      case 'hearthscale/web/downloads-folder':
+        return { folder: await window.hearthscale.webDownloadsFolder(record.id) };
+      case 'hearthscale/web/set-downloads-folder':
+        if (!clicked) throw new Error('the downloads folder is set on a click inside the view');
+        return {
+          folder: await window.hearthscale.webSetDownloadsFolder(record.id, params.pick === true),
+        };
+      case 'hearthscale/web/keys': {
+        const keys = params.keys;
+        if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string' && KEY.test(k))) {
+          throw new Error('keys is a list of keys as the keybindings write them, as Control+F');
+        }
+        await window.hearthscale.webKeys(record.id, keys as string[]);
+        return {};
+      }
+      case 'hearthscale/web/contact':
+        return { contact: await window.hearthscale.webContact(record.id) };
+      case 'hearthscale/web/set-contact':
+        if (!clicked) throw new Error('contact details are kept on a click inside the view');
+        await window.hearthscale.webSetContact(
+          record.id,
+          (params.contact ?? null) as WebContact | null,
+        );
+        return {};
       case 'hearthscale/web/download': {
         if (!clicked) throw new Error('a download is opened on a click inside the view');
         const action = params.action;
@@ -730,6 +762,18 @@ export function useTabPage({
           method: 'hearthscale/web/download',
           params: { ...note.download, mine },
         });
+      }),
+    [tab],
+  );
+
+  // A key the app's views take, pressed while the tab's page had the
+  // keyboard, reaches the view.
+  useEffect(
+    () =>
+      window.hearthscale.onWebKey((contents, key) => {
+        if (panels.webPages.tabOf(contents) === tab) {
+          live.current.tell({ method: 'hearthscale/web/key', params: { key } });
+        }
       }),
     [tab],
   );

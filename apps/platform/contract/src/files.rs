@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
-use crate::schema::JsNumber;
+use crate::schema::{JsNumber, True};
 
 /// One folder as `GET /fs/list` answers it.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -24,6 +24,8 @@ pub struct FsRead {
     pub size: JsNumber,
     pub binary: bool,
     pub text: Option<String>,
+    /// Set when the text holds only the file's first part.
+    pub cut: Option<True>,
 }
 
 /// One path `/fs/find` found: the handle of the root it lies in, the name
@@ -70,13 +72,15 @@ pub struct VcsDiff {
 }
 
 /// What a patch compares: the working tree with the index, the index with
-/// `HEAD`, or the current branch with a base.
+/// `HEAD`, the current branch with a base from where they part, or one
+/// commit with its first parent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum VcsScope {
     Working,
     Staged,
     Branch,
+    Commit,
 }
 
 /// `GET /vcs/diff`: one scope's patch of a repository.
@@ -87,19 +91,46 @@ pub struct VcsDiffQuery {
     pub scope: VcsScope,
     /// The ref a `branch` scope compares the current branch against.
     pub base: Option<String>,
+    /// The full id of the commit a `commit` scope reads.
+    pub commit: Option<String>,
     /// Root-relative pathspecs the patch is narrowed to.
     pub paths: Option<Vec<String>>,
 }
 
 /// `GET /vcs/file`: one file whole, as a scope's new side holds it, which
 /// the diff panel's unmodified runs are read from: the working tree's copy
-/// for `working`, the index's for `staged` and `HEAD`'s for `branch`.
+/// for `working`, the index's for `staged`, `HEAD`'s for `branch` and the
+/// commit's for `commit`.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct VcsFileQuery {
     pub root: String,
     pub scope: VcsScope,
+    /// The full id of the commit a `commit` scope reads.
+    pub commit: Option<String>,
     /// Relative to the repository's top, as the patch names it.
     pub path: String,
+}
+
+/// `GET /vcs/log`: the commits of the current branch that a base does not
+/// hold, newest first.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct VcsLog {
+    pub commits: Vec<VcsCommit>,
+    /// The branch holds more commits than the log answers.
+    pub truncated: bool,
+}
+
+/// One commit as a log lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct VcsCommit {
+    /// The commit's full id.
+    pub sha: String,
+    /// The first line of its message.
+    pub subject: String,
+    pub author: String,
+    /// When it was made, as an ISO 8601 date.
+    pub date: String,
 }
 
 /// One file whole, as a scope's new side holds it.

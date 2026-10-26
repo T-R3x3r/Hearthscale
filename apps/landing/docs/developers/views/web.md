@@ -64,8 +64,8 @@ The page remains visible through transparent areas but receives no pointer
 events. See [Draw over a slot](/docs/developers/views/slots#cover).
 
 The [web bridge reference](/docs/developers/reference/bridge#web) lists
-navigation, search, zoom, capture, emulation, tabs, printing, downloads and
-password methods. Device dimensions and scale must be positive; oversized
+navigation, search, zoom, capture, emulation, tabs, printing, keys,
+downloads, password and contact methods. Device dimensions and scale must be positive; oversized
 viewports scale to fit. `open-tab` requires a click, `tab` placement, a
 declared host and state of at most 65,536 UTF-16 code units.
 
@@ -77,18 +77,34 @@ state. Before that, page methods fail with `the tab has loaded no page`.
 Only views in their own rail or tab placement have pages. Result views,
 moved results, quick-action views and modals do not.
 
-### Links, downloads and passwords {#links-downloads-passwords}
+### Links, popups and keys {#links-popups-keys}
 
 Links targeting a new window open another tab of the same surface. This
-requires `tab` placement and a declared host.
+requires `tab` placement and a declared host. A popup the page opens with a
+size of its own, as a sign-in does, opens as a window that keeps the page as
+its opener, on the same partition and network rules.
 
-Downloads use the system downloads folder unless the view requested a save
-picker. All the app's view tabs receive `hearthscale/web/download`.
+While the page has the keyboard, it receives every key except the shell's
+bindings and the keys the app's views name with `hearthscale/web/keys`, such
+as `Control+F` or `Meta+L`. A named key reaches the view of the page's tab as
+`hearthscale/web/key` instead.
+
+### Downloads, passwords and contact details {#downloads-passwords-contacts}
+
+Downloads go to the system downloads folder, or to a folder the user picks
+through `set-downloads-folder` on a click, unless the view requested a save
+picker. A picked folder that is gone asks where to save. All the app's view
+tabs receive `hearthscale/web/download`.
 
 Password APIs never return password values. A submitted sign-in form produces
 `hearthscale/web/password` unless that password is already saved. The view
 can offer `password-save` on a click; offers expire after ten minutes.
 Autofill requires the same origin and a user click or Tab into a form field.
+
+The view reads and keeps the user's contact details with `contact` and
+`set-contact`, in the system keychain. A click or Tab into a field whose
+`autocomplete` names a detail, in a form with no password field, fills that
+form's empty fields that name one.
 
 ## Network and device access {#the-network-and-the-devices}
 

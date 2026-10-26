@@ -92,6 +92,9 @@ pub struct Deps {
     pub settings: Arc<AppSettings>,
     pub readers: Arc<Readers>,
     pub surface: Arc<Surface>,
+    /// The windows' workspaces, where an app's own surface comes to the
+    /// front beside the conversation of a call.
+    pub workspace: Arc<dyn ports::workspace::Workspace>,
     /// The apps' sign-ins to services of their own.
     pub logins: Arc<dyn Logins>,
     /// The rooms the apps are in.
@@ -913,6 +916,20 @@ impl Hosts {
                     deps.models.cancel_job(id)
                 };
                 serde_json::to_value(job).map_err(|e| e.to_string())
+            }
+            "surfaces.show" => {
+                let Some(from) = call.and_then(|c| {
+                    c.context
+                        .authority_session
+                        .as_ref()
+                        .or(c.context.session.as_ref())
+                }) else {
+                    return Err(denied(
+                        "surfaces.show runs inside a conversation's tool call",
+                    ));
+                };
+                let surface = str_of(&params, "surface")?;
+                deps.workspace.open(from, app, surface).map(Value::String)
             }
             "surface.command" => {
                 needs(manifest, Uses::Surface)?;

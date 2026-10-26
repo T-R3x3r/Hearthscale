@@ -157,7 +157,7 @@ fn uses_of(method: &Method, path: &str) -> Option<Uses> {
         ("GET" | "PUT" | "DELETE", ["apps", _, "store", _]) => Uses::Store,
         ("GET", ["apps", _, "environment"]) => Uses::Roots,
         ("GET", ["fs", "list" | "read" | "raw"]) => Uses::Roots,
-        ("GET", ["vcs", "repo" | "refs" | "diff" | "file"]) => Uses::Roots,
+        ("GET", ["vcs", "repo" | "refs" | "log" | "diff" | "file"]) => Uses::Roots,
         ("POST", ["models", "complete"]) => Uses::Models,
         ("POST", ["models", "jobs"]) => Uses::Jobs,
         ("GET", ["models", "jobs", _]) => Uses::Jobs,

@@ -226,15 +226,23 @@ the view covers it. The main process holds the partition to the hosts the
 app declares in `environment.network` (`src/main/web-surfaces.ts`): every
 request, the top document's included, to another host is refused before
 it leaves the machine, and a page gets only the device capabilities the
-manifest declares. A window a page asks for goes to the shell
-(`hs:web-window`), which opens its address in a new tab of the view's
-surface. A page opens on the address its tab kept last, and names its
+manifest declares. A popup a page opens with a size of its own opens as
+a window of the main process on the same partition, which keeps the page
+as its opener, as a sign-in needs; any other window a page asks for goes
+to the shell (`hs:web-window`), which opens its address in a new tab of
+the view's surface. A key an app's views name with `hearthscale/web/keys`
+does not reach the page: the main process hands it to the shell
+(`hs:web-key`), which gives the view of the page's tab the key and the
+keyboard. A page opens on the address its tab kept last, and names its
 tab: its title, and its icon as a `data:` picture read on the partition
 (`hs:web-icon`). The shell's frame preload of the partition
 (`src/preload/web-page.ts`, in an isolated world) offers a password a
-form sends and fills a kept one; the keychain of the OS keeps them
-(`src/main/web-credentials.ts`), and a password is kept only on a click
-in the app's view.
+form sends and fills a kept one, and fills a form's contact fields with
+the person's contact details; the keychain of the OS keeps both
+(`src/main/web-credentials.ts`), and each is kept only on a click in the
+app's view. A page's downloads go to the folder the person picked for
+the app, which `shared/download-folders.json` keeps, else to the system's
+downloads folder.
 
 The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`) runs
 an app's commands on the page of its first surface placed in a tab or

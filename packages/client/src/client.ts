@@ -99,6 +99,7 @@ import type {
   VcsDiffQuery,
   VcsFile,
   VcsFileQuery,
+  VcsLog,
   VcsRefs,
   VcsRepo,
   WarmRequest,
@@ -340,6 +341,8 @@ export interface Client {
   vcs: {
     repo(path: string, app: string): Promise<VcsRepo | null>;
     refs(root: string, app: string): Promise<VcsRefs>;
+    /** The commits of the current branch that `base` does not hold. */
+    log(root: string, base: string, app: string): Promise<VcsLog>;
     diff(query: VcsDiffQuery, app: string): Promise<VcsDiff>;
     file(query: VcsFileQuery, app: string): Promise<VcsFile>;
   };
@@ -799,14 +802,19 @@ export function connect(
     vcs: {
       repo: (path, app) => call('GET', `/vcs/repo${query({ path, app })}`),
       refs: (root, app) => call('GET', `/vcs/refs${query({ root, app })}`),
+      log: (root, base, app) => call('GET', `/vcs/log${query({ root, base, app })}`),
       diff: (q, app) => {
         const search = new URLSearchParams({ root: q.root, scope: q.scope, app });
         if (q.base) search.set('base', q.base);
+        if (q.commit) search.set('commit', q.commit);
         for (const path of q.paths ?? []) search.append('paths', path);
         return call('GET', `/vcs/diff?${search.toString()}`);
       },
       file: (q, app) =>
-        call('GET', `/vcs/file${query({ root: q.root, scope: q.scope, path: q.path, app })}`),
+        call(
+          'GET',
+          `/vcs/file${query({ root: q.root, scope: q.scope, commit: q.commit, path: q.path, app })}`,
+        ),
     },
     terminals: {
       open: (body) => call('POST', '/terminals', body),

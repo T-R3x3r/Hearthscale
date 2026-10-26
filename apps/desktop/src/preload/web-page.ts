@@ -7,9 +7,12 @@
  * person presses one of its fields or moves into one with Tab; a focus
  * the page's own code moves fills nothing. The main process keeps the
  * passwords in the system's keychain and answers each frame only for its
- * own origin.
+ * own origin. In the same way it fills the empty fields of a form with no
+ * password field that name one of the person's contact details in their
+ * `autocomplete`, when the person reaches for one of them.
  */
 import { ipcRenderer } from 'electron';
+import type { WebContact } from '@hearthscale/contract';
 
 const declared = ipcRenderer.sendSync('hs:web-storage') as Record<string, string>;
 for (const [key, value] of Object.entries(declared)) localStorage.setItem(key, value);
@@ -50,10 +53,80 @@ function offer(password: HTMLInputElement | null): void {
 }
 
 /** Writes a field the way typing does, so the page's own code sees it. */
-function write(input: HTMLInputElement, value: string): void {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+function write(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  const prototype =
+    input instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** Picks the option of a list whose value or words are `value`, as a
+ *  person's pick does. */
+function choose(list: HTMLSelectElement, value: string): void {
+  const wanted = value.toLowerCase();
+  const option = [...list.options].find(
+    (o) => o.value.toLowerCase() === wanted || o.text.trim().toLowerCase() === wanted,
+  );
+  if (!option) return;
+  list.value = option.value;
+  list.dispatchEvent(new Event('input', { bubbles: true }));
+  list.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** Each contact detail a form names by the last token of a field's
+ *  `autocomplete`, as the person's details give it. */
+const CONTACT: Record<string, (c: WebContact) => string | undefined> = {
+  'given-name': (c) => c.givenName,
+  'family-name': (c) => c.familyName,
+  name: (c) => [c.givenName, c.familyName].filter(Boolean).join(' ') || undefined,
+  email: (c) => c.email,
+  tel: (c) => c.tel,
+  organization: (c) => c.organization,
+  'street-address': (c) => c.street,
+  'address-line1': (c) => c.street?.split('\n')[0],
+  'address-line2': (c) => c.street?.split('\n').slice(1).join(', ') || undefined,
+  'address-level2': (c) => c.city,
+  'address-level1': (c) => c.region,
+  'postal-code': (c) => c.postalCode,
+  'country-name': (c) => c.country,
+  country: (c) => c.country,
+};
+
+type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** The contact detail a field names; null for a field that names none. */
+function detailOf(at: EventTarget | null): string | null {
+  if (!(
+    at instanceof HTMLInputElement ||
+    at instanceof HTMLSelectElement ||
+    at instanceof HTMLTextAreaElement
+  )) {
+    return null;
+  }
+  const token = (at.getAttribute('autocomplete') ?? '').trim().toLowerCase().split(/\s+/).at(-1);
+  return token && token in CONTACT ? token : null;
+}
+
+/** Fills the empty fields that name a contact detail in the form a field
+ *  belongs to, or on a page with no form, with the details the keychain
+ *  keeps; a form with a password field is a sign-in's, and fills none. */
+function fillContact(field: EventTarget | null): void {
+  if (!detailOf(field)) return;
+  const scope = (field as FormField).form ?? document;
+  if (scope.querySelector('input[type=password]')) return;
+  void (ipcRenderer.invoke('hs:web-contact-fill') as Promise<WebContact | null>).then((contact) => {
+    if (!contact) return;
+    for (const each of scope.querySelectorAll<FormField>('input, select, textarea')) {
+      const detail = detailOf(each);
+      const value = detail ? CONTACT[detail]!(contact) : undefined;
+      if (!value || each.value) continue;
+      if (each instanceof HTMLSelectElement) choose(each, value);
+      else write(each, each instanceof HTMLTextAreaElement ? value : value.replace(/\n/g, ', '));
+    }
+  });
 }
 
 /** Fills an empty sign-in form that a field belongs to with the password
@@ -110,20 +183,24 @@ addEventListener(
   true,
 );
 
-// The person's press on a sign-in field, or a Tab press that moves the
-// focus into one, fills its form. A press or a key the page's own code
-// dispatches is not trusted.
+// The person's press on a sign-in or a contact field, or a Tab press that
+// moves the focus into one, fills its form. A press or a key the page's
+// own code dispatches is not trusted.
 addEventListener(
   'pointerdown',
   (e) => {
-    if (e.isTrusted && e.target instanceof HTMLInputElement) fill(e.target);
+    if (!e.isTrusted) return;
+    if (e.target instanceof HTMLInputElement) fill(e.target);
+    fillContact(e.target);
   },
   true,
 );
 addEventListener(
   'focusin',
   (e) => {
-    if (tabbing && e.target instanceof HTMLInputElement) fill(e.target);
+    if (!tabbing) return;
+    if (e.target instanceof HTMLInputElement) fill(e.target);
+    fillContact(e.target);
   },
   true,
 );

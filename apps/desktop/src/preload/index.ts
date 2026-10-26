@@ -17,6 +17,7 @@ import type {
   SensorRequest,
   TriggerState,
   ViewAppearance,
+  WebContact,
 } from '@hearthscale/contract';
 import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
@@ -399,6 +400,28 @@ const bridge = {
   /** Whether an app's downloads ask where to save them. */
   webDownloads: (app: string, ask: boolean): Promise<void> =>
     ipcRenderer.invoke('hs:web-downloads', app, ask),
+  /** The folder the person picked for an app's downloads; null for the
+   *  system's downloads folder. */
+  webDownloadsFolder: (app: string): Promise<string | null> =>
+    ipcRenderer.invoke('hs:web-downloads-folder', app),
+  /** Picks the folder of an app's downloads with the system's dialog, or
+   *  goes back to the system's downloads folder without `pick`; answers
+   *  the folder now. */
+  webSetDownloadsFolder: (app: string, pick: boolean): Promise<string | null> =>
+    ipcRenderer.invoke('hs:web-set-downloads-folder', app, pick),
+  /** The keys an app's views take from the app's pages. */
+  webKeys: (app: string, keys: string[]): Promise<void> =>
+    ipcRenderer.invoke('hs:web-keys', app, keys),
+  /** A key an app's view takes, pressed while a page had the keyboard;
+   *  the page is named by its contents id. */
+  onWebKey: (fn: (contents: number, key: string) => void): (() => void) =>
+    subscribe('hs:web-key', fn),
+  /** The contact details the keychain keeps for an app's pages. */
+  webContact: (app: string): Promise<WebContact | null> =>
+    ipcRenderer.invoke('hs:web-contact', app),
+  /** Keeps an app's contact details, or forgets them with null. */
+  webSetContact: (app: string, contact: WebContact | null): Promise<void> =>
+    ipcRenderer.invoke('hs:web-set-contact', app, contact),
   /** Opens, shows or cancels a download of an app's pages. */
   webDownload: (app: string, id: string, action: 'open' | 'show' | 'cancel'): Promise<void> =>
     ipcRenderer.invoke('hs:web-download', app, id, action),

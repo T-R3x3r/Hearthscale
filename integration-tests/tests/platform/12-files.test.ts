@@ -578,7 +578,7 @@ test('repo, refs and diff answer what git says about each scope', async () => {
     await daemon.raw('GET', `${base}&scope=all`),
     400,
     'invalid',
-    'scope is working, staged or branch',
+    'scope is working, staged, branch or commit',
   );
   isRefusal(await daemon.raw('GET', `${base}&scope=branch`), 400, 'invalid', 'base is required');
   for (const bad of ['--output=x', 'main~1', 'main^', 'a b', 'x:y']) {

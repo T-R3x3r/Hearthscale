@@ -87,8 +87,9 @@ jshost/worker/  `hearthscale-jshost`, the worker process: every V8 isolate
              through its channel; it is built beside `hearthp`
 files/       the routes under /fs and /vcs: a folder's listing, a file's
              head and bytes, the composer's search, and what `git` says
-             about a repository, with the deny-read set and, for a view,
-             its app's mounts
+             about a repository, a branch's commits and one commit's
+             change among it, with the deny-read set and, for a view, its
+             app's mounts
 terminals/   the person's own shell on a pseudo-terminal (portable-pty,
              ConPTY on Windows) and the routes under /terminals: the byte
              stream with its keepalive and bound queue, and a view's open
