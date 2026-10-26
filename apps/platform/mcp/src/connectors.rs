@@ -1344,10 +1344,6 @@ impl Connectors {
         true
     }
 
-    /// Switches an attachment off, or on again: off, the app gets none of
-    /// the connector's tools and keeps the attachment and its pins; on, it
-    /// decides on the tools that changed meanwhile. False when the
-    /// connector is not attached to the app.
     /// Keeps a connector's tools in every request of an app's agent, or
     /// leaves them to the bridge; answers whether the connector is attached
     /// to the app.
@@ -1376,6 +1372,10 @@ impl Connectors {
             .any(|b| b.app == app && b.connector == connector && b.loaded.is_some())
     }
 
+    /// Switches an attachment off, or on again: off, the app gets none of
+    /// the connector's tools and keeps the attachment and its pins; on, it
+    /// decides on the tools that changed meanwhile. False when the
+    /// connector is not attached to the app.
     pub fn set_disabled(&self, app: &str, connector: &str, disabled: bool) -> bool {
         {
             let mut grants = locked(&self.grants);

@@ -59,7 +59,7 @@ App updates install automatically. If the listed version differs from your insta
 
 If an update requests more access, the app stops and a notification appears. Click it to open the app's settings, where "This app asks for more than you approved:" lists the additional access, such as "Talks to the network: api.github.com". Choose **Accept and enable** to approve it.
 
-Theme updates apply without confirmation. When a listed connector changes, its page in **Settings → Connectors** offers **Re-install**.
+Theme updates apply without confirmation. Connector updates install automatically too, unless the new version asks for more access, such as another address or another place to sign in: then its page in **Settings → Connectors** offers **Update**, and nothing changes until you choose it. A connector you disconnected stays disconnected after an update.
 
 If a publisher archives a listing or Hearthscale removes it, your installed copy keeps working. Its settings page shows **No longer listed in the Marketplace**.
 

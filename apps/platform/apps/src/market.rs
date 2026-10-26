@@ -456,7 +456,8 @@ impl Market {
         let mcp = self.options.mcp.clone();
         let words = format!("the connector {id} {}", entry.version);
         self.run(&id, &words, async {
-            let was_on = mcp.connector_enabled(&id) == Some(true);
+            let held = mcp.connector_enabled(&id);
+            let was_on = held == Some(true);
             let target = mcp.connector_folder(&id);
             let stop = mcp.clone();
             let stopping = id.clone();
@@ -480,9 +481,22 @@ impl Market {
                     return Err(e);
                 }
             };
-            mcp.upsert_package(&manifest, by).await
+            // A connector the person switched off stays off through an
+            // update; a new one starts on.
+            mcp.upsert_package(&manifest, held.unwrap_or(true), by)
+                .await
         })
         .await
+    }
+
+    /// The consent facts of the connector package installed under `id`;
+    /// none when its folder does not read.
+    fn installed_facts(&self, id: &str) -> Option<Vec<String>> {
+        let folder = self.options.mcp.connector_folder(id);
+        let text = fs::read_to_string(folder.join("app.json")).ok()?;
+        let manifest = parse_manifest(serde_json::from_str(&text).ok()?).ok()?;
+        let files = folder_files(&folder).ok()?;
+        consent_facts(&manifest, &files).ok()
     }
 
     /// An app or a headless app: moved into `<data>/apps/<id>` and adopted.
@@ -519,7 +533,9 @@ impl Market {
 
     /// Installs every catalogue version that differs from the folder this
     /// machine took, an app's or a connector's, one after another; a
-    /// failure is a log line and the next one still runs.
+    /// failure is a log line and the next one still runs. A connector has
+    /// no review, so a version that asks for anything the installed one
+    /// does not waits for the person's Update.
     async fn apply_updates(&self) {
         let installed = self.cache().installed.clone();
         for id in installed {
@@ -545,6 +561,19 @@ impl Market {
                 "{id} {version} is installed and the catalogue lists {}",
                 package.artifact.version
             ));
+            if connector {
+                let wider = match self.installed_facts(&id) {
+                    Some(held) => package.facts.iter().any(|fact| !held.contains(fact)),
+                    None => true,
+                };
+                if wider {
+                    self.log(&format!(
+                        "{id} {} asks for more than {version}; it waits for the person's Update",
+                        package.artifact.version
+                    ));
+                    continue;
+                }
+            }
             let updated = if connector {
                 self.install_connector(&package, PrincipalRef::Core).await
             } else {

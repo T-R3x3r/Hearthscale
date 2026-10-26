@@ -162,5 +162,6 @@ the next call uses the new version.
 - More access: the app stops until the user accepts it in the app's settings.
 - Less access: the update applies immediately.
 - Themes update at startup and every six hours without asking.
-- Connectors stay at their installed version. Their settings show **Re-install**
-  when another version is available.
+- Connectors update the same way when the new version asks for nothing more.
+  One that asks for more waits until the user chooses **Update** in its
+  settings. A connector the user disconnected stays disconnected.

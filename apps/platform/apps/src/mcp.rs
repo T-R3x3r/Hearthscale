@@ -64,8 +64,13 @@ pub trait Mcp: Send + Sync {
     /// Switches a connector on again from the folder it has.
     async fn reconnect(&self, id: &str);
     /// Writes the configuration of a connector package whose checked
-    /// manifest lies in its folder.
-    async fn upsert_package(&self, manifest: &Manifest, by: PrincipalRef) -> Result<(), String>;
+    /// manifest lies in its folder, switched on or off as `enabled` says.
+    async fn upsert_package(
+        &self,
+        manifest: &Manifest,
+        enabled: bool,
+        by: PrincipalRef,
+    ) -> Result<(), String>;
     /// Attaches a connector to an app.
     async fn attach(&self, app: &str, connector: &str, by: PrincipalRef) -> Result<(), String>;
     /// Ends an absent app's sign-ins at their services; the words of what

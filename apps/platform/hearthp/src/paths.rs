@@ -73,6 +73,7 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
         "providers.json",
         "connectors.json",
         "connector-grants.json",
+        "app-servers.json",
         "memory.json",
         "projects.json",
         "market.json",

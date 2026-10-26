@@ -260,8 +260,14 @@ impl apps::mcp::Mcp for Mcp {
         self.connectors.reconnect(id).await;
     }
 
-    async fn upsert_package(&self, manifest: &Manifest, by: PrincipalRef) -> Result<(), String> {
-        let config = connector_config(manifest)?;
+    async fn upsert_package(
+        &self,
+        manifest: &Manifest,
+        enabled: bool,
+        by: PrincipalRef,
+    ) -> Result<(), String> {
+        let mut config = connector_config(manifest)?;
+        config.enabled = enabled;
         self.connectors.upsert(config, by, &[]).await
     }
 

@@ -349,6 +349,16 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
     for server in manifest.mcp.iter().flatten() {
         if let contract::app::McpServerDeclaration::Remote(remote) = server {
             facts.push(format!("mcp:{}", remote.url));
+            if let Some(oauth) = &remote.oauth {
+                let endpoints = &oauth.endpoints;
+                for endpoint in [&endpoints.authorization, &endpoints.device]
+                    .into_iter()
+                    .flatten()
+                    .chain([&endpoints.token])
+                {
+                    facts.push(format!("mcp-sign-in:{endpoint}"));
+                }
+            }
         }
     }
     if let Some(mentions) = &manifest.mentions {

@@ -176,7 +176,9 @@ removes it whenever the route sets the switch.
 
 A Hub download is an installation plan (`plans.rs`): one record under
 `<data>/plans/<digest>.json`, named by a digest of its owner, target, runtime
-and model. `prepared` until approved, `installing` while the engine install
+and model. A plan names its model as a Hugging Face file or as a row of this
+Server's catalogue, which is how a paired platform asks for a model the
+Server lacks. `prepared` until approved, `installing` while the engine install
 and the model pull it started run, then `ready` or `failed`; `cancelled`,
 `denied` and `expired` end it. A plan may name the build its model needs by
 repository and tag; a build the family does not list is read from that

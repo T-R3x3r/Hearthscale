@@ -31,11 +31,11 @@ import { problemWords } from './words.ts';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
-/** The press guard's clock: when each request was first drawn, where. */
 /** The hosts of a request no app's manifest names: none, one list for
  *  every draw so a form is not read again. */
 const NO_HOSTS: string[] = [];
 
+/** The press guard's clock: when each request was first drawn, where. */
 const shownAt = new Map<string, number>();
 const firstShown = (ask: string, place: string) => {
   const key = `${ask}:${place}`;

@@ -1420,7 +1420,14 @@ export function declaredFacts(manifest: Manifest): string[] {
   }
   for (const permission of manifest.permissions ?? []) facts.push(`permission:${permission}`);
   for (const server of manifest.mcp ?? []) {
-    if ('url' in server) facts.push(`mcp:${server.url}`);
+    if (!('url' in server)) continue;
+    facts.push(`mcp:${server.url}`);
+    const endpoints = server.oauth?.endpoints;
+    if (endpoints) {
+      for (const endpoint of [endpoints.authorization, endpoints.device, endpoints.token]) {
+        if (endpoint) facts.push(`mcp-sign-in:${endpoint}`);
+      }
+    }
   }
   if (manifest.mentions) facts.push(mentionsFact(manifest.mentions.tool));
   return facts.sort();
