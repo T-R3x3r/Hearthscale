@@ -14,10 +14,13 @@ Choose **Install** on its [Marketplace listing](/docs/marketplace), or open
 - **A server address**: enter a name and the publisher's HTTP or HTTPS address.
 - **A folder on this computer**: select the folder containing `app.json`.
   Hearthscale copies it and limits its network access to declared addresses.
-  Enter any required secret name and value; values stay in the system keychain.
 
 Choose **Install**. Local connectors cannot start programs or run commands
 entered in a form.
+
+If the connector's server needs secrets, such as an API key, enter them under
+**Secrets** on the connector's settings page and choose **Save secrets**. The
+values stay in the system keychain.
 
 ## Attach a connector to an app {#attach}
 

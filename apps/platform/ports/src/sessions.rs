@@ -24,6 +24,13 @@ pub struct Created {
     pub started_by: Option<PrincipalRef>,
 }
 
+/// A message kept beside a session's log, under the number of its file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeptMessage {
+    pub number: u64,
+    pub message: PostedMessage,
+}
+
 pub struct AppendOptions {
     pub by: PrincipalRef,
     pub origin: Origin,
@@ -110,13 +117,20 @@ pub trait SessionLog: Send + Sync {
     fn reply(&self, id: &str) -> Result<Option<ReplyDraft>, String>;
     /// Removes the kept words once the reply is in the log.
     fn drop_reply(&self, id: &str) -> Result<(), String>;
+    /// Keeps what the session's last turn saw, which the next turn compares,
+    /// in place of what was kept before.
+    fn keep_seen(&self, id: &str, seen: &serde_json::Value) -> Result<(), String>;
+    /// What the session's last turn saw, as kept; none before a first turn.
+    fn seen(&self, id: &str) -> Result<Option<serde_json::Value>, String>;
     /// Keeps a message posted to the session's running turn, after the
-    /// ones kept before it, until the log holds it: a crash keeps it.
-    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<(), String>;
-    /// The messages kept for the session, oldest first.
-    fn queued(&self, id: &str) -> Result<Vec<PostedMessage>, String>;
-    /// Removes the oldest kept message, once the log holds it.
-    fn pop_queued(&self, id: &str) -> Result<(), String>;
+    /// ones kept before it, until the log holds it: a crash keeps it. It
+    /// answers the number the message is kept under.
+    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<u64, String>;
+    /// The messages kept for the session, oldest first; a file that does
+    /// not parse is set aside and logged.
+    fn queued(&self, id: &str) -> Result<Vec<KeptMessage>, String>;
+    /// Removes the message kept under `number`, once the log holds it.
+    fn pop_queued(&self, id: &str, number: u64) -> Result<(), String>;
     /// Removes every kept message of the session.
     fn clear_queued(&self, id: &str) -> Result<(), String>;
     /// The sessions with a kept message.

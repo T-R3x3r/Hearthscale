@@ -1124,8 +1124,6 @@ impl AppState {
         }
     }
 
-    /// The address and bearer of the router that serves a family, for a
-    /// request proxied to it.
     /// Whether a model's own process, or its family's router, ended within
     /// the time: the router's status stream reports a child that ended a
     /// moment after the answer the child left unfinished.
@@ -1148,6 +1146,8 @@ impl AppState {
         }
     }
 
+    /// The address and bearer of the router that serves a family, for a
+    /// request proxied to it.
     pub async fn router_target(&self, kind: &str, path: &str) -> Result<(String, String)> {
         let routers = self.routers.lock().await;
         let router = routers.get(kind).ok_or_else(|| {

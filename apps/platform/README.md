@@ -69,7 +69,8 @@ fence/       the fence: the probe, each fenced command's policy and the
 jshost/      the JS host, the daemon's side: the worker process, started
              inside the fence, and one channel per isolate in it; the app
              backends' lifecycle (started on the first call, stopped idle
-             unless a service, restarted on a new mount); the methods a
+             unless a service, restarted on a new mount and after a crash,
+             with a pause that doubles while it keeps crashing); the methods a
              backend's `ctx` reaches, each gated by `uses` and the calling
              body's flags; the tool port that sends an app's tool calls to
              its backend; the cells `exec` programs run in; the surface

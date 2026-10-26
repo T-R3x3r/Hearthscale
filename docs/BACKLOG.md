@@ -72,6 +72,16 @@ person's decision or on a step outside the repository.
   the client's theme install use, and `hearthscale pack`) decodes CSS
   escapes, so an unquoted `u\72l(` passes as a remote source.
 
+## Faults in the daemon, the Server and views
+
+- **Kept messages after a full disk.** Messages kept beside a log whose
+  turn failed on a full disk wait for the next post or the next start;
+  nothing sends them when the disk has room again, and the conversation
+  shows no sign of them.
+- **A render job on a paired Server that comes back.** A render job of a
+  paired Server that has no endpoint at the daemon's start is cancelled at
+  a later start, not when the Server answers again in the same run.
+
 ## The release
 
 - **The first-party apps on their `main`.** The platform takes only

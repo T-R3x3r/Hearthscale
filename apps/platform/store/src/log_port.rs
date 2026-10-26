@@ -1,7 +1,9 @@
 //! The session store as the agent harness reads and appends to it.
 
 use contract::session::{Entry, EntryBody, PostedMessage, ReplyDraft, SessionCell, SessionProcess};
-use ports::sessions::{AppendOptions, CreateOptions, SessionLog, SessionState, Summary};
+use ports::sessions::{
+    AppendOptions, CreateOptions, KeptMessage, SessionLog, SessionState, Summary,
+};
 
 use crate::index::{ListOptions, SpawnedBy};
 use crate::sessions::{SessionStore, filed_project};
@@ -77,16 +79,24 @@ impl SessionLog for SessionStore {
         SessionStore::drop_reply(self, id).map_err(|e| e.to_string())
     }
 
-    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<(), String> {
+    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<u64, String> {
         SessionStore::push_queued(self, id, message).map_err(|e| e.to_string())
     }
 
-    fn queued(&self, id: &str) -> Result<Vec<PostedMessage>, String> {
+    fn keep_seen(&self, id: &str, seen: &serde_json::Value) -> Result<(), String> {
+        SessionStore::keep_seen(self, id, seen).map_err(|e| e.to_string())
+    }
+
+    fn seen(&self, id: &str) -> Result<Option<serde_json::Value>, String> {
+        SessionStore::seen(self, id).map_err(|e| e.to_string())
+    }
+
+    fn queued(&self, id: &str) -> Result<Vec<KeptMessage>, String> {
         SessionStore::queued(self, id).map_err(|e| e.to_string())
     }
 
-    fn pop_queued(&self, id: &str) -> Result<(), String> {
-        SessionStore::pop_queued(self, id).map_err(|e| e.to_string())
+    fn pop_queued(&self, id: &str, number: u64) -> Result<(), String> {
+        SessionStore::pop_queued(self, id, number).map_err(|e| e.to_string())
     }
 
     fn clear_queued(&self, id: &str) -> Result<(), String> {

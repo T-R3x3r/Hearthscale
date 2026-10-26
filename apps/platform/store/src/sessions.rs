@@ -5,7 +5,8 @@
 //! `reply.json` keeps the words of the reply a turn is writing, written
 //! again as they grow and removed once the reply is in the log, and
 //! `queued/` keeps each message posted to a running turn in a file of its
-//! own, numbered in the order they came, until the log holds it.
+//! own, numbered in the order they came, until the log holds it, and
+//! `seen.json` keeps what the last turn saw, which the next turn compares.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
@@ -20,13 +21,13 @@ use contract::session::{
     Entry, EntryBody, LastTurn, PostedMessage, ReplyDraft, SessionCell, SessionProcess,
     SessionRecord, SessionRoot, SessionStatus, UserPart,
 };
-use ports::sessions::{AppendOptions, CreateOptions, Created};
+use ports::sessions::{AppendOptions, CreateOptions, Created, KeptMessage};
 use ports::{Log, LogLevel};
 use serde_json::value::RawValue;
 
 use crate::clock::{millis_of, now_iso};
-use toolkit::files::atomic_write;
-use toolkit::ids::short_id;
+use toolkit::files::{atomic_write, durable_write};
+use toolkit::ids::{random_hex, short_id};
 
 use crate::ids::uuidv7;
 use crate::index::{EntryPlace, EntryRow, ListOptions, SessionIndex, SessionRow, SpawnedBy};
@@ -487,13 +488,36 @@ impl SessionStore {
         }
     }
 
+    fn seen_path(&self, id: &str) -> PathBuf {
+        self.dir(id).join("seen.json")
+    }
+
+    /// Keeps what the session's last turn saw in place of what was kept
+    /// before.
+    pub fn keep_seen(&self, id: &str, seen: &serde_json::Value) -> Result<()> {
+        if !self.dir(id).is_dir() {
+            return Err(Error::Message(format!("no session {id}")));
+        }
+        atomic_write(&self.seen_path(id), &serde_json::to_vec(seen)?)?;
+        Ok(())
+    }
+
+    /// What the session's last turn saw; none before its first turn.
+    pub fn seen(&self, id: &str) -> Result<Option<serde_json::Value>> {
+        match fs::read(self.seen_path(id)) {
+            Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     fn queued_dir(&self, id: &str) -> PathBuf {
         self.dir(id).join("queued")
     }
 
     /// Keeps a message posted to the session's running turn after the
-    /// ones kept before it.
-    pub fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<()> {
+    /// ones kept before it, and answers the number it is kept under.
+    pub fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<u64> {
         let _held = self.lock();
         if !self.dir(id).is_dir() {
             return Err(Error::Message(format!("no session {id}")));
@@ -501,30 +525,44 @@ impl SessionStore {
         let dir = self.queued_dir(id);
         fs::create_dir_all(&dir)?;
         let next = queued_files(&dir)?.last().map_or(0, |(n, _)| n + 1);
-        atomic_write(
-            &dir.join(format!("{next:020}.json")),
-            &serde_json::to_vec(message)?,
-        )?;
-        Ok(())
+        durable_write(&queued_file(&dir, next), &serde_json::to_vec(message)?)?;
+        Ok(next)
     }
 
-    /// The messages kept for the session, oldest first.
-    pub fn queued(&self, id: &str) -> Result<Vec<PostedMessage>> {
+    /// The messages kept for the session, oldest first. A file that does
+    /// not parse is renamed out of the queue and logged, so the messages
+    /// after it still reach the session.
+    pub fn queued(&self, id: &str) -> Result<Vec<KeptMessage>> {
         let _held = self.lock();
-        queued_files(&self.queued_dir(id))?
-            .into_iter()
-            .map(|(_, path)| Ok(serde_json::from_slice(&fs::read(path)?)?))
-            .collect()
-    }
-
-    /// Removes the oldest kept message, once the log holds it. Removing a
-    /// file needs no room on the disk.
-    pub fn pop_queued(&self, id: &str) -> Result<()> {
-        let _held = self.lock();
-        if let Some((_, path)) = queued_files(&self.queued_dir(id))?.into_iter().next() {
-            fs::remove_file(path)?;
+        let mut kept = Vec::new();
+        for (number, path) in queued_files(&self.queued_dir(id))? {
+            match serde_json::from_slice(&fs::read(&path)?) {
+                Ok(message) => kept.push(KeptMessage { number, message }),
+                Err(e) => {
+                    let aside = path.with_extension(format!("{}.unreadable", random_hex(4)));
+                    fs::rename(&path, &aside)?;
+                    self.log.write(
+                        "sessions",
+                        LogLevel::Error,
+                        &format!(
+                            "session {id}: a kept message did not parse and is set aside as {}: {e}",
+                            aside.display()
+                        ),
+                    );
+                }
+            }
         }
-        Ok(())
+        Ok(kept)
+    }
+
+    /// Removes the message kept under `number`, once the log holds it.
+    /// Removing a file needs no room on the disk.
+    pub fn pop_queued(&self, id: &str, number: u64) -> Result<()> {
+        let _held = self.lock();
+        match fs::remove_file(queued_file(&self.queued_dir(id), number)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
     }
 
     /// Removes every kept message of the session.
@@ -878,6 +916,10 @@ fn apply_entry(state: &mut Loaded, at: usize) {
 
 /// The kept messages in a `queued/` folder by their number, oldest first;
 /// none when the folder is missing.
+fn queued_file(dir: &Path, number: u64) -> PathBuf {
+    dir.join(format!("{number:020}.json"))
+}
+
 fn queued_files(dir: &Path) -> Result<Vec<(u64, PathBuf)>> {
     let listing = match fs::read_dir(dir) {
         Ok(listing) => listing,

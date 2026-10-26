@@ -2,7 +2,7 @@
 //! the new, never a torn one.
 
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 use crate::ids::random_hex;
@@ -19,6 +19,32 @@ pub fn atomic_write(target: &Path, data: &[u8]) -> io::Result<()> {
     fs::rename(&temp, target).inspect_err(|_| {
         let _ = fs::remove_file(&temp);
     })
+}
+
+/// Writes as `atomic_write` does, with the content and the rename on the
+/// disk before it answers, so a power loss leaves the old content or the
+/// new.
+pub fn durable_write(target: &Path, data: &[u8]) -> io::Result<()> {
+    let name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = target.with_file_name(format!(".{name}.{}.tmp", random_hex(4)));
+    let written = (|| {
+        let mut file = File::create(&temp)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temp, target)
+    })();
+    if let Err(e) = written {
+        let _ = fs::remove_file(&temp);
+        return Err(e);
+    }
+    if let Some(folder) = target.parent() {
+        sync_folder(folder);
+    }
+    Ok(())
 }
 
 /// The words of a folder where a file was asked for.

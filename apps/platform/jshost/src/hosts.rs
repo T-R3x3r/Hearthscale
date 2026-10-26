@@ -35,8 +35,11 @@ const TOOL_MS: u64 = 120_000;
 const CANCEL_MS: u64 = 5_000;
 /// How long a backend with no call stays up.
 const IDLE_MS: u64 = 60_000;
-/// The pause before a service that crashed starts again.
+/// The pause before a service that crashed starts again; it doubles for
+/// each crash that follows within [`CRASH_SPELL`], up to [`CRASH_PAUSE_MAX`].
 const CRASH_PAUSE: Duration = Duration::from_secs(1);
+const CRASH_PAUSE_MAX: Duration = Duration::from_secs(300);
+const CRASH_SPELL: Duration = Duration::from_secs(600);
 
 /// The flags a body's requests are held to.
 #[derive(Debug, Clone, Copy)]
@@ -242,6 +245,9 @@ pub struct Hosts {
     starting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The events that wait for a backend `deliver` starts, in order.
     pending: Mutex<HashMap<String, Vec<(String, Value)>>>,
+    /// Each crashed service's last pause before its start, and when it
+    /// crashed.
+    crashes: Mutex<HashMap<String, (Duration, std::time::Instant)>>,
     me: Weak<Hosts>,
 }
 
@@ -261,6 +267,7 @@ impl Hosts {
             running: Mutex::new(HashMap::new()),
             starting: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
+            crashes: Mutex::new(HashMap::new()),
             me: me.clone(),
         })
     }
@@ -454,7 +461,8 @@ impl Hosts {
                     &format!("the host ended: {why}"),
                 );
                 hosts.options.deps.catalogue.crashed(&watch.app);
-                hosts.restart_service(&watch.app, CRASH_PAUSE);
+                let pause = hosts.crash_pause(&watch.app);
+                hosts.restart_service(&watch.app, pause);
             }
         });
 
@@ -679,6 +687,23 @@ impl Hosts {
                 );
             }
         }
+    }
+
+    /// The pause before a crashed service starts again: [`CRASH_PAUSE`]
+    /// after a crash with none in the [`CRASH_SPELL`] before it, and double
+    /// the last pause after one, so a service that fails at each start
+    /// does not start every second.
+    fn crash_pause(&self, app: &str) -> Duration {
+        let now = std::time::Instant::now();
+        let mut crashes = locked(&self.crashes);
+        let pause = match crashes.get(app) {
+            Some((last, at)) if now.duration_since(*at) < CRASH_SPELL => {
+                (*last * 2).min(CRASH_PAUSE_MAX)
+            }
+            _ => CRASH_PAUSE,
+        };
+        crashes.insert(app.to_string(), (pause, now));
+        pause
     }
 
     /// Starts an app's backend again after the pause when the app is a

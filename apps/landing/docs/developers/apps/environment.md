@@ -86,8 +86,9 @@ The relay always refuses the platform's own port.
 ```
 
 Services start on enablement and daemon startup. They stop on disablement,
-quarantine or daemon shutdown. Mount changes and process exits also stop
-them; they restart when needed or when app state changes.
+quarantine or daemon shutdown. A mount change restarts a service at once. A
+service that crashes starts again after one second; if it keeps crashing, the
+pause doubles each time, up to five minutes.
 
 Without `lifetime`, an idle backend stops after one minute without active
 calls. Three crashes in five minutes quarantine an app, except development-linked apps.

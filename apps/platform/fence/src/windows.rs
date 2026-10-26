@@ -328,6 +328,11 @@ fn sweep(temp_dir: &Path) {
             let path = entry.path();
             if path.is_dir() {
                 match std::fs::remove_file(path.join(LIVE)) {
+                    // A run makes its folder before its mark, so a young
+                    // folder with no mark is a run that starts.
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound && younger(&path) => {
+                        live = true
+                    }
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => live = true,
                     _ => {
                         let _ = std::fs::remove_dir_all(&path);
@@ -341,6 +346,19 @@ fn sweep(temp_dir: &Path) {
     if !live {
         sweep_stale(&temp_dir.join("tmp"));
     }
+}
+
+/// How long a run folder with no live mark is taken for a run that starts.
+const MARK_GRACE: Duration = Duration::from_secs(60);
+
+/// Whether the folder changed within [`MARK_GRACE`]; a folder whose time
+/// does not read is not young.
+fn younger(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| std::time::SystemTime::now().duration_since(t).ok())
+        .is_some_and(|age| age < MARK_GRACE)
 }
 
 /// Removes the entries of `dir` whose last change is older than

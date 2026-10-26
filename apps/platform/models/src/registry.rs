@@ -1122,6 +1122,11 @@ impl Registry {
         }
     }
 
+    /// Whether a provider has a record.
+    pub fn knows(&self, provider: &str) -> bool {
+        self.lock().states.contains_key(provider)
+    }
+
     /// The endpoint a provider answers on, or none while it has none.
     pub fn endpoint_of(&self, provider: &str) -> Option<Endpoint> {
         self.lock()

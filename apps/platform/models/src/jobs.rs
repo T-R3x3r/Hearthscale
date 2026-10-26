@@ -181,14 +181,17 @@ impl Jobs {
     }
 
     /// Cancels the render jobs the daemon followed when it last stopped;
-    /// one whose Server does not answer now stays named for the next
-    /// start.
+    /// one whose Server has no endpoint or does not answer now stays named
+    /// for the next start, and one of a Server with no record goes.
     pub async fn cancel_unfollowed(&self) {
         let mut left = Vec::new();
         self.followed(|pairs| left = std::mem::take(pairs));
         let mut unanswered = Vec::new();
         for (provider, job) in left {
             let Some(endpoint) = self.registry.endpoint_of(&provider) else {
+                if self.registry.knows(&provider) {
+                    unanswered.push((provider, job));
+                }
                 continue;
             };
             let path = format!("/control/renders/{job}/cancel");
