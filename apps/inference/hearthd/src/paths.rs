@@ -133,6 +133,20 @@ pub fn bundle_root() -> PathBuf {
     dir
 }
 
+/// Whether this program is the copy the Hearthscale app carries, in the
+/// app's `resources/inference`: the app starts that Server itself.
+pub fn in_client() -> bool {
+    let dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_default();
+    dir.file_name().is_some_and(|name| name == "inference")
+        && dir
+            .parent()
+            .and_then(|up| up.file_name())
+            .is_some_and(|name| name.eq_ignore_ascii_case("resources"))
+}
+
 /// The release's curated model set, read from the bundle and never fetched.
 pub fn catalog_file() -> PathBuf {
     bundle_root().join("catalog.json")

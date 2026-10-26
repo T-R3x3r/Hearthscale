@@ -3,7 +3,7 @@ title: Install hearthd
 description: Install Hearthscale Server and its command on Linux or Windows.
 ---
 
-One command installs Hearthscale Server and `hearthd` for your user account. It needs no root or administrator rights, and runs on 64-bit x86 (x64) computers and on 64-bit ARM Linux computers. Run it again at any time to update.
+One command installs Hearthscale Server and `hearthd` for your user account. It needs no root or administrator rights, and runs on 64-bit x86 (x64) computers. Run it again at any time to update.
 
 The Hearthscale app for Windows also puts `hearthd` on your user `PATH`, beside `hearthscale`: it runs the Server the app carries.
 

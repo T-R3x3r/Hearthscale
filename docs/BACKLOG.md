@@ -84,6 +84,9 @@ person's decision or on a step outside the repository.
 
 ## The release
 
+- **ARM Linux.** No runtime of the engine set has a linux-arm64 build, and
+  no leg of `release.yml` builds `hearthd` for ARM Linux, so
+  `install-hearthd.sh` refuses an ARM Linux computer.
 - **The first-party apps on their `main`.** The platform takes only
   manifest api 6. Ash, Browser and Schedules are api 4 on their `main` and
   Artifacts is api 1, so the platform refuses all four; their views are on

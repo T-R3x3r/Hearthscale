@@ -36,6 +36,9 @@ case "$(uname -m)" in
   arm64 | aarch64) arch=arm64 ;;
   *) die "$(uname -m) is not one of the architectures Hearthscale Server runs on" ;;
 esac
+if [ "$os-$arch" = linux-arm64 ]; then
+  die "Hearthscale Server runs on x64 Linux computers, not on ARM"
+fi
 
 archive="hearthd-$os-$arch.tar.gz"
 bin="$home/bin"

@@ -24,6 +24,13 @@ pub enum Command {
 pub fn run(command: Command) -> Result<()> {
     match command {
         Command::Install => {
+            if hearthd::paths::in_client() {
+                bail!(
+                    "this hearthd is the one the Hearthscale app carries, and the app starts \
+                     its Server itself. To start it when you sign in, turn on Launch at startup \
+                     and Start Server automatically in the app's Settings > General."
+                );
+            }
             platform::install(&std::env::current_exe().context("finding this program")?)?;
             println!(
                 "{} The Server starts when you sign in. {}",
