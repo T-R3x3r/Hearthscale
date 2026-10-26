@@ -45,6 +45,18 @@
         "to": "tray@2x.png"
       },
       {
+        "from": "resources/tray-sensing.ico",
+        "to": "tray-sensing.ico"
+      },
+      {
+        "from": "resources/tray-sensing.png",
+        "to": "tray-sensing.png"
+      },
+      {
+        "from": "resources/tray-sensing@2x.png",
+        "to": "tray-sensing@2x.png"
+      },
+      {
         "from": "../../THIRD-PARTY-NOTICES.md",
         "to": "THIRD-PARTY-NOTICES.md"
       },

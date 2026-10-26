@@ -206,14 +206,14 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               res="build-output/win-unpacked/resources"
-              own=(tray.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
+              own=(tray.ico tray-sensing.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
                    ../bin/hearthscale.cmd ../bin/hearthd.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
                    hearthp/esbuild.exe hearthp/srt-win.exe)
               programs=()
               ;;
             Linux)
               res="build-output/linux-unpacked/resources"
-              own=(tray.png tray@2x.png)
+              own=(tray.png tray@2x.png tray-sensing.png tray-sensing@2x.png)
               programs=(bin/hearthscale bin/hearthd hearthp/hearthp hearthp/hearthscale-jshost hearthp/esbuild
                         inference/hearthd inference/hearthscale-server)
               ;;
