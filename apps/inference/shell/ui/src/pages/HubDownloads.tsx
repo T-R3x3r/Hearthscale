@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
+import { isDraftRole, type CatalogModel, type InstallPlan } from '@hearthscale/contract';
 import {
   ModelDetails,
   ModelFit,
@@ -15,7 +15,6 @@ import type { HubRelations } from '../hub-discovery.ts';
 import { InstallReview } from '../InstallReview.tsx';
 import {
   formatLabel,
-  isDraftRole,
   roleLabel,
   stateLabel,
   type Candidate,
@@ -562,7 +561,7 @@ export function HubDownloads({
           <ModelDetails
             variant="compact"
             facts={[
-              { label: 'Use', values: [roleLabel(selected.role)] },
+              { label: 'Use', values: [roleLabel(model?.role ?? selected.role)] },
               { label: 'Runtime', values: [selected.engine] },
             ]}
             secondary={componentFacts([

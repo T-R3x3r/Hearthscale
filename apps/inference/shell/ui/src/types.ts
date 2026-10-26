@@ -3,13 +3,14 @@
  * dashboard puts on them. The catalogue's own shapes come from
  * `@hearthscale/contract`; everything here is local-plane only.
  */
-import type {
-  CatalogModel,
-  MemoryPlan,
-  ModelIdentity,
-  RenderKind,
-  RenderState,
-  RuntimeSpec,
+import {
+  isDraftRole,
+  type CatalogModel,
+  type MemoryPlan,
+  type ModelIdentity,
+  type RenderKind,
+  type RenderState,
+  type RuntimeSpec,
 } from '@hearthscale/contract';
 import { percentWords } from '@hearthscale/ui';
 
@@ -293,15 +294,6 @@ export const roleLabel = (role: string): string =>
     'draft-mtp': 'MTP draft',
     adapter: 'LoRA adapter',
   })[role] ?? role;
-
-export const isDraftRole = (role: string): boolean =>
-  role === 'draft-eagle3' ||
-  role === 'draft-dflash' ||
-  role === 'draft-dspark' ||
-  role === 'draft-mtp';
-
-/** Weights that load only beside another model: a draft or an adapter. */
-export const isAuxiliaryRole = (role: string): boolean => isDraftRole(role) || role === 'adapter';
 
 export const tokens = (n: number) => n.toLocaleString('en-US');
 

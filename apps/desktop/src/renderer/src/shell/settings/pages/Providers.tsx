@@ -9,16 +9,17 @@
  * `provider.changed`.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import type {
-  AccountDirectory,
-  CatalogModel,
-  ModelCard,
-  ModelKind,
-  ModelsAnswer,
-  NewProvider,
-  ProviderPatch,
-  ProviderSummary,
-  RemoteServer,
+import {
+  isAuxiliaryRole,
+  type AccountDirectory,
+  type CatalogModel,
+  type ModelCard,
+  type ModelKind,
+  type ModelsAnswer,
+  type NewProvider,
+  type ProviderPatch,
+  type ProviderSummary,
+  type RemoteServer,
 } from '@hearthscale/contract';
 import {
   BrandMark,
@@ -569,7 +570,7 @@ export function ProvidersPage() {
           </SettingsActions>
         )}
         {library
-          .filter((row) => row.state !== 'absent')
+          .filter((row) => row.state !== 'absent' && !isAuxiliaryRole(row.role))
           .map((row) => (
             <ListRow
               key={row.id}

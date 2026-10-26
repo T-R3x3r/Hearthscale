@@ -426,21 +426,23 @@ pub fn safe_segment(segment: &str) -> bool {
         })
 }
 
-/// Writes `model.json` for a record whose files are on disk, with the
-/// numbers a GGUF states about itself filled in from the file.
+/// Writes `model.json` for a record whose files are on disk, with what a
+/// GGUF states about itself taken from the file: whether it is a LoRA
+/// adapter, which a listing judges only by the file's name, and its
+/// numbers.
 pub fn write_record(mut record: ModelRecord) -> Result<ModelRecord> {
     validate(&record)?;
     if record.format == "gguf" && text_role(&record.role) && weights_path(&record).is_some() {
         let info = gguf_info(&record)?;
-        let adapter = info.general_type.as_deref() == Some("adapter");
-        anyhow::ensure!(
-            adapter == is_adapter(&record),
-            if adapter {
-                "This GGUF holds a LoRA adapter, not a model of its own"
-            } else {
-                "This GGUF holds a model, not a LoRA adapter"
-            }
-        );
+        if crate::local_import::lora_adapter(&info)? {
+            // The repository's tasks describe the model an adapter adapts.
+            record.role = "adapter".into();
+            record.capabilities = Capabilities::default();
+        } else if is_adapter(&record) {
+            record.role = crate::local_import::language_role(&info)
+                .context("This GGUF holds no language model of its own")?
+                .into();
+        }
         if is_draft(&record) {
             anyhow::ensure!(
                 info.draft_type == Some(record.role.as_str()),

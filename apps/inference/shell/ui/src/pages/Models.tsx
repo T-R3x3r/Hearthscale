@@ -15,18 +15,16 @@ import {
   TrashGlyph,
   sizeWords,
 } from '@hearthscale/ui';
-import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
+import {
+  isAuxiliaryRole,
+  isDraftRole,
+  type CatalogModel,
+  type InstallPlan,
+} from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
-import {
-  formatLabel,
-  isAuxiliaryRole,
-  isDraftRole,
-  isTextRole,
-  roleLabel,
-  stateLabel,
-} from '../types.ts';
+import { formatLabel, isTextRole, roleLabel, stateLabel } from '../types.ts';
 
 export function ModelsPage({
   models,

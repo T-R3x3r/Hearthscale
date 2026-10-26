@@ -10,18 +10,18 @@ import {
   SettingsTextArea,
   sizeWords,
 } from '@hearthscale/ui';
-import type {
-  CatalogModel,
-  MemoryPlan,
-  ModelSettings,
-  ModelSettingsDocument,
+import {
+  isAuxiliaryRole,
+  isDraftRole,
+  type CatalogModel,
+  type MemoryPlan,
+  type ModelSettings,
+  type ModelSettingsDocument,
 } from '@hearthscale/contract';
 import { del, get, post, put } from './daemon.ts';
 import {
   buildLabel,
   formatLabel,
-  isAuxiliaryRole,
-  isDraftRole,
   isTextRole,
   params,
   roleLabel,

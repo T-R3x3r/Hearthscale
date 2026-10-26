@@ -83,11 +83,7 @@ fn selected(path: &Path) -> Result<PathBuf> {
 /// The family and role a GGUF belongs to, read from its metadata; an
 /// image checkpoint is told from a language model by its tensor layout.
 fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
-    if info.general_type.as_deref() == Some("adapter") {
-        anyhow::ensure!(
-            info.adapter_type.as_deref() == Some("lora") && !info.architecture.is_empty(),
-            "This GGUF holds an adapter that is not a LoRA of a language model"
-        );
+    if lora_adapter(info)? {
         return Ok(("llama.cpp", "adapter"));
     }
     anyhow::ensure!(
@@ -119,6 +115,19 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
         Ok(_) => bail!("This diffusion GGUF requires separate encoder and VAE files. Import a complete image checkpoint"),
         Err(_) => bail!("The GGUF metadata does not identify a supported language model, draft, embedding, reranker, or complete image checkpoint"),
     }
+}
+
+/// Whether a GGUF holds a LoRA adapter of a language model, as its
+/// metadata states; an adapter of any other kind is refused.
+pub(crate) fn lora_adapter(info: &GgufInfo) -> Result<bool> {
+    if info.general_type.as_deref() != Some("adapter") {
+        return Ok(false);
+    }
+    anyhow::ensure!(
+        info.adapter_type.as_deref() == Some("lora") && !info.architecture.is_empty(),
+        "This GGUF holds an adapter that is not a LoRA of a language model"
+    );
+    Ok(true)
 }
 
 /// The role a GGUF of language weights serves in the llama.cpp runtime: a

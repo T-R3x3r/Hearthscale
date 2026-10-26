@@ -59,6 +59,15 @@ export type CatalogRole =
   | 'draft-mtp'
   | 'adapter';
 
+export const isDraftRole = (role: string): boolean =>
+  role === 'draft-eagle3' ||
+  role === 'draft-dflash' ||
+  role === 'draft-dspark' ||
+  role === 'draft-mtp';
+
+/** Weights that load only beside another model: a draft or an adapter. */
+export const isAuxiliaryRole = (role: string): boolean => isDraftRole(role) || role === 'adapter';
+
 export type CatalogModelState =
   'absent' | 'downloading' | 'present' | 'loading' | 'resident' | 'failed' | 'unavailable';
 
