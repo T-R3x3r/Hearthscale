@@ -554,9 +554,13 @@ async fn app_servers(State(mcp): State<Shared>, Param(id): Param<String>) -> Res
 }
 
 /// Signs the app in at the issuer of each remote server that waits for a
-/// sign-in; the answer comes once each card closed.
+/// sign-in; the answer comes once each card closed. The sign-in runs in a
+/// task of its own, so a caller that hangs up before the answer leaves it
+/// to record the issuer and connect the server again.
 async fn app_servers_login(State(mcp): State<Shared>, Param(id): Param<String>) -> Response {
-    match mcp.servers.sign_in(&id).await {
+    let servers = mcp.servers.clone();
+    let signing = tokio::spawn(async move { servers.sign_in(&id).await });
+    match signing.await.unwrap_or_else(|e| Err(e.to_string())) {
         Ok(signed_in) => Json(json!({ "signedIn": signed_in })).into_response(),
         Err(words) => refused(ErrorCode::Refused, words),
     }

@@ -116,11 +116,12 @@ the token then rides each request to the server.
 
 ## Tool changes need review {#tool-review}
 
-The app takes the tools its servers list once it is enabled. A tool a server
-adds or changes later follows the app's permission level, as a connector's
-does: **Supervised** asks, **Auto** reviews the change, and **Full access** or
-**Bypass all permissions** takes it. Until then its calls are refused, and
-**Review new tools** under **Servers** asks again.
+The app takes each server's first tool list once it is enabled. A server that
+connects later, after a sign-in for example, has its own first list taken
+then. A tool a server adds or changes later follows the app's permission
+level, as a connector's does: **Supervised** asks, **Auto** reviews the
+change, and **Full access** or **Bypass all permissions** takes it. Until then
+its calls are refused, and **Review new tools** under **Servers** asks again.
 
 ## Use the server's tools {#tools}
 
