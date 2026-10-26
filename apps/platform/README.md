@@ -56,8 +56,12 @@ models/      the model registry (providers.json, this device's Server, a
              the OpenAI v1 client, jobs (the Server render jobs followed
              now in renders.json, cancelled at the next start when the
              daemon stopped following them), the transcription streams an
-             app's backend opens on a Server, and the routes under /models,
-             this device's Server's usage data among them
+             app's backend opens on a Server, the listener of the Servers
+             on this computer's network over mDNS, which advertises
+             nothing, and the routes under /models, this device's
+             Server's usage data and the Servers nearby among them; the
+             iroh dialer and the HTTP client, over TCP or over one iroh
+             connection, serve the command line too
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
              and SOCKS5) every fenced process reaches the network through,

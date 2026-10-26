@@ -67,7 +67,8 @@ pub struct Models {
     apps: Arc<dyn AppCatalogue>,
     log: Arc<dyn Log>,
     listens: Arc<listen::Listens>,
-    nearby: Option<nearby::Nearby>,
+    /// The listener of the Servers nearby, or why it did not start.
+    nearby: Result<nearby::Nearby, String>,
 }
 
 impl Models {
@@ -94,16 +95,11 @@ impl Models {
         ));
         let unfollowed = jobs.clone();
         tokio::spawn(async move { unfollowed.cancel_unfollowed().await });
-        let nearby = nearby::Nearby::listen()
-            .await
-            .inspect_err(|e| {
-                options.log.write(
-                    "models",
-                    ports::LogLevel::Warn,
-                    &format!("nearby Servers are not listed: {e}"),
-                )
-            })
-            .ok();
+        let nearby = nearby::Nearby::listen().await.map_err(|e| {
+            let words = format!("nearby Servers are not listed: {e}");
+            options.log.write("models", ports::LogLevel::Warn, &words);
+            words
+        });
         Ok(Arc::new(Models {
             registry,
             jobs,

@@ -23,6 +23,7 @@ import type {
 import {
   BrandMark,
   Button,
+  EndpointId,
   InfoRow,
   ListRow,
   ModelAvatar,
@@ -274,6 +275,8 @@ export function ProvidersPage() {
   // a record already names, this device's own Server included.
   const [offering, setOffering] = useState(false);
   const [nearby, setNearby] = useState<RemoteServer[]>([]);
+  /** Why the Servers nearby are not listed. */
+  const [unheard, setUnheard] = useState<string | null>(null);
   const [typed, setTyped] = useState<RemoteServer>({ endpointId: '', name: '' });
   const [listing, setListing] = useState<AccountDirectory | 'unlinked' | 'unavailable' | null>(
     null,
@@ -303,8 +306,14 @@ export function ProvidersPage() {
     const read = () =>
       void client.providers
         .nearby()
-        .then(setNearby)
-        .catch(() => setNearby([]));
+        .then((servers) => {
+          setNearby(servers);
+          setUnheard(null);
+        })
+        .catch((e: unknown) => {
+          setNearby([]);
+          setUnheard(problemWords(e));
+        });
     read();
     const timer = setInterval(read, 2000);
     return () => clearInterval(timer);
@@ -614,6 +623,7 @@ export function ProvidersPage() {
             {listing === 'unavailable' && (
               <SettingsNote>Your computers are not available right now.</SettingsNote>
             )}
+            {unheard && <SettingsNote>{unheard}</SettingsNote>}
             {typeof listing === 'object' && listing !== null && offered.length === 0 && (
               <SettingsNote>
                 Every computer on this account and this network already serves models on this one.
@@ -625,7 +635,9 @@ export function ProvidersPage() {
                 className="hs-provider-offer"
                 data-row={`computer-${d.endpointId.slice(0, 8)}`}
               >
-                <span className="hs-provider-offer-name">{d.name}</span>
+                <span className="hs-provider-offer-name">
+                  {d.name} <EndpointId id={d.endpointId} />
+                </span>
                 <Button variant="primary" onClick={() => addComputer(d)}>
                   Add
                 </Button>
