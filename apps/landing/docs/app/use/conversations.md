@@ -106,5 +106,9 @@ them, such as Ash. Select the ZIP file of the export, or the
 
 Each conversation keeps its title and the text of its messages. For a
 ChatGPT conversation with edited messages, only the branch you saw last
-comes in. Pictures, files and tool results stay behind. Continue an
-imported conversation as any other: the agent reads its earlier messages.
+comes in. Pictures, files and tool results stay behind; a message with a
+picture keeps its words. Continue an imported conversation as any other:
+the agent reads its earlier messages.
+
+The import reads a `conversations.json` of up to 512 MB. In a ZIP, it reads
+that file alone, so the pictures and recordings beside it do not count.

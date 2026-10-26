@@ -83,7 +83,8 @@ import { ComputerSensors, type SensorsShown } from './sensors.ts';
 import { TriggerKeys } from './triggers.ts';
 import createShotEncoder from './shot-png.ts?nodeWorker';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
-import { readConversationExport } from './conversation-export.ts';
+import readExport from './conversation-export.ts?nodeWorker';
+import type { ConversationExport, ExportAnswer } from './conversation-export.ts';
 import { Updates } from './updates.ts';
 import { build } from '../../package.json';
 
@@ -655,14 +656,30 @@ async function start(): Promise<void> {
     const picked = await dialog.showOpenDialog(win, { properties: ['openFile'] });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
-  // The conversations of a data export the person picks.
+  // The conversations of a data export the person picks, read in a worker
+  // thread: an export may be large, and this thread routes the window's
+  // input.
   answer('hs:read-conversation-export', async () => {
     const picked = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
       filters: [{ name: 'ChatGPT or Claude data export', extensions: ['zip', 'json'] }],
     });
     const path = picked.canceled ? null : picked.filePaths[0];
-    return path ? readConversationExport(path) : null;
+    if (!path) return null;
+    return new Promise<ConversationExport>((resolve, reject) => {
+      const reader = readExport({ workerData: path });
+      reader.once('message', (reply: ExportAnswer) =>
+        'read' in reply ? resolve(reply.read) : reject(new Error(reply.failed)),
+      );
+      reader.once('error', (e: Error & { code?: string }) =>
+        reject(
+          e.code === 'ERR_WORKER_OUT_OF_MEMORY'
+            ? new Error('This export is too large to read on this computer.')
+            : e,
+        ),
+      );
+      reader.once('exit', () => reject(new Error('The export could not be read.')));
+    });
   });
   // A theme from the Marketplace, checked and put under the themes folder.
   answer('hs:theme-install', async (_event, entry: ThemeInstall) => {
