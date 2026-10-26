@@ -165,7 +165,7 @@ pub enum ConnectorLogin {
 }
 
 /// A service an app is signed in to, `GET /apps/:id/logins`.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AppSignIn {
     pub issuer: String,
     pub scopes: Vec<String>,
