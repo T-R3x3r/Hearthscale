@@ -591,9 +591,10 @@ function modelKinds(app: AppRecord, models: ModelsAnswer | null): ModelKind[] {
  * The model the app runs for each kind it uses, in the picker the
  * window's header shows: the one the person set for the app, which the
  * picker gives back to the default model, or else the one the rule picks.
- * Where none can run, the reason in words
- * and a Download for each model that fits and that this computer's Server
- * has not downloaded.
+ * Where none can run, the reason in words, a Download for each model that
+ * fits and that this computer's Server has not downloaded, and an Ask for
+ * each one a paired Server has not, which installs it once the person
+ * there approves.
  */
 function ModelSection({
   app,
@@ -612,6 +613,9 @@ function ModelSection({
   const [pulling, setPulling] = useState<Record<string, number>>({});
   const pullingRef = useRef(pulling);
   pullingRef.current = pulling;
+  /** The cards of paired Servers asked for, whose install waits for the
+   *  person there. */
+  const [asked, setAsked] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(
     () =>
@@ -635,6 +639,9 @@ function ModelSection({
   const thisServer = new Set(
     models.providers.filter((p) => p.kind === 'hearthd' && !p.remote).map((p) => p.id),
   );
+  const paired = new Map(
+    models.providers.filter((p) => p.kind === 'hearthd' && p.remote).map((p) => [p.id, p.label]),
+  );
   const pick = (kind: ModelKind, card: string | null) => {
     setNotice(null);
     void client.models
@@ -650,6 +657,14 @@ function ModelSection({
     setPulling((held) => ({ ...held, [card]: 0 }));
     void client.models.pull(card).catch((e: unknown) => {
       setPulling(({ [card]: _failed, ...rest }) => rest);
+      setNotice(problemWords(e));
+    });
+  };
+  const ask = (card: string) => {
+    setNotice(null);
+    setAsked((held) => [...held, card]);
+    void client.models.pull(card).catch((e: unknown) => {
+      setAsked((held) => held.filter((c) => c !== card));
       setNotice(problemWords(e));
     });
   };
@@ -678,6 +693,10 @@ function ModelSection({
                     (c.state === 'absent' || c.state === 'downloading') &&
                     thisServer.has(c.provider),
                 )
+              : [];
+          const asks =
+            choice.card === null
+              ? entry.cards.filter((c) => c.state === 'absent' && paired.has(c.provider))
               : [];
           return [
             <InfoRow
@@ -719,6 +738,31 @@ function ModelSection({
                 }
               />
             )),
+            ...asks.map((c) => {
+              const server = paired.get(c.provider);
+              return (
+                <ListRow
+                  key={`${kind}/${c.id}`}
+                  mark={
+                    c.identity ? (
+                      <ModelAvatar identity={c.identity} size={20} />
+                    ) : (
+                      <DownloadGlyph size={14} />
+                    )
+                  }
+                  title={c.label}
+                  actions={
+                    asked.includes(c.id) ? (
+                      <StatusWord tone="info">Waiting for {server}</StatusWord>
+                    ) : (
+                      <Button icon={<DownloadGlyph size={13} />} onClick={() => ask(c.id)}>
+                        Ask {server}
+                      </Button>
+                    )
+                  }
+                />
+              );
+            }),
           ];
         })}
         {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}

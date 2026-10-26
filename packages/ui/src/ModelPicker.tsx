@@ -6,8 +6,10 @@
  * picker: a search above long lists, and one list of the models that fit,
  * the ready ones first, each with where it runs and the memory it takes;
  * the model in use is checked. A model this computer's Server has not
- * downloaded is downloaded from its row. Where a kind can go back to the
- * default model, a row below the list does that.
+ * downloaded is downloaded from its row, and one a paired Server has not
+ * is asked of that Server, which installs it once the person there
+ * approves. Where a kind can go back to the default model, a row below
+ * the list does that.
  */
 import { useMemo, useState } from 'react';
 import type { CardState, ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
@@ -35,13 +37,16 @@ export interface ModelPickerProps {
   /** The share of each card's files on this computer while it downloads,
    *  by card id. */
   downloads?: Record<string, number>;
+  /** The cards a paired Server was asked for, whose install waits for the
+   *  person there. */
+  asked?: string[];
   /** A card chosen for a kind. */
   onPick: (kind: ModelKind, card: string) => void;
   /** Gives a kind back to the default model; the picker offers it only
    *  where this is set. */
   onDefault?: (kind: ModelKind) => void;
   /** Starts the download of a card this computer's Server has not
-   *  downloaded. */
+   *  downloaded, or asks a paired Server for a card it has not. */
   onDownload?: (card: string) => void;
 }
 
@@ -100,16 +105,26 @@ function downloadable(card: ModelCard, provider: ProviderSummary | undefined): b
   return card.state === 'absent' && provider?.kind === 'hearthd' && !provider.remote;
 }
 
+/** The name of the paired Server a card can be asked of, or null for a
+ *  card no Server is asked for. */
+function pairedServer(card: ModelCard, provider: ProviderSummary | undefined): string | null {
+  return card.state === 'absent' && provider?.kind === 'hearthd' && provider.remote
+    ? provider.label
+    : null;
+}
+
 function Picker({
   entry,
   providers,
   downloads,
+  asked,
   onPick,
   onDownload,
 }: {
   entry: ModelPickerKind;
   providers: ProviderSummary[];
   downloads: Record<string, number>;
+  asked: string[];
   onPick: (card: string) => void;
   onDownload: ((card: string) => void) | undefined;
 }) {
@@ -133,7 +148,11 @@ function Picker({
   const row = (card: ModelCard) => {
     const ready = card.state === 'ready';
     const provider = byId.get(card.provider);
-    const download = onDownload && downloadable(card, provider) ? onDownload : undefined;
+    const server = pairedServer(card, provider);
+    const waiting = server !== null && asked.includes(card.id);
+    const ask = waiting ? null : server;
+    const download =
+      onDownload && (downloadable(card, provider) || ask !== null) ? onDownload : undefined;
     return (
       <button
         key={card.id}
@@ -151,14 +170,14 @@ function Picker({
         <span className="hs-picker-row-text">
           <span className="hs-picker-row-name">{card.label}</span>
           <span className="hs-picker-row-sub">
-            {whereWords(card, provider, downloads[card.id])}
+            {waiting ? `Waiting for ${server}` : whereWords(card, provider, downloads[card.id])}
           </span>
         </span>
         {card.memory && <ModelMemory plan={card.memory} short />}
         {download && (
           <span className="hs-picker-row-action">
             <DownloadGlyph size={12} />
-            Download
+            {ask !== null ? `Ask ${ask}` : 'Download'}
           </span>
         )}
         <span className="hs-picker-row-check">
@@ -229,6 +248,7 @@ export function ModelPicker({
   providers,
   waiting,
   downloads = {},
+  asked = [],
   onPick,
   onDefault,
   onDownload,
@@ -301,6 +321,7 @@ export function ModelPicker({
             entry={entry}
             providers={providers}
             downloads={downloads}
+            asked={asked}
             onPick={(card) => {
               setOpen(null);
               onPick(entry.kind, card);

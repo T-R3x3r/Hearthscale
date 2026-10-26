@@ -22,11 +22,13 @@ import type { SessionsState } from './sessions.tsx';
 
 /** What one chat's composer shows of its models: one picker entry per
  *  kind, the pick, the download of a card this computer's Server has not
- *  downloaded, and the words of the model its next turn waits on. */
+ *  downloaded or the ask of a paired Server for a card it has not, the
+ *  cards asked for, and the words of the model its next turn waits on. */
 export interface ChatModels {
   kinds: ModelPickerKind[];
   pick(kind: ModelKind, card: string): void;
   download(card: string): void;
+  asked: string[];
   waiting?: string;
 }
 
@@ -42,6 +44,9 @@ export function useComposer({
   const { levels, models, loads, refreshModels, sessions: rows } = platform;
   const { selSession } = sessions;
   const { memory: held, setMemory } = memory;
+  /** The cards of paired Servers this window asked for, whose install
+   *  waits for the person there. */
+  const [asked, setAsked] = useState<string[]>([]);
   /** The words of a level change a composer asked for and the platform
    *  refused, with the app, the conversation it was asked in and the
    *  app's level in force then; they stand until the next pick or until
@@ -114,9 +119,16 @@ export function useComposer({
           .catch(() => {});
       }
     };
-    const download = (card: string) => void client.models.pull(card).catch(() => {});
+    const download = (card: string) => {
+      const provider = models?.cards.find((c) => c.id === card)?.provider;
+      const paired = models?.providers.some((p) => p.id === provider && p.remote) === true;
+      if (paired) setAsked((held) => [...held, card]);
+      void client.models.pull(card).catch(() => {
+        if (paired) setAsked((held) => held.filter((c) => c !== card));
+      });
+    };
     if (app.state !== 'enabled' || !models)
-      return { kinds: [], pick, download, ...(waiting && { waiting }) };
+      return { kinds: [], pick, download, asked, ...(waiting && { waiting }) };
     const kinds = new Set<ModelKind>(Object.keys(app.manifest.models ?? {}) as ModelKind[]);
     if (agentKind) kinds.add(agentKind);
     const cardOf = (id: string | null | undefined) =>
@@ -139,6 +151,7 @@ export function useComposer({
       }),
       pick,
       download,
+      asked,
       ...(waiting && { waiting }),
     };
   };
