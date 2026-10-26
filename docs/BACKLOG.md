@@ -90,34 +90,6 @@ person's decision or on a step outside the repository.
   the branches `parity/c3`, `parity/c1`, `parity/c4` and `parity/c5`. Files,
   Diff and Terminal are api 6 on `main` with no release tag, so no listing
   reads them. Each needs its `main`, a tag and a publish.
-- **The Windows sandbox after an uninstall.** The client's uninstaller
-  removes only its `PATH` entry and its start at sign-in; the `hs-sandbox`
-  account and its group, the firewall filters, the write-denies on system
-  folders, the helper's registry key and its `C:\ProgramData\hearthscale`
-  folder, and the grants on the person's folders stay. `srt-win uninstall`
-  removes all of them but the folder, needs elevation and has no caller.
-- **The installer's step when the Server refuses the runtime.** The
-  bootstrapper selects the llama.cpp build it installed; the Server refuses
-  the selection when a downloaded model's settings name an option the new
-  build lacks, and the step answers every refusal with Retry, which meets
-  the same refusal.
-- **`hearthd` on the PATH of a computer with the client.** The client
-  package carries `hearthd.exe` beside the Server it starts, and nothing
-  puts it on the user's PATH; the Windows installer puts only the client's
-  `bin` folder, with `hearthscale`, there.
-- **The Linux arm64 archive.** `install-hearthd.sh` asks for
-  `hearthd-linux-arm64.tar.gz` on an ARM Linux computer, and no leg of
-  `release.yml` builds it.
-- **A deploy that ends green before it runs.** `deploy.yml` asks
-  Lightsail for the deployment and ends without reading its state, so a
-  deployment Lightsail refuses shows as a success, and an api whose
-  migrations failed answers its health check while its product routes
-  fail.
-- **The install page's platform lines.**
-  `apps/landing/docs/app/start/install.md` names neither the versioned NSIS
-  package, nor libfuse2, nor the AppArmor command, nor the `apt` line for
-  bubblewrap, nor "run the AppImage, do not extract it", nor "install over
-  the current version".
 
 ## Foundations for new app capabilities
 

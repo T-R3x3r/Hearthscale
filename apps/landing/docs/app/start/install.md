@@ -22,6 +22,8 @@ The Windows downloads are not signed yet, so Windows does not know who made them
 
 If Smart App Control is on, it blocks the installer, and there is no way past it.
 
+The [releases page](https://github.com/T-R3x3r/hearthscale-releases/releases/latest) also has `Hearthscale-<version>-x64.exe`, the package the installer downloads. Use it on a computer that cannot download during setup. Windows shows it the same way: check the app name, then choose **More info** and **Run anyway**.
+
 ### Install on Linux
 
 Hearthscale for Linux is an AppImage. It needs FUSE 2, and its sandbox needs bubblewrap:
@@ -44,6 +46,10 @@ Make the AppImage executable and run the file itself. Do not extract it.
 chmod +x Hearthscale-x86_64.AppImage
 ./Hearthscale-x86_64.AppImage
 ```
+
+### Install a new version over the current one {#install-over}
+
+Hearthscale [updates itself](#keep-hearthscale-up-to-date). To install a version by hand, quit Hearthscale first. On Windows, run the new installer or package. On Linux, replace the AppImage with the new file. Your conversations, apps, settings and models stay.
 
 ## Set up Hearthscale
 

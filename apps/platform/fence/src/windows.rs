@@ -109,14 +109,6 @@ impl Drop for Ungiven {
     }
 }
 
-/// Where the sandbox account reads the helpers from.
-fn helper_dir() -> PathBuf {
-    std::env::var_os("ProgramData")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("C:\\ProgramData"))
-        .join("hearthscale")
-}
-
 /// The start of a placed helper's file name; the rest is its digest.
 const PLACED: &str = "srt-win-";
 
@@ -242,7 +234,7 @@ fn place_helper() -> Result<Placed, String> {
         .map_err(|_| "the sandbox helper is not in this build of Hearthscale".to_string())?;
     let digest = Sha256::digest(&bytes);
     let name = format!("{PLACED}{}", hex(&digest[..8]));
-    let dir = helper_dir();
+    let dir = srt_win::helper_dir();
     let path = dir.join(format!("{name}.exe"));
     let held = match hold(&path, &digest) {
         Some(held) => held,

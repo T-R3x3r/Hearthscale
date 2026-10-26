@@ -126,6 +126,7 @@ jobs:
           echo "caddy_ref=$caddy_ref" >> "$GITHUB_OUTPUT"
 
       - name: Create deployment
+        id: deployment
         env:
           APP_IMAGE: ${{ steps.push.outputs.app_ref }}
           CADDY_IMAGE: ${{ steps.push.outputs.caddy_ref }}
@@ -224,10 +225,38 @@ jobs:
 
           endpoint=$(jq -n '{ containerName: "caddy", containerPort: 80,
                               healthCheck: { path: "/api/health", successCodes: "200" } }')
-          aws lightsail create-container-service-deployment \
+          version=$(aws lightsail create-container-service-deployment \
             --service-name "$SERVICE_NAME" \
             --containers "$containers" \
-            --public-endpoint "$endpoint"
-          echo "Deployment triggered. Service URL:"
-          aws lightsail get-container-services --service-name "$SERVICE_NAME" \
-            --query 'containerServices[0].url' --output text
+            --public-endpoint "$endpoint" \
+            --query 'containerService.nextDeployment.version' --output text)
+          echo "deployment=$version" >> "$GITHUB_OUTPUT"
+          echo "Deployment $version requested."
+
+      # Lightsail answers the request before the deployment runs. It takes
+      # the deployment into service only once its health check answers 200,
+      # which the api withholds until its migrations land, and otherwise
+      # marks it failed and keeps the one before.
+      - name: Wait for the deployment to take service
+        run: |
+          set -euo pipefail
+          version='${{ steps.deployment.outputs.deployment }}'
+          for _ in $(seq 1 80); do
+            state=$(aws lightsail get-container-service-deployments --service-name "$SERVICE_NAME" \
+              --query "deployments[?version==\`$version\`].state | [0]" --output text)
+            echo "deployment $version: $state"
+            case "$state" in
+              ACTIVE)
+                aws lightsail get-container-services --service-name "$SERVICE_NAME" \
+                  --query 'containerServices[0].url' --output text
+                exit 0
+                ;;
+              FAILED)
+                echo "::error::Lightsail did not take deployment $version into service; the one before it still serves."
+                exit 1
+                ;;
+            esac
+            sleep 15
+          done
+          echo "::error::Deployment $version did not take service within 20 minutes."
+          exit 1

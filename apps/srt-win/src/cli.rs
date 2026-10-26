@@ -309,9 +309,17 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             }
             user::delete_group().context("delete sandbox group")?;
             install::clear_setup().context("clear setup marker + credential")?;
+            // The placed helpers go with the account they ran as; one a
+            // running command still holds stays.
+            let helpers = crate::helper_dir();
+            if let Err(e) = std::fs::remove_dir_all(&helpers)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!("srt-win: warning: removing {}: {e}", helpers.display());
+            }
             eprintln!(
                 "srt-win: uninstalled ({n} filter(s) removed; account, \
-                 group, and registry key removed)."
+                 group, registry key and helper folder removed)."
             );
         }
 

@@ -10,11 +10,18 @@ import { startWatch } from './market/registry.js';
 import { startReportSweep } from './routes/reports.js';
 import { startTelemetryOutbox } from './telemetry/outbox.js';
 
+/** How long a failed migration waits before it is tried again. */
+const MIGRATE_RETRY_MS = 30_000;
+
 // Auth and product routes need the shared schema, but a database outage must
-// not stop the process: the health check still answers.
-await runMigrations().catch((err: unknown) => {
-  console.error('[api] database migration failed; product routes are unavailable:', err);
-});
+// not stop the process: the health check answers 503 until the migration
+// lands, so a deployment that cannot migrate is not taken into service.
+const migrate = (): Promise<void> =>
+  runMigrations().catch((err: unknown) => {
+    console.error('[api] database migration failed; product routes are unavailable:', err);
+    setTimeout(() => void migrate(), MIGRATE_RETRY_MS).unref();
+  });
+await migrate();
 
 // The registry's five-minute read of every listed repository's releases.
 startWatch();

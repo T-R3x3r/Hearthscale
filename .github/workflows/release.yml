@@ -9,8 +9,9 @@ name: Release
 #   RELEASES_TOKEN               a fine-grained PAT carrying contents:write on
 #                                T-R3x3r/hearthscale-releases and nothing else
 #
-# Two legs, Windows and Linux. The Windows leg signs nothing, so its binaries
-# carry no publisher and SmartScreen warns on them. There is no macOS leg: an
+# Two legs, Windows and Linux, and the headless Server archive of an ARM
+# Linux computer. The Windows leg signs nothing, so its binaries carry no
+# publisher and SmartScreen warns on them. There is no macOS leg: an
 # unsigned macOS build does not open past Gatekeeper, and the signed one is
 # not finished.
 on:
@@ -207,14 +208,14 @@ jobs:
             Windows)
               res="build-output/win-unpacked/resources"
               own=(tray.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
-                   ../bin/hearthscale.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
+                   ../bin/hearthscale.cmd ../bin/hearthd.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
                    hearthp/esbuild.exe hearthp/srt-win.exe)
               programs=()
               ;;
             Linux)
               res="build-output/linux-unpacked/resources"
               own=(tray.png tray@2x.png)
-              programs=(bin/hearthscale hearthp/hearthp hearthp/hearthscale-jshost hearthp/esbuild
+              programs=(bin/hearthscale bin/hearthd hearthp/hearthp hearthp/hearthscale-jshost hearthp/esbuild
                         inference/hearthd inference/hearthscale-server)
               ;;
           esac
@@ -299,8 +300,52 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # What `install-hearthd.sh` unpacks on an ARM Linux computer: the daemon
+  # and the catalogue it reads beside itself, built on an ARM runner, with
+  # the same glibc floor as the x64 leg.
+  headless-arm64:
+    needs: preflight
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: One version across the toolchains
+        run: node tools/release/stamp-version.mjs
+
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev pkg-config
+
+      - name: The inference daemon
+        working-directory: apps/inference
+        run: cargo build --release -p hearthd
+
+      - name: The headless Server archive
+        run: |
+          set -euo pipefail
+          mkdir -p upload/cli
+          stage="$RUNNER_TEMP/hearthd-archive"
+          mkdir -p "$stage"
+          cp apps/inference/catalog.json apps/inference/target/release/hearthd "$stage/"
+          tar -czf upload/cli/hearthd-linux-arm64.tar.gz -C "$stage" .
+          ls -l upload/cli
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-Linux-arm64
+          path: upload
+          if-no-files-found: error
+          retention-days: 1
+
   release:
-    needs: [preflight, build]
+    needs: [preflight, build, headless-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -331,7 +376,8 @@ jobs:
           }
 
           cp artifacts/assets-Windows/client/* artifacts/assets-Linux/client/* release/
-          cp artifacts/assets-Windows/cli/* artifacts/assets-Linux/cli/* release/
+          cp artifacts/assets-Windows/cli/* artifacts/assets-Linux/cli/* \
+             artifacts/assets-Linux-arm64/cli/* release/
 
           # A second copy under a name that carries no version, so the download
           # page links one URL for the life of the product.

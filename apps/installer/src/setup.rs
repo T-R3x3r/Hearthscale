@@ -123,6 +123,12 @@ impl Daemon {
 
     /// Posts and answers the body, or the engine's own error sentence.
     fn post(&self, path: &str, body: Value) -> Result<Value, Fail> {
+        self.post_answer(path, body)?.map_err(again)
+    }
+
+    /// Posts and answers the body or the engine's own refusal, in its
+    /// sentence; a request the engine did not answer is the failure.
+    fn post_answer(&self, path: &str, body: Value) -> Result<Result<Value, String>, Fail> {
         let response = ureq::post(&format!("{BASE}{path}"))
             .set("Authorization", &format!("Bearer {}", self.token))
             .timeout(Duration::from_secs(10))
@@ -130,7 +136,7 @@ impl Daemon {
         match response {
             Ok(answer) => {
                 let text = answer.into_string().map_err(|e| again(e.to_string()))?;
-                Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+                Ok(Ok(serde_json::from_str(&text).unwrap_or(Value::Null)))
             }
             Err(ureq::Error::Status(code, answer)) => {
                 let text = answer.into_string().unwrap_or_default();
@@ -138,7 +144,7 @@ impl Daemon {
                     .ok()
                     .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
                     .unwrap_or_else(|| format!("HTTP {code}"));
-                Err(again(message))
+                Ok(Err(message))
             }
             Err(e) => Err(again(format!("The engine did not answer {path}. {e}"))),
         }
@@ -413,8 +419,10 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
 
 /// Downloads the pack and, if the survey then finds it usable, selects it
 /// as the text engine and waits for the engine to run on it. A pack the
-/// survey finds unusable stays on disk unselected, and the answer carries
-/// the reason.
+/// survey finds unusable, or whose selection the Server refuses, as it
+/// does when a downloaded model's settings name an option the build lacks,
+/// stays on disk unselected, and the answer carries the reason: no retry
+/// changes either.
 pub fn install_pack(
     d: &Daemon,
     pack: &Pack,
@@ -452,10 +460,13 @@ pub fn install_pack(
     if row["status"]["state"] != "compatible" {
         return Ok(Some(reason(&row)));
     }
-    d.post(
+    let selected = d.post_answer(
         "/local/engines/select",
         json!({ "engine": "llama.cpp", "name": pack.selection }),
     )?;
+    if let Err(refusal) = selected {
+        return Ok(Some(refusal));
+    }
     wait_text_engine(d)?;
     Ok(None)
 }
