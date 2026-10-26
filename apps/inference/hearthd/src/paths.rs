@@ -36,7 +36,7 @@ fn root_dir() -> PathBuf {
 }
 
 pub fn data_dir() -> PathBuf {
-    root_dir().join("inference")
+    root_dir().join(crate::contract::INFERENCE_FOLDER)
 }
 
 /// The platform daemon's discovery file, which names the port its own

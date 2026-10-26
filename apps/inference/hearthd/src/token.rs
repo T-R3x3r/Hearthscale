@@ -11,8 +11,9 @@ fn mint() -> String {
 
 #[cfg(target_os = "linux")]
 pub fn token() -> Result<String> {
+    use crate::contract::INFERENCE_TOKEN_FILE;
     use std::os::unix::fs::PermissionsExt;
-    let path = crate::paths::data_dir().join("token");
+    let path = crate::paths::data_dir().join(INFERENCE_TOKEN_FILE);
     if let Ok(text) = std::fs::read_to_string(&path) {
         let text = text.trim().to_string();
         if !text.is_empty() {
@@ -27,7 +28,9 @@ pub fn token() -> Result<String> {
 
 #[cfg(not(target_os = "linux"))]
 pub fn token() -> Result<String> {
-    let entry = keyring::Entry::new("hearthscale", "inference-token").context("keychain entry")?;
+    use crate::contract::{INFERENCE_TOKEN_ACCOUNT, INFERENCE_TOKEN_SERVICE};
+    let entry = keyring::Entry::new(INFERENCE_TOKEN_SERVICE, INFERENCE_TOKEN_ACCOUNT)
+        .context("keychain entry")?;
     match entry.get_password() {
         Ok(token) if !token.is_empty() => Ok(token),
         _ => {

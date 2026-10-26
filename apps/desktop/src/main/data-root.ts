@@ -6,7 +6,7 @@
  * the usage-data switch it leaves for the Server (`telemetry.ts`).
  */
 import { join, resolve } from 'node:path';
-import { PLATFORM_NAMES } from '@hearthscale/contract';
+import { INFERENCE_FOLDER, PLATFORM_NAMES } from '@hearthscale/contract';
 import { platform } from './platform/index.ts';
 
 export function platformDataRoot(): string {
@@ -18,5 +18,5 @@ export function platformDataRoot(): string {
 /** The inference Server's data root, which `HEARTHSCALE_DATA_ROOT` never
  *  moves: the Server reads no such variable. */
 export function inferenceDataRoot(): string {
-  return join(platform.productRoot(), PLATFORM_NAMES.inferenceFolder);
+  return join(platform.productRoot(), INFERENCE_FOLDER);
 }

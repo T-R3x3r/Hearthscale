@@ -67,6 +67,16 @@ pub enum TranscriptionStreamEvent {
 /// internet at all.
 pub const MDNS_SERVICE: &str = "hearthscale-server";
 
+/// The Server's folder in the product's folder of the system's per-user
+/// data.
+pub const INFERENCE_FOLDER: &str = "inference";
+
+/// The keychain entry of the inference token the Server mints, and the
+/// owner-only file in the Server's folder that holds it on Linux.
+pub const INFERENCE_TOKEN_SERVICE: &str = "hearthscale";
+pub const INFERENCE_TOKEN_ACCOUNT: &str = "inference-token";
+pub const INFERENCE_TOKEN_FILE: &str = "token";
+
 /// `POST /control/renders`: one media job, answered with its id at once.
 /// An interactive job, one a person waits on, runs before every batch job
 /// of its lane; every job names its priority.

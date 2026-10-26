@@ -11,6 +11,7 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::process::ExitCode;
 
+use contract::names::DISCOVERY_FILE;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -21,7 +22,7 @@ use crate::discovery::describe_holder;
 
 /// What a backup leaves out, by its name in the data root.
 const LEFT_OUT: [&str; 8] = [
-    "hearthp.json",
+    DISCOVERY_FILE,
     "hearthp.lock",
     "logs",
     "programs",

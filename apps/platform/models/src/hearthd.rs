@@ -18,7 +18,6 @@ use contract::app::ModelKind;
 use contract::models::{
     CardState, CatalogModelState, DownloadProgressBytes, MemoryPlan, ModelCard, ModelIdentity,
 };
-use contract::names::{INFERENCE_SERVICE, INFERENCE_TOKEN_ACCOUNT};
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
 use http_body_util::BodyExt;
@@ -43,6 +42,16 @@ pub const MDNS_SERVICE: &str = "hearthscale-server";
 /// The well-known loopback port of this device's Server.
 pub const LOOPBACK_PORT: u16 = 7283;
 
+/// The Server's folder in the product's folder of the system's per-user
+/// data.
+pub const INFERENCE_FOLDER: &str = "inference";
+
+/// The keychain entry of the inference token the Server mints, and the
+/// owner-only file in the Server's folder that holds it on Linux.
+const INFERENCE_TOKEN_SERVICE: &str = "hearthscale";
+const INFERENCE_TOKEN_ACCOUNT: &str = "inference-token";
+const INFERENCE_TOKEN_FILE: &str = "token";
+
 /// How long a dropped event stream waits before it dials again.
 const RECONNECT: Duration = Duration::from_secs(2);
 
@@ -51,11 +60,11 @@ const RECONNECT: Duration = Duration::from_secs(2);
 /// to answer.
 pub fn read_inference_token(inference_root: &Path) -> Result<String, String> {
     if cfg!(target_os = "linux") {
-        return std::fs::read_to_string(inference_root.join("token"))
+        return std::fs::read_to_string(inference_root.join(INFERENCE_TOKEN_FILE))
             .map(|t| t.trim().to_string())
             .map_err(|e| e.to_string());
     }
-    match KeychainStore::new(INFERENCE_SERVICE.into()).get(INFERENCE_TOKEN_ACCOUNT) {
+    match KeychainStore::new(INFERENCE_TOKEN_SERVICE.into()).get(INFERENCE_TOKEN_ACCOUNT) {
         Ok(Some(token)) if !token.is_empty() => Ok(token),
         Ok(_) => Err("the inference engine has minted no token on this computer".into()),
         Err(e) => Err(e.to_string()),

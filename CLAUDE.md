@@ -261,6 +261,7 @@ cd apps/srt-win && cargo check
 
 The contract pipeline, from the Rust types to JSON Schema and TypeScript,
 writes `packages/contract/src/platform.ts`,
+`packages/contract/src/names.ts`,
 `apps/landing/public/app.schema.json` and
 `apps/api/src/routes/market.components.json`; `contract:check` finds a
 stale one:

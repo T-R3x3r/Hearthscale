@@ -8,11 +8,8 @@ export const PLATFORM_NAMES = {
   productFolder: 'Hearthscale',
   productFolderXdg: 'hearthscale',
   platformFolder: 'platform',
-  inferenceFolder: 'inference',
   dataRootVariable: 'HEARTHSCALE_DATA_ROOT',
   discoveryFile: 'hearthp.json',
   platformService: 'hearthscale-platform',
   bootstrapAccount: 'bootstrap',
-  inferenceService: 'hearthscale',
-  inferenceTokenAccount: 'inference-token',
 } as const;

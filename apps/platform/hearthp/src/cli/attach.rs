@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use authority::secrets::platform_secrets;
 use contract::PLATFORM_API;
 use contract::events::AttachedHello;
+use contract::names::BOOTSTRAP_ACCOUNT;
 use contract::surface::{Hello, SurfaceAttachment};
 use hyper::Method;
 use models::dial::{Dial, dial};
@@ -228,7 +229,7 @@ async fn attach_here(data_root: &Path) -> Result<Attached, String> {
         ));
     }
     let bootstrap = platform_secrets(data_root)
-        .get("bootstrap")
+        .get(BOOTSTRAP_ACCOUNT)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("the keychain holds no bootstrap token for {shown}"))?;
     let registered = register(&http, &url, &bootstrap).await?;

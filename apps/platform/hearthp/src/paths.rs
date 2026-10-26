@@ -6,8 +6,9 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use contract::names::{
-    DATA_ROOT_VARIABLE, INFERENCE_FOLDER, PLATFORM_FOLDER, PRODUCT_FOLDER, PRODUCT_FOLDER_XDG,
+    DATA_ROOT_VARIABLE, DISCOVERY_FILE, PLATFORM_FOLDER, PRODUCT_FOLDER, PRODUCT_FOLDER_XDG,
 };
+use models::INFERENCE_FOLDER;
 use toolkit::paths::resolve;
 
 fn home() -> PathBuf {
@@ -97,7 +98,7 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
         "assets.db-shm",
         "seq",
         "format.json",
-        "hearthp.json",
+        DISCOVERY_FILE,
         "hearthp.lock",
         "hearthp.lock-journal",
     ]

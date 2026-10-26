@@ -25,6 +25,16 @@ export const IROH_ALPN = 'hearthscale/contract/5';
  *  internet at all. */
 export const MDNS_SERVICE = 'hearthscale-server';
 
+/** The Server's folder in the product's folder of the system's per-user
+ *  data. */
+export const INFERENCE_FOLDER = 'inference';
+
+/** The keychain entry of the inference token the Server mints, and the
+ *  owner-only file in the Server's folder that holds it on Linux. */
+export const INFERENCE_TOKEN_SERVICE = 'hearthscale';
+export const INFERENCE_TOKEN_ACCOUNT = 'inference-token';
+export const INFERENCE_TOKEN_FILE = 'token';
+
 export * from './control.ts';
 export * from './names.ts';
 export * from './model-settings.ts';

@@ -7,18 +7,19 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
-import { PLATFORM_NAMES } from '@hearthscale/contract';
+import {
+  INFERENCE_TOKEN_ACCOUNT,
+  INFERENCE_TOKEN_FILE,
+  INFERENCE_TOKEN_SERVICE,
+} from '@hearthscale/contract';
 import { inferenceDataRoot } from './data-root.ts';
 import { platform } from './platform/index.ts';
 
 export async function readInferenceToken(): Promise<string> {
   if (platform.serverTokenInFile) {
-    return (await readFile(join(inferenceDataRoot(), 'token'), 'utf8')).trim();
+    return (await readFile(join(inferenceDataRoot(), INFERENCE_TOKEN_FILE), 'utf8')).trim();
   }
-  const password = new Entry(
-    PLATFORM_NAMES.inferenceService,
-    PLATFORM_NAMES.inferenceTokenAccount,
-  ).getPassword();
+  const password = new Entry(INFERENCE_TOKEN_SERVICE, INFERENCE_TOKEN_ACCOUNT).getPassword();
   if (!password) throw new Error('the inference engine has minted no token on this computer');
   return password;
 }

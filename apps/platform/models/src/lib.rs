@@ -26,7 +26,7 @@ use store::assets::AssetStore;
 use store::sessions::SessionStore;
 use tokio::sync::mpsc;
 
-pub use hearthd::{LOOPBACK_PORT, read_inference_token};
+pub use hearthd::{INFERENCE_FOLDER, LOOPBACK_PORT, read_inference_token};
 pub use listen::Tell;
 pub use openai::SseFrames;
 pub use registry::Emit;

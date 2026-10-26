@@ -165,6 +165,7 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              imported from a built-in that its module does not export
 scripts/     the contract pipeline's Node half (its own npm package): the
              generated `packages/contract/src/platform.ts`,
+             `packages/contract/src/names.ts`,
              `apps/landing/public/app.schema.json` and
              `apps/api/src/routes/market.components.json`, and their check
 ```
@@ -177,10 +178,12 @@ cd scripts && npm install && npm run contract
 `npm run contract` runs `emit` into `target/contract/`, compiles its one
 document with json-schema-to-typescript into
 `packages/contract/src/platform.ts`, each definition one exported type of
-the same name, formats it with the repository's prettier, and copies the
-manifest's published schema to `apps/landing/public/app.schema.json` and
-the Marketplace entry's schemas, which the api's `/openapi.json` serves,
-to `apps/api/src/routes/market.components.json`. Two Rust types of one
+the same name, formats it with the repository's prettier, writes the
+names of the crate's `names` module to `packages/contract/src/names.ts`,
+and copies the manifest's published schema to
+`apps/landing/public/app.schema.json` and the Marketplace entry's
+schemas, which the api's `/openapi.json` serves, to
+`apps/api/src/routes/market.components.json`. Two Rust types of one
 name fail `emit`. `npm run contract:check` writes
 nothing and exits 1, naming each committed file that differs from what the
 Rust types make; run it after a change to the `contract` crate.
