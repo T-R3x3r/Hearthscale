@@ -22,6 +22,11 @@ on:
         description: The x.y.z to release
         required: true
         type: string
+      share:
+        description: The percent of installs the update reaches at first; below 100 the release starts staged
+        required: false
+        type: number
+        default: 100
 
 concurrency:
   group: release
@@ -368,6 +373,23 @@ jobs:
           (cd release && sha256sum hearthd-*.tar.gz hearthd-*.zip > SHA256SUMS)
 
           ls -l release
+
+      # A run dispatched with a share below 100 publishes the release staged:
+      # its update files carry `stagingPercentage`, so the update reaches that
+      # share of the installs, and `tools/release/rollout.mjs` raises the
+      # share later. A pushed tag carries no share, and its release reaches
+      # every install.
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.share < 100 }}
+        with:
+          sparse-checkout: tools/release
+          path: source
+
+      - name: Stage the release to a share of the installs
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.share < 100 }}
+        env:
+          SHARE: ${{ inputs.share }}
+        run: node source/tools/release/rollout.mjs --dir release "$SHARE"
 
       # `generate_release_notes` computes its notes from the target
       # repository's history, and the feed repository holds no source, so the

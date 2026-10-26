@@ -208,10 +208,18 @@ the notices are committed.
 `package` runs the release job's own step list and writes the installer to
 `build-output/` at the repository root, as the release job does.
 
-A version with a pre-release part, such as 1.3.0-beta.1, is published as a
-pre-release, which only the Beta channel of General reads; Beta reads every
-release too. `node tools/release/rollout.mjs <tag> <percent>` stages a
-published release to a share of the installs.
+A version with a pre-release part, whatever the part is named (1.3.0-beta.1,
+0.2.0-rc.6), is published as a pre-release. Stable, in General, reads the
+feed's latest release. Beta reads the release or pre-release the feed
+published last, from the feed's list of releases, and takes it when it is
+newer than the version running; its updates carry no release notes.
+
+A release reaches every install at once, unless the release workflow is
+dispatched by hand with a share below 100: the release job then writes
+`stagingPercentage` into the update files before it publishes, and the
+update reaches that share of the installs. `node tools/release/rollout.mjs
+<tag> <percent>` raises the share of the published release; 100 opens it to
+every install.
 
 Help reads the documentation of its own version, which the client carries:
 the Markdown twins, the manifest and the pictures of the site's build

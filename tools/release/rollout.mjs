@@ -5,8 +5,14 @@
 // grows; 100 opens the release to every install. A new install takes the
 // newest release whatever the share.
 //
+// A rollout starts in the release workflow: a run dispatched by hand with a
+// share below 100 stages its release tree with `--dir` before it publishes,
+// so no install takes the release before the share holds. A release from a
+// pushed tag reaches every install. This tool then raises the share of the
+// published release, step by step, up to 100.
+//
 //   node tools/release/rollout.mjs <tag> <percent>         a release on the feed repository, through `gh`
-//   node tools/release/rollout.mjs --dir <dir> <percent>   a release tree, such as the mock feed's
+//   node tools/release/rollout.mjs --dir <dir> <percent>   a release tree: the release job's, or the mock feed's
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

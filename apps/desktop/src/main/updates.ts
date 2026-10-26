@@ -18,8 +18,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, powerMonitor, type BrowserWindow } from 'electron';
+import { app, net, powerMonitor, type BrowserWindow } from 'electron';
 import type { UpdateInfo } from 'electron-updater';
+import { build } from '../../package.json';
 import { answer } from './window-channels.ts';
 
 // `electron-updater` is CommonJS, stays outside the main bundle, and
@@ -117,13 +118,39 @@ function initial(
   };
 }
 
-/** Points the updater at a channel's releases. The feed publishes a
- *  version with a pre-release part as a pre-release: Beta reads the newest
- *  release or pre-release, Stable the latest release. Leaving Beta keeps the
- *  version installed until a newer stable one. */
-function follow(channel: UpdateChannel): void {
-  autoUpdater.allowPrerelease = channel === 'beta';
+/**
+ * Points the updater at a channel's releases, before each check. The feed
+ * publishes a version with a pre-release part as a pre-release. Stable reads
+ * the feed's latest release. Beta reads the release or pre-release the feed
+ * published last, whatever its pre-release part is named, from the feed's
+ * list of releases, newest first; the updater offers it only when it is
+ * newer than the version running, so leaving Beta keeps the version
+ * installed until a newer stable one.
+ */
+async function aim(channel: UpdateChannel): Promise<void> {
+  autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
+  if (process.env.HEARTHSCALE_MOCK_UPDATES === '1') {
+    autoUpdater.setFeedURL({ provider: 'generic', url: MOCK_FEED_URL });
+    return;
+  }
+  const { owner, repo } = build.publish;
+  if (channel === 'stable') {
+    autoUpdater.setFeedURL({ provider: 'github', owner, repo });
+    return;
+  }
+  const releases = `https://github.com/${owner}/${repo}/releases`;
+  const listed = await net.fetch(`${releases}.atom`);
+  if (!listed.ok) throw new Error(`The list of releases answered ${listed.status}.`);
+  const tag = /href="[^"]*\/releases\/tag\/([^"/]+)"/.exec(await listed.text())?.[1];
+  if (!tag) throw new Error('The list of releases holds no release.');
+  // GitHub serves a release's files from storage that answers one range of
+  // bytes per request.
+  autoUpdater.setFeedURL({
+    provider: 'generic',
+    url: `${releases}/download/${tag}`,
+    useMultipleRangeRequest: false,
+  });
 }
 
 /** A check keeps a ready install on offer: a routine poll that hid it
@@ -305,10 +332,6 @@ export class Updates {
     };
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
-    if (process.env.HEARTHSCALE_MOCK_UPDATES === '1') {
-      autoUpdater.setFeedURL({ provider: 'generic', url: MOCK_FEED_URL });
-    }
-    follow(updates.state.channel);
     // Emitting `error` with no listener would end the process; the failures
     // themselves are reduced where the action was started, which is the
     // only place that knows which state to fall back to.
@@ -332,7 +355,9 @@ export class Updates {
     const left = await pending();
     if (!left || left.fileName.split('-').includes(app.getVersion())) return false;
     const found = await Promise.race([
-      autoUpdater.checkForUpdates().catch(() => null),
+      aim(this.state.channel)
+        .then(() => autoUpdater.checkForUpdates())
+        .catch(() => null),
       sleep(START_CHECK_MS).then(() => null),
     ]);
     if (!found?.isUpdateAvailable || !(await cached(found.updateInfo))) return false;
@@ -433,6 +458,7 @@ export class Updates {
     this.push(onCheckStart(this.state, new Date().toISOString()));
     let found: UpdateInfo | null = null;
     try {
+      await aim(this.state.channel);
       const result = await autoUpdater.checkForUpdates();
       if (!result) this.push(onCheckFailure(this.state, NO_UPDATER_REASON));
       else if (result.isUpdateAvailable) found = result.updateInfo;
@@ -501,7 +527,6 @@ export class Updates {
     this.push({ ...this.state, channel });
     await this.save();
     if (this.state.status === 'disabled') return this.state;
-    follow(channel);
     return this.check();
   }
 
