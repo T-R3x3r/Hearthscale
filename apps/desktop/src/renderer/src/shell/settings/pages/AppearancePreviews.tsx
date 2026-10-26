@@ -318,7 +318,7 @@ export function Swatch({ colour }: { colour: string }) {
         height: 30,
         borderRadius: 'var(--r-round)',
         background: colour,
-        boxShadow: 'var(--shadow-orb)',
+        boxShadow: 'var(--shadow-swatch)',
         flex: 'none',
       }}
     />

@@ -244,6 +244,9 @@ person's decision or on a step outside the repository.
   18 px, a model card 4 by 18, a model's settings 8 and 20, a text area 16,
   the Server's log 12 by 16 and its help 18 to 22; which of them become
   one is a change of look.
+- **Small labels in the interface face.** A changed file's line counts and
+  a code block's language label stand in the mono face; whether they move
+  to the interface face is a change of look.
 - **Hearthscale over the data root of 0.1.0.** The platform refuses the
   folder, and the client shows the reason and closes at every start until
   the person moves or deletes the folder by hand; whether the client moves

@@ -172,6 +172,8 @@
        its 23px track into a pill. */
     --switch-radius: 6px;
     --switch-gloss: var(--glimmer);
+    /* The light on the top edge of the knob while the switch is on. */
+    --switch-gloss-on: rgba(255, 255, 255, 0.25);
     --switch-thumb-radius: 4px;
     --switch-thumb: var(--mut);
     --switch-thumb-on: var(--accent-ink);
@@ -367,6 +369,9 @@
     --mark-hi: #ffd074;
     --mark-lo: #ff9d2e;
     --mark-grad: linear-gradient(180deg, var(--mark-hi), var(--mark-lo));
+    /* The glow around the hearth mark while a reply runs, which no
+       colourway recolours. */
+    --mark-glow: #ff9d2e;
     /* The strength of the gold of the least counted country on a map, so
        that it still stands apart from the countries with no count. */
     --map-floor: 0.3;
@@ -440,10 +445,12 @@
     --shadow-ticked: 0 1px 2px rgba(0, 0, 0, 0.18);
     /* A colourway's tile under the pointer: its card, deepened. */
     --waytile-hover: color-mix(in srgb, var(--card) 90%, #000);
-    /* A round swatch's glass: the light on its top edge and its rim, and
-       the shadow it casts while it is not picked. */
+    /* A colourway's round swatch's glass: the light on its top edge and
+       its rim, and the shadow it casts while it is not picked; and the
+       glass of a colour's swatch, whose top light is finer. */
     --shadow-orb: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.16);
     --shadow-orb-lift: 0 2px 8px rgba(0, 0, 0, 0.18);
+    --shadow-swatch: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.16);
     --gloss-orb: radial-gradient(
       120% 90% at 30% 0%,
       rgba(255, 255, 255, 0.4) 0%,
@@ -1334,7 +1341,7 @@
   .hs-tog[data-on='true'] .hs-toggle-thumb {
     transform: translateX(17px);
     background: var(--switch-thumb-on);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    box-shadow: inset 0 1px 0 var(--switch-gloss-on);
   }
   /* stylelint-enable declaration-property-value-disallowed-list */
 

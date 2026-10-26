@@ -3079,8 +3079,8 @@
 }
 
 .hs-diff-count {
-  font-size: var(--fs-cap);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
 }
 
 .hs-diff-count[data-kind='add'] {
@@ -4001,10 +4001,6 @@ span.hs-chip[data-tone]:hover {
 }
 .hs-tour-card[data-placed='false'] {
   visibility: hidden;
-}
-.hs-tour-count {
-  font-size: var(--fs-cap);
-  color: var(--mut);
 }
 .hs-tour-title {
   font-size: var(--fs-md);
@@ -6260,6 +6256,9 @@ html.hs-view .hs-tooltip {
   border-bottom: var(--bw) solid var(--line);
   font-size: 0.75em;
   color: var(--dim);
+}
+.hs-code-language {
+  font-family: var(--font-mono);
 }
 .hs-code-reason {
   min-width: 0;
