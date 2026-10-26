@@ -521,17 +521,20 @@ pub async fn approve(state: &SharedState, digest: &str) -> Result<Plan> {
         |from| from.open() || matches!(from, PlanState::Failed { .. }),
         PlanState::Installing,
     )?;
-    let started = state
+    // The engines lock ends with this statement: the runtime's request
+    // takes it again, and the download takes the runtime lock, which the
+    // catalogue holds while it reads the engines.
+    let forked = state
         .engines
         .lock()
         .unwrap()
-        .record_fork(&plan.runtime.engine, &plan.runtime.repo)
-        .and_then(|()| {
-            if plan.install {
-                state.request_engine(plan.runtime.clone())?;
-            }
-            state.start_download(plan.model.clone())
-        });
+        .record_fork(&plan.runtime.engine, &plan.runtime.repo);
+    let started = forked.and_then(|()| {
+        if plan.install {
+            state.request_engine(plan.runtime.clone())?;
+        }
+        state.start_download(plan.model.clone())
+    });
     if let Err(error) = started {
         let reason = format!("{error:#}");
         transition(state, digest, installing, PlanState::Failed { reason })?;
