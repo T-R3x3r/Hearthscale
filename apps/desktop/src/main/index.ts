@@ -563,7 +563,7 @@ async function start(): Promise<void> {
           const named = () => {
             if (!popup.isDestroyed()) popup.setTitle(new URL(opened.getURL() || url).origin);
           };
-          opened.on('page-title-updated', (event) => event.preventDefault());
+          popup.on('page-title-updated', (event) => event.preventDefault());
           opened.on('did-navigate', named);
           pagePopups.set(contents.id, popup);
           popupOpeners.set(opened.id, contents.id);
@@ -842,9 +842,7 @@ async function start(): Promise<void> {
   // embeds.
   ipcMain.handle('hs:web-contact-fill', (event) => {
     const page = signInPage(event);
-    return page && event.senderFrame === event.sender.mainFrame
-      ? credentials.contact(page.app)
-      : null;
+    return page && event.senderFrame?.parent === null ? credentials.contact(page.app) : null;
   });
   // The local storage a page's app declares for its origin, which the
   // page's preload sets before the page's own scripts run.
