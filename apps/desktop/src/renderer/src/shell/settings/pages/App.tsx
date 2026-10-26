@@ -872,6 +872,7 @@ function ServersSection({
             key={server.server}
             id={`server-${server.server}`}
             title={<span className="hs-mono">{server.server}</span>}
+            {...(server.error && { help: server.error })}
             value={
               <span className="hs-key-control">
                 <ServerStateWord state={server.state} />
