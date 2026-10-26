@@ -890,7 +890,9 @@ export type SensorOp =
       | 'overlay.hide'
     )
   | 'copy'
-  | 'overlay.show';
+  | 'overlay.show'
+  | 'front'
+  | 'cancel';
 /**
  * Where an app stands in the catalogue.
  */
@@ -4124,6 +4126,10 @@ export interface Computer {
 export interface Ability {
   sensor: Sensor;
   available: boolean;
+  /**
+   * Why the sensor is not available; for one the computer serves in
+   * part, which part it cannot serve and why.
+   */
   reason?: string;
 }
 /**

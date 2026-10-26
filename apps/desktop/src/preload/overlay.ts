@@ -8,6 +8,8 @@ import type { ViewAppearance } from '@hearthscale/contract';
 
 /** A note as the window draws it. */
 export interface ShownNote {
+  /** The name of the app the note is from. */
+  app: string;
   title?: string;
   text: string;
   appearance: ViewAppearance | null;

@@ -7,12 +7,18 @@ export const LOGIN_ARG = '--login';
 export interface Desktop {
   /** Why the program in front cannot be read here; null where it can. */
   readonly frontReason: string | null;
+  /** Why the selected text cannot be read here; null where it can. */
+  readonly selectionReason: string | null;
   /** Why no other program can be typed into here; null where it can. */
   readonly typingReason: string | null;
   /** The program in front and the title of its window, as far as known. */
   front(): { program?: string; window?: string };
-  /** Types text into the focused field of the program in front. */
-  type(text: string): Promise<void>;
+  /** The window in front, by a name no other window has while it lives;
+   *  null where none can be named. */
+  frontId(): string | null;
+  /** Types text into the focused field of the program in front, one key
+   *  after another until the signal aborts. */
+  type(text: string, signal: AbortSignal): Promise<void>;
   /** Presses one combination of keys. */
   press(combination: Combination): Promise<void>;
 }

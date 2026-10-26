@@ -8,7 +8,7 @@ use std::sync::Arc;
 use authority::http::refused;
 use authority::principals::Caller;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
@@ -18,6 +18,10 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::Sensors;
+
+/// The most a part of a capture carries: a picture of a large high-DPI
+/// screen, as JPEG in base64.
+const CHUNK_BYTES: usize = 32 * 1024 * 1024;
 
 /// The refusal a view's call earns; none for the window's own call.
 fn view_refusal(caller: &Caller) -> Option<Response> {
@@ -163,7 +167,10 @@ pub fn routes(sensors: Arc<Sensors>) -> Router {
         .route("/sensors/stopped", put(switch))
         .route("/sensors/computer", put(computer))
         .route("/sensors/requests/{id}", post(answer))
-        .route("/sensors/captures/{id}", post(chunk))
+        .route(
+            "/sensors/captures/{id}",
+            post(chunk).layer(DefaultBodyLimit::max(CHUNK_BYTES)),
+        )
         .route("/sensors/context", post(context))
         .with_state(sensors)
 }

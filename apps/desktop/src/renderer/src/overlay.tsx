@@ -31,7 +31,12 @@ function Note() {
       style={a?.fontApp ? ({ '--font-app': a.fontApp } as CSSProperties) : undefined}
     >
       {a && a.fontFaces !== '' && <style>{a.fontFaces}</style>}
-      <OverlayNote title={note.title} text={note.text} onDismiss={() => window.overlay.dismiss()} />
+      <OverlayNote
+        app={note.app}
+        title={note.title}
+        text={note.text}
+        onDismiss={() => window.overlay.dismiss()}
+      />
     </ThemeRoot>
   );
 }

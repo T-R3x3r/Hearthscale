@@ -89,7 +89,9 @@ market/          the Marketplace in a tab
 sensors.ts       the window's part of the sensors: the computer's report,
                  the requests the platform sends it, the microphone and the
                  sound the computer plays, and what runs now for the
-                 rail's rung and Settings
+                 rail's rung, Settings and the tray, whose mark carries a
+                 red dot (`resources/tray-sensing.*`) while an app captures
+                 or acts
 triggers.ts      the apps' triggers, handed to the main process to register
                  and read again as the apps change, with the hotkeys
                  another program holds for each app's settings page

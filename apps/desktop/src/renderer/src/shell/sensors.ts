@@ -2,9 +2,11 @@
  * The window's part of the sensors: it reports this computer when it
  * attaches, when it comes to the front and when a device comes or goes;
  * runs each request the platform sends it, the microphone and the sound
- * the computer plays here and the rest in the main process; ends what the
- * main process runs once the person stops all sensors; and keeps what
- * runs now, which the rail's indicator and Settings read.
+ * the computer plays here and the rest in the main process; and keeps
+ * what runs now, which the rail's indicator and Settings read. It tells
+ * the main process what runs, for the tray, and the stop of all sensors,
+ * which ends what the main process runs; and whether the window shows a
+ * request, during which the apps' notes stay out of sight.
  */
 import { useEffect, useState } from 'react';
 import { ClientError } from '@hearthscale/client';
@@ -12,6 +14,7 @@ import type { Ability, PlatformEvent, SensorRequest, SensorsState } from '@heart
 import { client } from '../platform.ts';
 import type { PlatformState } from './platform.ts';
 import { remoteMessage } from './remote-error.ts';
+import { sensingWords } from './words.ts';
 
 /** The rate sound is sent at, and about half a second of it. */
 const RATE = 16_000;
@@ -148,20 +151,25 @@ async function refined(abilities: Ability[]): Promise<Ability[]> {
 
 export function useSensors({ platform }: { platform: PlatformState }): SensorsWindow {
   const [state, setState] = useState<SensorsState | null>(null);
-  const { subscribeTurn, daemon } = platform;
+  const { subscribeTurn, daemon, apps, asks } = platform;
   const instance = daemon?.kind === 'running' ? daemon.instanceId : null;
+  const asking = asks.length > 0;
+
+  useEffect(() => {
+    if (!state) return;
+    const nameOf = (id: string) => apps.find((a) => a.id === id)?.manifest.name ?? id;
+    window.hearthscale.sensors.shown({
+      stopped: state.stopped,
+      uses: sensingWords(state.active, nameOf),
+    });
+  }, [state, apps]);
+
+  useEffect(() => window.hearthscale.coverOverlays(asking), [asking]);
 
   useEffect(() => {
     if (!instance) return;
     const sounds = new Map<string, () => void>();
-    const refresh = () =>
-      void client.sensors.get().then(
-        (next) => {
-          setState(next);
-          if (next.stopped) void window.hearthscale.sensors.stopAll();
-        },
-        () => {},
-      );
+    const refresh = () => void client.sensors.get().then(setState, () => {});
     const report = async () => {
       const base = await window.hearthscale.sensors.report();
       await client.sensors.report({ ...base, abilities: await refined(base.abilities) });

@@ -72,7 +72,7 @@ import { LoginStart } from './login-start.ts';
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
 import { Overlays } from './overlays.ts';
-import { ComputerSensors } from './sensors.ts';
+import { ComputerSensors, type SensorsShown } from './sensors.ts';
 import { TriggerKeys } from './triggers.ts';
 import createShotEncoder from './shot-png.ts?nodeWorker';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
@@ -983,30 +983,65 @@ async function start(): Promise<void> {
   });
 
   // Electron decodes an ICO on Windows alone; the other platforms read the
-  // PNG and its 2x companion.
-  const tray = new Tray(
+  // PNG and its 2x companion. While an app captures or acts, the mark
+  // carries a red dot, which no app can take off.
+  const trayImage = (sensing: boolean) =>
     nativeImage.createFromPath(
-      join(RESOURCES, process.platform === 'win32' ? 'tray.ico' : 'tray.png'),
-    ),
-  );
+      join(
+        RESOURCES,
+        `${sensing ? 'tray-sensing' : 'tray'}.${process.platform === 'win32' ? 'ico' : 'png'}`,
+      ),
+    );
+  const tray = new Tray(trayImage(false));
   tray.setToolTip('Hearthscale');
-  // The apps' tray items sit between Open and Quit.
-  const trayMenu = (items: MenuItemConstructorOptions[]) =>
-    Menu.buildFromTemplate([
+  let trayItems: MenuItemConstructorOptions[] = [];
+  /** Each app and what it uses now, in words. */
+  let sensing: string[] = [];
+  /** Sets the switch of Settings > Sensors. */
+  const stopSensing = () => {
+    void daemon
+      .windowClient()
+      ?.sensors.setStopped(true)
+      .catch((e: unknown) =>
+        console.error('sensors: the stop of all did not reach the platform', e),
+      );
+  };
+  // What apps use now and the apps' tray items sit between Open and Quit.
+  const trayMenu = () => {
+    const parts: MenuItemConstructorOptions[][] = [
+      ...(sensing.length > 0
+        ? [
+            [
+              ...sensing.map((label) => ({ label, enabled: false })),
+              { label: 'Stop all sensors and actions', click: stopSensing },
+            ],
+          ]
+        : []),
+      ...(trayItems.length > 0 ? [trayItems] : []),
+    ];
+    return Menu.buildFromTemplate([
       {
         label: 'Open Hearthscale',
         click: bringUp,
       },
-      ...(items.length > 0
-        ? [{ type: 'separator' as const }, ...items, { type: 'separator' as const }]
-        : []),
+      ...parts.flatMap((part) => [{ type: 'separator' as const }, ...part]),
+      ...(parts.length > 0 ? [{ type: 'separator' as const }] : []),
       { label: 'Quit Hearthscale', click: () => quit(true) },
     ]);
-  tray.setContextMenu(trayMenu([]));
+  };
+  tray.setContextMenu(trayMenu());
+  const showSensing = (uses: string[]) => {
+    if (quitting) return;
+    if (uses.length > 0 !== sensing.length > 0) tray.setImage(trayImage(uses.length > 0));
+    sensing = uses;
+    tray.setToolTip(['Hearthscale', ...uses].join('\n'));
+    tray.setContextMenu(trayMenu());
+  };
   const triggerKeys = new TriggerKeys(
     () => daemon.windowClient(),
     (items) => {
-      if (!quitting) tray.setContextMenu(trayMenu(items));
+      trayItems = items;
+      if (!quitting) tray.setContextMenu(trayMenu());
     },
   );
   answer('hs:triggers:set', (_event, states: TriggerState[]) => triggerKeys.set(states));
@@ -1018,10 +1053,14 @@ async function start(): Promise<void> {
     return bounds.width > 0 ? bounds : null;
   });
   hear('hs:overlay:appearance', (_event, appearance: ViewAppearance) => overlays.wear(appearance));
+  hear('hs:overlay:cover', (_event, covered: unknown) => overlays.cover(covered === true));
   const sensors = new ComputerSensors(platform, () => daemon.windowClient(), overlays);
   answer('hs:sensors:report', () => sensors.report());
   answer('hs:sensors:perform', (_event, request: SensorRequest) => sensors.perform(request));
-  answer('hs:sensors:stop-all', () => sensors.stopAll());
+  hear('hs:sensors:shown', (_event, shown: SensorsShown) => {
+    if (shown.stopped) sensors.stopAll();
+    showSensing(shown.uses);
+  });
   halts.push(() => sensors.stopAll());
   halts.push(() => {
     tray.setToolTip(CLOSING);

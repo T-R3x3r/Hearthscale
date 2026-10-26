@@ -648,6 +648,7 @@ async fn boot(
                 data_root,
                 attachments.clone(),
                 Arc::new(move |event| emit.emit(event)),
+                log.as_ref(),
             )
         })
         .clone();

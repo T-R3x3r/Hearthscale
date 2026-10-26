@@ -364,14 +364,17 @@ export function x11Desktop(): Desktop {
       : 'No X display is open to type into.';
     return {
       frontReason: front,
+      selectionReason: null,
       typingReason: typing,
       front: () => ({}),
+      frontId: () => null,
       type: () => Promise.reject(new Error(typing)),
       press: () => Promise.reject(new Error(typing)),
     };
   }
   return {
     frontReason: null,
+    selectionReason: null,
     typingReason: null,
     front() {
       const window = frontWindow(x);
@@ -381,11 +384,16 @@ export function x11Desktop(): Desktop {
       const program = programOf(x, named);
       return { ...(program && { program }), ...(title && { window: title }) };
     },
-    async type(text) {
+    frontId() {
+      const window = frontWindow(x);
+      return window === null ? null : String(window);
+    },
+    async type(text, signal) {
       const keys = new Keys(x);
       try {
         const shift = await keys.code(MODIFIERS.shift);
         for (const char of text) {
+          signal.throwIfAborted();
           const { code, shift: shifted } = await keys.code(keysymOf(char));
           await keys.tap(shifted ? [shift.code] : [], code);
         }
