@@ -71,8 +71,8 @@ Click the microphone, speak, then click it again. Hearthscale writes what
 you said at the cursor; read it, change it if needed, and send it. The
 recording goes to the transcription model of the conversation's app (see
 [Set default models](/docs/app/extend/models#defaults)) and is not kept.
-Without a transcription model, a note above your text says why nothing was
-written.
+Without a transcription model, the click records nothing, and a note above
+your text says why.
 
 ## Choose the model {#model}
 

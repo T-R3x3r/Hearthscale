@@ -1334,6 +1334,7 @@
 .hs-composer-tool[data-state='listening'] {
   color: var(--bad);
 }
+.hs-composer-tool[data-state='opening'],
 .hs-composer-tool[data-state='transcribing'] {
   color: var(--dim);
   cursor: progress;
