@@ -5,9 +5,12 @@
 //! two enabled apps name the same keys, the app that held them first keeps
 //! them while it still names them, and the other's hotkey is taken. A
 //! fired trigger starts the app's backend and reaches its
-//! `ctx.triggers.on(name)` with the data it carries.
+//! `ctx.triggers.on(name)` with the data it carries. A `triggers.json`
+//! that cannot be read is logged with its reason, and every inbound
+//! trigger gets a new secret.
 
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -20,8 +23,10 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use contract::app::{AppState, TriggerDeclaration, TriggerState};
 use contract::surface::ErrorCode;
+use ports::{Log, LogLevel};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use toolkit::files::atomic_write;
 use toolkit::ids::random_hex;
 
@@ -35,8 +40,8 @@ const INBOUND_BYTES: usize = 64 * 1024;
 struct Kept {
     /// The secret of each inbound trigger, by `<app>/<name>`.
     secrets: BTreeMap<String, String>,
-    /// The app that holds each combination of keys, by its spelling with
-    /// the names in one case and the modifiers in one order.
+    /// The app that holds each combination of keys, by the keys it means
+    /// on this system.
     hotkeys: BTreeMap<String, String>,
 }
 
@@ -48,14 +53,17 @@ pub struct Triggers {
 }
 
 /// The combination as the holders key it: the words in lower case, each
-/// modifier's spellings as one, and the modifiers in one order.
+/// modifier as the key it means on this system, and the modifiers in one
+/// order. Electron reads Command, Super and Meta as one key, and
+/// CommandOrControl as Command on macOS and as Control elsewhere.
 fn combination(keys: &str) -> String {
     let mut words: Vec<String> = keys
         .split('+')
         .map(|word| match word.to_ascii_lowercase().as_str() {
-            "cmd" => "command".into(),
+            "cmd" | "super" | "meta" => "command".into(),
             "ctrl" => "control".into(),
-            "cmdorctrl" => "commandorcontrol".into(),
+            "commandorcontrol" | "cmdorctrl" if cfg!(target_os = "macos") => "command".into(),
+            "commandorcontrol" | "cmdorctrl" => "control".into(),
             "option" => "alt".into(),
             "return" => "enter".into(),
             "esc" => "escape".into(),
@@ -64,17 +72,40 @@ fn combination(keys: &str) -> String {
         .collect();
     let key = words.pop().unwrap_or_default();
     words.sort();
+    words.dedup();
     words.push(key);
     words.join("+")
 }
 
+/// Whether a path's secret is an inbound trigger's. The two are compared
+/// as SHA-256 digests, so the time the compare takes tells nothing of
+/// where a guess differs from the secret.
+fn same_secret(path: &str, kept: &str) -> bool {
+    Sha256::digest(path.as_bytes()) == Sha256::digest(kept.as_bytes())
+}
+
 impl Triggers {
-    pub fn open(data_root: &Path, catalogue: Arc<Catalogue>, backends: Arc<dyn Backends>) -> Self {
+    pub fn open(
+        data_root: &Path,
+        catalogue: Arc<Catalogue>,
+        backends: Arc<dyn Backends>,
+        log: &dyn Log,
+    ) -> Self {
         let file = data_root.join("triggers.json");
-        let kept = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let read = match std::fs::read(&file) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|e| format!("{} does not parse: {e}", file.display())),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Kept::default()),
+            Err(e) => Err(format!("{} cannot be read: {e}", file.display())),
+        };
+        let kept = read.unwrap_or_else(|words| {
+            log.write(
+                "triggers",
+                LogLevel::Error,
+                &format!("{words}; each inbound trigger gets a new secret"),
+            );
+            Kept::default()
+        });
         Triggers {
             catalogue,
             backends,
@@ -90,18 +121,19 @@ impl Triggers {
     /// The triggers of the enabled apps that can run, in app order, with
     /// the secrets and the holders brought up to date.
     pub fn list(&self) -> Result<Vec<TriggerState>, String> {
-        let declared: Vec<(String, TriggerDeclaration)> = self
+        let declared: Vec<(String, String, TriggerDeclaration)> = self
             .catalogue
             .records()
             .into_iter()
             .filter(|r| r.state == AppState::Enabled && r.available)
             .flat_map(|r| {
                 let app = r.id.clone();
+                let name = r.manifest.name.clone();
                 r.manifest
                     .triggers
                     .unwrap_or_default()
                     .into_iter()
-                    .map(move |t| (app.clone(), t))
+                    .map(move |t| (app.clone(), name.clone(), t))
             })
             .collect();
         let mut kept = self.kept();
@@ -109,18 +141,19 @@ impl Triggers {
         kept.secrets.retain(|key, _| {
             declared
                 .iter()
-                .any(|(app, t)| format!("{app}/{}", t.name()) == *key)
+                .any(|(app, _, t)| format!("{app}/{}", t.name()) == *key)
         });
         kept.hotkeys.retain(|keys, holder| {
-            declared.iter().any(|(app, t)| {
+            declared.iter().any(|(app, _, t)| {
                 app == holder
                     && matches!(t, TriggerDeclaration::Hotkey { keys: k, .. } if combination(k) == *keys)
             })
         });
         let mut states = Vec::new();
-        for (app, trigger) in declared {
+        for (app, app_name, trigger) in declared {
             let mut state = TriggerState {
                 app: app.clone(),
+                app_name,
                 trigger: trigger.clone(),
                 path: None,
                 taken_by: None,
@@ -240,10 +273,11 @@ async fn inbound(
         Ok(states) => states,
         Err(words) => return authority::http::fault(words),
     };
-    match states
-        .iter()
-        .find(|s| s.path.as_deref() == Some(path.as_str()))
-    {
+    match states.iter().find(|s| {
+        s.path
+            .as_deref()
+            .is_some_and(|kept| same_secret(&path, kept))
+    }) {
         Some(state) => {
             triggers.fire(state, data);
             (

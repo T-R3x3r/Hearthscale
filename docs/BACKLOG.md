@@ -113,6 +113,10 @@ person's decision or on a step outside the repository.
   when its keys are pressed; triggers on holding and releasing them, and on
   a focus change, a folder change, a program start or the microphone coming
   into use, are not built.
+- **A stable inbound address.** An inbound trigger's address holds the
+  platform's port, which changes at each start, so a program on the
+  computer reads the port from `hearthp.json` before each call; an address
+  that stays the same across starts is not built.
 - **Views in overlays and tray popovers.** An overlay is a note of text with
   a title; an app's view in an overlay and a tray or menu-bar popover that
   shows a view are not built.

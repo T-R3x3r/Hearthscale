@@ -4072,6 +4072,11 @@ export interface SettingsPatch {
  */
 export interface TriggerState {
   app: string;
+  /**
+   * The app's name, which the window shows beside the trigger's own
+   * words.
+   */
+  appName: string;
   trigger: TriggerDeclaration;
   /**
    * For an inbound trigger: the path on this platform's address that a

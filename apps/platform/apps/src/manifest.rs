@@ -11,7 +11,7 @@ use std::path::Path;
 
 use contract::app::{
     AgentDefinition, MANIFEST_API, Manifest, McpServerDeclaration, Placement, SettingsItem,
-    SurfaceDeclaration, ToolVisibility,
+    SurfaceDeclaration, ToolVisibility, TriggerDeclaration,
 };
 use serde_json::{Map, Value};
 use url::Url;
@@ -300,7 +300,68 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
     problems.extend(mcp_checks(m));
     let permissions: Vec<&str> = m.permissions.iter().flatten().map(|p| p.as_str()).collect();
     problems.extend(twice(&permissions, "\"permissions\""));
+    problems.extend(trigger_checks(m));
     problems
+}
+
+/// The keys no hotkey may take, by the modifiers held with them: the
+/// combinations programs use to edit text and the system uses to switch
+/// and close windows. `primary` stands for Control, Command and Super,
+/// each of which a system reads as its editing modifier.
+const TAKEN_KEYS: [(&str, &str); 5] = [
+    (
+        "primary",
+        "a c f n o p q r s t v w x y z tab space enter backspace delete insert escape left right up down home end",
+    ),
+    ("primary+shift", "z tab escape"),
+    ("alt", "tab f4 space escape left right"),
+    ("alt+shift", "tab"),
+    ("alt+primary", "delete"),
+];
+
+/// The problems of the triggers: a name declared twice, and a hotkey that
+/// takes keys other programs need.
+fn trigger_checks(m: &Manifest) -> Vec<String> {
+    let triggers = m.triggers.as_deref().unwrap_or_default();
+    let names: Vec<&str> = triggers.iter().map(TriggerDeclaration::name).collect();
+    let mut problems = twice(&names, "\"triggers\"");
+    for trigger in triggers {
+        if let TriggerDeclaration::Hotkey { name, keys } = trigger
+            && let Some(why) = hotkey_problem(keys)
+        {
+            problems.push(format!("trigger \"{name}\" names {keys}, {why}"));
+        }
+    }
+    problems
+}
+
+/// Why a hotkey may not take its keys, if it may not.
+fn hotkey_problem(keys: &str) -> Option<&'static str> {
+    let lower = keys.to_ascii_lowercase();
+    let mut words: Vec<&str> = lower.split('+').collect();
+    let key = match words.pop()? {
+        "return" => "enter",
+        "esc" => "escape",
+        key => key,
+    };
+    let mut held: Vec<&str> = words
+        .iter()
+        .map(|word| match *word {
+            "shift" | "altgr" => *word,
+            "alt" | "option" => "alt",
+            _ => "primary",
+        })
+        .collect();
+    held.sort_unstable();
+    held.dedup();
+    if held.iter().all(|m| matches!(*m, "shift" | "altgr")) {
+        return Some("which types text in every program");
+    }
+    let held = held.join("+");
+    TAKEN_KEYS
+        .iter()
+        .any(|(modifiers, taken)| *modifiers == held && taken.split(' ').any(|k| k == key))
+        .then_some("which other programs or the system use")
 }
 
 /// A problem when `name` is not a tool the host may call for the app's own

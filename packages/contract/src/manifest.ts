@@ -723,7 +723,62 @@ function crossChecks(m: Manifest): string[] {
   problems.push(...surfaceChecks(m, own), ...settingsChecks(m, own));
   if (m.mentions) problems.push(...toolNamed(m, own, '"mentions.tool"', m.mentions.tool));
   problems.push(...networkChecks(m), ...mcpChecks(m), ...twice(m.permissions, '"permissions"'));
+  problems.push(...triggerChecks(m));
   return problems;
+}
+
+/** The keys no hotkey may take, by the modifiers held with them: the
+ *  combinations programs use to edit text and the system uses to switch
+ *  and close windows. `primary` stands for Control, Command and Super,
+ *  each of which a system reads as its editing modifier. */
+const TAKEN_KEYS: [string, string][] = [
+  [
+    'primary',
+    'a c f n o p q r s t v w x y z tab space enter backspace delete insert escape left right up down home end',
+  ],
+  ['primary+shift', 'z tab escape'],
+  ['alt', 'tab f4 space escape left right'],
+  ['alt+shift', 'tab'],
+  ['alt+primary', 'delete'],
+];
+
+/** The problems of the triggers: a name declared twice, and a hotkey
+ *  that takes keys other programs need. */
+function triggerChecks(m: Manifest): string[] {
+  const triggers = m.triggers ?? [];
+  const problems = twice(
+    triggers.map((t) => t.name),
+    '"triggers"',
+  );
+  for (const trigger of triggers) {
+    if (trigger.kind !== 'hotkey') continue;
+    const why = hotkeyProblem(trigger.keys);
+    if (why) problems.push(`trigger "${trigger.name}" names ${trigger.keys}, ${why}`);
+  }
+  return problems;
+}
+
+/** Why a hotkey may not take its keys, if it may not. */
+function hotkeyProblem(keys: string): string | null {
+  const words = keys.toLowerCase().split('+');
+  const last = words.pop() ?? '';
+  const key = last === 'return' ? 'enter' : last === 'esc' ? 'escape' : last;
+  const held = [
+    ...new Set(
+      words.map((word) =>
+        word === 'shift' || word === 'altgr'
+          ? word
+          : word === 'alt' || word === 'option'
+            ? 'alt'
+            : 'primary',
+      ),
+    ),
+  ].sort();
+  if (held.every((m) => m === 'shift' || m === 'altgr')) return 'which types text in every program';
+  const modifiers = held.join('+');
+  return TAKEN_KEYS.some(([taken, list]) => taken === modifiers && list.split(' ').includes(key))
+    ? 'which other programs or the system use'
+    : null;
 }
 
 /** A problem when `name` is not a tool the host may call for the app's

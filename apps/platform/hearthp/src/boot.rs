@@ -689,7 +689,12 @@ async fn boot(
     });
     started.hosts = Some(hosts.clone());
     sensors.set_backends(hosts.clone());
-    let triggers = Arc::new(Triggers::open(data_root, catalogue.clone(), hosts.clone()));
+    let triggers = Arc::new(Triggers::open(
+        data_root,
+        catalogue.clone(),
+        hosts.clone(),
+        log.as_ref(),
+    ));
     started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp));
     let ports = Ports {
         log: log.clone(),
