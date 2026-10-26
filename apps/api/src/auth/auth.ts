@@ -1,6 +1,8 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
-import { account, session, user, verification } from '@hearthscale/db';
+import { getAuthenticatorName, passkey } from '@better-auth/passkey';
+import { account, passkey as passkeyTable, session, user, verification } from '@hearthscale/db';
 import { betterAuth, type GenericEndpointContext } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { emailOTP, lastLoginMethod } from 'better-auth/plugins';
 import { config, hasAuth, socialProviders, type SocialProvider } from '../config.js';
 import { getDb } from '../db/client.js';
@@ -11,9 +13,12 @@ import { queueCodeMail } from './code-mail.js';
 import { authHash, CODE_SECONDS } from './code-security.js';
 
 /** The sign-in method of the endpoint that made a session: the email code,
- *  or the social provider whose callback it is. */
-function signInMethod(ctx: GenericEndpointContext | null): SocialProvider | 'email' | null {
+ *  a passkey, or the social provider whose callback it is. */
+function signInMethod(
+  ctx: GenericEndpointContext | null,
+): SocialProvider | 'email' | 'passkey' | null {
   if (ctx?.path === '/sign-in/email-otp') return 'email';
+  if (ctx?.path === '/passkey/verify-authentication') return 'passkey';
   if (ctx?.path !== '/callback/:id') return null;
   return socialProviders().find((provider) => provider === ctx.params?.id) ?? null;
 }
@@ -31,7 +36,7 @@ function buildAuth() {
     secret: config.auth.secret,
     database: drizzleAdapter(db, {
       provider: 'pg',
-      schema: { user, session, account, verification },
+      schema: { user, session, account, verification, passkey: passkeyTable },
     }),
     emailAndPassword: { enabled: false },
     session: { expiresIn: 90 * 86400, updateAge: 86400, freshAge: 600 },
@@ -67,6 +72,27 @@ function buildAuth() {
         async sendVerificationOTP({ email, otp, type }, ctx) {
           if (type !== 'sign-in') throw new Error('Only sign-in codes are supported');
           await queueCodeMail(email, otp, ctx?.headers?.get('x-hearthscale-return-to'));
+        },
+      }),
+      // A resident key lets the sign-in page offer a passkey before it knows
+      // the account. A passkey is the whole sign-in, so its device must have
+      // checked the person with a fingerprint, a face or a PIN.
+      passkey({
+        origin: config.trustedOrigins,
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        registration: {
+          afterVerification: ({ verification }) => {
+            const name = getAuthenticatorName(verification.registrationInfo?.aaguid);
+            return name ? { name } : undefined;
+          },
+        },
+        authentication: {
+          afterVerification: ({ verification }) => {
+            if (!verification.authenticationInfo.userVerified)
+              throw APIError.fromStatus('UNAUTHORIZED', {
+                message: 'The passkey did not verify its user.',
+              });
+          },
         },
       }),
       lastLoginMethod({

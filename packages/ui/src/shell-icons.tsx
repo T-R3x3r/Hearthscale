@@ -325,6 +325,8 @@ export const TranslateGlyph = remix('translate', 'translate-2');
 export const LinkGlyph = remix('link', 'link');
 /** An email address, or a message sent to one. @category Icons */
 export const MailGlyph = remix('mail', 'mail-line');
+/** A passkey that signs in to an account. @category Icons */
+export const KeyGlyph = remix('key', 'key-2-line');
 /** A restart: an update installed, a reply regenerated, a step tried
  *  again. @category Icons */
 export const RestartGlyph = remix('restart', 'restart-line');

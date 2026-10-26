@@ -6,6 +6,7 @@ export {
   marketRating,
   marketScan,
   modelPerformance,
+  passkey,
   reportNonce,
   session,
   signInMail,

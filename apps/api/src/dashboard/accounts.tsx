@@ -12,6 +12,7 @@ const METHODS: Record<string, string> = {
   google: 'Google',
   github: 'GitHub',
   huggingface: 'Hugging Face',
+  passkey: 'Passkey',
 };
 
 /** The accounts from the database, and their sign-ins and desktop use

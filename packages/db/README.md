@@ -12,17 +12,17 @@ guarantees this one can neither read nor drop a co-tenant's data.
 `schemaFilter` in `drizzle.config.ts` enforces the same boundary for
 migrations — without it `drizzle-kit` would offer to drop their tables.
 
-| Table                                        | Owner       | Notes                                                                                                                                 |
-| -------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`, `session`, `account`, `verification` | Better Auth | Email OTP and configured social providers                                                                                             |
-| `linked_device`                              | api         | one row per iroh device linked to an account; `token_hash` only, never the token; a link ends a year after it is made                 |
-| `sign_in_request`, `sign_in_mail`            | api         | email-code rate limits and the encrypted, expiring mail queue                                                                         |
-| `market_*`                                   | api         | the Marketplace's entries, versions, scans, verified builds, download counts and ratings; a rating names its account and goes with it |
-| `docs_feedback`                              | api         | the documentation's good/bad votes and their notes                                                                                    |
-| `model_performance`                          | api         | one row per model of a performance report; no report id, address or time                                                              |
-| `report_nonce`                               | api         | the nonces of reports taken, to store a repeat once; deleted after 30 days                                                            |
-| `usage_id`                                   | api         | one random id per account that its usage events carry; deleted with the account                                                       |
-| `telemetry_outbox`                           | api         | the api's own usage events until PostHog takes them; deleted after 30 days or with the account                                        |
+| Table                                                   | Owner       | Notes                                                                                                                                 |
+| ------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`, `session`, `account`, `verification`, `passkey` | Better Auth | Email OTP, configured social providers and passkeys                                                                                   |
+| `linked_device`                                         | api         | one row per iroh device linked to an account; `token_hash` only, never the token; a link ends a year after it is made                 |
+| `sign_in_request`, `sign_in_mail`                       | api         | email-code rate limits and the encrypted, expiring mail queue                                                                         |
+| `market_*`                                              | api         | the Marketplace's entries, versions, scans, verified builds, download counts and ratings; a rating names its account and goes with it |
+| `docs_feedback`                                         | api         | the documentation's good/bad votes and their notes                                                                                    |
+| `model_performance`                                     | api         | one row per model of a performance report; no report id, address or time                                                              |
+| `report_nonce`                                          | api         | the nonces of reports taken, to store a repeat once; deleted after 30 days                                                            |
+| `usage_id`                                              | api         | one random id per account that its usage events carry; deleted with the account                                                       |
+| `telemetry_outbox`                                      | api         | the api's own usage events until PostHog takes them; deleted after 30 days or with the account                                        |
 
 ## Migrations
 

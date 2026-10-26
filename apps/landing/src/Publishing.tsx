@@ -56,7 +56,7 @@ const SECTION = {
   source: 'The source',
 };
 
-const when = (iso: string) =>
+export const when = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
 export function Publishing() {

@@ -176,6 +176,13 @@
       "when": 1792746027320,
       "tag": "0024_linked_device_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793023240753,
+      "tag": "0025_passkey",
+      "breakpoints": true
     }
   ]
 }

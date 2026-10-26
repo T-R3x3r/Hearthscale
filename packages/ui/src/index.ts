@@ -126,6 +126,7 @@ export {
   HeartGlyph,
   LinkGlyph,
   MailGlyph,
+  KeyGlyph,
   RestartGlyph,
   progressGlyph,
   ServerGlyph,
