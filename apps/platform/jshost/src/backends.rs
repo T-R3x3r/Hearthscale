@@ -1,5 +1,6 @@
 //! The backends as the apps module reaches them: the mounts, the backend
-//! that runs now, and the reader calls.
+//! that runs now, and the reader calls; and as the sensors reach them:
+//! the events of a capture or a watch, and the end of what an app held.
 
 use apps::backends::Backends;
 use contract::catalogue::{Mount, RunningHost};
@@ -21,6 +22,10 @@ impl Backends for Hosts {
 
     async fn instance_of(&self, app: &str) -> Result<String, String> {
         Hosts::instance_of(self, app).await
+    }
+
+    fn deliver(&self, app: &str, name: &str, data: Value) {
+        Hosts::deliver(self, app, name, data);
     }
 
     async fn read(
@@ -47,5 +52,15 @@ impl Backends for Hosts {
             Some(Value::String(text)) => Ok(text.clone()),
             _ => Err("a reader answers a string".into()),
         }
+    }
+}
+
+impl sensors::Backends for Hosts {
+    fn event(&self, app: &str, name: &str, data: Value) {
+        Hosts::event(self, app, name, data);
+    }
+
+    fn released(&self, app: &str) {
+        Hosts::released(self, app);
     }
 }

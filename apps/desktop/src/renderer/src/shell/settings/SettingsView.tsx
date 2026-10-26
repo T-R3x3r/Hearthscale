@@ -33,6 +33,7 @@ import { KeybindingsPage } from './pages/Keybindings.tsx';
 import { MemoryPage } from './pages/Memory.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
 import { PrivacyPage } from './pages/Privacy.tsx';
+import { SensorsPage } from './pages/Sensors.tsx';
 import { ProvidersPage } from './pages/Providers.tsx';
 import { SkillsPage } from './pages/Skills.tsx';
 
@@ -168,6 +169,8 @@ export function SettingsView(props: {
       open={skillOfPage(props.page)}
       onOpen={(owner, name) => props.onPage(skillPage(owner, name))}
     />
+  ) : props.page === 'sensors' ? (
+    <SensorsPage apps={props.apps} />
   ) : props.page === 'privacy' ? (
     <PrivacyPage />
   ) : appRecord ? (

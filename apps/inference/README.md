@@ -210,7 +210,12 @@ contract major 5, ALPN
 `hearthscale/contract/5`. It carries chat, `/v1/embeddings`, `/v1/rerank`,
 and one queue of media jobs (`render.rs`) for images, music, speech and
 transcription, which `/control/renders` submits and follows and the
-OpenAI routes under `/v1/images` and `/v1/audio` also feed. The local
+OpenAI routes under `/v1/images` and `/v1/audio` also feed; on each lane
+the interactive jobs, which the OpenAI routes and a request that says so
+make, run before the batch. `streams.rs` serves the transcription streams
+under `/v1/audio/transcriptions/streams`: it cuts the sound it takes at
+pauses and runs each segment, and the open segment every 1.5 s, as an
+interactive job. The local
 plane (`/local/*`) is loopback only and needs the install token: runtimes,
 plans, settings, grants, account linking, logs. `diagnostics.rs` keeps a
 1,000-event buffer beside the rotating file log, redacted by default.

@@ -7,7 +7,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use contract::app::{Manifest, ModelRequirement, Schemed, SurfaceDeclaration, ToolDeclaration};
+use contract::app::{
+    Manifest, ModelRequirement, Schemed, SurfaceDeclaration, ToolDeclaration, TriggerDeclaration,
+};
 use sha2::{Digest, Sha256};
 use toolkit::ids::hex;
 use toolkit::paths::{is_inside, resolve};
@@ -333,6 +335,13 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
     }
     for ask in manifest.asks.iter().flatten() {
         facts.push(format!("ask:{}", ask.kind));
+    }
+    for trigger in manifest.triggers.iter().flatten() {
+        facts.push(match trigger {
+            TriggerDeclaration::Hotkey { keys, .. } => format!("trigger:hotkey:{keys}"),
+            TriggerDeclaration::Tray { title, .. } => format!("trigger:tray:{title}"),
+            TriggerDeclaration::Inbound { .. } => "trigger:inbound".to_string(),
+        });
     }
     for permission in manifest.permissions.iter().flatten() {
         facts.push(format!("permission:{}", permission.as_str()));

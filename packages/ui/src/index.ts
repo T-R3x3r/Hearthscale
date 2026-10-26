@@ -19,6 +19,7 @@ export {
 } from './Button.js';
 
 export { Notice } from './Notice.js';
+export { OverlayNote } from './OverlayNote.js';
 
 export { Card, type CardProps } from './Card.js';
 export { EmptyState, type EmptyStateProps } from './EmptyState.js';
@@ -128,6 +129,7 @@ export {
   RestartGlyph,
   progressGlyph,
   ServerGlyph,
+  SensingGlyph,
   PowerGlyph,
   WinMinGlyph,
   WinMaxGlyph,

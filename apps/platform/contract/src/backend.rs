@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
 use crate::connectors::SchemedIcon;
+use crate::schema::JsNumber;
 use crate::session::{Content, Entry, StopReason, Structured, Usage};
 
 /// A path inside a mount, as the backend names files: the mount's handle
@@ -93,6 +94,38 @@ pub struct TurnOutcome {
     pub stop_reason: StopReason,
     pub text: String,
     pub result: Option<Structured>,
+}
+
+/// A document an app puts in the shared index: its source, which names it
+/// for the app and replaces what was put under it before, its title, and
+/// its text by page.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct IndexDocument {
+    pub source: String,
+    pub title: Option<String>,
+    pub pages: Vec<IndexPage>,
+}
+
+/// One page of a document's text, with its number where the document has
+/// pages.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct IndexPage {
+    pub text: String,
+    pub page: Option<u32>,
+}
+
+/// One answer of a search of the shared index: the passage, the document
+/// it came from and its page, and how well it answers the query.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct IndexHit {
+    pub source: String,
+    pub title: Option<String>,
+    pub page: Option<u32>,
+    pub text: String,
+    pub score: JsNumber,
 }
 
 /// One enabled app as `apps.list` lists it.

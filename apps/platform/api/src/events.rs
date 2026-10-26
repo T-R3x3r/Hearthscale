@@ -201,11 +201,12 @@ impl Follower {
         self.attachments.resolve(&self.token).is_some()
     }
 
-    /// A command, an open, and a move of a hosted view's chips or of a file
-    /// it watches go to the one attachment they name.
+    /// A command, a sensor request, an open, and a move of a hosted view's
+    /// chips or of a file it watches go to the one attachment they name.
     fn visible(&self, event: &PlatformEvent) -> bool {
         match event {
             PlatformEvent::SurfaceCommand { to, .. }
+            | PlatformEvent::SensorRequest { to, .. }
             | PlatformEvent::WorkspaceOpen { to, .. }
             | PlatformEvent::ViewContext { to, .. }
             | PlatformEvent::ViewResourceUpdated { to, .. } => *to == self.attachment.id,

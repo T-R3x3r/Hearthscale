@@ -1084,6 +1084,7 @@ impl Registry {
                 let choices = AppEffective {
                     chat: of(ModelKind::Chat),
                     embedding: of(ModelKind::Embedding),
+                    rerank: of(ModelKind::Rerank),
                     image: of(ModelKind::Image),
                     music: of(ModelKind::Music),
                     speech: of(ModelKind::Speech),
@@ -1100,6 +1101,7 @@ impl Registry {
             effective: Effective {
                 chat: effective(Some(ModelKind::Chat)),
                 embedding: effective(Some(ModelKind::Embedding)),
+                rerank: effective(Some(ModelKind::Rerank)),
                 image: effective(Some(ModelKind::Image)),
                 music: effective(Some(ModelKind::Music)),
                 speech: effective(Some(ModelKind::Speech)),
@@ -1112,6 +1114,7 @@ impl Registry {
                 Automatic {
                     chat: of(ModelKind::Chat),
                     embedding: of(ModelKind::Embedding),
+                    rerank: of(ModelKind::Rerank),
                     image: of(ModelKind::Image),
                     music: of(ModelKind::Music),
                     speech: of(ModelKind::Speech),

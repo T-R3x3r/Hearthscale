@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { LOGIN_ARG, type Platform } from '../platform.ts';
+import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
+import { x11Desktop } from './x11.ts';
 
 /** The desktop session's autostart entry for the client. */
 function autostartFile(): string {
@@ -18,8 +19,10 @@ function execArgument(path: string): string {
   return `"${quoted.replace(/%/g, '%%')}"`;
 }
 
+let desktop: Desktop | null = null;
+
 /** Linux implementation. The start at sign-in is an XDG autostart entry
- *  whose command carries `LOGIN_ARG`. */
+ *  whose command carries `LOGIN_ARG`; other programs are X11's. */
 export const platform: Platform = {
   dataDir() {
     const base = process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share');
@@ -56,5 +59,9 @@ export const platform: Platform = {
   },
   startedAtLogin() {
     return process.argv.includes(LOGIN_ARG);
+  },
+  desktop() {
+    desktop ??= x11Desktop();
+    return desktop;
   },
 };

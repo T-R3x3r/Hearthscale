@@ -3,9 +3,17 @@ import { createRoot } from 'react-dom/client';
 import { setChatIconSet, setIconSet, ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { glassFactor } from '../../shared/palette.ts';
-import { useAppearance } from './appearance.tsx';
+import { useAppearance, useViewAppearance } from './appearance.tsx';
 import { fontFaces } from './font-faces.ts';
 import { Shell } from './shell/Shell.tsx';
+
+/** Gives the main process the look the window wears, which the apps' notes
+ *  over other programs wear. */
+function OverlayLook() {
+  const appearance = useViewAppearance();
+  useEffect(() => window.hearthscale.wearOverlays(appearance), [appearance]);
+  return null;
+}
 
 function App() {
   const { prefs, theme, light, dark, icons, font } = useAppearance();
@@ -32,6 +40,7 @@ function App() {
       }
     >
       {font && font.faces.length > 0 && <style>{fontFaces(font)}</style>}
+      <OverlayLook />
       <Shell />
     </ThemeRoot>
   );

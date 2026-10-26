@@ -1,10 +1,21 @@
 import { join } from 'node:path';
 import { app } from 'electron';
-import { LOGIN_ARG, type Platform } from '../platform.ts';
+import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
 
 /** Windows implementation. The start at sign-in is the user's Run entry
  *  for this executable with `LOGIN_ARG`; Task Manager may switch it off,
  *  and then it does not count as on. */
+const TYPING = 'Typing into other apps is not built for Windows yet.';
+
+/** Neither the program in front nor typing into it is built here. */
+const UNBUILT: Desktop = {
+  frontReason: 'Reading the program in front is not built for Windows yet.',
+  typingReason: TYPING,
+  front: () => ({}),
+  type: () => Promise.reject(new Error(TYPING)),
+  press: () => Promise.reject(new Error(TYPING)),
+};
+
 export const platform: Platform = {
   dataDir() {
     if (!process.env.LOCALAPPDATA) throw new Error('LOCALAPPDATA is not set');
@@ -22,5 +33,8 @@ export const platform: Platform = {
   async renewLoginEntry() {},
   startedAtLogin() {
     return process.argv.includes(LOGIN_ARG);
+  },
+  desktop() {
+    return UNBUILT;
   },
 };

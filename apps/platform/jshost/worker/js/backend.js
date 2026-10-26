@@ -185,11 +185,85 @@ function buildContext(params) {
   if (uses.has('events')) {
     ctx.events = { emit: (event) => rpc('events.emit', event) };
   }
+  if (['capture.microphone', 'capture.system-sound', 'capture.screen'].some((u) => uses.has(u))) {
+    ctx.capture = {
+      start: async (source, options) =>
+        (await rpc('capture.start', { ...(options ?? {}), source })).capture,
+      stop: (capture) => rpc('capture.stop', { capture }),
+      on: (event, fn) =>
+        event === 'chunk'
+          ? onEvent('capture.chunk', (d) =>
+              fn(
+                d.kind === 'audio'
+                  ? { ...d, pcm: fromBase64(d.pcm) }
+                  : { ...d, image: fromBase64(d.image) },
+              ),
+            )
+          : onEvent('capture.ended', (d) => fn(d)),
+    };
+  }
+  if (uses.has('desktop.context') || uses.has('desktop.actions')) {
+    ctx.desktop = {};
+    if (uses.has('desktop.context')) {
+      Object.assign(ctx.desktop, {
+        context: () => rpc('desktop.context', {}),
+        watch: () => rpc('desktop.watch', {}),
+        unwatch: () => rpc('desktop.unwatch', {}),
+        on: (event, fn) =>
+          onEvent(event === 'change' ? 'desktop.change' : 'desktop.ended', (d) => fn(d)),
+      });
+    }
+    if (uses.has('desktop.actions')) {
+      Object.assign(ctx.desktop, {
+        type: (text) => rpc('desktop.type', { text }),
+        paste: (text) => rpc('desktop.paste', { text }),
+        keys: (keys) => rpc('desktop.keys', { keys }),
+      });
+    }
+  }
+  if (uses.has('desktop.overlay')) {
+    ctx.overlay = {
+      show: (note) => rpc('overlay.show', note),
+      hide: () => rpc('overlay.hide', {}),
+    };
+  }
+  if (uses.has('sessions')) ctx.handoff = (request) => rpc('handoff', request);
+  if (params.triggers.length > 0) {
+    ctx.triggers = {
+      on: (name, fn) =>
+        onEvent('trigger', (d) => {
+          if (d.name === name) fn(d.data, { kind: d.kind });
+        }),
+    };
+  }
+  if (uses.has('index')) {
+    ctx.index = {
+      put: async (document) => (await rpc('index.put', { document })).passages,
+      remove: (source) => rpc('index.remove', { source }),
+      search: (query, limit) =>
+        rpc('index.search', { query, ...(limit !== undefined && { limit }) }),
+      watch: (at) => rpc('index.watch', at),
+      unwatch: (at) => rpc('index.unwatch', at),
+    };
+  }
   if (uses.has('models')) {
     ctx.models = {
       complete: (request, signal) => completion(request, signal),
       for: (app) => rpc('models.for', app ? { app } : {}),
       effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
+      listen: async (options) => {
+        const { stream } = await rpc('models.listen', options ?? {});
+        return {
+          id: stream,
+          write: (pcm) => rpc('models.listen.audio', { stream, pcm: toBase64(asBytes(pcm)) }),
+          end: () => rpc('models.listen.end', { stream }),
+          close: () => rpc('models.listen.close', { stream }),
+          on: (event, fn) =>
+            onEvent('listen.event', (d) => {
+              if (d.stream === stream && d.type === event) fn(d);
+            }),
+        };
+      },
     };
   }
   if (uses.has('jobs')) {

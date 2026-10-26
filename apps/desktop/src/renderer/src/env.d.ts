@@ -13,4 +13,6 @@ type ThemeData = import('../../shared/theme.ts').ThemeData;
 interface Window {
   /** Exposed by the shell's preload. */
   hearthscale: import('../../preload/index.ts').Bridge;
+  /** Exposed by the preload of the window an app's note shows in. */
+  overlay: import('../../preload/overlay.ts').OverlayBridge;
 }

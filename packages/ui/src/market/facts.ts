@@ -39,6 +39,13 @@ const USES_WORDS: Record<Uses, string> = {
   'files.open': 'Opens files in your other apps',
   'surfaces.open': 'Opens apps beside itself',
   peers: 'Talks to itself on other computers, in rooms you open or join',
+  index: 'Keeps text it can search, with your models, on this computer',
+  'capture.microphone': 'Hears your microphone',
+  'capture.system-sound': 'Hears the sound your computer plays',
+  'capture.screen': 'Sees your screen',
+  'desktop.context': 'Reads which program is in front, the selected text and the clipboard',
+  'desktop.actions': 'Types into other apps',
+  'desktop.overlay': 'Shows notes over your other apps',
 };
 
 const PERMISSION_WORDS: Record<ViewPermission, string> = {
@@ -210,6 +217,12 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   if (formats.length > 0) lines.push(`Reads ${listed(formats)} files`);
   const asks = values('ask').map((kind) => titles.asks[kind] ?? kind);
   if (asks.length > 0) lines.push(`Asks you in its own ${noun('card', asks)}: ${quoted(asks)}`);
+  const triggers = values('trigger');
+  for (const keys of values('hotkey', triggers)) {
+    lines.push(`Starts when you press ${keys} in any program`);
+  }
+  for (const title of values('tray', triggers)) lines.push(`Adds "${title}" to the tray`);
+  if (triggers.includes('inbound')) lines.push('Takes calls from programs on this computer');
   return [...new Set(lines)];
 }
 

@@ -30,6 +30,7 @@ fn effective<'a>(models: &'a ModelsAnswer, role: &str) -> &'a EffectiveModel {
     match model_kind(role) {
         Some(ModelKind::Chat) => &e.chat,
         Some(ModelKind::Embedding) => &e.embedding,
+        Some(ModelKind::Rerank) => &e.rerank,
         Some(ModelKind::Image) => &e.image,
         Some(ModelKind::Music) => &e.music,
         Some(ModelKind::Speech) => &e.speech,

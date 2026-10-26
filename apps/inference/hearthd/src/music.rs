@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     fail::fail,
-    render::{Input, Job},
+    render::{Input, Job, Priority},
     state::SharedState,
 };
 
@@ -101,6 +101,7 @@ pub fn size(config: &MusicConfig) -> (u64, String) {
 pub async fn submit(
     state: &SharedState,
     model_id: &str,
+    priority: Priority,
     lyrics: String,
     instructions: String,
     config: MusicConfig,
@@ -150,6 +151,7 @@ pub async fn submit(
             model.id,
             instructions,
             Input::Music { lyrics, config },
+            priority,
         ))
     }
 }

@@ -19,6 +19,7 @@ pub mod peers;
 pub mod principal;
 pub mod relay;
 pub mod schema;
+pub mod sensors;
 pub mod session;
 pub mod surface;
 pub mod views;

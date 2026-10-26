@@ -50,6 +50,7 @@ export const MODEL_KIND_WORDS: Record<ModelKind | 'utility', string> = {
   chat: 'Chat model',
   utility: 'Utility model',
   embedding: 'Embedding model',
+  rerank: 'Rerank model',
   image: 'Image model',
   music: 'Music model',
   speech: 'Speech model',

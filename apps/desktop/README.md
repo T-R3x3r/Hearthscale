@@ -37,13 +37,19 @@ src/
   main/                 Electron main process: the daemon supervisor, the
                         Server supervisor, the updater, the views' origins
                         and network, the apps' web pages, the usage
-                        events; windows, IPC
-    platform/           the client's folder and its start at sign-in, one
-                        module per OS behind one interface
+                        events, this computer's sensors and actions
+                        (sensors.ts), the apps' notes over other programs
+                        (overlays.ts), the apps' hotkeys and tray items
+                        (triggers.ts); windows, IPC
+    platform/           the client's folder, its start at sign-in and its
+                        reach into other programs (X11 through koffi on
+                        Linux), one module per OS behind one interface
       platform.ts         the interface every OS module implements
       windows/ macos/ linux/
-  preload/              what the renderer may reach
-  renderer/             the product UI (React, @hearthscale/ui components)
+  preload/              what the renderer may reach: the window's, the web
+                        pages' and the notes' (overlay.ts)
+  renderer/             the product UI (React, @hearthscale/ui components),
+                        and the page of an app's note (overlay.html)
   shared/               appearance, themes, keybindings and commands, used
                         by main, the preloads and the renderer
 ```
@@ -80,6 +86,13 @@ settings/        Settings in a tab: the navigation and its search, one file
 docs/            the documentation in a tab, read from the site; map.json
                  names the page each settings page links to
 market/          the Marketplace in a tab
+sensors.ts       the window's part of the sensors: the computer's report,
+                 the requests the platform sends it, the microphone and the
+                 sound the computer plays, and what runs now for the
+                 rail's rung and Settings
+triggers.ts      the apps' triggers, handed to the main process to register
+                 and read again as the apps change, with the hotkeys
+                 another program holds for each app's settings page
 panels.tsx       what opens in tabs and how it reaches the platform: the
                  person's browser and links, the surfaces apps place in a
                  tab, the web pages and the surface executor, views, and
@@ -333,6 +346,8 @@ or the address the page showed.
 - The main process's tool shell may carry `ELECTRON_RUN_AS_NODE`; a dev run
   started with it set is Node, not Electron, and shows no window.
 - The window's preload is CommonJS (`out/preload/index.cjs`).
+- A note's window is transparent around the note. Without a compositing
+  window manager, as on Xvfb, X11 paints that margin black.
 - A `<webview>` loads again when React moves it to another parent, and
   when its `src` changes; a tab's page lies in the stable layer, which
   never moves it, and writes its `src` once.

@@ -25,9 +25,16 @@ import {
   session,
   shell,
   webContents,
+  type MenuItemConstructorOptions,
   type WebContents,
 } from 'electron';
-import { APP_ID_PATTERN, themeColor } from '@hearthscale/contract';
+import {
+  APP_ID_PATTERN,
+  themeColor,
+  type SensorRequest,
+  type TriggerState,
+  type ViewAppearance,
+} from '@hearthscale/contract';
 import { comboOf, commandIn } from '../shared/commands.ts';
 import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
@@ -64,6 +71,9 @@ protocol.registerSchemesAsPrivileged([
 import { LoginStart } from './login-start.ts';
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
+import { Overlays } from './overlays.ts';
+import { ComputerSensors } from './sensors.ts';
+import { TriggerKeys } from './triggers.ts';
 import createShotEncoder from './shot-png.ts?nodeWorker';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
 import { Updates } from './updates.ts';
@@ -980,15 +990,39 @@ async function start(): Promise<void> {
     ),
   );
   tray.setToolTip('Hearthscale');
-  tray.setContextMenu(
+  // The apps' tray items sit between Open and Quit.
+  const trayMenu = (items: MenuItemConstructorOptions[]) =>
     Menu.buildFromTemplate([
       {
         label: 'Open Hearthscale',
         click: bringUp,
       },
+      ...(items.length > 0
+        ? [{ type: 'separator' as const }, ...items, { type: 'separator' as const }]
+        : []),
       { label: 'Quit Hearthscale', click: () => quit(true) },
-    ]),
+    ]);
+  tray.setContextMenu(trayMenu([]));
+  const triggerKeys = new TriggerKeys(
+    () => daemon.windowClient(),
+    (items) => {
+      if (!quitting) tray.setContextMenu(trayMenu(items));
+    },
   );
+  answer('hs:triggers:set', (_event, states: TriggerState[]) => triggerKeys.set(states));
+  halts.push(() => triggerKeys.stop());
+  // Linux gives no tray bounds, which Electron answers as an empty
+  // rectangle.
+  const overlays = new Overlays(() => {
+    const bounds = tray.getBounds();
+    return bounds.width > 0 ? bounds : null;
+  });
+  hear('hs:overlay:appearance', (_event, appearance: ViewAppearance) => overlays.wear(appearance));
+  const sensors = new ComputerSensors(platform, () => daemon.windowClient(), overlays);
+  answer('hs:sensors:report', () => sensors.report());
+  answer('hs:sensors:perform', (_event, request: SensorRequest) => sensors.perform(request));
+  answer('hs:sensors:stop-all', () => sensors.stopAll());
+  halts.push(() => sensors.stopAll());
   halts.push(() => {
     tray.setToolTip(CLOSING);
     tray.setContextMenu(Menu.buildFromTemplate([{ label: CLOSING, enabled: false }]));

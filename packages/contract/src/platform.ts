@@ -714,6 +714,14 @@ export type PlatformEvent =
       type: 'surface.command';
     }
   | {
+      request: SensorRequest;
+      to: string;
+      type: 'sensors.request';
+    }
+  | {
+      type: 'sensors.changed';
+    }
+  | {
       session: string;
       turn: string;
       partId: string;
@@ -867,6 +875,23 @@ export type PlatformEvent =
  */
 export type SurfaceOp = 'navigate' | 'evaluate' | 'screenshot' | 'show' | 'close';
 /**
+ * What a request asks of the computer that serves the sensors.
+ */
+export type SensorOp =
+  | (
+      | 'capture.start'
+      | 'capture.stop'
+      | 'context.read'
+      | 'context.watch'
+      | 'context.unwatch'
+      | 'type'
+      | 'paste'
+      | 'keys'
+      | 'overlay.hide'
+    )
+  | 'copy'
+  | 'overlay.show';
+/**
  * Where an app stands in the catalogue.
  */
 export type AppState = 'found' | 'needs-review' | 'enabled' | 'disabled' | 'quarantined' | 'error';
@@ -984,7 +1009,8 @@ export type Lifetime = 'service';
 /**
  * The kinds a model card answers on.
  */
-export type ModelKind = 'chat' | 'embedding' | 'image' | 'music' | 'speech' | 'transcription';
+export type ModelKind =
+  'chat' | 'embedding' | 'rerank' | 'image' | 'music' | 'speech' | 'transcription';
 export type Reasoning = 'none' | 'auto' | 'high';
 /**
  * A relative path inside the package, forward slashes, never leaving it.
@@ -1000,6 +1026,24 @@ export type AgentRoot = 'home' | 'workspace' | 'memory';
  * `app`, the app's own views.
  */
 export type ToolVisibility = 'model' | 'app';
+/**
+ * An event that starts the app's backend.
+ */
+export type TriggerDeclaration =
+  | {
+      name: string;
+      keys: string;
+      kind: 'hotkey';
+    }
+  | {
+      name: string;
+      title: string;
+      kind: 'tray';
+    }
+  | {
+      name: string;
+      kind: 'inbound';
+    };
 /**
  * The namespaces `uses` may name: the backend's channel namespaces, the
  * view extensions, and `files.open`. A backend and a view reach `store`,
@@ -1024,7 +1068,14 @@ export type Uses =
   | 'terminals'
   | 'files.open'
   | 'surfaces.open'
-  | 'peers';
+  | 'peers'
+  | 'index'
+  | 'capture.microphone'
+  | 'capture.system-sound'
+  | 'capture.screen'
+  | 'desktop.context'
+  | 'desktop.actions'
+  | 'desktop.overlay';
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own
@@ -1539,6 +1590,46 @@ export type NewProviderKind = 'openai-compatible' | 'hearthd';
  * device.
  */
 export type OAuthGrant = 'loopback' | 'device';
+/**
+ * A sensor or an action an app may use, each one consent line and one
+ * `uses` word.
+ */
+export type Sensor =
+  | 'capture.microphone'
+  | 'capture.system-sound'
+  | 'capture.screen'
+  | 'desktop.context'
+  | 'desktop.actions'
+  | 'desktop.overlay';
+/**
+ * What an entry of the log of use records.
+ */
+export type SensorAct = 'started' | 'stopped' | 'read' | 'acted' | 'refused';
+/**
+ * A part of a capture, `POST /sensors/captures/<id>`, which the app's
+ * backend hears as `capture.chunk`.
+ */
+export type CaptureChunk =
+  | {
+      seq: number;
+      pcm: string;
+      rate: number;
+      level: number;
+      voice: boolean;
+      kind: 'audio';
+    }
+  | {
+      seq: number;
+      image: string;
+      mediaType: string;
+      width: number;
+      height: number;
+      kind: 'frame';
+    }
+  | {
+      reason: string;
+      kind: 'ended';
+    };
 
 export interface ForkPoint {
   session: string;
@@ -1906,6 +1997,18 @@ export interface SurfaceCommand {
   };
 }
 /**
+ * A request for the window that serves the sensors, answered with
+ * `POST /sensors/requests/<id>`.
+ */
+export interface SensorRequest {
+  id: string;
+  app: string;
+  op: SensorOp;
+  args: {
+    [k: string]: unknown;
+  };
+}
+/**
  * What one window shows: its tiles in layout order, and the index of the
  * tile with focus.
  */
@@ -2106,6 +2209,7 @@ export interface Manifest {
   models?: {
     chat?: ModelNeed;
     embedding?: ModelNeed;
+    rerank?: ModelNeed;
     image?: ModelNeed;
     music?: ModelNeed;
     speech?: ModelNeed;
@@ -2123,6 +2227,13 @@ export interface Manifest {
    * tool, each an id and the extensions it claims.
    */
   formats?: FormatDeclaration[];
+  /**
+   * The events that start the app's backend and reach its
+   * `ctx.triggers.on(name)`, each a consent fact.
+   *
+   * @minItems 1
+   */
+  triggers?: TriggerDeclaration[];
   uses?: Uses[];
   recommends?: string[];
   onboarding?: Onboarding;
@@ -2498,6 +2609,7 @@ export interface ModelCard {
 export interface Roles {
   chat?: string;
   embedding?: string;
+  rerank?: string;
   image?: string;
   music?: string;
   speech?: string;
@@ -2507,6 +2619,7 @@ export interface Roles {
 export interface AppCards {
   chat?: string;
   embedding?: string;
+  rerank?: string;
   image?: string;
   music?: string;
   speech?: string;
@@ -2518,6 +2631,7 @@ export interface AppCards {
 export interface Effective {
   chat: EffectiveModel;
   embedding: EffectiveModel;
+  rerank: EffectiveModel;
   image: EffectiveModel;
   music: EffectiveModel;
   speech: EffectiveModel;
@@ -2531,6 +2645,7 @@ export interface Effective {
 export interface Automatic {
   chat: string | null;
   embedding: string | null;
+  rerank: string | null;
   image: string | null;
   music: string | null;
   speech: string | null;
@@ -2542,6 +2657,7 @@ export interface Automatic {
 export interface AppEffective {
   chat: AppEffectiveModel;
   embedding: AppEffectiveModel;
+  rerank: AppEffectiveModel;
   image: AppEffectiveModel;
   music: AppEffectiveModel;
   speech: AppEffectiveModel;
@@ -3792,6 +3908,35 @@ export interface TurnOutcome {
   result?: Structured;
 }
 /**
+ * A document an app puts in the shared index: its source, which names it
+ * for the app and replaces what was put under it before, its title, and
+ * its text by page.
+ */
+export interface IndexDocument {
+  source: string;
+  title?: string;
+  pages: IndexPage[];
+}
+/**
+ * One page of a document's text, with its number where the document has
+ * pages.
+ */
+export interface IndexPage {
+  text: string;
+  page?: number;
+}
+/**
+ * One answer of a search of the shared index: the passage, the document
+ * it came from and its page, and how well it answers the query.
+ */
+export interface IndexHit {
+  source: string;
+  title?: string;
+  page?: number;
+  text: string;
+  score: number;
+}
+/**
  * One enabled app as `apps.list` lists it.
  */
 export interface AppListing {
@@ -3919,4 +4064,120 @@ export interface MentionResult {
  */
 export interface SettingsPatch {
   set: SettingValues;
+}
+/**
+ * A trigger of an enabled app, as `GET /triggers` lists it.
+ */
+export interface TriggerState {
+  app: string;
+  trigger: TriggerDeclaration;
+  /**
+   * For an inbound trigger: the path on this platform's address that a
+   * program on this computer posts to.
+   */
+  path?: string;
+  /**
+   * For a hotkey another app holds: that app.
+   */
+  takenBy?: string;
+}
+/**
+ * `GET /sensors`.
+ */
+export interface SensorsState {
+  /**
+   * The one switch: while it is on, nothing captures or acts.
+   */
+  stopped: boolean;
+  active: SensorUse[];
+  computers: Computer[];
+}
+/**
+ * A sensor an app uses now: a capture, a watch of the desktop, or an
+ * action of the last few seconds.
+ */
+export interface SensorUse {
+  id: string;
+  app: string;
+  sensor: Sensor;
+  /**
+   * When the use began, as ISO 8601.
+   */
+  since: string;
+}
+/**
+ * A computer a window reported, by the window's attachment.
+ */
+export interface Computer {
+  attachment: string;
+  name: string;
+  os: string;
+  abilities: Ability[];
+  /**
+   * The computer the sensors run on: the one that reported last.
+   */
+  current: boolean;
+}
+/**
+ * Whether a computer can serve a sensor, and why not.
+ */
+export interface Ability {
+  sensor: Sensor;
+  available: boolean;
+  reason?: string;
+}
+/**
+ * One entry of the log of use, `GET /sensors/log`.
+ */
+export interface SensorLogEntry {
+  /**
+   * As ISO 8601.
+   */
+  at: string;
+  app: string;
+  sensor: Sensor;
+  act: SensorAct;
+  detail?: string;
+}
+/**
+ * What a window reports of its computer with `PUT /sensors/computer`,
+ * which makes it the computer the sensors run on.
+ */
+export interface ComputerReport {
+  name: string;
+  os: string;
+  abilities: Ability[];
+}
+/**
+ * The answer to a request: its value, or the error in words.
+ */
+export interface SensorAnswer {
+  value?: unknown;
+  error?: string;
+}
+/**
+ * What other programs show, as far as the computer can read it.
+ */
+export interface DesktopContext {
+  /**
+   * The program in front.
+   */
+  program?: string;
+  /**
+   * The title of the window in front.
+   */
+  window?: string;
+  /**
+   * The selected text.
+   */
+  selection?: string;
+  clipboard?: string;
+  pointer?: ScreenPoint;
+}
+/**
+ * A point on the screen, in the screen's own pixels.
+ */
+export interface ScreenPoint {
+  x: number;
+  y: number;
 }

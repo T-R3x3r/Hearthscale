@@ -16,9 +16,10 @@ use crate::schema::{JsNumber, True};
 use crate::session::{ModelLocation, ToolCall, Usage};
 
 /// Every kind a model card answers on, in the order the wire lists them.
-pub const MODEL_KINDS: [ModelKind; 6] = [
+pub const MODEL_KINDS: [ModelKind; 7] = [
     ModelKind::Chat,
     ModelKind::Embedding,
+    ModelKind::Rerank,
     ModelKind::Image,
     ModelKind::Music,
     ModelKind::Speech,
@@ -249,6 +250,7 @@ impl JsonSchema for AppCards {
 pub struct Effective {
     pub chat: EffectiveModel,
     pub embedding: EffectiveModel,
+    pub rerank: EffectiveModel,
     pub image: EffectiveModel,
     pub music: EffectiveModel,
     pub speech: EffectiveModel,
@@ -261,6 +263,7 @@ pub struct Effective {
 pub struct AppEffective {
     pub chat: AppEffectiveModel,
     pub embedding: AppEffectiveModel,
+    pub rerank: AppEffectiveModel,
     pub image: AppEffectiveModel,
     pub music: AppEffectiveModel,
     pub speech: AppEffectiveModel,
@@ -291,6 +294,7 @@ pub struct ModelsAnswer {
 pub struct Automatic {
     pub chat: Option<String>,
     pub embedding: Option<String>,
+    pub rerank: Option<String>,
     pub image: Option<String>,
     pub music: Option<String>,
     pub speech: Option<String>,

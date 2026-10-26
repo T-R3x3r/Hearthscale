@@ -65,6 +65,7 @@ import {
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark } from '../../AppMark.tsx';
+import { useShell } from '../../context.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { kindWords, listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
 import { AppSettings } from '../AppSettings.tsx';
@@ -407,6 +408,10 @@ export function AppPage({
       )}
 
       {app.state === 'enabled' && <HeadlessSection app={app} apps={apps} busy={busy} act={act} />}
+
+      {app.state === 'enabled' && (manifest.triggers?.length ?? 0) > 0 && (
+        <TriggersSection app={app} />
+      )}
 
       {app.state === 'enabled' && readers.length > 0 && (
         <>
@@ -849,6 +854,48 @@ function RoomsSection({
             }
           />
         ))}
+      </SettingsCard>
+    </>
+  );
+}
+
+/** The app's triggers: each hotkey with whether it is registered and why
+ *  not, each tray item, and each inbound trigger's address, whose secret
+ *  is the whole of what a program needs to start the app. */
+function TriggersSection({ app }: { app: AppRecord }) {
+  const { platform, triggers } = useShell();
+  const url = platform.daemon?.kind === 'running' ? platform.daemon.url : '';
+  const nameOf = (id: string) => platform.apps.find((a) => a.id === id)?.manifest.name ?? id;
+  const states = triggers.states.filter((state) => state.app === app.id);
+  return (
+    <>
+      <SettingsSection>Triggers</SettingsSection>
+      <SettingsCard>
+        {states.map(({ trigger, takenBy, path }) => {
+          const missing = triggers.unregistered[`${app.id}/${trigger.name}`];
+          if (trigger.kind === 'hotkey') {
+            const reason = takenBy ? `${nameOf(takenBy)} holds these keys.` : missing;
+            return (
+              <InfoRow
+                key={trigger.name}
+                title={trigger.keys}
+                {...(reason && { help: reason })}
+                value={reason ? 'Not active' : 'Active'}
+              />
+            );
+          }
+          if (trigger.kind === 'tray') {
+            return <InfoRow key={trigger.name} title={trigger.title} value="In the tray" />;
+          }
+          return (
+            <InfoRow
+              key={trigger.name}
+              title={`Inbound address for ${trigger.name}`}
+              help="Anyone who can reach this computer's platform with this address can start the app. Keep it private."
+              value={<span className="hs-mono">{`${url}${path ?? ''}`}</span>}
+            />
+          );
+        })}
       </SettingsCard>
     </>
   );

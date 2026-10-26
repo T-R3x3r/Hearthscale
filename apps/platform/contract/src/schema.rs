@@ -11,13 +11,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::account::{AccountDirectory, AccountState};
-use crate::app::{AppRecord, Manifest};
+use crate::app::{AppRecord, Manifest, TriggerState};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::backend::{
-    AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, ModelListing, MountPath, OAuthLogin,
-    OpenedSession, ProjectListing, SessionCreate, SessionListing, SurfaceAnswer, ToolAnswer,
-    TurnOutcome,
+    AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, IndexDocument, IndexHit, IndexPage,
+    ModelListing, MountPath, OAuthLogin, OpenedSession, ProjectListing, SessionCreate,
+    SessionListing, SurfaceAnswer, ToolAnswer, TurnOutcome,
 };
 use crate::catalogue::{
     AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketEntry,
@@ -40,6 +40,9 @@ use crate::models::{
 };
 use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
+use crate::sensors::{
+    CaptureChunk, ComputerReport, DesktopContext, SensorAnswer, SensorLogEntry, SensorsState,
+};
 use crate::session::{
     AskAnswer, AskPreviewRequest, ComposerTarget, Entry, ReplyDraft, Session, SessionCell,
     SessionEvent, SessionProcess, SessionStatus, WarmRequest,
@@ -378,6 +381,9 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<OpenedSession>,
     SchemaGenerator::subschema_for::<SessionCreate>,
     SchemaGenerator::subschema_for::<TurnOutcome>,
+    SchemaGenerator::subschema_for::<IndexDocument>,
+    SchemaGenerator::subschema_for::<IndexPage>,
+    SchemaGenerator::subschema_for::<IndexHit>,
     SchemaGenerator::subschema_for::<AppListing>,
     SchemaGenerator::subschema_for::<ModelListing>,
     SchemaGenerator::subschema_for::<ProjectListing>,
@@ -389,6 +395,13 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<MentionSearch>,
     SchemaGenerator::subschema_for::<MentionResult>,
     SchemaGenerator::subschema_for::<SettingsPatch>,
+    SchemaGenerator::subschema_for::<TriggerState>,
+    SchemaGenerator::subschema_for::<SensorsState>,
+    SchemaGenerator::subschema_for::<SensorLogEntry>,
+    SchemaGenerator::subschema_for::<ComputerReport>,
+    SchemaGenerator::subschema_for::<SensorAnswer>,
+    SchemaGenerator::subschema_for::<CaptureChunk>,
+    SchemaGenerator::subschema_for::<DesktopContext>,
 ];
 
 /// Whether a definition's name is another's with a number after it: the

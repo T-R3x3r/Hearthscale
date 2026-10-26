@@ -2204,6 +2204,7 @@ dependencies = [
  "harness",
  "http-body-util",
  "hyper",
+ "index",
  "indexmap 2.14.2",
  "jshost",
  "libc",
@@ -2213,6 +2214,7 @@ dependencies = [
  "peers",
  "ports",
  "regex",
+ "sensors",
  "serde",
  "serde_json",
  "sessions",
@@ -2628,6 +2630,21 @@ dependencies = [
  "tokio",
  "url",
  "xmltree",
+]
+
+[[package]]
+name = "index"
+version = "0.1.0"
+dependencies = [
+ "contract",
+ "models",
+ "notify",
+ "ports",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toolkit",
 ]
 
 [[package]]
@@ -3063,11 +3080,13 @@ dependencies = [
  "fence",
  "futures-util",
  "harness",
+ "index",
  "indexmap 2.14.2",
  "models",
  "peers",
  "percent-encoding",
  "ports",
+ "sensors",
  "serde",
  "serde_json",
  "store",
@@ -5020,6 +5039,21 @@ name = "send_wrapper"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cd0b0ec5f1c1ca621c432a25813d8d60c88abe6d3e08a3eb9cf37d97a0fe3d73"
+
+[[package]]
+name = "sensors"
+version = "0.1.0"
+dependencies = [
+ "authority",
+ "axum",
+ "contract",
+ "serde",
+ "serde_json",
+ "store",
+ "tokio",
+ "toolkit",
+ "uuid",
+]
 
 [[package]]
 name = "serde"

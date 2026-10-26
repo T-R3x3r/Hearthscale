@@ -118,6 +118,7 @@
     "NavRow": "src/settings.tsx",
     "NetworkGlyph": "src/shell-icons.tsx",
     "Notice": "src/Notice.tsx",
+    "OverlayNote": "src/OverlayNote.tsx",
     "PackageGlyph": "src/shell-icons.tsx",
     "PageTitle": "src/Typography.tsx",
     "PaletteGlyph": "src/shell-icons.tsx",

@@ -44,9 +44,10 @@ apps/        the manifest read and checked against the generated schema
              and the checks that are code, the consent facts, the
              catalogue of installed folders and dev-links with its folder
              watch and its lifecycle, the capability bus, settings,
-             projects, readers, the Marketplace's client, the calls a
-             window makes of the apps' tools, file opens and deep links,
-             and their routes; what it reaches of the backends and of the
+             projects, readers, the triggers with their holders and
+             inbound secrets in `triggers.json`, the Marketplace's
+             client, the calls a window makes of the apps' tools, file
+             opens and deep links, and their routes; what it reaches of the backends and of the
              MCP side are two traits the JS host and the MCP crate
              implement
 models/      the model registry (providers.json, this device's Server, a
@@ -108,6 +109,16 @@ peers/       rooms for apps over iroh and the routes under
              from an endpoint that accepts nothing, whose place the member
              keeps in `rooms.json` and takes up again after a drop or a
              restart; no message kept
+index/       the shared index in `search.db`: each app's documents cut
+             into passages, their words in FTS5 and their vectors from
+             the app's embedding card, the search that fuses the two and
+             lets the app's rerank card order them, and the watches of
+             mount paths, kept and armed again at the start
+sensors/     the broker of the person's sensors and actions: the
+             computer the last window reported, each request it sends that
+             window, the uses that run now, the log in `sensors.jsonl`,
+             the one switch in `sensors.json`, and the routes under
+             /sensors
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over
              Streamable HTTP; the connectors, installed once and attached

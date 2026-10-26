@@ -6,6 +6,7 @@ mod dial;
 mod hearthd;
 pub mod http;
 mod jobs;
+mod listen;
 mod openai;
 mod port;
 mod registry;
@@ -24,12 +25,16 @@ use store::sessions::SessionStore;
 use tokio::sync::mpsc;
 
 pub use hearthd::{LOOPBACK_PORT, read_inference_token};
+pub use listen::Tell;
 pub use openai::SseFrames;
 pub use registry::Emit;
 pub use routes::{completion_of, pictures_of, routes};
 
 use crate::jobs::Jobs;
 use crate::registry::{Registry, RegistryOptions};
+
+/// The most texts one embedding request carries.
+const EMBED_BATCH: usize = 32;
 
 /// What the registry reads of the apps: which are enabled and the agent
 /// a session of an app runs.
@@ -59,6 +64,7 @@ pub struct Models {
     store: Arc<SessionStore>,
     apps: Arc<dyn AppCatalogue>,
     log: Arc<dyn Log>,
+    listens: Arc<listen::Listens>,
 }
 
 impl Models {
@@ -92,6 +98,7 @@ impl Models {
             store: options.store,
             apps: options.apps,
             log: options.log,
+            listens: Arc::default(),
         }))
     }
 
@@ -182,6 +189,81 @@ impl Models {
     ) -> Result<Job, String> {
         let card = self.registry.card_for(Some(app), kind.model_kind())?;
         Ok(self.jobs.submit(kind, input, card, app, session, call))
+    }
+
+    /// The id of the embedding card the app's kind runs on; none while no
+    /// card serves the kind.
+    pub fn embedding_card(&self, app: &str) -> Option<String> {
+        self.registry
+            .card_for(Some(app), ModelKind::Embedding)
+            .ok()
+            .map(|card| card.id)
+    }
+
+    /// The vector of each text on the embedding card the app's kind runs
+    /// on, with that card's id; none while no card serves the kind.
+    pub async fn embed(
+        &self,
+        app: &str,
+        texts: &[String],
+        cancel: &CancellationToken,
+    ) -> Result<Option<(String, Vec<Vec<f32>>)>, String> {
+        let Ok(card) = self.registry.card_for(Some(app), ModelKind::Embedding) else {
+            return Ok(None);
+        };
+        let endpoint = self
+            .registry
+            .endpoint_of(&card.provider)
+            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
+        let model = registry::model_of(&card);
+        let mut out = Vec::with_capacity(texts.len());
+        for batch in texts.chunks(EMBED_BATCH) {
+            let rows = jobs::vectors(&endpoint, model, &serde_json::json!(batch), cancel).await?;
+            if rows.len() != batch.len() {
+                return Err(format!(
+                    "{} answered {} vectors for {} texts",
+                    card.id,
+                    rows.len(),
+                    batch.len()
+                ));
+            }
+            for row in rows {
+                let vector: Vec<f32> = row
+                    .as_array()
+                    .map(|v| {
+                        v.iter()
+                            .filter_map(Value::as_f64)
+                            .map(|x| x as f32)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                out.push(vector);
+            }
+        }
+        Ok(Some((card.id, out)))
+    }
+
+    /// The documents in the order the rerank card the app's kind runs on
+    /// gives them for the query, each index with its score; none while no
+    /// card serves the kind.
+    pub async fn rerank(
+        &self,
+        app: &str,
+        query: &str,
+        documents: &[String],
+        cancel: &CancellationToken,
+    ) -> Result<Option<Vec<(usize, f64)>>, String> {
+        let Ok(card) = self.registry.card_for(Some(app), ModelKind::Rerank) else {
+            return Ok(None);
+        };
+        let endpoint = self
+            .registry
+            .endpoint_of(&card.provider)
+            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
+        let model = registry::model_of(&card);
+        jobs::ranked(&endpoint, model, query, documents, cancel)
+            .await
+            .map(Some)
     }
 
     pub fn job(&self, id: &str) -> Option<Job> {

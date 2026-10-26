@@ -13,6 +13,7 @@ import {
   PackageGlyph,
   PaletteGlyph,
   PlugGlyph,
+  SensingGlyph,
   ShieldGlyph,
   SkillsGlyph,
   MemoryGlyph,
@@ -29,6 +30,7 @@ export type UiIconName =
   | 'memory'
   | 'permissions'
   | 'privacy'
+  | 'sensors'
   | 'app'
   | 'headless';
 
@@ -42,6 +44,7 @@ const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   memory: MemoryGlyph,
   permissions: LockClosedGlyph,
   privacy: ShieldGlyph,
+  sensors: SensingGlyph,
   app: PackageGlyph,
   headless: PlugGlyph,
 };

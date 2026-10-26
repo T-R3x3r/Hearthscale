@@ -19,12 +19,15 @@ import type {
   CompletionRequest,
   CompletionStop,
   Content,
+  DesktopContext,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
   HostSlot,
   HostSlotKind,
   HostSlotNotification,
+  IndexDocument,
+  IndexHit,
   Job,
   JobInput,
   JobInputs,
@@ -79,12 +82,15 @@ export type {
   CompletionRequest,
   CompletionStop,
   Content,
+  DesktopContext,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
   HostSlot,
   HostSlotKind,
   HostSlotNotification,
+  IndexDocument,
+  IndexHit,
   Job,
   JobInput,
   JobInputs,
@@ -138,6 +144,87 @@ export interface Connection {
   on(event: 'data', fn: (bytes: Uint8Array) => void): () => void;
   on(event: 'end' | 'closed', fn: () => void): () => void;
   on(event: 'error', fn: (error: { code: string; message: string }) => void): () => void;
+}
+
+/** What `ctx.handoff` hands an agent, and where its answer goes. */
+export interface Handoff {
+  /** The app whose agent answers; this app when absent. */
+  app?: string;
+  title?: string;
+  /** What the agent is asked. */
+  text: string;
+  material?: (
+    | { kind: 'text'; text: string; source: string }
+    | { kind: 'file'; root: string; path: string; source: string }
+  )[];
+  answer?:
+    | 'reply'
+    | 'clipboard'
+    | 'caret'
+    | 'selection'
+    | 'notification'
+    | 'overlay'
+    | { file: MountPath };
+}
+
+/** A note an app shows over the person's other programs. */
+export interface OverlayNote {
+  text: string;
+  title?: string;
+  /** Where the note shows: by the pointer, at the top or the bottom of
+   *  the screen, or by the tray; by the pointer when absent. */
+  at?: 'cursor' | 'top' | 'bottom' | 'tray';
+  /** The milliseconds after which the note hides itself. */
+  hideAfter?: number;
+}
+
+/** A part of a capture: sound as 16-bit little-endian mono PCM with its
+ *  loudness in dBFS and whether it holds a voice, or one picture of the
+ *  screen. */
+export type CapturedPart =
+  | {
+      capture: string;
+      kind: 'audio';
+      seq: number;
+      pcm: Uint8Array;
+      rate: number;
+      level: number;
+      voice: boolean;
+    }
+  | {
+      capture: string;
+      kind: 'frame';
+      seq: number;
+      image: Uint8Array;
+      mediaType: string;
+      width: number;
+      height: number;
+    };
+
+/** What a transcription stream tells: the open segment's text so far, a
+ *  segment's final text with its start and end in seconds from the
+ *  stream's start, a failure, and the end after the last segment. */
+export type ListenEvent =
+  | { stream: string; type: 'partial'; index: number; text: string }
+  | { stream: string; type: 'segment'; index: number; start: number; end: number; text: string }
+  | { stream: string; type: 'error'; index?: number; message: string }
+  | { stream: string; type: 'done' };
+
+/** A transcription stream. The Server cuts the sound at pauses, and
+ *  each part becomes a segment. */
+export interface Listening {
+  readonly id: string;
+  /** 16 kHz mono 16-bit little-endian PCM, at most 10 s at a time, such
+   *  as a part of `ctx.capture`. */
+  write(pcm: Uint8Array): Promise<void>;
+  /** No more sound: the last segments and `done` follow. */
+  end(): Promise<void>;
+  /** Drops the stream at once; answers whether it was open. */
+  close(): Promise<boolean>;
+  on<T extends ListenEvent['type']>(
+    event: T,
+    fn: (event: Extract<ListenEvent, { type: T }>) => void,
+  ): () => void;
 }
 
 /** A sandboxed run of one program in the app's environment. */
@@ -230,6 +317,92 @@ export interface AppContext {
   events?: {
     emit(event: AppEvent): Promise<void>;
   };
+  /** With `sessions`: one turn of an agent on what the app hands it, in a
+   *  new conversation of this app or, with `sessions.create`, another
+   *  app's. The material reaches the model fenced as untrusted, each with
+   *  its source. Once the turn ends, the answer goes where `answer`
+   *  names, which needs `desktop.actions` for the clipboard, the caret and
+   *  the selection, `notifications` for a notification, `desktop.overlay`
+   *  for a note over other programs and `roots` for a file, and comes
+   *  back in the result. From inside a tool body, the
+   *  tool must be declared `mutating`. */
+  handoff?(request: Handoff): Promise<{ session: string; text: string; stopReason: string }>;
+  /** With `triggers` in the manifest: each trigger's handler, called
+   *  with the data it carries, the JSON body of an inbound call or null. A
+   *  trigger starts the backend when it is not up. */
+  triggers?: {
+    on(
+      name: string,
+      fn: (data: unknown, trigger: { kind: 'hotkey' | 'tray' | 'inbound' }) => void,
+    ): () => void;
+  };
+  capture?: {
+    /** Starts capturing a source of the person's computer, which the
+     *  manifest's `uses` names as `capture.<source>`, and answers the
+     *  capture's id. Sound comes as 16 kHz mono 16-bit PCM in parts of
+     *  about half a second; the screen as a JPEG picture every `interval`
+     *  ms (1000 unless named, at least 250), cut to `region` when named.
+     *  Rejects with the reason when the person stopped all sensors or the
+     *  computer cannot serve the source. A capture keeps the backend up. */
+    start(
+      source: 'microphone' | 'system-sound' | 'screen',
+      options?: {
+        interval?: number;
+        region?: { x: number; y: number; width: number; height: number };
+      },
+    ): Promise<string>;
+    /** Answers whether the capture ran. */
+    stop(capture: string): Promise<boolean>;
+    on(event: 'chunk', fn: (part: CapturedPart) => void): () => void;
+    /** A capture the app did not stop ended: the person stopped all
+     *  sensors, or the window that captured closed. */
+    on(event: 'ended', fn: (ended: { capture: string; reason: string }) => void): () => void;
+  };
+  /** Other programs on the person's computer: what they show, with
+   *  `desktop.context`, and typing into the one in front, with
+   *  `desktop.actions`. */
+  desktop?: {
+    context?(): Promise<DesktopContext>;
+    /** Calls `on('change')` with each change from now on, and keeps the
+     *  backend up. */
+    watch?(): Promise<void>;
+    unwatch?(): Promise<boolean>;
+    on?(event: 'change', fn: (context: DesktopContext) => void): () => void;
+    on?(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
+    /** Types the text into the focused field of the program in front. */
+    type?(text: string): Promise<void>;
+    /** Pastes the text there through the clipboard, which it restores. */
+    paste?(text: string): Promise<void>;
+    /** Presses each combination in turn, such as `ctrl+a` or `enter`: a
+     *  key with `ctrl`, `shift`, `alt` or `meta` before it. */
+    keys?(keys: string[]): Promise<void>;
+  };
+  /** With `desktop.overlay`: one note of the app over the person's other
+   *  programs, which never takes the focus. A note shown replaces the
+   *  app's last. */
+  overlay?: {
+    show(note: OverlayNote): Promise<void>;
+    hide(): Promise<void>;
+  };
+  /** The shared index, where the app finds again what it put and the
+   *  text files of the places it watches. */
+  index?: {
+    /** Puts a document in place of what was put under its source;
+     *  answers how many passages it holds. */
+    put(document: IndexDocument): Promise<number>;
+    /** Answers whether there was a document under the source. */
+    remove(source: string): Promise<boolean>;
+    /** The passages that best answer the query, best first; ten unless
+     *  a limit is named. */
+    search(query: string, limit?: number): Promise<IndexHit[]>;
+    /** Indexes every text file at or under a path of a mount, under the
+     *  source `file:<mount>/<path>`, and again whenever one changes, also
+     *  after a restart while the app may read the path. */
+    watch(path: MountPath): Promise<void>;
+    /** Stops a watch and removes what it indexed; answers whether there
+     *  was one. */
+    unwatch(path: MountPath): Promise<boolean>;
+  };
   notify?(notice: AppNotice): Promise<void>;
   /** Drawn in the conversation at every level, from inside a tool body. */
   ask(question: AppQuestion): Promise<AppAnswer>;
@@ -273,6 +446,10 @@ export interface AppContext {
      *  the reason none can: this app's, or another app's under the
      *  `sessions.create` grant. */
     effective(kind: ModelKind, app?: string): Promise<EffectiveModel>;
+    /** Opens a stream on the app's transcription model, which runs on a
+     *  Hearthscale Server: the sound written in goes out as text while it
+     *  is spoken. Rejects when the model is not on a Server. */
+    listen(options?: { language?: string }): Promise<Listening>;
   };
   /** With `sessions.create`: the projects of an app this one may start
    *  conversations in. */

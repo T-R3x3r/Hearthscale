@@ -176,6 +176,14 @@ const FIXED: SettingsHit[] = [
       'telemetry data statistics usage share send report weekly performance hardware analytics benchmark speed off',
   },
   {
+    id: 'stop-all',
+    page: 'sensors',
+    title: 'Stop all sensors and actions',
+    sub: 'Every capture, watch and action of every app',
+    keywords:
+      'microphone screen capture record sound clipboard typing keys desktop sensors actions log stop',
+  },
+  {
     id: 'skills-list',
     page: 'skills',
     title: 'Skills',
@@ -208,7 +216,7 @@ const FIXED: SettingsHit[] = [
     page: 'providers',
     title: 'Defaults',
     sub: 'The model each kind of work runs on',
-    keywords: 'role chat utility image speech transcription music embedding default model',
+    keywords: 'role chat utility image speech transcription music embedding rerank default model',
   },
   {
     id: 'sandbox',

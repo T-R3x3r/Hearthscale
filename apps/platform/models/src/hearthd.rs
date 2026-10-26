@@ -112,6 +112,7 @@ fn card_kind(role: &str) -> Option<ModelKind> {
         "chat" | "utility" => Some(ModelKind::Chat),
         "image" => Some(ModelKind::Image),
         "embedding" => Some(ModelKind::Embedding),
+        "rerank" => Some(ModelKind::Rerank),
         "transcription" => Some(ModelKind::Transcription),
         "speech" => Some(ModelKind::Speech),
         "music" => Some(ModelKind::Music),

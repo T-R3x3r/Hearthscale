@@ -31,6 +31,7 @@ use apps::opens::Opens;
 use apps::projects::ProjectStore;
 use apps::readers::Readers;
 use apps::settings::AppSettings;
+use apps::triggers::Triggers;
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
@@ -45,7 +46,7 @@ use consent::reviewer::Reviewer;
 use contract::PLATFORM_API;
 use contract::app::{AgentDefinition, AppState, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
-use contract::authority::{AuthorityAct, DetachReason, TokenKind};
+use contract::authority::{AuthorityAct, DetachReason, Right, TokenKind};
 use contract::events::PlatformEvent;
 use contract::models::ModelEvent;
 use contract::principal::PrincipalRef;
@@ -55,6 +56,7 @@ use fence::relay::Relay;
 use fence::{Fence, FenceOptions};
 use files::Files;
 use harness::{Config, Harness};
+use index::Index;
 use jshost::channel::Deps;
 use jshost::hosts::{Hosts, HostsOptions};
 use jshost::servers::Servers;
@@ -66,6 +68,7 @@ use models::{AppCatalogue, Models, ModelsOptions};
 use peers::Peers;
 use ports::sandbox::Owner;
 use ports::{Log, LogLevel, Ports};
+use sensors::Sensors;
 use serde_json::json;
 use sessions::Sessions;
 use store::assets::AssetStore;
@@ -75,6 +78,7 @@ use terminals::Terminals;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use toolkit::ids::random_hex;
+use toolkit::paths::is_inside;
 use uuid::Uuid;
 use views::{OpenedFiles, ViewContexts, Views, Workspaces};
 
@@ -234,6 +238,9 @@ async fn boot(
     // A window that ends takes its workspace report with it.
     let workspaces: Arc<OnceLock<Arc<Workspaces>>> = Arc::new(OnceLock::new());
     let reported = workspaces.clone();
+    // A window that ends takes its computer and the captures it ran with it.
+    let sensing: Arc<OnceLock<Arc<Sensors>>> = Arc::new(OnceLock::new());
+    let served = sensing.clone();
     let terminals = Arc::new(Terminals::default());
     started.terminals = Some(terminals.clone());
     let shells = terminals.clone();
@@ -247,6 +254,9 @@ async fn boot(
         }
         if let Some(workspaces) = reported.get() {
             workspaces.ended(&attachment.id);
+        }
+        if let Some(sensors) = served.get() {
+            sensors.ended(&attachment.id);
         }
         let _ = detached.append(
             PrincipalRef::Core,
@@ -304,6 +314,7 @@ async fn boot(
             .map_err(BootError::Failed)?,
     );
     let late_mcp: Arc<OnceLock<Arc<Mcp>>> = Arc::new(OnceLock::new());
+    let late_index: Arc<OnceLock<Arc<Index>>> = Arc::new(OnceLock::new());
     let rooms = events.clone();
     let peers = Peers::new(
         Arc::new(move |event| rooms.emit(event)),
@@ -338,6 +349,7 @@ async fn boot(
             let stops = stops.clone();
             let fence = fence.clone();
             let late_mcp = late_mcp.clone();
+            let late_index = late_index.clone();
             let shells = terminals.clone();
             let windows = attachments.clone();
             let rooms = peers.clone();
@@ -345,6 +357,7 @@ async fn boot(
                 let stops = stops.clone();
                 let fence = fence.clone();
                 let mcp = late_mcp.get().cloned();
+                let index = late_index.get().cloned();
                 let shells = shells.clone();
                 let windows = windows.clone();
                 let rooms = rooms.clone();
@@ -366,6 +379,9 @@ async fn boot(
                     }
                     if change == AppChange::Removed {
                         fence.forget(&fence::app_owner(&id));
+                        if let Some(index) = &index {
+                            index.forget(&id);
+                        }
                         shells.close_app(&id);
                         let _ = stops.market.drop_installed(&id);
                     }
@@ -478,6 +494,27 @@ async fn boot(
     .await
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
+    let readable = grants.clone();
+    let app_data = data_root.join("app-data");
+    let index = Index::open(
+        &data_root.join("search.db"),
+        models.clone(),
+        log.clone(),
+        Arc::new(move |app, place| {
+            is_inside(place, &app_data.join(app))
+                || readable.covers(
+                    &PrincipalRef::App { id: app.into() },
+                    Right::FsRead,
+                    &place.to_string_lossy(),
+                    None,
+                )
+        }),
+    )
+    .map_err(BootError::Failed)?;
+    let _ = late_index.set(index.clone());
+    let present = catalogue.clone();
+    index.forget_gone(|app| present.dir_of(app).is_some());
+    index.resume();
     let account =
         Account::new(secrets.clone(), authority.clone(), log.clone()).map_err(BootError::Failed)?;
     let worker = Arc::new(Worker::new(WorkerOptions {
@@ -605,6 +642,16 @@ async fn boot(
         })
         .clone();
     let emit = events.clone();
+    let sensors = sensing
+        .get_or_init(|| {
+            Sensors::open(
+                data_root,
+                attachments.clone(),
+                Arc::new(move |event| emit.emit(event)),
+            )
+        })
+        .clone();
+    let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
         worker: worker.clone(),
         app_data_dir: data_root.join("app-data"),
@@ -616,6 +663,8 @@ async fn boot(
             secrets: app_secrets.clone(),
             asks: asks.clone(),
             models: models.clone(),
+            index: index.clone(),
+            sensors: sensors.clone(),
             grants: grants.clone(),
             catalogue: catalogue.clone(),
             capabilities: capabilities.clone(),
@@ -638,6 +687,8 @@ async fn boot(
         },
     });
     started.hosts = Some(hosts.clone());
+    sensors.set_backends(hosts.clone());
+    let triggers = Arc::new(Triggers::open(data_root, catalogue.clone(), hosts.clone()));
     started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp));
     let ports = Ports {
         log: log.clone(),
@@ -744,7 +795,8 @@ async fn boot(
     let open = apps::open_routes(
         catalogue.clone(),
         std::env::current_exe()?.with_file_name("ui"),
-    );
+    )
+    .merge(apps::triggers::inbound_route(triggers.clone()));
     let (rejoining, members) = (peers.clone(), catalogue.clone());
     let emit = events.clone();
     // The routes a view reaches through the window that hosts it, which a
@@ -805,6 +857,8 @@ async fn boot(
         }))
         .merge(account::routes(account))
         .merge(jshost::surface::routes(surface))
+        .merge(sensors::routes(sensors))
+        .merge(apps::triggers::routes(triggers))
         .merge(mcp::routes(mcp.clone(), hosts.clone()));
 
     let (closing, closed) = watch::channel(false);

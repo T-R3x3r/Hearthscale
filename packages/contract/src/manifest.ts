@@ -108,11 +108,24 @@ const GIVEN_CORE_TOOLS: Readonly<Record<string, string>> = {
 };
 
 /** The kinds a model card answers on. */
-const MODEL_KINDS = ['chat', 'embedding', 'image', 'music', 'speech', 'transcription'] as const;
+const MODEL_KINDS = [
+  'chat',
+  'embedding',
+  'rerank',
+  'image',
+  'music',
+  'speech',
+  'transcription',
+] as const;
 
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
 const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
+
+/** A combination of keys as Electron's accelerators write it, with at
+ *  least one modifier. */
+const ACCELERATOR_PATTERN =
+  /^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$/;
 
 /** The namespaces `uses` may name: the backend's channel namespaces, the
  *  view extensions `VIEW_EXTENSIONS` lists, and `files.open`. A backend
@@ -138,6 +151,13 @@ const USES = [
   'files.open',
   'surfaces.open',
   'peers',
+  'index',
+  'capture.microphone',
+  'capture.system-sound',
+  'capture.screen',
+  'desktop.context',
+  'desktop.actions',
+  'desktop.overlay',
 ] as const;
 
 /** Where a surface appears: `rail` gives the app its rail button, which
@@ -555,6 +575,26 @@ const manifestSchema = exactly<Manifest>()(
           extensions: z.array(z.string().regex(EXTENSION_PATTERN)).min(1),
         }),
       )
+      .exactOptional(),
+    /** The events that start the app's backend and reach its
+     *  `ctx.triggers.on(name)`, each a consent fact. */
+    triggers: z
+      .array(
+        z.discriminatedUnion('kind', [
+          z.strictObject({
+            kind: z.literal('hotkey'),
+            name: z.string().regex(APP_ID_PATTERN),
+            keys: z.string().regex(ACCELERATOR_PATTERN, 'must be keys such as Ctrl+Shift+Space'),
+          }),
+          z.strictObject({
+            kind: z.literal('tray'),
+            name: z.string().regex(APP_ID_PATTERN),
+            title: z.string().min(1).max(60),
+          }),
+          z.strictObject({ kind: z.literal('inbound'), name: z.string().regex(APP_ID_PATTERN) }),
+        ]),
+      )
+      .min(1)
       .exactOptional(),
     uses: z.array(z.enum(USES)).exactOptional(),
     recommends: z.array(z.string().regex(APP_ID_PATTERN)).exactOptional(),
@@ -1277,6 +1317,15 @@ export function declaredFacts(manifest: Manifest): string[] {
     for (const extension of format.extensions) facts.push(`format:${extension}`);
   }
   for (const ask of manifest.asks ?? []) facts.push(`ask:${ask.kind}`);
+  for (const trigger of manifest.triggers ?? []) {
+    facts.push(
+      trigger.kind === 'hotkey'
+        ? `trigger:hotkey:${trigger.keys}`
+        : trigger.kind === 'tray'
+          ? `trigger:tray:${trigger.title}`
+          : 'trigger:inbound',
+    );
+  }
   for (const permission of manifest.permissions ?? []) facts.push(`permission:${permission}`);
   for (const server of manifest.mcp ?? []) {
     if ('url' in server) facts.push(`mcp:${server.url}`);

@@ -96,58 +96,37 @@ person's decision or on a step outside the repository.
 
 ## Foundations for new app capabilities
 
-- **A shared index.** One store of text for every app, with vectors,
-  keyword search and rerank, file watching and re-indexing, and results
-  that carry their source and page, so files, meetings, notes and memory
-  are searched in one place. The Server computes embeddings and reranks, and
-  nothing stores or searches for apps.
-- **The trust layer for sensors and actions.** A consent line for each
-  sensor and action, such as "Hear your microphone" or "Type into other
-  apps"; an indicator an app cannot hide while it captures or acts; a log
-  of use the person can read; one switch that stops all capture and
-  actions; and each capability's availability per computer, with the
-  reason. It ships with capture, desktop context and desktop actions, never
-  after them.
-- **Capture.** The platform opens the microphone, the system sound, the
-  screen, one window or a region for an app and streams it in chunks with
-  sound levels and voice activity, also in the background, so a
-  meeting-notes app records a call while the person works in other
-  windows; an app's backend never touches a device itself. Only a view or
-  web page that declares `microphone` hears the microphone, through the
-  page itself.
-- **Real-time and priority models.** Streaming transcription, audio in and
-  partial text out, and streaming speech in the Server; priority classes so
-  interactive work goes before batch jobs; an app's request to keep a model
-  loaded, as the person can; speech runtimes on the
-  graphics card; long audio cut up by the Server; voice activity and
-  speaker separation. A transcription is one job over at most 25 MiB of WAV
-  audio, answered when it ends, and whisper.cpp and sherpa-onnx ship CPU
-  builds only.
-- **Desktop context.** Read-only facts about other programs, given to an
-  app with the person's consent: the program and window in front, the
-  selected text, the focused field with its text and caret, the clipboard
-  and the pointer, each change as an event.
-- **Desktop actions.** Typing, pasting and key presses into the focused
-  field of another program for an app, and later clicks and drags, through
-  a system-input helper for each operating system, so dictation writes at
-  the cursor and a rewrite replaces the selected text in place. The Windows
-  helper needs Windows code signing.
-- **Triggers and events.** An app names the events that start its backend:
-  a global hotkey with press, hold and release, a tray item, a call on a
-  local inbound API from a webhook, a browser extension or a script, or a
-  computer event such as a focus change, a folder change, a program start
-  or the microphone coming into use. The platform starts the backend and
-  settles two apps that want the same trigger.
-- **Overlays and popovers.** Overlay windows that float over other
-  programs without taking the focus, placed at the cursor, the caret, a
-  screen edge or the tray, and tray and menu-bar popovers. An app draws
-  only inside the Hearthscale window.
-- **Handoff to agents.** One way for an app or an outside event to start a
-  turn in any app's agent with material and its source (selected text, a
-  screenshot, a transcript, files; what comes from the screen marked
-  untrusted) and to name where the answer goes: the caret, the selection,
-  an overlay, the clipboard, a notification, a file or a remote surface.
-  `ctx.sessions.create` starts a conversation with text only.
+- **Sensors on Windows and macOS.** The sound the computer plays, the
+  program in front, the selected text and typing report as not built on
+  Windows and macOS, each with that reason; each needs its system's API,
+  and typing on Windows a system-input helper, which needs Windows code
+  signing. On Linux they need X11.
+- **The focused field and the caret.** Desktop context reads the program
+  and window in front, the selection, the clipboard and the pointer, but no
+  focused field, its text or its caret, which need each system's
+  accessibility API; a note at the caret waits on it.
+- **Capture of one window.** Capture takes the primary screen or a region
+  of it, not one window by its id.
+- **Clicks and drags.** Desktop actions type, paste and press keys for an
+  app; clicks and drags are not built.
+- **Hold and release hotkeys and computer events.** A hotkey trigger fires
+  when its keys are pressed; triggers on holding and releasing them, and on
+  a focus change, a folder change, a program start or the microphone coming
+  into use, are not built.
+- **Views in overlays and tray popovers.** An overlay is a note of text with
+  a title; an app's view in an overlay and a tray or menu-bar popover that
+  shows a view are not built.
+- **Handoff of pictures, and to a remote surface.** A handoff carries text
+  and text files of a mount as its material; a screenshot as material and a
+  remote surface as where the answer goes are not built.
+- **A model kept loaded for an app.** The person keeps a model loaded from
+  its card; an app's request to keep its card's model loaded is not built.
+- **Streaming speech.** Transcription streams on the Server; speech that
+  streams audio out while its text comes in is not built.
+- **Speech runtimes on the graphics card, long audio and speakers.**
+  whisper.cpp and sherpa-onnx ship CPU builds only, a transcription job
+  takes at most 25 MiB of WAV audio, which the Server does not cut up, and
+  nothing tells the speakers apart.
 
 ## The app platform
 
@@ -367,6 +346,10 @@ person's decision or on a step outside the repository.
 
 ## Waits on a person's decision
 
+- **Search over every app's documents.** An app searches only the
+  documents it put in the shared index; whether an app may search what
+  other apps put, such as files, meetings, notes and memory in one place,
+  and the consent line for it, is not decided.
 - **An operator console.** The api's `/admin` routes list accounts, set
   roles and feature or remove Marketplace entries, but no page calls them,
   and whether the product has an operator console is not decided.

@@ -32,6 +32,10 @@
       "path": "app/settings/memory",
       "rows": ["memory-switch"]
     },
+    "sensors": {
+      "path": "app/settings/sensors",
+      "rows": ["stop-all"]
+    },
     "privacy": {
       "path": "app/settings/privacy",
       "rows": ["share-reports"]

@@ -202,6 +202,16 @@ impl<'a> Call<'a> {
         }
     }
 
+    pub fn delete(path: &'a str) -> Call<'a> {
+        Call {
+            method: Method::DELETE,
+            path,
+            body: None,
+            cancel: None,
+            deadline: None,
+        }
+    }
+
     pub fn put(path: &'a str, body: &'a Value) -> Call<'a> {
         Call {
             method: Method::PUT,

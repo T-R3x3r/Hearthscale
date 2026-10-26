@@ -75,6 +75,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/plans/{digest}/submit", post(control_plan_submit))
         .route("/control/plans/{digest}/cancel", post(control_plan_cancel))
         .merge(crate::audio::router())
+        .merge(crate::streams::router())
         .merge(crate::vectors::router())
         .layer(axum::middleware::from_fn(crate::diagnostics::audit))
         .with_state(state)
@@ -924,6 +925,7 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
     let submitted = submit_image(
         &state,
         req.model.as_deref(),
+        crate::render::Priority::Interactive,
         req.prompt,
         req.size.as_deref(),
         crate::model_settings::ImageConfig {
@@ -949,6 +951,7 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
 async fn submit_image(
     state: &SharedState,
     model: Option<&str>,
+    priority: crate::render::Priority,
     prompt: String,
     size: Option<&str>,
     overrides: crate::model_settings::ImageConfig,
@@ -1024,6 +1027,7 @@ async fn submit_image(
             vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
             vae_tiling: config.vae_tiling.unwrap_or(false),
         }),
+        priority,
     ))
 }
 
@@ -1046,18 +1050,28 @@ async fn render_submit(
         }
     };
     let submitted = match request {
-        RenderRequest::Image { model, input } => submit_image(
+        RenderRequest::Image {
+            model,
+            input,
+            priority,
+        } => submit_image(
             &state,
             Some(&model),
+            priority,
             input.prompt,
             input.size.as_deref(),
             Default::default(),
         )
         .await
         .map(|id| (id, model)),
-        RenderRequest::Music { model, input } => crate::music::submit(
+        RenderRequest::Music {
+            model,
+            input,
+            priority,
+        } => crate::music::submit(
             &state,
             &model,
+            priority,
             input.lyrics.unwrap_or_default(),
             input.prompt,
             crate::music::MusicConfig {
@@ -1067,17 +1081,29 @@ async fn render_submit(
         )
         .await
         .map(|id| (id, model)),
-        RenderRequest::Speech { model, input } => {
-            crate::audio::submit_speech(&state, &model, input.text, input.voice, None)
-                .await
-                .map(|id| (id, model))
-        }
-        RenderRequest::Transcription { model, input } => {
+        RenderRequest::Speech {
+            model,
+            input,
+            priority,
+        } => crate::audio::submit_speech(&state, &model, priority, input.text, input.voice, None)
+            .await
+            .map(|id| (id, model)),
+        RenderRequest::Transcription {
+            model,
+            input,
+            priority,
+        } => {
             use base64::Engine;
             match base64::engine::general_purpose::STANDARD.decode(input.audio) {
-                Ok(wav) => crate::audio::submit_transcription(&state, &model, wav, input.language)
-                    .await
-                    .map(|id| (id, model)),
+                Ok(wav) => crate::audio::submit_transcription(
+                    &state,
+                    &model,
+                    priority,
+                    wav,
+                    input.language,
+                )
+                .await
+                .map(|id| (id, model)),
                 Err(e) => Err(fail(
                     "invalid_request",
                     format!("The audio is not valid base64: {e}"),

@@ -22,12 +22,15 @@ use consent::reviewer::Reviewer;
 use contract::app::{Manifest, ModelKind, Schemed, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
-use contract::backend::{AppListing, ModelListing, OpenedSession, ProjectListing, SessionListing};
+use contract::backend::{
+    AppListing, IndexDocument, ModelListing, OpenedSession, ProjectListing, SessionListing,
+};
 use contract::connectors::SchemedIcon;
 use contract::events::PlatformEvent;
 use contract::models::{CompletionDelta, CompletionStop, JobKind};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
+use contract::sensors::{Sensor, SensorOp};
 use contract::session::{
     AppAskKind, AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, PathShape, PostedMessage,
     UserPart,
@@ -72,6 +75,10 @@ pub struct Deps {
     pub secrets: Arc<KeychainStore>,
     pub asks: Arc<Asks>,
     pub models: Arc<Models>,
+    /// The shared index of the apps' documents.
+    pub index: Arc<index::Index>,
+    /// The person's sensors and actions.
+    pub sensors: Arc<sensors::Sensors>,
     pub grants: Arc<GrantStore>,
     pub catalogue: Arc<Catalogue>,
     pub capabilities: Arc<Capabilities>,
@@ -205,6 +212,12 @@ fn read_range(path: &Path, range: Option<&Value>) -> Result<Vec<u8>, String> {
         .read_to_end(&mut bytes)
         .map_err(words)?;
     Ok(bytes)
+}
+
+/// The token that ends a request: its call's, or the backend's end for one
+/// made outside any call.
+fn signal_of(running: &Running, call: Option<&RunningCall>) -> CancellationToken {
+    call.map_or_else(|| running.ended_token(), |call| call.signal.clone())
 }
 
 /// The absolute path a mount handle and a path name, confined. A mount of
@@ -612,6 +625,152 @@ impl Hosts {
                         .collect::<Vec<_>>(),
                 )
             }
+            "index.put" => {
+                needs(manifest, Uses::Index)?;
+                let document: IndexDocument =
+                    serde_json::from_value(params.get("document").cloned().unwrap_or(Value::Null))
+                        .map_err(|e| format!("\"document\": {e}"))?;
+                let passages = deps
+                    .index
+                    .put(app, &document, &signal_of(running, call))
+                    .await?;
+                Ok(json!({ "passages": passages }))
+            }
+            "index.remove" => {
+                needs(manifest, Uses::Index)?;
+                Ok(Value::Bool(
+                    deps.index.remove(app, str_of(&params, "source")?)?,
+                ))
+            }
+            "index.search" => {
+                needs(manifest, Uses::Index)?;
+                let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
+                let hits = deps
+                    .index
+                    .search(
+                        app,
+                        str_of(&params, "query")?,
+                        limit,
+                        &signal_of(running, call),
+                    )
+                    .await?;
+                serde_json::to_value(hits).map_err(|e| e.to_string())
+            }
+            "index.watch" => {
+                needs(manifest, Uses::Index)?;
+                let place = in_mount(running, &params, false)?;
+                let path = params.get("path").and_then(Value::as_str).unwrap_or("");
+                deps.index
+                    .watch(app, str_of(&params, "root")?, path, &place)?;
+                Ok(Value::Null)
+            }
+            "index.unwatch" => {
+                needs(manifest, Uses::Index)?;
+                let place = in_mount(running, &params, false)?;
+                Ok(Value::Bool(deps.index.unwatch(app, &place)?))
+            }
+            "handoff" => self.handoff(running, &params, call).await,
+            "capture.start" => {
+                let source = str_of(&params, "source")?;
+                let sensor = match source {
+                    "microphone" => Sensor::Microphone,
+                    "system-sound" => Sensor::SystemSound,
+                    "screen" => Sensor::Screen,
+                    _ => {
+                        return Err("\"source\" is microphone, system-sound or screen".into());
+                    }
+                };
+                needs(manifest, Uses::of_sensor(sensor))?;
+                let mut args = params.as_object().cloned().unwrap_or_default();
+                args.remove("source");
+                let capture = deps
+                    .sensors
+                    .capture(app, sensor, args)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(json!({ "capture": capture }))
+            }
+            "capture.stop" => Ok(Value::Bool(
+                deps.sensors
+                    .stop_capture(app, str_of(&params, "capture")?)
+                    .await,
+            )),
+            "desktop.context" => {
+                needs(manifest, Uses::DesktopContext)?;
+                deps.sensors
+                    .context(app)
+                    .await
+                    .map_err(|words| denied(&words))
+            }
+            "desktop.watch" => {
+                needs(manifest, Uses::DesktopContext)?;
+                deps.sensors
+                    .watch(app)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
+            }
+            "desktop.unwatch" => {
+                needs(manifest, Uses::DesktopContext)?;
+                Ok(Value::Bool(deps.sensors.unwatch(app).await))
+            }
+            "desktop.type" | "desktop.paste" | "desktop.keys" => {
+                needs(manifest, Uses::DesktopActions)?;
+                mutating(call)?;
+                let op = match method {
+                    "desktop.type" => SensorOp::Type,
+                    "desktop.paste" => SensorOp::Paste,
+                    _ => SensorOp::Keys,
+                };
+                let args = params.as_object().cloned().unwrap_or_default();
+                let well_formed = match op {
+                    SensorOp::Keys => args
+                        .get("keys")
+                        .and_then(Value::as_array)
+                        .is_some_and(|keys| !keys.is_empty() && keys.iter().all(Value::is_string)),
+                    _ => args.get("text").is_some_and(Value::is_string),
+                };
+                if !well_formed {
+                    return Err(match op {
+                        SensorOp::Keys => "\"keys\" is a list of key names".into(),
+                        _ => "\"text\" is a string".into(),
+                    });
+                }
+                deps.sensors
+                    .act(app, op, args)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
+            }
+            "overlay.show" => {
+                needs(manifest, Uses::DesktopOverlay)?;
+                let args = params.as_object().cloned().unwrap_or_default();
+                let well_formed = args.get("text").is_some_and(Value::is_string)
+                    && args.get("title").is_none_or(Value::is_string)
+                    && args.get("at").is_none_or(|at| {
+                        matches!(at.as_str(), Some("cursor" | "top" | "bottom" | "tray"))
+                    })
+                    && args.get("hideAfter").is_none_or(Value::is_u64);
+                if !well_formed {
+                    return Err(
+                        "a note is { text, title?, at?: cursor | top | bottom | tray, hideAfter?: milliseconds }"
+                            .into(),
+                    );
+                }
+                deps.sensors
+                    .act(app, SensorOp::OverlayShow, args)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
+            }
+            "overlay.hide" => {
+                needs(manifest, Uses::DesktopOverlay)?;
+                deps.sensors
+                    .act(app, SensorOp::OverlayHide, Map::new())
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
+            }
             "readers.register" => {
                 needs(manifest, Uses::Readers)?;
                 let format = str_of(&params, "format")?;
@@ -628,6 +787,43 @@ impl Hosts {
                 Ok(Value::Null)
             }
             "models.complete" => self.models_complete(running, &params, call).await,
+            "models.listen" => {
+                needs(manifest, Uses::Models)?;
+                let language = params
+                    .get("language")
+                    .and_then(Value::as_str)
+                    .map(String::from);
+                let hosts = Arc::downgrade(&self.this());
+                let tell: models::Tell = Arc::new(move |app, event| {
+                    if let Some(hosts) = hosts.upgrade() {
+                        hosts.event(app, "listen.event", event);
+                    }
+                });
+                let stream = deps.models.listen(app, language, tell).await?;
+                Ok(json!({ "stream": stream }))
+            }
+            "models.listen.audio" => {
+                needs(manifest, Uses::Models)?;
+                deps.models
+                    .listen_audio(app, str_of(&params, "stream")?, str_of(&params, "pcm")?)
+                    .await?;
+                Ok(Value::Null)
+            }
+            "models.listen.end" => {
+                needs(manifest, Uses::Models)?;
+                deps.models
+                    .listen_end(app, str_of(&params, "stream")?)
+                    .await?;
+                Ok(Value::Null)
+            }
+            "models.listen.close" => {
+                needs(manifest, Uses::Models)?;
+                Ok(Value::Bool(
+                    deps.models
+                        .listen_close(app, str_of(&params, "stream")?)
+                        .await,
+                ))
+            }
             "models.cancel" => {
                 needs(manifest, Uses::Models)?;
                 if let Some(stream) = running.streams_of().get(str_of(&params, "stream")?) {
@@ -662,7 +858,7 @@ impl Hosts {
                 let kind = str_of(&params, "kind")?;
                 let Some(kind) = contract::models::model_kind(kind) else {
                     return Err(
-                        "\"kind\" is one of chat, embedding, image, music, speech, transcription"
+                        "\"kind\" is one of chat, embedding, rerank, image, music, speech, transcription"
                             .into(),
                     );
                 };
@@ -1171,6 +1367,123 @@ impl Hosts {
             )?;
         }
         Ok(json!({ "id": id }))
+    }
+
+    /// One turn of an app's agent on what the caller hands it: the text,
+    /// then each material fenced as untrusted with its source. Once the
+    /// turn ends, the answer goes where the caller named, and back to it.
+    async fn handoff(
+        &self,
+        running: &Running,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        let manifest = &running.manifest;
+        let app = running.app.as_str();
+        let deps = &self.options.deps;
+        let answer = params.get("answer").cloned().unwrap_or(json!("reply"));
+        let goes = match answer.as_str() {
+            Some("reply") => None,
+            Some(word @ ("clipboard" | "caret" | "selection")) => {
+                needs(manifest, Uses::DesktopActions)?;
+                Some(word)
+            }
+            Some("notification") => {
+                needs(manifest, Uses::Notifications)?;
+                Some("notification")
+            }
+            Some("overlay") => {
+                needs(manifest, Uses::DesktopOverlay)?;
+                Some("overlay")
+            }
+            None if answer.get("file").is_some() => {
+                needs(manifest, Uses::Roots)?;
+                mutating(call)?;
+                in_mount(running, &answer["file"], true)?;
+                Some("file")
+            }
+            _ => {
+                return Err(
+                    "\"answer\" is reply, clipboard, caret, selection, notification, overlay or { file }"
+                        .into(),
+                );
+            }
+        };
+        let mut message = str_of(params, "text")?.to_string();
+        for material in params
+            .get("material")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let source = str_of(material, "source")?;
+            let text = match material.get("kind").and_then(Value::as_str) {
+                Some("text") => str_of(material, "text")?.to_string(),
+                Some("file") => {
+                    let target = in_mount(running, material, false)?;
+                    let bytes =
+                        std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
+                    if bytes.len() > READ_MAX_BYTES || bytes.contains(&0) {
+                        return Err(format!("{source} is not a text file of at most 256 KiB"));
+                    }
+                    String::from_utf8_lossy(&bytes).into_owned()
+                }
+                _ => return Err("a material is text or a file".into()),
+            };
+            message.push_str("\n\n");
+            message.push_str(&harness::fenced(source, &text));
+        }
+        let mut create = Map::new();
+        create.insert("message".into(), json!(message));
+        for key in ["app", "title"] {
+            if let Some(value) = params.get(key) {
+                create.insert(key.into(), value.clone());
+            }
+        }
+        let created = self.sessions_create(running, &Value::Object(create), call)?;
+        let id = created
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or("the conversation was not made")?
+            .to_string();
+        let end = self.harness()?.wait(&id).await?;
+        let mut text = Map::from_iter([("text".to_string(), json!(end.text))]);
+        let title = || {
+            let target = deps
+                .store
+                .summary(&id)
+                .ok()
+                .flatten()
+                .map(|s| s.app)
+                .unwrap_or_else(|| app.to_string());
+            deps.catalogue.manifest(&target).map_or(target, |m| m.name)
+        };
+        match goes {
+            Some("clipboard") => deps.sensors.act(app, SensorOp::Copy, text).await,
+            Some("caret") => deps.sensors.act(app, SensorOp::Type, text).await,
+            Some("selection") => deps.sensors.act(app, SensorOp::Paste, text).await,
+            Some("overlay") => {
+                text.insert("title".into(), json!(title()));
+                deps.sensors.act(app, SensorOp::OverlayShow, text).await
+            }
+            Some("notification") => {
+                (deps.emit)(PlatformEvent::Notify {
+                    app: app.to_string(),
+                    title: title(),
+                    body: js::slice(&end.text, 0, 500),
+                    session: Some(id.clone()),
+                });
+                Ok(())
+            }
+            Some("file") => {
+                let target = in_mount(running, &answer["file"], true)?;
+                atomic_write(&target, end.text.as_bytes())
+                    .map_err(|e| node_words(&e, "open", &target))
+            }
+            _ => Ok(()),
+        }
+        .map_err(|words| denied(&words))?;
+        Ok(json!({ "session": id, "text": end.text, "stopReason": end.stop_reason }))
     }
 
     fn events_emit(&self, running: &Running, params: &Value) -> Answer {
