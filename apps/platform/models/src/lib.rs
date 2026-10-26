@@ -38,6 +38,15 @@ use crate::registry::{Registry, RegistryOptions};
 /// The most texts one embedding request carries.
 const EMBED_BATCH: usize = 32;
 
+/// The loopback ports of the model programs on this computer that the
+/// platform sends a person's prompts to, the Server's with its token, by
+/// the program's name: no app listens on one.
+pub const PROVIDER_PORTS: [(u16, &str); 3] = [
+    (LOOPBACK_PORT, "the Hearthscale Server"),
+    (adapters::OLLAMA_PORT, "Ollama"),
+    (adapters::LM_STUDIO_PORT, "LM Studio"),
+];
+
 /// What the registry reads of the apps: which are enabled and the agent
 /// a session of an app runs.
 pub trait AppCatalogue: Send + Sync {
@@ -67,7 +76,8 @@ pub struct Models {
     apps: Arc<dyn AppCatalogue>,
     log: Arc<dyn Log>,
     listens: Arc<listen::Listens>,
-    nearby: Option<nearby::Nearby>,
+    /// The listener of the Servers nearby, or why it did not start.
+    nearby: Result<nearby::Nearby, String>,
 }
 
 impl Models {
@@ -94,16 +104,11 @@ impl Models {
         ));
         let unfollowed = jobs.clone();
         tokio::spawn(async move { unfollowed.cancel_unfollowed().await });
-        let nearby = nearby::Nearby::listen()
-            .await
-            .inspect_err(|e| {
-                options.log.write(
-                    "models",
-                    ports::LogLevel::Warn,
-                    &format!("nearby Servers are not listed: {e}"),
-                )
-            })
-            .ok();
+        let nearby = nearby::Nearby::listen().await.map_err(|e| {
+            let words = format!("nearby Servers are not listed: {e}");
+            options.log.write("models", ports::LogLevel::Warn, &words);
+            words
+        });
         Ok(Arc::new(Models {
             registry,
             jobs,

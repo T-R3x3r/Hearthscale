@@ -4,11 +4,14 @@
 //! connect to a loopback address fails at the first refusal instead of
 //! retrying for two seconds. A failure reads as one short line, such as
 //! `connect ECONNREFUSED 127.0.0.1:7283`, which a provider row's message
-//! shows.
+//! shows. The same client runs over an iroh connection instead, each of
+//! its connections one bi-stream, so a command reaches a paired computer
+//! with no listener on this one.
 
 use std::error::Error;
 use std::fmt;
 use std::future::Future;
+use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -20,9 +23,13 @@ use hyper::header::HeaderValue;
 use hyper::{Method, Request, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy::connect::{Connected, Connection};
 use hyper_util::rt::{TokioExecutor, TokioIo};
+use iroh::endpoint::{Connection as PeerConnection, RecvStream, SendStream};
+use tokio::io::{AsyncRead, AsyncWrite, Join, ReadBuf};
 use tokio::net::{TcpSocket, TcpStream};
 use tokio::time::Instant;
+use tokio_util::either::Either;
 use tokio_util::sync::CancellationToken;
 
 /// The words a request ended by its own deadline reads in: the words fetch
@@ -35,12 +42,22 @@ const ABORTED_WORDS: &str = "This operation was aborted";
 pub type Http = Client<HttpsConnector<Dialer>, Full<Bytes>>;
 
 pub fn client() -> Result<Http, String> {
+    built(Dialer::Tcp)
+}
+
+/// The client whose every connection is a bi-stream of `connection`,
+/// whatever host its URLs name.
+pub fn client_over(connection: PeerConnection) -> Result<Http, String> {
+    built(Dialer::Peer(connection))
+}
+
+fn built(dialer: Dialer) -> Result<Http, String> {
     let tls = HttpsConnectorBuilder::new()
         .with_provider_and_platform_verifier(rustls::crypto::ring::default_provider())
         .map_err(|e| e.to_string())?
         .https_or_http()
         .enable_http1()
-        .wrap_connector(Dialer);
+        .wrap_connector(dialer);
     Ok(Client::builder(TokioExecutor::new()).build(tls))
 }
 
@@ -56,12 +73,17 @@ impl fmt::Display for Unopened {
 
 impl Error for Unopened {}
 
-/// Opens the TCP connection under every request.
+/// Opens the connection under every request.
 #[derive(Clone)]
-pub struct Dialer;
+pub enum Dialer {
+    /// A TCP connection to the address the URL names.
+    Tcp,
+    /// A bi-stream of one iroh connection.
+    Peer(PeerConnection),
+}
 
 impl tower_service::Service<Uri> for Dialer {
-    type Response = TokioIo<TcpStream>;
+    type Response = TokioIo<Stream>;
     type Error = Unopened;
     type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Unopened>> + Send>>;
 
@@ -70,11 +92,68 @@ impl tower_service::Service<Uri> for Dialer {
     }
 
     fn call(&mut self, uri: Uri) -> Self::Future {
-        Box::pin(open(uri))
+        match self {
+            Dialer::Tcp => Box::pin(async move {
+                let tcp = open(uri).await?;
+                Ok(TokioIo::new(Stream(Either::Left(tcp))))
+            }),
+            Dialer::Peer(connection) => {
+                let connection = connection.clone();
+                Box::pin(async move {
+                    let (send, recv) = connection
+                        .open_bi()
+                        .await
+                        .map_err(|e| Unopened(e.to_string()))?;
+                    let joined = tokio::io::join(recv, send);
+                    Ok(TokioIo::new(Stream(Either::Right(joined))))
+                })
+            }
+        }
     }
 }
 
-async fn open(uri: Uri) -> Result<TokioIo<TcpStream>, Unopened> {
+/// The bytes under one HTTP connection: a TCP socket, or an iroh
+/// bi-stream.
+pub struct Stream(Either<TcpStream, Join<RecvStream, SendStream>>);
+
+impl AsyncRead for Stream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for Stream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_shutdown(cx)
+    }
+}
+
+impl Connection for Stream {
+    fn connected(&self) -> Connected {
+        match &self.0 {
+            Either::Left(tcp) => tcp.connected(),
+            Either::Right(_) => Connected::new(),
+        }
+    }
+}
+
+async fn open(uri: Uri) -> Result<TcpStream, Unopened> {
     let host = uri
         .host()
         .unwrap_or("")
@@ -96,23 +175,23 @@ async fn open(uri: Uri) -> Result<TokioIo<TcpStream>, Unopened> {
     let mut failed = unresolved();
     for address in addresses {
         match connect(address).await {
-            Ok(stream) => return Ok(TokioIo::new(stream)),
+            Ok(stream) => return Ok(stream),
             Err(e) => failed = Unopened(connect_words(&e, address)),
         }
     }
     Err(failed)
 }
 
-fn connect_words(e: &std::io::Error, address: SocketAddr) -> String {
+fn connect_words(e: &io::Error, address: SocketAddr) -> String {
     let at = format!("{}:{}", address.ip(), address.port());
     match e.kind() {
-        std::io::ErrorKind::ConnectionRefused => format!("connect ECONNREFUSED {at}"),
-        std::io::ErrorKind::TimedOut => format!("connect ETIMEDOUT {at}"),
+        io::ErrorKind::ConnectionRefused => format!("connect ECONNREFUSED {at}"),
+        io::ErrorKind::TimedOut => format!("connect ETIMEDOUT {at}"),
         _ => e.to_string(),
     }
 }
 
-async fn connect(address: SocketAddr) -> std::io::Result<TcpStream> {
+async fn connect(address: SocketAddr) -> io::Result<TcpStream> {
     let socket = if address.is_ipv4() {
         TcpSocket::new_v4()?
     } else {

@@ -387,9 +387,13 @@ async fn providers(State(models): State<Shared>) -> Response {
     Json(models.registry.statuses()).into_response()
 }
 
-/// The Servers this computer's network answers for, by mDNS.
+/// The Servers this computer's network answers for, by mDNS; refused
+/// with the reason when the listener did not start.
 async fn nearby(State(models): State<Shared>) -> Response {
-    Json(models.nearby.as_ref().map_or(Vec::new(), |n| n.servers())).into_response()
+    match &models.nearby {
+        Ok(nearby) => Json(nearby.servers()).into_response(),
+        Err(words) => refused(ErrorCode::Unavailable, words.clone()),
+    }
 }
 
 async fn create(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {

@@ -1421,15 +1421,10 @@ impl Registry {
         if let Some(refusal) = shape(body) {
             return Err(refusal.into());
         }
-        let id = match remote {
-            Some(_) => format!(
+        let id = match &endpoint_id {
+            Some(endpoint_id) => format!(
                 "hearthd-{}",
-                endpoint_id
-                    .as_deref()
-                    .unwrap_or("")
-                    .chars()
-                    .take(8)
-                    .collect::<String>()
+                endpoint_id.chars().take(8).collect::<String>()
             ),
             None => slug(&label),
         };

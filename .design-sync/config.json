@@ -45,6 +45,7 @@
     "DotsGlyph": "src/shell-icons.tsx",
     "DownloadGlyph": "src/shell-icons.tsx",
     "EditGlyph": "src/shell-icons.tsx",
+    "EndpointId": "src/EndpointId.tsx",
     "ExpandGlyph": "src/shell-icons.tsx",
     "EyeGlyph": "src/shell-icons.tsx",
     "FactRow": "src/settings.tsx",

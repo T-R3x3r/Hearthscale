@@ -57,8 +57,9 @@ you can edit or remove it. Enable capabilities only when the provider supports t
 ## Add a computer {#add-computer}
 
 Choose **Add a computer** in Providers and choose **Add** beside the Server.
-A Server on the same network shows by its computer's name; the Servers on
-your account show once you sign in. A Server on neither is added by its
+A Server on the same network shows by its computer's name and the start and
+end of its endpoint id, which the Server window shows in full under **API &
+access**; the Servers on your account show once you sign in. A Server on neither is added by its
 endpoint id and a name you give it, with **Add by endpoint id**. Approve the
 connection on that computer. See [Share models](/docs/server/sharing).
 

@@ -914,7 +914,7 @@ async fn boot(
         shutdown,
     });
     let routes = router(platform, open, modules);
-    remote.serve(routes.clone());
+    remote.serve(routes.clone()).await;
     let mut until = closed;
     let serving = tokio::spawn(async move {
         let _ = axum::serve(listener, routes)

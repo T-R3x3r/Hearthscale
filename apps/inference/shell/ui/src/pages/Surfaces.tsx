@@ -12,9 +12,10 @@ import {
   SettingsButton,
   SettingsCard,
   SettingsSection,
+  shortKey,
 } from '@hearthscale/ui';
 import { post } from '../daemon.ts';
-import { shortKey, type Host, type SurfaceRow } from '../types.ts';
+import type { Host, SurfaceRow } from '../types.ts';
 
 export function SurfacesPage({
   host,

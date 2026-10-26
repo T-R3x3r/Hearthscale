@@ -1,9 +1,9 @@
 /**
  * The Permissions page: the fence with its three tries and its setup
  * step, the level every app follows, what every app may reach with the
- * controls that grant files and folders, the computers paired to drive
- * this one, the file readers across apps, and what removed apps left
- * behind. Every fact comes from the platform; a change is one call on the
+ * controls that grant files and folders, the switch that lets paired
+ * computers control this one with the computers paired to drive it, the
+ * file readers across apps, and what removed apps left behind. Every fact comes from the platform; a change is one call on the
  * client, and the page redraws from the event stream.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -19,6 +19,7 @@ import {
   anchorFrom,
   Button,
   DocGlyph,
+  EndpointId,
   FactRow,
   FolderGlyph,
   InfoRow,
@@ -446,10 +447,12 @@ export function PermissionsPage({
   );
 }
 
-/** The computers paired to drive this one, each with its unpairing, and
- *  the endpoint id another computer pairs with. */
+/** The switch that lets paired computers control this one, the endpoint
+ *  id another computer pairs with, and the computers paired to drive this
+ *  one, each with its unpairing. */
 function PairedComputers() {
   const [state, setState] = useState<RemoteState | null>(null);
+  const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = useCallback(
@@ -464,16 +467,43 @@ function PairedComputers() {
   usePlatformEvent(['remote.changed'], refresh);
   if (!state) return null;
   const { endpointId } = state;
+  const flip = () => {
+    const on = !state.on;
+    setBusy(true);
+    setNotice(null);
+    void client.remote
+      .setOn(on)
+      .then((next) => {
+        setState(next);
+        settingChanged({ setting: 'remote_control', value: on });
+      })
+      .catch((e: unknown) => {
+        setNotice(problemWords(e));
+        refresh();
+      })
+      .finally(() => setBusy(false));
+  };
   return (
     <>
       <SettingsSection>
         <span data-row="paired">Paired computers</span>
       </SettingsSection>
+      <ToggleRow
+        id="remote-control"
+        title="Let paired computers control this computer"
+        help="While this is off, no paired computer controls this one and no pairing card opens. Paired computers stay listed."
+        on={state.on}
+        {...(!busy && { onFlip: flip })}
+      />
       {endpointId && (
         <InfoRow
           id="pair-id"
-          title="Endpoint id"
-          help="Run hearthscale pair with this id on another computer to drive this one from there. You confirm it here."
+          title={
+            <>
+              Endpoint id <EndpointId id={endpointId} />
+            </>
+          }
+          help="Run hearthscale pair with this id on another computer to drive this one from there. You confirm it here. When this computer pairs with another, the card there shows this id."
           value={
             <Button
               onClick={() => {
@@ -487,12 +517,17 @@ function PairedComputers() {
           }
         />
       )}
+      {state.problem && <SettingsNote tone="bad">{state.problem}</SettingsNote>}
       {state.paired.map((computer) => (
         <ListRow
           key={computer.endpointId}
           id={`paired:${computer.endpointId.slice(0, 8)}`}
           mark={<PairedGlyph size={16} />}
-          title={computer.name}
+          title={
+            <>
+              {computer.name} <EndpointId id={computer.endpointId} />
+            </>
+          }
           actions={
             <Button
               variant="danger"

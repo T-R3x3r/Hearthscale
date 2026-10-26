@@ -36,6 +36,12 @@ const LMSTUDIO_OLD: &str = "This LM Studio is older than 0.4.0. Update it, or ad
 /// row is the remedy.
 const REQUIRE_AUTH: &str = "LM Studio's Require Authentication is on. Paste the token from LM Studio's own settings on this row.";
 
+/// The port Ollama serves on until `OLLAMA_HOST` names another.
+pub const OLLAMA_PORT: u16 = 11434;
+
+/// The port LM Studio serves on until its settings name another.
+pub const LM_STUDIO_PORT: u16 = 1234;
+
 /// The record fields an adapter reads.
 pub struct RecordFacts<'a> {
     pub id: &'a str,
@@ -57,7 +63,7 @@ fn ollama_host() -> String {
     let stated = std::env::var("OLLAMA_HOST").unwrap_or_default();
     let stated = stated.trim();
     if stated.is_empty() {
-        return "http://127.0.0.1:11434".into();
+        return format!("http://127.0.0.1:{OLLAMA_PORT}");
     }
     if stated.starts_with("http://") || stated.starts_with("https://") {
         stated.strip_suffix('/').unwrap_or(stated).to_string()
@@ -107,8 +113,7 @@ fn lm_studio_home() -> PathBuf {
 }
 
 /// Where LM Studio's server listens, as its own server settings say. A
-/// server bound to every interface is reached on loopback; LM Studio serves
-/// on 1234 until its settings name another port.
+/// server bound to every interface is reached on loopback.
 fn lm_studio_host() -> String {
     let file = lm_studio_home()
         .join(".internal")
@@ -128,7 +133,7 @@ fn lm_studio_host() -> String {
     let port = config
         .get("port")
         .and_then(Value::as_f64)
-        .map_or_else(|| "1234".to_string(), |p| p.to_string());
+        .map_or_else(|| LM_STUDIO_PORT.to_string(), |p| p.to_string());
     if host.contains(':') {
         format!("http://[{host}]:{port}")
     } else {

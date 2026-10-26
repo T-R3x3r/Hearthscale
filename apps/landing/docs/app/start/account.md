@@ -39,7 +39,7 @@ For the complete setup, follow [Share models between computers](/docs/server/sha
 
 Check that the desktop app and the Server are linked to the same account. Link the Server through its own **Account** page. If the list of your computers is unavailable, the Account tab says "Your computers are not available right now." Local models still work.
 
-The desktop app cannot find computers automatically on a local network without internet access.
+**Add a computer** also lists the Servers on your local network without an account or internet access, each with the start and end of its endpoint id. Compare it with the id in the Server's **API & access** page. A Server on another network appears only through your account, or by its endpoint id.
 
 ## Sign out and revoke {#unlink}
 

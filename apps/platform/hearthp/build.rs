@@ -11,6 +11,11 @@
 //!   one version the CLI speaks, checked against the digest npm records
 //!   for it. The download is kept in the build's own folder, so a build
 //!   fetches it once.
+//!
+//! On Windows it embeds the version information Windows shows for the
+//! executable: in the file's properties, and in the firewall dialog the
+//! sockets of the remote endpoint and of the nearby Servers' listener
+//! raise.
 
 use std::env;
 use std::fs;
@@ -69,6 +74,14 @@ fn main() {
         .to_path_buf();
     stage_kit(&profile);
     place_esbuild(&out, &profile);
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let mut resource = tauri_winres::WindowsResource::new();
+        resource
+            .set("ProductName", "Hearthscale")
+            .set("FileDescription", "Hearthscale")
+            .set("CompanyName", "Hearthscale");
+        resource.compile().expect("the Windows resources compile");
+    }
 }
 
 fn stage_kit(profile: &Path) {

@@ -2213,12 +2213,28 @@ export interface JobProgress {
   fraction?: number;
 }
 /**
- * `GET /remote`: the endpoint id another computer pairs with, none when
- * this computer's endpoint did not bind, and the computers paired to
- * drive this one.
+ * `GET /remote` and `PUT /remote`: whether paired computers may control
+ * this one, this computer's endpoint id, and the computers paired to
+ * drive it.
  */
 export interface RemoteState {
+  /**
+   * The person's switch, off until they turn it on: while it is off,
+   * no endpoint takes connections from other computers and no pairing
+   * card opens.
+   */
+  on: boolean;
+  /**
+   * The id another computer pairs with, and the id this computer shows
+   * on the cards of the computers it pairs with; none when the keychain
+   * did not give this computer's key.
+   */
   endpointId?: string;
+  /**
+   * Why remote control does not run as the switch says, or why there
+   * is no endpoint id.
+   */
+  problem?: string;
   paired: PairedComputer[];
 }
 /**

@@ -453,6 +453,12 @@ impl Catalogue {
                 enforces.reason.as_deref().unwrap_or("no fence")
             ));
         }
+        if environment.listen.as_ref().is_some_and(|l| !l.is_empty()) && !enforces.listen {
+            return Some(format!(
+                "it listens for connections, which is not enforced on this machine: {}",
+                enforces.reason.as_deref().unwrap_or("no fence")
+            ));
+        }
         None
     }
 

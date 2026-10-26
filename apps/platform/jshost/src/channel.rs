@@ -397,6 +397,7 @@ impl Hosts {
                 serde_json::to_value(conn).map_err(|e| e.to_string())
             }
             "net.listen" => {
+                outbound(call)?;
                 let port = params
                     .get("port")
                     .and_then(Value::as_u64)

@@ -10,7 +10,7 @@ A computer with a strong graphics card can run the models for your other compute
 
 ### Add the Server
 
-In the desktop app, open **Settings → Providers → Add a computer**. A Server on the same network shows by its computer's name, with no account and no internet. Choose it and **Add**.
+In the desktop app, open **Settings → Providers → Add a computer**. A Server on the same network shows by its computer's name and the start and end of its endpoint id, with no account and no internet. Any device on the network can give itself a name, so check the id against the one in the Server window's **API & access** page, under **This device**. Choose it and **Add**.
 :::
 :::step
 

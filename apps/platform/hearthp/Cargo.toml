@@ -55,6 +55,7 @@ base64 = "0.22.1"
 ureq = "2.12.1"
 flate2 = "1.1.10"
 tar = "0.4.46"
+tauri-winres = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }

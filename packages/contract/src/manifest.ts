@@ -945,6 +945,15 @@ function settingsChecks(m: Manifest, own: Set<string>): string[] {
   return problems;
 }
 
+/** The loopback ports of the model programs on a computer that the
+ *  platform sends a person's prompts to, the Server's with its token, by
+ *  the program's name: no app listens on one. */
+const PROVIDER_PORTS: ReadonlyMap<number, string> = new Map([
+  [7283, 'the Hearthscale Server'],
+  [11434, 'Ollama'],
+  [1234, 'LM Studio'],
+]);
+
 function networkChecks(m: Manifest): string[] {
   const network = m.environment?.network ?? [];
   const problems = twice(network, '"environment.network"');
@@ -953,6 +962,10 @@ function networkChecks(m: Manifest): string[] {
   }
   const listen = (m.environment?.listen ?? []).map(String);
   problems.push(...twice(listen, '"environment.listen"'));
+  for (const port of m.environment?.listen ?? []) {
+    const program = PROVIDER_PORTS.get(port);
+    if (program) problems.push(`"environment.listen" names port ${port}, where ${program} serves`);
+  }
   if (listen.length > 0 && m.environment?.lifetime !== 'service') {
     problems.push('"environment.listen" needs "lifetime": "service"');
   }

@@ -188,10 +188,22 @@ Another computer with Hearthscale can drive this one with your full
 authority: everything a Hearthscale window here can do, such as conversations,
 cards, apps, settings and the files apps were given.
 
-1. Under **Paired computers**, choose **Copy** beside **Endpoint id**.
-2. On the other computer, run `hearthscale pair <endpoint id>`.
-3. A card here asks whether that computer may drive this one. Choose **Pair**.
+**Let paired computers control this computer** is off until you turn it on.
+While it is off, no other computer can connect to control this one: Hearthscale
+opens no connection point for it, announces none on the local network and
+takes no pairing request. Paired computers stay listed, and a command from one
+fails until you turn it on again. Turning it on or off takes effect at once.
+
+1. Turn on **Let paired computers control this computer**.
+2. Under **Paired computers**, choose **Copy** beside **Endpoint id**.
+3. On the other computer, run `hearthscale pair <endpoint id>`.
+4. A card here asks whether that computer may drive this one, and shows the
+   start and end of its endpoint id. Compare it with **Endpoint id** under
+   **Paired computers** on that computer. Choose **Pair**.
 
 The other computer then runs commands here with `hearthscale --on <computer>`.
-**Unpair** beside a computer ends its access at once. See
+Each paired computer is listed by its name and the start and end of its
+endpoint id. **Unpair** beside a computer ends its access at once. What it
+changed while it was paired stays: permission levels, grants, providers,
+sign-ins and conversations. See
 [the command line](/docs/developers/reference/cli#pair).

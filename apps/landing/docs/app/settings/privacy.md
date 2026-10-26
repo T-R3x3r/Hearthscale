@@ -32,6 +32,8 @@ Archiving a conversation hides it from the app's list of conversations. It does 
 
 Linking your account helps your computers find one another. The Server still approves each new computer that asks to connect. Serving a model does not give that computer access to the Server's files, commands or credentials.
 
+While the Server runs, it announces its computer's name and its endpoint id on every local network the computer is on, so the desktop app on another computer there finds it. The desktop app announces nothing until you turn on **Let paired computers control this computer** in [Permissions](/docs/app/settings/permissions#paired); while that is on, it announces its endpoint id on the local network and keeps a connection to a relay, so a paired computer reaches it from elsewhere.
+
 ## Downloads and updates
 
 Downloading an app update, a runtime or a model connects to the host it comes from. Searching for models on the Server's **Explore** page connects to Hugging Face. When Hearthscale shows a model from Hugging Face, it loads the publisher's picture from huggingface.co.

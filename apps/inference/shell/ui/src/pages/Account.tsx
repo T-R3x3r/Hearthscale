@@ -5,9 +5,16 @@
  * is the engine's, not the app's.
  */
 import { useEffect, useState } from 'react';
-import { HearthPulse, InfoRow, Mono, SettingsButton, SettingsSection } from '@hearthscale/ui';
+import {
+  HearthPulse,
+  InfoRow,
+  Mono,
+  SettingsButton,
+  SettingsSection,
+  shortKey,
+} from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
-import { shortKey, type Account, type DirectoryDevice } from '../types.ts';
+import type { Account, DirectoryDevice } from '../types.ts';
 
 export function AccountPage({ account, onChanged }: { account: Account; onChanged: () => void }) {
   const [devices, setDevices] = useState<DirectoryDevice[] | null>(null);
