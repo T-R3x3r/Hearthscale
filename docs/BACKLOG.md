@@ -134,6 +134,15 @@ person's decision or on a step outside the repository.
   whisper.cpp and sherpa-onnx ship CPU builds only, a transcription job
   takes at most 25 MiB of WAV audio, which the Server does not cut up, and
   nothing tells the speakers apart.
+- **Live transcription beyond NeMo-Speech.cpp's streaming models.** A
+  sherpa-onnx WebSocket server listens on every network address with no
+  key, so sherpa-onnx models transcribe as jobs; a model that hears whole
+  stretches only, such as Parakeet TDT, sends each segment once it ends,
+  since decoding the open segment again as sound comes is not built;
+  NeMo-Speech.cpp publishes no Windows arm64 build.
+- **Live dictation through a cloud provider.** A cloud card dictates as one
+  recording at the end; the realtime protocols of OpenAI and others have no
+  driver.
 
 ## The app platform
 
@@ -183,10 +192,14 @@ person's decision or on a step outside the repository.
 
 ## Client and design system
 
-- **Hands-free conversation.** Dictation records until the person presses
-  again and sends the whole recording to transcription; a conversation by
-  voice needs voice activity to end a turn, and the streamed transcription
-  the Server serves, on top.
+- **Hands-free conversation.** Dictation ends at a press or after 30 s of
+  silence and leaves its words in the composer; a conversation by voice
+  needs the end of a spoken turn to send the message, and the answer
+  spoken back.
+- **Dictation into other programs.** Dictation writes into the composer;
+  dictating into any program needs typing into other programs on Windows
+  and macOS, the caret's place for the words heard so far, and a key-up
+  hook for hold-to-talk.
 - **Media rows for video**, once a video runtime family exists.
 - **The DesignSync upload.** Nineteen mapped components have no preview
   (among them the docs parts, a few glyphs and marks, and the model

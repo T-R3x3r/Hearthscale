@@ -147,10 +147,12 @@ ctx.capture.on('chunk', (part) => {
 await listening.end();
 ```
 
-The Server cuts the sound at pauses. `partial` carries the open segment's text
-so far, `segment` the final text of each part in order, with its start and end
-in seconds, and `done` follows the last segment after `end()`. `close()` drops
-the stream at once. The streams of an app close when its backend stops.
+A segment ends at a pause. `segment` carries the final text of each segment in
+order, with its start and end in seconds, and `done` follows the last segment
+after `end()`. A model that hears speech as it comes, such as Nemotron 3.5 ASR
+Streaming, also sends `partial` with the open segment's words while they are
+spoken; other models send each segment once it ends. `close()` drops the
+stream at once. The streams of an app close when its backend stops.
 
 ## List the models for a conversation {#models-for-a-conversation}
 

@@ -52,7 +52,7 @@ Server offers only files it can run. An original repository may hold weights in 
 | Embeddings and reranking | GGUF models made for feature extraction, similarity or ranking                       |
 | Draft weights            | EAGLE3, DFlash, DSpark or MTP GGUF weights                                           |
 | Image generation         | Complete diffusion checkpoints, or separate weights with their VAE and text encoders |
-| Transcription            | Whisper GGML for whisper.cpp, or Whisper ONNX for sherpa-onnx                        |
+| Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, or NeMo speech GGUF      |
 | Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                  |
 | Music generation         | Diffusers text-to-audio pipelines that the music runtime lists                       |
 

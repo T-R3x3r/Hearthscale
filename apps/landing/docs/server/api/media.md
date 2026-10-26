@@ -13,21 +13,23 @@ The response is a `jobId`, not the image. Poll `GET /control/renders/{jobId}` un
 
 Send a multipart form with `model` and `file` to `POST /v1/audio/transcriptions`. The file must be mono, 16-bit PCM WAV, up to 25 MiB. You can add `language`. The response contains the transcript in `text`.
 
+A NeMo-Speech.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start, a few seconds.
+
 ### Transcribe sound as it comes {#transcription-streams}
 
-1. Send `model` and an optional `language` to `POST /v1/audio/transcriptions/streams`. The response contains the stream's `id`.
+1. Send `model`, `pauses` and an optional `language` to `POST /v1/audio/transcriptions/streams`. With `pauses: true`, a pause ends a segment; with `false`, one segment runs until the stream ends. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
 2. Read `GET /v1/audio/transcriptions/streams/{id}/events` as server-sent events.
 3. Send the sound to `POST /v1/audio/transcriptions/streams/{id}/audio` as `{ "pcm": "…" }`: 16 kHz mono 16-bit little-endian PCM in base64, at most 10 seconds in one request.
 4. Send `POST /v1/audio/transcriptions/streams/{id}/end` when the sound ends. `DELETE /v1/audio/transcriptions/streams/{id}` drops the stream at once.
 
-The Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS, and ends after 600 ms of quiet or at 20 seconds. Each segment runs as an interactive transcription job. The events are:
+A model that hears speech as it comes is live: its engine hears the sound as it arrives and, with `pauses`, ends a segment after 600 ms of quiet. Nemotron 3.5 ASR Streaming and Nemotron Speech Streaming are live. For any other model, the Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS. With `pauses`, it ends after 600 ms of quiet or at 20 seconds. Each segment runs as one interactive transcription. The events are:
 
-| `type`    | Fields                          | When                                                          |
-| --------- | ------------------------------- | ------------------------------------------------------------- |
-| `partial` | `index`, `text`                 | Every 1.5 s while a segment is open, with its text so far.    |
-| `segment` | `index`, `start`, `end`, `text` | When a segment ends, in order. `start` and `end` are seconds. |
-| `error`   | `index`, `message`              | When a segment's job fails.                                   |
-| `done`    |                                 | After the last segment of an ended stream.                    |
+| `type`    | Fields                          | When                                                                        |
+| --------- | ------------------------------- | --------------------------------------------------------------------------- |
+| `partial` | `index`, `text`                 | On a live stream, as each word comes, with the open segment's words so far. |
+| `segment` | `index`, `start`, `end`, `text` | When a segment ends, in order. `start` and `end` are seconds.               |
+| `error`   | `index`, `message`              | When a segment's transcription fails.                                       |
+| `done`    |                                 | After the last segment of an ended stream.                                  |
 
 A stream that gets no request for 60 seconds is dropped. Silence is sound,
 so a stream that is fed keeps its events open however long nobody speaks.
@@ -36,7 +38,7 @@ so a stream that is fed keeps its events open however long nobody speaks.
 
 Send `model` and `input` to `POST /v1/audio/speech`. You can add `voice`, a speaker number as text such as `"0"`, and `speed`, from 0.25 to 4. The response is WAV audio.
 
-Speech and transcription run on the processor, one job at a time in the Server's media queue. Closing a request cancels its work.
+Speech, and transcription with whisper.cpp or sherpa-onnx, run on the processor, one job at a time in the Server's media queue. Closing a request cancels its work.
 
 ## Music {#music}
 

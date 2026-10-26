@@ -67,9 +67,16 @@ The Attach menu also lets you switch attached connectors on or off and open
 
 ## Dictate a message {#dictate}
 
-Click the microphone, speak, then click it again. Hearthscale writes what
-you said at the cursor; read it, change it if needed, and send it. The
-recording goes to the transcription model of the conversation's app (see
+Click the microphone and speak. A short rising tone tells you that
+Hearthscale hears you. Click the microphone again to stop: a falling tone
+plays, and what you said is at the cursor, ready to change and send.
+Dictation also stops after 30 seconds of silence.
+
+With a model that hears speech as it comes, such as **Nemotron 3.5 ASR
+Streaming**, your words show at the cursor in grey while you speak. Other
+transcription models write the words when you stop.
+
+The recording goes to the transcription model of the conversation's app (see
 [Set default models](/docs/app/extend/models#defaults)) and is not kept.
 Without a transcription model, the click records nothing, and a note above
 your text says why.

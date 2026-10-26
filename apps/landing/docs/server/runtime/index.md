@@ -15,6 +15,7 @@ A runtime is the program that runs a model. On its first start, Server installs 
 | **stable-diffusion.cpp** | Image generation                                                   |
 | **whisper.cpp**          | Whisper transcription, on Windows and Linux                        |
 | **sherpa-onnx**          | Whisper ONNX transcription, and Kokoro or VITS voices              |
+| **NeMo-Speech.cpp**      | Live transcription, on Windows and Linux x64 and on Apple silicon  |
 | **Diffusers**            | Music generation, on Windows or Linux with an NVIDIA graphics card |
 
 ## Choose a build {#build}
