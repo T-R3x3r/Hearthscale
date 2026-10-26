@@ -1,7 +1,8 @@
 //! `/vcs`: what `git` says about a folder, the branches a comparison may
 //! use, the commits of the current branch that a base does not hold, one
-//! scope's patch, and one file whole as the scope's new side holds it. A read's path follows the panel's path rule, and so does
-//! every path inside the repository a read names; a patch leaves out what
+//! scope's patch, and one file whole as the scope's new side holds it. A
+//! read's path follows the panel's path rule, and so does every path
+//! inside the repository a read names; a patch leaves out what
 //! the deny-read set holds and says how many changed files that is. `git`
 //! reads a whole repository wherever in it a read starts, so a view reads
 //! only a repository whose top lies inside its app's mounts.

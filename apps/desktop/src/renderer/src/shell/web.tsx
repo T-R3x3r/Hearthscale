@@ -29,6 +29,7 @@ import {
   type WebPageState,
 } from '@hearthscale/contract';
 import { Button, EmptyState, GlobeGlyph, WIDGET_STATE_MAX } from '@hearthscale/ui';
+import { takesFromPages } from '../../../shared/commands.ts';
 import { useShell } from './context.ts';
 import type { TabHistory } from './workspace/history.ts';
 import { widgetStateOf } from './workspace/widgetState.ts';
@@ -706,8 +707,13 @@ export function useTabPage({
         };
       case 'hearthscale/web/keys': {
         const keys = params.keys;
-        if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string' && KEY.test(k))) {
-          throw new Error('keys is a list of keys as the keybindings write them, as Control+F');
+        if (
+          !Array.isArray(keys) ||
+          !keys.every((k) => typeof k === 'string' && KEY.test(k) && takesFromPages(k))
+        ) {
+          throw new Error(
+            'keys is a list of keys as the keybindings write them, as Control+F, each with Control, Alt or Meta, or a function key',
+          );
         }
         await window.hearthscale.webKeys(record.id, keys as string[]);
         return {};
@@ -737,8 +743,9 @@ export function useTabPage({
   const live = useRef({ web, openPageTab, tell });
   live.current = { web, openPageTab, tell };
 
-  // A page's own popup, and a link it opens in a new window, opens a tab
-  // of the view's surface.
+  // A window a page asks for that is not a popup with a size of its own,
+  // such as a link it opens in a new tab, opens a tab of the view's
+  // surface.
   useEffect(
     () =>
       window.hearthscale.onWebWindow((contents, url) => {

@@ -110,19 +110,35 @@ function detailOf(at: EventTarget | null): string | null {
   return token && token in CONTACT ? token : null;
 }
 
+/** Whether the person can see and edit a field: it is enabled, not read
+ *  only, drawn with a size, not hidden by its style, and on the page. */
+function shown(field: FormField): boolean {
+  if (field.disabled || ('readOnly' in field && field.readOnly)) return false;
+  if (field instanceof HTMLInputElement && field.type === 'hidden') return false;
+  const box = field.getBoundingClientRect();
+  if (box.width < 2 || box.height < 2) return false;
+  if (box.right + scrollX <= 0 || box.bottom + scrollY <= 0) return false;
+  return field.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+}
+
 /** Fills the empty fields that name a contact detail in the form a field
- *  belongs to, or on a page with no form, with the details the keychain
- *  keeps; a form with a password field is a sign-in's, and fills none. */
+ *  belongs to with the details the keychain keeps: only in the page's own
+ *  top frame, only the fields the person can see and edit, and the field
+ *  alone when it belongs to no form; a form with a password field is a
+ *  sign-in's, and fills none. */
 function fillContact(field: EventTarget | null): void {
-  if (!detailOf(field)) return;
-  const scope = (field as FormField).form ?? document;
-  if (scope.querySelector('input[type=password]')) return;
+  if (window.top !== window || !detailOf(field)) return;
+  const own = field as FormField;
+  if (own.form?.querySelector('input[type=password]')) return;
+  const fields = own.form
+    ? [...own.form.querySelectorAll<FormField>('input, select, textarea')]
+    : [own];
   void (ipcRenderer.invoke('hs:web-contact-fill') as Promise<WebContact | null>).then((contact) => {
     if (!contact) return;
-    for (const each of scope.querySelectorAll<FormField>('input, select, textarea')) {
+    for (const each of fields) {
       const detail = detailOf(each);
       const value = detail ? CONTACT[detail]!(contact) : undefined;
-      if (!value || each.value) continue;
+      if (!value || each.value || !shown(each)) continue;
       if (each instanceof HTMLSelectElement) choose(each, value);
       else write(each, each instanceof HTMLTextAreaElement ? value : value.replace(/\n/g, ', '));
     }

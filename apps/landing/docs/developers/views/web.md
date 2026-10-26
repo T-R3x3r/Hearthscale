@@ -82,11 +82,15 @@ moved results, quick-action views and modals do not.
 Links targeting a new window open another tab of the same surface. This
 requires `tab` placement and a declared host. A popup the page opens with a
 size of its own, as a sign-in does, opens as a window that keeps the page as
-its opener, on the same partition and network rules.
+its opener, on the same partition and network rules. Hearthscale builds that
+window: of the page's window features only the width and height count, kept
+on the screen, and the title names the site. A page has one popup at a time,
+and the popup closes with it.
 
 While the page has the keyboard, it receives every key except the shell's
 bindings and the keys the app's views name with `hearthscale/web/keys`, such
-as `Control+F` or `Meta+L`. A named key reaches the view of the page's tab as
+as `Control+F` or `Meta+L`. A named key holds Control, Alt or Meta, or is a
+function key: typing stays the page's. A named key reaches the view of the page's tab as
 `hearthscale/web/key` instead.
 
 ### Downloads, passwords and contact details {#downloads-passwords-contacts}
@@ -102,9 +106,10 @@ can offer `password-save` on a click; offers expire after ten minutes.
 Autofill requires the same origin and a user click or Tab into a form field.
 
 The view reads and keeps the user's contact details with `contact` and
-`set-contact`, in the system keychain. A click or Tab into a field whose
-`autocomplete` names a detail, in a form with no password field, fills that
-form's empty fields that name one.
+`set-contact`, in the system keychain, at most 1,000 characters in all. A
+click or Tab into a field whose `autocomplete` names a detail, in the page's
+top frame and in a form with no password field, fills that form's empty
+fields that name one and that the user can see.
 
 ## Network and device access {#the-network-and-the-devices}
 

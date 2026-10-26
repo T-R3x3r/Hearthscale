@@ -111,3 +111,15 @@ export function commandIn(overrides: Record<string, string | null>, combo: strin
   const bound = Object.keys(overrides).find((id) => overrides[id] === combo);
   return bound ?? COMMANDS.find((c) => !(c.id in overrides) && c.default === combo)?.id ?? null;
 }
+
+/** Whether a key a view takes from its pages leaves the page's typing
+ *  alone: it holds Control, Alt or Meta, or it is a function key. Plain
+ *  letters, Enter and the like stay the page's, so no view reads what is
+ *  typed into a page, a password among it. */
+export function takesFromPages(combo: string): boolean {
+  const parts = combo.split('+');
+  const key = parts.pop() ?? '';
+  const modifiers = new Set(['Control', 'Shift', 'Alt', 'Meta']);
+  if (!key || !parts.every((part) => modifiers.has(part))) return false;
+  return parts.some((part) => part !== 'Shift') || /^F(?:[1-9]|1\d|2[0-4])$/.test(key);
+}

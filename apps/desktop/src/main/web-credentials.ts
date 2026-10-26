@@ -18,6 +18,9 @@ import { WEB_CONTACT_FIELDS, type WebContact } from '@hearthscale/contract';
 
 /** The account of the contact details' entry. */
 const CONTACT_ACCOUNT = 'contact';
+/** The most characters an app's contact details hold in all: the keychain
+ *  of Windows keeps at most 2,560 bytes in one entry. */
+const CONTACT_MOST = 1000;
 
 /** Contact details as a view or the keychain hands them: an object of
  *  the known fields, each one words; null for anything else. */
@@ -87,8 +90,15 @@ export class WebCredentials {
   /** Keeps an app's contact details, or forgets them with null. */
   setContact(app: string, contact: WebContact | null): void {
     const entry = new Entry(this.contactService(app), CONTACT_ACCOUNT);
-    if (contact === null) entry.deletePassword();
-    else entry.setPassword(JSON.stringify(contact));
+    if (contact === null) {
+      entry.deletePassword();
+      return;
+    }
+    const kept = JSON.stringify(contact);
+    if (kept.length > CONTACT_MOST) {
+      throw new Error(`contact details hold at most ${CONTACT_MOST} characters in all`);
+    }
+    entry.setPassword(kept);
   }
 
   /** The account name of one origin's account. */

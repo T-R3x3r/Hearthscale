@@ -35,7 +35,7 @@ import {
   type TriggerState,
   type ViewAppearance,
 } from '@hearthscale/contract';
-import { comboOf, commandIn } from '../shared/commands.ts';
+import { comboOf, commandIn, takesFromPages } from '../shared/commands.ts';
 import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN } from '../shared/palette.ts';
@@ -389,6 +389,7 @@ async function start(): Promise<void> {
       for (const login of credentials.list(id))
         credentials.remove(id, login.origin, login.username);
       credentials.setContact(id, null);
+      await webSurfaces.setFolder(id, null);
     },
   });
   // The sandbox proxy serves the shell's own view frames, each view under
@@ -442,6 +443,21 @@ async function start(): Promise<void> {
   const pageKeys = new Map<string, Set<string>>();
   /** The popups an app's pages opened, by their contents ids. */
   const popupPages = new Set<number>();
+  /** The one popup window each page has open, by the page's contents id. */
+  const pagePopups = new Map<number, BrowserWindow>();
+  /** The page that opened each popup, by the popup's contents id. */
+  const popupOpeners = new Map<number, number>();
+  /** The size a page asks its popup to have, inside the work area of the
+   *  screen the shell is on; a size the page does not name is left to
+   *  Electron. */
+  const popupSize = (features: string) => {
+    const area = screen.getDisplayMatching(win.getBounds()).workArea;
+    const asked = (key: string, most: number) => {
+      const value = Number(new RegExp(`(?:^|,)\\s*${key}\\s*=\\s*(\\d+)`, 'i').exec(features)?.[1]);
+      return Number.isFinite(value) ? { [key]: Math.min(Math.max(value, 200), most) } : {};
+    };
+    return { ...asked('width', area.width), ...asked('height', area.height) };
+  };
   win.webContents.on('before-input-event', (event, input) => {
     if (win.webContents.focusedFrame?.parent) relayKey(event, input);
   });
@@ -495,30 +511,73 @@ async function start(): Promise<void> {
     });
     // An app's web page navigates within the hosts its app declares. A
     // popup it opens with a size of its own, as a sign-in does, opens as a
-    // window on the page's partition that keeps the page as its opener;
-    // any other window it asks for goes to the shell, which may open its
-    // address in a tab.
-    contents.setWindowOpenHandler(({ url, disposition }) => {
+    // window on the page's partition that keeps the page as its opener and
+    // closes with it. The shell builds that window: of what the page asks
+    // for, only the size stands, kept on the screen; the window has a
+    // frame, closes, stays in the taskbar, never covers the shell's cards
+    // and names the site it shows in its title. A page has one popup at a
+    // time. Any other window it asks for goes to the shell, which may open
+    // its address in a tab.
+    contents.setWindowOpenHandler(({ url, disposition, features }) => {
       if (quitting || !/^https?:\/\//i.test(url)) return { action: 'deny' };
-      if (disposition === 'new-window') {
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: {
-            parent: win,
-            autoHideMenuBar: true,
-            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-          },
-        };
+      if (disposition !== 'new-window') {
+        win.webContents.send('hs:web-window', contents.id, url);
+        return { action: 'deny' };
       }
-      win.webContents.send('hs:web-window', contents.id, url);
-      return { action: 'deny' };
-    });
-    contents.on('did-create-window', (popup) => {
-      const opened = popup.webContents;
-      popupPages.add(opened.id);
-      opened.once('destroyed', () => popupPages.delete(opened.id));
-      opened.setWindowOpenHandler(() => ({ action: 'deny' }));
-      if (owner) darkPages.attach(owner, opened);
+      const open = pagePopups.get(contents.id);
+      if (open && !open.isDestroyed()) {
+        open.focus();
+        return { action: 'deny' };
+      }
+      return {
+        action: 'allow',
+        createWindow: (options) => {
+          // Electron hands the page's new contents in the options, which
+          // its types leave out.
+          const { webContents } = options as { webContents?: Electron.WebContents };
+          const popup = new BrowserWindow({
+            ...popupSize(features),
+            ...(webContents && { webContents }),
+            show: true,
+            frame: true,
+            closable: true,
+            minimizable: true,
+            resizable: true,
+            modal: false,
+            alwaysOnTop: false,
+            fullscreen: false,
+            kiosk: false,
+            skipTaskbar: false,
+            transparent: false,
+            opacity: 1,
+            autoHideMenuBar: true,
+            title: new URL(url).origin,
+            webPreferences: {
+              ...options.webPreferences,
+              sandbox: true,
+              contextIsolation: true,
+              nodeIntegration: false,
+            },
+          });
+          const opened = popup.webContents;
+          const named = () => {
+            if (!popup.isDestroyed()) popup.setTitle(new URL(opened.getURL() || url).origin);
+          };
+          opened.on('page-title-updated', (event) => event.preventDefault());
+          opened.on('did-navigate', named);
+          pagePopups.set(contents.id, popup);
+          popupOpeners.set(opened.id, contents.id);
+          popupPages.add(opened.id);
+          popup.once('closed', () => {
+            if (pagePopups.get(contents.id) === popup) pagePopups.delete(contents.id);
+            popupOpeners.delete(opened.id);
+            popupPages.delete(opened.id);
+          });
+          opened.setWindowOpenHandler(() => ({ action: 'deny' }));
+          if (owner) darkPages.attach(owner, opened);
+          return opened;
+        },
+      };
     });
   });
   // An OS notification the window asks for, an app's own prefixed with the
@@ -766,8 +825,11 @@ async function start(): Promise<void> {
     const { username, password } = (body ?? {}) as Record<string, unknown>;
     if (!page || quitting || typeof username !== 'string' || typeof password !== 'string') return;
     if (!password) return;
+    // A popup has no tab: its password is offered in the tab of the page
+    // that opened it.
+    const shownIn = popupOpeners.get(page.contents) ?? page.contents;
     try {
-      credentials.offer(page.app, page.contents, page.origin, username, password);
+      credentials.offer(page.app, shownIn, page.origin, username, password);
     } catch (e) {
       console.error(`the keychain did not answer: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -776,9 +838,13 @@ async function start(): Promise<void> {
     const page = signInPage(event);
     return page ? credentials.fill(page.app, page.origin) : [];
   });
+  // A page's contact details reach only its top frame, never a frame it
+  // embeds.
   ipcMain.handle('hs:web-contact-fill', (event) => {
     const page = signInPage(event);
-    return page ? credentials.contact(page.app) : null;
+    return page && event.senderFrame === event.sender.mainFrame
+      ? credentials.contact(page.app)
+      : null;
   });
   // The local storage a page's app declares for its origin, which the
   // page's preload sets before the page's own scripts run.
@@ -911,7 +977,7 @@ async function start(): Promise<void> {
   answer('hs:web-keys', (_event, owner: unknown, keys: unknown) => {
     const id = appId(owner);
     if (id && Array.isArray(keys) && keys.every((k) => typeof k === 'string')) {
-      pageKeys.set(id, new Set(keys as string[]));
+      pageKeys.set(id, new Set((keys as string[]).filter(takesFromPages)));
     }
   });
   answer('hs:web-download', (_event, owner: unknown, download: unknown, action: unknown) => {

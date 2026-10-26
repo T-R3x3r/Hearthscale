@@ -75,7 +75,8 @@ export. Agents cannot retrieve saved passwords, and page reads hide password fie
 Under **Contact details** on the same page, enter your name, email, phone,
 organization and address. They are kept in the keychain too. When you click
 or Tab into a form field that asks for one of them, Browser fills the empty
-fields of that form. Sign-in forms are left alone. **Remove** forgets all of
+fields of that form that you can see. Sign-in forms, fields hidden from you
+and forms inside a frame of another page are left alone. **Remove** forgets all of
 them.
 
 ## Choose where web links open {#links}
