@@ -464,7 +464,8 @@ fn cosine(a: &[f32], b: &[f32]) -> f64 {
 }
 
 /// A file's text as the index takes it: a file of at most a MiB that is
-/// UTF-8 with no NUL; none for any other.
+/// UTF-8 with no NUL, without the byte order mark it may start with; none
+/// for any other.
 fn text_of(file: &Path) -> Option<String> {
     const MOST: u64 = 1024 * 1024;
     let meta = std::fs::metadata(file).ok()?;
@@ -473,6 +474,10 @@ fn text_of(file: &Path) -> Option<String> {
     }
     let bytes = std::fs::read(file).ok()?;
     let text = String::from_utf8(bytes).ok()?;
+    let text = match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => text,
+    };
     (!text.contains('\0')).then_some(text)
 }
 
