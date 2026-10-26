@@ -4,7 +4,9 @@
 //! root, and `shared`, the settings every Hearthscale program of this user
 //! reads (appearance, themes, fonts, icon sets, keybindings and the
 //! client's other choices). Neither carries a secret or what belongs to
-//! this computer. Secrets stay in the OS keychain. A restore unpacks into
+//! this computer, links included: a link names a place on this computer,
+//! and the daemon makes its own again where it needs them, such as a
+//! connector's `node_modules`. Secrets stay in the OS keychain. A restore unpacks into
 //! an empty data root, or with `--replace` puts the profile there aside
 //! first; it writes the shared settings over the ones there, and refuses a
 //! link or a path that leaves the two folders.
@@ -96,21 +98,20 @@ fn write(data_root: &Path, shared: &Path, target: &Path) -> Result<(), String> {
         File::create(target).map_err(failed)?,
         Compression::default(),
     ));
-    tar.follow_symlinks(false);
-    add(&mut tar, data_root, PLATFORM_FOLDER, &LEFT_OUT).map_err(failed)?;
+    add(&mut tar, data_root, Path::new(PLATFORM_FOLDER), &LEFT_OUT).map_err(failed)?;
     if shared.is_dir() {
-        add(&mut tar, shared, SHARED_FOLDER, &SHARED_LEFT_OUT).map_err(failed)?;
+        add(&mut tar, shared, Path::new(SHARED_FOLDER), &SHARED_LEFT_OUT).map_err(failed)?;
     }
     tar.into_inner().map_err(failed)?.finish().map_err(failed)?;
     Ok(())
 }
 
 /// The entries of a folder under `part` in the archive, but the ones left
-/// out.
+/// out and every link.
 fn add(
     tar: &mut tar::Builder<GzEncoder<File>>,
     folder: &Path,
-    part: &str,
+    part: &Path,
     left_out: &[&str],
 ) -> std::io::Result<()> {
     let mut names: Vec<_> = fs::read_dir(folder)?
@@ -121,9 +122,14 @@ fn add(
     names.sort();
     for name in names {
         let path = folder.join(&name);
-        let inside = Path::new(part).join(&name);
-        if path.is_dir() {
-            tar.append_dir_all(&inside, &path)?;
+        let inside = part.join(&name);
+        let kind = fs::symlink_metadata(&path)?.file_type();
+        if kind.is_symlink() {
+            continue;
+        }
+        if kind.is_dir() {
+            tar.append_dir(&inside, &path)?;
+            add(tar, &path, &inside, &[])?;
         } else {
             tar.append_path_with_name(&path, &inside)?;
         }

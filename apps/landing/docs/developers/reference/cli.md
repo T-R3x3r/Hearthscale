@@ -245,6 +245,8 @@ It leaves out what belongs to one computer, and every secret:
 - the walkthroughs this computer finished and whether its Server starts
   with the desktop app, so the first run on the new computer sets up its
   Server;
+- every link in the profile's folders, which points at a place on this
+  computer; Hearthscale makes its own links again when it needs them;
 - the secrets in the system's keychain, and the desktop app's own data:
   its start at sign-in, its usage-data ids, each conversation's draft and
   reading place, and the browser data of app views and web pages, saved
