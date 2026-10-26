@@ -587,11 +587,18 @@ export function Chat(props: ChatProps) {
     scrollMargin: listTop,
     scrollPaddingStart: REVEAL_OFFSET,
   });
+  // The list's place is measured after each render in whole pixels: the
+  // scroll position is rounded while the box's place is not, so a measure
+  // in fractions moves with each render and never settles.
   useLayoutEffect(() => {
     const vp = viewportRef.current;
     const rowsBox = listRef.current;
     if (!vp || !rowsBox?.parentElement) return;
-    setListTop(rowsBox.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop);
+    setListTop(
+      Math.round(
+        rowsBox.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop,
+      ),
+    );
     setRowGap(parseFloat(getComputedStyle(rowsBox.parentElement).rowGap) || 0);
   });
 
@@ -783,18 +790,29 @@ export function Chat(props: ChatProps) {
     const vp = viewportRef.current;
     const spacer = spacerRef.current;
     if (!vp || !spacer) return;
-    if (mode.current === 'anchor') {
+    const rowsBox = listRef.current;
+    if (mode.current === 'anchor' && rowsBox) {
       const prompt =
         list.measurementsCache[rowsRef.current.findLastIndex((r) => r.kind === 'user')];
       if (prompt) {
         // The room under the prompt must reach a viewport's height, less
         // the offset it is held at; the spacer makes up what the rows lack.
+        // A transcript shorter than the view stands at its bottom, so the
+        // spacer moves the list: the prompt's place is read from the
+        // list's place at each step, and its place in the list from the
+        // list's measures.
+        const inList = prompt.start - list.options.scrollMargin;
+        const promptTop = () =>
+          rowsBox.getBoundingClientRect().top -
+          vp.getBoundingClientRect().top +
+          vp.scrollTop +
+          inList;
         spacer.style.height = '0px';
-        const below = vp.scrollHeight - prompt.start;
+        const below = vp.scrollHeight - promptTop();
         const missing = vp.clientHeight - ANCHOR_OFFSET - below;
         fitted.current = missing >= 0;
         spacer.style.height = `${Math.max(0, missing)}px`;
-        vp.scrollTop = prompt.start - ANCHOR_OFFSET;
+        vp.scrollTop = promptTop() - ANCHOR_OFFSET;
         return;
       }
     }
