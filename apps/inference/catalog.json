@@ -5,7 +5,6 @@
       "deviceMib": 16385,
       "models": {
         "chat": "hearthscale/qwen3-4b",
-        "utility": "hearthscale/qwen3-0.6b",
         "vision": "ggml-org/qwen2.5-vl-3b",
         "image": "stable-diffusion-v1-5/sd-1-5"
       }
@@ -14,15 +13,13 @@
       "deviceMib": 8192,
       "models": {
         "chat": "hearthscale/qwen3-4b",
-        "utility": "hearthscale/qwen3-0.6b",
         "vision": "ggml-org/qwen2.5-vl-3b"
       }
     },
     {
       "deviceMib": 0,
       "models": {
-        "chat": "hearthscale/qwen3-4b",
-        "utility": "hearthscale/qwen3-0.6b"
+        "chat": "hearthscale/qwen3-4b"
       }
     }
   ],

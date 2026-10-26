@@ -419,6 +419,13 @@ pub async fn load() -> Result<Engines> {
 }
 
 impl EngineRow {
+    /// The bytes the installed build holds under its folder, in MiB: what a
+    /// plan takes for the runtime's own memory until a load or job of the
+    /// build is measured.
+    pub fn installed_mib(&self) -> u64 {
+        self.installed_bytes / (1024 * 1024)
+    }
+
     /// Surveys the row against the disk and the host and records what it
     /// found; answers the devices the binary listed, which are the host's
     /// devices when the row is the selected text engine.

@@ -16,6 +16,9 @@ use crate::library::{self, Capabilities, ModelFile, ModelRecord, Source};
 /// How deep a folder walk goes below an app's model folder.
 const DEPTH: usize = 6;
 
+/// The source kind of a library row that runs another app's file in place.
+const SOURCE: &str = "elsewhere";
+
 /// One model file another app keeps.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,16 +33,6 @@ pub struct Found {
     pub linked: Option<String>,
 }
 
-#[cfg(unix)]
-fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_default())
-}
-
-#[cfg(windows)]
-fn home() -> PathBuf {
-    PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default())
-}
-
 /// A folder an environment variable names, else the fallback.
 fn named_or(var: &str, fallback: PathBuf) -> PathBuf {
     std::env::var_os(var).map_or(fallback, PathBuf::from)
@@ -48,68 +41,74 @@ fn named_or(var: &str, fallback: PathBuf) -> PathBuf {
 /// The folder an app keeps its data in by the system's own rule: the
 /// roaming application data on Windows, Application Support on a Mac, the
 /// XDG data or configuration home on Linux.
-fn app_dir(name: &str, config: bool) -> PathBuf {
+fn app_dir(home: &Path, name: &str, config: bool) -> PathBuf {
     #[cfg(windows)]
     {
         let _ = config;
-        named_or("APPDATA", home().join("AppData").join("Roaming")).join(name)
+        named_or("APPDATA", home.join("AppData").join("Roaming")).join(name)
     }
     #[cfg(target_os = "macos")]
     {
         let _ = config;
-        home()
-            .join("Library")
-            .join("Application Support")
-            .join(name)
+        home.join("Library").join("Application Support").join(name)
     }
     #[cfg(target_os = "linux")]
     {
         if config {
-            named_or("XDG_CONFIG_HOME", home().join(".config")).join(name)
+            named_or("XDG_CONFIG_HOME", home.join(".config")).join(name)
         } else {
-            named_or("XDG_DATA_HOME", home().join(".local").join("share")).join(name)
+            named_or("XDG_DATA_HOME", home.join(".local").join("share")).join(name)
         }
     }
 }
 
 /// The folder an app keeps its caches in by the system's own rule.
-fn cache_dir(name: &str) -> PathBuf {
+fn cache_dir(home: &Path, name: &str) -> PathBuf {
     #[cfg(windows)]
     {
-        named_or("LOCALAPPDATA", home().join("AppData").join("Local")).join(name)
+        named_or("LOCALAPPDATA", home.join("AppData").join("Local")).join(name)
     }
     #[cfg(target_os = "macos")]
     {
-        home().join("Library").join("Caches").join(name)
+        home.join("Library").join("Caches").join(name)
     }
     #[cfg(target_os = "linux")]
     {
-        named_or("XDG_CACHE_HOME", home().join(".cache")).join(name)
+        named_or("XDG_CACHE_HOME", home.join(".cache")).join(name)
     }
 }
 
+/// The Hugging Face hub cache, where `huggingface_hub` keeps it on every
+/// system: `HF_HUB_CACHE`, else `hub` under `HF_HOME`, else
+/// `huggingface/hub` under `XDG_CACHE_HOME` or `~/.cache`.
+fn hugging_face_hub(home: &Path) -> PathBuf {
+    let cache = named_or("XDG_CACHE_HOME", home.join(".cache"));
+    let hf_home = named_or("HF_HOME", cache.join("huggingface"));
+    named_or("HF_HUB_CACHE", hf_home.join("hub"))
+}
+
 /// GPT4All keeps its models in the local application data on Windows.
-fn gpt4all_dir() -> PathBuf {
+fn gpt4all_dir(home: &Path) -> PathBuf {
     #[cfg(windows)]
     {
-        named_or("LOCALAPPDATA", home().join("AppData").join("Local"))
+        named_or("LOCALAPPDATA", home.join("AppData").join("Local"))
             .join("nomic.ai")
             .join("GPT4All")
     }
     #[cfg(not(windows))]
     {
-        app_dir("nomic.ai", false).join("GPT4All")
+        app_dir(home, "nomic.ai", false).join("GPT4All")
     }
 }
 
 /// LM Studio's home: the folder its pointer file names, else `.lmstudio`.
-fn lm_studio_models() -> PathBuf {
-    let pointer = std::fs::read_to_string(home().join(".lmstudio-home-pointer"))
+fn lm_studio_models(home: &Path) -> PathBuf {
+    let pointer = std::fs::read_to_string(home.join(".lmstudio-home-pointer"))
         .ok()
         .map(|text| PathBuf::from(text.trim()))
         .filter(|path| path.is_absolute());
     pointer
-        .unwrap_or_else(|| home().join(".lmstudio"))
+        .unwrap_or_else(|| home.join(".lmstudio"))
         .join("models")
 }
 
@@ -176,32 +175,32 @@ fn ollama_store(store: &Path) -> Vec<(PathBuf, String)> {
 
 /// Every language model file the other apps keep, with the app and the
 /// name it shows under; a file two apps share is listed once.
-fn candidates() -> Vec<(&'static str, PathBuf, Option<String>)> {
+fn candidates() -> Result<Vec<(&'static str, PathBuf, Option<String>)>> {
+    let home = crate::paths::home().context(
+        "The Server cannot look for other apps' models: the system names no home folder",
+    )?;
+    let home = home.as_path();
     let mut found: Vec<(&'static str, PathBuf, Option<String>)> = Vec::new();
     let walked = |app: &'static str, root: PathBuf, found: &mut Vec<_>| {
         let mut files = Vec::new();
         gguf_files(&root, DEPTH, &mut files);
         found.extend(files.into_iter().map(|path| (app, path, None)));
     };
-    walked("LM Studio", lm_studio_models(), &mut found);
-    let hub = named_or(
-        "HF_HUB_CACHE",
-        named_or("HF_HOME", cache_dir("huggingface")).join("hub"),
-    );
-    walked("Hugging Face", hub, &mut found);
+    walked("LM Studio", lm_studio_models(home), &mut found);
+    walked("Hugging Face", hugging_face_hub(home), &mut found);
     walked(
         "llama.cpp",
-        named_or("LLAMA_CACHE", cache_dir("llama.cpp")),
+        named_or("LLAMA_CACHE", cache_dir(home, "llama.cpp")),
         &mut found,
     );
-    let jan = app_dir("Jan", false).join("data");
+    let jan = app_dir(home, "Jan", false).join("data");
     walked("Jan", jan.join("llamacpp").join("models"), &mut found);
     walked("Jan", jan.join("models"), &mut found);
-    walked("GPT4All", gpt4all_dir(), &mut found);
-    let ollama = named_or("OLLAMA_MODELS", home().join(".ollama").join("models"));
+    walked("GPT4All", gpt4all_dir(home), &mut found);
+    let ollama = named_or("OLLAMA_MODELS", home.join(".ollama").join("models"));
     for (app, store) in [
         ("Ollama", ollama),
-        ("Msty", app_dir("Msty", true).join("models")),
+        ("Msty", app_dir(home, "Msty", true).join("models")),
     ] {
         found.extend(
             ollama_store(&store)
@@ -211,7 +210,7 @@ fn candidates() -> Vec<(&'static str, PathBuf, Option<String>)> {
     }
     let mut seen = std::collections::HashSet::new();
     found.retain(|(_, path, _)| std::fs::canonicalize(path).is_ok_and(|real| seen.insert(real)));
-    found
+    Ok(found)
 }
 
 /// What a file holds, when it is a language model the Server runs: its
@@ -228,8 +227,8 @@ fn language_model(path: &Path) -> Option<gguf::GgufInfo> {
 
 /// Every language model the other apps keep, each with the library row
 /// that runs it in place, where one does.
-pub fn found(library: &[ModelRecord]) -> Vec<Found> {
-    candidates()
+pub fn found(library: &[ModelRecord]) -> Result<Vec<Found>> {
+    Ok(candidates()?
         .into_iter()
         .filter_map(|(app, path, named)| {
             let info = language_model(&path)?;
@@ -260,12 +259,17 @@ pub fn found(library: &[ModelRecord]) -> Vec<Found> {
                 linked,
             })
         })
-        .collect()
+        .collect())
 }
 
 /// The library row of a model another app keeps, which reads its file in
-/// place.
+/// place. A path the runtime's preset cannot carry is refused.
 pub fn record(found: &Found) -> Result<ModelRecord> {
+    crate::load::preset_line("model", &found.path.to_string_lossy()).map_err(|_| {
+        anyhow::anyhow!(
+            "The Server cannot run this file in place: its path holds a # or ; character, a line break, or a space at its start or end"
+        )
+    })?;
     let info =
         language_model(&found.path).context("This file is not a language model the Server runs")?;
     let filename = found
@@ -298,7 +302,7 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
             at: Some(found.path.clone()),
         }],
         source: Source {
-            kind: "elsewhere".to_owned(),
+            kind: SOURCE.to_owned(),
             repo: found.app.to_owned(),
             revision: id,
         },
@@ -307,4 +311,26 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
         defaults: Default::default(),
         added_at: 0,
     })
+}
+
+/// Whether a library row runs another app's file in place.
+pub fn linked(record: &ModelRecord) -> bool {
+    record.source.kind == SOURCE
+}
+
+/// Why a row that runs another app's file in place can neither run nor
+/// download once that app no longer keeps the file, in words that name the
+/// app, the path and what the person does about it.
+pub fn gone(record: &ModelRecord) -> String {
+    let paths: Vec<String> = record
+        .files
+        .iter()
+        .filter_map(|file| file.at.as_ref())
+        .map(|at| at.display().to_string())
+        .collect();
+    format!(
+        "{} no longer keeps this model's file at {}, and the Server cannot download it. Delete the model from the Server's My models.",
+        record.publisher,
+        paths.join(", ")
+    )
 }

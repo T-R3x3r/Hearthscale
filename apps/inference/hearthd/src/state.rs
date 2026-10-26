@@ -329,17 +329,6 @@ fn learned_contexts() -> BTreeMap<String, u64> {
     contexts
 }
 
-/// The system memory a llama.cpp build of this framework holds of its own
-/// beside its buffers before any load of it was measured: its runtime
-/// libraries, about 0.5 GB with CUDA and 1 GB with Vulkan.
-fn first_base_mib(framework: &str) -> u64 {
-    match framework {
-        "CUDA" => 512,
-        "Vulkan" => 1024,
-        _ => 0,
-    }
-}
-
 /// The runtime's own system memory each build and model showed at its last
 /// measured load.
 fn last_bases() -> BTreeMap<(String, String), u64> {
@@ -1306,16 +1295,9 @@ impl AppState {
             )
         };
         let snapshot = crate::memory::probe::snapshot(&devices);
+        let limits = crate::memory::limits(&settings, &snapshot.system);
         let library_models = self.models();
         let recommendation = self.recommendation();
-        let mut downloads: Vec<&ModelRecord> = recommendation.values().collect();
-        downloads.sort_by(|a, b| a.id.cmp(&b.id));
-        downloads.dedup_by(|a, b| a.id == b.id);
-        let recommended_bytes = downloads
-            .iter()
-            .flat_map(|m| m.files.iter())
-            .map(|f| f.size_bytes)
-            .sum();
         let runtime = self.runtime.lock().unwrap();
         let models = self
             .models()
@@ -1334,6 +1316,13 @@ impl AppState {
                             received_bytes: got,
                             total_bytes: total,
                         }),
+                        None,
+                    )
+                } else if !library::present(&m) && crate::elsewhere::linked(&m) {
+                    (
+                        CatalogModelState::Unavailable,
+                        Some(crate::elsewhere::gone(&m)),
+                        None,
                         None,
                     )
                 } else if !library::present(&m) {
@@ -1481,6 +1470,18 @@ impl AppState {
                     unused: m.source.kind == "huggingface"
                         && !self.curated.contains(&m.id)
                         && !planned.contains(&m.id),
+                    cramped: (families.contains_key(&m.engine)
+                        && !library::is_auxiliary(&m)
+                        && library::present(&m))
+                    .then(|| {
+                        crate::memory::cramped_words(
+                            &snapshot,
+                            &limits,
+                            library::weights_mib(&m) + library::projector_mib(&m),
+                            &library::label(&m, &library_models, &self.curated),
+                        )
+                    })
+                    .flatten(),
                     memory,
                 }
             })
@@ -1491,7 +1492,6 @@ impl AppState {
                 .into_iter()
                 .map(|(role, m)| (role, m.id))
                 .collect(),
-            recommended_bytes,
             runtimes_installing,
             vision_model,
             models,
@@ -2070,7 +2070,7 @@ impl AppState {
         settings: &crate::settings::Settings,
         subject: &str,
     ) -> Result<(String, crate::memory::media::Planned, MemoryPlan)> {
-        let (build, device) = {
+        let (build, build_mib, device) = {
             let engines = self.engines.lock().unwrap();
             let build = engines
                 .selected
@@ -2082,12 +2082,15 @@ impl AppState {
                         format!("No {} build is selected", model.engine),
                     )
                 })?;
+            let build_mib = engines
+                .row(&build)
+                .map_or(0, crate::engines::EngineRow::installed_mib);
             let device = engines
                 .devices
                 .iter()
                 .find(|device| !device.id.starts_with("CPU"))
                 .map(|device| device.id.clone());
-            (build, device)
+            (build, build_mib, device)
         };
         let limits = crate::memory::limits(settings, &snapshot.system);
         let history = self.media.lock().unwrap();
@@ -2104,6 +2107,7 @@ impl AppState {
             holders,
             history: &history,
             build: &build,
+            build_mib,
             model: &model.id,
             weights_mib: library::files_mib(model),
             weights_of: &weights_of,
@@ -2602,8 +2606,9 @@ impl AppState {
 
     /// The system memory the runtime of a build takes of its own beside its
     /// buffers when it serves a model, as the last measured load of that
-    /// model showed it, else the most any model of the build showed; none
-    /// before the build's first measured load.
+    /// model showed it, else the most any model of the build showed, else,
+    /// before the build's first measured load, the bytes the build's files
+    /// hold on disk.
     fn base(&self, build: &str, model: &str) -> u64 {
         let bases = self.bases.lock().unwrap();
         bases
@@ -2621,7 +2626,7 @@ impl AppState {
                     .lock()
                     .unwrap()
                     .row(build)
-                    .map_or(0, |row| first_base_mib(&row.spec.gpu.framework))
+                    .map_or(0, crate::engines::EngineRow::installed_mib)
             })
     }
 
@@ -3069,6 +3074,9 @@ impl AppState {
         } else {
             if model.source.kind == "local" {
                 return Err(fail("model_unavailable", "The source for this local import is unavailable. Choose the original file again"));
+            }
+            if crate::elsewhere::linked(model) {
+                return Err(fail("model_unavailable", crate::elsewhere::gone(model)));
             }
             library::validate(model)?;
         }
@@ -3520,9 +3528,8 @@ impl AppState {
         Ok(())
     }
 
-    /// Puts a record into the library, replacing the row of the same id.
     /// The language models other apps keep on this computer.
-    pub fn elsewhere(&self) -> Vec<crate::elsewhere::Found> {
+    pub fn elsewhere(&self) -> Result<Vec<crate::elsewhere::Found>> {
         crate::elsewhere::found(&self.models())
     }
 
@@ -3530,7 +3537,7 @@ impl AppState {
     /// answers its row. A file the library runs already is refused.
     pub fn link(&self, path: &std::path::Path) -> Result<ModelRecord> {
         let found = self
-            .elsewhere()
+            .elsewhere()?
             .into_iter()
             .find(|found| found.path == path)
             .ok_or_else(|| {
@@ -3545,6 +3552,7 @@ impl AppState {
         Ok(record)
     }
 
+    /// Puts a record into the library, replacing the row of the same id.
     fn put(&self, record: ModelRecord) {
         let mut models = self.models.write().unwrap();
         match models.iter_mut().find(|m| m.id == record.id) {

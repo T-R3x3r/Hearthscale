@@ -56,7 +56,7 @@ The models fail to load if the runtime doesn't support the pairing.
 
 ## LoRA adapters {#lora}
 
-A LoRA adapter changes how a model answers without a second copy of its weights. Import the adapter's GGUF as you would a model, or download it from Explore, where a LoRA file shows as **LoRA adapter**. Then, on the main model's **Load** tab, choose it under **LoRA adapter**. The adapter must be made for the main model's architecture. The model loads with it applied, and the adapter can't be deleted while a model uses it.
+A LoRA adapter changes how a model answers without a second copy of its weights. Import the adapter's GGUF as you would a model, or download it from Explore, where a file whose name says LoRA shows as **LoRA adapter**. Then, on the main model's **Load** tab, choose it under **LoRA adapter**. The adapter must be made for the main model's architecture. The model loads with it applied, and the adapter can't be deleted while a model uses it.
 
 ## Generation and prompt settings {#generation}
 

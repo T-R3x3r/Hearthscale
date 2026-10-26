@@ -362,8 +362,9 @@ export function ProvidersPage() {
     };
   };
   /** The name of the card a role runs on while it is unset: the
-   *  recommended card of its kind, or of the utility role. */
-  const recommendedLabel = (kind: ModelKind | 'utility') => {
+   *  recommended card of its kind, or the chat model for the utility
+   *  role. */
+  const unsetLabel = (kind: ModelKind | 'utility') => {
     const card = kind === 'utility' ? models?.effective.utility.card : models?.recommended[kind];
     return card ? cards.find((c) => c.id === card)?.label : undefined;
   };
@@ -828,8 +829,15 @@ export function ProvidersPage() {
                 disabled: true,
               });
             }
-            const recommended = recommendedLabel(role.kind);
-            const unset = recommended ? `Recommended (${recommended})` : 'Recommended';
+            const label = unsetLabel(role.kind);
+            const unset =
+              role.kind === 'utility'
+                ? label
+                  ? `The chat model (${label})`
+                  : 'The chat model'
+                : label
+                  ? `Recommended (${label})`
+                  : 'Recommended';
             return (
               <InfoRow
                 key={role.kind}

@@ -38,6 +38,8 @@ export interface LibraryFiles {
   ids: string[];
   pendingIds: string[];
   importIds: string[];
+  /** The rows that run another app's file in place. */
+  linkedIds: string[];
 }
 
 export interface DirectoryDevice {

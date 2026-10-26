@@ -152,12 +152,12 @@ provider hearthd: hearthd, ready, 20 cards
 chat: recommended (Qwen3 4B)
 embedding: recommended (nomic embed text v1.5)
 …
-utility: recommended (Qwen3 0.6B)
+utility: recommended (Qwen3 4B)
 engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 ```
 
 - An app that is not available shows the reason at the end of its line.
-- A kind no role names reads `recommended` with the model's name: the model the Server recommends for this computer, or else the first one that can run it. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
+- A kind no role names reads `recommended` with the model's name: the model the Server recommends for this computer, or else the first one that can run it and leaves half of the computer's memory free. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
 - `doctor` lists its own attachment as `commands false`.
 
 Each check waits up to ten seconds for a response from the daemon or engine. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s); log …`, and one that refuses reads `engine hearthd answered HTTP <status>: <reason>; log …`. A daemon that does not answer ends the command with a line that says what did not answer. An unavailable app or an engine error is printed but does not by itself make `doctor` exit with status 1.

@@ -548,12 +548,9 @@ fn gguf_role(name: &str, repo: &str, metadata: &SearchRow) -> Option<&'static st
         .and_then(|gguf| gguf.architecture.as_deref());
     let identified =
         |kind: &str| filename_segment(name, kind) || filename_segment(repo, kind) || tagged(kind);
-    if identified("lora")
-        || metadata
-            .tags
-            .iter()
-            .any(|tag| tag.starts_with("base_model:adapter:"))
-    {
+    // A repository's name and tags describe all its files, so only the
+    // file's own name marks an adapter; a merged LoRA is a whole model.
+    if filename_segment(name, "lora") && !filename_segment(name, "merged") {
         return Some("adapter");
     }
     if architecture == Some("eagle3") || identified("eagle3") {

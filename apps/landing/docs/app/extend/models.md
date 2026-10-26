@@ -74,15 +74,16 @@ install request; until someone at that computer approves it, the model shows
 
 ## Set default models {#defaults}
 
-Under **Defaults**, choose a model for each role or **Recommended**, the
-model Hearthscale recommends for this computer:
+Under **Defaults**, choose a model for each role, or **Recommended** for the
+model Hearthscale recommends for this computer. Utility uses **The chat
+model** until you choose one:
 
-| Role                                | Use                                                                                                   |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Chat                                | Replies, unless overridden by an app or conversation.                                                 |
-| Utility                             | Summaries, conversation titles and Auto permission reviews. Without a recommendation, the chat model. |
-| Image, speech, transcription, music | The corresponding generation or transcription task.                                                   |
-| Embedding                           | Text vectors for search.                                                                              |
+| Role                                | Use                                                         |
+| ----------------------------------- | ----------------------------------------------------------- |
+| Chat                                | Replies, unless overridden by an app or conversation.       |
+| Utility                             | Summaries, conversation titles and Auto permission reviews. |
+| Image, speech, transcription, music | The corresponding generation or transcription task.         |
+| Embedding                           | Text vectors for search.                                    |
 
 ## If a model is unavailable
 

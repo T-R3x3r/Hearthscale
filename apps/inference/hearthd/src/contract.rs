@@ -312,6 +312,12 @@ pub struct CatalogModel {
     /// A Hub download outside the curated set that no plan names: nothing
     /// installed through a plan still counts on it.
     pub unused: bool,
+    /// Why this computer cannot hold the model and still leave half of its
+    /// system memory to everything else, in words, weighed from its total
+    /// memory and the model's files, never from what is free at the moment.
+    /// Stated for a present model of a language runtime that does not fit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cramped: Option<String>,
     /// What loading the model takes now, as the memory broker plans it:
     /// stated for a present model of a language runtime that its build has
     /// read, and not while it is resident; for a present media model, what
@@ -351,8 +357,6 @@ pub struct ModelCatalog {
     /// The model the catalogue recommends for this computer for each role,
     /// by role; a first run downloads them.
     pub recommended: std::collections::BTreeMap<String, String>,
-    /// The bytes of the recommended models' files.
-    pub recommended_bytes: u64,
     /// The Server still installs a runtime the recommendation and its
     /// models wait on; it settles once every one is in or has failed.
     pub runtimes_installing: bool,

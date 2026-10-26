@@ -115,7 +115,7 @@ ash@5.1.0: enabled, available
 provider hearthd: hearthd, ready, 20 cards
 chat: recommended (Qwen3 4B)
 …
-utility: recommended (Qwen3 0.6B)
+utility: recommended (Qwen3 4B)
 engine hearthd 0.1.0: llama.cpp prism-b10709-9a9394a running; log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
 

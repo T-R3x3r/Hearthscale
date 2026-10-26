@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SettingsButton, InfoRow, Modal, SettingsCard } from '@hearthscale/ui';
+import { SettingsButton, InfoRow, Modal, SettingsCard, SettingsSection } from '@hearthscale/ui';
 import { get, pickModelFile, post } from './daemon.ts';
 
 const filename = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
@@ -32,7 +32,10 @@ export function ModelImport({
   useEffect(() => {
     void get<Found[]>('/local/models/elsewhere')
       .then(setFound)
-      .catch(() => setFound([]));
+      .catch((error: unknown) => {
+        setFound([]);
+        setFailure(error instanceof Error ? error.message : String(error));
+      });
   }, []);
 
   const link = async (model: Found) => {
@@ -137,15 +140,13 @@ export function ModelImport({
         </SettingsCard>
         {found && found.length > 0 && (
           <>
-            <p className="hs-model-settings-note">
-              Models other apps keep on this computer run where they are, with no copy.
-            </p>
+            <SettingsSection>Models in other apps</SettingsSection>
             <SettingsCard>
               {found.map((model) => (
                 <InfoRow
                   key={model.path}
                   title={`${model.name} (${model.app})`}
-                  help={model.path}
+                  help={`Runs from ${model.path}, with no copy.`}
                   value={
                     model.linked ? (
                       <span className="hs-model-browser-line">In your library</span>
