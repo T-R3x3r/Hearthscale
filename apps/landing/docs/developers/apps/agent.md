@@ -16,9 +16,10 @@ the conversations; your backend implements custom tools.
 ```
 
 Model selection uses the conversation's choice, the app's choice, the user's
-default, your recommendations, then other available models. Recommendations
-use catalogue IDs. Automatic choices must meet the requirements and leave
-enough memory. An explicitly selected model that cannot run produces an error.
+default, your recommendations, the model the Server recommends for its
+computer, then other available models. Recommendations use catalogue IDs and
+must meet the requirements. An explicitly selected model that cannot run
+produces an error.
 
 - `vision: true` declares picture support. Users can attach pictures either
   way; non-vision models receive descriptions when a local vision model is available.

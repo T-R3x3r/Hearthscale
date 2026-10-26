@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
+use contract::names::PLATFORM_SERVICE;
 use keyring::Entry;
 use toolkit::ids::random_hex;
 
@@ -189,28 +190,46 @@ fn listed_accounts(service: &str) -> Result<Vec<String>> {
 
 /// The keychain service the platform's own secrets live under.
 pub fn platform_service(data_root: &Path) -> String {
-    format!("hearthscale-platform ({})", data_root.display())
+    format!("{PLATFORM_SERVICE} ({})", data_root.display())
 }
 
 pub fn platform_secrets(data_root: &Path) -> KeychainStore {
     KeychainStore::new(platform_service(data_root))
 }
 
-/// Held while the iroh secret is read or minted, so two first uses mint
-/// one secret.
+/// Held while a key is read or minted, so two first uses mint one key.
 static MINTING: Mutex<()> = Mutex::new(());
+
+/// A key of 32 bytes as hex under `name`, minted on first use.
+fn minted(store: &KeychainStore, name: &str) -> Result<String> {
+    let _held = MINTING.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(held) = store.get(name)? {
+        return Ok(held);
+    }
+    let minted = random_hex(32);
+    store.set(name, &minted)?;
+    Ok(minted)
+}
 
 /// The machine's one iroh identity, 32 bytes as hex, minted on first use
 /// and kept in the platform's keychain: the dialer that reaches a paired
 /// Server and the account link both sign with it.
 pub fn iroh_secret(store: &KeychainStore) -> Result<String> {
-    let _held = MINTING.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(held) = store.get("iroh-secret")? {
-        return Ok(held);
-    }
-    let minted = random_hex(32);
-    store.set("iroh-secret", &minted)?;
-    Ok(minted)
+    minted(store, "iroh-secret")
+}
+
+/// Another iroh key of the platform, minted on first use and kept as hex
+/// under `name`: the endpoint remote surfaces reach, and the key this
+/// computer drives other computers with.
+pub fn hex_key(store: &KeychainStore, name: &str) -> std::result::Result<[u8; 32], String> {
+    let hex = minted(store, name).map_err(|e| e.to_string())?;
+    (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(hex.get(at..at + 2).unwrap_or(""), 16))
+        .collect::<std::result::Result<Vec<u8>, _>>()
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| format!("the keychain's {name} is not 32 bytes of hex"))
 }
 
 /// The keychain the apps' secrets live under: an app's secrets under

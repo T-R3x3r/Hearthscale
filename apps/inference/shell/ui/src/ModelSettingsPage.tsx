@@ -20,6 +20,7 @@ import { del, get, post, put } from './daemon.ts';
 import {
   buildLabel,
   formatLabel,
+  isAuxiliaryRole,
   isDraftRole,
   isTextRole,
   params,
@@ -62,7 +63,7 @@ export function ModelSettingsPage({
   onChanged: () => void;
   onClose: () => void;
 }) {
-  const auxiliary = isDraftRole(model.role);
+  const auxiliary = isAuxiliaryRole(model.role);
   const text = isTextRole(model.role) && !auxiliary;
   const generative = text && model.role !== 'embedding' && model.role !== 'rerank';
   const image = model.role === 'image';
@@ -516,6 +517,9 @@ export function ModelSettingsPage({
       draftMatchesMode(entry, speculativeMode),
   );
   const draftEnabled = speculativeMode === 'draft-simple' || isDraftRole(speculativeMode);
+  const adapterOptions = models.filter(
+    (entry) => entry.role === 'adapter' && installedIds.includes(entry.id),
+  );
   const effectiveDraftModel = settings?.load?.draftModel ?? document?.catalog.load?.draftModel;
   const languageUnavailable = document?.unavailableSettings['audio.language'];
   const contextShiftUnavailable = document?.unavailableValues['load.contextShift']?.['true'];
@@ -754,6 +758,19 @@ export function ModelSettingsPage({
                               })}
                             </>
                           )}
+                      </SettingsCard>
+                      <SettingsSection>LoRA adapter</SettingsSection>
+                      <SettingsCard>
+                        {choice(
+                          'load',
+                          'loraAdapter',
+                          'Adapter',
+                          adapterOptions.map((entry) => ({
+                            value: entry.id,
+                            label: [entry.name, entry.quantization].filter(Boolean).join(' '),
+                          })),
+                          'The model loads with this LoRA adapter applied. The adapter must be made for this model’s architecture.',
+                        )}
                       </SettingsCard>
                     </>
                   )}

@@ -4,7 +4,6 @@
 //! again. Bypass all permissions prints its warning and changes nothing
 //! without `--confirm`.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use contract::app::AppRecord;
@@ -14,7 +13,7 @@ use hyper::Method;
 use serde_json::json;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 
 /// The level names a person types.
 const NAMES: [(&str, PermissionLevel); 4] = [
@@ -44,7 +43,7 @@ fn held_words(state: &LevelState, app: &str) -> String {
 }
 
 pub async fn level(
-    data_root: PathBuf,
+    target: Target,
     app: Option<String>,
     name: Option<String>,
     confirm: bool,
@@ -63,7 +62,7 @@ pub async fn level(
             }
         },
     };
-    with_daemon(&data_root, |client, _| async move {
+    with_daemon(&target, |client, _| async move {
         let Some(app) = app else {
             let state: LevelState = client.call(Method::GET, "/levels", None).await?;
             println!("global: {}", state.global.label());

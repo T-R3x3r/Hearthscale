@@ -1,9 +1,10 @@
 //! The model routes: the merged catalogue with its roles and app cards,
 //! this device's library and its Server's usage data, the role per kind and
 //! the card per app and kind, a download, the provider records and their
-//! four writes, one streaming completion answered as server-sent events,
-//! and the jobs.
+//! four writes, the Servers nearby, one streaming completion answered as
+//! server-sent events, and the jobs.
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -11,13 +12,13 @@ use authority::http::{body_of, fault, refused};
 use authority::principals::Caller;
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json};
 use contract::app::ModelKind;
-use contract::models::{CompletionDelta, CompletionStop, JobKind, model_kind};
+use contract::models::{CompletionDelta, CompletionStop, JobKind, Transcript, model_kind};
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
@@ -33,6 +34,10 @@ use crate::openai::{Call, send, truthy};
 use crate::registry::{Error, is_role, model_of};
 
 type Shared = Arc<Models>;
+
+/// The longest recording dictation sends: what a Server transcribes at
+/// once.
+const RECORDING_MAX: usize = 25 * 1024 * 1024;
 
 /// The job a route names; the routes a view reaches also answer under its
 /// prefix, whose own parameter is beside it.
@@ -64,11 +69,16 @@ pub fn routes(models: Shared) -> Router {
         .route("/pull", post(pull))
         .route("/complete", post(complete))
         .route("/providers", get(providers).post(create))
+        .route("/providers/nearby", get(nearby))
         .route("/providers/{id}", patch(update).delete(remove))
         .route("/providers/{id}/check", post(check))
         .route("/jobs", post(submit))
         .route("/jobs/{id}", get(job))
         .route("/jobs/{id}/cancel", post(cancel))
+        .route(
+            "/transcriptions",
+            post(transcriptions).layer(DefaultBodyLimit::max(RECORDING_MAX)),
+        )
         .with_state(models)
 }
 
@@ -144,7 +154,7 @@ async fn list(State(models): State<Shared>) -> Response {
 }
 
 /// This device's library as the Server itself holds it: every row in every
-/// state, and the tier this machine's memory earns.
+/// state, and the models it recommends for this computer.
 async fn device(State(models): State<Shared>, method: Method, uri: Uri) -> Response {
     from_server(&models, &method, &uri, Call::get("/control/models")).await
 }
@@ -377,6 +387,11 @@ async fn providers(State(models): State<Shared>) -> Response {
     Json(models.registry.statuses()).into_response()
 }
 
+/// The Servers this computer's network answers for, by mDNS.
+async fn nearby(State(models): State<Shared>) -> Response {
+    Json(models.nearby.as_ref().map_or(Vec::new(), |n| n.servers())).into_response()
+}
+
 async fn create(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
     let body = body_of(&body);
     match models.registry.create(&body).await {
@@ -478,6 +493,29 @@ async fn submit(
         .jobs
         .submit(kind, input.clone(), card, app, session, None);
     (StatusCode::ACCEPTED, Json(job)).into_response()
+}
+
+/// A whole recording's words, for a window's dictation: the body is the
+/// WAV, the card the transcription card of the app the query names; the
+/// recording is not kept.
+async fn transcriptions(
+    State(models): State<Shared>,
+    Query(query): Query<HashMap<String, String>>,
+    body: Bytes,
+) -> Response {
+    let app = query.get("app").filter(|app| !app.is_empty());
+    let Some(app) = app else {
+        return refused(ErrorCode::Invalid, "app is required");
+    };
+    if body.is_empty() {
+        return refused(ErrorCode::Invalid, "the recording is empty");
+    }
+    let cancel = CancellationToken::new();
+    let _hung_up = cancel.clone().drop_guard();
+    match models.transcribe(app, body.to_vec(), &cancel).await {
+        Ok(text) => Json(Transcript { text }).into_response(),
+        Err(words) => refused(ErrorCode::Unavailable, words),
+    }
 }
 
 async fn job(

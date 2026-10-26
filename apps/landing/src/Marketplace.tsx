@@ -4,6 +4,7 @@ import {
   MarketBrowse,
   MarketDetail,
   MarketOpenInClient,
+  MarketRate,
   browsePath,
   entryAt,
   entryHref,
@@ -120,6 +121,16 @@ export function MarketplaceEntry({ path }: { path: string }) {
               <MarketOpenInClient
                 id={data.entry.id}
                 onOpen={(id) => track('marketplace_open_clicked', { entry_id: id })}
+              />
+            }
+            rate={
+              <MarketRate
+                id={data.entry.id}
+                returnTo={entryHref(data.entry)}
+                onRated={(rating) => {
+                  const { rating: _old, ...entry } = data.entry!;
+                  setData({ ...data, entry: { ...entry, ...(rating && { rating }) } });
+                }}
               />
             }
             readme={data.readme}

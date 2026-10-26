@@ -83,11 +83,18 @@ fn selected(path: &Path) -> Result<PathBuf> {
 /// The family and role a GGUF belongs to, read from its metadata; an
 /// image checkpoint is told from a language model by its tensor layout.
 fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
+    if info.general_type.as_deref() == Some("adapter") {
+        anyhow::ensure!(
+            info.adapter_type.as_deref() == Some("lora") && !info.architecture.is_empty(),
+            "This GGUF holds an adapter that is not a LoRA of a language model"
+        );
+        return Ok(("llama.cpp", "adapter"));
+    }
     anyhow::ensure!(
         info.general_type
             .as_deref()
             .is_none_or(|kind| kind == "model"),
-        "This GGUF contains an adapter or auxiliary component, not model weights"
+        "This GGUF contains an auxiliary component, not model weights"
     );
     if info.architecture == "clip" {
         bail!("This file is a multimodal projector. Choose its language model first and add this file as the projector");
@@ -103,10 +110,29 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
             outputs == 1,
             "This GGUF is a multi-label classifier, which is not a reranker or chat model"
         );
-        return Ok(("llama.cpp", "rerank"));
     }
-    if info.pooling_type == Some(4) {
-        return Ok(("llama.cpp", "rerank"));
+    if let Some(role) = language_role(info) {
+        return Ok(("llama.cpp", role));
+    }
+    match gguf::image_layout_file(path) {
+        Ok(gguf::ImageLayout::Complete) => Ok(("stable-diffusion.cpp", "image")),
+        Ok(_) => bail!("This diffusion GGUF requires separate encoder and VAE files. Import a complete image checkpoint"),
+        Err(_) => bail!("The GGUF metadata does not identify a supported language model, draft, embedding, reranker, or complete image checkpoint"),
+    }
+}
+
+/// The role a GGUF of language weights serves in the llama.cpp runtime: a
+/// reranker, an embedding model or a chat model; none for anything else,
+/// such as a draft, a projector or a diffusion checkpoint.
+pub(crate) fn language_role(info: &GgufInfo) -> Option<&'static str> {
+    if info.draft_type.is_some() || info.mtp_sidecar || info.architecture == "clip" {
+        return None;
+    }
+    if info.classifier_outputs == Some(1) || info.pooling_type == Some(4) {
+        return Some("rerank");
+    }
+    if info.classifier_outputs.is_some() {
+        return None;
     }
     if matches!(info.pooling_type, Some(1..=3))
         || info.causal_attention == Some(false)
@@ -115,19 +141,12 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
             "bert" | "nomic-bert" | "nomic-bert-moe" | "jina-bert-v2" | "gemma-embedding"
         )
     {
-        return Ok(("llama.cpp", "embedding"));
+        return Some("embedding");
     }
-    if !info.architecture.is_empty()
+    (!info.architecture.is_empty()
         && info.has_token_embeddings
-        && info.block_count.is_some_and(|count| count > 0)
-    {
-        return Ok(("llama.cpp", "chat"));
-    }
-    match gguf::image_layout_file(path) {
-        Ok(gguf::ImageLayout::Complete) => Ok(("stable-diffusion.cpp", "image")),
-        Ok(_) => bail!("This diffusion GGUF requires separate encoder and VAE files. Import a complete image checkpoint"),
-        Err(_) => bail!("The GGUF metadata does not identify a supported language model, draft, embedding, reranker, or complete image checkpoint"),
-    }
+        && info.block_count.is_some_and(|count| count > 0))
+    .then_some("chat")
 }
 
 fn shards(path: &Path, info: &GgufInfo) -> Result<Vec<PathBuf>> {
@@ -237,6 +256,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
             part: part.to_owned(),
             size_bytes: size,
             sha256: None,
+            at: None,
         });
         assets.push(Asset {
             path,

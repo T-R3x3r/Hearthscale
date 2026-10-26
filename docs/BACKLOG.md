@@ -144,46 +144,32 @@ person's decision or on a step outside the repository.
 
 ## Next platform layers
 
-- **Adding a Server by its endpoint id.** Settings → Providers → Add a
-  computer lists only the computers on the signed-in account and has no
-  field for an endpoint id, yet the Server window's endpoint id help ("What
-  this device serves") tells a person to enter the id in an app on another
-  device.
-- **Offline discovery of nearby Servers.** hearthd registers mDNS; the
-  platform's iroh dialer does not use it, and no surface lists a nearby
-  Server.
-- **Remote surfaces.** The platform's API answers only on loopback. An
-  iroh listener and pairing with the confirm as a gesture in the desktop,
-  `hearthscale pair` and `unpair`, attachments registered by a paired peer,
-  and a second desktop driving sessions and answering cards with the
-  person's full authority; then surfaces on a phone or in a chat channel
-  that show cards, questions and results and take the answers.
+- **Remote surfaces beyond the command line.** A paired computer drives
+  this one from the command line (`hearthscale --on`), with the cards
+  answered by `hearthscale cards`. A second desktop that attaches to a
+  paired computer's platform and drives its sessions and cards in its
+  windows, and surfaces on a phone or in a chat channel that show cards,
+  questions and results and take the answers, are not built.
 - **Native binaries in a package.** A `binaries` manifest field, after the
   Marketplace's verified-source pipeline builds per-target artifacts; it
   builds one package per tag.
-- **Listening ports for services.** A manifest declaration and a `ctx.net`
-  call for a port other programs connect to, enforced by the fence; the
-  environment has no `listen`, so no manifest may rely on one.
 - **The `vm` environment kind.** The manifest names it and the catalogue
   marks an app that asks for it unavailable; nothing runs it. It waits on
   the device tests of the on-device VM study.
 
 ## Inference Server
 
-- **The runtime's own memory before a build's first load, and on a Mac.**
-  The plan learns what a llama.cpp process holds beside its buffers from
-  each load's private bytes on Windows and its resident memory on Linux;
-  the first load of a build plans without it (about 0.5 GB with CUDA, 1 GB
-  on Vulkan), the graphics share is learned again after each Server start,
-  and a Mac reads no process figure, so its plans never weigh it.
-- **A media job's first plan, and its graphics memory off Windows.** A
-  media job's plan learns from what earlier jobs' processes held; a build's
-  first job plans its model's weights alone (Whisper Tiny 74 MiB planned,
-  684 held; SD-Turbo 1.9 GB planned, 3.0 GB held). Linux reads a job's peak
+- **The runtime's own memory on a Mac.** A Mac reads no process figure, so
+  its plans never weigh what a llama.cpp process holds beside its buffers;
+  a first load of a CUDA or Vulkan build plans a measured default until a
+  load of it is measured, and Metal has no measurement to start from.
+- **A media job's graphics memory off Windows.** Linux reads a job's peak
   resident memory but not its graphics memory, and a Mac reads neither, so
-  a job on a Mac is not held to its ceiling of system memory. The
-  music worker's choice of memory mode inside its budget counts 1.5 GB of
-  working memory and 512 MiB for PyTorch's context.
+  a job on a Mac is not held to its ceiling of system memory. A build's
+  first job plans its weights and a share measured once for its kind
+  (transcription and image); the music worker's choice of memory mode
+  inside its budget counts 1.5 GB of working memory and 512 MiB for
+  PyTorch's context.
 - **Where an image model gets slow.** stable-diffusion.cpp keeps its main
   model on the graphics card only above a budget of its own, and below it a
   picture takes many times longer (one model: 9 s at 5.4 GB, 173 s at
@@ -191,50 +177,17 @@ person's decision or on a step outside the repository.
   jobs held and draws it in tiles where the whole picture does not fit, but
   it knows no such budget and starts a job with less; the measurement
   record has each job's time, size and graphics memory to learn each
-  model's edge from.
-- **The recommended model per computer**, from the computer's specs and a
-  list of recommended models per kind of computer that ships with
-  Hearthscale and is kept up to date by hand from the performance reports;
-  no benchmark site is read automatically. It replaces the hardware tiers,
-  the platform's fit rule and the "Automatic" model choice.
-- **Running other apps' model files in place.** The models of LM Studio,
-  Ollama, the Hugging Face and llama.cpp caches, Jan, GPT4All and Msty run
-  in the Server without their own servers and without a copy; the Server
-  imports a picked file by copying it, and the platform reaches Ollama and
-  LM Studio only through their own servers while those run.
-- **Adapters on a base model.** Import refuses an adapter GGUF, the Hugging
-  Face listing skips LoRA files, and nothing loads an adapter on top of its
-  base model.
+  model's edge from. It waits on a computer with a graphics card.
+- **A LoRA adapter's scale, and more than one adapter.** A model loads with
+  one adapter at its full weight.
 
 ## Client and design system
 
-- **The rest of the token contract.** No colour, alpha, blur, size or
-  duration hardcoded in a component, checked in light and dark: rules in
-  `shell.css` and some components set their own (`blur(8px)` on the docs
-  code copy button and rgba shadows in `shell.css`, `#fff` in
-  `ServerPicture.tsx` and `AppsPicture.tsx`). The settings and Server
-  dashboard cards use seven insets, and some small labels are monospace.
-- **A virtual transcript.** Every row of a long conversation is mounted,
-  so its opening, its memory and every layout of its tile grow with its
-  length: eleven long replies take 88 ms to open in a production build. A
-  list such as `@legendapp/list`, which T3 Code uses with a patch of its
-  own, mounts only the rows near the view. The scroll behaviour moves onto
-  it (the held prompt, following the end, the restored place, the turn
-  rail), and a view in the transcript loads again when it comes back into
-  sight.
-- **Voice dictation in the client**, over the transcription the Server
-  serves; hands-free conversation needs voice activity on top.
-- **A picture on the tile of a held BMP.** A BMP held in the composer
-  before the first message shows no picture on its tile, because the tile
-  reads it with Electron's `nativeImage`, which does not decode BMP.
-- **The theme update over a broken Marketplace theme.** The update at start
-  and every six hours lists only the Marketplace theme folders with a whole
-  manifest, so it never repairs a broken one; Install on its page does.
+- **Hands-free conversation.** Dictation records until the person presses
+  again and sends the whole recording to transcription; a conversation by
+  voice needs voice activity to end a turn, and the streamed transcription
+  the Server serves, on top.
 - **Media rows for video**, once a video runtime family exists.
-- **A product tour; importing data from another AI app; restoring a
-  profile from another machine.**
-- **A second release channel; staged rollouts; an in-app updater for the
-  Server.**
 - **The DesignSync upload.** Nineteen mapped components have no preview
   (among them the docs parts, a few glyphs and marks, and the model
   details), the frame's components (`Rail`, `Workspace`, `ViewFrame`,
@@ -244,38 +197,19 @@ person's decision or on a step outside the repository.
 
 ## Code and tooling
 
-- **One home for the data-root, discovery and keychain names.** The
-  desktop's `data-root.ts`, `daemon.ts` and `inference-token.ts` copy names
-  that the platform holds in `hearthp/src/paths.rs`, `hearthp/src/discovery.rs`,
-  `authority/src/secrets.rs` and `models/src/hearthd.rs`, so the client and
-  the daemon agree only by copy.
-- **The desktop client's OS branches behind `Platform`.** Six files
-  outside `src/main/platform/` branch on `process.platform`, as the desktop
-  README lists them; they move behind the `Platform` interface.
 - **The Windows sandbox without a helper executable.** The fence starts
   every fenced command through `srt-win.exe`; the platform calls the system
   itself in its place, and no copy of the helper is placed.
-- **Duplicate integration tests.** Six tests, about 280 lines, repeat
-  another test's checks: `04-consent-restart` repeats a `15-restart` test,
-  `04-consent-levels` the level test of `16-cli`, `10-projects` the
-  project refusal of `02-sessions`, `23-fence` a Supervised command of
-  `04-consent-supervised`, `04-consent-floor` the skill-root read of
-  `11-memory-skills`, and `05-apps` the revoke test of `04-consent-levels`.
-- **Differential updates from the mock feed.**
-  `tools/release/mock-update-server.mjs` answers only a single `bytes=a-b`
-  range. electron-updater's generic provider asks for all the changed
-  blocks in one multi-range request and needs a `multipart/byteranges`
-  answer, so the mock sends the whole package with status 200, the updater
-  refuses it as not multipart and then downloads the whole package again:
-  two full packages after both blockmaps.
 
 ## Site, documentation and Marketplace
 
-- **`llms-full.txt`.** The site writes `llms.txt` only; no file holds the
-  full Markdown of every documentation page.
-- **Ratings and download counts on Marketplace listings.**
-- **A public documentation repository; documentation versioning; a second
-  language; an offline copy of the documentation; a help popover.**
+- **Rating a listing from the client.** A listing is rated on the
+  website, where the reader's account session reaches the api; the
+  client's Marketplace shows the rating and has no control to give one.
+- **A public documentation repository; the documentation of earlier
+  versions on the site; a second language; a help popover.** The client
+  carries the documentation of its own version; the site shows the
+  newest.
 
 ## Accounts and payments
 
@@ -284,8 +218,6 @@ person's decision or on a step outside the repository.
 - **Paid apps, and the headless apps bundled with them.** Allowed as a
   listing fact (`payment`); no purchase or entitlement check is written. It
   stands on the entitlements of the paid plans.
-- **Signed directory reads; linked-device expiry.** The device directory
-  answers rows with no signature, and a linked device has no expiry.
 - **Cloud models through the Server; a first-party Hearthscale cloud
   endpoint; per-model options such as reasoning effort beyond what a
   manifest asks.** Cloud providers are reached only from the platform.
@@ -307,6 +239,11 @@ person's decision or on a step outside the repository.
 - **The Server download's step list in its final wording**, on the
   installer's cards.
 - **The design pass over the store**, on the site and in the client.
+- **One inset for the settings and Server dashboard cards.** Beside
+  `--pad-card` (13 by 15 px), the settings rows and card headers stand in
+  18 px, a model card 4 by 18, a model's settings 8 and 20, a text area 16,
+  the Server's log 12 by 16 and its help 18 to 22; which of them become
+  one is a change of look.
 - **Hearthscale over the data root of 0.1.0.** The platform refuses the
   folder, and the client shows the reason and closes at every start until
   the person moves or deletes the folder by hand; whether the client moves
@@ -323,6 +260,13 @@ person's decision or on a step outside the repository.
   fix or on a person's choice of another shell for agent commands on
   Windows, and on a person's yes to that version floor; a spike of 2 to
   3 days comes first.
+- **Signed directory reads.** The device directory answers its rows over
+  TLS with no signature of its own; a signature needs a key pair whose
+  private half is a secret of the api's deployment, which a person
+  creates, and whose public half the platform and the Server carry.
+- **An in-app updater for the Server.** Tauri's updater installs only a
+  package signed by a key whose public half the Server carries; the private
+  half must be a secret of the release workflow, which a person creates.
 - **Windows code signing.** Nothing signs the installers, the client package
   or the Server bundle; an Azure Trusted Signing account is needed. Signed,
   an installer can run the Windows sandbox's elevated setup step, which the
@@ -352,7 +296,7 @@ person's decision or on a step outside the repository.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
   AppArmor unprivileged-userns trap on Ubuntu 24.04 for Electron and for
-  the fence's bubblewrap, the Linux hardware tier, the memory probe's NVML
+  the fence's bubblewrap, the Linux recommendation, the memory probe's NVML
   and amdgpu readings and the systemd user unit of `hearthd service` have
   not been seen on a real Linux desktop.
 - **The integration tests on a computer without the fence.** They never

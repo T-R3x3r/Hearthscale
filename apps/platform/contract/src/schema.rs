@@ -36,16 +36,18 @@ use crate::harness::{
     SkillIndex,
 };
 use crate::models::{
-    CompletionDelta, Job, JobInput, JobInputs, ModelEvent, ModelsAnswer, NewProvider, ProviderPatch,
+    CompletionDelta, Job, JobInput, JobInputs, ModelEvent, ModelsAnswer, NewProvider,
+    ProviderPatch, Transcript,
 };
 use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
+use crate::remote::{PairAnswer, RemoteState};
 use crate::sensors::{
     CaptureChunk, ComputerReport, DesktopContext, SensorAnswer, SensorLogEntry, SensorsState,
 };
 use crate::session::{
-    AskAnswer, AskPreviewRequest, ComposerTarget, Entry, ReplyDraft, Session, SessionCell,
-    SessionEvent, SessionProcess, SessionStatus, WarmRequest,
+    AskAnswer, AskPreviewRequest, ComposerTarget, ConversationImport, Entry, ReplyDraft, Session,
+    SessionCell, SessionEvent, SessionProcess, SessionStatus, WarmRequest,
 };
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
 use crate::views::{ContextChip, HostedView, ResourceWriteResult, ViewPolicy};
@@ -303,6 +305,8 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AttachedHello>,
     SchemaGenerator::subschema_for::<PlatformEvent>,
     SchemaGenerator::subschema_for::<SurfaceAttachment>,
+    SchemaGenerator::subschema_for::<RemoteState>,
+    SchemaGenerator::subschema_for::<PairAnswer>,
     SchemaGenerator::subschema_for::<DiscoveryFile>,
     SchemaGenerator::subschema_for::<ErrorBody>,
     SchemaGenerator::subschema_for::<Asset>,
@@ -313,6 +317,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AppRecord>,
     SchemaGenerator::subschema_for::<ModelsAnswer>,
     SchemaGenerator::subschema_for::<Job>,
+    SchemaGenerator::subschema_for::<Transcript>,
     SchemaGenerator::subschema_for::<CompletionDelta>,
     SchemaGenerator::subschema_for::<ModelEvent>,
     SchemaGenerator::subschema_for::<FetchParams>,
@@ -365,6 +370,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AskAnswer>,
     SchemaGenerator::subschema_for::<AskPreviewRequest>,
     SchemaGenerator::subschema_for::<ComposerTarget>,
+    SchemaGenerator::subschema_for::<ConversationImport>,
     SchemaGenerator::subschema_for::<WarmRequest>,
     SchemaGenerator::subschema_for::<FileOpenRequest>,
     SchemaGenerator::subschema_for::<SystemOpen>,

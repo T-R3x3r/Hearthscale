@@ -312,7 +312,14 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
 }
 
 /** The client's own first run. */
-export function ClientOnboarding({ onClose }: { onClose: () => void }) {
+export function ClientOnboarding({
+  onClose,
+  onFinish,
+}: {
+  onClose: () => void;
+  /** The walkthrough's end, past its last card. */
+  onFinish: () => void;
+}) {
   // Undefined until `hello` has answered; null where the daemon could not
   // be asked.
   const [sandbox, setSandbox] = useState<SandboxReport | null | undefined>(undefined);
@@ -612,7 +619,8 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       ),
   });
 
-  const rows = (library?.models ?? []).filter((m) => library?.tierModels.includes(m.id));
+  const recommended = Object.values(library?.recommended ?? {});
+  const rows = (library?.models ?? []).filter((m) => recommended.includes(m.id));
   const installing = library?.runtimesInstalling === true;
   const modelsReady = !installing && rows.length > 0 && rows.every((m) => HELD.has(m.state));
   const needsModels = libraryProblem !== null || installing || rows.some((m) => !HELD.has(m.state));
@@ -721,7 +729,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
         leave();
         record({ event: 'onboarding_finished', properties: {} });
         window.hearthscale.markOnboardingSeen('client', true);
-        onClose();
+        onFinish();
       }}
     />
   );

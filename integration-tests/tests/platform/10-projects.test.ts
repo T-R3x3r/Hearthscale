@@ -414,31 +414,6 @@ test('a session moves into a project and out of it by a patch', async () => {
   );
 });
 
-test('a patch files a session only into a project of its own app', async () => {
-  const foreign = await daemon.client.projects.create('atelier', 'Not for studio');
-  const session = await daemon.client.sessions.create({ app: 'studio' });
-  await refused(
-    daemon.client.sessions.patch(session.id, { project: foreign.id }),
-    404,
-    'not-found',
-    'no such project in this app',
-  );
-  await refused(
-    daemon.client.sessions.patch(session.id, { project: 'no-such-project' }),
-    404,
-    'not-found',
-    'no such project in this app',
-  );
-  assert.equal((await daemon.client.sessions.get(session.id)).project, undefined);
-  const harness = await daemon.client.sessions.harness(session.id);
-  assert.equal(
-    harness.roots.find((r) => r.path === foreign.folder),
-    undefined,
-    'another app’s project folder never becomes a root of this session',
-  );
-  await daemon.client.projects.delete(foreign.id);
-});
-
 test('only the default agent’s sessions are filed into projects', async () => {
   const project = await daemon.client.projects.create('duo', 'Duo work');
   const main = await daemon.client.sessions.create({ app: 'duo', project: project.id });

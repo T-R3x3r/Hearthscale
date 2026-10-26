@@ -308,7 +308,7 @@ export function HearthPulse({ variant = 'medley', state = 'idle', size = 15 }: H
       if (svgRef.current) {
         svgRef.current.style.filter =
           glow > 0.01
-            ? `drop-shadow(0 0 ${(4 * glow).toFixed(2)}px rgba(255,157,46,${(0.42 * glow).toFixed(3)}))`
+            ? `drop-shadow(0 0 ${(4 * glow).toFixed(2)}px color-mix(in srgb, var(--accent) ${(42 * glow).toFixed(1)}%, transparent))`
             : 'none';
       }
 
@@ -366,7 +366,7 @@ export function HearthPulse({ variant = 'medley', state = 'idle', size = 15 }: H
         display: 'block',
         flexShrink: 0,
         overflow: 'visible',
-        transition: 'filter .35s ease',
+        transition: 'filter var(--dur-glow) ease',
       }}
     >
       <defs>

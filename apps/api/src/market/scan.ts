@@ -76,13 +76,20 @@ export interface ScanInput {
   firstPublished: string;
 }
 
+/** What the catalogue adds to an entry when it answers: the downloads
+ *  from the row and the rating from the ratings. */
+type Counted = 'downloads' | 'rating';
+
+/** An entry as a scan writes it into its row: the release's own facts. */
+export type PublishedEntry = Omit<MarketPackageEntry, Counted> | Omit<MarketThemeEntry, Counted>;
+
 interface ScanResult {
   findings: ScanFinding[];
   passed: boolean;
   /** The package the archive names, known once its manifest parsed. */
   named: { id: string; kind: MarketEntry['kind'] } | null;
   /** The entry as the catalogue would list it, when the scan passed. */
-  entry: MarketEntry | null;
+  entry: PublishedEntry | null;
 }
 
 /** The heap one scan may use, in MB: half the memory this process may use
@@ -270,7 +277,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     );
     const pictures = await readPictures(f, repo, tag, folder, null);
     if (f.failed) return { findings: f.list, passed: false, named, entry: null };
-    const entry: MarketThemeEntry = {
+    const entry: Omit<MarketThemeEntry, Counted> = {
       kind: 'theme',
       id: manifest.id,
       name: manifest.name,
@@ -359,7 +366,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const facts = await consentFacts(manifest, held);
   f.pass('manifest', `${facts.length} consent facts`);
   const capabilities = capabilitiesOf(manifest);
-  const entry: MarketPackageEntry = {
+  const entry: Omit<MarketPackageEntry, Counted> = {
     kind,
     id: manifest.id,
     name: manifest.name,

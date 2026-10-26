@@ -15,9 +15,9 @@ import { client } from '../platform.ts';
 import type { PlatformState } from './platform.ts';
 import { remoteMessage } from './remote-error.ts';
 import { sensingWords } from './words.ts';
+import { pcm16, RATE } from './sound.ts';
 
-/** The rate sound is sent at, and about half a second of it. */
-const RATE = 16_000;
+/** About half a second of sound at `RATE`. */
 const PART = 8_000;
 /** A stretch of 20 ms louder than this counts as a voice. */
 const VOICE_DBFS = -45;
@@ -49,9 +49,7 @@ function voiced(samples: Float32Array): boolean {
 
 /** 16-bit little-endian PCM in base64. */
 function pcmOf(samples: Float32Array): string {
-  const pcm = new Int16Array(samples.length);
-  for (const [i, s] of samples.entries()) pcm[i] = Math.round(Math.max(-1, Math.min(1, s)) * 32767);
-  const bytes = new Uint8Array(pcm.buffer);
+  const bytes = new Uint8Array(pcm16(samples).buffer);
   let text = '';
   for (let at = 0; at < bytes.length; at += 0x8000) {
     text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));

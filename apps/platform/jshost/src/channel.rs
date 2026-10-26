@@ -61,6 +61,7 @@ use toolkit::paths::{in_one_file, is_inside, is_one_file, is_within, resolve, sa
 use crate::hosts::{Hosts, Running, RunningCall};
 use crate::logins::{LoginAsk, LoginCaller, Logins};
 use crate::surface::{Surface, Unanswered};
+use crate::worker::Isolate;
 
 /// The most one `fs.read` answers.
 const READ_MAX_BYTES: usize = 256 * 1024;
@@ -142,6 +143,17 @@ fn outbound(call: Option<&RunningCall>) -> Result<(), String> {
         Some(call) if !call.flags.outbound => Err(denied("this tool is not declared outbound")),
         _ => Ok(()),
     }
+}
+
+/// Where a relayed stream's events go: the backend, as `net.*` events.
+fn net_events(isolate: Isolate) -> fence::relay::Emit {
+    Arc::new(move |event| {
+        if let Ok(Value::Object(mut event)) = serde_json::to_value(event) {
+            let name = event.remove("name").unwrap_or_default();
+            let data = event.remove("data").unwrap_or_default();
+            isolate.event(name.as_str().unwrap_or_default(), data);
+        }
+    })
 }
 
 fn app_owner(app: &str) -> AssetOwner {
@@ -372,7 +384,6 @@ impl Hosts {
                     .and_then(|p| u16::try_from(p).ok())
                     .ok_or("\"port\" is a port number")?;
                 let tls = params.get("tls").and_then(Value::as_bool) == Some(true);
-                let isolate = running.isolate.clone();
                 let conn = deps
                     .relay
                     .connect(
@@ -380,16 +391,37 @@ impl Hosts {
                         &running.isolate.relay_owner(),
                         &running.network,
                         (host, port, tls),
-                        Arc::new(move |event| {
-                            if let Ok(Value::Object(mut event)) = serde_json::to_value(event) {
-                                let name = event.remove("name").unwrap_or_default();
-                                let data = event.remove("data").unwrap_or_default();
-                                isolate.event(name.as_str().unwrap_or_default(), data);
-                            }
-                        }),
+                        net_events(running.isolate.clone()),
                     )
                     .await?;
                 serde_json::to_value(conn).map_err(|e| e.to_string())
+            }
+            "net.listen" => {
+                let port = params
+                    .get("port")
+                    .and_then(Value::as_u64)
+                    .and_then(|p| u16::try_from(p).ok())
+                    .ok_or("\"port\" is a port number")?;
+                let declared: Vec<u16> = manifest
+                    .environment
+                    .iter()
+                    .flat_map(|e| e.listen.iter().flatten())
+                    .map(|port| port.0)
+                    .collect();
+                deps.relay
+                    .listen(
+                        (app, &running.isolate.relay_owner()),
+                        (str_of(&params, "listener")?, port),
+                        &declared,
+                        net_events(running.isolate.clone()),
+                    )
+                    .await?;
+                Ok(Value::Null)
+            }
+            "net.unlisten" => {
+                deps.relay
+                    .unlisten(str_of(&params, "listener")?, &running.isolate.relay_owner());
+                Ok(Value::Null)
             }
             "net.startTls" => {
                 outbound(call)?;

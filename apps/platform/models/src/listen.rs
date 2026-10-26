@@ -1,8 +1,9 @@
-//! Transcription streams for apps: the platform opens a stream on the
-//! Server that runs the app's transcription card, relays the app's sound
-//! to it, and tells the app's backend each event the Server sends:
-//! `partial`, `segment`, `error` and `done`. A stream ends after `done`,
-//! when the app closes it, and when its backend stops.
+//! Transcription for apps: a whole recording's words, and streams. For a
+//! stream the platform opens one on the Server that runs the app's
+//! transcription card, relays the app's sound to it, and tells the app's
+//! backend each event the Server sends: `partial`, `segment`, `error` and
+//! `done`. A stream ends after `done`, when the app closes it, and when
+//! its backend stops.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -17,7 +18,7 @@ use toolkit::ids::random_hex;
 
 use crate::Models;
 use crate::http::transport_words;
-use crate::openai::{Call, Endpoint, SseFrames, body_json, refusal_of, send};
+use crate::openai::{Call, Endpoint, SseFrames, body_json, refusal_of, send, transcribe};
 
 /// Tells an app's backend one event of its stream.
 pub type Tell = Arc<dyn Fn(&str, ListenEvent) + Send + Sync>;
@@ -124,6 +125,27 @@ fn failed(tell: &Tell, app: &str, stream: &str, message: String) {
 }
 
 impl Models {
+    /// The words of a whole WAV recording, from the app's transcription
+    /// card; nothing of it is kept.
+    pub async fn transcribe(
+        &self,
+        app: &str,
+        wav: Vec<u8>,
+        cancel: &CancellationToken,
+    ) -> Result<String, String> {
+        let card = self
+            .registry
+            .card_for(Some(app), ModelKind::Transcription)?;
+        let endpoint = self
+            .registry
+            .endpoint_of(&card.provider)
+            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
+        let model = crate::registry::model_of(&card);
+        transcribe(&endpoint, model, wav, cancel)
+            .await
+            .map_err(|e| e.message)
+    }
+
     /// Opens a transcription stream on the Server of the app's
     /// transcription card; answers its id.
     pub async fn listen(

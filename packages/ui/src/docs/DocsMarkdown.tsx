@@ -45,6 +45,7 @@ export function DocsMarkdown({
   source,
   onNavigate,
   onExternal,
+  pictureOf,
 }: {
   source: string;
   /** Called with a same-site link's address when it is clicked, in place
@@ -53,6 +54,9 @@ export function DocsMarkdown({
   /** Called with another site's address when it is clicked, in place of
    *  a new tab: a host with no tabs of its own hands the link out. */
   onExternal?: (href: string) => void;
+  /** Where a picture is read from, by the address the page names; the
+   *  link to it at full size keeps that address. */
+  pictureOf?: (src: string) => string;
 }) {
   const components: Components = {
     h1: heading(1),
@@ -106,14 +110,16 @@ export function DocsMarkdown({
         </a>
       );
     },
-    img({ node: _node, ...rest }) {
+    img({ node: _node, src, ...rest }) {
       const host = onExternal && { onExternal };
-      const dark = rest.src?.replace(/-light(\.\w+)$/, '-dark$1');
-      if (!dark || dark === rest.src) return <DocsImage {...rest} {...host} />;
+      if (typeof src !== 'string') return <img {...rest} />;
+      const picture = (href: string) => ({ href, src: pictureOf ? pictureOf(href) : href });
+      const dark = src.replace(/-light(\.\w+)$/, '-dark$1');
+      if (dark === src) return <DocsImage {...rest} {...picture(src)} {...host} />;
       return (
         <>
-          <DocsImage {...rest} {...host} only="light" />
-          <DocsImage {...rest} src={dark} {...host} only="dark" />
+          <DocsImage {...rest} {...picture(src)} {...host} only="light" />
+          <DocsImage {...rest} {...picture(dark)} {...host} only="dark" />
         </>
       );
     },
@@ -216,8 +222,11 @@ export function DocsMarkdown({
 function DocsImage({
   onExternal,
   only,
+  href,
   ...rest
 }: ComponentPropsWithoutRef<'img'> & {
+  /** The picture at full size. */
+  href: string;
   onExternal?: (href: string) => void;
   only?: 'light' | 'dark';
 }) {
@@ -226,13 +235,13 @@ function DocsImage({
   return (
     <a
       className={only ? `hs-docs-image-link hs-${only}-only` : 'hs-docs-image-link'}
-      href={rest.src}
+      href={href}
       target="_blank"
       rel="noreferrer"
       onClick={(event) => {
-        if (!onExternal || !rest.src || event.metaKey || event.ctrlKey) return;
+        if (!onExternal || event.metaKey || event.ctrlKey) return;
         event.preventDefault();
-        onExternal(new URL(rest.src, location.href).href);
+        onExternal(new URL(href, location.href).href);
       }}
       {...hover}
     >

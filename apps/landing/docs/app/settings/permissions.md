@@ -181,3 +181,17 @@ Under **Left behind**, choose **Delete** and confirm to remove them permanently.
 Scheduled conversations use their app's level. Requests made with no window
 open wait until you open one. Grant the access a task needs before relying
 on it to run unattended.
+
+## Paired computers {#paired}
+
+Another computer with Hearthscale can drive this one with your full
+authority: everything a Hearthscale window here can do, such as conversations,
+cards, apps, settings and the files apps were given.
+
+1. Under **Paired computers**, choose **Copy** beside **Endpoint id**.
+2. On the other computer, run `hearthscale pair <endpoint id>`.
+3. A card here asks whether that computer may drive this one. Choose **Pair**.
+
+The other computer then runs commands here with `hearthscale --on <computer>`.
+**Unpair** beside a computer ends its access at once. See
+[the command line](/docs/developers/reference/cli#pair).

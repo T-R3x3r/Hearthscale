@@ -8,7 +8,6 @@
 //! code and the address to enter it at, and ends once the daemon holds
 //! the grant or the code expired.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use chrono::{DateTime, Utc};
@@ -22,7 +21,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::sync::CancellationToken;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 use super::browser::Loopback;
 use super::client::Client;
 use super::terminal::{answer, confirm, open_card, printable};
@@ -87,8 +86,8 @@ fn since_at<'a>(signed: &'a [AppSignIn], issuer: &str) -> Option<&'a str> {
         .map(|s| s.since.as_str())
 }
 
-pub async fn login(data_root: PathBuf, app: String) -> Outcome {
-    with_daemon(&data_root, |client, _| async move {
+pub async fn login(target: Target, app: String) -> Outcome {
+    with_daemon(&target, |client, _| async move {
         let stop = CancellationToken::new();
         let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
         let mut events = client.events(hello.seq, stop.clone()).await;

@@ -2,9 +2,9 @@
  * The fence rules this machine can show. Without an enforced fence, the
  * status says so and what each level does, and the levels do it:
  * Supervised asks before every command, Auto reviews each one, Full
- * access runs it. With an enforced fence, a command inside it runs with
- * no card, a command keeps writing its folder while another
- * conversation's command is kept from a folder no conversation was given,
+ * access runs it. With an enforced fence, a command keeps writing its
+ * folder while another conversation's command is kept from a folder no
+ * conversation was given,
  * a command at Supervised that reaches outside runs once to its end
  * before its card opens, a read the fence keeps is told in words and never
  * asks, and a yes for a new file lets the command create that file. A
@@ -136,14 +136,6 @@ test('without the fence, Supervised asks before every command, Auto reviews it a
   const ran = await turnsDone(daemon, await start('echo ran'));
   assert.deepEqual(bashResult(ran), { text: 'ran\n\nExit code 0.', failed: false });
   assert.equal(ofType(ran, 'consent.decision')[0]!.decidedBy, 'level');
-});
-
-test('with the fence, a command inside it runs at Supervised with no card, decided by the fence', async (t) => {
-  if (!needs(t, true)) return;
-  await level('manual');
-  const entries = await turnsDone(daemon, await start('echo inside'));
-  assert.deepEqual(bashResult(entries), { text: 'inside\n\nExit code 0.', failed: false });
-  assert.equal(ofType(entries, 'consent.decision')[0]!.decidedBy, 'fence');
 });
 
 test("with the fence, a command keeps writing its folder while another conversation's is kept from a folder nobody was given", async (t) => {

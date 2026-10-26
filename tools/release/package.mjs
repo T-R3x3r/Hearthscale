@@ -3,8 +3,9 @@
 // webview before the programs that embed them, the Server bundle's
 // catalogue before the shell's build, which refuses a resource that is
 // missing, the platform and the Server's Rust programs before the staging
-// that copies them out of their Cargo target directories, and
-// electron-builder last, over a `resources` tree that is already complete.
+// that copies them out of their Cargo target directories, the site's build
+// of the documentation the client carries, and electron-builder last, over
+// a `resources` tree that is already complete.
 //
 //   pnpm --filter @hearthscale/desktop package
 import { execFileSync } from 'node:child_process';
@@ -25,6 +26,7 @@ run('pnpm', ['--filter', '@hearthscale/app-ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/inference-ui', 'build']);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'platform'));
 run('pnpm', ['--filter', '@hearthscale/desktop', 'build']);
+run('pnpm', ['--filter', '@hearthscale/landing', 'build']);
 run('node', ['scripts/stage.mjs', '--release'], join(repo, 'apps', 'inference'));
 run(
   'cargo',

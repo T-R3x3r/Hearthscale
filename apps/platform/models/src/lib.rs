@@ -1,12 +1,14 @@
 //! The model registry, the link to a Server over iroh, jobs and the
-//! OpenAI v1 client, and the routes under `/models` that serve them.
+//! OpenAI v1 client, and the routes under `/models` that serve them; the
+//! iroh dialer and the HTTP client serve the command line too.
 
 mod adapters;
-mod dial;
+pub mod dial;
 mod hearthd;
 pub mod http;
 mod jobs;
 mod listen;
+mod nearby;
 mod openai;
 mod port;
 mod registry;
@@ -65,6 +67,7 @@ pub struct Models {
     apps: Arc<dyn AppCatalogue>,
     log: Arc<dyn Log>,
     listens: Arc<listen::Listens>,
+    nearby: Option<nearby::Nearby>,
 }
 
 impl Models {
@@ -91,6 +94,16 @@ impl Models {
         ));
         let unfollowed = jobs.clone();
         tokio::spawn(async move { unfollowed.cancel_unfollowed().await });
+        let nearby = nearby::Nearby::listen()
+            .await
+            .inspect_err(|e| {
+                options.log.write(
+                    "models",
+                    ports::LogLevel::Warn,
+                    &format!("nearby Servers are not listed: {e}"),
+                )
+            })
+            .ok();
         Ok(Arc::new(Models {
             registry,
             jobs,
@@ -99,6 +112,7 @@ impl Models {
             apps: options.apps,
             log: options.log,
             listens: Arc::default(),
+            nearby,
         }))
     }
 

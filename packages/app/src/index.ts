@@ -140,12 +140,20 @@ export interface Connection {
   readonly id: string;
   readonly state: 'plain' | 'tls';
   write(bytes: Uint8Array | string): Promise<void>;
-  /** Upgrades the same socket to TLS after the app's protocol exchange. */
+  /** Upgrades the same socket to TLS after the app's protocol exchange;
+   *  a connection a listener accepted refuses it. */
   startTls(): Promise<void>;
   close(): Promise<void>;
   on(event: 'data', fn: (bytes: Uint8Array) => void): () => void;
   on(event: 'end' | 'closed', fn: () => void): () => void;
   on(event: 'error', fn: (error: { code: string; message: string }) => void): () => void;
+}
+
+/** A port the backend listens on. Closing it stops new connections and
+ *  keeps the open ones. */
+export interface Listener {
+  readonly port: number;
+  close(): Promise<void>;
 }
 
 /** What `ctx.handoff` hands an agent, and where its answer goes. */
@@ -264,9 +272,16 @@ export interface AppContext {
     import(path: MountPath, mediaType: string): Promise<string>;
     release(id: string): Promise<void>;
   };
+  /** Present when `environment.network` names a host or
+   *  `environment.listen` a port. */
   net?: {
     fetch(params: FetchParams): Promise<FetchAnswer>;
     connect(host: string, port: number, tls: boolean): Promise<Connection>;
+    /** Listens on a port `environment.listen` declares, on this
+     *  computer's loopback. Each connection reaches `onConnection` before
+     *  its first bytes, so hooks set there hear them all. Present when
+     *  the manifest declares a port. */
+    listen?(port: number, onConnection: (connection: Connection) => void): Promise<Listener>;
   };
   exec?: {
     run(argv: string[], cwd: MountPath, options?: { wall?: number }): Promise<Run>;

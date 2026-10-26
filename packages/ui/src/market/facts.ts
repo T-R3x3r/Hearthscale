@@ -135,6 +135,9 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   for (const host of values('network')) {
     lines.push(host === '*' ? 'Talks to any host on the network' : `Talks to the network: ${host}`);
   }
+  for (const port of values('listen')) {
+    lines.push(`Takes connections from programs on this computer on port ${port}`);
+  }
   for (const url of values('mcp')) lines.push(`Talks to the MCP server at ${url}`);
   for (const url of values('mcp-sign-in')) lines.push(`Signs you in at ${url}`);
   if (values('lifetime').includes('service')) lines.push('Keeps running in the background');

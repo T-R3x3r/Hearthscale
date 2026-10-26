@@ -62,6 +62,11 @@ pub enum TranscriptionStreamEvent {
     Done,
 }
 
+/// The mDNS service a Server advertises itself under, its computer's name
+/// the record's user data, so a computer on its network finds it with no
+/// internet at all.
+pub const MDNS_SERVICE: &str = "hearthscale-server";
+
 /// `POST /control/renders`: one media job, answered with its id at once.
 /// An interactive job, one a person waits on, runs before every batch job
 /// of its lane; every job names its priority.
@@ -242,6 +247,7 @@ pub fn deserialize_catalog_role<'de, D: serde::Deserializer<'de>>(
             | "draft-dflash"
             | "draft-dspark"
             | "draft-mtp"
+            | "adapter"
     ) {
         return Err(serde::de::Error::custom(format!(
             "Unknown model role: {role}"
@@ -296,12 +302,6 @@ pub struct CatalogModel {
     /// A Hub download outside the curated set that no plan names: nothing
     /// installed through a plan still counts on it.
     pub unused: bool,
-    /// Why this computer cannot hold the model and still leave half of its
-    /// system memory to everything else, in words, weighed from its total
-    /// memory and the model's files, never from what is free at the moment.
-    /// Stated for a present model of a language runtime that does not fit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cramped: Option<String>,
     /// What loading the model takes now, as the memory broker plans it:
     /// stated for a present model of a language runtime that its build has
     /// read, and not while it is resident; for a present media model, what
@@ -338,12 +338,13 @@ pub struct MemoryPlan {
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     pub catalog_version: String,
-    pub tier: String,
-    pub tier_bytes: u64,
-    /// The ids the tier offers this machine, in the tier's order.
-    pub tier_models: Vec<String>,
-    /// The Server still installs a runtime the tier and its models wait
-    /// on; the tier settles once every one is in or has failed.
+    /// The model the catalogue recommends for this computer for each role,
+    /// by role; a first run downloads them.
+    pub recommended: std::collections::BTreeMap<String, String>,
+    /// The bytes of the recommended models' files.
+    pub recommended_bytes: u64,
+    /// The Server still installs a runtime the recommendation and its
+    /// models wait on; it settles once every one is in or has failed.
     pub runtimes_installing: bool,
     pub vision_model: Option<String>,
     pub models: Vec<CatalogModel>,

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use authority::secrets::KeychainStore;
 use axum::Router;
 use contract::events::{AttachedHello, SandboxReport};
+use contract::names::BOOTSTRAP_ACCOUNT;
 use fence::{Fence, FenceOptions};
 use hyper::Method;
 use jshost::worker::Worker;
@@ -17,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use toolkit::ids::random_hex;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 use super::model::word;
 use crate::discovery::read_discovery;
 use crate::log::LocalLog;
@@ -32,10 +33,10 @@ async fn probe_alone(data_root: &Path) -> Result<SandboxReport, String> {
     let service = format!("hearthscale-probe ({})", data_root.display());
     let credential = KeychainStore::new(service.clone());
     credential
-        .set("bootstrap", &random_hex(16))
+        .set(BOOTSTRAP_ACCOUNT, &random_hex(16))
         .map_err(|e| e.to_string())?;
     let report = probe_with(data_root, service).await;
-    let _ = credential.delete("bootstrap");
+    let _ = credential.delete(BOOTSTRAP_ACCOUNT);
     report
 }
 
@@ -84,7 +85,7 @@ pub async fn sandbox(data_root: PathBuf, verb: Option<String>) -> Outcome {
         Some(_) => return Err("usage: hearthscale sandbox <status | setup>".into()),
     }
     let report = if read_discovery(&data_root).is_some() {
-        with_daemon(&data_root, |client, _| async move {
+        with_daemon(&Target::local(data_root.clone()), |client, _| async move {
             let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
             Ok(hello.sandbox)
         })

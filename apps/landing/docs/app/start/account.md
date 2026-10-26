@@ -45,4 +45,6 @@ The desktop app cannot find computers automatically on a local network without i
 
 **Sign out** on the Account tab asks you to confirm, then removes this computer from your account until you sign in again. In the Server window, **Account → Unlink** removes the Server from your account.
 
+A link lasts one year. After that, the computer is no longer in your account, and the Account tab offers sign-in again; signing in links it for another year. A Server links again from its own **Account** page.
+
 To stop a computer from using a Server's models, choose **Revoke** beside it in **API & access → Connected surfaces** on the Server. Signing out and revoking do different things: your account helps your computers find one another, and the Server's approval lets a computer connect.

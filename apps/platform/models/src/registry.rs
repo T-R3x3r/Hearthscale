@@ -10,20 +10,22 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use authority::secrets::{KeychainStore, iroh_secret};
+use authority::secrets::{KeychainStore, hex_key};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
-    AppCards, AppEffective, AppEffectiveModel, Automatic, CardState, CompletionDelta, Effective,
+    AppCards, AppEffective, AppEffectiveModel, CardState, CompletionDelta, Effective,
     EffectiveModel, MODEL_KINDS, ModelCard, ModelEvent, ModelSource, ModelsAnswer, ProviderKind,
-    ProviderStatus, ProviderSummary, RemoteServer, Roles, UTILITY, model_kind,
+    ProviderStatus, ProviderSummary, Recommended, RemoteServer, Roles, UTILITY, model_kind,
 };
 use contract::session::{ModelLocation, Usage};
 use futures_util::future::join_all;
 use indexmap::IndexMap;
+use iroh::{EndpointId, SecretKey};
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
 use tokio::sync::mpsc;
@@ -31,10 +33,10 @@ use tokio_util::sync::CancellationToken;
 use toolkit::files::atomic_write;
 
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
-use crate::dial::{EngineDial, dial};
+use crate::dial::{Dial, dial};
 use crate::hearthd::{
-    EngineLink, LOOPBACK_PORT, LinkError, LinkEvents, ModelCatalog, Residency, cards_of, cramped,
-    endpoint_id_of, hello, vision_rows,
+    EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
+    Residency, cards_of, endpoint_id_of, hello, recommended, vision_rows,
 };
 use crate::http::{Answer, Http};
 use crate::openai::{
@@ -223,7 +225,7 @@ struct State {
     checked_at: u64,
     has_key: bool,
     link: Option<EngineLink>,
-    dial: Option<Arc<EngineDial>>,
+    dial: Option<Arc<Dial>>,
     /// Whether a dial of a paired Server that did not answer waits to run.
     redialing: bool,
     endpoint_id: Option<String>,
@@ -237,38 +239,37 @@ struct State {
     /// catalogue order.
     vision_model: Option<String>,
     vision_rows: Vec<(String, String)>,
-    /// The cards a Server says this computer cannot hold with room to
-    /// spare, which the Automatic pick passes over, with its words why.
-    cramped: HashMap<String, String>,
+    /// The card a Server recommends for its computer for each role, by
+    /// role.
+    recommended: HashMap<String, String>,
 }
 
 /// What a window reads of one provider: its row without the time of its
-/// last check, its cards, and the cards it says this computer cannot hold
-/// with room to spare, with its words why.
+/// last check, its cards, and the card it recommends for each role.
 #[derive(PartialEq)]
 struct Seen {
     row: ProviderSummary,
     cards: Vec<ModelCard>,
-    cramped: Vec<(String, String)>,
+    recommended: Vec<(String, String)>,
 }
 
 impl State {
     /// What a window reads of the provider right now, so a probe that moved
     /// nothing emits nothing.
     fn seen(&self) -> Seen {
-        let mut cramped: Vec<(String, String)> = self
-            .cramped
+        let mut recommended: Vec<(String, String)> = self
+            .recommended
             .iter()
-            .map(|(id, words)| (id.clone(), words.clone()))
+            .map(|(role, card)| (role.clone(), card.clone()))
             .collect();
-        cramped.sort();
+        recommended.sort();
         Seen {
             row: ProviderSummary {
                 checked_at: 0,
                 ..self.wire()
             },
             cards: self.cards.clone(),
-            cramped,
+            recommended,
         }
     }
 
@@ -574,9 +575,7 @@ impl Inner {
 
     /// The card a request of a kind runs on, and where the choice came
     /// from: the session's own model, the card the person gave the app, the
-    /// role of the kind, then, for an agent, the models its author
-    /// recommends, then the first usable card that meets the need, in
-    /// catalogue order. A card a person chose is never replaced: an
+    /// role of the kind, then the recommended card of `recommended`. A card a person chose is never replaced: an
     /// unusable one refuses in words. A kind of none is the utility role.
     fn choose(&self, kind: Option<ModelKind>, context: Context<'_>) -> Choice {
         let Some(kind) = kind else {
@@ -627,17 +626,16 @@ impl Inner {
                 ModelSource::Role,
             );
         }
-        if let Some(card) = self.automatic(&need) {
-            return Ok((card, ModelSource::Automatic));
+        if let Some(card) = self.recommended(&need, need.kind.as_str()) {
+            return Ok((card, ModelSource::Recommended));
         }
         Err(self.unmet(&need, context.agent))
     }
 
     /// Why no card meets a need, in words, with what the person does about
-    /// it: the Server on this computer is not running, the cards that meet
-    /// it leave too little room for everything else, the one that meets it
-    /// is still downloading, none is on this computer yet, or no provider
-    /// offers one.
+    /// it: the Server on this computer is not running, the one that meets
+    /// it is still downloading, none is on this computer yet, or no
+    /// provider offers one.
     fn unmet(&self, need: &Need, agent: Option<&AgentDefinition>) -> String {
         let subject = match agent {
             Some(agent) => format!("{} needs {}", agent.name, need.words()),
@@ -648,14 +646,6 @@ impl Inner {
             return format!(
                 "{subject}, and the Server on this computer is not running. Start it in Settings, Providers."
             );
-        }
-        let cramped = self
-            .offered(need.kind)
-            .iter()
-            .filter(|card| need.met_by(card))
-            .find_map(|card| self.cramped_words(&card.id).map(String::from));
-        if let Some(words) = cramped {
-            return format!("{subject}. {words}");
         }
         let met: Vec<&ModelCard> = self.cards().filter(|card| need.met_by(card)).collect();
         if let Some(card) = met.iter().find(|c| c.state == CardState::Downloading) {
@@ -684,52 +674,51 @@ impl Inner {
         format!("{subject}, and no provider offers one. Add a provider in Settings, Providers.")
     }
 
-    /// The card the daemon's own rule picks for a need, among the usable
-    /// cards that meet it, by `first_roomy`.
-    fn automatic(&self, need: &Need) -> Option<ModelCard> {
-        let offered = self
-            .offered(need.kind)
+    /// The card a need runs on while no one chose one, among the usable
+    /// cards that meet it in catalogue order: the first an agent's author
+    /// recommends, else the one a Server recommends for its computer for
+    /// `role`, this computer's own Server first, else the first.
+    fn recommended(&self, need: &Need, role: &str) -> Option<ModelCard> {
+        let mut offered = self.meeting(need);
+        let authors = need.recommend.iter().find_map(|name| {
+            offered
+                .iter()
+                .position(|card| card.id.split_once('/').map(|(_, model)| model) == Some(name))
+        });
+        let at = authors
+            .or_else(|| self.servers_pick(&offered, role))
+            .unwrap_or(0);
+        (at < offered.len()).then(|| offered.swap_remove(at))
+    }
+
+    /// The usable cards that meet a need, in catalogue order.
+    fn meeting(&self, need: &Need) -> Vec<ModelCard> {
+        self.offered(need.kind)
             .into_iter()
             .filter(|card| need.met_by(card))
-            .map(|card| (card.id.clone(), card));
-        self.first_roomy(offered, &need.recommend)
+            .collect()
     }
 
-    /// The daemon's own rule over candidates in catalogue order, each named
-    /// by its card id: the first one an agent's author recommends, else the
-    /// first. A candidate whose Server says this computer cannot hold it
-    /// with room to spare is passed over.
-    fn first_roomy<T>(
-        &self,
-        candidates: impl IntoIterator<Item = (String, T)>,
-        recommend: &[String],
-    ) -> Option<T> {
-        let mut roomy: Vec<(String, T)> = candidates
-            .into_iter()
-            .filter(|(id, _)| self.cramped_words(id).is_none())
-            .collect();
-        let at = recommend
-            .iter()
-            .find_map(|name| {
-                roomy
-                    .iter()
-                    .position(|(id, _)| id.split_once('/').map(|(_, model)| model) == Some(name))
-            })
-            .unwrap_or(0);
-        (at < roomy.len()).then(|| roomy.swap_remove(at).1)
-    }
-
-    /// The words of a card's Server why this computer cannot hold it with
-    /// room to spare, or none where it can.
-    fn cramped_words(&self, id: &str) -> Option<&String> {
-        self.states.values().find_map(|state| state.cramped.get(id))
+    /// Where among `offered` the card a Server recommends for `role`
+    /// stands, this computer's own Server first.
+    fn servers_pick(&self, offered: &[ModelCard], role: &str) -> Option<usize> {
+        let local = self.states.get(LOCAL_ENGINE_ID).into_iter();
+        local
+            .chain(self.states.values())
+            .filter_map(|state| state.recommended.get(role))
+            .find_map(|card| offered.iter().position(|c| c.id == *card))
     }
 
     /// The utility role over the chat choice of the same context: the
-    /// utility model the person set, used alone, or else that chat card.
+    /// utility model the person set, used alone, else the one a Server
+    /// recommends for the role, else that chat card.
     fn utility(&self, chat: Choice) -> Choice {
         let Some(set) = self.file.roles.get(UTILITY) else {
-            return chat.map(|(card, _)| (card, ModelSource::Automatic));
+            let mut offered = self.meeting(&Need::of(ModelKind::Chat, None));
+            if let Some(at) = self.servers_pick(&offered, UTILITY) {
+                return Ok((offered.swap_remove(at), ModelSource::Recommended));
+            }
+            return chat.map(|(card, _)| (card, ModelSource::Recommended));
         };
         match self.usable_chat(set) {
             Ok(card) => Ok((card, ModelSource::Role)),
@@ -873,7 +862,7 @@ impl Registry {
     }
 
     pub async fn close(&self) {
-        let dials: Vec<Arc<EngineDial>> = {
+        let dials: Vec<Arc<Dial>> = {
             let mut inner = self.lock();
             inner
                 .states
@@ -954,7 +943,7 @@ impl Registry {
             hold: Arc::new(Hold::default()),
             vision_model: None,
             vision_rows: Vec::new(),
-            cramped: HashMap::new(),
+            recommended: HashMap::new(),
             record,
         };
         inner.states.insert(state.record.id.clone(), state);
@@ -1120,10 +1109,13 @@ impl Registry {
                 transcription: effective(Some(ModelKind::Transcription)),
                 utility: effective(None),
             },
-            automatic: {
-                let of =
-                    |kind: ModelKind| inner.automatic(&Need::of(kind, None)).map(|card| card.id);
-                Automatic {
+            recommended: {
+                let of = |kind: ModelKind| {
+                    inner
+                        .recommended(&Need::of(kind, None), kind.as_str())
+                        .map(|card| card.id)
+                };
+                Recommended {
                     chat: of(ModelKind::Chat),
                     embedding: of(ModelKind::Embedding),
                     rerank: of(ModelKind::Rerank),
@@ -1381,6 +1373,14 @@ impl Registry {
         if kind == ProviderKind::Hearthd && endpoint_id.is_none() {
             return Err("a paired Server states its endpoint id".into());
         }
+        let endpoint_id = match endpoint_id {
+            Some(id) => Some(
+                EndpointId::from_str(id.trim())
+                    .map_err(|_| format!("\"{id}\" is not an endpoint id"))?
+                    .to_string(),
+            ),
+            None => None,
+        };
         if kind == ProviderKind::OpenaiCompatible && !truthy(body.get("baseUrl")) {
             return Err("a base URL is required".into());
         }
@@ -1391,6 +1391,7 @@ impl Registry {
             Some(_) => format!(
                 "hearthd-{}",
                 endpoint_id
+                    .as_deref()
                     .unwrap_or("")
                     .chars()
                     .take(8)
@@ -1675,8 +1676,9 @@ impl Registry {
 
     /// The vision model that describes pictures for a card: the card itself
     /// when it sees, else this device's own Server's image describer, the
-    /// one the person chose there or else the one the Automatic rule picks
-    /// among the vision models on the computer; none when neither answers.
+    /// one the person chose there, else the one it recommends among the
+    /// vision models on the computer, else the first; none when neither
+    /// answers.
     /// Answers its card id and the name it shows under.
     pub fn vision_target(
         &self,
@@ -1695,7 +1697,7 @@ impl Registry {
         if state.status != ProviderStatus::Ready {
             return None;
         }
-        let rows = state
+        let mut rows: Vec<(String, String)> = state
             .vision_rows
             .iter()
             .filter(|(model, _)| {
@@ -1704,14 +1706,15 @@ impl Registry {
                     .as_ref()
                     .is_none_or(|chosen| chosen == model)
             })
-            .map(|(model, label)| {
-                let card = format!("{LOCAL_ENGINE_ID}/{model}");
-                (card.clone(), (card, label.clone()))
-            });
-        match state.vision_model {
-            Some(_) => rows.map(|(_, row)| row).next(),
-            None => inner.first_roomy(rows, &[]),
-        }
+            .map(|(model, label)| (format!("{LOCAL_ENGINE_ID}/{model}"), label.clone()))
+            .collect();
+        let at = state
+            .recommended
+            .get("vision")
+            .filter(|_| state.vision_model.is_none())
+            .and_then(|card| rows.iter().position(|(id, _)| id == card))
+            .unwrap_or(0);
+        (at < rows.len()).then(|| rows.swap_remove(at))
     }
 
     /// One description of a picture by a vision model, capped at
@@ -1997,10 +2000,15 @@ impl Registry {
         let Some(remote) = remote else {
             return false;
         };
-        let dialled = match iroh_secret(&self.options.secrets) {
-            Ok(secret) => dial(&secret, &remote.endpoint_id)
-                .await
-                .map_err(|f| f.close_reason),
+        let dialled = match hex_key(&self.options.secrets, "iroh-secret") {
+            Ok(key) => dial(
+                SecretKey::from_bytes(&key),
+                &remote.endpoint_id,
+                IROH_ALPN.as_bytes(),
+                MDNS_SERVICE,
+            )
+            .await
+            .map_err(|f| f.close_reason),
             Err(_) => Err(None),
         };
         let dialled = match dialled {
@@ -2184,7 +2192,7 @@ impl LinkEvents for Sink {
         let moved = registry.with_state(&self.id, self.serial, |s| {
             let before = s.seen();
             s.cards = cards_of(&s.record.id, s.record.location(), catalog);
-            s.cramped = cramped(&s.record.id, catalog);
+            s.recommended = recommended(&s.record.id, catalog);
             s.vision_model = catalog.vision_model.clone();
             s.vision_rows = vision_rows(catalog);
             s.status = ProviderStatus::Ready;

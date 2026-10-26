@@ -15,10 +15,15 @@ and requests to the api and to `POSTHOG_HOST` (with its assets host for
 PostHog Cloud EU), where the site's analytics send.
 
 `src/market/` is the Marketplace's registry: a five-minute poll of each
-publisher's GitHub releases (`GITHUB_TOKEN`), the scan that withholds a
-failing version, and build verification in `GITHUB_VERIFY_REPO` through
+publisher's GitHub releases (`GITHUB_TOKEN`), an hourly count of how many
+times GitHub served each entry's zips over every release, the scan that
+withholds a failing version, and build verification in `GITHUB_VERIFY_REPO` through
 the GitHub App (`GITHUB_APP_SLUG`, `GITHUB_VERIFY_TOKEN`). `/api/reports`
 stores the Servers' weekly performance reports, one row per model.
+`/api/market` answers each entry with that count as `downloads` and the
+mean and count of the accounts' ratings as `rating`; a signed-in account
+gives an entry one to five stars through `/api/market/<id>/rating`, and
+the entry's publisher rates none of their own.
 
 `/api/telemetry` takes batches of usage events from the desktop clients
 and the Servers, checks each against `@hearthscale/contract`'s
@@ -89,8 +94,10 @@ Limited requests return 429 for new and existing email addresses alike. A
 refused resend preserves the current code and displays the limit message.
 
 Web sessions last 90 days, renew daily with activity and need ten-minute
-freshness for account deletion. Linked-device tokens remain in the OS keychain
-until unlinked or revoked; web sign-out does not unlink the device.
+freshness for account deletion. A linked device's token reads the directory
+for a year from the link, or until the device is unlinked or revoked; it
+stays in the OS keychain until the daemon reads a 401 with it. Re-linking
+starts the year again, and web sign-out does not unlink the device.
 
 The API trusts only loopback proxies. Caddy trusts the local Cloudflare Tunnel
 for `CF-Connecting-IP` and replaces the upstream `X-Forwarded-For` with the

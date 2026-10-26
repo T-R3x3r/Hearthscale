@@ -7,6 +7,8 @@
 
 use std::io::Write;
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::memory::Claim;
@@ -34,6 +36,10 @@ pub enum Record {
         /// The system memory the runtime held of its own beside its
         /// buffers once loaded, in MiB, where the system reported it.
         base_mib: Option<u64>,
+        /// The graphics memory the runtime took of its own on each device
+        /// beside its buffers, in MiB, where the load had no projector.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        contexts: Option<BTreeMap<String, u64>>,
     },
     #[serde(rename_all = "camelCase")]
     Completion {

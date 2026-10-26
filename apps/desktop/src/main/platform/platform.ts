@@ -1,3 +1,5 @@
+import type { ChildProcess } from 'node:child_process';
+
 /** The argument the OS's start at sign-in carries, so the client knows
  *  such a start from one the person made. */
 export const LOGIN_ARG = '--login';
@@ -66,12 +68,56 @@ export interface Combination {
   key: KeyName | string;
 }
 
-/** The client's per-OS paths, its start at sign-in and its reach into
- *  other programs, one implementation per operating system. */
+/** A sense of the computer whose reach the OS decides. */
+export type Sense = 'microphone' | 'system-sound' | 'screen' | 'overlay';
+
+/** How the window's caption buttons are drawn: by the page over the
+ *  system's overlay, which keeps the pointer (`page`); by the overlay in
+ *  the caption ink (`system`); or as the system's own buttons on the left
+ *  (`traffic-lights`). */
+export type Caption = 'page' | 'system' | 'traffic-lights';
+
+/** What differs per operating system, one implementation for each. */
 export interface Platform {
-  /** The client's folder, `Hearthscale/desktop` in the OS's per-user
-   *  app-data location; the shared folder sits beside it. */
-  dataDir(): string;
+  /** The OS family, as the usage events name it. */
+  readonly os: 'windows' | 'macos' | 'linux';
+  /** The OS's name in words. */
+  readonly name: string;
+  /** The one Hearthscale folder in the OS's per-user app-data location,
+   *  which holds a folder for each program of the product. */
+  productRoot(): string;
+  /** A program's file name from its name. */
+  programFile(name: string): string;
+  /** The Server app's program, under the folder its bundler writes. */
+  readonly serverProgram: string;
+  /** The tray icon's file among the resources: the mark, or the mark with
+   *  the red dot it carries while an app captures or acts. */
+  trayIcon(sensing: boolean): string;
+  readonly caption: Caption;
+  /** Names the client to the OS for its notifications, by the id its
+   *  installer registers. */
+  nameForNotifications(appId: string): void;
+  /** Whether the Server keeps its inference token in an owner-only file
+   *  in its data root rather than in the keychain. */
+  readonly serverTokenInFile: boolean;
+  /** Whether a child is spawned `detached`, as the leader of its own
+   *  process group, so `killTree` reaches everything it starts. */
+  readonly childLeadsGroup: boolean;
+  /** Ends a child and every process under it; resolves once the kill has
+   *  been carried out. */
+  killTree(child: ChildProcess): Promise<void>;
+  /** A folder's face as the system's file manager draws it, as a picture
+   *  address; null where the system answers none. */
+  folderIcon(path: string): Promise<string | null>;
+  /** The system's name for its release, in the form the Server's reports
+   *  give it; null where the system states none. */
+  systemVersion(): Promise<string | null>;
+  /** Why a sense is not available here; null where it is. */
+  senseReason(sense: Sense): string | null;
+  /** The text selected anywhere on the desktop, where the OS keeps it. */
+  selection(): string;
+  /** The modifier of the system's own shortcuts, such as paste. */
+  readonly commandKey: 'ctrl' | 'meta';
   /** Whether the OS opens the client when the person signs in. */
   opensAtLogin(): Promise<boolean>;
   /** Registers the client's start at sign-in, or removes it. */
@@ -83,15 +129,4 @@ export interface Platform {
   startedAtLogin(): boolean;
   /** Other programs, opened at the first call. */
   desktop(): Desktop;
-}
-
-export async function loadPlatform(): Promise<Platform> {
-  switch (process.platform) {
-    case 'win32':
-      return (await import('./windows/index.ts')).platform;
-    case 'darwin':
-      return (await import('./macos/index.ts')).platform;
-    default:
-      return (await import('./linux/index.ts')).platform;
-  }
 }

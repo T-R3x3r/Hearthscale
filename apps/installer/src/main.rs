@@ -337,7 +337,6 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
             total_mib: 10267,
         }],
         memory_mib: 32_768,
-        tier: "mid".to_string(),
         pack: Some(Pack {
             name: "llama.cpp-win32-x64-cuda".to_string(),
             selection: "llama.cpp-win32-x64-cuda@b10825".to_string(),

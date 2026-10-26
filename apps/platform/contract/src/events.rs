@@ -307,6 +307,9 @@ pub enum PlatformEvent {
     /// An ask outside any session opened or closed.
     #[serde(rename = "ask.changed")]
     AskChanged,
+    /// A computer was paired with this one or unpaired.
+    #[serde(rename = "remote.changed")]
+    RemoteChanged,
     /// An attachment reported what its window shows.
     #[serde(rename = "workspace.changed")]
     WorkspaceChanged {

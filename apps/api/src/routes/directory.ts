@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Router } from 'express';
-import { eq, and, isNull } from 'drizzle-orm';
-import { linkedDevice, user } from '@hearthscale/db';
+import { eq, and } from 'drizzle-orm';
+import { linkedDevice, liveLink, user } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { usageIdOf } from '../telemetry/usage-id.js';
 
@@ -9,6 +9,7 @@ import { usageIdOf } from '../telemetry/usage-id.js';
  * The directory, read with a device token.
  * Discovery only: the listing carries public keys and names, never authority
  * — connecting to a listed device still passes its grant check and consent.
+ * A link that was revoked or has ended reads nothing and is listed nowhere.
  */
 export const directoryRouter: Router = Router();
 
@@ -30,7 +31,7 @@ async function resolveDevice(authorization: string | undefined): Promise<Caller 
     .select({ id: linkedDevice.id, userId: linkedDevice.userId, accountName: user.name })
     .from(linkedDevice)
     .innerJoin(user, eq(user.id, linkedDevice.userId))
-    .where(and(eq(linkedDevice.tokenHash, tokenHash), isNull(linkedDevice.revokedAt)));
+    .where(and(eq(linkedDevice.tokenHash, tokenHash), liveLink));
   return rows[0] ?? null;
 }
 
@@ -43,7 +44,7 @@ directoryRouter.get('/directory/devices', async (req, res) => {
   const rows = await db
     .select()
     .from(linkedDevice)
-    .where(and(eq(linkedDevice.userId, self.userId), isNull(linkedDevice.revokedAt)))
+    .where(and(eq(linkedDevice.userId, self.userId), liveLink))
     .orderBy(linkedDevice.createdAt);
 
   return res.json({

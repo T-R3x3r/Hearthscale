@@ -23,7 +23,7 @@ use axum::{Extension, Json, Router};
 use chrono::{SecondsFormat, Utc};
 use contract::authority::{Grant, PermissionLevel, Right};
 use contract::principal::PrincipalRef;
-use contract::session::AskAnswer;
+use contract::session::{AskAnswer, AskKind, CoreAskKind};
 use contract::surface::ErrorCode;
 use ports::{Log, LogLevel};
 use serde_json::{Value, json};
@@ -133,6 +133,17 @@ async fn answer(
         Ok(answer) => answer,
         Err(words) => return invalid(words),
     };
+    let pairing = consent
+        .asks
+        .list()
+        .iter()
+        .any(|ask| ask.id == id && ask.kind == AskKind::Core(CoreAskKind::Pair));
+    if pairing && (caller.attachment.peer.is_some() || !caller.attachment.commands) {
+        return refused(
+            ErrorCode::Refused,
+            "a pairing is confirmed in a Hearthscale window on this computer",
+        );
+    }
     match consent.asks.answer(&id, answer, caller.principal) {
         Ok(true) => Json(json!({ "answered": true })).into_response(),
         Ok(false) => refused(ErrorCode::NotFound, "no open ask with this id and option"),

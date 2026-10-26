@@ -23,6 +23,10 @@ pub struct ModelFile {
     pub size_bytes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
+    /// Where the file lies outside the library, in another app's folder:
+    /// the Server reads it in place and never writes or removes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<PathBuf>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -85,13 +89,24 @@ pub struct ModelRecord {
     pub added_at: u64,
 }
 
+/// The models recommended for one kind of computer: one whose largest
+/// graphics device, or on a Mac whose shared memory, holds at least
+/// `device_mib`, by the role each serves.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recommendation {
+    pub device_mib: u64,
+    pub models: BTreeMap<String, String>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
     pub catalog_version: String,
-    /// Tier name → the curated ids a machine of that size is offered,
-    /// which is what its first run downloads.
-    pub tiers: BTreeMap<String, Vec<String>>,
+    /// The models recommended for each kind of computer, the kind with the
+    /// most memory first: a computer takes the first its memory meets, and
+    /// its first run downloads them.
+    pub recommended: Vec<Recommendation>,
     pub models: Vec<ModelRecord>,
 }
 
@@ -111,7 +126,7 @@ pub fn dir(id: &str) -> PathBuf {
 }
 
 pub fn file_path(id: &str, file: &ModelFile) -> PathBuf {
-    dir(id).join(&file.path)
+    file.at.clone().unwrap_or_else(|| dir(id).join(&file.path))
 }
 
 pub(crate) fn record_file(id: &str) -> PathBuf {
@@ -312,11 +327,24 @@ pub fn is_draft(record: &ModelRecord) -> bool {
     record.role.starts_with("draft-")
 }
 
+/// A LoRA adapter, which loads on its base model through the base's
+/// settings; never a model of its own.
+pub fn is_adapter(record: &ModelRecord) -> bool {
+    record.role == "adapter"
+}
+
+/// Weights that load only beside another model: a draft or an adapter.
+pub fn is_auxiliary(record: &ModelRecord) -> bool {
+    is_draft(record) || is_adapter(record)
+}
+
 /// Whether a role is served by a language runtime: the chat roles, the
-/// vector roles and the draft weights beside them.
+/// vector roles and the draft weights and adapters beside them.
 pub fn text_role(role: &str) -> bool {
-    matches!(role, "chat" | "utility" | "vision" | "embedding" | "rerank")
-        || role.starts_with("draft-")
+    matches!(
+        role,
+        "chat" | "utility" | "vision" | "embedding" | "rerank" | "adapter"
+    ) || role.starts_with("draft-")
 }
 
 pub fn asset_path(record: &ModelRecord, part: &str) -> Option<PathBuf> {
@@ -364,7 +392,8 @@ fn validate_structure(record: &ModelRecord, checksummed: bool) -> Result<()> {
         }
         if file.path.split('/').any(|segment| !safe_segment(segment))
             || !seen.insert(file.path.to_lowercase())
-            || (checksummed && file.sha256.is_none())
+            || file.at.as_ref().is_some_and(|at| !at.is_absolute())
+            || (checksummed && file.sha256.is_none() && file.at.is_none())
             || file.sha256.as_ref().is_some_and(|sha| {
                 sha.len() != 64 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
             })
@@ -403,6 +432,15 @@ pub fn write_record(mut record: ModelRecord) -> Result<ModelRecord> {
     validate(&record)?;
     if record.format == "gguf" && text_role(&record.role) && weights_path(&record).is_some() {
         let info = gguf_info(&record)?;
+        let adapter = info.general_type.as_deref() == Some("adapter");
+        anyhow::ensure!(
+            adapter == is_adapter(&record),
+            if adapter {
+                "This GGUF holds a LoRA adapter, not a model of its own"
+            } else {
+                "This GGUF holds a model, not a LoRA adapter"
+            }
+        );
         if is_draft(&record) {
             anyhow::ensure!(
                 info.draft_type == Some(record.role.as_str()),

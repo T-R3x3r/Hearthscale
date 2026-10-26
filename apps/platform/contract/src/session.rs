@@ -30,6 +30,10 @@ pub enum CoreAskKind {
     Terminal,
     #[serde(rename = "app.dev")]
     AppDev,
+    /// A computer that asks to drive this one; only a desktop window on
+    /// this computer answers it.
+    #[serde(rename = "pair")]
+    Pair,
     #[serde(rename = "sandbox.violation")]
     SandboxViolation,
     /// The agent's own question to the person, which grants nothing.
@@ -158,6 +162,10 @@ pub struct AskFacts {
     pub scopes: Option<Vec<String>>,
     pub login: Option<String>,
     pub authorization_endpoint: Option<String>,
+    /// On a `pair` card: the computer that asks to drive this one, by its
+    /// name and its endpoint id.
+    pub computer: Option<String>,
+    pub endpoint_id: Option<String>,
 }
 
 #[skip_serializing_none]
@@ -351,6 +359,36 @@ pub struct MentionItem {
     pub name: String,
     pub title: Option<String>,
     pub mime_type: Option<String>,
+}
+
+/// `POST /sessions/import`: a conversation another AI app kept, as its
+/// words. It becomes a conversation of `app` whose agent reads its history
+/// as its own, the replies shown as written by the model `source` names.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ConversationImport {
+    pub app: String,
+    pub title: String,
+    /// The app it comes from, by the name the person knows it by.
+    pub source: String,
+    /// The person's messages and the replies in turn, the person's first.
+    pub messages: Vec<ImportedMessage>,
+}
+
+/// One message of an imported conversation.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ImportedMessage {
+    pub role: ImportedRole,
+    pub text: String,
+    /// The model that wrote a reply, as the other app names it.
+    pub model: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ImportedRole {
+    User,
+    Assistant,
 }
 
 /// Where the composer's menus look: a session, or before a conversation's

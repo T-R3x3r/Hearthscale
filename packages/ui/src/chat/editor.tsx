@@ -57,6 +57,9 @@ export interface PromptEditorHandle {
   clear(): void;
   /** Puts text in place of the draft, the caret at its end. */
   setText(text: string): void;
+  /** Puts text at the caret, a space before it where the caret follows a
+   *  word. */
+  insertText(text: string): void;
   /** Replaces a trigger's range with a chip and the space after it. */
   insertChip(range: { from: number; to: number }, chip: ChipAttrs): void;
   deleteRange(range: { from: number; to: number }): void;
@@ -340,6 +343,12 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
         setText: (text) => {
           editor.commands.setContent(textDraft(text), { emitUpdate: true });
           editor.commands.focus('end');
+        },
+        insertText: (text) => {
+          const { from } = editor.state.selection;
+          const before = editor.state.doc.textBetween(Math.max(0, from - 1), from, ' ', ' ');
+          const spaced = before && !/\s/.test(before) ? ` ${text}` : text;
+          editor.chain().focus().insertContent({ type: 'text', text: spaced }).run();
         },
         insertChip: (range, chip) => {
           editor

@@ -36,9 +36,11 @@ Selection uses the first configured choice:
 2. The app's model for the kind.
 3. The user's default for the kind.
 4. The agent's recommended models meeting its requirements.
-5. Other suitable catalogue models.
+5. The model the Server recommends for its computer for the kind.
+6. Other suitable catalogue models.
 
-Automatic choices in steps 4–5 skip models exceeding Server memory limits.
+Hearthscale ships a list of recommended models for each kind of computer;
+the Server reads its computer's memory and recommends from that list.
 Explicit choices are never replaced; unavailable models return an explanation.
 
 ```javascript
@@ -48,7 +50,7 @@ else console.log(chosen.card, chosen.source);
 ```
 
 `effective(kind)` returns `{ card, source }` with source `app`, `role` or
-`automatic`, or `{ card: null, reason }`. It has no conversation argument
+`recommended`, or `{ card: null, reason }`. It has no conversation argument
 and never returns source `session`.
 
 ## Get a completion from the chat model {#complete-on-the-chat-model}
@@ -66,8 +68,8 @@ for await (const delta of ctx.models.complete({
 }
 ```
 
-`complete` uses the app's chat model, the user's default chat model or an
-automatic choice with enough memory. It ignores conversation selections and
+`complete` uses the app's chat model, the user's default chat model or the
+recommended chat model. It ignores conversation selections and
 agent requirements, so it can differ from `effective('chat')`.
 
 Deltas contain `{ text, reasoning? }`. The final delta is

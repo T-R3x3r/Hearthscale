@@ -111,6 +111,13 @@ peers/       rooms for apps over iroh and the routes under
              from an endpoint that accepts nothing, whose place the member
              keeps in `rooms.json` and takes up again after a drop or a
              restart; no message kept
+remote/      the platform's API over iroh for paired computers: an
+             endpoint with a key of its own, found on the network over
+             mDNS, that serves the router to each computer in
+             `paired.json`, request by request while it stays paired, and
+             to any other computer `POST /pair`, whose card only a window
+             here answers; the routes under /remote; the list of the
+             computers this one drives, `remotes.json`
 index/       the shared index in `search.db`: each app's documents cut
              into passages, their words in FTS5 and their vectors from
              the app's embedding card on a Hearthscale Server, the search
@@ -143,9 +150,14 @@ account/     the account link and the routes under /account: the state
 hearthp/     the binary and the `hearthscale` command: `serve` boots the
              data root, builds the crates, runs the harness on the ladder
              and serves the api's router, `--dev` admitting dev-links;
-             `sandbox`, `fsck`, `logs`, `pack`, `publish` and `import` run
-             alone; every other command attaches to the running daemon
-             through the discovery file and the bootstrap token. Its build
+             `sandbox`, `fsck`, `logs`, `pack`, `publish`, `import`,
+             `backup`, `restore` and `pair` with an endpoint id run alone,
+             `backup` and `restore` carrying a profile to another computer
+             without this computer's discovery, lock, logs, runs, staging,
+             pairings and keychain secrets; every other command
+             attaches to the running daemon through the discovery file and
+             the bootstrap token, or with `--on` to a paired computer's
+             daemon over iroh as its peer. Its build
              places beside it the kit every view loads, as `ui/`, and
              esbuild, which `pack` and `dev` bundle with and `pack` reads
              a bundled MCP server's imports with, refusing each Node

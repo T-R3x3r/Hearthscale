@@ -5,13 +5,15 @@
 //! names that host, which is its own consent fact, and always refused on
 //! a port of the platform's own on this computer. `fetch` is one request
 //! with the result whole; `connect` is a TCP or TLS stream, `start_tls` an
-//! upgrade of the same socket after the app's protocol exchange. No
-//! protocol parser lives here. One local log line names each handle by its
+//! upgrade of the same socket after the app's protocol exchange, and
+//! `listen` a port of this computer's loopback the manifest declares,
+//! whose accepted streams are relayed the same way. No protocol parser
+//! lives here. One local log line names each handle by its
 //! id, destination and local port.
 
 use std::collections::HashMap;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -30,7 +32,7 @@ use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
 use rustls_platform_verifier::BuilderVerifierExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
-use tokio::net::TcpStream;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsConnector;
@@ -151,6 +153,9 @@ enum Phase {
     Plain,
     Tls,
     Upgrading,
+    /// A stream a program on this computer opened to a port the app
+    /// listens on, which never upgrades.
+    Accepted,
 }
 
 /// The read side of a stream, pumped to the host until it is stopped.
@@ -179,7 +184,9 @@ pub struct Relay {
     log: Arc<dyn Log>,
     daemon_port: u16,
     handles: Handles,
-    next: AtomicU64,
+    /// By the environment instance and the id the backend chose.
+    listeners: Mutex<HashMap<(String, String), JoinHandle<()>>>,
+    next: Arc<AtomicU64>,
 }
 
 /// One answer of a fetch, before its redirect is followed.
@@ -196,7 +203,8 @@ impl Relay {
             log,
             daemon_port,
             handles: Arc::default(),
-            next: AtomicU64::new(1),
+            listeners: Mutex::default(),
+            next: Arc::new(AtomicU64::new(1)),
         }
     }
 
@@ -351,7 +359,7 @@ impl Relay {
             closed: AtomicBool::new(false),
         });
         locked(&self.handles).insert(id.clone(), handle.clone());
-        self.attach(&handle, read);
+        attach(&self.handles, &self.log, &handle, read);
         self.log.write(
             &format!("app:{app}"),
             LogLevel::Info,
@@ -364,53 +372,83 @@ impl Relay {
         Ok(Conn { conn: id, state })
     }
 
-    /// Pumps a stream's reads to the host. Reads pause while the host has
-    /// more queued than the bound; a drained answer resumes them.
-    fn attach(&self, handle: &Arc<Handle>, mut read: ReadHalf<Stream>) {
-        let (stop, mut stopped) = oneshot::channel();
-        let pumped = handle.clone();
+    /// Listens on a port of this computer's loopback that the manifest
+    /// declares, under the id the backend chose, owned by the environment
+    /// instance that opened it. Each stream a program opens to it is
+    /// announced as `net.accepted` and then relayed as any other.
+    pub async fn listen(
+        &self,
+        (app, instance): (&str, &str),
+        (listener, port): (&str, u16),
+        declared: &[u16],
+        emit: Emit,
+    ) -> Result<(), String> {
+        if !declared.contains(&port) {
+            return Err(format!(
+                "port {port} is not one \"environment.listen\" declares"
+            ));
+        }
+        let key = (instance.to_string(), listener.to_string());
+        if locked(&self.listeners).contains_key(&key) {
+            return Err(format!("{listener} already listens"));
+        }
+        let socket = TcpListener::bind(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port))
+            .await
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::AddrInUse => {
+                    format!("listen EADDRINUSE: address already in use 127.0.0.1:{port}")
+                }
+                _ => format!("listen 127.0.0.1:{port}: {e}"),
+            })?;
         let handles = self.handles.clone();
         let log = self.log.clone();
+        let next = self.next.clone();
+        let (named, app_id, owner) = (listener.to_string(), app.to_string(), instance.to_string());
         let task = tokio::spawn(async move {
-            let handle = pumped;
-            let mut buf = vec![0u8; 64 * 1024];
-            loop {
-                while *locked(&handle.queued) > QUEUE_MAX {
-                    tokio::select! {
-                        _ = &mut stopped => return Some(read),
-                        _ = handle.resume.notified() => {}
-                    }
-                }
-                tokio::select! {
-                    _ = &mut stopped => return Some(read),
-                    got = read.read(&mut buf) => match got {
-                        Ok(0) => {
-                            (handle.emit)(NetEvent::End { conn: handle.id.clone() });
-                            ended(&handles, &handle, &*log);
-                            return None;
-                        }
-                        Ok(n) => {
-                            *locked(&handle.queued) += n;
-                            (handle.emit)(NetEvent::Data {
-                                conn: handle.id.clone(),
-                                bytes: STANDARD.encode(&buf[..n]),
-                            });
-                        }
-                        Err(e) => {
-                            (handle.emit)(NetEvent::Error {
-                                conn: handle.id.clone(),
-                                code: error_code(&e).unwrap_or("ERROR").into(),
-                                message: error_code(&e)
-                                    .map_or_else(|| e.to_string(), |code| format!("read {code}")),
-                            });
-                            ended(&handles, &handle, &*log);
-                            return None;
-                        }
-                    }
-                }
+            while let Ok((stream, peer)) = socket.accept().await {
+                let conn = format!("c{}", next.fetch_add(1, Ordering::Relaxed));
+                let (read, write) = tokio::io::split(Either::Left(stream));
+                let handle = Arc::new(Handle {
+                    id: conn.clone(),
+                    app: app_id.clone(),
+                    instance: owner.clone(),
+                    host: peer.to_string(),
+                    phase: Mutex::new(Phase::Accepted),
+                    writer: tokio::sync::Mutex::new(Some(write)),
+                    reader: Mutex::new(None),
+                    queued: Mutex::new(0),
+                    resume: Notify::new(),
+                    emit: emit.clone(),
+                    closed: AtomicBool::new(false),
+                });
+                locked(&handles).insert(conn.clone(), handle.clone());
+                emit(NetEvent::Accepted {
+                    listener: named.clone(),
+                    conn: conn.clone(),
+                });
+                attach(&handles, &log, &handle, read);
+                log.write(
+                    &format!("app:{app_id}"),
+                    LogLevel::Info,
+                    &format!("relay {conn} accepted on {port} from local {}", peer.port()),
+                );
             }
         });
-        *locked(&handle.reader) = Some(Reader { stop, task });
+        locked(&self.listeners).insert(key, task);
+        self.log.write(
+            &format!("app:{app}"),
+            LogLevel::Info,
+            &format!("relay {listener} listens on 127.0.0.1:{port}"),
+        );
+        Ok(())
+    }
+
+    /// Stops a listener accepting; the streams it accepted stay open.
+    pub fn unlisten(&self, listener: &str, instance: &str) {
+        let key = (instance.to_string(), listener.to_string());
+        if let Some(task) = locked(&self.listeners).remove(&key) {
+            task.abort();
+        }
     }
 
     fn own(&self, id: &str, instance: &str) -> Result<Arc<Handle>, String> {
@@ -460,7 +498,7 @@ impl Relay {
                 let (read, write) = tokio::io::split(Either::Right(Box::new(secure)));
                 *handle.writer.lock().await = Some(write);
                 *locked(&handle.phase) = Phase::Tls;
-                self.attach(&handle, read);
+                attach(&self.handles, &self.log, &handle, read);
                 self.log.write(
                     &format!("app:{}", handle.app),
                     LogLevel::Info,
@@ -516,8 +554,16 @@ impl Relay {
         }
     }
 
-    /// Every handle an environment instance holds ends with it.
+    /// Every listener and handle an environment instance holds ends with
+    /// it.
     pub async fn close_all(&self, instance: &str) {
+        locked(&self.listeners).retain(|(owner, _), task| {
+            let kept = owner != instance;
+            if !kept {
+                task.abort();
+            }
+            kept
+        });
         let held: Vec<Arc<Handle>> = locked(&self.handles)
             .values()
             .filter(|h| h.instance == instance)
@@ -533,6 +579,55 @@ impl Relay {
         drop(handle.writer.lock().await.take());
         ended(&self.handles, handle, &*self.log);
     }
+}
+
+/// Pumps a stream's reads to the host. Reads pause while the host has more
+/// queued than the bound; a drained answer resumes them.
+fn attach(handles: &Handles, log: &Arc<dyn Log>, handle: &Arc<Handle>, mut read: ReadHalf<Stream>) {
+    let (stop, mut stopped) = oneshot::channel();
+    let pumped = handle.clone();
+    let handles = handles.clone();
+    let log = log.clone();
+    let task = tokio::spawn(async move {
+        let handle = pumped;
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            while *locked(&handle.queued) > QUEUE_MAX {
+                tokio::select! {
+                    _ = &mut stopped => return Some(read),
+                    _ = handle.resume.notified() => {}
+                }
+            }
+            tokio::select! {
+                _ = &mut stopped => return Some(read),
+                got = read.read(&mut buf) => match got {
+                    Ok(0) => {
+                        (handle.emit)(NetEvent::End { conn: handle.id.clone() });
+                        ended(&handles, &handle, &*log);
+                        return None;
+                    }
+                    Ok(n) => {
+                        *locked(&handle.queued) += n;
+                        (handle.emit)(NetEvent::Data {
+                            conn: handle.id.clone(),
+                            bytes: STANDARD.encode(&buf[..n]),
+                        });
+                    }
+                    Err(e) => {
+                        (handle.emit)(NetEvent::Error {
+                            conn: handle.id.clone(),
+                            code: error_code(&e).unwrap_or("ERROR").into(),
+                            message: error_code(&e)
+                                .map_or_else(|| e.to_string(), |code| format!("read {code}")),
+                        });
+                        ended(&handles, &handle, &*log);
+                        return None;
+                    }
+                }
+            }
+        }
+    });
+    *locked(&handle.reader) = Some(Reader { stop, task });
 }
 
 /// A stream ended: it leaves the relay and the host hears it closed.

@@ -9,7 +9,7 @@ import { basename, extname, join } from 'node:path';
 import { app, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import { mediaTypeOf, openingExtension } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
-import { folderIconOf } from './folder-icon.ts';
+import { platform } from './platform/index.ts';
 import { answer } from './window-channels.ts';
 
 const ASSET_ID = /^[A-Za-z0-9_-]+$/;
@@ -52,7 +52,7 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
   });
 
   answer('hs:folder-icon', (_event, path: unknown) =>
-    typeof path === 'string' ? folderIconOf(path).catch(() => null) : null,
+    typeof path === 'string' ? platform.folderIcon(path).catch(() => null) : null,
   );
 
   // What the shelf shows of a file the person chose: its size, whether it

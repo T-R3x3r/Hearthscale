@@ -23,7 +23,7 @@ import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
-import type { UpdateState } from '../main/updates.ts';
+import type { UpdateChannel, UpdateState } from '../main/updates.ts';
 import type { CredentialOffer } from '../main/web-credentials.ts';
 import type { SensorsShown } from '../main/sensors.ts';
 import type { Unregistered } from '../main/triggers.ts';
@@ -34,6 +34,7 @@ import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import type { ThemeInstall } from '../main/theme-install.ts';
+import type { ConversationExport } from '../main/conversation-export.ts';
 import type { Notice } from '../shared/notice.ts';
 import type { DesktopRecord, LinkPlace, UsageState } from '../shared/telemetry.ts';
 import {
@@ -84,7 +85,6 @@ function onboardingSeen(): Record<string, number | boolean> {
 }
 for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
 const fontDirs = [fontsDir, named('HEARTHSCALE_BUNDLED_FONTS_DIR')];
-const docsOrigin = named('HEARTHSCALE_DOCS_ORIGIN');
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
 
@@ -197,9 +197,6 @@ const bridge = {
   platformName: process.platform,
   /** The person's home folder, where a terminal with no folder starts. */
   home: homedir(),
-  /** The site Help reads the documentation from, as the main process
-   *  names it. */
-  docsOrigin,
   /** Opens a folder with the OS file manager. Resolves to an empty string
    *  on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
@@ -279,6 +276,10 @@ const bridge = {
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker for one file; null when the person cancelled. */
   pickFile: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-file'),
+  /** The conversations of a ChatGPT or Claude data export the person
+   *  picks; null when the person cancelled. */
+  readConversationExport: (): Promise<ConversationExport | null> =>
+    ipcRenderer.invoke('hs:read-conversation-export'),
   /** The OS file picker; empty when the person cancelled. */
   pickFiles: (only?: { extensions?: string[]; multiple?: boolean }): Promise<string[]> =>
     ipcRenderer.invoke('hs:pick-files', only),
@@ -366,6 +367,8 @@ const bridge = {
   updateDownload: (): Promise<UpdateState> => ipcRenderer.invoke('hs:update:download'),
   updateInstall: (): Promise<UpdateState> => ipcRenderer.invoke('hs:update:install'),
   updateAuto: (on: boolean): Promise<UpdateState> => ipcRenderer.invoke('hs:update:auto', on),
+  updateChannel: (channel: UpdateChannel): Promise<UpdateState> =>
+    ipcRenderer.invoke('hs:update:channel', channel),
   /** Every transition, including the drain's falling count. Returns the
    *  way to stop listening. */
   onUpdateChanged: (fn: (state: UpdateState) => void): (() => void) =>

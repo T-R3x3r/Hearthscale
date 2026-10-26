@@ -1,11 +1,12 @@
 // The contract pipeline. `emit` writes the Rust contract's JSON Schema
-// documents into target/contract/; this script turns them into the files
-// the repository commits: the TypeScript of the platform's types, each
-// definition of the contract's document one exported type of the same
-// name, formatted by the repository's own prettier; the manifest's schema
-// the site publishes; and the Marketplace entry's schemas the api's
-// OpenAPI document serves. With --check it writes nothing, names each
-// committed file that differs from what it would write, and exits 1.
+// documents and its names into target/contract/; this script turns them
+// into the files the repository commits: the TypeScript of the platform's
+// types, each definition of the contract's document one exported type of
+// the same name, and the TypeScript of the names, both formatted by the
+// repository's own prettier; the manifest's schema the site publishes; and
+// the Marketplace entry's schemas the api's OpenAPI document serves. With
+// --check it writes nothing, names each committed file that differs from
+// what it would write, and exits 1.
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -16,6 +17,7 @@ const check = process.argv.includes('--check');
 const repository = new URL('../../../', import.meta.url);
 const emitted = new URL('../target/contract/', import.meta.url);
 const typesFile = new URL('packages/contract/src/platform.ts', repository);
+const namesFile = new URL('packages/contract/src/names.ts', repository);
 const manifestFile = new URL('apps/landing/public/app.schema.json', repository);
 const marketFile = new URL('apps/api/src/routes/market.components.json', repository);
 
@@ -99,8 +101,23 @@ if (invented.length > 0 || missing.length > 0) {
 
 const prettier = createRequire(new URL('package.json', repository))('prettier');
 const config = await prettier.resolveConfig(fileURLToPath(typesFile));
+const agreed = JSON.parse(await readFile(new URL('names.json', emitted), 'utf8'));
+const namesSource = [
+  '/**',
+  ' * The names the platform and its clients agree on outside the session API,',
+  ' * generated from the `names` module of the `contract` crate by `npm run',
+  ' * contract` in `apps/platform/scripts`. Do not edit: change the Rust',
+  ' * constants and run the command again.',
+  ' */',
+  `export const PLATFORM_NAMES = ${JSON.stringify(agreed)} as const;`,
+  '',
+].join('\n');
 const outputs = [
   [typesFile, await prettier.format(types, { ...config, filepath: fileURLToPath(typesFile) })],
+  [
+    namesFile,
+    await prettier.format(namesSource, { ...config, filepath: fileURLToPath(namesFile) }),
+  ],
   [manifestFile, await readFile(new URL('app.schema.json', emitted), 'utf8')],
   [marketFile, await readFile(new URL('market.components.json', emitted), 'utf8')],
 ];

@@ -103,12 +103,14 @@ impl Attachments {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Registers one attachment; the grace runs from now, because a client
-    /// that never opens its stream is one that left.
-    pub fn register(&self, commands: bool) -> (SurfaceAttachment, String) {
+    /// Registers one attachment, of this computer or of the paired
+    /// computer `peer`; the grace runs from now, because a client that
+    /// never opens its stream is one that left.
+    pub fn register(&self, commands: bool, peer: Option<String>) -> (SurfaceAttachment, String) {
         let attachment = SurfaceAttachment {
             id: Uuid::new_v4().to_string(),
             commands,
+            peer,
         };
         let token = random_hex(32);
         let mut state = self.lock();

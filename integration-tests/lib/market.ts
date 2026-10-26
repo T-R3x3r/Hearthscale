@@ -190,6 +190,7 @@ export function packageEntry(
     source: { repo: `tests/${manifest.id}`, publisher: 'tests', firstPublished: LISTED_AT },
     publishedAt: LISTED_AT,
     updatedAt: LISTED_AT,
+    downloads: 0,
     api: MANIFEST_API,
     categories: ['utilities'],
     facts: packed.facts,

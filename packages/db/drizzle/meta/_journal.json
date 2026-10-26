@@ -162,6 +162,20 @@
       "when": 1791816060564,
       "tag": "0022_usage_id",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1792743305305,
+      "tag": "0023_market_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792746027320,
+      "tag": "0024_linked_device_expiry",
+      "breakpoints": true
     }
   ]
 }

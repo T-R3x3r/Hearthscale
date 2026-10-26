@@ -138,6 +138,7 @@ pub async fn record(client: &reqwest::Client, id: &str) -> Result<ModelRecord> {
             part: "archive".into(),
             size_bytes: pack.size_bytes,
             sha256: Some(pack.sha256),
+            at: None,
         }],
         source: Source {
             kind: "github-release".into(),
@@ -283,6 +284,7 @@ fn expand(
             part: part.into(),
             size_bytes,
             sha256: Some(crate::download::file_sha256(&target)?),
+            at: None,
         });
     }
     let required = if is_kokoro {

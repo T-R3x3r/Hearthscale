@@ -414,7 +414,7 @@ impl Account {
             method,
             url,
             &headers,
-            body.map(|b| b.to_string()),
+            body.map(|b| b.to_string().into()),
         );
         match within(Some(deadline), None, sent).await {
             Ok(Ok(answer)) => Ok(answer.under(Some(deadline))),

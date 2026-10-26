@@ -6,13 +6,19 @@
 
 use anyhow::Result;
 use axum::Router;
+use futures_util::stream::BoxStream;
 use hyper::server::conn::http1;
 use hyper_util::rt::TokioIo;
 use hyper_util::service::TowerToHyperService;
+use iroh::address_lookup::{
+    AddressLookup, AddressLookupBuilder, AddressLookupBuilderError, EndpointData, Error, Item,
+    UserData,
+};
 use iroh::endpoint::Connection;
-use iroh::{Endpoint, SecretKey};
+use iroh::{Endpoint, EndpointId, SecretKey};
+use iroh_mdns_address_lookup::MdnsAddressLookup;
 
-use crate::contract::IROH_ALPN;
+use crate::contract::{IROH_ALPN, MDNS_SERVICE};
 use crate::events::LocalEvent;
 use crate::{grants, knocks, paths};
 
@@ -36,17 +42,61 @@ fn load_key(path: std::path::PathBuf) -> Result<SecretKey> {
     Ok(key)
 }
 
-/// mDNS runs beside the n0 preset's DNS lookup, so two devices on one LAN
-/// find each other with no internet at all — the offline guarantee's
-/// same-network case.
+/// mDNS runs beside the n0 preset's DNS lookup, under the Servers' own
+/// service, so two devices on one LAN find each other with no internet at
+/// all — the offline guarantee's same-network case.
 pub async fn bind(key: SecretKey) -> Result<Endpoint> {
+    let name: String = crate::link::hostname()
+        .chars()
+        .scan(0, |bytes, c| {
+            *bytes += c.len_utf8();
+            (*bytes <= UserData::MAX_LENGTH).then_some(c)
+        })
+        .collect();
     let endpoint = Endpoint::builder(iroh::endpoint::presets::N0)
         .secret_key(key)
-        .address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder())
+        .address_lookup(Named(name.parse()?))
         .alpns(vec![IROH_ALPN.to_vec()])
         .bind()
         .await?;
     Ok(endpoint)
+}
+
+/// The mDNS lookup that names this computer in its record, so a computer
+/// on the network lists the Server by name. The name goes out on the
+/// network alone: the relay's DNS record carries none.
+#[derive(Debug)]
+struct Named(UserData);
+
+#[derive(Debug)]
+struct NamedLookup {
+    mdns: MdnsAddressLookup,
+    name: UserData,
+}
+
+impl AddressLookupBuilder for Named {
+    fn into_address_lookup(
+        self,
+        endpoint: &Endpoint,
+    ) -> Result<impl AddressLookup, AddressLookupBuilderError> {
+        Ok(NamedLookup {
+            mdns: MdnsAddressLookup::builder()
+                .service_name(MDNS_SERVICE)
+                .build(endpoint.id())?,
+            name: self.0,
+        })
+    }
+}
+
+impl AddressLookup for NamedLookup {
+    fn publish(&self, data: &EndpointData) {
+        self.mdns
+            .publish(&data.clone().with_user_data(self.name.clone()));
+    }
+
+    fn resolve(&self, endpoint_id: EndpointId) -> Option<BoxStream<'static, Result<Item, Error>>> {
+        self.mdns.resolve(endpoint_id)
+    }
 }
 
 pub async fn serve(endpoint: Endpoint, router: Router, state: crate::state::SharedState) {

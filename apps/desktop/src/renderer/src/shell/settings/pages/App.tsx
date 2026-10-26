@@ -647,7 +647,7 @@ function ModelSection({
     void client.models
       .setAppCard(app.id, kind, card)
       .then(() => {
-        settingChanged({ setting: 'app_model', value: card ? 'chosen' : 'automatic' });
+        settingChanged({ setting: 'app_model', value: card ? 'chosen' : 'recommended' });
         onRead();
       })
       .catch((e: unknown) => setNotice(problemWords(e)));

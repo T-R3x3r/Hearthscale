@@ -82,6 +82,8 @@ pub enum DetachReason {
     Closed,
     Detached,
     Restart,
+    /// The computer it drove this one from was unpaired.
+    Unpaired,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -97,7 +99,11 @@ pub enum TokenKind {
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 pub enum AuthorityAct {
     #[serde(rename = "surface.registered")]
-    SurfaceRegistered { id: String, commands: bool },
+    SurfaceRegistered {
+        id: String,
+        commands: bool,
+        peer: Option<String>,
+    },
     #[serde(rename = "surface.detached")]
     SurfaceDetached { id: String, reason: DetachReason },
     #[serde(rename = "token.minted")]
@@ -115,6 +121,11 @@ pub enum AuthorityAct {
     AppRemoved { app: String },
     #[serde(rename = "app.dev-linked")]
     AppDevLinked { app: String, path: String },
+    /// A computer the person confirmed may drive this one.
+    #[serde(rename = "computer.paired")]
+    Paired { endpoint_id: String, name: String },
+    #[serde(rename = "computer.unpaired")]
+    Unpaired { endpoint_id: String },
     #[serde(rename = "grant.added")]
     GrantAdded { grant: Grant },
     #[serde(rename = "grant.revoked")]

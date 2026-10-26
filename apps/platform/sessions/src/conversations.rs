@@ -22,7 +22,8 @@ use contract::models::EffectiveModel;
 use contract::principal::{Origin, PrincipalRef};
 use contract::schema::JsNumber;
 use contract::session::{
-    EntryBody, MentionItem, MountMode, PostedMessage, RootKind, SessionRoot, UserPart,
+    AgentPart, AgentStop, ConversationImport, EntryBody, ImportedRole, MentionItem, MountMode,
+    PostedMessage, RootKind, SessionRoot, UserPart,
 };
 use contract::session::{Session, SessionRecord};
 use contract::surface::ErrorCode;
@@ -42,6 +43,7 @@ use crate::{Answer, Sessions, Shared, ok};
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/", post(create).get(list).delete(delete_all))
+        .route("/import", post(import))
         .route("/{id}", get(read).patch(patch).delete(delete_one))
         .route("/{id}/entries", get(entries))
         .route("/{id}/reply", get(reply))
@@ -571,6 +573,101 @@ async fn create(
             .post(&id, PostedMessage { parts, by, origin })
             .map_err(Error::Failed)?;
     }
+    status(StatusCode::CREATED, s.present_id(&id)?)
+}
+
+/// A conversation another AI app kept, written as a conversation of an
+/// app's agent: its title, then each message as the person's or the
+/// agent's, one under the other. The replies carry no turn of their own,
+/// as a fork's copied turns do not.
+async fn import(
+    State(s): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Answer {
+    let imported: ConversationImport = serde_json::from_slice(&body)
+        .map_err(|e| Error::refused(ErrorCode::Invalid, e.to_string()))?;
+    caller.own_app(&imported.app)?;
+    let messages = &imported.messages;
+    if messages.first().map(|m| m.role) != Some(ImportedRole::User) {
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "an imported conversation starts with the person's message",
+        ));
+    }
+    if messages.windows(2).any(|pair| pair[0].role == pair[1].role) {
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "the person's messages and the replies take turns",
+        ));
+    }
+    if messages.iter().any(|m| js::trim(&m.text).is_empty()) {
+        return Err(Error::refused(
+            ErrorCode::Invalid,
+            "every imported message holds words",
+        ));
+    }
+    let agent = s
+        .catalogue
+        .agent_of(&imported.app, "agent")
+        .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
+    let id = s
+        .store
+        .create(CreateOptions {
+            app: imported.app.clone(),
+            app_version: agent.version,
+            agent: "agent".to_string(),
+            project: None,
+            started_by: None,
+            forked_from: None,
+            spawned_by: None,
+            authority_session: None,
+            by: caller.principal.clone(),
+            origin: caller.origin(),
+        })
+        .map_err(|e| s.fault("POST /sessions/import", e))?;
+    let write = |body: EntryBody| {
+        s.store
+            .append(&id, body, by_caller(&caller))
+            .map_err(|e| s.fault("POST /sessions/import", e))
+    };
+    if !js::trim(&imported.title).is_empty() {
+        write(EntryBody::SessionTitle {
+            title: js::slice(js::trim(&imported.title), 0, 200),
+        })?;
+    }
+    let mut parent = None;
+    for (n, message) in messages.iter().enumerate() {
+        let body = match message.role {
+            ImportedRole::User => EntryBody::UserMessage {
+                parent: parent.clone(),
+                parts: vec![UserPart::Text {
+                    text: message.text.clone(),
+                }],
+            },
+            ImportedRole::Assistant => EntryBody::AgentMessage {
+                parent: parent.clone(),
+                turn: format!("import-{n}"),
+                parts: vec![AgentPart::Text {
+                    text: message.text.clone(),
+                    reasoning: None,
+                }],
+                tool_calls: None,
+                usage: None,
+                stop: AgentStop::EndTurn,
+                model: message
+                    .model
+                    .clone()
+                    .unwrap_or_else(|| imported.source.clone()),
+                provider: imported.source.clone(),
+                error: None,
+            },
+        };
+        parent = Some(write(body)?.id);
+    }
+    s.emit(PlatformEvent::SessionChanged {
+        session: id.clone(),
+    });
     status(StatusCode::CREATED, s.present_id(&id)?)
 }
 

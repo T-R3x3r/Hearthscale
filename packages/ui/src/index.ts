@@ -129,6 +129,7 @@ export {
   RestartGlyph,
   progressGlyph,
   ServerGlyph,
+  PairedGlyph,
   SensingGlyph,
   PowerGlyph,
   WinMinGlyph,
@@ -175,6 +176,7 @@ export {
   type ChatRecords,
   type ChatDraft,
   type ChatSource,
+  type Dictation,
 } from './chat/Chat.js';
 export { SuggestionDrawer } from './chat/Dock.js';
 export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';
@@ -266,6 +268,7 @@ export {
   type WalkthroughCard,
   type WalkthroughRow,
 } from './Walkthrough.js';
+export { Tour, type TourProps, type TourStop } from './Tour.js';
 export { ShellTextSheet, type ShellTextSheetProps } from './ShellTextSheet.js';
 export {
   MenuSurface,
@@ -303,6 +306,7 @@ export { MarketDetail, companionsWord } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
+export { MarketRate } from './market/MarketRate.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';
 export { factLines, reviewLines } from './market/facts.js';
 

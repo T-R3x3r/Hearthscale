@@ -262,8 +262,7 @@ export function Orb({
           position: 'absolute',
           inset: 0,
           borderRadius: 'var(--r-round)',
-          background:
-            'radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.4) 0%, rgba(255,255,255,0) 55%)',
+          background: 'var(--gloss-orb)',
         }}
       />
       <span className="hs-colourway-check">
@@ -319,7 +318,7 @@ export function Swatch({ colour }: { colour: string }) {
         height: 30,
         borderRadius: 'var(--r-round)',
         background: colour,
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16)',
+        boxShadow: 'var(--shadow-orb)',
         flex: 'none',
       }}
     />

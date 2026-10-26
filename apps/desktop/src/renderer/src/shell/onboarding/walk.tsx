@@ -1,11 +1,42 @@
 /**
  * The walkthrough on screen: the client's own first run, then the
- * introduction of an enabled app.
+ * introduction of an enabled app; and the tour of the window, which the
+ * first run's end starts and Settings starts again.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
+import { Tour, type TourStop } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
 import { AppOnboarding, ClientOnboarding } from './Onboarding.tsx';
+
+/** The stops of the tour, in the order a first conversation meets them. */
+const TOUR: TourStop[] = [
+  {
+    target: '.hs-rail',
+    title: 'Your apps',
+    text: 'Each app you add stands on this rail. Click one to open it; open several to see them side by side.',
+  },
+  {
+    target: '.hs-compose-box',
+    title: 'Ask',
+    text: 'Write a request and press Enter. @ adds a file or a folder, / runs a command or a skill, and + attaches files. The microphone writes what you say.',
+  },
+  {
+    target: '.hs-compose-box .hs-model-picker',
+    title: 'The model',
+    text: 'The model this conversation runs on: one on this computer or at a service you added.',
+  },
+  {
+    target: '.hs-compose-box .hs-level',
+    title: 'What the agent may do',
+    text: 'Supervised asks you before each action outside what you gave the conversation. Auto lets a review decide it, and Full access allows it.',
+  },
+  {
+    target: '.hs-ladder',
+    title: 'Settings, help and updates',
+    text: 'Settings, the documentation, your account and new versions of Hearthscale are here.',
+  },
+];
 
 export function useWalk(apps: AppRecord[]) {
   /** The walkthrough on screen, and nothing else while one is: the
@@ -38,17 +69,25 @@ export function useWalk(apps: AppRecord[]) {
     setWalk(null);
   };
   const walkApp = walk?.app ? (apps.find((a) => a.id === walk.app) ?? null) : null;
-  return { walk, setWalk, closeWalk, walkApp };
+  const [touring, setTouring] = useState(false);
+  return { walk, setWalk, closeWalk, walkApp, touring, setTouring };
 }
 
 export type WalkState = ReturnType<typeof useWalk>;
 
 export function Walk() {
-  const { walk, walkApp, closeWalk } = useShell().walk;
+  const { walk, walkApp, closeWalk, touring, setTouring } = useShell().walk;
+  if (touring) return <Tour stops={TOUR} onClose={() => setTouring(false)} />;
   return (
     walk &&
     (walk.app === null ? (
-      <ClientOnboarding onClose={closeWalk} />
+      <ClientOnboarding
+        onClose={closeWalk}
+        onFinish={() => {
+          closeWalk();
+          setTouring(true);
+        }}
+      />
     ) : walkApp ? (
       <AppOnboarding app={walkApp} onClose={closeWalk} />
     ) : null)

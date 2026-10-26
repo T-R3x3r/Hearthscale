@@ -6,6 +6,7 @@
 //!   hearthscale stop                                     drain and stop the daemon
 //!   hearthscale doctor                                   the daemon, its apps, providers and engine
 //!   hearthscale authority                                tail the authority log
+//!   hearthscale cards [<card> <option>|no]               the open cards; answer one
 //!   hearthscale model role <kind> [card]                 read or set the card a kind runs on
 //!   hearthscale level [app] [level] [--confirm]          read or set an app's permission level
 //!   hearthscale account [link|unlink|cancel]             the account link and the account's computers
@@ -19,6 +20,12 @@
 //!   hearthscale import <dir>                             the app.json of an OpenAI app's folder
 //!   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
 //!   hearthscale fsck                                     check and repair a data root, alone
+//!   hearthscale pair [endpoint id]                       pair with a computer; alone, the pairings
+//!   hearthscale unpair <computer>                        forget a paired computer on both sides
+//!
+//! `hearthscale --on <computer> <command>` runs `stop`, `authority`,
+//! `cards`, `model`, `level`, `account`, `connector`, `app` or `chat` on
+//! a computer this one drives.
 
 mod account;
 mod app;
@@ -26,6 +33,7 @@ mod attach;
 mod authority;
 mod browser;
 mod bundle;
+mod cards;
 mod chat;
 mod client;
 mod connector;
@@ -37,6 +45,8 @@ mod level;
 mod logs;
 mod model;
 mod pack;
+mod pair;
+mod profile;
 mod publish;
 mod sandbox;
 mod serve;
@@ -52,8 +62,9 @@ use clap::{Args, Parser, Subcommand};
 use toolkit::paths::resolve;
 
 use crate::paths::platform_data_root;
+use attach::Target;
 
-pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck>";
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck | backup <file> | restore <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>";
 
 #[derive(Parser)]
 #[command(
@@ -73,6 +84,10 @@ enum Command {
     Stop,
     Doctor,
     Authority,
+    Cards {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        words: Vec<String>,
+    },
     Model {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         words: Vec<String>,
@@ -113,6 +128,18 @@ enum Command {
         verb: Option<String>,
     },
     Fsck,
+    Backup {
+        file: PathBuf,
+    },
+    Restore {
+        file: PathBuf,
+    },
+    Pair {
+        endpoint_id: Option<String>,
+    },
+    Unpair {
+        computer: String,
+    },
 }
 
 #[derive(Args)]
@@ -137,11 +164,12 @@ struct LevelArgs {
 
 /// The names of the commands, so a word that names none prints the usage
 /// as an answer rather than as a refusal.
-const COMMANDS: [&str; 16] = [
+const COMMANDS: [&str; 21] = [
     "serve",
     "stop",
     "doctor",
     "authority",
+    "cards",
     "model",
     "level",
     "account",
@@ -154,6 +182,24 @@ const COMMANDS: [&str; 16] = [
     "import",
     "sandbox",
     "fsck",
+    "backup",
+    "restore",
+    "pair",
+    "unpair",
+];
+
+/// The commands `--on` runs on a paired computer: those that only talk to
+/// its daemon.
+const DRIVEN: [&str; 9] = [
+    "stop",
+    "authority",
+    "cards",
+    "model",
+    "level",
+    "account",
+    "connector",
+    "app",
+    "chat",
 ];
 
 /// What a command answers: its exit code, or the reason it failed.
@@ -173,7 +219,26 @@ fn refusal(error: &clap::Error) -> String {
     }
 }
 
-pub fn run(argv: Vec<String>) -> ExitCode {
+pub fn run(mut argv: Vec<String>) -> ExitCode {
+    let on = match argv.first().map(String::as_str) {
+        Some("--on") if argv.len() > 1 => {
+            let computer = argv[1].clone();
+            argv.drain(..2);
+            Some(computer)
+        }
+        Some("--on") => return failed("--on needs a value".into()),
+        _ => None,
+    };
+    if on.is_some()
+        && !argv
+            .first()
+            .is_some_and(|word| DRIVEN.contains(&word.as_str()))
+    {
+        return failed(format!(
+            "--on runs one of {} on a paired computer",
+            DRIVEN.join(", ")
+        ));
+    }
     // A chat's text may hold the word "help", so only the switches count
     // among a command's words.
     let first = argv.first().map(String::as_str);
@@ -196,7 +261,7 @@ pub fn run(argv: Vec<String>) -> ExitCode {
         // waiting for it.
         command => match runtime() {
             Ok(runtime) => {
-                let outcome = runtime.block_on(dispatch(command));
+                let outcome = runtime.block_on(dispatch(command, on));
                 runtime.shutdown_background();
                 outcome
             }
@@ -238,12 +303,23 @@ where
     run(platform_data_root()?).await
 }
 
-async fn dispatch(command: Command) -> Outcome {
+/// Runs a client command on the daemon `on` names, or on this computer's.
+async fn with_target<F, Fut>(on: Option<String>, run: F) -> Outcome
+where
+    F: FnOnce(Target) -> Fut,
+    Fut: Future<Output = Outcome>,
+{
+    let data_root = platform_data_root()?;
+    run(Target { data_root, on }).await
+}
+
+async fn dispatch(command: Command, on: Option<String>) -> Outcome {
     match command {
         Command::Serve(_) => unreachable!("serve runs on its own runtime"),
-        Command::Stop => with_root(attach::stop).await,
+        Command::Stop => with_target(on, attach::stop).await,
         Command::Doctor => with_root(doctor::doctor).await,
-        Command::Authority => with_root(authority::authority).await,
+        Command::Authority => with_target(on, authority::authority).await,
+        Command::Cards { words } => with_target(on, |target| cards::cards(target, words)).await,
         Command::Model { words } => {
             let (Some("role"), Some(kind)) = (
                 words.first().map(String::as_str),
@@ -253,12 +329,15 @@ async fn dispatch(command: Command) -> Outcome {
             };
             let card = words.get(2).cloned();
             let kind = kind.clone();
-            with_root(|root| model::role(root, kind, card)).await
+            with_target(on, |target| model::role(target, kind, card)).await
         }
         Command::Level(args) => {
-            with_root(|root| level::level(root, args.app, args.level, args.confirm)).await
+            with_target(on, |target| {
+                level::level(target, args.app, args.level, args.confirm)
+            })
+            .await
         }
-        Command::Account { verb } => with_root(|root| account::account(root, verb)).await,
+        Command::Account { verb } => with_target(on, |target| account::account(target, verb)).await,
         Command::Connector { words } => {
             let (Some("login"), Some(id)) = (
                 words.first().map(String::as_str),
@@ -267,7 +346,7 @@ async fn dispatch(command: Command) -> Outcome {
                 return Err("usage: hearthscale connector login <id>".into());
             };
             let id = id.clone();
-            with_root(|root| connector::login(root, id)).await
+            with_target(on, |target| connector::login(target, id)).await
         }
         Command::App { words } => {
             let (Some("login"), Some(app)) = (
@@ -277,11 +356,11 @@ async fn dispatch(command: Command) -> Outcome {
                 return Err("usage: hearthscale app login <app>".into());
             };
             let app = app.clone();
-            with_root(|root| app::login(root, app)).await
+            with_target(on, |target| app::login(target, app)).await
         }
         Command::Chat { words } => {
             let text = words.join(" ");
-            with_root(|root| chat::chat(root, text)).await
+            with_target(on, |target| chat::chat(target, text)).await
         }
         Command::Dev { dir } => {
             let source = folder(dir);
@@ -300,5 +379,12 @@ async fn dispatch(command: Command) -> Outcome {
         }
         Command::Sandbox { verb } => with_root(|root| sandbox::sandbox(root, verb)).await,
         Command::Fsck => fsck::fsck(&platform_data_root()?),
+        Command::Backup { file } => profile::backup(&platform_data_root()?, &file),
+        Command::Restore { file } => profile::restore(&platform_data_root()?, &resolve(&file)),
+        Command::Pair { endpoint_id: None } => with_root(pair::list).await,
+        Command::Pair {
+            endpoint_id: Some(id),
+        } => with_root(|root| pair::pair(root, id)).await,
+        Command::Unpair { computer } => with_root(|root| pair::unpair(root, computer)).await,
     }
 }

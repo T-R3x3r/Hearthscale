@@ -3,7 +3,7 @@ title: hearthscale CLI
 description: hearthscale commands, arguments, output and exit status.
 ---
 
-`hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs` and `fsck` read the data root, while `pack`, `publish` and `import` work on your folder.
+`hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, while `pack`, `publish` and `import` work on your folder.
 
 Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-the-hearthscale-command). Installed copies include the bundler and JavaScript host, so you can also pack, publish and import with the installed `hearthscale` command. `dev` needs a daemon started with `--dev`.
 
@@ -13,6 +13,7 @@ Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-
 | `hearthscale stop`                                           | Asks the daemon to close.                                                                                                                                      |
 | `hearthscale doctor`                                         | Reports the daemon's state: attachments, the sandbox, each environment, every app, the providers, what each kind runs on, and the engine.                      |
 | `hearthscale authority`                                      | Prints the authority log, one line per act and who did it, then follows it until Ctrl-C.                                                                       |
+| `hearthscale cards [<card> <option>\|no]`                    | Lists the open cards with their options, or answers one with an option or `no`.                                                                                |
 | `hearthscale model role <kind> [card]`                       | Lists the model role and available cards for a kind, or assigns a card to that role.                                                                           |
 | `hearthscale level [app] [level] [--confirm]`                | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                               |
 | `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer. `cancel` stops a link that waits for approval.                                               |
@@ -26,8 +27,14 @@ Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-
 | `hearthscale import <dir>`                                   | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.** |
 | `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or from its own checks when none runs. `setup` runs the one elevated Windows step, **Standalone**.   |
 | `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                     |
+| `hearthscale backup <file>`                                  | Writes the profile of the data root to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**                         |
+| `hearthscale restore <file>`                                 | Unpacks a backup into an empty data root while no daemon runs on it. See [backup and restore](#backup). **Standalone.**                                        |
+| `hearthscale pair [endpoint id]`                             | Pairs this computer with another, so it can drive that computer's Hearthscale. Alone, lists the pairings. See [pair](#pair).                                   |
+| `hearthscale unpair <computer>`                              | Forgets a paired computer on both sides. See [pair](#pair).                                                                                                    |
 
 `dir` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root for every command that uses one, and `serve --data-root` overrides it.
+
+`hearthscale --on <computer> <command>` runs `stop`, `authority`, `cards`, `model`, `level`, `account`, `connector`, `app` or `chat` on a computer this one drives. See [pair](#pair).
 
 If a command needs the daemon and finds none, it fails with ``no daemon is running on <data root>; start one with `hearthscale serve` ``. If the daemon that the data root names does not answer, it fails with `the daemon named in <data root> does not answer on <url>: <reason>`.
 
@@ -139,18 +146,18 @@ Lines look like `2026-10-09T21:30:20.316Z INFO  [app:hello-hearthscale] host sta
 daemon http://127.0.0.1:64455: api 3, seq 8010, 0 running
 fence: enforced, keychain blocked, port blocked, …
 attachment 389c5252-…: commands true
-environment process: files true, network true, children true, listen false
+environment process: files true, network true, children true, listen true
 hello-hearthscale@0.1.0: enabled, available
 provider hearthd: hearthd, ready, 20 cards
-chat: automatic (Qwen3 4B)
-embedding: automatic (nomic embed text v1.5)
+chat: recommended (Qwen3 4B)
+embedding: recommended (nomic embed text v1.5)
 …
-utility: automatic (Qwen3 4B)
+utility: recommended (Qwen3 0.6B)
 engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 ```
 
 - An app that is not available shows the reason at the end of its line.
-- A kind the daemon picks a model for reads `automatic` with the model's name. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
+- A kind no role names reads `recommended` with the model's name: the model the Server recommends for this computer, or else the first one that can run it. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
 - `doctor` lists its own attachment as `commands false`.
 
 Each check waits up to ten seconds for a response from the daemon or engine. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s); log …`, and one that refuses reads `engine hearthd answered HTTP <status>: <reason>; log …`. A daemon that does not answer ends the command with a line that says what did not answer. An unavailable app or an engine error is printed but does not by itself make `doctor` exit with status 1.
@@ -160,14 +167,14 @@ If the data root's path names Dropbox, OneDrive, Google Drive or iCloud, the las
 ## Choose the model for a kind (`model role`) {#model-role}
 
 ```text
-chat: automatic (Qwen3 4B)
+chat: recommended (Qwen3 4B)
   Qwen3 4B (hearthd/hearthscale/qwen3-4b): ready, 16384 tokens, tools
   Qwen3 0.6B (hearthd/hearthscale/qwen3-0.6b): ready, 8192 tokens, tools
 ```
 
 Each card line shows the card's name, its id, its state, its context window and what it can do. Give a card's id to set the role, and the command then prints only the role line.
 
-The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `automatic` with the chat model's name. An unknown kind fails with `no role "<kind>"; one of chat, embedding, rerank, image, music, speech, transcription, utility`.
+The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `recommended` with the chat model's name. An unknown kind fails with `no role "<kind>"; one of chat, embedding, rerank, image, music, speech, transcription, utility`.
 
 ## Set a permission level (`level`) {#level}
 
@@ -181,6 +188,60 @@ ash: Auto
 - A level after the app sets it: `supervised`, `auto`, `full` or `bypass`, or `global` to make the app follow the global level again. The command cannot set the global level.
 
 `bypass` prints the warning the window shows before Bypass all permissions, changes nothing, and exits with status 1. Run it again with `--confirm` to set it. See [the permission levels](/docs/developers/apps/permissions#levels).
+
+## Move a profile to another computer (`backup`, `restore`) {#backup}
+
+Stop Hearthscale, then write the backup:
+
+```sh
+hearthscale backup ~/hearthscale-profile.tar.gz
+```
+
+On the other computer, install Hearthscale without opening it, and restore
+into its empty data root:
+
+```sh
+hearthscale restore ~/hearthscale-profile.tar.gz
+```
+
+The backup holds the conversations, projects, apps and their data, assets,
+skills, memory, grants, permission levels, providers and settings. It leaves
+out what belongs to one computer: the logs, the running programs and
+commands, the pairings and every secret in the system's keychain. After the
+restore, sign in again to the providers, connectors, apps and the account
+that need it. A folder a grant names that does not exist on the new
+computer stays refused until you grant it again.
+
+`restore` refuses a data root that holds anything, a file that is not a
+backup, and a link or a path that leaves the data root.
+
+## Drive another computer (`pair`) {#pair}
+
+```text
+$ hearthscale pair 6f1c…a9
+confirm the pairing in Hearthscale on that computer
+paired with studio; run a command there with `hearthscale --on studio <command>`
+```
+
+- The endpoint id is in the other computer's **Settings → Permissions → Paired computers**. A pairing card opens there. Only a Hearthscale window on that computer can confirm it; the command waits until it is answered.
+- A paired computer drives the other with your full authority: everything a Hearthscale window there can do. Commands and tools still run on the computer it drives.
+- `--on` takes the computer's name or the first characters of its endpoint id.
+- `pair` alone prints this computer's endpoint id, the computers that drive it and the computers it drives.
+- `unpair` takes a name or the first characters of an endpoint id. For a computer this one drives, it asks that computer to forget this one, then forgets it here. For a computer that drives this one, it unpairs it in this daemon. **Unpair** in **Paired computers** does the same.
+- The computers find each other on the same network, and through the relay elsewhere.
+
+## Answer cards (`cards`) {#cards}
+
+```text
+$ hearthscale cards
+3c2d… a tool card: rm -rf build
+  yes Allow once
+  always Always allow
+$ hearthscale cards 3c2d… yes
+answered
+```
+
+`no` refuses a card. A pairing card is answered only in a window on its own computer.
 
 ## Chat from the terminal (`chat`) {#chat}
 

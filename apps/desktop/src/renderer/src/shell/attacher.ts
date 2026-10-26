@@ -25,7 +25,7 @@ export interface AttachHost {
    *  to turn it into a PNG. */
   bmpOf(path: string): Promise<Uint8Array<ArrayBuffer>>;
   stat(path: string): Promise<{ size: number; dir: boolean } | null>;
-  /** A small picture of a picture file, for its tile. */
+  /** A small picture of a picture file but a BMP, for its tile. */
   pictureOf(path: string): Promise<string | null>;
   pathOf(file: File): string | null;
   pickFiles(): Promise<string[]>;
@@ -48,15 +48,22 @@ const uploads = (mediaType: string) =>
   mediaType.startsWith('image/') || mediaType.startsWith('audio/');
 const BMP = 'image/bmp';
 
+/** The height of a held BMP picture's tile picture, in pixels. */
+const PICTURE_HEIGHT = 128;
+
 /** A failure's words, to end a sentence of this rule's own. */
 const reason = (e: unknown) => remoteMessage(e).replace(/\.$/, '');
 
 /** The words for a file that could not be attached, with the reason. */
 const refusal = (name: string, e: unknown) => `${name} could not be attached: ${reason(e)}.`;
 
-/** A BMP picture as a PNG, decoded by Chromium. */
-async function asPng(bmp: File): Promise<File> {
-  const bitmap = await createImageBitmap(bmp).catch(() => {
+/** A picture decoded by Chromium and drawn as a PNG, at its own size or
+ *  scaled to a height. */
+async function drawn(picture: Blob, height?: number): Promise<Blob> {
+  const bitmap = await createImageBitmap(
+    picture,
+    height ? { resizeHeight: height, resizeQuality: 'medium' } : {},
+  ).catch(() => {
     throw new Error('it could not be read as a picture');
   });
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -64,8 +71,24 @@ async function asPng(bmp: File): Promise<File> {
   if (!context) throw new Error('it could not be drawn as a PNG');
   context.drawImage(bitmap, 0, 0);
   bitmap.close();
-  const png = await canvas.convertToBlob({ type: 'image/png' });
+  return canvas.convertToBlob({ type: 'image/png' });
+}
+
+/** A BMP picture as a PNG. */
+async function asPng(bmp: File): Promise<File> {
+  const png = await drawn(bmp);
   return new File([png], `${bmp.name.replace(/\.bmp$/i, '')}.png`, { type: 'image/png' });
+}
+
+/** A BMP picture's tile picture, as a data URL a restart keeps. */
+async function bmpPicture(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const png = await drawn(new Blob([bytes], { type: BMP }), PICTURE_HEIGHT);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error ?? new Error('the picture could not be read'));
+    reader.readAsDataURL(png);
+  });
 }
 
 function sorted(results: (ShelfItem | string)[]): { items: ShelfItem[]; refused: string[] } {
@@ -117,7 +140,15 @@ export function attacher(host: AttachHost): Attacher {
       return { kind: 'part', part: await attachPath(session, path), name, size: stat.size };
     }
     const mediaType = mediaTypeOf(name);
-    const picture = mediaType.startsWith('image/') ? await host.pictureOf(path) : null;
+    const picture =
+      mediaType === BMP
+        ? await host
+            .bmpOf(path)
+            .then(bmpPicture)
+            .catch(() => null)
+        : mediaType.startsWith('image/')
+          ? await host.pictureOf(path)
+          : null;
     held.set(path, { path });
     return {
       kind: 'held',

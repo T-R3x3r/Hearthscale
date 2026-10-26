@@ -3,7 +3,6 @@
 //! the approval; `cancel` stops a link in flight; `unlink` revokes this
 //! computer's row.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -12,7 +11,7 @@ use hyper::Method;
 use serde_json::Value;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 use super::model::word;
 
 /// How often a link in flight is read again.
@@ -23,8 +22,8 @@ struct Linking {
     linking: String,
 }
 
-pub async fn account(data_root: PathBuf, verb: Option<String>) -> Outcome {
-    with_daemon(&data_root, |client, _| async move {
+pub async fn account(target: Target, verb: Option<String>) -> Outcome {
+    with_daemon(&target, |client, _| async move {
         match verb.as_deref() {
             None => {
                 let state: AccountState = client.call(Method::GET, "/account", None).await?;

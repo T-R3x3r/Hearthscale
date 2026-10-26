@@ -176,9 +176,9 @@ apps/
                Rust program with one entry, and its crates — its own Cargo
                workspace. `serve` runs the daemon, and every other command
                is a client of it except `sandbox`, `fsck`, `logs`, `pack`,
-               `publish` and `import`, which run alone. `scripts/` turn the
-               contract crate's types into the TypeScript of
-               `packages/contract`.
+               `publish`, `import`, `backup`, `restore` and `pair` with an
+               endpoint id, which run alone. `scripts/` turn the contract
+               crate's types into the TypeScript of `packages/contract`.
   installer/   The Windows bootstrapper — its own Cargo workspace; `ui` is
                the pnpm member.
   srt-win/     The Windows sandbox helper — its own Cargo workspace. It runs

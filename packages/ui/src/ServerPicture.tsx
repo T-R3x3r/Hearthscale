@@ -3,7 +3,7 @@ import { MeshBackdrop, Tile } from './picture.js';
 import { LockClosedGlyph } from './shell-icons.js';
 
 function Line() {
-  return <span style={{ width: 32, height: 1, background: 'rgba(255,255,255,0.45)' }} />;
+  return <span className="hs-picture-line" style={{ width: 32 }} />;
 }
 
 /**
@@ -17,7 +17,7 @@ export function ServerPicture() {
     <div
       className="hs-server-picture"
       aria-hidden="true"
-      style={{ position: 'relative', width: '100%', height: '100%', color: '#fff' }}
+      style={{ position: 'relative', width: '100%', height: '100%' }}
     >
       <MeshBackdrop />
       <div

@@ -49,6 +49,7 @@ use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{AuthorityAct, DetachReason, Right, TokenKind};
 use contract::events::PlatformEvent;
 use contract::models::ModelEvent;
+use contract::names::BOOTSTRAP_ACCOUNT;
 use contract::principal::PrincipalRef;
 use contract::session::{EntryBody, StopReason};
 use contract::surface::DiscoveryFile;
@@ -68,6 +69,7 @@ use models::{AppCatalogue, Models, ModelsOptions};
 use peers::Peers;
 use ports::sandbox::Owner;
 use ports::{Log, LogLevel, Ports};
+use remote::{Remote, RemoteOptions};
 use sensors::Sensors;
 use serde_json::json;
 use sessions::Sessions;
@@ -149,6 +151,7 @@ struct Started {
     mcp: Option<Arc<Mcp>>,
     terminals: Option<Arc<Terminals>>,
     peers: Option<Arc<Peers>>,
+    remote: Option<Arc<Remote>>,
     opened: Option<Arc<OpenedFiles>>,
     reactions: Option<Subscription>,
     harness: Option<Arc<Harness>>,
@@ -209,11 +212,11 @@ async fn boot(
         &data_root.join("authority.jsonl"),
         move |seq| announce.emit(PlatformEvent::AuthorityAppended { seq }),
     ));
-    let bootstrap = match secrets.get("bootstrap")? {
+    let bootstrap = match secrets.get(BOOTSTRAP_ACCOUNT)? {
         Some(token) => token,
         None => {
             let token = random_hex(32);
-            secrets.set("bootstrap", &token)?;
+            secrets.set(BOOTSTRAP_ACCOUNT, &token)?;
             authority.append(
                 PrincipalRef::Core,
                 AuthorityAct::TokenMinted {
@@ -864,8 +867,21 @@ async fn boot(
         }))
         .merge(apps::routes(apps))
         .nest("/models", models::routes(models));
+    let emit = events.clone();
+    let remote = Remote::start(RemoteOptions {
+        data_root: data_root.to_path_buf(),
+        secrets: secrets.clone(),
+        asks: asks.clone(),
+        attachments: attachments.clone(),
+        authority: authority.clone(),
+        log: log.clone(),
+        emit: Arc::new(move |event| emit.emit(event)),
+    })
+    .await;
+    started.remote = Some(remote.clone());
     let modules = Router::new()
         .merge(views::routes(views, reachable))
+        .nest("/remote", remote::routes(remote.clone()))
         .merge(consent::routes(Consent {
             asks,
             levels: levels.clone(),
@@ -897,9 +913,11 @@ async fn boot(
         closing: closed.clone(),
         shutdown,
     });
+    let routes = router(platform, open, modules);
+    remote.serve(routes.clone());
     let mut until = closed;
     let serving = tokio::spawn(async move {
-        let _ = axum::serve(listener, router(platform, open, modules))
+        let _ = axum::serve(listener, routes)
             .with_graceful_shutdown(async move {
                 let _ = until.wait_for(|closing| *closing).await;
             })
@@ -1096,6 +1114,10 @@ async fn teardown(log: &LocalLog, started: Started) {
     if let Some(peers) = started.peers {
         peers.close_all().await;
         logged(log, "the rooms", Ok(()));
+    }
+    if let Some(remote) = started.remote {
+        remote.close().await;
+        logged(log, "the remote endpoint", Ok(()));
     }
     if let Some(opened) = started.opened {
         opened.close_all();

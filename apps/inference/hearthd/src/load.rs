@@ -158,6 +158,9 @@ pub struct LoadConfig {
     pub draft_min_tokens: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_gpu_layers: Option<u32>,
+    /// The LoRA adapter the model loads with, by its library id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lora_adapter: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fit: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -228,6 +231,10 @@ impl LoadConfig {
             draft_max_tokens: over.draft_max_tokens.or(self.draft_max_tokens),
             draft_min_tokens: over.draft_min_tokens.or(self.draft_min_tokens),
             draft_gpu_layers: over.draft_gpu_layers.or(self.draft_gpu_layers),
+            lora_adapter: over
+                .lora_adapter
+                .clone()
+                .or_else(|| self.lora_adapter.clone()),
             fit: over.fit.or(self.fit),
             context_checkpoints: over.context_checkpoints.or(self.context_checkpoints),
             context_shift: over.context_shift.or(self.context_shift),
@@ -578,6 +585,7 @@ const FIELDS: &[Field] = &[
         plain(c.offload_projector)
     }),
     field("draftModel", "spec-draft-model", draft_model_path),
+    field("loraAdapter", "lora", lora_adapter_path),
     plain_field("draftMaxTokens", "spec-draft-n-max", |c| {
         plain(c.draft_max_tokens)
     }),
@@ -610,6 +618,7 @@ const GENERATIVE_ONLY: &[&str] = &[
     "draftMinTokens",
     "draftGpuLayers",
     "contextShift",
+    "loraAdapter",
 ];
 
 /// The weights file of the draft model a config names, once the draft is
@@ -681,6 +690,41 @@ fn draft_model_path(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+/// The weights file of the LoRA adapter a config names, once it is a
+/// present adapter of the model's own architecture.
+fn lora_adapter_path(
+    config: &LoadConfig,
+    model: &ModelRecord,
+    library: &[ModelRecord],
+) -> Result<Option<String>> {
+    let Some(id) = &config.lora_adapter else {
+        return Ok(None);
+    };
+    let adapter = library
+        .iter()
+        .find(|m| &m.id == id && library::is_adapter(m) && library::present(m))
+        .ok_or_else(|| {
+            fail(
+                "invalid_config",
+                "The LoRA adapter must be an installed adapter",
+            )
+        })?;
+    let base = library::gguf_info(model)?;
+    let own = library::gguf_info(adapter)?;
+    if own.architecture != base.architecture {
+        return Err(fail(
+            "invalid_config",
+            format!(
+                "This LoRA adapter is for {} models, and this model is {}",
+                own.architecture, base.architecture
+            ),
+        ));
+    }
+    let path = library::weights_path(adapter)
+        .ok_or_else(|| fail("invalid_config", "The LoRA adapter has no weights file"))?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 /// Why context shifting is refused for a model with a projector, as the
 /// settings document and the refusal both state it.
 pub const NO_SHIFT_WITH_PROJECTOR: &str =
@@ -723,6 +767,12 @@ pub fn options(
         return Err(fail(
             "invalid_config",
             "Auxiliary draft weights load through a target model's speculative decoding settings",
+        ));
+    }
+    if library::is_adapter(model) {
+        return Err(fail(
+            "invalid_config",
+            "A LoRA adapter loads on its base model, chosen in the base model's settings",
         ));
     }
     if (config.image_min_tokens.is_some()

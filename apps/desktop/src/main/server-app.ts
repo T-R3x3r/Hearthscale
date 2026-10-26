@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
 import { inferenceDataRoot } from './data-root.ts';
 import { readInferenceToken } from './inference-token.ts';
-import { LEADS_GROUP, killTree } from './kill-tree.ts';
+import { platform } from './platform/index.ts';
 import { readSetting, writeSetting } from './setting-file.ts';
 
 const ENGINE_URL = `http://127.0.0.1:${LOOPBACK_PORT}`;
@@ -209,7 +209,7 @@ export class ServerApp {
       child.once('exit', onExit);
       child.stdin!.end();
     });
-    if (!exited) await killTree(child);
+    if (!exited) await platform.killTree(child);
     console.log(
       exited
         ? 'server app: the engine stopped'
@@ -318,7 +318,7 @@ export class ServerApp {
     const child = spawn(this.exePath, args, {
       stdio: ['pipe', 'ignore', 'ignore'],
       windowsHide: true,
-      detached: LEADS_GROUP,
+      detached: platform.childLeadsGroup,
     });
     child.stdin.on('error', (e) => console.log(`server app: ownership pipe failed: ${e.message}`));
     this.child = child;

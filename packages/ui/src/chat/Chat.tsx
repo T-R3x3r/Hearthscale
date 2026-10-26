@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { JSONContent } from '@tiptap/core';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   isTreeEntry,
   readingWords,
@@ -49,6 +50,7 @@ import { AnswerActions, AssistantRow, promptPieces, QueuedRow, UserRow } from '.
 import type { ShelfItem } from './shelf.js';
 import {
   ChatRuntimeContext,
+  type ChatPlace,
   type ChatRecords,
   type ChatRuntime,
   type ChatSource,
@@ -71,7 +73,14 @@ import {
 } from './TurnRows.js';
 import { callsUnder, mediaOf, workEntriesOf, type MediaItem, type WorkEntry } from './work.js';
 
-export type { AssetUrl, ChangedFile, ChatRecord, ChatRecords, ChatSource } from './source.js';
+export type {
+  AssetUrl,
+  ChangedFile,
+  ChatRecord,
+  ChatRecords,
+  ChatSource,
+  Dictation,
+} from './source.js';
 export type { ChatContext } from './ChatComposer.js';
 
 /** A draft as the composer's editor holds it, chips and all. */
@@ -147,6 +156,12 @@ const RAIL_PAD = 10;
  *  newest words again, and where a sent prompt is held from the top. */
 const FOLLOW_BAND = 40;
 const ANCHOR_OFFSET = 24;
+/** Where a row the reader travels to stands from the top of the view. */
+const REVEAL_OFFSET = 28;
+/** The height a row is taken to have until it is drawn, and how many rows
+ *  past each edge of the view are drawn. */
+const ROW_ESTIMATE = 96;
+const OVERSCAN = 6;
 const RECORD_DELAY_MS = 400;
 /** The least time between two draws of a reply that shows a finished
  *  block at a time. */
@@ -159,6 +174,14 @@ function idleStream() {
 }
 
 type ScrollMode = 'follow' | 'anchor' | 'free';
+
+/** The key a row keeps while it streams and once it is logged. */
+const rowKey = (row: TimelineRow) => (row.kind === 'assistant' ? row.key : row.id);
+
+/** A row whose calls left a program or a command running. */
+const runsWork = (row: TimelineRow) =>
+  'entries' in row &&
+  row.entries.some((e) => 'cell' in e && (e.cell !== undefined || e.process !== undefined));
 
 /** @category Chat */
 export function Chat(props: ChatProps) {
@@ -199,7 +222,8 @@ export function Chat(props: ChatProps) {
   /** While anchored: whether the rows under the sent prompt fitted the
    *  view at the last placing, so its end showed above the composer. */
   const fitted = useRef(false);
-  const restore = useRef<number | null>(null);
+  const restore = useRef<ChatPlace | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const kept = useRef<{ row: HTMLElement; top: number } | null>(null);
   const sessionRef = useRef(sessionId);
   sessionRef.current = sessionId;
@@ -303,8 +327,9 @@ export function Chat(props: ChatProps) {
     setChildren([]);
     const record = sessionId ? records.read(sessionId) : null;
     setOpen(new Set(record?.open ?? []));
-    mode.current = record && record.scroll !== 'end' ? 'free' : 'follow';
-    restore.current = record && record.scroll !== 'end' ? record.scroll : null;
+    const place = record?.scroll;
+    mode.current = place && place !== 'end' ? 'free' : 'follow';
+    restore.current = place && place !== 'end' ? place : null;
     void load(sessionId).catch((e: unknown) => {
       if (sessionRef.current === sessionId)
         setFailure(
@@ -477,6 +502,32 @@ export function Chat(props: ChatProps) {
     [path, tree, work, liveTurn, pending, queued, open, props.stopped],
   );
   const rows = useKeptRows(fresh);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+
+  // Only the rows near the view are drawn. The list stands below the fork
+  // note, at `listTop` in the scrolled content, and its rows keep the
+  // transcript's gap; every scroll behaviour below reads a row's place
+  // from the list, whether the row is drawn or not.
+  const [listTop, setListTop] = useState(0);
+  const [rowGap, setRowGap] = useState(0);
+  const list = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => viewportRef.current,
+    estimateSize: () => ROW_ESTIMATE,
+    getItemKey: (index) => rowKey(rows[index]!),
+    overscan: OVERSCAN,
+    gap: rowGap,
+    scrollMargin: listTop,
+    scrollPaddingStart: REVEAL_OFFSET,
+  });
+  useLayoutEffect(() => {
+    const vp = viewportRef.current;
+    const rowsBox = listRef.current;
+    if (!vp || !rowsBox?.parentElement) return;
+    setListTop(rowsBox.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop);
+    setRowGap(parseFloat(getComputedStyle(rowsBox.parentElement).rowGap) || 0);
+  });
 
   const words = useSameData<WordContext>(
     useMemo(() => {
@@ -593,13 +644,18 @@ export function Chat(props: ChatProps) {
       if (writeRecord.current) clearTimeout(writeRecord.current);
       writeRecord.current = setTimeout(() => {
         const vp = viewportRef.current;
+        const top =
+          vp && mode.current === 'free' ? list.getVirtualItemForOffset(vp.scrollTop) : null;
         records.write(session, {
           open: [...openIds],
-          scroll: !vp || mode.current !== 'free' ? 'end' : Math.round(vp.scrollTop),
+          scroll:
+            vp && top
+              ? { row: String(top.key), offset: Math.round(vp.scrollTop - top.start) }
+              : 'end',
         });
       }, RECORD_DELAY_MS);
     },
-    [records],
+    [records, list],
   );
 
   // The pressed row stays where it is: the view stops following the end
@@ -644,21 +700,20 @@ export function Chat(props: ChatProps) {
   // prompt while anchored, and the pressed row stays where it was.
   const place = useCallback(() => {
     const vp = viewportRef.current;
-    const content = contentRef.current;
     const spacer = spacerRef.current;
-    if (!vp || !content || !spacer) return;
+    if (!vp || !spacer) return;
     if (mode.current === 'anchor') {
-      const prompts = content.querySelectorAll<HTMLElement>('[data-row="user"]');
-      const prompt = prompts[prompts.length - 1];
+      const prompt =
+        list.measurementsCache[rowsRef.current.findLastIndex((r) => r.kind === 'user')];
       if (prompt) {
         // The room under the prompt must reach a viewport's height, less
         // the offset it is held at; the spacer makes up what the rows lack.
         spacer.style.height = '0px';
-        const below = vp.scrollHeight - prompt.offsetTop;
+        const below = vp.scrollHeight - prompt.start;
         const missing = vp.clientHeight - ANCHOR_OFFSET - below;
         fitted.current = missing >= 0;
         spacer.style.height = `${Math.max(0, missing)}px`;
-        vp.scrollTop = prompt.offsetTop - ANCHOR_OFFSET;
+        vp.scrollTop = prompt.start - ANCHOR_OFFSET;
         return;
       }
     }
@@ -669,18 +724,29 @@ export function Chat(props: ChatProps) {
     if (gliding.current && tokenMs(vp, '--dur') > 0) {
       vp.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
     } else vp.scrollTop = vp.scrollHeight;
-  }, []);
+  }, [list]);
 
-  // A restored place holds until the rows are tall enough to reach it;
-  // until then every change of height tries again.
+  // A restored place holds until its row is drawn and the view stands
+  // still on it; until then every change of height tries again. A place
+  // whose row is gone gives way to the end.
   const restored = useCallback(() => {
     const vp = viewportRef.current;
     const want = restore.current;
     if (!vp || want === null) return false;
-    vp.scrollTop = want;
-    if (vp.scrollHeight - vp.clientHeight >= want) restore.current = null;
+    const index = rowsRef.current.findIndex((row) => rowKey(row) === want.row);
+    const row = list.measurementsCache[index];
+    if (!row) {
+      restore.current = null;
+      mode.current = 'follow';
+      return false;
+    }
+    const target = Math.min(row.start + want.offset, vp.scrollHeight - vp.clientHeight);
+    if (Math.abs(vp.scrollTop - target) < 1 && list.itemSizeCache.has(want.row)) {
+      restore.current = null;
+      setAtEnd(vp.scrollHeight - vp.scrollTop - vp.clientHeight < FOLLOW_BAND);
+    } else vp.scrollTop = target;
     return true;
-  }, []);
+  }, [list]);
 
   useLayoutEffect(() => {
     const vp = viewportRef.current;
@@ -751,8 +817,12 @@ export function Chat(props: ChatProps) {
       if (['PageUp', 'Home', 'ArrowUp'].includes(event.key)) mode.current = 'free';
     };
     const onScroll = () => {
-      // A place still being restored is not the reader's doing.
-      if (restore.current !== null) return;
+      // A place still being restored is not the reader's doing; the view
+      // settling on it ends the restore.
+      if (restore.current !== null) {
+        restored();
+        return;
+      }
       const distance = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
       if (
         mode.current === 'free' &&
@@ -774,7 +844,7 @@ export function Chat(props: ChatProps) {
       vp.removeEventListener('keydown', onKey);
       vp.removeEventListener('scroll', onScroll);
     };
-  }, [saveRecord]);
+  }, [saveRecord, restored]);
   const openRef = useRef(open);
   openRef.current = open;
 
@@ -789,15 +859,34 @@ export function Chat(props: ChatProps) {
     const timer = setTimeout(() => setPill(true), 150);
     return () => clearTimeout(timer);
   }, [atEnd]);
-  /** Scrolls the first row a selector finds to the top of the view. */
-  const reveal = useCallback((selector: string) => {
+  /** Scrolls the first row that answers to the top of the view; the list
+   *  keeps the target while the rows on the way are drawn and measured. */
+  const reveal = useCallback(
+    (which: (row: TimelineRow) => boolean) => {
+      const index = rowsRef.current.findIndex(which);
+      if (index < 0) return;
+      mode.current = 'free';
+      list.scrollToIndex(index, { align: 'start', behavior: 'smooth' });
+    },
+    [list],
+  );
+
+  /** The prompts on screen, else the last one above the view. */
+  const seenTurns = useCallback((): string[] => {
     const vp = viewportRef.current;
-    const el = vp?.querySelector(selector);
-    if (!vp || !el) return;
-    mode.current = 'free';
-    const top = el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop - 28;
-    vp.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-  }, []);
+    if (!vp) return [];
+    const top = vp.scrollTop;
+    const bottom = top + vp.clientHeight;
+    const seen: string[] = [];
+    let above: string | null = null;
+    rowsRef.current.forEach((row, index) => {
+      const at = list.measurementsCache[index];
+      if (row.kind !== 'user' || !at) return;
+      if (at.end > top && at.start < bottom) seen.push(row.id);
+      else if (at.start <= top) above = row.id;
+    });
+    return seen.length ? seen : above ? [above] : [];
+  }, [list]);
   const toEnd = () => {
     mode.current = 'follow';
     const vp = viewportRef.current;
@@ -885,7 +974,7 @@ export function Chat(props: ChatProps) {
       props.onOpenSession?.(helper.id);
       return;
     }
-    reveal('[data-cell], [data-process]');
+    reveal(runsWork);
   };
   const stopWork = () => {
     for (const child of helpers) {
@@ -1009,7 +1098,10 @@ export function Chat(props: ChatProps) {
       }),
     [prompts, path],
   );
-  const jumpTo = useCallback((id: string) => reveal(`[data-turn="${id}"]`), [reveal]);
+  const jumpTo = useCallback(
+    (id: string) => reveal((row) => row.kind === 'user' && row.id === id),
+    [reveal],
+  );
 
   const viewOf = (entry: WorkEntry): ReactNode => {
     if (!entry.view || !source.views || !sessionId) return null;
@@ -1226,7 +1318,23 @@ export function Chat(props: ChatProps) {
                   <ThreadMark>Forked from {props.forkedFrom}</ThreadMark>
                 </div>
               )}
-              {rows.map(drawRow)}
+              <div
+                ref={listRef}
+                className="hs-transcript-rows"
+                style={{ height: list.getTotalSize() }}
+              >
+                {list.getVirtualItems().map((item) => (
+                  <div
+                    key={item.key}
+                    ref={list.measureElement}
+                    data-index={item.index}
+                    className="hs-transcript-row"
+                    style={{ transform: `translateY(${item.start - listTop}px)` }}
+                  >
+                    {drawRow(rows[item.index]!)}
+                  </div>
+                ))}
+              </div>
               {failure && !failureOnShelf && (
                 <NoticeRow
                   row={{
@@ -1241,7 +1349,7 @@ export function Chat(props: ChatProps) {
             </div>
           </div>
 
-          <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
+          <TurnRail marks={marks} viewport={viewportRef} seen={seenTurns} onJump={jumpTo} />
 
           {confirm && (
             <ShellConfirm
@@ -1489,10 +1597,13 @@ interface TurnMark {
 function TurnRail({
   marks,
   viewport,
+  seen,
   onJump,
 }: {
   marks: TurnMark[];
   viewport: { current: HTMLDivElement | null };
+  /** The prompts the marks read in full ink for. */
+  seen: () => string[];
   onJump: (id: string) => void;
 }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -1520,16 +1631,7 @@ function TurnRail({
     let frame: number | null = null;
     const measure = () => {
       frame = null;
-      const box = vp.getBoundingClientRect();
-      const seen: string[] = [];
-      let above: string | null = null;
-      for (const el of vp.querySelectorAll<HTMLElement>('.hs-user-turn[data-turn]')) {
-        const r = el.getBoundingClientRect();
-        const id = el.dataset.turn ?? '';
-        if (r.bottom > box.top && r.top < box.bottom) seen.push(id);
-        else if (r.top <= box.top) above = id;
-      }
-      const next = seen.length ? seen : above ? [above] : [];
+      const next = seen();
       setLit((prev) =>
         prev.size === next.length && next.every((id) => prev.has(id)) ? prev : new Set(next),
       );
@@ -1543,7 +1645,7 @@ function TurnRail({
       vp.removeEventListener('scroll', onScroll);
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [markKey, shown, viewport]);
+  }, [markKey, shown, viewport, seen]);
 
   if (!shown) return null;
   const step = room

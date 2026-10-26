@@ -23,7 +23,7 @@ A red mark means the model cannot start. Hover for the reason and suggested acti
 
 Media models start on request. With **Just-in-time model loading** enabled in [API & access](/docs/server/api), requests can also load other models automatically.
 
-Draft weights load with a chat model; see [speculative decoding](/docs/server/models/settings#speculative).
+Draft weights load with a chat model; see [speculative decoding](/docs/server/models/settings#speculative). A LoRA adapter loads with its main model; see [LoRA adapters](/docs/server/models/settings#lora).
 
 ## Switch builds for an unavailable model {#build}
 

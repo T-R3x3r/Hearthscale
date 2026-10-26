@@ -3,6 +3,7 @@ export {
   docsFeedback,
   linkedDevice,
   marketEntry,
+  marketRating,
   marketScan,
   modelPerformance,
   reportNonce,
@@ -19,5 +20,6 @@ export {
   type ScanFinding,
   type UserRole,
 } from './schema.js';
+export { liveLink } from './links.js';
 export { createDatabase, createPool, type Database } from './client.js';
 export { migrateToLatest } from './migrate.js';

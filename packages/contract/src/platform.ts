@@ -516,6 +516,7 @@ export type CoreAskKind =
       | 'app.dev'
       | 'sandbox.violation'
     )
+  | 'pair'
   | 'question'
   | 'elicitation';
 /**
@@ -542,6 +543,7 @@ export type AuthorityEntry = {
   | {
       id: string;
       commands: boolean;
+      peer?: string;
       type: 'surface.registered';
     }
   | {
@@ -574,6 +576,15 @@ export type AuthorityEntry = {
       app: string;
       path: string;
       type: 'app.dev-linked';
+    }
+  | {
+      endpointId: string;
+      name: string;
+      type: 'computer.paired';
+    }
+  | {
+      endpointId: string;
+      type: 'computer.unpaired';
     }
   | {
       grant: Grant;
@@ -696,7 +707,7 @@ export type AuthorityEntry = {
  * Why an attachment ended: its stream closed and the grace ran out, it
  * detached itself, or the daemon closed.
  */
-export type DetachReason = 'closed' | 'detached' | 'restart';
+export type DetachReason = ('closed' | 'detached' | 'restart') | 'unpaired';
 export type TokenKind = 'bootstrap' | 'view';
 /**
  * What one fenced try showed: the target was blocked, it was reachable,
@@ -825,6 +836,9 @@ export type PlatformEvent =
     }
   | {
       type: 'ask.changed';
+    }
+  | {
+      type: 'remote.changed';
     }
   | {
       attachment: string;
@@ -1017,6 +1031,10 @@ export type PaymentKind = 'free' | 'optional' | 'paid';
  * An entry of `environment.network`.
  */
 export type NetworkEntry = string;
+/**
+ * An entry of `environment.listen`: a port no system service holds.
+ */
+export type ListenPort = number;
 export type Lifetime = 'service';
 /**
  * The kinds a model card answers on.
@@ -1319,9 +1337,11 @@ export type EffectiveModel =
     };
 /**
  * Where a chosen card comes from: the session's own model, the card the
- * person gave the app, the role of its kind, or the daemon's rule.
+ * person gave the app, the role of its kind, or, where none of them names
+ * one, the recommendation: an agent author's, else a Server's for its
+ * computer.
  */
-export type ModelSource = 'session' | 'app' | 'role' | 'automatic';
+export type ModelSource = 'session' | 'app' | 'role' | 'recommended';
 /**
  * One app's choice of a kind: the card a request runs on or the reason,
  * and the ids of every card of the kind that meets the app's need, in any
@@ -1361,9 +1381,17 @@ export type CompletionStop = 'end_turn' | 'tool_calls' | 'length' | 'cancelled' 
 export type ConnState = 'plain' | 'tls';
 /**
  * The events of one relayed stream, in the order the socket raises them:
- * its bytes, its end, an error, and last its close.
+ * for a stream a listener accepted its acceptance first, then its bytes,
+ * its end, an error, and last its close.
  */
 export type NetEvent =
+  | {
+      name: 'net.accepted';
+      data: {
+        listener: string;
+        conn: string;
+      };
+    }
   | {
       name: 'net.data';
       data: {
@@ -1563,6 +1591,7 @@ export type ComposerTarget =
       app: string;
       project?: string;
     };
+export type ImportedRole = 'user' | 'assistant';
 /**
  * What the next turn of the composer's target reads, for the warm-up
  * while the person writes the message: a session, with the folders on
@@ -1919,6 +1948,12 @@ export interface AskFacts {
   scopes?: string[];
   login?: string;
   authorizationEndpoint?: string;
+  /**
+   * On a `pair` card: the computer that asks to drive this one, by its
+   * name and its endpoint id.
+   */
+  computer?: string;
+  endpointId?: string;
 }
 export interface ToolSummary {
   name: string;
@@ -1986,11 +2021,14 @@ export interface AttachedHello {
 /**
  * One registered client: a desktop window, the desktop's tray, or one
  * CLI command. `commands: true` means a desktop window, which can draw
- * cards and execute surface commands.
+ * cards and execute surface commands. `peer` is the endpoint id of the
+ * paired computer an attachment drives this one from; none for a client
+ * on this computer.
  */
 export interface SurfaceAttachment {
   id: string;
   commands: boolean;
+  peer?: string;
 }
 /**
  * What the fence proved, once per boot: a fenced run tried to read the
@@ -2173,6 +2211,32 @@ export interface JobProgress {
   fraction?: number;
 }
 /**
+ * `GET /remote`: the endpoint id another computer pairs with, none when
+ * this computer's endpoint did not bind, and the computers paired to
+ * drive this one.
+ */
+export interface RemoteState {
+  endpointId?: string;
+  paired: PairedComputer[];
+}
+/**
+ * A computer paired with another, by its endpoint id and its name: on the
+ * computer it drives, one confirmed in a desktop window there; on the
+ * computer that drives, one it paired with.
+ */
+export interface PairedComputer {
+  endpointId: string;
+  name: string;
+  pairedAt: string;
+}
+/**
+ * What `POST /pair` over iroh answers once the person confirmed it: the
+ * name of the computer that now takes this one's commands.
+ */
+export interface PairAnswer {
+  name: string;
+}
+/**
  * The discovery file, `<data>/hearthp.json`, written last at boot and
  * removed at close. No token is in it. A reader treats a dead pid as
  * absent and compares `instanceId` and `api` against `GET /hello` before
@@ -2321,6 +2385,12 @@ export interface Environment {
    * and its web surfaces. Each is a consent fact.
    */
   network?: NetworkEntry[];
+  /**
+   * The ports of this computer's loopback the backend listens on, for
+   * programs on this computer to connect to. Each is a consent fact,
+   * and a backend that listens is a service.
+   */
+  listen?: ListenPort[];
   lifetime?: Lifetime;
 }
 export interface AgentDefinition {
@@ -2580,10 +2650,9 @@ export interface ModelsAnswer {
   };
   effective: Effective;
   /**
-   * The card the daemon's own rule picks for each kind while no role
-   * names one.
+   * The card each kind runs on while no role names one.
    */
-  automatic: Automatic;
+  recommended: Recommended;
   /**
    * The choice of each kind for each enabled app, by app id; the kind of
    * an app's agent is chosen for the agent's need.
@@ -2634,8 +2703,9 @@ export interface ProviderSummary {
   serverId?: string;
 }
 /**
- * A paired Server: the endpoint id dialled over iroh, and the machine
- * name the person was shown when they added it.
+ * A Server on another computer: the endpoint id dialled over iroh, and
+ * the computer's name, as the person was shown it when they added it or
+ * as the network's mDNS states it in `GET /models/providers/nearby`.
  */
 export interface RemoteServer {
   endpointId: string;
@@ -2706,10 +2776,11 @@ export interface Effective {
   utility: EffectiveModel;
 }
 /**
- * The card the daemon's own rule picks for each kind, whatever role is
- * set: null where none fits.
+ * The card each kind runs on while no role names one, whatever role is
+ * set: among the usable cards of the kind, the one a Server recommends
+ * for its computer, else the first; null where none is usable.
  */
-export interface Automatic {
+export interface Recommended {
   chat: string | null;
   embedding: string | null;
   rerank: string | null;
@@ -2729,6 +2800,14 @@ export interface AppEffective {
   music: AppEffectiveModel;
   speech: AppEffectiveModel;
   transcription: AppEffectiveModel;
+}
+/**
+ * What `POST /models/transcriptions` answers: the words of the WAV
+ * recording its body carries, heard by the caller's app's transcription
+ * model.
+ */
+export interface Transcript {
+  text: string;
 }
 /**
  * What `net.fetch` takes.
@@ -3307,6 +3386,15 @@ export interface MarketPackageEntry {
    * Drawn large above the grid; written by an admin.
    */
   featured?: true;
+  /**
+   * How many times GitHub served the listing's asset, over every
+   * release.
+   */
+  downloads: number;
+  /**
+   * Absent while nobody has rated the listing.
+   */
+  rating?: MarketRating;
   kind: ManifestKind;
   /**
    * The major of the app manifest format the package is built for.
@@ -3347,6 +3435,16 @@ export interface VerifiedBuild {
    */
   repo?: string;
   at: string;
+}
+/**
+ * What the accounts that rated a listing gave it, out of five stars.
+ */
+export interface MarketRating {
+  /**
+   * The mean, to one decimal.
+   */
+  average: number;
+  count: number;
 }
 /**
  * The titles of the tools and the ask kinds a package declares, by the
@@ -3417,6 +3515,15 @@ export interface MarketThemeEntry {
    * Drawn large above the grid; written by an admin.
    */
   featured?: true;
+  /**
+   * How many times GitHub served the listing's asset, over every
+   * release.
+   */
+  downloads: number;
+  /**
+   * Absent while nobody has rated the listing.
+   */
+  rating?: MarketRating;
   kind: ThemeKind;
   theme: ThemeAxes;
 }
@@ -3811,6 +3918,34 @@ export interface AskAnswer {
 export interface AskPreviewRequest {
   field: string;
   uri: string;
+}
+/**
+ * `POST /sessions/import`: a conversation another AI app kept, as its
+ * words. It becomes a conversation of `app` whose agent reads its history
+ * as its own, the replies shown as written by the model `source` names.
+ */
+export interface ConversationImport {
+  app: string;
+  title: string;
+  /**
+   * The app it comes from, by the name the person knows it by.
+   */
+  source: string;
+  /**
+   * The person's messages and the replies in turn, the person's first.
+   */
+  messages: ImportedMessage[];
+}
+/**
+ * One message of an imported conversation.
+ */
+export interface ImportedMessage {
+  role: ImportedRole;
+  text: string;
+  /**
+   * The model that wrote a reply, as the other app names it.
+   */
+  model?: string;
 }
 /**
  * A folder on the composer's shelf, which the message attaches to its

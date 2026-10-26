@@ -5,6 +5,9 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
+use contract::names::{
+    DATA_ROOT_VARIABLE, INFERENCE_FOLDER, PLATFORM_FOLDER, PRODUCT_FOLDER, PRODUCT_FOLDER_XDG,
+};
 use toolkit::paths::resolve;
 
 fn home() -> PathBuf {
@@ -18,33 +21,33 @@ fn product_root() -> Result<PathBuf, String> {
         let local = env::var_os("LOCALAPPDATA")
             .filter(|l| !l.is_empty())
             .ok_or("LOCALAPPDATA is not set")?;
-        Ok(PathBuf::from(local).join("Hearthscale"))
+        Ok(PathBuf::from(local).join(PRODUCT_FOLDER))
     } else if cfg!(target_os = "macos") {
         Ok(home()
             .join("Library")
             .join("Application Support")
-            .join("Hearthscale"))
+            .join(PRODUCT_FOLDER))
     } else {
         let base = env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| home().join(".local").join("share"));
-        Ok(base.join("hearthscale"))
+        Ok(base.join(PRODUCT_FOLDER_XDG))
     }
 }
 
 /// The data root the daemon and every command read:
 /// `HEARTHSCALE_DATA_ROOT`, else the platform's own.
 pub fn platform_data_root() -> Result<PathBuf, String> {
-    if let Some(root) = env::var_os("HEARTHSCALE_DATA_ROOT").filter(|r| !r.is_empty()) {
+    if let Some(root) = env::var_os(DATA_ROOT_VARIABLE).filter(|r| !r.is_empty()) {
         return Ok(resolve(Path::new(&root)));
     }
-    Ok(product_root()?.join("platform"))
+    Ok(product_root()?.join(PLATFORM_FOLDER))
 }
 
 /// This computer's inference Server's data root. `HEARTHSCALE_DATA_ROOT`
 /// never moves it: the Server reads no such variable.
 pub fn inference_data_root() -> Result<PathBuf, String> {
-    Ok(product_root()?.join("inference"))
+    Ok(product_root()?.join(INFERENCE_FOLDER))
 }
 
 /// What the data root holds besides the trees agents work in: the

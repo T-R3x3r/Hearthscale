@@ -37,6 +37,13 @@ export interface ChangedFile {
   opens?: string;
 }
 
+/** A dictation under way: `stop` ends the recording and answers the
+ *  words the transcription model heard in it; `cancel` drops it. */
+export interface Dictation {
+  stop(): Promise<string>;
+  cancel(): void;
+}
+
 export interface ChatSource {
   entries(session: string, path: 'leaf' | 'all'): Promise<Entry[]>;
   /** The words of the reply the session's turn is writing, as far as the
@@ -128,6 +135,8 @@ export interface ChatSource {
   attachHeld?(session: string, ref: string): Promise<AttachedPart>;
   /** The host's folder picker. */
   pickFolder?(): Promise<string | null>;
+  /** Opens the microphone for dictation into the composer. */
+  dictate?(): Promise<Dictation>;
   attachFolder?(session: string, path: string, mode: 'read' | 'read-write'): Promise<void>;
   /** The connectors attached to the conversation's app, each on or off
    *  for it. */
@@ -140,9 +149,16 @@ export interface ChatSource {
 /** What the chat keeps of one conversation across restarts: the groups the
  *  person opened, and where they read, or `end` while it followed the
  *  newest words. */
+/** Where a reader stopped: a row of the transcript, by its key, and how
+ *  far into it the top of the view stood. */
+export interface ChatPlace {
+  row: string;
+  offset: number;
+}
+
 export interface ChatRecord {
   open: string[];
-  scroll: number | 'end';
+  scroll: ChatPlace | 'end';
 }
 
 /** Where the host keeps those records. */

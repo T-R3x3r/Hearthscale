@@ -350,14 +350,7 @@ fn summary(
     let mib = |mib: u64| out::bytes(mib * 1024 * 1024);
     let mut lines = vec![
         ("Endpoint", cell(host.endpoint_id.clone())),
-        (
-            "Machine",
-            cell(format!(
-                "{} tier, {} memory",
-                host.tier,
-                mib(host.memory_mib)
-            )),
-        ),
+        ("Machine", cell(format!("{} memory", mib(host.memory_mib)))),
     ];
     for device in &host.devices {
         lines.push((

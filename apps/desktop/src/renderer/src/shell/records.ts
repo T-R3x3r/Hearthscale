@@ -53,9 +53,13 @@ function write(key: string, patch: Partial<ChatRecord & ComposerRecord>): void {
 export const chatRecords: ChatRecords = {
   read: (session) => {
     const stored = read(session);
-    return stored?.open && stored.scroll !== undefined
-      ? { open: stored.open, scroll: stored.scroll }
-      : null;
+    const scroll = stored?.scroll;
+    const place =
+      scroll === 'end' ||
+      (typeof scroll === 'object' &&
+        typeof scroll.row === 'string' &&
+        typeof scroll.offset === 'number');
+    return stored?.open && scroll && place ? { open: stored.open, scroll } : null;
   },
   write: (session, record) => write(session, record),
 };

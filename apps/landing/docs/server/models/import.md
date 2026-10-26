@@ -3,7 +3,7 @@ title: Import a model file
 description: Add a GGUF file that is already on your computer.
 ---
 
-Already have a GGUF file? Import it to use it without downloading it again.
+Already have a GGUF file? Import it to use it without downloading it again, or use a model another app keeps [where it is](#in-place).
 
 ::::steps
 :::step
@@ -29,3 +29,9 @@ Choose **Import**. Server checks the file and copies it into its library. Your o
 Follow the import in **My models**. **Cancel** pauses it until you choose **Resume import**. Keep the original file in place until the import completes.
 
 Deleting an imported model removes only Server's copy.
+
+## Use a model from another app {#in-place}
+
+Server finds the language models that LM Studio, Ollama, Msty, Jan and GPT4All keep on this computer, and those in the Hugging Face and llama.cpp download caches. **Import model** lists them. Choose **Use in place** beside one to add it to your library with no copy: Server reads the file where it is, and the other app doesn't need to run.
+
+Server never changes or deletes the other app's file. Deleting the model in Server removes it from your library only. If the other app deletes the file, the model can't load until you add it again.

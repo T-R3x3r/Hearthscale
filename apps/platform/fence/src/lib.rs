@@ -54,6 +54,7 @@ use std::time::Duration;
 use authority::secrets::KeychainStore;
 use contract::app::Enforcement;
 use contract::events::{FenceTry, NodeTry, SandboxReport, SandboxTries};
+use contract::names::BOOTSTRAP_ACCOUNT;
 use indexmap::IndexSet;
 use ports::sandbox::{Approved, Owner, Violations};
 use ports::{Log, LogLevel};
@@ -415,7 +416,7 @@ impl Fence {
         Enforcement {
             files: true,
             network,
-            listen: false,
+            listen: network,
             children: true,
             reason: (!network).then(|| {
                 if self.enforced() {
@@ -487,7 +488,7 @@ impl Fence {
     /// wall. None when the keychain did not answer within the wall.
     async fn own_credential(&self) -> Option<FenceTry> {
         let store = KeychainStore::new(self.options.keychain_service.clone());
-        let read = tokio::task::spawn_blocking(move || store.get("bootstrap"));
+        let read = tokio::task::spawn_blocking(move || store.get(BOOTSTRAP_ACCOUNT));
         match tokio::time::timeout(PROBE_WALL, read).await {
             Ok(Ok(Ok(Some(_)))) => Some(FenceTry::Reachable),
             Ok(_) => Some(FenceTry::Untested),

@@ -1,10 +1,10 @@
 /**
  * The Permissions page: the fence with its three tries and its setup
  * step, the level every app follows, what every app may reach with the
- * controls that grant files and folders, the file readers across apps,
- * and what removed apps left behind. Every fact comes from the platform;
- * a change is one call on the client, and the page redraws from the event
- * stream.
+ * controls that grant files and folders, the computers paired to drive
+ * this one, the file readers across apps, and what removed apps left
+ * behind. Every fact comes from the platform; a change is one call on the
+ * client, and the page redraws from the event stream.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type {
@@ -12,6 +12,7 @@ import type {
   AppRecord,
   LevelState,
   ReaderClaim,
+  RemoteState,
   SandboxReport,
 } from '@hearthscale/contract';
 import {
@@ -24,6 +25,7 @@ import {
   ListRow,
   MenuSurface,
   MItem,
+  PairedGlyph,
   PlusGlyph,
   SegmentedControl,
   SelectionDialog,
@@ -437,8 +439,77 @@ export function PermissionsPage({
         />
       )}
 
+      <PairedComputers />
       <Readers apps={apps} />
       <LeftBehind />
+    </>
+  );
+}
+
+/** The computers paired to drive this one, each with its unpairing, and
+ *  the endpoint id another computer pairs with. */
+function PairedComputers() {
+  const [state, setState] = useState<RemoteState | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const refresh = useCallback(
+    () =>
+      void client.remote
+        .state()
+        .then(setState)
+        .catch(() => {}),
+    [],
+  );
+  useEffect(refresh, [refresh]);
+  usePlatformEvent(['remote.changed'], refresh);
+  if (!state) return null;
+  const { endpointId } = state;
+  return (
+    <>
+      <SettingsSection>
+        <span data-row="paired">Paired computers</span>
+      </SettingsSection>
+      {endpointId && (
+        <InfoRow
+          id="pair-id"
+          title="Endpoint id"
+          help="Run hearthscale pair with this id on another computer to drive this one from there. You confirm it here."
+          value={
+            <Button
+              onClick={() => {
+                void navigator.clipboard.writeText(endpointId);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          }
+        />
+      )}
+      {state.paired.map((computer) => (
+        <ListRow
+          key={computer.endpointId}
+          id={`paired:${computer.endpointId.slice(0, 8)}`}
+          mark={<PairedGlyph size={16} />}
+          title={computer.name}
+          actions={
+            <Button
+              variant="danger"
+              icon={<TrashGlyph size={13} />}
+              onClick={() => {
+                setNotice(null);
+                void client.remote
+                  .unpair(computer.endpointId)
+                  .catch((e: unknown) => setNotice(problemWords(e)));
+              }}
+            >
+              Unpair
+            </Button>
+          }
+        />
+      ))}
+      {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
     </>
   );
 }

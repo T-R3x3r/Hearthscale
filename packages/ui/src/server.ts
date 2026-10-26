@@ -39,4 +39,5 @@ export { MarketDetail, information as entryInformation } from './market/MarketDe
 export { factLines } from './market/facts.js';
 export { kindLabel, listingKind } from './market/MarketBrowse.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
+export { MarketRate } from './market/MarketRate.js';
 export { KIND_SEGMENTS, entryAt, entryHref, filtersAt } from './market/address.js';

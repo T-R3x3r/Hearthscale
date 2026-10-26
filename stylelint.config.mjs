@@ -1,10 +1,9 @@
 /**
  * The design system's stylesheet rules: every radius, size, face and weight
- * from a token, every layout length on the scale's unit, no hex or rgb()
- * colour with a hue outside the token
- * declarations, one scrollbar look, no selector declared twice, and no
- * token read that is declared nowhere. Neutral black and white alphas carry no hue, so they
- * build gloss and shade without a token.
+ * from a token, every layout length on the scale's unit, every colour, blur
+ * and duration from a token declaration, one scrollbar look, no selector
+ * declared twice, and no token read that is declared nowhere. A mask's
+ * black and its fades are coverage, not colour.
  */
 const TOKENS = [
   'packages/ui/src/theme.css',
@@ -16,12 +15,11 @@ const TOKENS = [
   'apps/desktop/resources/themes/ocean/light.css',
 ];
 
-/** A colour literal with a hue: any hex but black and white, and any rgb()
- *  that is not all zeros or all 255s. */
-const HUE = [
-  '/#(?!(000|fff|000000|ffffff)\\b)[0-9a-fA-F]{3,8}\\b/i',
-  '/rgba?\\((?!\\s*0\\s*[, ]\\s*0\\s*[, ]\\s*0\\b)(?!\\s*255\\s*[, ]\\s*255\\s*[, ]\\s*255\\b)/',
-];
+/** A colour, blur or duration literal: any hex, any rgb(), a blur of a
+ *  length, and a time other than none. */
+const COLOUR = ['/#[0-9a-fA-F]{3,8}\\b/', '/rgba?\\(/'];
+const BLUR = ['/blur\\(\\s*[\\d.]/'];
+const DURATION = ['/(?<![\\w.-])(?!0m?s\\b)\\d*\\.?\\d+m?s(?![\\w-])/'];
 
 /** The properties that hold a layout length or a part size, and a pixel
  *  literal above one device pixel: such a length is a count of the scale's
@@ -50,7 +48,8 @@ export default {
       'font-weight': ['/var\\(--fw-/', '400', 'normal', 'inherit'],
     },
     'declaration-property-value-disallowed-list': {
-      '/^(?!--)/': HUE,
+      '/^(?!--|(-webkit-)?mask)/': [...COLOUR, ...BLUR],
+      '/^(transition|animation)/': DURATION,
       [`/^(${LAYOUT})$/`]: [LENGTH],
     },
     'property-disallowed-list': ['scrollbar-width', 'scrollbar-color'],

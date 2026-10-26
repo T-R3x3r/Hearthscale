@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '12 October 2026';
+export const LEGAL_UPDATED = '23 October 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -130,8 +130,9 @@ export const PRIVACY: LegalText = {
           'Your email address and your name',
           'Your sign-in method: an email code, Google, GitHub or Hugging Face',
           'Your sessions, with the time, IP address and browser they came from',
-          'The computers you link: their names, types and public keys',
+          'The computers you link: their names, types and public keys, and when each link ends, one year after it is made',
           'Your account’s usage identifier (section 3)',
+          'The stars you give Marketplace listings, until you remove them; a listing shows only the mean and the number of ratings, never who rated it',
         ],
         'We process this data to provide your account and the services you ask for through it, under our contract with you (Art. 6(1)(b) GDPR).',
         'Signing in with Google, GitHub or Hugging Face shares your name, email address and account identifier with us. We never receive your password for that provider.',

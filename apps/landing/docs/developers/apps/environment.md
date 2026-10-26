@@ -33,18 +33,18 @@ hearthscale doctor
 ```
 
 ```text
-environment process: files true, network true, children true, listen false
+environment process: files true, network true, children true, listen true
 ```
 
 The command reports missing enforcement and its reason. The app's
 **Sandbox** settings row shows the same status.
 
-| Enforcement | Meaning                                                                                                                          |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `files`     | The app's code reaches files only in its package, to read, and in its mounts. It writes only its read-write mounts.              |
-| `network`   | The backend reaches only the hosts in `environment.network`, through Hearthscale's relay.                                        |
-| `children`  | A program the backend runs is fenced too.                                                                                        |
-| `listen`    | Whether the environment supports opening a listening port. This release reports `false`; backends cannot listen for connections. |
+| Enforcement | Meaning                                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `files`     | The app's code reaches files only in its package, to read, and in its mounts. It writes only its read-write mounts.   |
+| `network`   | The backend reaches only the hosts in `environment.network`, through Hearthscale's relay.                             |
+| `children`  | A program the backend runs is fenced too.                                                                             |
+| `listen`    | The backend takes connections only on the ports in `environment.listen`, on `127.0.0.1`, through Hearthscale's relay. |
 
 ## The sandbox on Windows, Linux and macOS
 
@@ -76,8 +76,8 @@ Use names or IPv4 addresses without schemes or paths. Local and private
 network hosts require explicit entries; wildcards do not grant them.
 
 `ctx.net` uses Hearthscale's relay. Calls inside tools require `outbound: true`.
-Without declared or granted network access, the namespace is absent.
-The relay always refuses the platform's own port.
+Without a declared or granted host and without a declared port, the namespace
+is absent. The relay always refuses the platform's own port.
 
 ## Keep the backend running (`lifetime`) {#services}
 
@@ -92,6 +92,33 @@ pause doubles each time, up to five minutes.
 
 Without `lifetime`, an idle backend stops after one minute without active
 calls. Three crashes in five minutes quarantine an app, except development-linked apps.
+
+## Take connections from programs (`listen`) {#listen}
+
+A service can take connections from other programs on the same computer, such
+as a tool that speaks its protocol. Declare each port:
+
+```json
+"environment": { "kind": "process", "lifetime": "service", "listen": [4318] }
+```
+
+Then listen in `activate`:
+
+```javascript
+const listener = await ctx.net.listen(4318, (connection) => {
+  connection.on('data', (bytes) => connection.write(bytes));
+});
+```
+
+Hearthscale opens the port on `127.0.0.1` itself and relays each connection as
+a [connection](/docs/developers/reference/context#connections). Programs on other
+computers cannot reach it, and the backend cannot listen on a port the manifest
+does not declare. Users review each port when enabling the app.
+
+Set a connection's hooks in the callback: they receive every byte from the
+first. `listener.close()` stops new connections and keeps the open ones. A port
+another program holds fails with `listen EADDRINUSE`. The port closes when the
+backend stops.
 
 ## Run programs from the backend (`exec`) {#running-programs}
 
@@ -126,6 +153,7 @@ Bypass runs programs with the user's own access and environment, outside the san
 
 ## Limits of an environment {#what-an-app-cannot-be}
 
-Backends cannot listen on ports or ship as native binaries. They receive no
-platform token or access outside mounts. Request folders through
+Backends cannot ship as native binaries, and they listen only on the ports
+`environment.listen` declares. They receive no platform token or access
+outside mounts. Request folders through
 `ctx.roots.request` and handoffs through `ctx.ask`.

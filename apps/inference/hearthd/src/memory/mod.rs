@@ -426,57 +426,6 @@ pub fn crowded_words(
     )
 }
 
-/// Why this computer cannot hold a model of `model_mib` by the rule of
-/// `roomy`, in words that name the model and what the person does about it:
-/// the memory limits set in Model defaults, where the model fits without
-/// them, else the computer's own memory. None where it fits.
-pub fn cramped_words(
-    snapshot: &Snapshot,
-    limits: &Limits,
-    model_mib: u64,
-    name: &str,
-) -> Option<String> {
-    if roomy(snapshot, limits, model_mib) {
-        return None;
-    }
-    let need = amount(model_mib);
-    Some(if roomy(snapshot, &unlimited(limits), model_mib) {
-        format!(
-            "{name} needs about {need}, more than the memory limits in the Server's Model defaults leave for models. Raise those limits to use it."
-        )
-    } else {
-        format!(
-            "{name} needs about {need}, more than this computer can give it while it keeps half of its memory for other programs. Choose it by name to use it anyway, or choose a smaller model."
-        )
-    })
-}
-
-/// Whether this computer holds a model of `model_mib` and still leaves half
-/// of its system memory to the person's programs, the system and the
-/// platform: what the graphics devices may give models, by their total
-/// memory less what other programs keep there, takes the model first, and
-/// the rest takes at most half of the system's total memory, within the
-/// person's own limit. Free memory plays no part, so the answer is the same
-/// at every start of one computer.
-fn roomy(snapshot: &Snapshot, limits: &Limits, model_mib: u64) -> bool {
-    let pools = Pools {
-        snapshot,
-        limits,
-        holders: &[],
-    };
-    let devices: u64 = snapshot
-        .devices
-        .iter()
-        .filter(|device| !device.unified)
-        .map(|device| pools.device_cap(&device.id))
-        .sum();
-    let half = snapshot.system.total_mib / 2;
-    let share = limits
-        .system_limit_mib
-        .map_or(half, |limit| half.min(limit));
-    model_mib.saturating_sub(devices) <= share
-}
-
 /// What a load takes with nothing else loaded, in MiB: on the graphics
 /// devices what each may give models, and in system memory what stays
 /// there and what the devices leave to it, beside what it may still fill.

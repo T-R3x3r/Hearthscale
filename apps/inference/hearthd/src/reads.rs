@@ -232,7 +232,7 @@ pub async fn run(state: SharedState) {
 async fn survey(state: &AppState) {
     let library = state.models();
     for model in &library {
-        if library::is_draft(model) || !library::present(model) {
+        if library::is_auxiliary(model) || !library::present(model) {
             continue;
         }
         let config = state.resolved_config(model, &LoadConfig::default());

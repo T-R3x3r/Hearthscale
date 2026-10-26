@@ -253,7 +253,7 @@ pub fn preset_text(
         fit_target,
     } in models
     {
-        if m.engine != kind || library::is_draft(m) || !library::present(m) {
+        if m.engine != kind || library::is_auxiliary(m) || !library::present(m) {
             continue;
         }
         let Some(weights) = library::weights_path(m) else {

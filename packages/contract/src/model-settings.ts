@@ -50,6 +50,8 @@ export interface LoadConfig {
   continuousBatching?: boolean;
   offloadProjector?: boolean;
   draftModel?: string;
+  /** The LoRA adapter the model loads with, by its library id. */
+  loraAdapter?: string;
   draftMaxTokens?: number;
   draftMinTokens?: number;
   draftGpuLayers?: number;

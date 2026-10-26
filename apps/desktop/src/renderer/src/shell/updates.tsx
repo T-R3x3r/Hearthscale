@@ -16,6 +16,7 @@ export interface Updates {
   check: () => void;
   download: () => void;
   setAuto: (on: boolean) => void;
+  setChannel: (channel: UpdateState['channel']) => void;
   /** Raises the restart sheet; its Restart runs the install. */
   askRestart: () => void;
   /** The restart sheet, drawn by whichever surface raised it. */
@@ -58,6 +59,7 @@ export function useUpdates(): Updates {
     check: () => void window.hearthscale.updateCheck(),
     download: () => void window.hearthscale.updateDownload(),
     setAuto: (on: boolean) => void window.hearthscale.updateAuto(on),
+    setChannel: (channel) => void window.hearthscale.updateChannel(channel),
     askRestart: () => setSheet('ask'),
     confirm:
       !state || !version ? null : sheet === 'ask' ? (

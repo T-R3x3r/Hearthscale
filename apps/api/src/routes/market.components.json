@@ -77,6 +77,19 @@
         "description": "Drawn large above the grid; written by an admin.",
         "const": true
       },
+      "downloads": {
+        "description": "How many times GitHub served the listing's asset, over every\nrelease.",
+        "type": "integer",
+        "minimum": 0
+      },
+      "rating": {
+        "description": "Absent while nobody has rated the listing.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MarketRating"
+          }
+        ]
+      },
       "kind": {
         "$ref": "#/components/schemas/ManifestKind"
       },
@@ -129,6 +142,7 @@
       "source",
       "publishedAt",
       "updatedAt",
+      "downloads",
       "kind",
       "api",
       "categories",
@@ -210,6 +224,26 @@
     },
     "required": [
       "at"
+    ]
+  },
+  "MarketRating": {
+    "description": "What the accounts that rated a listing gave it, out of five stars.",
+    "type": "object",
+    "properties": {
+      "average": {
+        "description": "The mean, to one decimal.",
+        "type": "number",
+        "minimum": 1,
+        "maximum": 5
+      },
+      "count": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "required": [
+      "average",
+      "count"
     ]
   },
   "ManifestKind": {
@@ -377,6 +411,19 @@
         "description": "Drawn large above the grid; written by an admin.",
         "const": true
       },
+      "downloads": {
+        "description": "How many times GitHub served the listing's asset, over every\nrelease.",
+        "type": "integer",
+        "minimum": 0
+      },
+      "rating": {
+        "description": "Absent while nobody has rated the listing.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MarketRating"
+          }
+        ]
+      },
       "kind": {
         "$ref": "#/components/schemas/ThemeKind"
       },
@@ -402,6 +449,7 @@
       "source",
       "publishedAt",
       "updatedAt",
+      "downloads",
       "kind",
       "theme"
     ]

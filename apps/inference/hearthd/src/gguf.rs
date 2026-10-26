@@ -13,6 +13,8 @@ pub struct GgufInfo {
     pub architecture: String,
     pub name: Option<String>,
     pub general_type: Option<String>,
+    /// The kind of an adapter's weights, as `lora`; none for a model.
+    pub adapter_type: Option<String>,
     pub file_type: Option<u32>,
     pub split_count: Option<u32>,
     pub split_no: Option<u32>,
@@ -184,6 +186,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
     let mut architecture = String::new();
     let mut name = None;
     let mut general_type = None;
+    let mut adapter_type = None;
     let mut file_type = None;
     let mut split_count = None;
     let mut split_no = None;
@@ -218,6 +221,10 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         } else if key == "general.type" {
             if let Value::Str(value) = value {
                 general_type = Some(value);
+            }
+        } else if key == "adapter.type" {
+            if let Value::Str(value) = value {
+                adapter_type = Some(value);
             }
         } else if key == "general.file_type" {
             if let Value::Int(value) = value {
@@ -321,6 +328,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         architecture,
         name,
         general_type,
+        adapter_type,
         file_type,
         split_count,
         split_no,

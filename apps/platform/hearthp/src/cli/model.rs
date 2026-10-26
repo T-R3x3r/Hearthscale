@@ -1,7 +1,6 @@
 //! `hearthscale model role <kind> [card]`: without a card, what the kind
 //! runs on and the cards it could name; with one, sets the role.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use contract::app::ModelKind;
@@ -12,7 +11,7 @@ use hyper::Method;
 use serde_json::json;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::{Target, with_daemon};
 
 /// Every role word, in the order the wire lists them: one per kind, then
 /// the utility role.
@@ -39,8 +38,8 @@ fn effective<'a>(models: &'a ModelsAnswer, role: &str) -> &'a EffectiveModel {
     }
 }
 
-/// What a role runs on outside any app, in words: "automatic (<label>)"
-/// for the daemon's own choice, the card's label for a role the person
+/// What a role runs on outside any app, in words: "recommended (<label>)"
+/// for a card no one chose, the card's label for a role the person
 /// set, or the reason none can run.
 pub fn choice_words(models: &ModelsAnswer, role: &str) -> String {
     match effective(models, role) {
@@ -51,8 +50,8 @@ pub fn choice_words(models: &ModelsAnswer, role: &str) -> String {
                 .iter()
                 .find(|c| &c.id == card)
                 .map_or(card.as_str(), |c| c.label.as_str());
-            if *source == ModelSource::Automatic {
-                format!("automatic ({label})")
+            if *source == ModelSource::Recommended {
+                format!("recommended ({label})")
             } else {
                 label.to_string()
             }
@@ -69,12 +68,12 @@ pub fn word<T: serde::Serialize>(value: &T) -> String {
     }
 }
 
-pub async fn role(data_root: PathBuf, kind: String, card: Option<String>) -> Outcome {
+pub async fn role(target: Target, kind: String, card: Option<String>) -> Outcome {
     let roles = role_words();
     if !roles.contains(&kind.as_str()) {
         return Err(format!("no role \"{kind}\"; one of {}", roles.join(", ")));
     }
-    with_daemon(&data_root, |client, _| async move {
+    with_daemon(&target, |client, _| async move {
         if let Some(card) = &card {
             client
                 .call::<serde_json::Value>(

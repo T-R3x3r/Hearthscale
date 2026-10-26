@@ -186,6 +186,8 @@ export const ChevronDownGlyph = remix('chevron-down', 'arrow-down-s-line');
 export const LaptopGlyph = remix('laptop', 'cpu-line');
 /** A model on another machine the user owns. @category Icons */
 export const NetworkGlyph = remix('network', 'server-line');
+/** A computer paired to drive this one. @category Icons */
+export const PairedGlyph = remix('paired', 'computer-line');
 /** Cloud model. @category Icons */
 export const CloudGlyph = remix('cloud', 'cloud-line');
 /** Confirmation tick. @category Icons */
@@ -222,6 +224,10 @@ export const GoGlyph = remix('go', 'arrow-right-up-line');
 export const VerifiedGlyph = remix('verified', 'verified-badge-fill');
 /** A release the registry scanned. @category Icons */
 export const ScanGlyph = remix('scan', 'verified-badge-line');
+/** A star of a listing's rating that the reader has not given. @category Icons */
+export const RateGlyph = remix('rate', 'star-line');
+/** A star of a listing's rating, given or averaged. @category Icons */
+export const RatedGlyph = remix('rated', 'star-fill');
 /** Composer send. @category Icons */
 export const SendGlyph = remix('send', 'arrow-up-line');
 /** Edit a message. @category Icons */
@@ -300,6 +306,10 @@ export const DownloadGlyph = remix('download', 'download-2-line');
 export const HeartGlyph = remix('heart', 'heart-line');
 /** A model task that hears or speaks. @category Icons */
 export const MicrophoneGlyph = remix('microphone', 'mic-line');
+/** Dictate into the composer. @category Icons */
+export const DictateGlyph = remix('dictate', 'mic-line');
+/** The composer's dictation while it listens. @category Icons */
+export const DictatingGlyph = remix('dictating', 'mic-fill');
 /** A model task on sound. @category Icons */
 export const MusicGlyph = remix('music', 'music-2-line');
 /** A model task on video. @category Icons */

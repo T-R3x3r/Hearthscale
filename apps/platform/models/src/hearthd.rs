@@ -18,6 +18,7 @@ use contract::app::ModelKind;
 use contract::models::{
     CardState, CatalogModelState, DownloadProgressBytes, MemoryPlan, ModelCard, ModelIdentity,
 };
+use contract::names::{INFERENCE_SERVICE, INFERENCE_TOKEN_ACCOUNT};
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
 use http_body_util::BodyExt;
@@ -35,6 +36,10 @@ pub const CONTRACT_VERSION: &str = "5.0.0";
 /// The ALPN of the inference contract served over iroh streams.
 pub const IROH_ALPN: &str = "hearthscale/contract/5";
 
+/// The mDNS service a Server advertises itself under on its network, its
+/// computer's name the record's user data.
+pub const MDNS_SERVICE: &str = "hearthscale-server";
+
 /// The well-known loopback port of this device's Server.
 pub const LOOPBACK_PORT: u16 = 7283;
 
@@ -50,7 +55,7 @@ pub fn read_inference_token(inference_root: &Path) -> Result<String, String> {
             .map(|t| t.trim().to_string())
             .map_err(|e| e.to_string());
     }
-    match KeychainStore::new("hearthscale".into()).get("inference-token") {
+    match KeychainStore::new(INFERENCE_SERVICE.into()).get(INFERENCE_TOKEN_ACCOUNT) {
         Ok(Some(token)) if !token.is_empty() => Ok(token),
         Ok(_) => Err("the inference engine has minted no token on this computer".into()),
         Err(e) => Err(e.to_string()),
@@ -79,20 +84,19 @@ pub struct CatalogModel {
     /// On `unavailable`, what the model needs to run, in words.
     pub reason: Option<String>,
     pub load: Option<JsNumber>,
-    /// Why this computer cannot hold the model with room to spare for
-    /// everything else, in the Server's words; none where it can.
-    pub cramped: Option<String>,
     /// What loading the model takes now, as the Server plans it.
     pub memory: Option<MemoryPlan>,
 }
 
-/// `GET /control/models`, as far as the platform reads it: the rows, and
-/// the row the engine names as its image describer.
+/// `GET /control/models`, as far as the platform reads it: the rows, the
+/// row the engine names as its image describer, and the model the Server
+/// recommends for its computer for each role.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     pub models: Vec<CatalogModel>,
     pub vision_model: Option<String>,
+    pub recommended: HashMap<String, String>,
 }
 
 /// A `model/residency` frame of the Server's event stream.
@@ -173,16 +177,12 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
     cards
 }
 
-/// The cards of the models a Server says this computer cannot hold with
-/// room to spare for everything else, each with the Server's words why.
-pub fn cramped(provider: &str, catalog: &ModelCatalog) -> HashMap<String, String> {
+/// The card a Server recommends for its computer for each role, by role.
+pub fn recommended(provider: &str, catalog: &ModelCatalog) -> HashMap<String, String> {
     catalog
-        .models
+        .recommended
         .iter()
-        .filter_map(|row| {
-            let words = row.cramped.clone()?;
-            Some((format!("{provider}/{}", row.id), words))
-        })
+        .map(|(role, model)| (role.clone(), format!("{provider}/{model}")))
         .collect()
 }
 

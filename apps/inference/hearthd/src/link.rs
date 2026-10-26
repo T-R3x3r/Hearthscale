@@ -208,12 +208,12 @@ pub async fn unlink(http: &reqwest::Client) {
 }
 
 #[cfg(windows)]
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This device".into())
 }
 
 #[cfg(unix)]
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     std::process::Command::new("hostname")
         .output()
         .ok()

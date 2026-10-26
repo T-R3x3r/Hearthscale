@@ -10,6 +10,7 @@ pub mod daemon;
 pub mod diagnostics;
 pub mod download;
 pub mod download_intents;
+pub mod elsewhere;
 pub mod engines;
 pub mod events;
 pub mod fail;

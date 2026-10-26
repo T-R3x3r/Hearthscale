@@ -558,6 +558,10 @@ const manifestSchema = exactly<Manifest>()(
         network: z
           .array(z.string().regex(NETWORK_ENTRY_PATTERN, 'is not a host[:port] or "*"'))
           .exactOptional(),
+        /** The ports of this computer's loopback the backend listens on,
+         *  for programs on this computer to connect to. Each is a consent
+         *  fact, and a backend that listens is a service. */
+        listen: z.array(z.number().int().min(1024).max(65535)).exactOptional(),
         lifetime: z.literal('service').exactOptional(),
       })
       .exactOptional(),
@@ -946,6 +950,11 @@ function networkChecks(m: Manifest): string[] {
   const problems = twice(network, '"environment.network"');
   if (network.includes('*') && network.length > 1) {
     problems.push('"environment.network" names "*", which covers every host, beside other hosts');
+  }
+  const listen = (m.environment?.listen ?? []).map(String);
+  problems.push(...twice(listen, '"environment.listen"'));
+  if (listen.length > 0 && m.environment?.lifetime !== 'service') {
+    problems.push('"environment.listen" needs "lifetime": "service"');
   }
   return problems;
 }
@@ -1391,6 +1400,7 @@ export function declaredFacts(manifest: Manifest): string[] {
   if (manifest.environment) {
     facts.push(`environment:${manifest.environment.kind}`);
     for (const host of manifest.environment.network ?? []) facts.push(`network:${host}`);
+    for (const port of manifest.environment.listen ?? []) facts.push(`listen:${port}`);
     if (manifest.environment.lifetime) facts.push(`lifetime:${manifest.environment.lifetime}`);
   }
   for (const u of manifest.uses ?? []) facts.push(`uses:${u}`);

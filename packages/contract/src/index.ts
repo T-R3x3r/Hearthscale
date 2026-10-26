@@ -20,7 +20,13 @@ export const LOOPBACK_PORT = 7283;
 /** ALPN for the identical protocol served over iroh streams. */
 export const IROH_ALPN = 'hearthscale/contract/5';
 
+/** The mDNS service a Server advertises itself under, its computer's name
+ *  the record's user data, so a computer on its network finds it with no
+ *  internet at all. */
+export const MDNS_SERVICE = 'hearthscale-server';
+
 export * from './control.ts';
+export * from './names.ts';
 export * from './model-settings.ts';
 export * from './model-tasks.ts';
 export * from './platform.ts';

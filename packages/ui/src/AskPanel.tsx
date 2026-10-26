@@ -222,6 +222,8 @@ export function askTitle(ask: Ask, appName: string): string {
       return `Sign in to ${serviceOf(signInPage(facts))} for ${appName}?`;
     case 'app.dev':
       return 'Link an app in development?';
+    case 'pair':
+      return `Let ${facts.computer ?? 'a computer'} drive this one?`;
     case 'tool': {
       if (facts.label) return `${facts.title ?? facts.tool ?? 'Use a tool'}?`;
       if (facts.source) return `Let ${appName} use ${facts.title ?? facts.source}?`;
@@ -324,6 +326,13 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         <>
           A folder links as an app in development: <Data>{facts.path ?? ''}</Data>. Its code runs on
           this computer.
+        </>
+      );
+    case 'pair':
+      return (
+        <>
+          {facts.computer ?? 'A computer'} asks to drive Hearthscale here with your full authority,
+          as a window here does. Its key is <Data>{facts.endpointId ?? ''}</Data>.
         </>
       );
   }

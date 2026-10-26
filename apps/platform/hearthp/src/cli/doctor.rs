@@ -19,7 +19,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::Outcome;
-use super::attach::attach;
+use super::attach::{Target, attach};
 use super::client::Client;
 use super::model::{choice_words, role_words, word};
 use crate::paths::inference_data_root;
@@ -88,7 +88,7 @@ fn synced(data_root: &Path) -> bool {
 pub async fn doctor(data_root: PathBuf) -> Outcome {
     let attached = bounded(
         &format!("the daemon named in {} did not answer", data_root.display()),
-        attach(&data_root),
+        attach(&Target::local(data_root.clone())),
     )
     .await?;
     let outcome = report(&attached.client, &attached.url, &data_root).await;
