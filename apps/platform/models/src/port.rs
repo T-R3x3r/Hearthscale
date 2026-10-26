@@ -43,6 +43,10 @@ impl ports::models::Models for Models {
         self.card_of(self.registry.resolve(app, agent, session_model)?)
     }
 
+    fn server_starting(&self) -> bool {
+        self.registry.server_starting()
+    }
+
     fn utility(&self, chat: Result<Card, String>) -> Result<Card, NoCard> {
         match self.registry.utility_role() {
             None => chat.map_err(|reason| NoCard { card: None, reason }),

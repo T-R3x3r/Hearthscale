@@ -128,6 +128,9 @@ pub trait Models: Send + Sync {
         agent: &AgentDefinition,
         session_model: Option<&str>,
     ) -> Result<Card, String>;
+    /// Whether this computer's Server may still be starting, beside the
+    /// platform: a card it serves cannot be had until it answers.
+    fn server_starting(&self) -> bool;
     /// The utility card beside a chat card: the utility model the person
     /// set, or else the chat card itself; or the reason in words, which is
     /// the chat card's own reason when no utility model is set.

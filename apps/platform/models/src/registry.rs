@@ -11,9 +11,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use authority::secrets::{KeychainStore, hex_key};
 use contract::app::{AgentDefinition, ModelKind};
@@ -70,7 +70,12 @@ const NOT_APPROVED: &str = "not_approved";
 
 /// How long a paired Server that did not answer waits before it is
 /// dialled again, while its row stays unreachable.
-const REDIAL: std::time::Duration = std::time::Duration::from_secs(30);
+const REDIAL: Duration = Duration::from_secs(30);
+
+/// How long after the platform's start this computer's Server may still be
+/// starting: the client starts it beside the platform, and a cold start
+/// can take most of a minute.
+const SERVER_START: Duration = Duration::from_secs(120);
 
 /// Hands one event to the event stream.
 pub type Emit = Arc<dyn Fn(ModelEvent) + Send + Sync>;
@@ -830,6 +835,9 @@ pub struct Registry {
     http: Http,
     shown: Shown,
     serials: AtomicU64,
+    started: Instant,
+    /// Whether this computer's Server has answered since the start.
+    server_answered: AtomicBool,
     me: Weak<Registry>,
 }
 
@@ -853,6 +861,8 @@ impl Registry {
             http,
             shown: Shown::default(),
             serials: AtomicU64::new(0),
+            started: Instant::now(),
+            server_answered: AtomicBool::new(false),
             me: me.clone(),
         });
         {
@@ -1256,6 +1266,13 @@ impl Registry {
         self.lock()
             .choose(None, Context::default())
             .map(|(card, _)| card)
+    }
+
+    /// Whether this computer's Server may still be starting: it has not
+    /// answered since the platform started, and `SERVER_START` has not
+    /// passed.
+    pub fn server_starting(&self) -> bool {
+        !self.server_answered.load(Ordering::Relaxed) && self.started.elapsed() < SERVER_START
     }
 
     /// The chat card a session's turn runs on: the session's own model, the
@@ -2229,6 +2246,9 @@ impl LinkEvents for Sink {
         let Some(moved) = moved else {
             return;
         };
+        if self.id == LOCAL_ENGINE_ID {
+            registry.server_answered.store(true, Ordering::Relaxed);
+        }
         let (id, serial) = (self.id.clone(), self.serial);
         tokio::spawn(async move {
             if registry.identify(&id, serial).await || moved {

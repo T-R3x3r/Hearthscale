@@ -113,6 +113,10 @@ const FULL_WINDOW_SLACK: u64 = 16;
 /// written again.
 const END_RETRY: Duration = Duration::from_secs(5);
 
+/// How often a turn that waits for this computer's Server to start asks
+/// for its card again.
+const SERVER_WAIT: Duration = Duration::from_secs(1);
+
 /// What a post did: started a turn, or joined the running one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Posted {
@@ -1249,6 +1253,27 @@ impl Harness {
         Ok((agent, card))
     }
 
+    /// `definition_of`, asked again while this computer's Server may still
+    /// be starting, so a turn that begins beside its start, such as a kept
+    /// message's at the platform's start, runs once the Server answers. A
+    /// Stop ends the wait.
+    async fn definition_once_up(
+        &self,
+        state: &SessionState,
+        signal: &CancellationToken,
+    ) -> Result<(AgentOf, Card), String> {
+        loop {
+            let chosen = self.definition_of(state);
+            if chosen.is_ok() || !self.ports.models.server_starting() {
+                return chosen;
+            }
+            tokio::select! {
+                () = signal.cancelled() => return chosen,
+                () = tokio::time::sleep(SERVER_WAIT) => {}
+            }
+        }
+    }
+
     /// The model's view of a session's branch after both tiers, and the
     /// tokens its history takes.
     fn view_of(
@@ -2043,8 +2068,12 @@ impl Harness {
         };
         let app = state.created.app.clone();
 
-        let (agent, card) = match self.definition_of(&state) {
+        let (agent, card) = match self.definition_once_up(&state, &signal).await {
             Ok(chosen) => chosen,
+            Err(_) if signal.is_cancelled() => {
+                let stop = turn.stop_with().unwrap_or(StopReason::Cancelled);
+                return self.finish(session, &turn_id, origin, stop);
+            }
             Err(words) => return self.refuse(session, &turn_id, origin, &words),
         };
         self.budgets.begin(
