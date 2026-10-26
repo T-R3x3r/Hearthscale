@@ -404,7 +404,10 @@ fn summary(
             vec![
                 span(format!("{} ", model.id), Tone::Plain),
                 span(
-                    format!("{} context{idle}", instance.context_length),
+                    match instance.context_length {
+                        Some(context) => format!("{context} context{idle}"),
+                        None => idle.trim_start_matches(", ").to_owned(),
+                    },
                     Tone::Dim,
                 ),
             ],

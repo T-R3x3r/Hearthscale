@@ -61,12 +61,14 @@ pub struct Gpu {
 }
 
 /// How a family runs. A server is started once on a loopback port and
-/// driven over its own HTTP for as long as it serves; a job is one
+/// driven over its own HTTP for as long as it serves; a resident family
+/// runs one such process per model, kept while it is used; a job is one
 /// process per request.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Shape {
     Server,
+    Resident,
     Job,
 }
 
@@ -320,8 +322,14 @@ pub fn binary(spec: &EngineSpec) -> PathBuf {
     companion_binary(spec, stem)
 }
 
+/// Whether a family's archive keeps its tree under one package root,
+/// with its programs in `bin`.
+fn keeps_tree(engine: &str) -> bool {
+    matches!(engine, "sherpa-onnx" | "nemo-speech")
+}
+
 pub fn companion_binary(spec: &EngineSpec, stem: &str) -> PathBuf {
-    let root = if spec.engine == "sherpa-onnx" {
+    let root = if keeps_tree(&spec.engine) {
         dir(spec).join("bin")
     } else {
         dir(spec)
@@ -1339,7 +1347,7 @@ async fn install_staged(
         done_before += asset.bytes;
         let archive2 = archive.clone();
         let dir2 = staging.to_owned();
-        let preserve_tree = spec.engine == "sherpa-onnx";
+        let preserve_tree = keeps_tree(&spec.engine);
         tokio::task::spawn_blocking(move || extract(&archive2, &dir2, preserve_tree)).await??;
         std::fs::remove_file(&archive)?;
     }

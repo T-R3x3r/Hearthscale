@@ -510,6 +510,10 @@ pub async fn worker(state: SharedState, lane: Lane) {
             announce(&state, &id);
             continue;
         }
+        if resident(&state, &id) {
+            on_engine(&state, &id).await;
+            continue;
+        }
 
         let exclusive = lane == Lane::Device
             && state.settings.read().unwrap().render_mode == crate::settings::RenderMode::Exclusive;
@@ -861,6 +865,55 @@ fn record(
         planned: grant.planned,
         measured,
     });
+}
+
+/// Whether the job's model runs on a resident engine.
+fn resident(state: &SharedState, id: &str) -> bool {
+    let model = state
+        .renders
+        .jobs
+        .lock()
+        .unwrap()
+        .get(id)
+        .and_then(|job| state.model(&job.model));
+    model.is_some_and(|model| {
+        state.engines.lock().unwrap().shape_of(&model.engine)
+            == Some(crate::engines::Shape::Resident)
+    })
+}
+
+/// Runs a job on its model's resident engine, which holds its memory in
+/// the broker already, so the job takes none of its own and is not
+/// measured.
+async fn on_engine(state: &SharedState, id: &str) {
+    state.renders.progress(state, id, 0.0);
+    let taken = {
+        let mut jobs = state.renders.jobs.lock().unwrap();
+        jobs.get_mut(id)
+            .and_then(|job| Some((state.model(&job.model)?, job.input.take()?)))
+    };
+    let outcome = match taken {
+        Some((model, Input::Transcription { wav, config, .. })) => {
+            crate::resident::transcribe(state, &model, wav, config.language.as_deref()).await
+        }
+        Some((model, _)) => Err(fail(
+            "engine_absent",
+            format!("{} runs only transcriptions", model.engine),
+        )),
+        None => Err(anyhow::anyhow!("job {id} has already run")),
+    };
+    let final_state = match outcome {
+        _ if state.renders.cancelled(id) => JobState::Cancelled,
+        Ok(text) => {
+            if let Some(job) = state.renders.jobs.lock().unwrap().get_mut(id) {
+                job.output = Some(text.into_bytes());
+            }
+            JobState::Done
+        }
+        Err(e) => failed(&e),
+    };
+    state.renders.set(id, final_state);
+    announce(state, id);
 }
 
 async fn run(

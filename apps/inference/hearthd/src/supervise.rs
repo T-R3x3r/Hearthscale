@@ -142,6 +142,7 @@ pub fn sweep() {
                     "whisper-cli",
                     "whisper-server",
                     "sherpa-onnx-offline",
+                    "nemo-speech",
                 ]
                 .iter()
                 .any(|engine| name.starts_with(engine))

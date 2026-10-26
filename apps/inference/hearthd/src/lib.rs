@@ -39,6 +39,7 @@ pub mod plans;
 pub mod reads;
 pub mod render;
 pub mod reports;
+pub mod resident;
 pub mod router;
 pub mod runtime_catalog;
 pub mod sd;

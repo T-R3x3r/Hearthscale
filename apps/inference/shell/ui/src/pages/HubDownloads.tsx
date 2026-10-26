@@ -562,7 +562,7 @@ export function HubDownloads({
             variant="compact"
             facts={[
               { label: 'Use', values: [roleLabel(model?.role ?? selected.role)] },
-              { label: 'Runtime', values: [selected.engine] },
+              { label: 'Runtime', values: [runtimeName(selected.engine)] },
             ]}
             secondary={componentFacts([
               ...selected.components,

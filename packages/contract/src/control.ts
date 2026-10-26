@@ -77,11 +77,12 @@ export type GpuOffload = number | 'off' | 'max';
 
 /** What the engine allocated for a loaded model, and the load settings it
  *  was asked for; present only while it is loaded. `contextLength` here is
- *  the effective window, which `--fit` may have made smaller than the plan.
- *  A setting no layer of the resolution order stated is absent, because the
+ *  the effective window, which `--fit` may have made smaller than the plan;
+ *  a model that reads no window, such as a speech engine's, has none. A
+ *  setting no layer of the resolution order stated is absent, because the
  *  value is the engine's own and the host does not know it. */
 export interface ModelInstance {
-  contextLength: number;
+  contextLength?: number;
   gpuOffload?: GpuOffload;
   flashAttention?: boolean;
   loadedAt: number;
@@ -265,14 +266,20 @@ export type RenderRequest = (
 export type RenderKind = RenderRequest['kind'];
 
 /** `POST /v1/audio/transcriptions/streams` opens a transcription stream
- *  on a transcription model; the answer names the stream. */
+ *  on a transcription model; the answer names the stream. `pauses` says
+ *  whether a pause in the sound ends a segment; else one segment runs
+ *  until the stream ends. */
 export interface TranscriptionStreamOpen {
   model: string;
   language?: string;
+  pauses: boolean;
 }
 
+/** `live` says whether the open segment's words come while they are
+ *  spoken, as `partial` frames; else each segment comes once it ends. */
 export interface TranscriptionStreamOpened {
   id: string;
+  live: boolean;
 }
 
 /** `POST /v1/audio/transcriptions/streams/{id}/audio`: at most 10 s of
@@ -318,9 +325,10 @@ export interface RuntimeSpec {
   /** The GitHub repository whose release carries the assets, as
    *  `owner/name`: the family's upstream, or a fork the user added. */
   repo: string;
-  /** How the runtime executes: one server child driven over HTTP, or one
-   *  job process per request. */
-  shape: 'server' | 'job';
+  /** How the runtime executes: one server child driven over HTTP, one
+   *  such child per model kept while it is used, or one job process per
+   *  request. */
+  shape: 'server' | 'resident' | 'job';
   build: string;
   platform: string;
   cpu: { arch: string };

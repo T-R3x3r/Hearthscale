@@ -1,34 +1,44 @@
 //! Streaming transcription. A client opens a stream on a transcription
 //! model, sends 16 kHz mono 16-bit little-endian PCM in base64 as it
-//! comes, and reads what was said as server-sent events. The Server cuts the sound
-//! into voiced segments: a 20 ms stretch louder than -45 dBFS opens one
-//! with the 200 ms before it, and 600 ms of quiet or 20 s of length close
-//! it. Each closed segment, and every 1.5 s the segment still open, runs
-//! as an interactive transcription job. A `partial` event carries the
-//! open segment's text so far, a `segment` event a closed segment's text
-//! with its start and end in seconds, in order; `done` follows the last
-//! segment once the client ends the stream. A stream nobody feeds or
-//! reads for a minute is dropped.
+//! comes, and reads what was said as server-sent events: `partial` the
+//! open segment's words so far, `segment` a closed segment's text with its
+//! start and end in seconds, in order, `error` a segment that failed, and
+//! `done` after the last segment once the client ends the stream.
+//!
+//! A model that streams on a resident engine is live: the engine hears the
+//! sound as it comes, its words so far are the partials, and it ends a
+//! segment at a pause where the stream has pauses, else at the stream's
+//! end. Any other model has the sound cut by the Server: a 20 ms stretch
+//! louder than -45 dBFS opens a segment with the 200 ms before it, and
+//! where the stream has pauses, 600 ms of quiet or 20 s of length close it;
+//! each closed segment runs as one interactive transcription. A stream
+//! nobody feeds or reads for a minute is dropped.
 
 use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Json;
-use tokio::sync::Notify;
+use futures_util::{SinkExt, StreamExt};
+use serde::Deserialize;
+use serde_json::json;
+use tokio::sync::{mpsc, Notify};
+use tokio_tungstenite::tungstenite::Message;
 
 use crate::contract::{
     TranscriptionStreamAudio, TranscriptionStreamEvent, TranscriptionStreamOpen,
     TranscriptionStreamOpened,
 };
 use crate::fail::fail;
+use crate::library::ModelRecord;
 use crate::render::Priority;
 use crate::server::refuse;
 use crate::state::SharedState;
@@ -39,18 +49,45 @@ const FRAME: usize = 320;
 const VOICE_DBFS: f64 = -45.0;
 /// The quiet frames that close a segment, 600 ms.
 const PAUSE: usize = 30;
-/// The longest segment, 20 s.
+/// The quiet that ends a live segment where the stream has pauses.
+const PAUSE_MS: u64 = 600;
+/// The quiet that ends a live segment where it runs until the stream's
+/// end: longer than a stream lives unread.
+const WHOLE_MS: u64 = 24 * 60 * 60 * 1000;
+/// The longest segment where the stream has pauses, 20 s.
 const LONGEST: usize = 1000;
+/// The most samples one segment takes: what one transcription takes.
+const MOST_SAMPLES: usize = (crate::audio::MAX_AUDIO_BYTES - 44) / 2;
 /// The frames before a voice a segment begins with, 200 ms.
 const BEFORE: usize = 10;
-/// The shortest open segment a partial transcribes, 1 s.
-const PARTIAL_LEAST: usize = 50;
-const PARTIAL_EVERY: Duration = Duration::from_millis(1500);
 const IDLE: Duration = Duration::from_secs(60);
 /// The most PCM one request carries, 10 s.
 const MOST_BYTES: usize = 10 * RATE as usize * 2;
 /// The most a request's body takes: the PCM in base64, in JSON.
 const MOST_BODY: usize = MOST_BYTES * 4 / 3 + 1024;
+
+/// What a stream has told its reader, and the reader's wake-up.
+#[derive(Default)]
+struct Told {
+    events: Mutex<Vec<TranscriptionStreamEvent>>,
+    changed: Notify,
+}
+
+impl Told {
+    fn push(&self, event: TranscriptionStreamEvent) {
+        self.events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(event);
+        self.changed.notify_waiters();
+    }
+}
+
+/// The sound a live stream's engine is sent, and the stream's end.
+enum Sound {
+    Pcm(Vec<u8>),
+    End,
+}
 
 struct Open {
     index: u64,
@@ -60,8 +97,9 @@ struct Open {
     quiet: usize,
 }
 
+/// The sound of a stream the Server cuts into segments.
 #[derive(Default)]
-struct Inner {
+struct Cut {
     /// Samples that do not fill a frame yet.
     pending: Vec<i16>,
     /// Frames heard since the stream began.
@@ -69,28 +107,48 @@ struct Inner {
     before: VecDeque<Vec<i16>>,
     open: Option<Open>,
     next: u64,
-    /// Segment jobs still running.
+    /// Segment transcriptions still running.
     working: usize,
-    partial_running: bool,
-    last_partial: Option<Instant>,
     ended: bool,
-    events: Vec<TranscriptionStreamEvent>,
     /// The next segment whose event goes out, so segments go in order.
     told: u64,
     finished: HashMap<u64, TranscriptionStreamEvent>,
 }
 
+/// What a stream does with its sound.
+enum Hearing {
+    Cut(Mutex<Cut>),
+    /// A resident engine hears the sound; its bridge task takes it here.
+    Live {
+        sound: mpsc::UnboundedSender<Sound>,
+        ended: AtomicBool,
+        bridge: tokio::task::AbortHandle,
+    },
+}
+
 struct Stream {
     model: String,
     language: Option<String>,
-    inner: Mutex<Inner>,
-    changed: Notify,
+    pauses: bool,
+    hearing: Hearing,
+    told: Arc<Told>,
     touched: Mutex<Instant>,
 }
 
+impl Drop for Stream {
+    fn drop(&mut self) {
+        if let Hearing::Live { bridge, .. } = &self.hearing {
+            bridge.abort();
+        }
+    }
+}
+
 impl Stream {
-    fn inner(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    fn cut(&self) -> MutexGuard<'_, Cut> {
+        match &self.hearing {
+            Hearing::Cut(cut) => cut.lock().unwrap_or_else(|e| e.into_inner()),
+            Hearing::Live { .. } => unreachable!("a live stream has no cut"),
+        }
     }
 
     fn touch(&self) {
@@ -105,9 +163,11 @@ impl Stream {
             > IDLE
     }
 
-    fn push(&self, event: TranscriptionStreamEvent) {
-        self.inner().events.push(event);
-        self.changed.notify_waiters();
+    fn ended(&self) -> bool {
+        match &self.hearing {
+            Hearing::Cut(_) => self.cut().ended,
+            Hearing::Live { ended, .. } => ended.load(Ordering::Acquire),
+        }
     }
 }
 
@@ -160,7 +220,7 @@ fn wav_of(samples: &[i16]) -> Vec<u8> {
     wav
 }
 
-/// The text of one interactive transcription job over samples.
+/// The text of one interactive transcription over samples.
 async fn transcribe(state: &SharedState, stream: &Stream, samples: &[i16]) -> Result<String> {
     let id = crate::audio::submit_transcription(
         state,
@@ -174,10 +234,10 @@ async fn transcribe(state: &SharedState, stream: &Stream, samples: &[i16]) -> Re
     Ok(String::from_utf8_lossy(&bytes).trim().to_string())
 }
 
-/// Runs a closed segment's job, then sends the segments that are ready
+/// Transcribes a closed segment, then tells the segments that are ready
 /// in order, and `done` after the last one of an ended stream.
 fn close(state: &SharedState, stream: &Arc<Stream>, open: Open) {
-    stream.inner().working += 1;
+    stream.cut().working += 1;
     let state = state.clone();
     let stream = stream.clone();
     tokio::spawn(async move {
@@ -197,110 +257,228 @@ fn close(state: &SharedState, stream: &Arc<Stream>, open: Open) {
         };
         let mut ready = Vec::new();
         let finished = {
-            let mut inner = stream.inner();
-            inner.working -= 1;
-            inner.finished.insert(open.index, event);
+            let mut cut = stream.cut();
+            cut.working -= 1;
+            cut.finished.insert(open.index, event);
             loop {
-                let told = inner.told;
-                let Some(event) = inner.finished.remove(&told) else {
+                let told = cut.told;
+                let Some(event) = cut.finished.remove(&told) else {
                     break;
                 };
                 ready.push(event);
-                inner.told += 1;
+                cut.told += 1;
             }
-            inner.ended && inner.working == 0 && inner.open.is_none()
+            cut.ended && cut.working == 0 && cut.open.is_none()
         };
         for event in ready {
-            stream.push(event);
+            stream.told.push(event);
         }
         if finished {
-            stream.push(TranscriptionStreamEvent::Done);
+            stream.told.push(TranscriptionStreamEvent::Done);
         }
     });
 }
 
-/// Transcribes the open segment so far, unless one runs or ran lately.
-fn partial(state: &SharedState, stream: &Arc<Stream>) {
-    let (index, samples) = {
-        let mut inner = stream.inner();
-        let due = inner
-            .last_partial
-            .is_none_or(|at| at.elapsed() >= PARTIAL_EVERY);
-        let Some(open) = inner.open.as_ref() else {
-            return;
-        };
-        if inner.partial_running || !due || open.samples.len() < PARTIAL_LEAST * FRAME {
-            return;
-        }
-        let taken = (open.index, open.samples.clone());
-        inner.partial_running = true;
-        inner.last_partial = Some(Instant::now());
-        taken
-    };
-    let state = state.clone();
-    let stream = stream.clone();
-    tokio::spawn(async move {
-        let text = transcribe(&state, &stream, &samples).await;
-        let still_open = {
-            let mut inner = stream.inner();
-            inner.partial_running = false;
-            inner.open.as_ref().is_some_and(|open| open.index == index)
-        };
-        if let (Ok(text), true) = (text, still_open) {
-            stream.push(TranscriptionStreamEvent::Partial { index, text });
-        }
-    });
-}
-
-/// Takes sound: frames it, opens and closes segments, and starts the
-/// jobs.
+/// Takes the sound of a stream the Server cuts: frames it, opens and
+/// closes segments, and starts their transcriptions.
 fn hear(state: &SharedState, stream: &Arc<Stream>, bytes: &[u8]) {
     let mut closed = Vec::new();
     {
-        let mut inner = stream.inner();
+        let mut cut = stream.cut();
         let samples = bytes
             .chunks_exact(2)
             .map(|pair| i16::from_le_bytes([pair[0], pair[1]]));
-        inner.pending.extend(samples);
-        while inner.pending.len() >= FRAME {
-            let frame: Vec<i16> = inner.pending.drain(..FRAME).collect();
+        cut.pending.extend(samples);
+        while cut.pending.len() >= FRAME {
+            let frame: Vec<i16> = cut.pending.drain(..FRAME).collect();
             let voiced = loudness(&frame) > VOICE_DBFS;
-            let heard = inner.heard;
-            inner.heard += 1;
-            if inner.open.is_none() {
+            let heard = cut.heard;
+            cut.heard += 1;
+            if cut.open.is_none() {
                 if voiced {
-                    let mut samples: Vec<i16> = inner.before.drain(..).flatten().collect();
+                    let mut samples: Vec<i16> = cut.before.drain(..).flatten().collect();
                     let start = heard - (samples.len() / FRAME) as u64;
                     samples.extend_from_slice(&frame);
-                    let index = inner.next;
-                    inner.next += 1;
-                    inner.open = Some(Open {
+                    let index = cut.next;
+                    cut.next += 1;
+                    cut.open = Some(Open {
                         index,
                         start,
                         samples,
                         quiet: 0,
                     });
                 } else {
-                    inner.before.push_back(frame);
-                    if inner.before.len() > BEFORE {
-                        inner.before.pop_front();
+                    cut.before.push_back(frame);
+                    if cut.before.len() > BEFORE {
+                        cut.before.pop_front();
                     }
                 }
                 continue;
             }
-            let open = inner.open.as_mut().expect("an open segment");
+            let open = cut.open.as_mut().expect("an open segment");
             open.samples.extend_from_slice(&frame);
             open.quiet = if voiced { 0 } else { open.quiet + 1 };
-            if open.quiet >= PAUSE || open.samples.len() >= LONGEST * FRAME {
-                closed.extend(inner.open.take());
-                inner.last_partial = None;
+            let paused =
+                stream.pauses && (open.quiet >= PAUSE || open.samples.len() >= LONGEST * FRAME);
+            if paused || open.samples.len() >= MOST_SAMPLES {
+                closed.extend(cut.open.take());
             }
         }
     }
     for open in closed {
         close(state, stream, open);
     }
-    partial(state, stream);
+}
+
+/// Where a live stream's engine is in the sound it heard.
+#[derive(Default)]
+struct Heard {
+    index: u64,
+    /// The open segment's words so far.
+    open: String,
+    /// The second the open segment starts at.
+    start: f64,
+}
+
+/// One event of the engine's realtime socket.
+#[derive(Deserialize)]
+struct EngineEvent {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    delta: String,
+    #[serde(default)]
+    transcript: String,
+    error: Option<EngineError>,
+}
+
+#[derive(Deserialize)]
+struct EngineError {
+    message: String,
+}
+
+/// Hears a live stream's sound on its model's engine and tells what the
+/// engine heard, then `done`; a failure is told as an error of the open
+/// segment.
+async fn bridge(
+    state: SharedState,
+    model: ModelRecord,
+    language: Option<String>,
+    pauses: bool,
+    mut sound: mpsc::UnboundedReceiver<Sound>,
+    told: Arc<Told>,
+) {
+    let mut heard = Heard::default();
+    if let Err(e) = live(
+        &state, &model, language, pauses, &mut sound, &told, &mut heard,
+    )
+    .await
+    {
+        told.push(TranscriptionStreamEvent::Error {
+            index: heard.index,
+            message: format!("{e:#}"),
+        });
+    }
+    told.push(TranscriptionStreamEvent::Done);
+}
+
+async fn live(
+    state: &SharedState,
+    model: &ModelRecord,
+    language: Option<String>,
+    pauses: bool,
+    sound: &mut mpsc::UnboundedReceiver<Sound>,
+    told: &Told,
+    heard: &mut Heard,
+) -> Result<()> {
+    let engine = state.residents.hold(state, model).await?;
+    let (socket, _) = tokio_tungstenite::connect_async(engine.realtime())
+        .await
+        .context("the speech engine's realtime socket did not open")?;
+    let (mut to, mut from) = socket.split();
+    let mut session = json!({
+        "sample_rate": RATE,
+        "endpointing_ms": if pauses { PAUSE_MS } else { WHOLE_MS },
+    });
+    if let Some(language) = language {
+        session["language"] = json!(language);
+    }
+    let update = json!({ "type": "session.update", "session": session });
+    to.send(Message::text(update.to_string())).await?;
+    let mut samples: u64 = 0;
+    let mut ending = false;
+    loop {
+        tokio::select! {
+            next = sound.recv(), if !ending => match next {
+                Some(Sound::Pcm(pcm)) => {
+                    samples += (pcm.len() / 2) as u64;
+                    to.send(Message::binary(pcm)).await?;
+                }
+                Some(Sound::End) | None => {
+                    ending = true;
+                    let commit = json!({ "type": "input_audio_buffer.commit" });
+                    to.send(Message::text(commit.to_string())).await?;
+                }
+            },
+            message = from.next() => {
+                let Some(message) = message else {
+                    bail!("the speech engine closed its socket");
+                };
+                let Message::Text(text) = message? else {
+                    continue;
+                };
+                let event: EngineEvent = serde_json::from_str(&text)
+                    .context("the speech engine sent an event that does not read")?;
+                match event.kind.as_str() {
+                    "conversation.item.input_audio_transcription.delta" if !event.delta.is_empty() => {
+                        heard.open.push_str(&event.delta);
+                        told.push(TranscriptionStreamEvent::Partial {
+                            index: heard.index,
+                            text: heard.open.trim().to_owned(),
+                        });
+                    }
+                    "conversation.item.input_audio_transcription.completed" => {
+                        let end = samples as f64 / f64::from(RATE);
+                        let text = event.transcript.trim();
+                        if !text.is_empty() {
+                            told.push(TranscriptionStreamEvent::Segment {
+                                index: heard.index,
+                                start: heard.start,
+                                end,
+                                text: text.to_owned(),
+                            });
+                            heard.index += 1;
+                        }
+                        heard.start = end;
+                        heard.open.clear();
+                    }
+                    "input_audio_buffer.committed" if ending => return Ok(()),
+                    "error" => bail!(
+                        "the speech engine refused the sound: {}",
+                        event.error.map_or_else(String::new, |e| e.message)
+                    ),
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+/// Whether a model streams: its runtime keeps it resident and its file
+/// states an encoder that hears sound as it comes.
+async fn streams(state: &SharedState, model: &ModelRecord) -> Result<bool> {
+    let resident = state.engines.lock().unwrap().shape_of(&model.engine)
+        == Some(crate::engines::Shape::Resident);
+    if !resident {
+        return Ok(false);
+    }
+    let weights = crate::library::asset_path(model, "weights")
+        .with_context(|| format!("{} requires a weights asset", model.id))?;
+    Ok(
+        tokio::task::spawn_blocking(move || crate::gguf::inspect(&weights))
+            .await??
+            .streams,
+    )
 }
 
 async fn open(
@@ -311,21 +489,50 @@ async fn open(
         let _plan = state.residency.lock().await;
         crate::audio::transcriber(&state, &request.model)
     };
-    if let Err(e) = usable {
-        return refuse(e);
-    }
+    let model = match usable {
+        Ok(model) => model,
+        Err(e) => return refuse(e),
+    };
+    let live = match streams(&state, &model).await {
+        Ok(live) => live,
+        Err(e) => return refuse(e),
+    };
+    let language = request
+        .language
+        .or_else(|| state.resolved_settings(&model).audio.language)
+        .filter(|language| language != "auto");
+    let told = Arc::new(Told::default());
+    let hearing = if live {
+        let (sound, heard) = mpsc::unbounded_channel();
+        let bridge = tokio::spawn(bridge(
+            state.clone(),
+            model.clone(),
+            language.clone(),
+            request.pauses,
+            heard,
+            told.clone(),
+        ));
+        Hearing::Live {
+            sound,
+            ended: AtomicBool::new(false),
+            bridge: bridge.abort_handle(),
+        }
+    } else {
+        Hearing::Cut(Mutex::new(Cut::default()))
+    };
     let id = hex::encode(rand::random::<[u8; 8]>());
     state.streams.held().insert(
         id.clone(),
         Arc::new(Stream {
-            model: request.model,
-            language: request.language,
-            inner: Mutex::new(Inner::default()),
-            changed: Notify::new(),
+            model: model.id,
+            language,
+            pauses: request.pauses,
+            hearing,
+            told,
             touched: Mutex::new(Instant::now()),
         }),
     );
-    Json(TranscriptionStreamOpened { id }).into_response()
+    Json(TranscriptionStreamOpened { id, live }).into_response()
 }
 
 fn unknown(id: &str) -> Response {
@@ -347,7 +554,7 @@ async fn audio(
     let Some(stream) = state.streams.get(&id) else {
         return unknown(&id);
     };
-    if stream.inner().ended {
+    if stream.ended() {
         return refuse(fail("invalid_request", "the stream has ended"));
     }
     if body.len() > MOST_BYTES || !body.len().is_multiple_of(2) {
@@ -357,7 +564,12 @@ async fn audio(
         ));
     }
     stream.touch();
-    hear(&state, &stream, &body);
+    match &stream.hearing {
+        Hearing::Cut(_) => hear(&state, &stream, &body),
+        Hearing::Live { sound, .. } => {
+            let _ = sound.send(Sound::Pcm(body));
+        }
+    }
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -366,21 +578,30 @@ async fn end(State(state): State<SharedState>, Path(id): Path<String>) -> Respon
         return unknown(&id);
     };
     stream.touch();
-    let (open, done) = {
-        let mut inner = stream.inner();
-        if inner.ended {
-            return StatusCode::NO_CONTENT.into_response();
+    match &stream.hearing {
+        Hearing::Live { sound, ended, .. } => {
+            if !ended.swap(true, Ordering::AcqRel) {
+                let _ = sound.send(Sound::End);
+            }
         }
-        inner.ended = true;
-        let open = inner.open.take();
-        let done = open.is_none() && inner.working == 0;
-        (open, done)
-    };
-    if let Some(open) = open {
-        close(&state, &stream, open);
-    }
-    if done {
-        stream.push(TranscriptionStreamEvent::Done);
+        Hearing::Cut(_) => {
+            let (open, done) = {
+                let mut cut = stream.cut();
+                if cut.ended {
+                    return StatusCode::NO_CONTENT.into_response();
+                }
+                cut.ended = true;
+                let open = cut.open.take();
+                let done = open.is_none() && cut.working == 0;
+                (open, done)
+            };
+            if let Some(open) = open {
+                close(&state, &stream, open);
+            }
+            if done {
+                stream.told.push(TranscriptionStreamEvent::Done);
+            }
+        }
     }
     StatusCode::NO_CONTENT.into_response()
 }
@@ -398,14 +619,14 @@ async fn events(State(state): State<SharedState>, Path(id): Path<String>) -> Res
     };
     let sent = futures_util::stream::unfold((stream, 0usize), |(stream, at)| async move {
         loop {
-            let watched = stream.clone();
-            let changed = watched.changed.notified();
+            let told = stream.told.clone();
+            let changed = told.changed.notified();
             tokio::pin!(changed);
             changed.as_mut().enable();
             let (last, next) = {
-                let inner = stream.inner();
-                let last = at.checked_sub(1).and_then(|i| inner.events.get(i).cloned());
-                (last, inner.events.get(at).cloned())
+                let events = told.events.lock().unwrap_or_else(|e| e.into_inner());
+                let last = at.checked_sub(1).and_then(|i| events.get(i).cloned());
+                (last, events.get(at).cloned())
             };
             if last.is_some_and(|e| matches!(e, TranscriptionStreamEvent::Done)) {
                 return None;

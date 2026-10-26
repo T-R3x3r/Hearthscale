@@ -628,7 +628,10 @@ async fn start_model_pull(state: &SharedState, model: crate::library::ModelRecor
     let _plan = state.residency.lock().await;
     let id = model.id.clone();
     let present = crate::library::present(&model);
-    if let Err(e) = state.start_download(model) {
+    if let Err(e) = state
+        .runtime_for(&model)
+        .and_then(|()| state.start_download(model))
+    {
         return refuse(e);
     }
     let status = if present {
@@ -1540,6 +1543,7 @@ async fn local_engines_select(
         state.events.control(ControlEvent::EngineState {
             engines: state.engine_states().await,
         });
+        state.events.control(ControlEvent::CatalogChanged);
     }
     StatusCode::NO_CONTENT.into_response()
 }
@@ -1615,7 +1619,7 @@ async fn local_engines_install(
             anyhow::anyhow!("no engine named {}", pick.name),
         );
     };
-    match state.request_engine(spec) {
+    match state.request_engine(spec, false) {
         Ok(()) => StatusCode::ACCEPTED.into_response(),
         Err(e) => refuse(e),
     }

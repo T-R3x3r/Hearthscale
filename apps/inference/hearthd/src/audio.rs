@@ -113,7 +113,10 @@ pub async fn submit_speech(
 /// A model that transcribes and can run here.
 pub fn transcriber(state: &SharedState, model_id: &str) -> Result<ModelRecord> {
     let model = usable(state, model_id, "transcription")?;
-    if !matches!(model.engine.as_str(), "whisper.cpp" | "sherpa-onnx") {
+    if !matches!(
+        model.engine.as_str(),
+        "whisper.cpp" | "sherpa-onnx" | "nemo-speech"
+    ) {
         return Err(fail(
             "engine_absent",
             format!("{} has no transcription adapter", model.engine),

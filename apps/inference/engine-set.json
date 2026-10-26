@@ -421,6 +421,136 @@
         }
       ],
       "shape": "job"
+    },
+    {
+      "name": "nemo-speech-win32-x64-vulkan",
+      "engine": "nemo-speech",
+      "build": "v0.2.0",
+      "repo": "NVIDIA/NeMo-Speech.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": ["gguf"],
+      "roles": ["transcription"],
+      "default": true,
+      "path": "nemo-speech-v0.2.0-win32-x64-vulkan",
+      "assets": [
+        {
+          "url": "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-vulkan.zip",
+          "sha256": "edf15a04ba98740aa0ab75ae4681ac7ad0a488b22b35ce2cbebd10590bb1c1e1",
+          "bytes": 19302464
+        }
+      ],
+      "shape": "resident"
+    },
+    {
+      "name": "nemo-speech-win32-x64-cuda",
+      "engine": "nemo-speech",
+      "build": "v0.2.0",
+      "repo": "NVIDIA/NeMo-Speech.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": ["gguf"],
+      "roles": ["transcription"],
+      "default": false,
+      "path": "nemo-speech-v0.2.0-win32-x64-cuda",
+      "assets": [
+        {
+          "url": "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-cuda.zip",
+          "sha256": "9ffe5e842c39a7d3211f3b2c3b3aa1bca8c0b2455d96d961ed5f22ec5108f98d",
+          "bytes": 102183465
+        }
+      ],
+      "shape": "resident"
+    },
+    {
+      "name": "nemo-speech-darwin-arm64-metal",
+      "engine": "nemo-speech",
+      "build": "v0.2.0",
+      "repo": "NVIDIA/NeMo-Speech.cpp",
+      "platform": "darwin",
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": "Apple",
+        "framework": "Metal"
+      },
+      "formats": ["gguf"],
+      "roles": ["transcription"],
+      "default": true,
+      "path": "nemo-speech-v0.2.0-darwin-arm64-metal",
+      "assets": [
+        {
+          "url": "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-macos-aarch64-metal.tar.gz",
+          "sha256": "5cb02ba7c04f0b5585ce5cde9c830be5f0b7dfb4c83083c500109c381b4f2da9",
+          "bytes": 5031510
+        }
+      ],
+      "shape": "resident"
+    },
+    {
+      "name": "nemo-speech-linux-x64-vulkan",
+      "engine": "nemo-speech",
+      "build": "v0.2.0",
+      "repo": "NVIDIA/NeMo-Speech.cpp",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": ["gguf"],
+      "roles": ["transcription"],
+      "default": true,
+      "path": "nemo-speech-v0.2.0-linux-x64-vulkan",
+      "assets": [
+        {
+          "url": "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-linux-x86_64-vulkan.tar.gz",
+          "sha256": "c8d0ed5b9ac5fb6d5c460015ba38ea217415c44edc1e6d49120646781009aee6",
+          "bytes": 16618142
+        }
+      ],
+      "shape": "resident"
+    },
+    {
+      "name": "nemo-speech-linux-x64-cuda",
+      "engine": "nemo-speech",
+      "build": "v0.2.0",
+      "repo": "NVIDIA/NeMo-Speech.cpp",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": ["gguf"],
+      "roles": ["transcription"],
+      "default": false,
+      "path": "nemo-speech-v0.2.0-linux-x64-cuda",
+      "assets": [
+        {
+          "url": "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-linux-x86_64-cuda.tar.gz",
+          "sha256": "aef573fcc6c2c759401d2ed03e5ca9e401ed23b0e38cb852d917080c1e2d4515",
+          "bytes": 105010050
+        }
+      ],
+      "shape": "resident"
     }
   ]
 }

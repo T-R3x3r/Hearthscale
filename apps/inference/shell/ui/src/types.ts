@@ -232,7 +232,13 @@ export const formatLabel = (format: string): string =>
     ckpt: 'Checkpoint',
   })[format] ?? format.toUpperCase();
 
-export const runtimeName = (engine: string) => (engine === 'diffusers' ? 'Diffusers' : engine);
+/** A runtime family's name where it differs from its engine id. */
+const RUNTIME_NAMES: Record<string, string> = {
+  diffusers: 'Diffusers',
+  'nemo-speech': 'NeMo-Speech.cpp',
+};
+
+export const runtimeName = (engine: string) => RUNTIME_NAMES[engine] ?? engine;
 
 /** Whether a role is served by a language runtime. */
 export const isTextRole = (role: string) =>

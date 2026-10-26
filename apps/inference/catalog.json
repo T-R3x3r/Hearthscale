@@ -1,25 +1,28 @@
 {
-  "catalogVersion": "2026-09-08",
+  "catalogVersion": "2026-10-26",
   "recommended": [
     {
       "deviceMib": 16385,
       "models": {
         "chat": "hearthscale/qwen3-4b",
         "vision": "ggml-org/qwen2.5-vl-3b",
-        "image": "stable-diffusion-v1-5/sd-1-5"
+        "image": "stable-diffusion-v1-5/sd-1-5",
+        "transcription": "nvidia/nemotron-3.5-asr-streaming"
       }
     },
     {
       "deviceMib": 8192,
       "models": {
         "chat": "hearthscale/qwen3-4b",
-        "vision": "ggml-org/qwen2.5-vl-3b"
+        "vision": "ggml-org/qwen2.5-vl-3b",
+        "transcription": "nvidia/nemotron-3.5-asr-streaming"
       }
     },
     {
       "deviceMib": 0,
       "models": {
-        "chat": "hearthscale/qwen3-4b"
+        "chat": "hearthscale/qwen3-4b",
+        "transcription": "nvidia/nemotron-3.5-asr-streaming"
       }
     }
   ],
@@ -151,6 +154,32 @@
       },
       "capabilities": {},
       "defaults": {}
+    },
+    {
+      "id": "nvidia/nemotron-3.5-asr-streaming",
+      "name": "Nemotron 3.5 ASR Streaming",
+      "publisher": "nvidia",
+      "role": "transcription",
+      "engine": "nemo-speech",
+      "format": "gguf",
+      "quantization": "Q8_0",
+      "files": [
+        {
+          "path": "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf",
+          "part": "weights",
+          "sizeBytes": 741548352,
+          "sha256": "a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae"
+        }
+      ],
+      "source": {
+        "type": "huggingface",
+        "repo": "nvidia/nemotron-3.5-asr-streaming-0.6b",
+        "revision": "1c8deaecc64b91f034d73e08dd8b64625eb3395d"
+      },
+      "capabilities": {
+        "vision": false,
+        "tools": false
+      }
     }
   ]
 }

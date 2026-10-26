@@ -17,17 +17,23 @@ pub const LOOPBACK_PORT: u16 = 7283;
 pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 
 /// `POST /v1/audio/transcriptions/streams` opens a transcription stream on
-/// a transcription model; the answer names the stream.
+/// a transcription model; the answer names the stream. `pauses` says
+/// whether a pause in the sound ends a segment; else one segment runs
+/// until the stream ends.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TranscriptionStreamOpen {
     pub model: String,
     pub language: Option<String>,
+    pub pauses: bool,
 }
 
+/// `live` says whether the open segment's words come while they are
+/// spoken, as `partial` frames; else each segment comes once it ends.
 #[derive(Serialize)]
 pub struct TranscriptionStreamOpened {
     pub id: String,
+    pub live: bool,
 }
 
 /// `POST /v1/audio/transcriptions/streams/{id}/audio`: at most 10 s of
@@ -207,7 +213,8 @@ pub enum CatalogModelState {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInstance {
-    pub context_length: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_length: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gpu_offload: Option<crate::load::GpuOffload>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -29,6 +29,9 @@ pub struct GgufInfo {
     /// The experts of a mixture-of-experts model; none for a dense one.
     pub expert_count: Option<u32>,
     pub pooling_type: Option<u32>,
+    /// A speech model's encoder keeps a cache from one stretch of sound to
+    /// the next, so the model transcribes sound as it comes.
+    pub streams: bool,
     pub draft_type: Option<&'static str>,
     pub draft_max_tokens: Option<u32>,
     pub mtp_sidecar: bool,
@@ -200,6 +203,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
     let mut pooling_type = None;
     let mut draft_block_size = None;
     let mut sample_from_anchor = None;
+    let mut streams = false;
     for _ in 0..n_kv {
         let key = string_of(r)?;
         let kind = u32_of(r)?;
@@ -278,6 +282,10 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
                 );
                 sample_from_anchor = Some(value != 0);
             }
+        } else if key == "asr.encoder.cache_supported" {
+            if let Value::Int(value) = value {
+                streams = value != 0;
+            }
         } else if key.ends_with(".pooling_type") {
             pooling_type = match value {
                 Value::Int(n) => Some(u32::try_from(n).context("invalid GGUF pooling type")?),
@@ -341,6 +349,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         block_count,
         expert_count,
         pooling_type,
+        streams,
         draft_type: None,
         draft_max_tokens: None,
         mtp_sidecar: false,

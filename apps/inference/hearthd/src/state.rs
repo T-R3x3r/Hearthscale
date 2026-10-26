@@ -196,6 +196,8 @@ pub struct AppState {
     /// The media job queue and the device gate it drives.
     pub renders: crate::render::Renders,
     pub streams: crate::streams::Streams,
+    /// The engines of the resident families, one per model.
+    pub residents: crate::resident::Residents,
     /// Every installation plan, by digest; `plans` is its only writer.
     pub plans: std::sync::Mutex<BTreeMap<String, crate::plans::Plan>>,
     stopping: AtomicBool,
@@ -233,6 +235,13 @@ pub const SPILL_MIB: u64 = 256;
 pub enum Reservation {
     Granted(Grant),
     /// Busy models hold the memory, for this reason.
+    Wait(String),
+}
+
+/// The broker's decision on a need once it is taken: what the need may
+/// take on each device, or why it waits for busy holders.
+pub enum Admission {
+    Load(BTreeMap<String, u64>),
     Wait(String),
 }
 
@@ -460,6 +469,7 @@ impl AppState {
             surfaces: std::sync::Mutex::new(HashMap::new()),
             renders: crate::render::Renders::default(),
             streams: crate::streams::Streams::default(),
+            residents: crate::resident::Residents::default(),
             plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
@@ -1348,6 +1358,22 @@ impl AppState {
                     .and_then(|builds| self.reads.refusal(&m.id, builds))
                 {
                     (CatalogModelState::Unavailable, Some(words), None, None)
+                } else if let Some((loaded_at, idle_seconds)) = self.residents.instance(&m.id) {
+                    (
+                        CatalogModelState::Resident,
+                        None,
+                        None,
+                        Some(ModelInstance {
+                            context_length: None,
+                            gpu_offload: None,
+                            flash_attention: None,
+                            loaded_at,
+                            keep_alive_seconds: keep_alive,
+                            idle_seconds,
+                            pinned: false,
+                            tokens_per_second: None,
+                        }),
+                    )
                 } else {
                     match routed {
                         Some(r) if r.status == RouterStatus::Loaded => (
@@ -1355,7 +1381,7 @@ impl AppState {
                             None,
                             None,
                             Some(ModelInstance {
-                                context_length: r.n_ctx.unwrap_or(0),
+                                context_length: r.n_ctx,
                                 gpu_offload: rt
                                     .and_then(|r| r.loaded_config.as_ref())
                                     .and_then(|c| c.gpu_offload),
@@ -1429,7 +1455,8 @@ impl AppState {
                 // slots while resident, the planned per-slot window before.
                 let context_tokens = instance
                     .as_ref()
-                    .map(|i| i.context_length / streams)
+                    .and_then(|i| i.context_length)
+                    .map(|context| context / streams)
                     .filter(|context| *context > 0)
                     .or(planned_context_length);
                 CatalogModel {
@@ -2003,8 +2030,8 @@ impl AppState {
         ))))
     }
 
-    /// Every resident text model and every running media job, as the broker
-    /// weighs them.
+    /// Every resident text model, every running resident engine and every
+    /// running media job, as the broker weighs them.
     pub async fn memory_holders(&self) -> Vec<Holder> {
         let routers = self.routers.lock().await;
         let loaded: Vec<String> = routers
@@ -2014,8 +2041,13 @@ impl AppState {
         let ports: HashMap<String, u16> =
             routers.values().flat_map(|router| router.ports()).collect();
         drop(routers);
-        let listening: Vec<u16> = ports.values().copied().collect();
+        let listening: Vec<u16> = ports
+            .values()
+            .copied()
+            .chain(self.residents.ports())
+            .collect();
         let held = crate::memory::probe::held_by_listener(&listening);
+        let residents = self.residents.holders(&held);
         let jobs: Vec<Holder> = self.jobs.lock().unwrap().values().cloned().collect();
         let reloads = self.reloads.lock().unwrap().clone();
         // The disk's read speed as loads have shown it, in MiB a second:
@@ -2055,6 +2087,7 @@ impl AppState {
                     id,
                 })
             })
+            .chain(residents)
             .chain(jobs)
             .collect()
     }
@@ -2140,41 +2173,13 @@ impl AppState {
             self.job_plan(model, request, &snapshot, &holders, &settings, name)?;
         let planned_took = planned.took();
         let need = &planned.need;
-        let (budget, evict, shrunk) = match planned.decision {
-            Decision::Load {
-                budget,
-                evict,
-                shrunk,
-                ..
-            } => (budget, evict, shrunk),
-            Decision::Wait { reason } => return Ok((Reservation::Wait(reason), memory)),
-            Decision::Crowded {
-                need_mib,
-                free_mib,
-                commit,
-                ..
-            } => {
-                let reason = crate::memory::crowded_words(name, need_mib, free_mib, commit, None);
-                self.journal.note(format!("Refused {name}: {reason}"));
-                return Err(fail("model_unavailable", reason));
-            }
-            Decision::Refuse { reason } => {
-                self.journal.note(format!("Refused {name}: {reason}"));
-                return Err(fail("model_unavailable", reason));
-            }
+        let budget = match self
+            .take_decision(planned.decision, &holders, &snapshot, need, name)
+            .await?
+        {
+            Admission::Load(budget) => budget,
+            Admission::Wait(reason) => return Ok((Reservation::Wait(reason), memory)),
         };
-        if !evict.is_empty() {
-            let evicted: Vec<&Holder> = holders.iter().filter(|h| evict.contains(&h.id)).collect();
-            self.evict(&evicted, name).await?;
-            self.settle(&snapshot, &evicted).await;
-        }
-        if let Some(cause) = shrunk {
-            self.journal.note(format!(
-                "Started {name} with {} of its {} on the graphics card: {cause}.",
-                crate::memory::amount(budget.values().sum()),
-                crate::memory::amount(need.devices.values().sum())
-            ));
-        }
         if planned.tiled && request.tiled.is_none() {
             self.journal.note(format!(
                 "Started {name} drawing {} in tiles: the whole picture does not get the \
@@ -2239,6 +2244,106 @@ impl AppState {
             planned: planned_took,
         };
         Ok((Reservation::Granted(grant), memory))
+    }
+
+    /// Takes the broker's decision on a need: refuses in words, waits, or
+    /// unloads the idle holders it names and answers what the need may
+    /// take on each device.
+    async fn take_decision(
+        &self,
+        decision: Decision,
+        holders: &[Holder],
+        snapshot: &crate::memory::probe::Snapshot,
+        need: &crate::memory::Need,
+        name: &str,
+    ) -> Result<Admission> {
+        let (budget, evict, shrunk) = match decision {
+            Decision::Load {
+                budget,
+                evict,
+                shrunk,
+                ..
+            } => (budget, evict, shrunk),
+            Decision::Wait { reason } => return Ok(Admission::Wait(reason)),
+            Decision::Crowded {
+                need_mib,
+                free_mib,
+                commit,
+                ..
+            } => {
+                let reason = crate::memory::crowded_words(name, need_mib, free_mib, commit, None);
+                self.journal.note(format!("Refused {name}: {reason}"));
+                return Err(fail("model_unavailable", reason));
+            }
+            Decision::Refuse { reason } => {
+                self.journal.note(format!("Refused {name}: {reason}"));
+                return Err(fail("model_unavailable", reason));
+            }
+        };
+        if !evict.is_empty() {
+            let evicted: Vec<&Holder> = holders.iter().filter(|h| evict.contains(&h.id)).collect();
+            self.evict(&evicted, name).await?;
+            self.settle(snapshot, &evicted).await;
+        }
+        if let Some(cause) = shrunk {
+            self.journal.note(format!(
+                "Started {name} with {} of its {} on the graphics card: {cause}.",
+                crate::memory::amount(budget.values().sum()),
+                crate::memory::amount(need.devices.values().sum())
+            ));
+        }
+        Ok(Admission::Load(budget))
+    }
+
+    /// Asks the broker for a resident engine's memory under the load lock,
+    /// as a model's load does. A granted engine holds its claim in the
+    /// ledger under `id`, as a busy holder, until `release_job` once it has
+    /// started.
+    pub async fn reserve_resident(
+        &self,
+        id: &str,
+        name: &str,
+        need: &crate::memory::Need,
+    ) -> Result<Admission> {
+        let _load = self.loads.lock().await;
+        let _plan = self.residency.lock().await;
+        let listed = self.engines.lock().unwrap().devices.clone();
+        let snapshot = crate::memory::probe::snapshot(&listed);
+        let settings = self.settings.read().unwrap().clone();
+        let limits = crate::memory::limits(&settings, &snapshot.system);
+        let holders = self.memory_holders().await;
+        let decision = crate::memory::decide(&snapshot, &limits, &holders, need, name);
+        let admission = self
+            .take_decision(decision, &holders, &snapshot, need, name)
+            .await?;
+        if let Admission::Load(budget) = &admission {
+            let spill: u64 = need
+                .devices
+                .iter()
+                .map(|(device, mib)| mib.saturating_sub(budget.get(device).copied().unwrap_or(0)))
+                .sum();
+            self.jobs.lock().unwrap().insert(
+                id.to_owned(),
+                Holder {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    claim: Claim {
+                        devices: budget.clone(),
+                        host_mib: need.host_mib + spill,
+                        growth_mib: 0,
+                        measured: false,
+                    },
+                    busy: true,
+                    pinned: false,
+                    idle_seconds: 0,
+                    resident_seconds: 0,
+                    weights_mib: need.weights_mib,
+                    reload_cost: need.weights_mib as f64,
+                    held_mib: None,
+                },
+            );
+        }
+        Ok(admission)
     }
 
     /// The plan of a media job that runs one at a time: every text model
@@ -2352,10 +2457,14 @@ impl AppState {
             let Some(model) = self.model(&holder.id) else {
                 continue;
             };
-            if let Some(router) = routers.get(&model.engine) {
-                router.unload(&holder.id).await?;
+            if self.residents.stop(&holder.id) {
+                self.events.control(ControlEvent::CatalogChanged);
+            } else {
+                if let Some(router) = routers.get(&model.engine) {
+                    router.unload(&holder.id).await?;
+                }
+                self.touch(&holder.id, Runtime::unloaded);
             }
-            self.touch(&holder.id, Runtime::unloaded);
             self.journal.note(format!(
                 "Unloaded {} to make room for {for_name}. It was idle for {}.",
                 holder.name,
@@ -2762,6 +2871,18 @@ impl AppState {
         if active > 0 {
             return Err(fail("no_capacity", busy(&label, active, "Unload it")));
         }
+        if let Some((_, idle)) = self.residents.instance(id) {
+            if idle.is_none() {
+                return Err(fail(
+                    "no_capacity",
+                    format!("{label} is transcribing. Unload it once it has finished."),
+                ));
+            }
+            self.residents.stop(id);
+            self.events.control(ControlEvent::CatalogChanged);
+            self.freed.notify_waiters();
+            return Ok(());
+        }
         if let Some(router) = self.routers.lock().await.get(&model.engine) {
             if router.status(id).map(|m| m.status) == Some(RouterStatus::Loading) {
                 return Err(fail(
@@ -2830,6 +2951,9 @@ impl AppState {
         self.rescan_library();
         let _plan = self.residency.lock().await;
         let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
+        if self.residents.sweep(keep_alive) {
+            self.events.control(ControlEvent::CatalogChanged);
+        }
         let spills = self.spills().await;
         let routers = self.routers.lock().await;
         for router in routers.values() {
@@ -2955,6 +3079,7 @@ impl AppState {
             self.events.control(ControlEvent::EngineState {
                 engines: self.engine_states().await,
             });
+            self.events.control(ControlEvent::CatalogChanged);
         }
     }
 
@@ -2970,8 +3095,10 @@ impl AppState {
 
     /// Marks a runtime row wanted and starts its download unless it is on
     /// disk or under way. A wanted row is fetched again at the next start
-    /// if this one is cut off.
-    pub fn request_engine(self: &Arc<Self>, spec: EngineSpec) -> Result<()> {
+    /// if this one is cut off. With `adopt`, the build becomes its
+    /// family's active build once it has installed, where the family has
+    /// none.
+    pub fn request_engine(self: &Arc<Self>, spec: EngineSpec, adopt: bool) -> Result<()> {
         crate::engines::ensure_host(&spec)?;
         {
             let mut engines = self.engines.lock().unwrap();
@@ -3001,8 +3128,49 @@ impl AppState {
         }
         let st = self.clone();
         tokio::spawn(async move {
-            st.install_engine(spec).await;
+            if st.install_engine(spec.clone()).await && adopt {
+                st.adopt_runtime(&spec, false).await;
+            }
         });
+        Ok(())
+    }
+
+    /// Gives a model's runtime family a build where it has none selected:
+    /// this computer's default build becomes the family's active build,
+    /// installed first where it is not on disk. A family that publishes no
+    /// build for this computer refuses.
+    pub fn runtime_for(self: &Arc<Self>, model: &ModelRecord) -> Result<()> {
+        let default = {
+            let engines = self.engines.lock().unwrap();
+            if engines.selected.contains_key(&model.engine) {
+                return Ok(());
+            }
+            engines
+                .rows
+                .iter()
+                .find(|row| {
+                    row.spec.engine == model.engine
+                        && row.spec.is_default
+                        && crate::engines::ensure_host(&row.spec).is_ok()
+                })
+                .map(|row| (row.spec.clone(), row.installed))
+        };
+        let Some((spec, installed)) = default else {
+            let (platform, arch) = crate::engines::host();
+            return Err(fail(
+                "engine_absent",
+                format!(
+                    "No {} build is published for {platform} {arch}, which {} needs",
+                    model.engine,
+                    self.label(model)
+                ),
+            ));
+        };
+        if !installed {
+            return self.request_engine(spec, true);
+        }
+        let st = self.clone();
+        tokio::spawn(async move { st.adopt_runtime(&spec, false).await });
         Ok(())
     }
 
@@ -3583,7 +3751,7 @@ impl AppState {
             .find(|m| m.id == id)
     }
 
-    /// Ends the running render, then the router.
+    /// Ends the running render, the resident engines, then the router.
     pub async fn shutdown(&self) {
         self.stopping.store(true, Ordering::Release);
         for runtime in self.runtime.lock().unwrap().values() {
@@ -3592,6 +3760,7 @@ impl AppState {
             }
         }
         self.renders.shutdown().await;
+        self.residents.stop_all();
         self.router_stop_all().await;
     }
 }

@@ -504,6 +504,13 @@ fn engine_of(
     ) || metadata.hub.tags.iter().any(|tag| {
         tag == "stable-diffusion" || (tag == "diffusers" && metadata.hub.pipeline_tag.is_none())
     });
+    // NeMo's converter names a speech recognition GGUF's architecture `asr`.
+    let speech = metadata
+        .hub
+        .gguf
+        .as_ref()
+        .and_then(|gguf| gguf.architecture.as_deref())
+        == Some("asr");
     let companion = COMPANION_ROLES.iter().any(|role| suits(role, &name))
         || ["lora", "mmproj"]
             .iter()
@@ -511,6 +518,7 @@ fn engine_of(
     match path.rsplit('.').next()? {
         "gguf" if image && companion => None,
         "gguf" if image => Some(("stable-diffusion.cpp", "gguf", "image")),
+        "gguf" if speech => Some(("nemo-speech", "gguf", "transcription")),
         "gguf" => gguf_role(&name, &repo, &metadata.hub).map(|role| ("llama.cpp", "gguf", role)),
         "safetensors" | "ckpt" if image && !path.contains('/') && !companion => Some((
             "stable-diffusion.cpp",

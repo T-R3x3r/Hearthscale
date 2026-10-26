@@ -30,12 +30,21 @@ that can read it or say that none can and that forks are added on the
 Server window's Runtime page, and a load of it is refused as
 `model_unavailable`. The fit tool's own words go to the log.
 
-Two shapes (`Shape` in `engines.rs`): a **server** family (llama.cpp) runs
+Three shapes (`Shape` in `engines.rs`): a **server** family (llama.cpp) runs
 one router child (`router.rs`) on a loopback port with a per-start key; a
-**job** family (stable-diffusion.cpp, whisper.cpp, sherpa-onnx, the
-managed-Python Diffusers worker under `hearthd/runtimes/`) runs one process
-per request through `job.rs`. A family keeps only what it puts on the
-command line and reads from the output.
+**resident** family (NeMo-Speech.cpp) runs one child per model, started on
+first need, held in the memory broker and stopped after the keep-alive
+(`resident.rs`); a **job** family (stable-diffusion.cpp, whisper.cpp,
+sherpa-onnx, the managed-Python Diffusers worker under `hearthd/runtimes/`)
+runs one process per request through `job.rs`. A family keeps only what it
+puts on the command line and reads from the output.
+
+A transcription stream (`streams.rs`) on a model that streams goes to its
+resident engine's realtime WebSocket, which says what it heard as words
+come; on any other model the Server cuts the sound at pauses and
+transcribes each segment. NeMo-Speech.cpp's first start on a computer
+builds the Vulkan shader cache, about 15 s; later starts take a few
+seconds.
 
 ## Memory
 
