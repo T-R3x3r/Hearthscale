@@ -346,17 +346,6 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
         }),
         models: vec![
             Model {
-                id: "hearthscale/qwen3-0.6b".to_string(),
-                name: "Qwen3 0.6B".to_string(),
-                identity: ModelIdentity {
-                    publisher: "Qwen".into(),
-                    repository: Some("Qwen/Qwen3-0.6B".into()),
-                },
-                role: "utility".to_string(),
-                bytes: 639_446_688,
-                present: false,
-            },
-            Model {
                 id: "hearthscale/qwen3-4b".to_string(),
                 name: "Qwen3 4B".to_string(),
                 identity: ModelIdentity {
