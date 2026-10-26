@@ -7,30 +7,30 @@ description: hearthscale commands, arguments, output and exit status.
 
 Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-the-hearthscale-command). Installed copies include the bundler and JavaScript host, so you can also pack, publish and import with the installed `hearthscale` command. `dev` needs a daemon started with `--dev`.
 
-| Command                                                      | What it does                                                                                                                                                   |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Starts the daemon using the selected data root. Uses a free port unless you set `--port`. `--dev` allows development links.                                    |
-| `hearthscale stop`                                           | Asks the daemon to close.                                                                                                                                      |
-| `hearthscale doctor`                                         | Reports the daemon's state: attachments, the sandbox, each environment, every app, the providers, what each kind runs on, and the engine.                      |
-| `hearthscale authority`                                      | Prints the authority log, one line per act and who did it, then follows it until Ctrl-C.                                                                       |
-| `hearthscale cards [<card> <option>\|no]`                    | Lists the open cards with their options, or answers one with an option or `no`.                                                                                |
-| `hearthscale model role <kind> [card]`                       | Lists the model role and available cards for a kind, or assigns a card to that role.                                                                           |
-| `hearthscale level [app] [level] [--confirm]`                | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                               |
-| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer. `cancel` stops a link that waits for approval.                                               |
-| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window. See [connector login](#connector-login).                                                          |
-| `hearthscale app login <app>`                                | Signs an app in to its service from a computer with no desktop window. See [app login](#app-login).                                                            |
-| `hearthscale chat <text>`                                    | Runs one completion on the model of the chat role, and streams it to the terminal.                                                                             |
-| `hearthscale dev [dir]`                                      | Links an app folder into the daemon, and links it again on every save.                                                                                         |
-| `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Standalone.**                                                                |
-| `hearthscale pack [dir]`                                     | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Standalone.**                                      |
-| `hearthscale publish [dir]`                                  | Packs, tags the commit and creates the GitHub release. **Standalone.**                                                                                         |
-| `hearthscale import <dir>`                                   | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.** |
-| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or from its own checks when none runs. `setup` runs the one elevated Windows step, **Standalone**.   |
-| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                     |
-| `hearthscale backup <file>`                                  | Writes the profile of the data root to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**                         |
-| `hearthscale restore <file>`                                 | Unpacks a backup into an empty data root while no daemon runs on it. See [backup and restore](#backup). **Standalone.**                                        |
-| `hearthscale pair [endpoint id]`                             | Pairs this computer with another, so it can drive that computer's Hearthscale. Alone, lists the pairings. See [pair](#pair).                                   |
-| `hearthscale unpair <computer>`                              | Forgets a paired computer on both sides. See [pair](#pair).                                                                                                    |
+| Command                                                      | What it does                                                                                                                                                                |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Starts the daemon using the selected data root. Uses a free port unless you set `--port`. `--dev` allows development links.                                                 |
+| `hearthscale stop`                                           | Asks the daemon to close.                                                                                                                                                   |
+| `hearthscale doctor`                                         | Reports the daemon's state: attachments, the sandbox, each environment, every app, the providers, what each kind runs on, and the engine.                                   |
+| `hearthscale authority`                                      | Prints the authority log, one line per act and who did it, then follows it until Ctrl-C.                                                                                    |
+| `hearthscale cards [<card> <option>\|no]`                    | Lists the open cards with their options, or answers one with an option or `no`.                                                                                             |
+| `hearthscale model role <kind> [card]`                       | Lists the model role and available cards for a kind, or assigns a card to that role.                                                                                        |
+| `hearthscale level [app] [level] [--confirm]`                | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                                            |
+| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer. `cancel` stops a link that waits for approval.                                                            |
+| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window. See [connector login](#connector-login).                                                                       |
+| `hearthscale app login <app>`                                | Signs an app in to its service from a computer with no desktop window. See [app login](#app-login).                                                                         |
+| `hearthscale chat <text>`                                    | Runs one completion on the model of the chat role, and streams it to the terminal.                                                                                          |
+| `hearthscale dev [dir]`                                      | Links an app folder into the daemon, and links it again on every save.                                                                                                      |
+| `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Standalone.**                                                                             |
+| `hearthscale pack [dir]`                                     | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Standalone.**                                                   |
+| `hearthscale publish [dir]`                                  | Packs, tags the commit and creates the GitHub release. **Standalone.**                                                                                                      |
+| `hearthscale import <dir>`                                   | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.**              |
+| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or from its own checks when none runs. `setup` runs the one elevated Windows step, **Standalone**.                |
+| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                                  |
+| `hearthscale backup <file>`                                  | Writes the profile of the data root and the shared settings to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**              |
+| `hearthscale restore [--replace] <file>`                     | Unpacks a backup into an empty data root, or with `--replace` in place of the profile there, while no daemon runs on it. See [backup and restore](#backup). **Standalone.** |
+| `hearthscale pair [endpoint id]`                             | Pairs this computer with another, so it can drive that computer's Hearthscale. Alone, lists the pairings. See [pair](#pair).                                                |
+| `hearthscale unpair <computer>`                              | Forgets a paired computer on both sides. See [pair](#pair).                                                                                                                 |
 
 `dir` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root for every command that uses one, and `serve --data-root` overrides it.
 
@@ -191,30 +191,73 @@ ash: Auto
 
 ## Move a profile to another computer (`backup`, `restore`) {#backup}
 
-Stop Hearthscale, then write the backup:
+Quit Hearthscale from its tray icon, then write the backup:
 
-```sh
+```sh tab="macOS and Linux"
 hearthscale backup ~/hearthscale-profile.tar.gz
 ```
 
-On the other computer, install Hearthscale without opening it, and restore
-into its empty data root:
-
-```sh
-hearthscale restore ~/hearthscale-profile.tar.gz
+```powershell tab="Windows"
+hearthscale backup $HOME\hearthscale-profile.tar.gz
 ```
 
-The backup holds the conversations, projects, apps and their data, assets,
-skills, memory, grants, permission levels, providers and settings. It leaves
-out what belongs to one computer: the logs, the running programs and
-commands, the pairings, the switch that lets paired computers control it and
-every secret in the system's keychain. After the
-restore, sign in again to the providers, connectors, apps and the account
-that need it. A folder a grant names that does not exist on the new
-computer stays refused until you grant it again.
+Copy the file to the other computer and install Hearthscale there. The
+installer opens Hearthscale when it finishes; quit it from its tray icon.
+Then restore the backup in place of the new, empty profile:
 
-`restore` refuses a data root that holds anything, a file that is not a
-backup, and a link or a path that leaves the data root.
+```sh tab="macOS and Linux"
+hearthscale restore --replace ~/hearthscale-profile.tar.gz
+```
+
+```powershell tab="Windows"
+hearthscale restore --replace $HOME\hearthscale-profile.tar.gz
+```
+
+Start Hearthscale again. `--replace` moves the profile that was there to a
+folder beside it, `platform.before-restore`, and prints its path. Without
+`--replace`, `restore` takes only a data root that holds nothing.
+
+If `backup` or `restore` names a daemon that still runs, stop it with
+`hearthscale stop` and run the command again.
+
+### What the backup holds
+
+The backup holds the platform's data root and the settings in the
+`shared` folder beside it:
+
+- the conversations, projects, apps and their data, assets, skills,
+  memory, folder grants, permission levels, providers, connectors and the
+  Marketplace's list;
+- the appearance, themes, fonts, icon sets, keybindings, release channel
+  and the desktop app's other choices.
+
+It leaves out what belongs to one computer, and every secret:
+
+- the daemon's discovery file, lock and logs, the programs and commands
+  it runs, and the Marketplace's downloads in progress;
+- the pairings with other computers, the switch that lets them control
+  this one, and the rooms that apps joined, which hold this computer's
+  keys;
+- the inbound triggers' secret addresses, which the new computer makes
+  again, and the hotkeys this computer's apps hold;
+- the Server render jobs this computer follows, and the log of what apps
+  did with its sensors;
+- the walkthroughs this computer finished and whether its Server starts
+  with the desktop app, so the first run on the new computer sets up its
+  Server;
+- the secrets in the system's keychain, and the desktop app's own data:
+  its start at sign-in, its usage-data ids, each conversation's draft and
+  reading place, and the browser data of app views and web pages, saved
+  passwords included.
+
+After the restore, sign in again to the providers, connectors, apps and
+the account that need it. A folder a grant names that does not exist on
+the new computer stays refused until you grant it again.
+
+The settings go to the `shared` folder of your user also when
+`HEARTHSCALE_DATA_ROOT` moves the data root. `restore` refuses a file
+that is not a backup, a link, and a path that leaves the data root or the
+`shared` folder.
 
 ## Drive another computer (`pair`) {#pair}
 

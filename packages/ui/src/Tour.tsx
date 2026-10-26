@@ -103,9 +103,6 @@ export function Tour({ stops, onClose }: TourProps) {
         data-placed={place ? 'true' : 'false'}
         style={place ?? undefined}
       >
-        <span className="hs-tour-count">
-          {at + 1} of {shown.length}
-        </span>
         <span className="hs-tour-title">{stop.title}</span>
         <span className="hs-tour-text">{stop.text}</span>
         <div className="hs-tour-actions">

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use contract::names::{
     DATA_ROOT_VARIABLE, DISCOVERY_FILE, PLATFORM_FOLDER, PRODUCT_FOLDER, PRODUCT_FOLDER_XDG,
+    SHARED_FOLDER,
 };
 use models::INFERENCE_FOLDER;
 use toolkit::paths::resolve;
@@ -43,6 +44,12 @@ pub fn platform_data_root() -> Result<PathBuf, String> {
         return Ok(resolve(Path::new(&root)));
     }
     Ok(product_root()?.join(PLATFORM_FOLDER))
+}
+
+/// The settings every Hearthscale program of this user reads, beside the
+/// data roots. `HEARTHSCALE_DATA_ROOT` never moves it.
+pub fn shared_root() -> Result<PathBuf, String> {
+    Ok(product_root()?.join(SHARED_FOLDER))
 }
 
 /// This computer's inference Server's data root. `HEARTHSCALE_DATA_ROOT`

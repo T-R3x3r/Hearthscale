@@ -141,15 +141,19 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const { source, openSession } = useChat();
     const tips = useFloatingTips();
     const attachTip = tips('attach', 'Attach');
-    const [dictating, setDictating] = useState<'listening' | 'transcribing' | null>(null);
+    const [dictating, setDictating] = useState<'opening' | 'listening' | 'transcribing' | null>(
+      null,
+    );
     const dictation = useRef<Dictation | null>(null);
     const dictateTip = tips(
       'dictate',
-      dictating === 'listening'
-        ? 'Stop dictation'
-        : dictating === 'transcribing'
-          ? 'Transcribing'
-          : 'Dictate',
+      dictating === 'opening'
+        ? 'Opening the microphone'
+        : dictating === 'listening'
+          ? 'Stop dictation'
+          : dictating === 'transcribing'
+            ? 'Transcribing'
+            : 'Dictate',
     );
     const editor = useRef<PromptEditorHandle | null>(null);
     const ring = useRef<ContextRingHandle | null>(null);
@@ -449,10 +453,21 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       editor.current?.setText([...left, now].filter(Boolean).join('\n\n'));
     };
 
-    useEffect(() => () => dictation.current?.cancel(), []);
+    // A recording that opens after the composer is gone is dropped at once.
+    const mounted = useRef(true);
+    const opening = useRef(false);
+    useEffect(() => {
+      mounted.current = true;
+      return () => {
+        mounted.current = false;
+        dictation.current?.cancel();
+        dictation.current = null;
+      };
+    }, []);
 
     // A first press opens the microphone, a second one ends the recording
-    // and puts the words heard at the caret.
+    // and puts the words heard at the caret. The button waits while the
+    // microphone opens.
     const dictate = async () => {
       const held = dictation.current;
       if (held) {
@@ -468,12 +483,23 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         }
         return;
       }
-      if (!source.dictate) return;
+      if (!source.dictate || opening.current) return;
+      opening.current = true;
+      setDictating('opening');
       try {
-        dictation.current = await source.dictate();
+        const opened = await source.dictate();
+        if (!mounted.current) {
+          opened.cancel();
+          return;
+        }
+        dictation.current = opened;
         setDictating('listening');
       } catch (e) {
-        setRefused([`The microphone did not open: ${String((e as Error).message ?? e)}`]);
+        if (!mounted.current) return;
+        setRefused([String((e as Error).message ?? e)]);
+        setDictating(null);
+      } finally {
+        opening.current = false;
       }
     };
 
@@ -594,7 +620,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 aria-label={dictating === 'listening' ? 'Stop dictation' : 'Dictate'}
                 aria-pressed={dictating === 'listening'}
                 data-state={dictating ?? undefined}
-                disabled={dictating === 'transcribing'}
+                disabled={dictating === 'opening' || dictating === 'transcribing'}
                 onClick={() => void dictate()}
                 {...dictateTip.hover}
               >

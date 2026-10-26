@@ -135,7 +135,10 @@ export interface ChatSource {
   attachHeld?(session: string, ref: string): Promise<AttachedPart>;
   /** The host's folder picker. */
   pickFolder?(): Promise<string | null>;
-  /** Opens the microphone for dictation into the composer. */
+  /** Opens the microphone for dictation into the composer; rejects with
+   *  the reason in words, which the composer shows as it is, when no
+   *  transcription model serves the conversation's app or the microphone
+   *  does not open. */
   dictate?(): Promise<Dictation>;
   attachFolder?(session: string, path: string, mode: 'read' | 'read-write'): Promise<void>;
   /** The connectors attached to the conversation's app, each on or off
@@ -146,9 +149,6 @@ export interface ChatSource {
   manageConnectors?(): void;
 }
 
-/** What the chat keeps of one conversation across restarts: the groups the
- *  person opened, and where they read, or `end` while it followed the
- *  newest words. */
 /** Where a reader stopped: a row of the transcript, by its key, and how
  *  far into it the top of the view stood. */
 export interface ChatPlace {
@@ -156,6 +156,9 @@ export interface ChatPlace {
   offset: number;
 }
 
+/** What the chat keeps of one conversation across restarts: the groups the
+ *  person opened, and where they read, or `end` while it followed the
+ *  newest words. */
 export interface ChatRecord {
   open: string[];
   scroll: ChatPlace | 'end';

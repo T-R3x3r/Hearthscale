@@ -1,30 +1,39 @@
-//! `hearthscale backup <file>` and `hearthscale restore <file>`: a profile
-//! carried to another computer. Both run alone, never beside the daemon.
-//! A backup is a gzipped tar of the data root without what belongs to this
-//! computer or to one run: the daemon's discovery file and lock, its logs,
-//! the programs and processes it ran, the Marketplace's staging, the
-//! pairings, which name this computer's keys, and the switch that lets
-//! paired computers control this one. Secrets stay in the OS
-//! keychain and do not travel. A restore unpacks into an empty data root
-//! only, and refuses a link or a path that leaves it.
+//! `hearthscale backup <file>` and `hearthscale restore [--replace] <file>`:
+//! a profile carried to another computer. Both run alone, never beside the
+//! daemon. A backup is a gzipped tar of two folders: `platform`, the data
+//! root, and `shared`, the settings every Hearthscale program of this user
+//! reads (appearance, themes, fonts, icon sets, keybindings and the
+//! client's other choices). Neither carries a secret or what belongs to
+//! this computer. Secrets stay in the OS keychain. A restore unpacks into
+//! an empty data root, or with `--replace` puts the profile there aside
+//! first; it writes the shared settings over the ones there, and refuses a
+//! link or a path that leaves the two folders.
 
 use std::fs::{self, File};
-use std::path::Path;
+use std::io::ErrorKind;
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
-use contract::names::DISCOVERY_FILE;
+use contract::names::{DISCOVERY_FILE, PLATFORM_FOLDER, SHARED_FOLDER};
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use store::lock::DataRootLock;
+use toolkit::paths::is_inside;
 
 use super::Outcome;
 use crate::discovery::describe_holder;
 
-/// What a backup leaves out, by its name in the data root.
-const LEFT_OUT: [&str; 9] = [
+/// What a backup leaves out of the data root, by name: the daemon's
+/// discovery file and lock, its logs, the programs and processes it ran,
+/// the Marketplace's staging, the pairings and the switch that lets paired
+/// computers control this one, the room memberships and the inbound
+/// triggers, which hold this computer's keys and secrets, the Server render
+/// jobs it follows, and the log of its sensors' uses.
+const LEFT_OUT: [&str; 14] = [
     DISCOVERY_FILE,
     "hearthp.lock",
+    "hearthp.lock-journal",
     "logs",
     "programs",
     "processes",
@@ -32,14 +41,29 @@ const LEFT_OUT: [&str; 9] = [
     "paired.json",
     "remotes.json",
     "remote-control.json",
+    "rooms.json",
+    "triggers.json",
+    "renders.json",
+    "sensors.jsonl",
 ];
 
+/// What a backup leaves out of the shared folder: the themes' staging, the
+/// walkthroughs this install finished and whether its Server starts with
+/// the client.
+const SHARED_LEFT_OUT: [&str; 3] = [".theme-staging", "onboarding.json", "server-startup.json"];
+
 fn lock(data_root: &Path, verb: &str) -> Result<DataRootLock, String> {
-    DataRootLock::acquire(&data_root.join("hearthp.lock"), describe_holder(data_root))
-        .map_err(|busy| format!("{}; stop it before {verb} runs", busy.holder))
+    DataRootLock::acquire(&data_root.join("hearthp.lock"), describe_holder(data_root)).map_err(
+        |busy| {
+            format!(
+                "{}; stop it with `hearthscale stop` before {verb} runs",
+                busy.holder
+            )
+        },
+    )
 }
 
-pub fn backup(data_root: &Path, file: &Path) -> Outcome {
+pub fn backup(data_root: &Path, shared: &Path, file: &Path) -> Outcome {
     if !data_root.join("format.json").exists() {
         return Err(format!(
             "{} is not a Hearthscale data root",
@@ -47,64 +71,102 @@ pub fn backup(data_root: &Path, file: &Path) -> Outcome {
         ));
     }
     let target = toolkit::paths::resolve(file);
-    if target.starts_with(data_root) {
-        return Err("the backup cannot be written inside the data root it holds".into());
+    if is_inside(&target, data_root) || is_inside(&target, shared) {
+        return Err("the backup cannot be written inside the folders it holds".into());
     }
     let held = lock(data_root, "backup")?;
-    let written = write(data_root, &target);
+    let written = write(data_root, shared, &target);
     held.release();
     if written.is_err() {
         let _ = fs::remove_file(&target);
     }
     written?;
     println!(
-        "{}: the profile of {}",
+        "{}: the profile of {} and the settings of {}",
         target.display(),
-        data_root.display()
+        data_root.display(),
+        shared.display()
     );
     Ok(ExitCode::SUCCESS)
 }
 
-fn write(data_root: &Path, target: &Path) -> Result<(), String> {
+fn write(data_root: &Path, shared: &Path, target: &Path) -> Result<(), String> {
     let failed = |e: std::io::Error| format!("{}: {e}", target.display());
     let mut tar = tar::Builder::new(GzEncoder::new(
         File::create(target).map_err(failed)?,
         Compression::default(),
     ));
     tar.follow_symlinks(false);
-    let mut names: Vec<_> = fs::read_dir(data_root)
-        .map_err(|e| e.to_string())?
-        .flatten()
-        .map(|entry| entry.file_name())
-        .filter(|name| !LEFT_OUT.contains(&name.to_string_lossy().as_ref()))
-        .collect();
-    names.sort();
-    for name in names {
-        let path = data_root.join(&name);
-        if path.is_dir() {
-            tar.append_dir_all(&name, &path).map_err(failed)?;
-        } else {
-            tar.append_path_with_name(&path, &name).map_err(failed)?;
-        }
+    add(&mut tar, data_root, PLATFORM_FOLDER, &LEFT_OUT).map_err(failed)?;
+    if shared.is_dir() {
+        add(&mut tar, shared, SHARED_FOLDER, &SHARED_LEFT_OUT).map_err(failed)?;
     }
     tar.into_inner().map_err(failed)?.finish().map_err(failed)?;
     Ok(())
 }
 
-pub fn restore(data_root: &Path, file: &Path) -> Outcome {
-    let holds = fs::read_dir(data_root).is_ok_and(|mut entries| entries.next().is_some());
-    if holds {
+/// The entries of a folder under `part` in the archive, but the ones left
+/// out.
+fn add(
+    tar: &mut tar::Builder<GzEncoder<File>>,
+    folder: &Path,
+    part: &str,
+    left_out: &[&str],
+) -> std::io::Result<()> {
+    let mut names: Vec<_> = fs::read_dir(folder)?
+        .flatten()
+        .map(|entry| entry.file_name())
+        .filter(|name| !left_out.contains(&name.to_string_lossy().as_ref()))
+        .collect();
+    names.sort();
+    for name in names {
+        let path = folder.join(&name);
+        let inside = Path::new(part).join(&name);
+        if path.is_dir() {
+            tar.append_dir_all(&inside, &path)?;
+        } else {
+            tar.append_path_with_name(&path, &inside)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn restore(data_root: &Path, shared: &Path, file: &Path, replace: bool) -> Outcome {
+    if is_inside(file, data_root) {
+        return Err("the backup cannot be read from inside the data root it restores".into());
+    }
+    let holds = match fs::read_dir(data_root) {
+        Ok(mut entries) => entries.next().is_some(),
+        Err(e) if e.kind() == ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("{}: {e}", data_root.display())),
+    };
+    if holds && !replace {
         return Err(format!(
-            "{} holds a profile already; move it aside before a restore",
+            "{} holds a profile already; `hearthscale restore --replace <file>` puts it aside and restores",
             data_root.display()
         ));
     }
-    fs::create_dir_all(data_root).map_err(|e| format!("{}: {e}", data_root.display()))?;
-    let held = lock(data_root, "restore")?;
-    let unpacked = unpack(data_root, file);
-    held.release();
-    if let Err(words) = unpacked {
+    let aside = if holds {
+        lock(data_root, "restore")?.release();
+        let aside = aside_of(data_root);
+        fs::rename(data_root, &aside).map_err(|e| format!("{}: {e}", data_root.display()))?;
+        Some(aside)
+    } else {
+        None
+    };
+    let restored = fs::create_dir_all(data_root)
+        .map_err(|e| format!("{}: {e}", data_root.display()))
+        .and_then(|()| lock(data_root, "restore"))
+        .and_then(|held| {
+            let unpacked = unpack(data_root, shared, file);
+            held.release();
+            unpacked
+        });
+    if let Err(words) = restored {
         let _ = fs::remove_dir_all(data_root);
+        if let Some(aside) = &aside {
+            let _ = fs::rename(aside, data_root);
+        }
         return Err(words);
     }
     println!(
@@ -112,10 +174,46 @@ pub fn restore(data_root: &Path, file: &Path) -> Outcome {
         data_root.display(),
         file.display()
     );
+    if let Some(aside) = aside {
+        println!("The profile that stood there is in {}.", aside.display());
+    }
     Ok(ExitCode::SUCCESS)
 }
 
-fn unpack(data_root: &Path, file: &Path) -> Result<(), String> {
+/// A free name beside the data root for the profile a restore replaces.
+fn aside_of(data_root: &Path) -> PathBuf {
+    let name = data_root
+        .file_name()
+        .map_or_else(|| PLATFORM_FOLDER.into(), |n| n.to_string_lossy());
+    let mut path = data_root.with_file_name(format!("{name}.before-restore"));
+    let mut n = 1;
+    while path.exists() {
+        n += 1;
+        path = data_root.with_file_name(format!("{name}.before-restore-{n}"));
+    }
+    path
+}
+
+/// Where an entry of a backup goes: under `platform` into the data root,
+/// under `shared` into the shared folder; none for any other path or for
+/// one that climbs out of its folder.
+fn placed(name: &Path, data_root: &Path, shared: &Path) -> Option<PathBuf> {
+    let mut parts = name.components().filter(|c| *c != Component::CurDir);
+    let mut out = match parts.next()? {
+        Component::Normal(first) if first == PLATFORM_FOLDER => data_root.to_path_buf(),
+        Component::Normal(first) if first == SHARED_FOLDER => shared.to_path_buf(),
+        _ => return None,
+    };
+    for part in parts {
+        let Component::Normal(part) = part else {
+            return None;
+        };
+        out.push(part);
+    }
+    Some(out)
+}
+
+fn unpack(data_root: &Path, shared: &Path, file: &Path) -> Result<(), String> {
     let failed = |e: std::io::Error| format!("{}: {e}", file.display());
     let mut archive = tar::Archive::new(GzDecoder::new(File::open(file).map_err(failed)?));
     for entry in archive.entries().map_err(failed)? {
@@ -127,12 +225,17 @@ fn unpack(data_root: &Path, file: &Path) -> Result<(), String> {
                 file.display()
             ));
         }
-        if !entry.unpack_in(data_root).map_err(failed)? {
+        let name = entry.path().map_err(failed)?.into_owned();
+        let Some(target) = placed(&name, data_root, shared) else {
             return Err(format!(
-                "{} names a path outside the data root",
+                "{} names a path outside the data root and the shared folder",
                 file.display()
             ));
+        };
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(failed)?;
         }
+        entry.unpack(&target).map_err(failed)?;
     }
     if !data_root.join("format.json").exists() {
         return Err(format!("{} holds no Hearthscale profile", file.display()));

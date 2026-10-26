@@ -21,7 +21,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
 import {
   isTreeEntry,
   readingWords,
@@ -51,6 +51,7 @@ import type { ShelfItem } from './shelf.js';
 import {
   ChatRuntimeContext,
   type ChatPlace,
+  type ChatRecord,
   type ChatRecords,
   type ChatRuntime,
   type ChatSource,
@@ -183,11 +184,46 @@ const runsWork = (row: TimelineRow) =>
   'entries' in row &&
   row.entries.some((e) => 'cell' in e && (e.cell !== undefined || e.process !== undefined));
 
+/** The keys of the rows at the two ends of a selection, a point beyond the
+ *  list standing at its first or last row; `null` for a selection that
+ *  does not reach into the list. */
+type HeldRows = { from: string; to: string } | null;
+
+function heldRowsOf(list: HTMLElement, selection: Selection, rows: TimelineRow[]): HeldRows {
+  const { anchorNode, focusNode } = selection;
+  const root = list.getRootNode();
+  if (anchorNode?.getRootNode() !== root || focusNode?.getRootNode() !== root || !rows.length)
+    return null;
+  const whole = document.createRange();
+  whole.selectNodeContents(list);
+  const fromSide = whole.comparePoint(anchorNode, selection.anchorOffset);
+  const toSide = whole.comparePoint(focusNode, selection.focusOffset);
+  if (fromSide === toSide && fromSide !== 0) return null;
+  const at = (node: Node, offset: number, side: number): string | null => {
+    if (side !== 0) return rowKey(side < 0 ? rows[0]! : rows[rows.length - 1]!);
+    const inner =
+      node === list
+        ? list.children[Math.min(offset, list.children.length - 1)]
+        : node instanceof Element
+          ? node
+          : node.parentElement;
+    const row = rows[Number(inner?.closest<HTMLElement>('.hs-transcript-row')?.dataset.index)];
+    return row ? rowKey(row) : null;
+  };
+  const from = at(anchorNode, selection.anchorOffset, fromSide);
+  const to = at(focusNode, selection.focusOffset, toSide);
+  return from !== null && to !== null ? { from, to } : null;
+}
+
 /** @category Chat */
 export function Chat(props: ChatProps) {
   const { sessionId, source, records } = props;
   const [path, setPath] = useState<Entry[]>([]);
   const [tree, setTree] = useState<Entry[]>([]);
+  /** The session whose entries `path` and `tree` hold. */
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
   const [live, setLive] = useState<{ turn: string | null; since: number } | null>(null);
   const [pending, setPending] = useState<{ text: string; parts: UserPart[] } | null>(null);
   /** Steers sent while the turn runs, until the turn reads them. */
@@ -281,6 +317,7 @@ export function Chat(props: ChatProps) {
         handsOff.current = false;
         setPath([]);
         setTree([]);
+        setLoaded(null);
         setChildren([]);
         return;
       }
@@ -291,6 +328,7 @@ export function Chat(props: ChatProps) {
       if (sessionRef.current !== id) return;
       setPath(leaf);
       setTree(all);
+      setLoaded(id);
       let openTurn: { turn: string; since: number } | null = null;
       for (const entry of all) {
         if (entry.type === 'turn.started')
@@ -511,11 +549,39 @@ export function Chat(props: ChatProps) {
   // from the list, whether the row is drawn or not.
   const [listTop, setListTop] = useState(0);
   const [rowGap, setRowGap] = useState(0);
+  // A selection keeps the rows from one of its ends to the other drawn, so
+  // it holds while the view moves and copies whole.
+  const [held, setHeld] = useState<HeldRows>(null);
+  useEffect(() => {
+    const onSelect = () => {
+      const box = listRef.current;
+      const selection = document.getSelection();
+      const next = box && selection ? heldRowsOf(box, selection, rowsRef.current) : null;
+      setHeld((prev) => (prev?.from === next?.from && prev?.to === next?.to ? prev : next));
+    };
+    document.addEventListener('selectionchange', onSelect);
+    return () => document.removeEventListener('selectionchange', onSelect);
+  }, []);
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const near = defaultRangeExtractor(range);
+      if (!held) return near;
+      const keys = rowsRef.current.map(rowKey);
+      const ends = [keys.indexOf(held.from), keys.indexOf(held.to)];
+      if (ends.includes(-1)) return near;
+      const drawn = new Set(near);
+      for (let i = Math.min(...ends); i <= Math.max(...ends) && i < range.count; i++) drawn.add(i);
+      return [...drawn].sort((a, b) => a - b);
+    },
+    [held],
+  );
+  const itemKey = useCallback((index: number) => rowKey(rows[index]!), [rows]);
   const list = useVirtualizer({
     count: rows.length,
     getScrollElement: () => viewportRef.current,
     estimateSize: () => ROW_ESTIMATE,
-    getItemKey: (index) => rowKey(rows[index]!),
+    getItemKey: itemKey,
+    rangeExtractor,
     overscan: OVERSCAN,
     gap: rowGap,
     scrollMargin: listTop,
@@ -636,24 +702,39 @@ export function Chat(props: ChatProps) {
     return links;
   };
 
-  const writeRecord = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A record is taken when the reader moves and written a moment later; a
+  // record of another conversation still waiting is written at once.
+  const writeRecord = useRef<{
+    session: string;
+    record: ChatRecord;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
   const saveRecord = useCallback(
     (openIds: ReadonlySet<string>) => {
       const session = sessionRef.current;
       if (!session) return;
-      if (writeRecord.current) clearTimeout(writeRecord.current);
-      writeRecord.current = setTimeout(() => {
-        const vp = viewportRef.current;
-        const top =
-          vp && mode.current === 'free' ? list.getVirtualItemForOffset(vp.scrollTop) : null;
-        records.write(session, {
-          open: [...openIds],
-          scroll:
-            vp && top
-              ? { row: String(top.key), offset: Math.round(vp.scrollTop - top.start) }
-              : 'end',
-        });
+      const vp = viewportRef.current;
+      const top =
+        vp && mode.current === 'free' ? list.getVirtualItemForOffset(vp.scrollTop) : undefined;
+      const record: ChatRecord = {
+        open: [...openIds],
+        // A place still being restored stays the reader's place.
+        scroll:
+          restore.current ??
+          (vp && top
+            ? { row: String(top.key), offset: Math.round(vp.scrollTop - top.start) }
+            : 'end'),
+      };
+      const waiting = writeRecord.current;
+      if (waiting) {
+        clearTimeout(waiting.timer);
+        if (waiting.session !== session) records.write(waiting.session, waiting.record);
+      }
+      const timer = setTimeout(() => {
+        writeRecord.current = null;
+        records.write(session, record);
       }, RECORD_DELAY_MS);
+      writeRecord.current = { session, record, timer };
     },
     [records, list],
   );
@@ -726,32 +807,43 @@ export function Chat(props: ChatProps) {
     } else vp.scrollTop = vp.scrollHeight;
   }, [list]);
 
-  // A restored place holds until its row is drawn and the view stands
-  // still on it; until then every change of height tries again. A place
-  // whose row is gone gives way to the end.
+  // A restored place waits for the rows of its conversation, then holds
+  // until the view stands on it with its row drawn at its measured height,
+  // which takes the rows being tall enough to reach it: the list moves the
+  // view by the first measure of a row the view starts in. Until then every
+  // change of height tries again. A place whose row the conversation no
+  // longer has gives way to the end.
   const restored = useCallback(() => {
     const vp = viewportRef.current;
     const want = restore.current;
     if (!vp || want === null) return false;
+    if (loadedRef.current !== sessionRef.current) return true;
+    const drawn = list.getVirtualItems();
     const index = rowsRef.current.findIndex((row) => rowKey(row) === want.row);
-    const row = list.measurementsCache[index];
+    const row = index < 0 ? undefined : list.measurementsCache[index];
     if (!row) {
       restore.current = null;
       mode.current = 'follow';
       return false;
     }
-    const target = Math.min(row.start + want.offset, vp.scrollHeight - vp.clientHeight);
-    if (Math.abs(vp.scrollTop - target) < 1 && list.itemSizeCache.has(want.row)) {
+    const target = Math.max(0, row.start + want.offset);
+    const box = list.elementsCache.get(row.key);
+    const measured =
+      drawn.some((item) => item.index === index) &&
+      box?.isConnected === true &&
+      Math.abs(box.getBoundingClientRect().height - row.size) < 1;
+    if (measured && Math.abs(vp.scrollTop - target) < 1) {
       restore.current = null;
       setAtEnd(vp.scrollHeight - vp.scrollTop - vp.clientHeight < FOLLOW_BAND);
     } else vp.scrollTop = target;
     return true;
   }, [list]);
 
+  // The rows move with the list's own place in the content as well.
   useLayoutEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
-    if (rows.length > 0 && restored()) return;
+    if (restored()) return;
     if (kept.current) {
       const { row, top } = kept.current;
       kept.current = null;
@@ -759,7 +851,7 @@ export function Chat(props: ChatProps) {
       return;
     }
     place();
-  }, [rows, place, restored]);
+  }, [rows, listTop, place, restored]);
 
   // Late content, a picture arriving or a view growing, moves the end, and
   // so does a viewport that grows or shrinks. A viewport that a split or a
@@ -865,6 +957,7 @@ export function Chat(props: ChatProps) {
     (which: (row: TimelineRow) => boolean) => {
       const index = rowsRef.current.findIndex(which);
       if (index < 0) return;
+      restore.current = null;
       mode.current = 'free';
       list.scrollToIndex(index, { align: 'start', behavior: 'smooth' });
     },
@@ -888,6 +981,7 @@ export function Chat(props: ChatProps) {
     return seen.length ? seen : above ? [above] : [];
   }, [list]);
   const toEnd = () => {
+    restore.current = null;
     mode.current = 'follow';
     const vp = viewportRef.current;
     if (spacerRef.current) spacerRef.current.style.height = '0px';
@@ -912,6 +1006,7 @@ export function Chat(props: ChatProps) {
     const wasRunning = live !== null;
     if (wasRunning) setQueued((q) => [...q, shown]);
     else {
+      restore.current = null;
       mode.current = 'anchor';
       setPending({ text: shown, parts: [] });
       setLive({ turn: null, since: Date.now() });
@@ -1030,6 +1125,7 @@ export function Chat(props: ChatProps) {
     );
     setPending({ text, parts: target.parts.filter((p) => p.kind !== 'text') });
     setLive({ turn: null, since: Date.now() });
+    restore.current = null;
     mode.current = 'anchor';
     try {
       await source.post(sessionId, {

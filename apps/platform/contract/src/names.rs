@@ -1,10 +1,10 @@
 //! The names the platform and every client on its computer agree on
 //! outside the session API: the product's folder in the system's per-user
-//! data, the platform's folder in it, the variable that moves the
-//! platform's, the discovery file, and the keychain entry of the bootstrap
-//! token. `emit` writes them into the TypeScript of `packages/contract`.
-//! The Server's folder and its inference token are named by the inference
-//! half of that package.
+//! data, the platform's and the shared folders in it, the variable that
+//! moves the platform's, the discovery file, and the keychain entry of the
+//! bootstrap token. `emit` writes them into the TypeScript of
+//! `packages/contract`. The Server's folder and its inference token are
+//! named by the inference half of that package.
 
 use serde_json::{Value, json};
 
@@ -14,6 +14,9 @@ pub const PRODUCT_FOLDER: &str = "Hearthscale";
 pub const PRODUCT_FOLDER_XDG: &str = "hearthscale";
 /// The platform's folder in the product's.
 pub const PLATFORM_FOLDER: &str = "platform";
+/// The folder in the product's of the settings every program of the
+/// product reads: appearance, themes, fonts, icon sets and keybindings.
+pub const SHARED_FOLDER: &str = "shared";
 /// The variable that moves the platform's data root.
 pub const DATA_ROOT_VARIABLE: &str = "HEARTHSCALE_DATA_ROOT";
 /// The discovery file in the platform's data root.
@@ -29,6 +32,7 @@ pub fn all() -> Value {
         "productFolder": PRODUCT_FOLDER,
         "productFolderXdg": PRODUCT_FOLDER_XDG,
         "platformFolder": PLATFORM_FOLDER,
+        "sharedFolder": SHARED_FOLDER,
         "dataRootVariable": DATA_ROOT_VARIABLE,
         "discoveryFile": DISCOVERY_FILE,
         "platformService": PLATFORM_SERVICE,

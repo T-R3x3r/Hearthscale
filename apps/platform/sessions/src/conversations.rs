@@ -10,7 +10,7 @@ use authority::Error;
 use authority::http::body_of;
 use authority::principals::Caller;
 use axum::body::{Body, Bytes};
-use axum::extract::{Path as RouteId, Query, State};
+use axum::extract::{DefaultBodyLimit, Path as RouteId, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -40,10 +40,18 @@ use toolkit::paths::resolve;
 use crate::storage::{STORAGE_FLOOR_BYTES, free_bytes};
 use crate::{Answer, Sessions, Shared, ok};
 
+/// The most one imported conversation may carry: as much as the largest
+/// export a client reads, whose conversations are each at most as long as
+/// the export itself.
+const IMPORT_MAX: usize = 512 * 1024 * 1024;
+
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/", post(create).get(list).delete(delete_all))
-        .route("/import", post(import))
+        .route(
+            "/import",
+            post(import).layer(DefaultBodyLimit::max(IMPORT_MAX)),
+        )
         .route("/{id}", get(read).patch(patch).delete(delete_one))
         .route("/{id}/entries", get(entries))
         .route("/{id}/reply", get(reply))

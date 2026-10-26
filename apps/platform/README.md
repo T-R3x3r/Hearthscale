@@ -162,14 +162,17 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              and serves the api's router, `--dev` admitting dev-links;
              `sandbox`, `fsck`, `logs`, `pack`, `publish`, `import`,
              `backup`, `restore` and `pair` with an endpoint id run alone,
-             `backup` and `restore` carrying a profile to another computer
-             without this computer's discovery, lock, logs, runs, staging,
-             pairings, the remote control switch and keychain secrets;
-             every other command attaches to the running daemon through
-             the discovery file and the bootstrap token, or with `--on` to
-             a paired computer's daemon over iroh as its peer, its
-             requests sent straight over the connection with no loopback
-             listener. Its build
+             `backup` and `restore` carrying a profile, the data root and
+             the `shared` settings, to another computer without this
+             computer's discovery, lock, logs, runs, staging, pairings,
+             the remote control switch, rooms, triggers, render jobs,
+             sensor log, walkthroughs and Server start, and without its
+             keychain secrets; `restore --replace` puts the profile it
+             replaces aside; every other command attaches to the running
+             daemon through the discovery file and the bootstrap token, or
+             with `--on` to a paired computer's daemon over iroh as its
+             peer, its requests sent straight over the connection with no
+             loopback listener. Its build
              places beside it the kit every view loads, as `ui/`, and
              esbuild, which `pack` and `dev` bundle with and `pack` reads
              a bundled MCP server's imports with, refusing each Node

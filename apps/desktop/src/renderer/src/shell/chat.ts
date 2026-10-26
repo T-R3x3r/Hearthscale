@@ -231,7 +231,9 @@ export function useChat({
       pickFolder: () => window.hearthscale.pickFolder(),
       dictate: async () => {
         const app = chatLive.current.app;
-        if (!app) throw new Error('no app holds this conversation');
+        if (!app) throw new Error('No app holds this conversation.');
+        const transcription = chatLive.current.models?.appEffective[app]?.transcription;
+        if (transcription?.card === null) throw new Error(transcription.reason);
         return dictate(app);
       },
       attachFolder: async (session, path, mode) => {
