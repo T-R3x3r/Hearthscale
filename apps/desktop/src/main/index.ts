@@ -30,6 +30,7 @@ import {
 } from 'electron';
 import {
   APP_ID_PATTERN,
+  PLATFORM_NAMES,
   mediaTypeOf,
   themeColor,
   type SensorRequest,
@@ -172,7 +173,7 @@ async function start(): Promise<void> {
   // The files every Hearthscale surface on the machine shares (appearance,
   // themes, keybindings, updates) sit in the shared folder beside the
   // client's; the daemon owns its own data root.
-  const sharedDir = join(dataDir, '..', 'shared');
+  const sharedDir = join(platform.productRoot(), PLATFORM_NAMES.sharedFolder);
   const themesDir = join(sharedDir, 'themes');
   await mkdir(dataDir, { recursive: true });
   await mkdir(themesDir, { recursive: true });

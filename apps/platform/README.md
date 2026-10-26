@@ -152,9 +152,13 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              and serves the api's router, `--dev` admitting dev-links;
              `sandbox`, `fsck`, `logs`, `pack`, `publish`, `import`,
              `backup`, `restore` and `pair` with an endpoint id run alone,
-             `backup` and `restore` carrying a profile to another computer
-             without this computer's discovery, lock, logs, runs, staging,
-             pairings and keychain secrets; every other command
+             `backup` and `restore` carrying a profile, the data root and
+             the `shared` settings, to another computer without this
+             computer's discovery, lock, logs, runs, staging, pairings,
+             rooms, triggers, render jobs, sensor log, walkthroughs and
+             Server start, and without its keychain secrets; `restore
+             --replace` puts the profile it replaces aside; every other
+             command
              attaches to the running daemon through the discovery file and
              the bootstrap token, or with `--on` to a paired computer's
              daemon over iroh as its peer. Its build

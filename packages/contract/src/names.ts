@@ -9,6 +9,7 @@ export const PLATFORM_NAMES = {
   productFolderXdg: 'hearthscale',
   platformFolder: 'platform',
   inferenceFolder: 'inference',
+  sharedFolder: 'shared',
   dataRootVariable: 'HEARTHSCALE_DATA_ROOT',
   discoveryFile: 'hearthp.json',
   platformService: 'hearthscale-platform',

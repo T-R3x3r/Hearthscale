@@ -20,6 +20,8 @@
 //!   hearthscale import <dir>                             the app.json of an OpenAI app's folder
 //!   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
 //!   hearthscale fsck                                     check and repair a data root, alone
+//!   hearthscale backup <file>                            the profile and the shared settings, alone
+//!   hearthscale restore [--replace] <file>               a backup into this computer, alone
 //!   hearthscale pair [endpoint id]                       pair with a computer; alone, the pairings
 //!   hearthscale unpair <computer>                        forget a paired computer on both sides
 //!
@@ -61,10 +63,10 @@ use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Args, Parser, Subcommand};
 use toolkit::paths::resolve;
 
-use crate::paths::platform_data_root;
+use crate::paths::{platform_data_root, shared_root};
 use attach::Target;
 
-pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck | backup <file> | restore <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>";
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>";
 
 #[derive(Parser)]
 #[command(
@@ -133,6 +135,8 @@ enum Command {
     },
     Restore {
         file: PathBuf,
+        #[arg(long)]
+        replace: bool,
     },
     Pair {
         endpoint_id: Option<String>,
@@ -379,8 +383,13 @@ async fn dispatch(command: Command, on: Option<String>) -> Outcome {
         }
         Command::Sandbox { verb } => with_root(|root| sandbox::sandbox(root, verb)).await,
         Command::Fsck => fsck::fsck(&platform_data_root()?),
-        Command::Backup { file } => profile::backup(&platform_data_root()?, &file),
-        Command::Restore { file } => profile::restore(&platform_data_root()?, &resolve(&file)),
+        Command::Backup { file } => profile::backup(&platform_data_root()?, &shared_root()?, &file),
+        Command::Restore { file, replace } => profile::restore(
+            &platform_data_root()?,
+            &shared_root()?,
+            &resolve(&file),
+            replace,
+        ),
         Command::Pair { endpoint_id: None } => with_root(pair::list).await,
         Command::Pair {
             endpoint_id: Some(id),
