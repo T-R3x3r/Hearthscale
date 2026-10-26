@@ -169,7 +169,9 @@ pub struct ProviderSummary {
 /// Where a chosen card comes from: the session's own model, the card the
 /// person gave the app, the role of its kind, or, where none of them names
 /// one, the recommendation: an agent author's, else a Server's for its
-/// computer.
+/// computer, else the first card its computer holds with room to spare. A
+/// utility role that names no card takes the chat choice under this last
+/// source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ModelSource {
@@ -292,7 +294,8 @@ pub struct ModelsAnswer {
 
 /// The card each kind runs on while no role names one, whatever role is
 /// set: among the usable cards of the kind, the one a Server recommends
-/// for its computer, else the first; null where none is usable.
+/// for its computer, else the first whose computer holds it with room to
+/// spare for everything else; null where none is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Recommended {
     pub chat: Option<String>,

@@ -37,7 +37,8 @@ Selection uses the first configured choice:
 3. The user's default for the kind.
 4. The agent's recommended models meeting its requirements.
 5. The model the Server recommends for its computer for the kind.
-6. Other suitable catalogue models.
+6. The first other suitable catalogue model that leaves half of its
+   computer's memory free.
 
 Hearthscale ships a list of recommended models for each kind of computer;
 the Server reads its computer's memory and recommends from that list.

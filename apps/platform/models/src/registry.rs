@@ -36,7 +36,7 @@ use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, c
 use crate::dial::{Dial, dial};
 use crate::hearthd::{
     EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
-    Residency, cards_of, endpoint_id_of, hello, recommended, vision_rows,
+    Residency, cards_of, cramped, endpoint_id_of, hello, recommended, vision_rows,
 };
 use crate::http::{Answer, Http};
 use crate::openai::{
@@ -242,34 +242,43 @@ struct State {
     /// The card a Server recommends for its computer for each role, by
     /// role.
     recommended: HashMap<String, String>,
+    /// The cards a Server says its computer cannot hold with room to spare,
+    /// which a pick nothing recommends passes over, with its words why.
+    cramped: HashMap<String, String>,
 }
 
 /// What a window reads of one provider: its row without the time of its
-/// last check, its cards, and the card it recommends for each role.
+/// last check, its cards, the card it recommends for each role, and the
+/// cards it says its computer cannot hold with room to spare, with its
+/// words why.
 #[derive(PartialEq)]
 struct Seen {
     row: ProviderSummary,
     cards: Vec<ModelCard>,
     recommended: Vec<(String, String)>,
+    cramped: Vec<(String, String)>,
 }
 
 impl State {
     /// What a window reads of the provider right now, so a probe that moved
     /// nothing emits nothing.
     fn seen(&self) -> Seen {
-        let mut recommended: Vec<(String, String)> = self
-            .recommended
-            .iter()
-            .map(|(role, card)| (role.clone(), card.clone()))
-            .collect();
-        recommended.sort();
+        let sorted = |map: &HashMap<String, String>| {
+            let mut pairs: Vec<(String, String)> = map
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            pairs.sort();
+            pairs
+        };
         Seen {
             row: ProviderSummary {
                 checked_at: 0,
                 ..self.wire()
             },
             cards: self.cards.clone(),
-            recommended,
+            recommended: sorted(&self.recommended),
+            cramped: sorted(&self.cramped),
         }
     }
 
@@ -575,8 +584,9 @@ impl Inner {
 
     /// The card a request of a kind runs on, and where the choice came
     /// from: the session's own model, the card the person gave the app, the
-    /// role of the kind, then the recommended card of `recommended`. A card a person chose is never replaced: an
-    /// unusable one refuses in words. A kind of none is the utility role.
+    /// role of the kind, then the card of `recommended`. A card a person
+    /// chose is never replaced: an unusable one refuses in words. A kind of
+    /// none is the utility role.
     fn choose(&self, kind: Option<ModelKind>, context: Context<'_>) -> Choice {
         let Some(kind) = kind else {
             return self.utility(self.choose(Some(ModelKind::Chat), context));
@@ -633,9 +643,10 @@ impl Inner {
     }
 
     /// Why no card meets a need, in words, with what the person does about
-    /// it: the Server on this computer is not running, the one that meets
-    /// it is still downloading, none is on this computer yet, or no
-    /// provider offers one.
+    /// it: the Server on this computer is not running, the cards that meet
+    /// it leave too little room for everything else, the one that meets it
+    /// is still downloading, none is on this computer yet, or no provider
+    /// offers one.
     fn unmet(&self, need: &Need, agent: Option<&AgentDefinition>) -> String {
         let subject = match agent {
             Some(agent) => format!("{} needs {}", agent.name, need.words()),
@@ -646,6 +657,13 @@ impl Inner {
             return format!(
                 "{subject}, and the Server on this computer is not running. Start it in Settings, Providers."
             );
+        }
+        let cramped = self
+            .meeting(need)
+            .iter()
+            .find_map(|card| self.cramped_words(&card.id).map(String::from));
+        if let Some(words) = cramped {
+            return format!("{subject}. {words}");
         }
         let met: Vec<&ModelCard> = self.cards().filter(|card| need.met_by(card)).collect();
         if let Some(card) = met.iter().find(|c| c.state == CardState::Downloading) {
@@ -677,7 +695,8 @@ impl Inner {
     /// The card a need runs on while no one chose one, among the usable
     /// cards that meet it in catalogue order: the first an agent's author
     /// recommends, else the one a Server recommends for its computer for
-    /// `role`, this computer's own Server first, else the first.
+    /// `role`, this computer's own Server first, else the first whose
+    /// Server does not say its computer cannot hold it with room to spare.
     fn recommended(&self, need: &Need, role: &str) -> Option<ModelCard> {
         let mut offered = self.meeting(need);
         let authors = need.recommend.iter().find_map(|name| {
@@ -687,8 +706,18 @@ impl Inner {
         });
         let at = authors
             .or_else(|| self.servers_pick(&offered, role))
-            .unwrap_or(0);
-        (at < offered.len()).then(|| offered.swap_remove(at))
+            .or_else(|| {
+                offered
+                    .iter()
+                    .position(|card| self.cramped_words(&card.id).is_none())
+            })?;
+        Some(offered.swap_remove(at))
+    }
+
+    /// The words of a card's Server why its computer cannot hold it with
+    /// room to spare, or none where it can.
+    fn cramped_words(&self, id: &str) -> Option<&String> {
+        self.states.values().find_map(|state| state.cramped.get(id))
     }
 
     /// The usable cards that meet a need, in catalogue order.
@@ -710,24 +739,28 @@ impl Inner {
     }
 
     /// The utility role over the chat choice of the same context: the
-    /// utility model the person set, used alone, else the one a Server
-    /// recommends for the role, else that chat card.
+    /// utility model the person set, used alone, else that chat card, under
+    /// the source of a card no one chose for the role.
     fn utility(&self, chat: Choice) -> Choice {
-        let Some(set) = self.file.roles.get(UTILITY) else {
-            let mut offered = self.meeting(&Need::of(ModelKind::Chat, None));
-            if let Some(at) = self.servers_pick(&offered, UTILITY) {
-                return Ok((offered.swap_remove(at), ModelSource::Recommended));
-            }
-            return chat.map(|(card, _)| (card, ModelSource::Recommended));
-        };
-        match self.usable_chat(set) {
-            Ok(card) => Ok((card, ModelSource::Role)),
-            Err(reason) => Err(format!(
+        match self.utility_role() {
+            None => chat.map(|(card, _)| (card, ModelSource::Recommended)),
+            Some(Ok(card)) => Ok((card, ModelSource::Role)),
+            Some(Err((_, words))) => Err(words),
+        }
+    }
+
+    /// The card the utility role names, when the person set one: usable,
+    /// or the role's card and the reason in words it is not.
+    fn utility_role(&self) -> Option<Result<ModelCard, (String, String)>> {
+        let set = self.file.roles.get(UTILITY)?;
+        Some(self.usable_chat(set).map_err(|reason| {
+            let words = format!(
                 "The utility model, {}, is not available: {} Pick another one in Settings, Providers.",
                 self.name_of(set),
                 ended(&reason)
-            )),
-        }
+            );
+            (set.clone(), words)
+        }))
     }
 
     /// The choice of `choose` as the wire states it.
@@ -944,6 +977,7 @@ impl Registry {
             vision_model: None,
             vision_rows: Vec::new(),
             recommended: HashMap::new(),
+            cramped: HashMap::new(),
             record,
         };
         inner.states.insert(state.record.id.clone(), state);
@@ -1662,24 +1696,15 @@ impl Registry {
     /// The card the utility role names, when the person set one: usable,
     /// or the role's card and the reason in words it is not.
     pub fn utility_role(&self) -> Option<Result<ModelCard, (String, String)>> {
-        let inner = self.lock();
-        let set = inner.file.roles.get(UTILITY)?.clone();
-        Some(inner.usable_chat(&set).map_err(|reason| {
-            let words = format!(
-                "The utility model, {}, is not available: {} Pick another one in Settings, Providers.",
-                inner.name_of(&set),
-                ended(&reason)
-            );
-            (set, words)
-        }))
+        self.lock().utility_role()
     }
 
     /// The vision model that describes pictures for a card: the card itself
     /// when it sees, else this device's own Server's image describer, the
     /// one the person chose there, else the one it recommends among the
-    /// vision models on the computer, else the first; none when neither
-    /// answers.
-    /// Answers its card id and the name it shows under.
+    /// vision models on the computer, else the first the computer holds
+    /// with room to spare; none when neither answers. Answers its card id
+    /// and the name it shows under.
     pub fn vision_target(
         &self,
         card: &str,
@@ -1708,12 +1733,17 @@ impl Registry {
             })
             .map(|(model, label)| (format!("{LOCAL_ENGINE_ID}/{model}"), label.clone()))
             .collect();
-        let at = state
-            .recommended
-            .get("vision")
-            .filter(|_| state.vision_model.is_none())
-            .and_then(|card| rows.iter().position(|(id, _)| id == card))
-            .unwrap_or(0);
+        let at = match state.vision_model {
+            Some(_) => 0,
+            None => state
+                .recommended
+                .get("vision")
+                .and_then(|card| rows.iter().position(|(id, _)| id == card))
+                .or_else(|| {
+                    rows.iter()
+                        .position(|(id, _)| inner.cramped_words(id).is_none())
+                })?,
+        };
         (at < rows.len()).then(|| rows.swap_remove(at))
     }
 
@@ -2193,6 +2223,7 @@ impl LinkEvents for Sink {
             let before = s.seen();
             s.cards = cards_of(&s.record.id, s.record.location(), catalog);
             s.recommended = recommended(&s.record.id, catalog);
+            s.cramped = cramped(&s.record.id, catalog);
             s.vision_model = catalog.vision_model.clone();
             s.vision_rows = vision_rows(catalog);
             s.status = ProviderStatus::Ready;

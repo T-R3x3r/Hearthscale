@@ -84,6 +84,9 @@ pub struct CatalogModel {
     /// On `unavailable`, what the model needs to run, in words.
     pub reason: Option<String>,
     pub load: Option<JsNumber>,
+    /// Why this computer cannot hold the model with room to spare for
+    /// everything else, in the Server's words; none where it can.
+    pub cramped: Option<String>,
     /// What loading the model takes now, as the Server plans it.
     pub memory: Option<MemoryPlan>,
 }
@@ -183,6 +186,19 @@ pub fn recommended(provider: &str, catalog: &ModelCatalog) -> HashMap<String, St
         .recommended
         .iter()
         .map(|(role, model)| (role.clone(), format!("{provider}/{model}")))
+        .collect()
+}
+
+/// The cards of the models a Server says its computer cannot hold with
+/// room to spare for everything else, each with the Server's words why.
+pub fn cramped(provider: &str, catalog: &ModelCatalog) -> HashMap<String, String> {
+    catalog
+        .models
+        .iter()
+        .filter_map(|row| {
+            let words = row.cramped.clone()?;
+            Some((format!("{provider}/{}", row.id), words))
+        })
         .collect()
 }
 
