@@ -27,7 +27,8 @@ reaches the renderer on every change.
 
 ```
 bin/                    the installed `hearthscale` command, which runs
-                        `resources/hearthp/hearthp`
+                        `resources/hearthp/hearthp`, and `hearthd`, which
+                        runs the Server's `resources/inference/hearthd`
 linux/                  the AppArmor profile of the Linux package
 nsis/                   the Windows installer script and the macOS
                         entitlements

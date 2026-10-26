@@ -126,8 +126,9 @@ impl Daemon {
         self.post_answer(path, body)?.map_err(again)
     }
 
-    /// Posts and answers the body or the engine's own refusal, in its
-    /// sentence; a request the engine did not answer is the failure.
+    /// Posts and answers the body or the engine's own refusal of the
+    /// request, a 400, in its sentence; any other error, and a request the
+    /// engine did not answer, is the failure.
     fn post_answer(&self, path: &str, body: Value) -> Result<Result<Value, String>, Fail> {
         let response = ureq::post(&format!("{BASE}{path}"))
             .set("Authorization", &format!("Bearer {}", self.token))
@@ -144,7 +145,11 @@ impl Daemon {
                     .ok()
                     .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
                     .unwrap_or_else(|| format!("HTTP {code}"));
-                Ok(Err(message))
+                if code == 400 {
+                    Ok(Err(message))
+                } else {
+                    Err(again(message))
+                }
             }
             Err(e) => Err(again(format!("The engine did not answer {path}. {e}"))),
         }
@@ -422,7 +427,8 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
 /// survey finds unusable, or whose selection the Server refuses, as it
 /// does when a downloaded model's settings name an option the build lacks,
 /// stays on disk unselected, and the answer carries the reason: no retry
-/// changes either.
+/// changes either. A selection the Server took whose runtime then did not
+/// start is a failure a retry selects again.
 pub fn install_pack(
     d: &Daemon,
     pack: &Pack,

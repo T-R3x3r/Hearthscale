@@ -15,7 +15,8 @@ srt-win install      the one elevated step: the group hearthscale-sandbox, its
                      the write-denies on the world-writable system folders
 srt-win uninstall    release every kept grant, then remove the WFP filters,
                      the write-denies, the account and its profile, the
-                     group and the registry key
+                     group, the registry key and the helper folder in
+                     ProgramData
 srt-win status       one JSON line: provisioned, wfp, ambient, proxyPortRange
 srt-win forget       release the holders whose name starts with a prefix
                      (--prefix, repeatable)
@@ -27,9 +28,10 @@ srt-win exec -- …    run one command as the account: the broker (the real
 ```
 
 The platform runs the program for `exec`, and for `install` behind the
-system's elevation prompt (`POST /sandbox/setup`). A person runs `status`
-to see the install and `forget` to release holders by hand. Nothing runs
-`uninstall`.
+system's elevation prompt (`POST /sandbox/setup`). The client's Windows
+uninstaller runs `uninstall` when the person agrees, and reads its exit
+code: 10 is a dismissed elevation prompt. A person runs `status` to see the
+install and `forget` to release holders by hand.
 
 The kept grants live in `hearthscale\sandbox\state.db` in the user's Local
 AppData folder as the shell names it, one database per Windows user; a

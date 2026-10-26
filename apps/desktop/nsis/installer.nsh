@@ -60,18 +60,24 @@
 ; firewall filters, its grants and its helper folder serve every Windows
 ; user of the computer who runs Hearthscale. So the uninstaller asks, and
 ; the helper asks Windows for administrator rights to take it all back. A
-; dismissed prompt leaves the sandbox as it was.
+; dismissed prompt leaves the sandbox as it was. The set-up writes its
+; registry key before its last step, so a set-up that stopped part way is
+; offered too. The helper goes with the program, so a removal that fails
+; says how to try again.
 !macro removeSandbox
   SetRegView 64
   ClearErrors
-  ReadRegDWORD $0 HKLM "SOFTWARE\Hearthscale\Sandbox" "MarkerVersion"
+  EnumRegKey $0 HKLM "SOFTWARE\Hearthscale\Sandbox" 0
   ${IfNot} ${Errors}
   ${AndIf} ${FileExists} "$INSTDIR\resources\hearthp\srt-win.exe"
     MessageBox MB_YESNO|MB_ICONQUESTION "Remove the Hearthscale sandbox from this computer too? Windows asks for administrator rights. Choose No if another account on this computer uses Hearthscale." /SD IDNO IDNO keepSandbox
-      ExecWait '"$INSTDIR\resources\hearthp\srt-win.exe" uninstall'
+      ExecWait '"$INSTDIR\resources\hearthp\srt-win.exe" uninstall' $1
+      ${If} $1 != 0
+      ${AndIf} $1 != 10
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Part of the Hearthscale sandbox stays on this computer. To remove it, install Hearthscale again, then uninstall it." /SD IDOK
+      ${EndIf}
     keepSandbox:
   ${EndIf}
-  SetRegView 32
 !macroend
 
 !macro customUnWelcomePage

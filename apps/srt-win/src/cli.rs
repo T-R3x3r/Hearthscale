@@ -311,15 +311,17 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             install::clear_setup().context("clear setup marker + credential")?;
             // The placed helpers go with the account they ran as; one a
             // running command still holds stays.
-            let helpers = crate::helper_dir();
-            if let Err(e) = std::fs::remove_dir_all(&helpers)
-                && e.kind() != std::io::ErrorKind::NotFound
-            {
-                eprintln!("srt-win: warning: removing {}: {e}", helpers.display());
-            }
+            let helpers = crate::helper_dir()?;
+            let folder = match std::fs::remove_dir_all(&helpers) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    eprintln!("srt-win: warning: removing {}: {e}", helpers.display());
+                    "kept the helper folder"
+                }
+                _ => "helper folder removed",
+            };
             eprintln!(
                 "srt-win: uninstalled ({n} filter(s) removed; account, \
-                 group, registry key and helper folder removed)."
+                 group and registry key removed; {folder})."
             );
         }
 

@@ -234,7 +234,7 @@ fn place_helper() -> Result<Placed, String> {
         .map_err(|_| "the sandbox helper is not in this build of Hearthscale".to_string())?;
     let digest = Sha256::digest(&bytes);
     let name = format!("{PLACED}{}", hex(&digest[..8]));
-    let dir = srt_win::helper_dir();
+    let dir = srt_win::helper_dir().map_err(|e| format!("{e:#}"))?;
     let path = dir.join(format!("{name}.exe"));
     let held = match hold(&path, &digest) {
         Some(held) => held,

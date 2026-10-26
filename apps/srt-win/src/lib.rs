@@ -59,11 +59,20 @@ pub fn working_folder_words(stderr: &str) -> Option<String> {
 
 /// Where the sandbox account reads the helpers from: the copies of this
 /// program the fence places, which `uninstall` removes with the account.
-pub fn helper_dir() -> std::path::PathBuf {
-    std::env::var_os("ProgramData")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("C:\\ProgramData"))
-        .join("hearthscale")
+/// The ProgramData folder is the one the shell names, not the variable a
+/// process may carry.
+pub fn helper_dir() -> anyhow::Result<std::path::PathBuf> {
+    use anyhow::Context;
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{
+        FOLDERID_ProgramData, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath,
+    };
+    let found = unsafe { SHGetKnownFolderPath(&FOLDERID_ProgramData, KF_FLAG_DONT_VERIFY, None) }
+        .context("the ProgramData folder")?;
+    let base = unsafe { found.to_string() };
+    unsafe { CoTaskMemFree(Some(found.0 as *const std::ffi::c_void)) };
+    let base = base.context("the ProgramData folder is not UTF-16")?;
+    Ok(std::path::PathBuf::from(base).join("hearthscale"))
 }
 
 /// The install as a caller in the same process reads it: whether it is
