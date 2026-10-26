@@ -58,9 +58,9 @@ Linux uses bubblewrap, Landlock and seccomp; macOS uses `sandbox-exec`.
 Processes can read system folders. Access to home folders, temporary folders
 and other drives is limited to grants.
 
-Without a fence, backends run unfenced. Apps declaring network hosts and
-connectors running from folders become unavailable; bundled MCP servers do
-not start.
+Without a fence, backends run unfenced. Apps declaring network hosts or
+listening ports and connectors running from folders become unavailable;
+bundled MCP servers do not start.
 
 ## Declare network hosts {#network}
 
@@ -114,6 +114,10 @@ Hearthscale opens the port on `127.0.0.1` itself and relays each connection as
 a [connection](/docs/developers/reference/context#connections). Programs on other
 computers cannot reach it, and the backend cannot listen on a port the manifest
 does not declare. Users review each port when enabling the app.
+
+A manifest cannot declare 7283, 11434 or 1234: the Hearthscale Server, Ollama
+and LM Studio serve there, and Hearthscale sends them prompts and the Server
+its token.
 
 Set a connection's hooks in the callback: they receive every byte from the
 first. `listener.close()` stops new connections and keeps the open ones. A port

@@ -44,6 +44,7 @@ use url::{Position, Url};
 use crate::hosts::{
     allows, bare, host_port, is_loopback_name, on_this_computer, platform_port, resolve_allowed,
 };
+use crate::proxy::ACCEPT_REST;
 
 /// The most a fetched body may hold.
 const FETCH_BODY_MAX: usize = 32 * 1024 * 1024;
@@ -405,7 +406,11 @@ impl Relay {
         let next = self.next.clone();
         let (named, app_id, owner) = (listener.to_string(), app.to_string(), instance.to_string());
         let task = tokio::spawn(async move {
-            while let Ok((stream, peer)) = socket.accept().await {
+            loop {
+                let Ok((stream, peer)) = socket.accept().await else {
+                    tokio::time::sleep(ACCEPT_REST).await;
+                    continue;
+                };
                 let conn = format!("c{}", next.fetch_add(1, Ordering::Relaxed));
                 let (read, write) = tokio::io::split(Either::Left(stream));
                 let handle = Arc::new(Handle {
@@ -434,7 +439,14 @@ impl Relay {
                 );
             }
         });
-        locked(&self.listeners).insert(key, task);
+        {
+            let mut listeners = locked(&self.listeners);
+            if listeners.contains_key(&key) {
+                task.abort();
+                return Err(format!("{listener} already listens"));
+            }
+            listeners.insert(key, task);
+        }
         self.log.write(
             &format!("app:{app}"),
             LogLevel::Info,

@@ -65,8 +65,9 @@ models/      the model registry (providers.json, this device's Server, a
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
              and SOCKS5) every fenced process reaches the network through,
-             the relay an app's backend reaches it through, the pinned
-             downloads the platform makes itself, and the sandbox of each
+             the relay an app's backend reaches it through, which also
+             listens on the loopback ports an app's manifest declares, the
+             pinned downloads the platform makes itself, and the sandbox of each
              system: on Windows `apps/srt-win` linked as a library, with
              the `srt-win` helper built beside `hearthp`; on Linux
              bubblewrap, Landlock and seccomp, with `hearthp` itself as the

@@ -38,6 +38,15 @@ use crate::registry::{Registry, RegistryOptions};
 /// The most texts one embedding request carries.
 const EMBED_BATCH: usize = 32;
 
+/// The loopback ports of the model programs on this computer that the
+/// platform sends a person's prompts to, the Server's with its token, by
+/// the program's name: no app listens on one.
+pub const PROVIDER_PORTS: [(u16, &str); 3] = [
+    (LOOPBACK_PORT, "the Hearthscale Server"),
+    (adapters::OLLAMA_PORT, "Ollama"),
+    (adapters::LM_STUDIO_PORT, "LM Studio"),
+];
+
 /// What the registry reads of the apps: which are enabled and the agent
 /// a session of an app runs.
 pub trait AppCatalogue: Send + Sync {

@@ -44,7 +44,7 @@ forbidden without any of these. Declaring `tools` requires a backend.
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kind`     | Required. `process`: a separate environment on this computer. The schema also accepts `vm`, which Hearthscale does not implement. Apps that declare it are unavailable. |
 | `network`  | The hosts the app reaches: its backend, its views, its web pages and its bundled MCP servers. Absent, none.                                                             |
-| `listen`   | The ports of this computer the backend takes connections on, from 1024 to 65535. Needs `lifetime: service`. Absent, none.                                               |
+| `listen`   | The ports of this computer the backend takes connections on, from 1024 to 65535, except 7283, 11434 and 1234. Needs `lifetime: service`. Absent, none.                  |
 | `lifetime` | `service`: the backend keeps running with no view and no call. Absent, the backend stops after a minute idle.                                                           |
 
 Network entries accept `host`, `host:port`, `*.host` (excluding the host itself),

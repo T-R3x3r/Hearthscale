@@ -630,6 +630,14 @@ fn network_checks(m: &Manifest) -> Vec<String> {
         .collect();
     let ports: Vec<&str> = listen.iter().map(String::as_str).collect();
     problems.extend(twice(&ports, "\"environment.listen\""));
+    for port in environment.listen.iter().flatten() {
+        if let Some((_, program)) = models::PROVIDER_PORTS.iter().find(|(p, _)| *p == port.0) {
+            problems.push(format!(
+                "\"environment.listen\" names port {}, where {program} serves",
+                port.0
+            ));
+        }
+    }
     if !listen.is_empty() && environment.lifetime != Some(Lifetime::Service) {
         problems.push("\"environment.listen\" needs \"lifetime\": \"service\"".into());
     }
