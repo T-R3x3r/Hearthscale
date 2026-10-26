@@ -111,13 +111,18 @@ peers/       rooms for apps over iroh and the routes under
              from an endpoint that accepts nothing, whose place the member
              keeps in `rooms.json` and takes up again after a drop or a
              restart; no message kept
-remote/      the platform's API over iroh for paired computers: an
+remote/      the platform's API over iroh for paired computers, while the
+             person's switch in `remote-control.json` lets paired
+             computers control this one, off until they turn it on: an
              endpoint with a key of its own, found on the network over
              mDNS, that serves the router to each computer in
              `paired.json`, request by request while it stays paired, and
              to any other computer `POST /pair`, whose card only a window
-             here answers; the routes under /remote; the list of the
-             computers this one drives, `remotes.json`
+             here answers, one card of a computer at a time and one
+             request of it every 30 seconds; the routes under /remote; the
+             list of the computers this one drives, `remotes.json`. The
+             key is this computer's endpoint id on both sides: the
+             command line dials the computers it drives with it
 index/       the shared index in `search.db`: each app's documents cut
              into passages, their words in FTS5 and their vectors from
              the app's embedding card on a Hearthscale Server, the search
@@ -154,15 +159,19 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              `backup`, `restore` and `pair` with an endpoint id run alone,
              `backup` and `restore` carrying a profile to another computer
              without this computer's discovery, lock, logs, runs, staging,
-             pairings and keychain secrets; every other command
-             attaches to the running daemon through the discovery file and
-             the bootstrap token, or with `--on` to a paired computer's
-             daemon over iroh as its peer. Its build
+             pairings, the remote control switch and keychain secrets;
+             every other command attaches to the running daemon through
+             the discovery file and the bootstrap token, or with `--on` to
+             a paired computer's daemon over iroh as its peer, its
+             requests sent straight over the connection with no loopback
+             listener. Its build
              places beside it the kit every view loads, as `ui/`, and
              esbuild, which `pack` and `dev` bundle with and `pack` reads
              a bundled MCP server's imports with, refusing each Node
              built-in that `jshost`'s module loader refuses and each name
-             imported from a built-in that its module does not export
+             imported from a built-in that its module does not export.
+             On Windows the build embeds the version information the
+             firewall dialog names the program by
 scripts/     the contract pipeline's Node half (its own npm package): the
              generated `packages/contract/src/platform.ts`,
              `apps/landing/public/app.schema.json` and
@@ -308,7 +317,11 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   `error` ends the stream with that failure (`stream_chat`).
 - A paired Server is reached through a loopback proxy that pipes each
   socket through one iroh bi-stream, so the one HTTP client serves every
-  provider. The dial waits until this machine's endpoint reaches its relay.
+  provider. A dial waits at most five seconds for this machine's endpoint
+  to reach its relay, then dials anyway: on a network with no internet the
+  peer's mDNS record still gives its addresses. A dial's endpoint
+  publishes no address, so a command that dials with the key of the
+  running remote endpoint leaves that endpoint's record as it is.
 - A manifest is read as `JSON.parse` reads it before it is checked:
   integer-like keys first, whole numbers without a fraction. A refusal
   words each problem as the manifest parser of `packages/contract` does

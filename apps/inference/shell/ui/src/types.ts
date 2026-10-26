@@ -301,8 +301,6 @@ export const isDraftRole = (role: string): boolean =>
 /** Weights that load only beside another model: a draft or an adapter. */
 export const isAuxiliaryRole = (role: string): boolean => isDraftRole(role) || role === 'adapter';
 
-export const shortKey = (id: string) => `${id.slice(0, 8)}…${id.slice(-8)}`;
-
 export const tokens = (n: number) => n.toLocaleString('en-US');
 
 /** A parameter count as a person reads it, from the raw count the file

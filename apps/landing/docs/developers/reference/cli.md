@@ -207,7 +207,8 @@ hearthscale restore ~/hearthscale-profile.tar.gz
 The backup holds the conversations, projects, apps and their data, assets,
 skills, memory, grants, permission levels, providers and settings. It leaves
 out what belongs to one computer: the logs, the running programs and
-commands, the pairings and every secret in the system's keychain. After the
+commands, the pairings, the switch that lets paired computers control it and
+every secret in the system's keychain. After the
 restore, sign in again to the providers, connectors, apps and the account
 that need it. A folder a grant names that does not exist on the new
 computer stays refused until you grant it again.
@@ -218,26 +219,29 @@ backup, and a link or a path that leaves the data root.
 ## Drive another computer (`pair`) {#pair}
 
 ```text
-$ hearthscale pair 6f1c…a9
-confirm the pairing in Hearthscale on that computer
+$ hearthscale pair 6f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c
+confirm the pairing in Hearthscale on that computer; its card shows this computer as 0a1b2c3d…4e5f6a7b
 paired with studio; run a command there with `hearthscale --on studio <command>`
 ```
 
-- The endpoint id is in the other computer's **Settings → Permissions → Paired computers**. A pairing card opens there. Only a Hearthscale window on that computer can confirm it; the command waits until it is answered.
+- On the other computer, turn on **Let paired computers control this computer** in **Settings → Permissions → Paired computers**. It is off until you turn it on, and while it is off that computer takes no pairing request and no command from a paired computer.
+- The endpoint id is in the same section; **Copy** copies it. A pairing card opens there and shows the start and end of this computer's endpoint id. Check it against **Paired computers** on this computer, or the line `pair` printed. Only a Hearthscale window on that computer can confirm the card; the command waits until it is answered.
+- A computer has one pairing card open at a time on another computer, and asks again at most every 30 seconds.
 - A paired computer drives the other with your full authority: everything a Hearthscale window there can do. Commands and tools still run on the computer it drives.
-- `--on` takes the computer's name or the first characters of its endpoint id.
-- `pair` alone prints this computer's endpoint id, the computers that drive it and the computers it drives.
-- `unpair` takes a name or the first characters of an endpoint id. For a computer this one drives, it asks that computer to forget this one, then forgets it here. For a computer that drives this one, it unpairs it in this daemon. **Unpair** in **Paired computers** does the same.
+- `--on` takes the computer's name or the first characters of its endpoint id. A computer that does not answer has remote control off, or Hearthscale does not run there.
+- `pair` alone prints this computer's endpoint id with the command another computer pairs with, whether remote control is on, the computers that drive this one and the computers it drives.
+- `unpair` takes a name or the first characters of an endpoint id. For a computer this one drives, it asks that computer to forget this one, then forgets it here. For a computer that drives this one, it unpairs it in this daemon. **Unpair** in **Paired computers** does the same, and the other computer forgets this one the next time it runs a command here with `--on`, which then asks you to pair again.
+- Unpairing ends the other computer's access. What it changed while it was paired stays: permission levels, grants, providers, sign-ins and conversations.
 - The computers find each other on the same network, and through the relay elsewhere.
 
 ## Answer cards (`cards`) {#cards}
 
 ```text
 $ hearthscale cards
-3c2d… a tool card: rm -rf build
+3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 a tool card: rm -rf build
   yes Allow once
   always Always allow
-$ hearthscale cards 3c2d… yes
+$ hearthscale cards 3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 yes
 answered
 ```
 

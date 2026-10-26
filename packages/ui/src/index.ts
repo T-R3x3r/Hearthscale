@@ -25,6 +25,7 @@ export { Card, type CardProps } from './Card.js';
 export { EmptyState, type EmptyStateProps } from './EmptyState.js';
 
 export { Label, Mono, PageTitle, type PageTitleProps } from './Typography.js';
+export { EndpointId, shortKey } from './EndpointId.js';
 
 export { TextField, type TextFieldProps } from './TextField.js';
 export { CodeInput, type CodeInputProps } from './CodeInput.js';

@@ -2,8 +2,9 @@
 //! carried to another computer. Both run alone, never beside the daemon.
 //! A backup is a gzipped tar of the data root without what belongs to this
 //! computer or to one run: the daemon's discovery file and lock, its logs,
-//! the programs and processes it ran, the Marketplace's staging, and the
-//! pairings, which name this computer's keys. Secrets stay in the OS
+//! the programs and processes it ran, the Marketplace's staging, the
+//! pairings, which name this computer's keys, and the switch that lets
+//! paired computers control this one. Secrets stay in the OS
 //! keychain and do not travel. A restore unpacks into an empty data root
 //! only, and refuses a link or a path that leaves it.
 
@@ -20,7 +21,7 @@ use super::Outcome;
 use crate::discovery::describe_holder;
 
 /// What a backup leaves out, by its name in the data root.
-const LEFT_OUT: [&str; 8] = [
+const LEFT_OUT: [&str; 9] = [
     "hearthp.json",
     "hearthp.lock",
     "logs",
@@ -29,6 +30,7 @@ const LEFT_OUT: [&str; 8] = [
     "market-staging",
     "paired.json",
     "remotes.json",
+    "remote-control.json",
 ];
 
 fn lock(data_root: &Path, verb: &str) -> Result<DataRootLock, String> {

@@ -11,6 +11,7 @@ toolkit.workspace = true
 store.workspace = true
 authority.workspace = true
 consent.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 axum.workspace = true
@@ -20,3 +21,4 @@ iroh = "1.3.0"
 iroh-mdns-address-lookup = "0.4"
 hyper = { version = "1.11.1", features = ["server", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "service"] }
+unicode-general-category = "1.1.0"

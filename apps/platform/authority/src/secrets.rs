@@ -218,9 +218,10 @@ pub fn iroh_secret(store: &KeychainStore) -> Result<String> {
     minted(store, "iroh-secret")
 }
 
-/// Another iroh key of the platform, minted on first use and kept as hex
-/// under `name`: the endpoint remote surfaces reach, and the key this
-/// computer drives other computers with.
+/// An iroh key of the platform as its 32 bytes, minted on first use and
+/// kept as hex under `name`: `iroh-secret`, which the dialer of a paired
+/// Server signs with, and `remote-secret`, the key of the endpoint remote
+/// surfaces reach, which this computer drives other computers with too.
 pub fn hex_key(store: &KeychainStore, name: &str) -> std::result::Result<[u8; 32], String> {
     let hex = minted(store, name).map_err(|e| e.to_string())?;
     (0..hex.len())

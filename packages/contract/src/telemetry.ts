@@ -200,6 +200,7 @@ const settingChanged = z.strictObject({
         'provider_tools',
         'provider_vision',
         'views_offline',
+        'remote_control',
         'file_reader',
         'headless_attached',
         'connector_attached',

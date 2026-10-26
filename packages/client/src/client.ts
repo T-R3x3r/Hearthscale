@@ -423,6 +423,8 @@ export interface Client {
   };
   remote: {
     state(): Promise<RemoteState>;
+    /** Turns on or off what lets paired computers control this one. */
+    setOn(on: boolean): Promise<RemoteState>;
     unpair(endpointId: string): Promise<void>;
   };
   apps: {
@@ -885,6 +887,7 @@ export function connect(
     },
     remote: {
       state: () => call('GET', '/remote'),
+      setOn: (on) => call('PUT', '/remote', { on }),
       unpair: (endpointId) => act('DELETE', `/remote/paired/${endpointId}`),
     },
     apps: {

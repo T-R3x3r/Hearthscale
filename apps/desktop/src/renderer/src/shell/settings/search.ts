@@ -247,6 +247,12 @@ const FIXED: SettingsHit[] = [
     keywords: 'grant access file folder read write apps',
   },
   {
+    id: 'remote-control',
+    page: 'permissions',
+    title: 'Let paired computers control this computer',
+    keywords: 'remote control pair paired computers drive endpoint id unpair',
+  },
+  {
     id: 'readers',
     page: 'permissions',
     title: 'File readers',

@@ -3,9 +3,10 @@
 //! keychain holds the bootstrap token, and the command registers one
 //! attachment of its own with `commands: false`, holds its event stream
 //! open, and detaches it when it is done. A command run `--on` a paired
-//! computer dials that computer's platform over iroh instead, through a
-//! loopback proxy, and registers its attachment there as the paired peer,
-//! without the bootstrap token.
+//! computer dials that computer's platform over iroh instead, with this
+//! computer's key, sends its requests straight over that connection, and
+//! registers its attachment there as the paired peer, without the
+//! bootstrap token.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -16,9 +17,9 @@ use contract::PLATFORM_API;
 use contract::events::AttachedHello;
 use contract::surface::{Hello, SurfaceAttachment};
 use hyper::Method;
-use models::dial::{Dial, dial};
-use models::http::{Http, client, request};
-use remote::{MDNS_SERVICE, PLATFORM_ALPN, driven, driver_key};
+use models::dial::{Reached, reach};
+use models::http::{Http, client, client_over, request};
+use remote::{MDNS_SERVICE, PLATFORM_ALPN, driven, key};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -26,7 +27,17 @@ use toolkit::ids::random_hex;
 
 use super::Outcome;
 use super::client::Client;
+use super::terminal::printable;
 use crate::discovery::read_discovery;
+
+/// The URL of the requests to a paired computer. They travel over its iroh
+/// connection whatever host the URL names, and the platform's router takes
+/// a loopback host only.
+pub const PAIRED_URL: &str = "http://localhost";
+
+/// The switch on Settings > Permissions that lets paired computers control
+/// a computer.
+pub const SWITCH: &str = "Let paired computers control this computer";
 
 /// The daemon a client command reaches: the one running on a data root
 /// of this computer, or the one of a computer it drives, by a word that
@@ -51,9 +62,9 @@ pub struct Attached {
     id: String,
     /// Ends the held event stream.
     held: CancellationToken,
-    /// The dial to a paired computer, which lives as long as the
+    /// The connection to a paired computer, which lives as long as the
     /// attachment.
-    dial: Option<Dial>,
+    reached: Option<Reached>,
 }
 
 impl Attached {
@@ -64,20 +75,38 @@ impl Attached {
             .client
             .call::<Value>(Method::DELETE, &format!("/surfaces/{}", self.id), None)
             .await;
-        if let Some(dial) = self.dial {
-            dial.close().await;
+        if let Some(reached) = self.reached {
+            reached.close().await;
+        }
+    }
+}
+
+/// Why `GET /hello` gave no greeting: the status of a refusal, or the
+/// words of a request that got no answer.
+enum Unanswered {
+    Status(u16),
+    Words(String),
+}
+
+impl Unanswered {
+    fn words(self, url: &str) -> String {
+        match self {
+            Unanswered::Status(status) => format!("{url}/hello answered HTTP {status}"),
+            Unanswered::Words(words) => words,
         }
     }
 }
 
 /// `GET /hello` before any token.
-async fn hello(http: &Http, url: &str, query: &str) -> Result<Hello, String> {
-    let answer = request(http, Method::GET, &format!("{url}/hello{query}"), &[], None).await?;
+async fn hello(http: &Http, url: &str, query: &str) -> Result<Hello, Unanswered> {
+    let answer = request(http, Method::GET, &format!("{url}/hello{query}"), &[], None)
+        .await
+        .map_err(Unanswered::Words)?;
     if !answer.ok() {
-        return Err(format!("{url}/hello answered HTTP {}", answer.status));
+        return Err(Unanswered::Status(answer.status));
     }
-    let bytes = answer.bytes(None).await?;
-    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    let bytes = answer.bytes(None).await.map_err(Unanswered::Words)?;
+    serde_json::from_slice(&bytes).map_err(|e| Unanswered::Words(e.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -91,7 +120,9 @@ struct Registered {
 /// nonce, so a port reused by another process gets nothing.
 async fn register(http: &Http, url: &str, bootstrap: &str) -> Result<Registered, String> {
     let nonce = random_hex(16);
-    let answer = hello(http, url, &format!("?nonce={nonce}")).await?;
+    let answer = hello(http, url, &format!("?nonce={nonce}"))
+        .await
+        .map_err(|e| e.words(url))?;
     if answer.proof.as_deref() != Some(api::proof(bootstrap, &nonce).as_str()) {
         return Err(format!(
             "the daemon on {url} did not prove the bootstrap token"
@@ -126,15 +157,24 @@ async fn registered(http: &Http, url: &str, bootstrap: Option<&str>) -> Result<R
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
 
-/// Dials the platform of a computer by its endpoint id, with the key this
-/// computer drives others with.
-pub async fn dial_computer(data_root: &Path, endpoint_id: &str) -> Result<Dial, String> {
-    let key = driver_key(&platform_secrets(data_root))?;
-    dial(key, endpoint_id, PLATFORM_ALPN, MDNS_SERVICE)
+/// Reaches the platform of a computer by its endpoint id, with this
+/// computer's key; `name` is how the words of a failure call it.
+pub async fn reach_computer(
+    data_root: &Path,
+    endpoint_id: &str,
+    name: &str,
+) -> Result<Reached, String> {
+    let key = key(&platform_secrets(data_root))?;
+    reach(key, endpoint_id, PLATFORM_ALPN, MDNS_SERVICE)
         .await
-        .map_err(|failed| match failed.close_reason {
-            Some(reason) => format!("the computer {endpoint_id} did not answer: {reason}"),
-            None => format!("the computer {endpoint_id} did not answer"),
+        .map_err(|failed| {
+            let reason = failed
+                .close_reason
+                .map(|reason| format!(" ({reason})"))
+                .unwrap_or_default();
+            format!(
+                "{name} did not answer{reason}: remote control is off there, or Hearthscale does not run there. On {name}, turn on \"{SWITCH}\" in Settings > Permissions"
+            )
         })
 }
 
@@ -153,35 +193,46 @@ async fn attach_to(data_root: &Path, word: &str) -> Result<Attached, String> {
         return Err(problem);
     }
     let computer = driven.find(word)?;
-    let dial = dial_computer(data_root, &computer.endpoint_id).await?;
-    let url = dial.base_url.clone();
+    let name = printable(&computer.name);
+    let reached = reach_computer(data_root, &computer.endpoint_id, &name).await?;
+    let pair_again = format!(
+        "{name} does not take this computer's commands: it unpaired this computer. Pair with it again: hearthscale pair {}",
+        computer.endpoint_id
+    );
     let attached = async {
-        let http = client()?;
-        let answer = hello(&http, &url, "")
-            .await
-            .map_err(|e| format!("{} does not answer: {e}", computer.name))?;
+        let http = client_over(reached.connection())?;
+        let answer = match hello(&http, PAIRED_URL, "").await {
+            Ok(answer) => answer,
+            Err(Unanswered::Status(401)) => {
+                driven.forget(&computer.endpoint_id)?;
+                return Err(pair_again.clone());
+            }
+            Err(e) => return Err(format!("{name} does not answer: {}", e.words(PAIRED_URL))),
+        };
         if answer.api != PLATFORM_API {
             return Err(format!(
-                "{} serves api {}; this command speaks api {PLATFORM_API}",
-                computer.name, answer.api
+                "{name} serves api {}; this command speaks api {PLATFORM_API}",
+                answer.api
             ));
         }
-        let registered = registered(&http, &url, None).await.map_err(|_| {
-            format!(
-                "{} does not take this computer's commands; pair with it again",
-                computer.name
-            )
-        })?;
-        held(Client::new(http, &url, &registered.token), &url, registered).await
+        let registered = registered(&http, PAIRED_URL, None)
+            .await
+            .map_err(|_| pair_again.clone())?;
+        held(
+            Client::new(http, PAIRED_URL, &registered.token),
+            PAIRED_URL,
+            registered,
+        )
+        .await
     }
     .await;
     match attached {
         Ok(attached) => Ok(Attached {
-            dial: Some(dial),
+            reached: Some(reached),
             ..attached
         }),
         Err(why) => {
-            dial.close().await;
+            reached.close().await;
             Err(why)
         }
     }
@@ -203,7 +254,7 @@ async fn held(client: Client, url: &str, registered: Registered) -> Result<Attac
         url: url.to_string(),
         id: registered.surface.id,
         held,
-        dial: None,
+        reached: None,
     })
 }
 
@@ -215,9 +266,12 @@ async fn attach_here(data_root: &Path) -> Result<Attached, String> {
     })?;
     let url = format!("http://127.0.0.1:{}", discovery.port);
     let http = client()?;
-    let answer = hello(&http, &url, "")
-        .await
-        .map_err(|e| format!("the daemon named in {shown} does not answer on {url}: {e}"))?;
+    let answer = hello(&http, &url, "").await.map_err(|e| {
+        format!(
+            "the daemon named in {shown} does not answer on {url}: {}",
+            e.words(&url)
+        )
+    })?;
     if answer.instance_id != discovery.instance_id {
         return Err(format!("{url} is not the daemon the discovery file names"));
     }

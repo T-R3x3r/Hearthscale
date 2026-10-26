@@ -16,6 +16,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import type { Ask, AskAnswer, AskFacts, AskOption } from '@hearthscale/contract';
 import { Button } from './Button.js';
 import { Card } from './Card.js';
+import { shortKey } from './EndpointId.js';
 import { AskForm } from './form/AskForm.js';
 import {
   fieldProblem,
@@ -332,7 +333,8 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       return (
         <>
           {facts.computer ?? 'A computer'} asks to drive Hearthscale here with your full authority,
-          as a window here does. Its key is <Data>{facts.endpointId ?? ''}</Data>.
+          as a window here does. Its endpoint id is <Data>{shortKey(facts.endpointId ?? '')}</Data>;
+          that computer shows its own in Settings, under Permissions.
         </>
       );
   }
