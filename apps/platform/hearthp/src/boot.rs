@@ -56,7 +56,7 @@ use fence::relay::Relay;
 use fence::{Fence, FenceOptions};
 use files::Files;
 use harness::{Config, Harness};
-use index::Index;
+use index::{Index, Standing};
 use jshost::channel::Deps;
 use jshost::hosts::{Hosts, HostsOptions};
 use jshost::servers::Servers;
@@ -496,6 +496,7 @@ async fn boot(
     started.models = Some(models.clone());
     let readable = grants.clone();
     let app_data = data_root.join("app-data");
+    let standing = catalogue.clone();
     let index = Index::open(
         &data_root.join("search.db"),
         models.clone(),
@@ -509,12 +510,21 @@ async fn boot(
                     None,
                 )
         }),
+        Arc::new(move |app| {
+            let indexes = standing
+                .manifest(app)
+                .and_then(|manifest| manifest.uses)
+                .is_some_and(|uses| uses.contains(&Uses::Index));
+            match (indexes, standing.runnable(app)) {
+                (false, _) => Standing::Gone,
+                (true, None) => Standing::Runs,
+                (true, Some(_)) => Standing::Rests,
+            }
+        }),
     )
     .map_err(BootError::Failed)?;
     let _ = late_index.set(index.clone());
-    let present = catalogue.clone();
-    index.forget_gone(|app| present.dir_of(app).is_some());
-    index.resume();
+    index.refresh();
     let account =
         Account::new(secrets.clone(), authority.clone(), log.clone()).map_err(BootError::Failed)?;
     let worker = Arc::new(Worker::new(WorkerOptions {
@@ -689,7 +699,7 @@ async fn boot(
     started.hosts = Some(hosts.clone());
     sensors.set_backends(hosts.clone());
     let triggers = Arc::new(Triggers::open(data_root, catalogue.clone(), hosts.clone()));
-    started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp));
+    started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp, &index));
     let ports = Ports {
         log: log.clone(),
         sessions: store.clone(),
@@ -946,20 +956,24 @@ fn enabled_apps(catalogue: &Catalogue) -> Vec<String> {
         .collect()
 }
 
-/// What the backends hear of the platform: a grant that becomes a new
-/// mount restarts the backend that lacks it; an app that becomes a
-/// service, or comes back, is started; a change of the set of enabled
-/// apps reaches every running backend; every move of a job reaches the
-/// backend of the app that owns it; and a conversation an app started
-/// tells that app when a turn of it ends. The work runs on tasks of its
-/// own, because a store emits while it holds its lock.
+/// What the backends and the index hear of the platform: a grant that
+/// becomes a new mount restarts the backend that lacks it; an app that
+/// becomes a service, or comes back, is started; a change of the set of
+/// enabled apps reaches every running backend; every move of a job
+/// reaches the backend of the app that owns it; a conversation an app
+/// started tells that app when a turn of it ends; a change of a grant or
+/// an app brings the index's watches in line, and a change of a provider
+/// or a role indexes again what a new embedding card covers. The work runs
+/// on tasks of its own, because a store emits while it holds its lock.
 fn react(
     events: &Arc<EventBus>,
     hosts: &Arc<Hosts>,
     catalogue: &Arc<Catalogue>,
     store: &Arc<SessionStore>,
     mcp: &Arc<Mcp>,
+    index: &Arc<Index>,
 ) -> Subscription {
+    let index = index.clone();
     let hosts = hosts.clone();
     let mcp = mcp.clone();
     let catalogue = catalogue.clone();
@@ -969,6 +983,12 @@ fn react(
         PlatformEvent::GrantChanged => {
             let hosts = hosts.clone();
             tokio::spawn(async move { hosts.mounts_changed().await });
+            let index = index.clone();
+            tokio::spawn(async move { index.refresh() });
+        }
+        PlatformEvent::Models(ModelEvent::ProviderChanged { .. }) => {
+            let index = index.clone();
+            tokio::spawn(async move { index.models_changed() });
         }
         PlatformEvent::Models(ModelEvent::JobProgress { job }) => {
             hosts.event(&job.app, "job.progress", json!({ "job": job }));
@@ -998,6 +1018,8 @@ fn react(
         PlatformEvent::AppChanged { .. } => {
             let servers = mcp.clone();
             tokio::spawn(async move { servers.apps_changed().await });
+            let index = index.clone();
+            tokio::spawn(async move { index.refresh() });
             let hosts = hosts.clone();
             let catalogue = catalogue.clone();
             let enabled = enabled.clone();

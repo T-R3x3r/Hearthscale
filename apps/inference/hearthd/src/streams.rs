@@ -22,10 +22,12 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Json;
-use serde::Deserialize;
-use serde_json::{json, Value};
 use tokio::sync::Notify;
 
+use crate::contract::{
+    TranscriptionStreamAudio, TranscriptionStreamEvent, TranscriptionStreamOpen,
+    TranscriptionStreamOpened,
+};
 use crate::fail::fail;
 use crate::render::Priority;
 use crate::server::refuse;
@@ -72,10 +74,10 @@ struct Inner {
     partial_running: bool,
     last_partial: Option<Instant>,
     ended: bool,
-    events: Vec<Value>,
+    events: Vec<TranscriptionStreamEvent>,
     /// The next segment whose event goes out, so segments go in order.
     told: u64,
-    finished: HashMap<u64, Value>,
+    finished: HashMap<u64, TranscriptionStreamEvent>,
 }
 
 struct Stream {
@@ -103,7 +105,7 @@ impl Stream {
             > IDLE
     }
 
-    fn push(&self, event: Value) {
+    fn push(&self, event: TranscriptionStreamEvent) {
         self.inner().events.push(event);
         self.changed.notify_waiters();
     }
@@ -182,14 +184,16 @@ fn close(state: &SharedState, stream: &Arc<Stream>, open: Open) {
         let end = open.start + (open.samples.len() / FRAME) as u64;
         let seconds = |frames: u64| frames as f64 * FRAME as f64 / f64::from(RATE);
         let event = match transcribe(&state, &stream, &open.samples).await {
-            Ok(text) => json!({
-                "type": "segment",
-                "index": open.index,
-                "start": seconds(open.start),
-                "end": seconds(end),
-                "text": text,
-            }),
-            Err(e) => json!({ "type": "error", "index": open.index, "message": format!("{e:#}") }),
+            Ok(text) => TranscriptionStreamEvent::Segment {
+                index: open.index,
+                start: seconds(open.start),
+                end: seconds(end),
+                text,
+            },
+            Err(e) => TranscriptionStreamEvent::Error {
+                index: open.index,
+                message: format!("{e:#}"),
+            },
         };
         let mut ready = Vec::new();
         let finished = {
@@ -210,7 +214,7 @@ fn close(state: &SharedState, stream: &Arc<Stream>, open: Open) {
             stream.push(event);
         }
         if finished {
-            stream.push(json!({ "type": "done" }));
+            stream.push(TranscriptionStreamEvent::Done);
         }
     });
 }
@@ -243,7 +247,7 @@ fn partial(state: &SharedState, stream: &Arc<Stream>) {
             inner.open.as_ref().is_some_and(|open| open.index == index)
         };
         if let (Ok(text), true) = (text, still_open) {
-            stream.push(json!({ "type": "partial", "index": index, "text": text }));
+            stream.push(TranscriptionStreamEvent::Partial { index, text });
         }
     });
 }
@@ -299,14 +303,10 @@ fn hear(state: &SharedState, stream: &Arc<Stream>, bytes: &[u8]) {
     partial(state, stream);
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OpenRequest {
-    model: String,
-    language: Option<String>,
-}
-
-async fn open(State(state): State<SharedState>, Json(request): Json<OpenRequest>) -> Response {
+async fn open(
+    State(state): State<SharedState>,
+    Json(request): Json<TranscriptionStreamOpen>,
+) -> Response {
     let usable = {
         let _plan = state.residency.lock().await;
         crate::audio::transcriber(&state, &request.model)
@@ -325,23 +325,20 @@ async fn open(State(state): State<SharedState>, Json(request): Json<OpenRequest>
             touched: Mutex::new(Instant::now()),
         }),
     );
-    Json(json!({ "id": id })).into_response()
+    Json(TranscriptionStreamOpened { id }).into_response()
 }
 
 fn unknown(id: &str) -> Response {
-    refuse(fail("not_found", format!("no transcription stream {id}")))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AudioRequest {
-    pcm: String,
+    refuse(fail(
+        "stream_unknown",
+        format!("no transcription stream {id}"),
+    ))
 }
 
 async fn audio(
     State(state): State<SharedState>,
     Path(id): Path<String>,
-    Json(request): Json<AudioRequest>,
+    Json(request): Json<TranscriptionStreamAudio>,
 ) -> Response {
     use base64::Engine;
     let Ok(body) = base64::engine::general_purpose::STANDARD.decode(&request.pcm) else {
@@ -371,6 +368,9 @@ async fn end(State(state): State<SharedState>, Path(id): Path<String>) -> Respon
     stream.touch();
     let (open, done) = {
         let mut inner = stream.inner();
+        if inner.ended {
+            return StatusCode::NO_CONTENT.into_response();
+        }
         inner.ended = true;
         let open = inner.open.take();
         let done = open.is_none() && inner.working == 0;
@@ -380,7 +380,7 @@ async fn end(State(state): State<SharedState>, Path(id): Path<String>) -> Respon
         close(&state, &stream, open);
     }
     if done {
-        stream.push(json!({ "type": "done" }));
+        stream.push(TranscriptionStreamEvent::Done);
     }
     StatusCode::NO_CONTENT.into_response()
 }
@@ -407,15 +407,15 @@ async fn events(State(state): State<SharedState>, Path(id): Path<String>) -> Res
                 let last = at.checked_sub(1).and_then(|i| inner.events.get(i).cloned());
                 (last, inner.events.get(at).cloned())
             };
-            if last.is_some_and(|e| e.get("type") == Some(&json!("done"))) {
+            if last.is_some_and(|e| matches!(e, TranscriptionStreamEvent::Done)) {
                 return None;
             }
             if let Some(event) = next {
                 stream.touch();
-                let sent = Event::default().data(event.to_string());
+                let sent = Event::default().data(serde_json::to_string(&event).unwrap_or_default());
                 return Some((Ok::<Event, Infallible>(sent), (stream, at + 1)));
             }
-            if tokio::time::timeout(IDLE, changed).await.is_err() {
+            if tokio::time::timeout(IDLE, changed).await.is_err() && stream.idle() {
                 return None;
             }
         }

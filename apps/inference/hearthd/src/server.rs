@@ -652,7 +652,7 @@ async fn row_of(state: &SharedState, id: &str, status: StatusCode) -> Response {
 /// state.
 pub(crate) fn refuse(e: anyhow::Error) -> Response {
     let status = match e.downcast_ref::<crate::fail::Fail>().map(|f| f.code) {
-        Some("model_unknown" | "plan_unknown") => StatusCode::NOT_FOUND,
+        Some("model_unknown" | "plan_unknown" | "stream_unknown") => StatusCode::NOT_FOUND,
         Some("invalid_request" | "invalid_config" | "checksum_unavailable") => {
             StatusCode::BAD_REQUEST
         }

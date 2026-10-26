@@ -41,10 +41,16 @@ When a rerank model is set too, it puts the best of them in order. The
 default limit is 10. Each hit gives the passage, its source, title, page
 and score; a higher score is a better answer.
 
+The index sends text only to models on a Hearthscale Server, this
+computer's or a paired one, so what an app keeps in it never goes to a
+cloud provider. When the app's embedding or rerank model is on another
+provider, the index works as if none were set.
+
 A document keeps the vectors of the embedding model set when it was put.
 Without one, the index keeps only its words. After the user changes the
-model, put the document again; a watched file is read again at the next
-start.
+model, put the document again; watched files are read again with the new
+model at once. While the Server is stopped, a watched file that did not
+change keeps its vectors.
 
 ## Keep a folder in the index {#watch}
 
@@ -55,8 +61,11 @@ await ctx.index.watch({ root: 'data', path: 'notes' });
 `watch` takes a path in one of the app's mounts. The index reads every text
 file at or under it, under the source `file:<mount>/<path>`, and reads a
 file again when it changes. A text file is UTF-8 with no NUL and at most
-1 MiB; names that start with a dot are left out. The watch continues after
-a restart while the app may still read the path.
+1 MiB; names that start with a dot, links and junctions are left out. The
+watch continues after a restart while the app may still read the path. It
+rests while the app is disabled or waits for a review, and it ends, with
+the documents it read, when the user takes the folder away or an update of
+the app drops `index` from `uses`.
 
 `ctx.index.unwatch(path)` stops the watch and removes what it put.
 

@@ -25,6 +25,21 @@ use rusqlite::{Connection, OptionalExtension, params};
 /// Whether an app may read a place on disk now.
 pub type Reach = Arc<dyn Fn(&str, &Path) -> bool + Send + Sync>;
 
+/// Where an app stands for the index now.
+pub enum Standing {
+    /// It runs with `index` among its uses: its watches are armed.
+    Runs,
+    /// It holds `index` among its uses but does not run now, as while it
+    /// is disabled or waits for a review: its watches rest.
+    Rests,
+    /// It is not installed or does not use the index: its documents and
+    /// watches go.
+    Gone,
+}
+
+/// Where each app stands for the index now.
+pub type Stand = Arc<dyn Fn(&str) -> Standing + Send + Sync>;
+
 /// The passages each half of a search takes before the two are fused.
 const CANDIDATES: usize = 50;
 /// The fused passages a rerank card orders.
@@ -37,7 +52,11 @@ pub struct Index {
     models: Arc<Models>,
     log: Arc<dyn Log>,
     reach: Reach,
+    stand: Stand,
     watching: Mutex<HashMap<(String, PathBuf), watch::Armed>>,
+    /// The embedding card each app's watches were last brought in line
+    /// with.
+    cards: Mutex<HashMap<String, String>>,
     me: Weak<Index>,
 }
 
@@ -54,6 +73,7 @@ impl Index {
         models: Arc<Models>,
         log: Arc<dyn Log>,
         reach: Reach,
+        stand: Stand,
     ) -> Result<Arc<Index>, String> {
         let db = Connection::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
         db.execute_batch(
@@ -92,13 +112,19 @@ impl Index {
             models,
             log,
             reach,
+            stand,
             watching: Mutex::new(HashMap::new()),
+            cards: Mutex::new(HashMap::new()),
             me: me.clone(),
         }))
     }
 
     fn db(&self) -> MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn cards(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.cards.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Puts a document under its source, in place of what the app put
@@ -173,6 +199,7 @@ impl Index {
     /// Removes every document and watch of an app.
     pub fn forget(&self, app: &str) {
         self.watching().retain(|(owner, _), _| owner != app);
+        self.cards().remove(app);
         let mut db = self.db();
         let forgotten = db.transaction().and_then(|tx| {
             tx.execute(
@@ -189,9 +216,9 @@ impl Index {
         }
     }
 
-    /// Forgets every app that put a document or a watch and is no longer
-    /// installed.
-    pub fn forget_gone(&self, installed: impl Fn(&str) -> bool) {
+    /// Forgets every app that put a document or a watch and no longer
+    /// stands for the index.
+    fn forget_gone(&self) {
         let apps: Vec<String> = {
             let db = self.db();
             let Ok(mut statement) =
@@ -204,8 +231,10 @@ impl Index {
                 Err(_) => return,
             }
         };
-        for app in apps.iter().filter(|app| !installed(app)) {
-            self.forget(app);
+        for app in apps {
+            if matches!((self.stand)(&app), Standing::Gone) {
+                self.forget(&app);
+            }
         }
     }
 

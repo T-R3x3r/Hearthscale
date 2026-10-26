@@ -55,7 +55,8 @@ models/      the model registry (providers.json, this device's Server, a
              their ports, OpenAI-compatible records), roles and app cards,
              the OpenAI v1 client, jobs (the Server render jobs followed
              now in renders.json, cancelled at the next start when the
-             daemon stopped following them), and the routes under /models,
+             daemon stopped following them), the transcription streams an
+             app's backend opens on a Server, and the routes under /models,
              this device's Server's usage data among them
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
@@ -111,9 +112,11 @@ peers/       rooms for apps over iroh and the routes under
              restart; no message kept
 index/       the shared index in `search.db`: each app's documents cut
              into passages, their words in FTS5 and their vectors from
-             the app's embedding card, the search that fuses the two and
-             lets the app's rerank card order them, and the watches of
-             mount paths, kept and armed again at the start
+             the app's embedding card on a Hearthscale Server, the search
+             that fuses the two and lets the app's rerank card order them,
+             and the watches of mount paths, armed while their app runs
+             and may read them, at the start and at each change of a grant,
+             an app or an embedding card
 sensors/     the broker of the person's sensors and actions: the
              computer the last window reported, each request it sends that
              window, the uses that run now, the log in `sensors.jsonl`,

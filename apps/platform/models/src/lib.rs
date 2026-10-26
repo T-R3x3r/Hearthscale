@@ -191,13 +191,33 @@ impl Models {
         Ok(self.jobs.submit(kind, input, card, app, session, call))
     }
 
-    /// The id of the embedding card the app's kind runs on; none while no
-    /// card serves the kind.
+    /// The card the index runs a kind on for an app, with its endpoint: a
+    /// card on a Hearthscale Server only, so the text an app keeps in the
+    /// index goes to no other provider; none while no card serves the kind
+    /// or the app's card is not on a Hearthscale Server. An error says that
+    /// the card's provider does not answer.
+    fn index_card(
+        &self,
+        app: &str,
+        kind: ModelKind,
+    ) -> Result<Option<(ModelCard, openai::Endpoint)>, String> {
+        let Ok(card) = self.registry.card_for(Some(app), kind) else {
+            return Ok(None);
+        };
+        let endpoint = self
+            .registry
+            .endpoint_of(&card.provider)
+            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
+        Ok(endpoint.hearthd.then_some((card, endpoint)))
+    }
+
+    /// The id of the embedding card the index runs on for the app; none
+    /// while no card on a Hearthscale Server answers for it.
     pub fn embedding_card(&self, app: &str) -> Option<String> {
-        self.registry
-            .card_for(Some(app), ModelKind::Embedding)
+        self.index_card(app, ModelKind::Embedding)
             .ok()
-            .map(|card| card.id)
+            .flatten()
+            .map(|(card, _)| card.id)
     }
 
     /// The vector of each text on the embedding card the app's kind runs
@@ -208,13 +228,9 @@ impl Models {
         texts: &[String],
         cancel: &CancellationToken,
     ) -> Result<Option<(String, Vec<Vec<f32>>)>, String> {
-        let Ok(card) = self.registry.card_for(Some(app), ModelKind::Embedding) else {
+        let Some((card, endpoint)) = self.index_card(app, ModelKind::Embedding)? else {
             return Ok(None);
         };
-        let endpoint = self
-            .registry
-            .endpoint_of(&card.provider)
-            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
         let model = registry::model_of(&card);
         let mut out = Vec::with_capacity(texts.len());
         for batch in texts.chunks(EMBED_BATCH) {
@@ -253,13 +269,9 @@ impl Models {
         documents: &[String],
         cancel: &CancellationToken,
     ) -> Result<Option<Vec<(usize, f64)>>, String> {
-        let Ok(card) = self.registry.card_for(Some(app), ModelKind::Rerank) else {
+        let Some((card, endpoint)) = self.index_card(app, ModelKind::Rerank)? else {
             return Ok(None);
         };
-        let endpoint = self
-            .registry
-            .endpoint_of(&card.provider)
-            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
         let model = registry::model_of(&card);
         jobs::ranked(&endpoint, model, query, documents, cancel)
             .await

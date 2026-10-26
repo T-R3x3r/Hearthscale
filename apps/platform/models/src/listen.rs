@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use contract::app::ModelKind;
+use contract::backend::ListenEvent;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -19,7 +20,7 @@ use crate::http::transport_words;
 use crate::openai::{Call, Endpoint, SseFrames, body_json, refusal_of, send};
 
 /// Tells an app's backend one event of its stream.
-pub type Tell = Arc<dyn Fn(&str, Value) + Send + Sync>;
+pub type Tell = Arc<dyn Fn(&str, ListenEvent) + Send + Sync>;
 
 struct Held {
     app: String,
@@ -61,32 +62,26 @@ async fn read(endpoint: &Endpoint, remote: &str, stream: &str, app: &str, tell: 
         Ok(answer) if answer.ok() => answer,
         Ok(answer) => {
             let refusal = refusal_of(answer, &endpoint.provider).await;
-            tell(
-                app,
-                json!({ "stream": stream, "type": "error", "message": refusal.message }),
-            );
+            failed(tell, app, stream, refusal.message);
             return;
         }
         Err(e) => {
-            tell(
-                app,
-                json!({ "stream": stream, "type": "error", "message": e.message }),
-            );
+            failed(tell, app, stream, e.message);
             return;
         }
     };
     let mut frames = SseFrames::default();
     let mut body = answer.body;
+    let cut = |message: &str| failed(tell, app, stream, message.to_string());
     use http_body_util::BodyExt;
     loop {
         match body.frame().await {
-            None => return,
+            None => {
+                cut("the Server ended the stream before it was done");
+                return;
+            }
             Some(Err(e)) => {
-                let message = transport_words(&e);
-                tell(
-                    app,
-                    json!({ "stream": stream, "type": "error", "message": message }),
-                );
+                cut(&transport_words(&e));
                 return;
             }
             Some(Ok(frame)) => {
@@ -94,13 +89,18 @@ async fn read(endpoint: &Endpoint, remote: &str, stream: &str, app: &str, tell: 
                     continue;
                 };
                 let Ok(events) = frames.feed(&chunk) else {
+                    cut("the Server sent an event that does not read");
                     return;
                 };
                 for mut event in events {
-                    let done = event.get("type") == Some(&json!("done"));
                     if let Some(fields) = event.as_object_mut() {
                         fields.insert("stream".into(), json!(stream));
                     }
+                    let Ok(event) = serde_json::from_value::<ListenEvent>(event) else {
+                        cut("the Server sent an event that does not read");
+                        return;
+                    };
+                    let done = matches!(event, ListenEvent::Done { .. });
                     tell(app, event);
                     if done {
                         return;
@@ -109,6 +109,18 @@ async fn read(endpoint: &Endpoint, remote: &str, stream: &str, app: &str, tell: 
             }
         }
     }
+}
+
+/// Tells the app that its stream failed, in words.
+fn failed(tell: &Tell, app: &str, stream: &str, message: String) {
+    tell(
+        app,
+        ListenEvent::Error {
+            stream: stream.to_string(),
+            index: None,
+            message,
+        },
+    );
 }
 
 impl Models {

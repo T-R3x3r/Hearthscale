@@ -17,7 +17,8 @@ conversations; `models` covers direct backend requests.
 ```
 
 Use `chat` for completions and `embedding`, `image`, `music`, `speech` or
-`transcription` for jobs. `required: true` adds a model requirement to the
+`transcription` for jobs. The shared index searches with the app's
+`embedding` and `rerank` models; see [Search text](/docs/developers/apps/search). `required: true` adds a model requirement to the
 enable card and listing. Declare the APIs you call:
 
 ```json title="app.json"

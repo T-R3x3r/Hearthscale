@@ -314,15 +314,28 @@ export function ModelPreview({
             : speech
               ? 'speech'
               : 'transcription';
+        const priority = 'interactive';
         let request: RenderRequest;
-        if (kind === 'image') request = { kind, model: model.id, input: { prompt: input } };
+        if (kind === 'image')
+          request = { kind, model: model.id, input: { prompt: input }, priority };
         else if (kind === 'music')
-          request = { kind, model: model.id, input: { prompt: instructions, lyrics: input } };
-        else if (kind === 'speech') request = { kind, model: model.id, input: { text: input } };
+          request = {
+            kind,
+            model: model.id,
+            input: { prompt: instructions, lyrics: input },
+            priority,
+          };
+        else if (kind === 'speech')
+          request = { kind, model: model.id, input: { text: input }, priority };
         else {
           if (!file) throw new Error('Choose a WAV audio file.');
           const data = await readDataUrl(file, active.signal);
-          request = { kind, model: model.id, input: { audio: data.slice(data.indexOf(',') + 1) } };
+          request = {
+            kind,
+            model: model.id,
+            input: { audio: data.slice(data.indexOf(',') + 1) },
+            priority,
+          };
         }
         const started = await readJson<RenderAccepted>(
           await call('/control/renders', {

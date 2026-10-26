@@ -128,6 +128,36 @@ pub struct IndexHit {
     pub score: JsNumber,
 }
 
+/// What a transcription stream tells an app's backend: the open
+/// segment's text so far, a segment's final text with its start and end in
+/// seconds from the stream's start, a failure, and the end after the last
+/// segment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum ListenEvent {
+    Partial {
+        stream: String,
+        index: u32,
+        text: String,
+    },
+    Segment {
+        stream: String,
+        index: u32,
+        start: JsNumber,
+        end: JsNumber,
+        text: String,
+    },
+    Error {
+        stream: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        index: Option<u32>,
+        message: String,
+    },
+    Done {
+        stream: String,
+    },
+}
+
 /// One enabled app as `apps.list` lists it.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

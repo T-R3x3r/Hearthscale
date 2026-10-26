@@ -69,11 +69,10 @@ impl Kind {
 }
 
 /// Which jobs go first: the ones a person waits on, then the batch.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Priority {
     Interactive,
-    #[default]
     Batch,
 }
 

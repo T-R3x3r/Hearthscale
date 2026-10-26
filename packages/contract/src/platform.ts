@@ -1585,6 +1585,37 @@ export type JobInput =
  */
 export type NewProviderKind = 'openai-compatible' | 'hearthd';
 /**
+ * What a transcription stream tells an app's backend: the open
+ * segment's text so far, a segment's final text with its start and end in
+ * seconds from the stream's start, a failure, and the end after the last
+ * segment.
+ */
+export type ListenEvent =
+  | {
+      stream: string;
+      index: number;
+      text: string;
+      type: 'partial';
+    }
+  | {
+      stream: string;
+      index: number;
+      start: number;
+      end: number;
+      text: string;
+      type: 'segment';
+    }
+  | {
+      stream: string;
+      index?: number;
+      message: string;
+      type: 'error';
+    }
+  | {
+      stream: string;
+      type: 'done';
+    };
+/**
  * How a sign-in reaches the person: `loopback` opens their browser and
  * comes back to this computer; `device` shows a code to enter on any
  * device.

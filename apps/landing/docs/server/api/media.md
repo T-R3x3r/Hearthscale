@@ -29,7 +29,8 @@ The Server cuts the sound into segments. A segment starts with 200 ms before the
 | `error`   | `index`, `message`              | When a segment's job fails.                                   |
 | `done`    |                                 | After the last segment of an ended stream.                    |
 
-A stream that gets no sound and has no reader for 60 seconds is dropped.
+A stream that gets no request for 60 seconds is dropped. Silence is sound,
+so a stream that is fed keeps its events open however long nobody speaks.
 
 ## Speech {#speech}
 

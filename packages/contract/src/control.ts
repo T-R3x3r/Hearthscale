@@ -212,6 +212,7 @@ export const INFERENCE_ERROR_CODES = [
   'not_approved',
   'cancelled',
   'plan_unknown',
+  'stream_unknown',
 ] as const;
 
 export type InferenceErrorCode = (typeof INFERENCE_ERROR_CODES)[number];
@@ -246,15 +247,42 @@ export type ControlEvent =
  *  a speech `voice` is a speaker number as text, such as `"0"`; a
  *  transcription's `audio` is a mono, 16-bit PCM WAV file's bytes in
  *  base64. An `interactive` job, one a person waits on, runs before every
- *  `batch` job of its lane; a job is `batch` unless it says so. */
+ *  `batch` job of its lane; every job names its priority. */
 export type RenderRequest = (
   | { kind: 'image'; model: string; input: { prompt: string; size?: string } }
   | { kind: 'music'; model: string; input: { prompt: string; seconds?: number; lyrics?: string } }
   | { kind: 'speech'; model: string; input: { text: string; voice?: string } }
   | { kind: 'transcription'; model: string; input: { audio: string; language?: string } }
-) & { priority?: 'interactive' | 'batch' };
+) & { priority: 'interactive' | 'batch' };
 
 export type RenderKind = RenderRequest['kind'];
+
+/** `POST /v1/audio/transcriptions/streams` opens a transcription stream
+ *  on a transcription model; the answer names the stream. */
+export interface TranscriptionStreamOpen {
+  model: string;
+  language?: string;
+}
+
+export interface TranscriptionStreamOpened {
+  id: string;
+}
+
+/** `POST /v1/audio/transcriptions/streams/{id}/audio`: at most 10 s of
+ *  16 kHz mono 16-bit little-endian PCM, in base64. */
+export interface TranscriptionStreamAudio {
+  pcm: string;
+}
+
+/** The frames on `GET /v1/audio/transcriptions/streams/{id}/events`: the
+ *  open segment's text so far, each segment's text with its start and end
+ *  in seconds from the stream's start, in order, a segment that failed,
+ *  and `done` after the last. */
+export type TranscriptionStreamEvent =
+  | { type: 'partial'; index: number; text: string }
+  | { type: 'segment'; index: number; start: number; end: number; text: string }
+  | { type: 'error'; index: number; message: string }
+  | { type: 'done' };
 
 /** The answer to `POST /control/renders`, sent at once. */
 export interface RenderAccepted {

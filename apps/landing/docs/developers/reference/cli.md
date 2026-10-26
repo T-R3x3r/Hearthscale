@@ -146,7 +146,7 @@ chat: automatic (Qwen3 4B)
 
 Each card line shows the card's name, its id, its state, its context window and what it can do. Give a card's id to set the role, and the command then prints only the role line.
 
-The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `automatic` with the chat model's name. An unknown kind fails with `no role "<kind>"; one of chat, embedding, image, music, speech, transcription, utility`.
+The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `automatic` with the chat model's name. An unknown kind fails with `no role "<kind>"; one of chat, embedding, rerank, image, music, speech, transcription, utility`.
 
 ## Set a permission level (`level`) {#level}
 

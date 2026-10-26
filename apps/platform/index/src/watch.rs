@@ -1,11 +1,14 @@
 //! The watches of the shared index. A watch is on a folder or a file the
-//! app may read, kept in `search.db` and armed again at every start while
-//! the app may still read it. Armed, it indexes every text file under its
-//! place that changed, or whose app's embedding card changed, since it was
-//! last indexed, and removes the documents of the files that are gone;
-//! then it does the same for each path a change names once changes stand
-//! still for 300 ms. A file is named by `file:<mount>/<path>`; names that
-//! start with a dot are passed over.
+//! app may read, kept in `search.db`. It is armed while its app runs and
+//! may read its place, rests while its app does not run, and goes with its
+//! documents once the app may no longer read the place; the index checks
+//! this at its start and at each change of a grant or an app. Armed, it
+//! indexes every text file under its place that changed, or whose app's
+//! embedding card changed, since it was last indexed, and removes the
+//! documents of the files that are gone; then it does the same for each
+//! path a change names once changes stand still for 300 ms. A file is
+//! named by `file:<mount>/<path>`; names that start with a dot, links and
+//! junctions are passed over, so nothing outside the place is read.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -17,7 +20,7 @@ use rusqlite::{OptionalExtension, params};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use crate::{Index, file_document, remove_under, text_of};
+use crate::{Index, Standing, file_document, remove_under, text_of};
 
 const SETTLE: Duration = Duration::from_millis(300);
 
@@ -132,41 +135,85 @@ impl Index {
         Ok(true)
     }
 
-    /// Arms every kept watch whose app may still read its place, and
-    /// drops the others with their documents.
-    pub fn resume(&self) {
-        let kept: Vec<Place> = {
-            let db = self.db();
-            let statement = db.prepare("SELECT app, root, path, place FROM watches");
-            let Ok(mut statement) = statement else {
-                return;
-            };
-            let rows = statement.query_map([], |row| {
-                Ok(Place {
-                    app: row.get(0)?,
-                    root: row.get(1)?,
-                    path: row.get(2)?,
-                    at: PathBuf::from(row.get::<_, String>(3)?),
-                })
-            });
-            match rows {
-                Ok(rows) => rows.flatten().collect(),
-                Err(_) => return,
-            }
-        };
-        for place in kept {
-            let armed = if (self.reach)(&place.app, &place.at) {
-                self.arm(place.clone())
-            } else {
+    /// Brings the index in line with the apps and their grants: the
+    /// documents and watches of an app that no longer stands for the index
+    /// go; a watch on a place its app may no longer read goes with its
+    /// documents; the watches of an app that does not run rest; and every
+    /// other kept watch is armed.
+    pub fn refresh(&self) {
+        self.forget_gone();
+        for place in self.kept() {
+            let key = (place.app.clone(), place.at.clone());
+            let done = if !(self.reach)(&place.app, &place.at) {
                 self.unwatch(&place.app, &place.at).map(|_| ())
+            } else if !matches!((self.stand)(&place.app), Standing::Runs) {
+                self.watching().remove(&key);
+                Ok(())
+            } else if self.watching().contains_key(&key) {
+                Ok(())
+            } else {
+                self.arm(place.clone())
             };
-            if let Err(e) = armed {
+            if let Err(e) = done {
                 self.warn(&place.app, &format!("{}: {e}", place.at.display()));
             }
         }
     }
 
+    /// Indexes the watched places again of each app whose embedding card
+    /// is now another one, so their passages carry its vectors.
+    pub fn models_changed(&self) {
+        let apps: HashSet<String> = self.watching().keys().map(|(app, _)| app.clone()).collect();
+        for app in apps {
+            let Some(card) = self.models.embedding_card(&app) else {
+                continue;
+            };
+            if self.cards().get(&app) == Some(&card) {
+                continue;
+            }
+            self.cards().insert(app.clone(), card);
+            let places: Vec<Place> = self
+                .kept()
+                .into_iter()
+                .filter(|place| place.app == app)
+                .collect();
+            for place in places {
+                self.watching()
+                    .remove(&(place.app.clone(), place.at.clone()));
+                if let Err(e) = self.arm(place.clone()) {
+                    self.warn(&place.app, &format!("{}: {e}", place.at.display()));
+                }
+            }
+        }
+    }
+
+    /// The watches `search.db` keeps.
+    fn kept(&self) -> Vec<Place> {
+        let db = self.db();
+        let statement = db.prepare("SELECT app, root, path, place FROM watches");
+        let Ok(mut statement) = statement else {
+            return Vec::new();
+        };
+        let rows = statement.query_map([], |row| {
+            Ok(Place {
+                app: row.get(0)?,
+                root: row.get(1)?,
+                path: row.get(2)?,
+                at: PathBuf::from(row.get::<_, String>(3)?),
+            })
+        });
+        match rows {
+            Ok(rows) => rows.flatten().collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// Arms a watch: its first walk brings the place in line with the
+    /// app's embedding card, which the index notes for the app.
     fn arm(&self, place: Place) -> Result<(), String> {
+        if let Some(card) = self.models.embedding_card(&place.app) {
+            self.cards().insert(place.app.clone(), card);
+        }
         let (sender, mut changed) = mpsc::unbounded_channel::<PathBuf>();
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -254,6 +301,11 @@ impl Index {
         }
     }
 
+    /// Indexes one file again when its size, its last change or the
+    /// app's embedding card differ from what its document was stamped
+    /// with. While no embedding card answers, as while the Server is
+    /// stopped, a file that did not change keeps its passages and their
+    /// vectors.
     async fn index_file(
         &self,
         app: &str,
@@ -261,9 +313,12 @@ impl Index {
         file: &Path,
         cancel: &CancellationToken,
     ) -> Result<(), String> {
-        let card = self.models.embedding_card(app).unwrap_or_default();
-        let stamp = stamp_of(file).map(|stamp| format!("{stamp}:{card}"));
-        let held: Option<Option<String>> = self
+        let card = self.models.embedding_card(app);
+        let on_disk = stamp_of(file);
+        let stamp = on_disk
+            .as_ref()
+            .map(|stamp| format!("{stamp}:{}", card.as_deref().unwrap_or_default()));
+        let held: Option<String> = self
             .db()
             .query_row(
                 "SELECT stamp FROM documents WHERE app = ?1 AND source = ?2",
@@ -271,8 +326,16 @@ impl Index {
                 |row| row.get(0),
             )
             .optional()
-            .map_err(|e| e.to_string())?;
-        if stamp.is_some() && held.flatten() == stamp {
+            .map_err(|e| e.to_string())?
+            .flatten();
+        let unchanged = match (&on_disk, &held) {
+            (Some(now), Some(held)) if card.is_none() => held
+                .strip_prefix(now.as_str())
+                .is_some_and(|rest| rest.starts_with(':')),
+            (Some(_), Some(held)) => stamp.as_ref() == Some(held),
+            _ => false,
+        };
+        if unchanged {
             return Ok(());
         }
         match text_of(file) {
@@ -317,17 +380,25 @@ impl Index {
     }
 }
 
-/// The files at or under a path, passing over names that start with a dot.
+/// The files at or under a path inside the place, passing over names that
+/// start with a dot, links and junctions; a path whose real place lies
+/// outside the watched place has none.
 fn files_under(place: &Place, target: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
+    if !toolkit::paths::is_within(target, &place.at) {
+        return files;
+    }
     let mut folders = vec![target.to_path_buf()];
     while let Some(folder) = folders.pop() {
         if place.hidden(&folder) {
             continue;
         }
-        let Ok(meta) = std::fs::metadata(&folder) else {
+        let Ok(meta) = std::fs::symlink_metadata(&folder) else {
             continue;
         };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
         if meta.is_file() {
             files.push(folder);
             continue;

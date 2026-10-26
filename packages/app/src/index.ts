@@ -29,6 +29,7 @@ import type {
   IndexDocument,
   IndexHit,
   Job,
+  ListenEvent,
   JobInput,
   JobInputs,
   JobKind,
@@ -92,6 +93,7 @@ export type {
   IndexDocument,
   IndexHit,
   Job,
+  ListenEvent,
   JobInput,
   JobInputs,
   JobKind,
@@ -200,15 +202,6 @@ export type CapturedPart =
       width: number;
       height: number;
     };
-
-/** What a transcription stream tells: the open segment's text so far, a
- *  segment's final text with its start and end in seconds from the
- *  stream's start, a failure, and the end after the last segment. */
-export type ListenEvent =
-  | { stream: string; type: 'partial'; index: number; text: string }
-  | { stream: string; type: 'segment'; index: number; start: number; end: number; text: string }
-  | { stream: string; type: 'error'; index?: number; message: string }
-  | { stream: string; type: 'done' };
 
 /** A transcription stream. The Server cuts the sound at pauses, and
  *  each part becomes a segment. */

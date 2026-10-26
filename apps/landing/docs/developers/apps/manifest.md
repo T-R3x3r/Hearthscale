@@ -99,7 +99,8 @@ Declare models used outside agent conversations, for example:
 "models": { "image": { "required": true } }
 ```
 
-Kinds: `chat`, `image`, `music`, `speech`, `transcription`, `embedding`.
+Kinds: `chat`, `image`, `music`, `speech`, `transcription`, `embedding`,
+`rerank`.
 Each requires a `required` boolean and gets a settings row. Required models
 appear on the enable card and listing. See [Run models](/docs/developers/apps/models).
 

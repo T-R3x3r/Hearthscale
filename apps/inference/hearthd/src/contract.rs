@@ -16,34 +16,76 @@ pub const LOOPBACK_PORT: u16 = 7283;
 /// ALPN for the identical protocol served over iroh streams.
 pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 
+/// `POST /v1/audio/transcriptions/streams` opens a transcription stream on
+/// a transcription model; the answer names the stream.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranscriptionStreamOpen {
+    pub model: String,
+    pub language: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct TranscriptionStreamOpened {
+    pub id: String,
+}
+
+/// `POST /v1/audio/transcriptions/streams/{id}/audio`: at most 10 s of
+/// 16 kHz mono 16-bit little-endian PCM, in base64.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranscriptionStreamAudio {
+    pub pcm: String,
+}
+
+/// The frames on `GET /v1/audio/transcriptions/streams/{id}/events`: the
+/// open segment's text so far, each segment's text with its start and end
+/// in seconds from the stream's start, in order, a segment that failed,
+/// and `done` after the last.
+#[derive(Clone, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum TranscriptionStreamEvent {
+    Partial {
+        index: u64,
+        text: String,
+    },
+    Segment {
+        index: u64,
+        start: f64,
+        end: f64,
+        text: String,
+    },
+    Error {
+        index: u64,
+        message: String,
+    },
+    Done,
+}
+
 /// `POST /control/renders`: one media job, answered with its id at once.
 /// An interactive job, one a person waits on, runs before every batch job
-/// of its lane; a job is batch unless it says so.
+/// of its lane; every job names its priority.
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum RenderRequest {
     Image {
         model: String,
         input: ImageRender,
-        #[serde(default)]
         priority: Priority,
     },
     Music {
         model: String,
         input: MusicRender,
-        #[serde(default)]
         priority: Priority,
     },
     Speech {
         model: String,
         input: SpeechRender,
-        #[serde(default)]
         priority: Priority,
     },
     Transcription {
         model: String,
         input: TranscriptionRender,
-        #[serde(default)]
         priority: Priority,
     },
 }

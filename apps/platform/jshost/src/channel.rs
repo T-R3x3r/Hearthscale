@@ -795,7 +795,9 @@ impl Hosts {
                     .map(String::from);
                 let hosts = Arc::downgrade(&self.this());
                 let tell: models::Tell = Arc::new(move |app, event| {
-                    if let Some(hosts) = hosts.upgrade() {
+                    if let Some(hosts) = hosts.upgrade()
+                        && let Ok(event) = serde_json::to_value(event)
+                    {
                         hosts.event(app, "listen.event", event);
                     }
                 });
