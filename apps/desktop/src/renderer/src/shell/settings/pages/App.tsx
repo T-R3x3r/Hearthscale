@@ -843,6 +843,9 @@ function ServersSection({
 }) {
   const id = app.id;
   const [servers, setServers] = useState<AppServerInfo[]>([]);
+  /** The server whose Sign in waits for its sign-in cards to close. */
+  const [signing, setSigning] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const read = useCallback(() => {
     void client.apps
       .servers(id)
@@ -851,6 +854,14 @@ function ServersSection({
   }, [id]);
   useEffect(read, [read]);
   usePlatformEvent(['app.changed', 'authority.appended'], read);
+  const signIn = (server: string) => {
+    setSigning(server);
+    setNotice(null);
+    void client.apps
+      .signInServers(id)
+      .catch((e: unknown) => setNotice(problemWords(e)))
+      .finally(() => setSigning(null));
+  };
 
   return (
     <>
@@ -866,8 +877,8 @@ function ServersSection({
                 <ServerStateWord state={server.state} />
                 {server.state === 'needs_auth' && (
                   <Button
-                    disabled={busy}
-                    onClick={() => void act(() => client.apps.signInServers(id))}
+                    disabled={busy || signing === server.server}
+                    onClick={() => signIn(server.server)}
                   >
                     Sign in
                   </Button>
@@ -884,6 +895,7 @@ function ServersSection({
             }
           />
         ))}
+        {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       </SettingsCard>
     </>
   );

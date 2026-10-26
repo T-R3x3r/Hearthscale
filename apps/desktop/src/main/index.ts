@@ -43,6 +43,7 @@ import { readAppearance } from '../shared/preference.ts';
 import { manifestOf, readSheets, type ThemeDir } from '../shared/theme.ts';
 import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
+import { registerFormPictures } from './form-pictures.ts';
 import { isViewProxy, ViewNetwork } from './view-network.ts';
 import { AppStorage } from './app-storage.ts';
 import { registerViews } from './views.ts';
@@ -399,6 +400,7 @@ async function start(): Promise<void> {
   });
   viewNetwork.serve(session.defaultSession);
   registerFiles(win, daemon);
+  registerFormPictures();
   registerViews(win, daemon);
 
   // Keys pressed while a guest page or a frame inside the window, an app's

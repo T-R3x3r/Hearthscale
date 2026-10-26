@@ -332,6 +332,7 @@ export function useAsks({
         onPick={pickFor}
         onPickOwn={pickOwn}
         renderPreview={(field, resource) => previewOf(ask, field, resource)}
+        readPicture={window.hearthscale.formPicture}
       />
     );
   };

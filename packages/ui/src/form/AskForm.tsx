@@ -9,7 +9,7 @@
  * in tooltips. A problem shows under its field once the person tried to
  * send the form.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, IconButton } from '../Button.js';
 import { HelpTip } from '../settings.js';
 import { useFloatingTips } from '../ShellMenu.js';
@@ -50,6 +50,10 @@ export interface AskFormProps {
   onPickOwn?(own: OwnResources, multiple: boolean): Promise<FormResource[]>;
   /** Opens the details of a resource a field offers. */
   onPreview?(field: string, resource: FormResource): void;
+  /** Reads a picture from its `https:` address into a `data:` one,
+   *  following no redirect; a form draws no picture from the network
+   *  without it. */
+  readPicture?(src: string): Promise<string>;
 }
 
 const INPUT_VARIANT: Record<string, TextInputProps['variant']> = {
@@ -68,6 +72,7 @@ export function AskForm({
   onSubmit,
   onPickOwn,
   onPreview,
+  readPicture,
 }: AskFormProps) {
   /** The resources the person added, by field, so each keeps its name. */
   const [added, setAdded] = useState<Record<string, FormResource[]>>({});
@@ -111,6 +116,7 @@ export function AskForm({
               }
               {...(onPickOwn && { onPickOwn })}
               {...(onPreview && { onPreview })}
+              {...(readPicture && { readPicture })}
             />
             {problem && <span className="hs-ask-problem">{problem}</span>}
           </div>
@@ -129,6 +135,7 @@ function FieldControl({
   onAdd,
   onPickOwn,
   onPreview,
+  readPicture,
 }: {
   field: FormField;
   value: FormValue;
@@ -138,6 +145,7 @@ function FieldControl({
   onAdd(resources: FormResource[]): void;
   onPickOwn?: AskFormProps['onPickOwn'];
   onPreview?: AskFormProps['onPreview'];
+  readPicture?: AskFormProps['readPicture'];
 }) {
   const submitOnEnter = (e: { key: string; preventDefault(): void }) => {
     if (e.key !== 'Enter') return;
@@ -187,7 +195,7 @@ function FieldControl({
             <PickRow
               key={choice.value}
               title={choice.title}
-              picture={<Picture src={choice.picture} />}
+              picture={<Picture src={choice.picture} read={readPicture} />}
               selected={value === choice.value}
               {...(choice.description && { tip: choice.description })}
               onPick={() => pick(choice.value)}
@@ -222,6 +230,7 @@ function FieldControl({
           onAdd={onAdd}
           {...(onPickOwn && { onPickOwn })}
           {...(onPreview && { onPreview })}
+          {...(readPicture && { readPicture })}
         />
       );
   }
@@ -278,11 +287,36 @@ function ChoicePress({
 }
 
 /** A picture of a choice or a resource, or the mark that stands in for
- *  one. */
-function Picture({ src, fallback }: { src?: string | undefined; fallback?: ReactNode }) {
+ *  one. A picture from the network draws from the bytes `read` gives, once
+ *  they came. */
+function Picture({
+  src,
+  fallback,
+  read,
+}: {
+  src?: string | undefined;
+  fallback?: ReactNode;
+  read?: AskFormProps['readPicture'] | undefined;
+}) {
+  const web = src?.startsWith('https:') === true;
+  const [drawn, setDrawn] = useState<{ src: string; data: string } | null>(null);
+  useEffect(() => {
+    if (!src || !web || !read) return;
+    let live = true;
+    void read(src).then(
+      (data) => {
+        if (live) setDrawn({ src, data });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [src, web, read]);
+  const shown = web ? (drawn?.src === src ? drawn.data : undefined) : src;
   return (
     <span className="hs-ask-picture">
-      {src ? <img src={src} alt="" /> : (fallback ?? <ImageGlyph size={16} />)}
+      {shown ? <img src={shown} alt="" /> : (fallback ?? <ImageGlyph size={16} />)}
     </span>
   );
 }
@@ -410,6 +444,7 @@ function Resources({
   onAdd,
   onPickOwn,
   onPreview,
+  readPicture,
 }: {
   field: Extract<FormField, { kind: 'resource' }>;
   chosen: string[];
@@ -418,6 +453,7 @@ function Resources({
   onAdd(resources: FormResource[]): void;
   onPickOwn?: AskFormProps['onPickOwn'];
   onPreview?: AskFormProps['onPreview'];
+  readPicture?: AskFormProps['readPicture'];
 }) {
   const [picking, setPicking] = useState(false);
   const all = [
@@ -458,6 +494,7 @@ function Resources({
               picture={
                 <Picture
                   src={resource.picture}
+                  read={readPicture}
                   fallback={
                     pictured && !added.includes(resource) ? (
                       <ImageGlyph size={16} />
