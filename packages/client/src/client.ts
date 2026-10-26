@@ -95,7 +95,9 @@ import type {
   TelemetryState,
   TerminalFrame,
   TerminalSnapshot,
-  Transcript,
+  DictationOpened,
+  ListenEvent,
+  NewDictation,
   UserPart,
   ViewPolicy,
   ViewResourceRead,
@@ -397,9 +399,17 @@ export interface Client {
       request: CompletionRequest & { model?: string; app?: string },
       signal: AbortSignal,
     ): AsyncIterable<CompletionDelta>;
-    /** The words of a whole WAV recording, heard by the app's
-     *  transcription model; nothing of it is kept. */
-    transcribe(app: string, wav: Uint8Array): Promise<Transcript>;
+  };
+  dictations: {
+    /** Opens a dictation on the app's transcription model. */
+    open(body: NewDictation): Promise<DictationOpened>;
+    /** A part of the sound: 16 kHz mono 16-bit PCM. */
+    audio(id: string, pcm: Uint8Array): Promise<void>;
+    /** Ends the sound; the last words and `done` follow on the events. */
+    end(id: string): Promise<void>;
+    /** What the dictation hears, until `done` or the signal aborts. */
+    events(id: string, signal: AbortSignal): AsyncIterable<ListenEvent>;
+    close(id: string): Promise<void>;
   };
   providers: {
     list(): Promise<ProviderSummary[]>;
@@ -858,12 +868,24 @@ export function connect(
         const body = await transport.stream('POST', '/models/complete', request, signal);
         yield* sseFrames<CompletionDelta>(body, signal);
       },
-      transcribe: async (app, wav) => {
-        const path = `/models/transcriptions${query({ app })}`;
-        const answer = await transport.upload(path, wav, 'audio/wav');
-        checkAnswer(answer, path);
-        return answer.body as Transcript;
+    },
+    dictations: {
+      open: (body) => call('POST', '/models/dictations', body),
+      audio: async (id, pcm) => {
+        const path = `/models/dictations/${id}/audio`;
+        checkAnswer(await transport.upload(path, pcm, 'application/octet-stream'), path);
       },
+      end: (id) => act('POST', `/models/dictations/${id}/end`),
+      events: async function* (id, signal) {
+        const body = await transport.stream(
+          'GET',
+          `/models/dictations/${id}/events`,
+          undefined,
+          signal,
+        );
+        yield* sseFrames<ListenEvent>(body, signal);
+      },
+      close: (id) => act('DELETE', `/models/dictations/${id}`),
     },
     providers: {
       list: () => call('GET', '/models/providers'),

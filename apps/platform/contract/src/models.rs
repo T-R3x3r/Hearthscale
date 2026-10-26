@@ -307,12 +307,21 @@ pub struct Recommended {
     pub transcription: Option<String>,
 }
 
-/// What `POST /models/transcriptions` answers: the words of the WAV
-/// recording its body carries, heard by the caller's app's transcription
-/// model.
+/// The body of `POST /models/dictations`: the app whose transcription
+/// card hears the dictation, and the language spoken where the person
+/// names one.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct Transcript {
-    pub text: String,
+pub struct NewDictation {
+    pub app: String,
+    pub language: Option<String>,
+}
+
+/// A dictation as it opened: its id, which names it on its routes and its
+/// events.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DictationOpened {
+    pub id: String,
 }
 
 /// The kinds a job runs on: every kind but chat.

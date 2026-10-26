@@ -4,6 +4,7 @@
 
 mod adapters;
 pub mod dial;
+mod dictation;
 mod hearthd;
 pub mod http;
 mod jobs;
@@ -76,6 +77,7 @@ pub struct Models {
     apps: Arc<dyn AppCatalogue>,
     log: Arc<dyn Log>,
     listens: Arc<listen::Listens>,
+    dictations: dictation::Dictations,
     /// The listener of the Servers nearby, or why it did not start.
     nearby: Result<nearby::Nearby, String>,
 }
@@ -117,6 +119,7 @@ impl Models {
             apps: options.apps,
             log: options.log,
             listens: Arc::default(),
+            dictations: dictation::Dictations::default(),
             nearby,
         }))
     }

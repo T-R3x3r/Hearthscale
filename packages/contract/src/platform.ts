@@ -2821,12 +2821,20 @@ export interface AppEffective {
   transcription: AppEffectiveModel;
 }
 /**
- * What `POST /models/transcriptions` answers: the words of the WAV
- * recording its body carries, heard by the caller's app's transcription
- * model.
+ * The body of `POST /models/dictations`: the app whose transcription
+ * card hears the dictation, and the language spoken where the person
+ * names one.
  */
-export interface Transcript {
-  text: string;
+export interface NewDictation {
+  app: string;
+  language?: string;
+}
+/**
+ * A dictation as it opened: its id, which names it on its routes and its
+ * events.
+ */
+export interface DictationOpened {
+  id: string;
 }
 /**
  * What `net.fetch` takes.

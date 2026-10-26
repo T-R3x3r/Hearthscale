@@ -2,9 +2,8 @@
 //! this device's library and its Server's usage data, the role per kind and
 //! the card per app and kind, a download, the provider records and their
 //! four writes, the Servers nearby, one streaming completion answered as
-//! server-sent events, and the jobs.
+//! server-sent events, the jobs, and a window's dictations.
 
-use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -12,18 +11,18 @@ use authority::http::{body_of, fault, refused};
 use authority::principals::Caller;
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Json};
 use contract::app::ModelKind;
-use contract::models::{CompletionDelta, CompletionStop, JobKind, Transcript, model_kind};
+use contract::models::{CompletionDelta, CompletionStop, JobKind, model_kind};
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
 use ports::LogLevel;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -35,9 +34,9 @@ use crate::registry::{Error, is_role, model_of};
 
 type Shared = Arc<Models>;
 
-/// The longest recording dictation sends: what a Server transcribes at
-/// once.
-const RECORDING_MAX: usize = 25 * 1024 * 1024;
+/// The most sound one part of a dictation carries: 10 s of 16 kHz 16-bit
+/// mono PCM.
+const SOUND_MAX: usize = 10 * 16_000 * 2;
 
 /// The job a route names; the routes a view reaches also answer under its
 /// prefix, whose own parameter is beside it.
@@ -75,10 +74,14 @@ pub fn routes(models: Shared) -> Router {
         .route("/jobs", post(submit))
         .route("/jobs/{id}", get(job))
         .route("/jobs/{id}/cancel", post(cancel))
+        .route("/dictations", post(dictate))
         .route(
-            "/transcriptions",
-            post(transcriptions).layer(DefaultBodyLimit::max(RECORDING_MAX)),
+            "/dictations/{id}/audio",
+            post(dictation_sound).layer(DefaultBodyLimit::max(SOUND_MAX)),
         )
+        .route("/dictations/{id}/end", post(dictation_end))
+        .route("/dictations/{id}/events", get(dictation_events))
+        .route("/dictations/{id}", delete(dictation_close))
         .with_state(models)
 }
 
@@ -300,9 +303,20 @@ pub fn pictures_of(request: &Value) -> Vec<&str> {
         .collect()
 }
 
-fn frame(delta: &CompletionDelta) -> Bytes {
-    let data = serde_json::to_string(delta).unwrap_or_default();
+fn frame(event: &impl Serialize) -> Bytes {
+    let data = serde_json::to_string(event).unwrap_or_default();
     Bytes::from(format!("data: {data}\n\n"))
+}
+
+/// Frames as a server-sent event stream.
+fn events_of(frames: impl futures_util::Stream<Item = Bytes> + Send + 'static) -> Response {
+    let stream = frames.map(Ok::<_, Infallible>);
+    Response::builder()
+        .header(header::CONTENT_TYPE, "text/event-stream")
+        .header(header::CACHE_CONTROL, "no-cache")
+        .header(header::CONNECTION, "keep-alive")
+        .body(Body::from_stream(stream.boxed()))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
 /// One completion on the app's chosen chat card or the chat role; a
@@ -370,16 +384,13 @@ async fn complete(
                 .await;
         }
     });
-    let stream = futures_util::stream::unfold((rx, hung_up), |(mut rx, hung_up)| async move {
-        let delta = rx.recv().await?;
-        Some((Ok::<_, Infallible>(frame(&delta)), (rx, hung_up)))
-    });
-    Response::builder()
-        .header(header::CONTENT_TYPE, "text/event-stream")
-        .header(header::CACHE_CONTROL, "no-cache")
-        .header(header::CONNECTION, "keep-alive")
-        .body(Body::from_stream(stream.boxed()))
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+    events_of(futures_util::stream::unfold(
+        (rx, hung_up),
+        |(mut rx, hung_up)| async move {
+            let delta = rx.recv().await?;
+            Some((frame(&delta), (rx, hung_up)))
+        },
+    ))
 }
 
 async fn providers(State(models): State<Shared>) -> Response {
@@ -499,26 +510,73 @@ async fn submit(
     (StatusCode::ACCEPTED, Json(job)).into_response()
 }
 
-/// A whole recording's words, for a window's dictation: the body is the
-/// WAV, the card the transcription card of the app the query names; the
-/// recording is not kept.
-async fn transcriptions(
+/// Opens a dictation on the transcription card of the caller's app.
+async fn dictate(
     State(models): State<Shared>,
-    Query(query): Query<HashMap<String, String>>,
-    body: Bytes,
+    Extension(caller): Extension<Caller>,
+    Json(body): Json<Value>,
 ) -> Response {
-    let app = query.get("app").filter(|app| !app.is_empty());
-    let Some(app) = app else {
+    let Some(app) = app_of(&caller, &body) else {
         return refused(ErrorCode::Invalid, "app is required");
     };
-    if body.is_empty() {
-        return refused(ErrorCode::Invalid, "the recording is empty");
-    }
-    let cancel = CancellationToken::new();
-    let _hung_up = cancel.clone().drop_guard();
-    match models.transcribe(app, body.to_vec(), &cancel).await {
-        Ok(text) => Json(Transcript { text }).into_response(),
+    let language = named(&body, "language").map(String::from);
+    match models.dictate(app, language).await {
+        Ok(opened) => Json(opened).into_response(),
         Err(words) => refused(ErrorCode::Unavailable, words),
+    }
+}
+
+/// A part of a dictation's sound: the body is 16 kHz mono 16-bit PCM.
+async fn dictation_sound(
+    State(models): State<Shared>,
+    Path(Named { id }): Path<Named>,
+    body: Bytes,
+) -> Response {
+    if !body.len().is_multiple_of(2) {
+        return refused(ErrorCode::Invalid, "the sound is 16-bit samples");
+    }
+    match models.dictation_sound(&id, &body).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(words) => refused(ErrorCode::Unavailable, words),
+    }
+}
+
+/// Ends a dictation's sound; its last words and `done` follow on its
+/// events.
+async fn dictation_end(State(models): State<Shared>, Path(Named { id }): Path<Named>) -> Response {
+    match models.dictation_end(&id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(words) => refused(ErrorCode::Unavailable, words),
+    }
+}
+
+/// What a dictation hears, as server-sent events of `partial`,
+/// `segment`, `error` and, last, `done`.
+async fn dictation_events(
+    State(models): State<Shared>,
+    Path(Named { id }): Path<Named>,
+) -> Response {
+    let told = match models.dictation_told(&id) {
+        Ok(told) => told,
+        Err(words) => return refused(ErrorCode::NotFound, words),
+    };
+    events_of(futures_util::stream::unfold(
+        (told, 0usize),
+        |(told, at)| async move {
+            let event = told.next(at).await?;
+            Some((frame(&event), (told, at + 1)))
+        },
+    ))
+}
+
+async fn dictation_close(
+    State(models): State<Shared>,
+    Path(Named { id }): Path<Named>,
+) -> Response {
+    if models.dictation_close(&id) {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        refused(ErrorCode::NotFound, format!("no dictation {id} is open"))
     }
 }
 
