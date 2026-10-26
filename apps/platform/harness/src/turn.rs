@@ -854,9 +854,10 @@ impl Harness {
 
     /// Runs a turn's body. A message the body left queued, because the turn
     /// ended first, starts the next turn as a message to an idle session
-    /// does, with the rest queued in that turn. While shutting down, it is
-    /// only appended. A body or an append that fails, such as on a full disk,
-    /// is logged and ends the turn as `failed` says.
+    /// does, with the rest queued in that turn. While shutting down, it stays
+    /// kept beside the log, and the next start delivers it. A body or an
+    /// append that fails, such as on a full disk, is logged and ends the turn
+    /// as `failed` says.
     fn begin(&self, session: &str, start: Start) {
         let turn = ActiveTurn::new();
         self.turns()
@@ -898,6 +899,8 @@ impl Harness {
             // begun meanwhile reaches this turn's queue and waiters or
             // finds the following turn or none. Of the prefix, only what
             // the next turn's facts compare stays, also beside the log.
+            // A message still queued when no turn follows is one the daemon's
+            // shutdown cut off: its kept file stays for the next start.
             let (late, mut queued, following, seen) = {
                 let mut turns = self.turns();
                 let mut seen = None;
@@ -942,13 +945,6 @@ impl Harness {
                     rest: queued,
                 };
                 continue;
-            }
-            for kept in &queued {
-                if let Err(e) = self.append_message(&session, &kept.message, kept.message.origin) {
-                    self.failed(&session, None, &e);
-                    break;
-                }
-                self.delivered(&session, kept.number);
             }
             self.release_tree_lock(&session);
             self.ports.outlet.emit(PlatformEvent::SessionChanged {
