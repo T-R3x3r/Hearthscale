@@ -19,6 +19,7 @@ import {
   MailGlyph,
   SignInMethod,
   entryAt,
+  useFloatingTips,
 } from '@hearthscale/ui';
 import { api, field } from './api';
 import { when } from './Publishing';
@@ -113,6 +114,8 @@ export function Account() {
   const [reauth, setReauth] = useState<keyof typeof REAUTH | null>(null);
   const [offering, setOffering] = useState(false);
   const [autofillRound, setAutofillRound] = useState(0);
+  const [emailFocused, setEmailFocused] = useState(false);
+  const tips = useFloatingTips();
 
   const refresh = async () => {
     const current = await api('/auth/get-session');
@@ -197,11 +200,13 @@ export function Account() {
     loadPasskeys().catch((err: Error) => setError(err.message));
   }, [session, passkeyEnabled]);
 
-  // A passkey offered in the email field's autofill: the request waits until
-  // the person picks one there, and another prompt, or leaving the field,
-  // ends it.
+  // A passkey offered in the email field's autofill. The request starts when
+  // the field first gets the focus, so opening the page makes no challenge
+  // and sets no cookie; it waits until the person picks a passkey there, and
+  // another prompt, or leaving the email view, ends it.
   useEffect(() => {
-    if (!ready || session || view !== 'email' || !passkeyEnabled || !emailEnabled) return;
+    if (!ready || session || view !== 'email' || !passkeyEnabled || !emailEnabled || !emailFocused)
+      return;
     let live = true;
     const arm = async () => {
       if (!(await browserSupportsWebAuthnAutofill())) return;
@@ -220,7 +225,7 @@ export function Account() {
       live = false;
       WebAuthnAbortService.cancelCeremony();
     };
-  }, [ready, session, view, passkeyEnabled, emailEnabled, autofillRound]);
+  }, [ready, session, view, passkeyEnabled, emailEnabled, emailFocused, autofillRound]);
 
   useEffect(() => {
     if (!resendAt || view !== 'code') return;
@@ -503,15 +508,22 @@ export function Account() {
     );
   } else if (session && offering) {
     title = 'Sign in faster next time';
+    const { hover, tip } = tips(
+      'offer',
+      'Next time, your fingerprint, face or screen lock signs you in.',
+    );
     body = (
       <>
-        <p className="site-tier-lead">
-          Add a passkey, and next time your fingerprint, face or screen lock signs you in.
-        </p>
-        <SignInMethod type="button" disabled={busy} onClick={() => void run(acceptOffer)}>
+        <SignInMethod
+          type="button"
+          disabled={busy}
+          onClick={() => void run(acceptOffer)}
+          {...hover}
+        >
           <KeyGlyph size={16} />
           Add a passkey
         </SignInMethod>
+        {tip}
         <button type="button" className="site-more" disabled={busy} onClick={declineOffer}>
           Not now
         </button>
@@ -636,6 +648,7 @@ export function Account() {
               placeholder="Email"
               type="email"
               autoComplete="email webauthn"
+              onFocus={() => setEmailFocused(true)}
               maxLength={254}
               required
               value={email}

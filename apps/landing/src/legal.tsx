@@ -139,7 +139,7 @@ export const PRIVACY: LegalText = {
         'Signing in with Google, GitHub or Hugging Face shares your name, email address and account identifier with us. We never receive your password for that provider.',
         'A passkey stays on your device or in your password manager. We store only its public key, which can check a sign-in but cannot make one. You can remove a passkey on the account page at any time.',
         'Creating an account, each sign-in and each computer you link are also recorded as account events (section 3).',
-        'Signing in sets a session cookie and a cookie that remembers your last sign-in method. If you answer Not now when the account page offers a passkey after you sign in, your browser keeps that answer in its local storage, so the page does not offer one there again. Account data is stored on servers rented from Amazon Web Services.',
+        'Signing in sets a session cookie and a cookie that remembers your last sign-in method. A sign-in with a passkey, from its button or from the email field once you select it, also sets a cookie for five minutes that ties your passkey’s answer to its request. If you answer Not now when the account page offers a passkey after you sign in, your browser keeps that answer in its local storage, so the page does not offer one there again. Account data is stored on servers rented from Amazon Web Services.',
         'You can delete your account at any time from the account page. Deletion is immediate and removes everything in the list above, with the account events that still wait to be sent. The usage events already sent stay with PostHog, with nothing that links them to you (section 3).',
       ],
     },
