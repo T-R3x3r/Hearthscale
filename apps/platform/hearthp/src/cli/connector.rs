@@ -5,56 +5,22 @@
 //! verifier and the redemption. A server that offers the device grant
 //! prints the code to type instead, and the daemon finishes on its own.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::{ExitCode, Stdio};
-use std::time::Duration;
+use std::process::ExitCode;
 
-use axum::Router;
-use axum::extract::Query;
-use axum::routing::get;
 use contract::connectors::ConnectorLogin;
 use contract::events::{AttachedHello, PlatformEvent};
 use contract::session::{AskKind, CoreAskKind};
 use hyper::Method;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::Outcome;
 use super::attach::with_daemon;
+use super::browser::Loopback;
 use super::client::Client;
 use super::terminal::{answer, confirm, open_card};
-
-/// How long the browser may take to come back.
-const CALLBACK_WAIT: Duration = Duration::from_secs(10 * 60);
-
-/// Whether an address is a web page's, `https:` or `http:`: the system
-/// hands an address of any other scheme to whatever program claims it.
-fn is_web_address(url: &str) -> bool {
-    url.split_once("://").is_some_and(|(scheme, _)| {
-        scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")
-    })
-}
-
-/// Hands a web address to the desktop's browser, with no shell that could
-/// read a character of the address as its own. The address is also
-/// printed, so a shell with no desktop can be followed by hand.
-fn open_in_browser(url: &str) {
-    let (program, args): (&str, Vec<&str>) = if cfg!(windows) {
-        ("rundll32", vec!["url.dll,FileProtocolHandler", url])
-    } else if cfg!(target_os = "macos") {
-        ("open", vec![url])
-    } else {
-        ("xdg-open", vec![url])
-    };
-    let _ = std::process::Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-}
 
 /// Answers the connector's loopback sign-in card in the terminal, from
 /// the events of a stream already live, until the cancel: once a window
@@ -99,41 +65,13 @@ async fn answer_in_terminal(
 
 pub async fn login(data_root: PathBuf, id: String) -> Outcome {
     with_daemon(&data_root, |client, _| async move {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .map_err(|e| e.to_string())?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let (tx, mut rx) = mpsc::channel::<HashMap<String, String>>(1);
-        let router = Router::new().route(
-            "/callback",
-            get(move |Query(params): Query<HashMap<String, String>>| {
-                let tx = tx.clone();
-                async move {
-                    let _ = tx.send(params).await;
-                    "You can return to Hearthscale."
-                }
-            }),
-        );
-        let served = CancellationToken::new();
-        let shutdown = served.clone();
-        tokio::spawn(async move {
-            let _ = axum::serve(listener, router)
-                .with_graceful_shutdown(async move { shutdown.cancelled().await })
-                .await;
-        });
-        let outcome = sign_in(&client, &id, port, &mut rx).await;
-        served.cancel();
-        outcome
+        let mut loopback = Loopback::bind().await?;
+        sign_in(&client, &id, &mut loopback).await
     })
     .await
 }
 
-async fn sign_in(
-    client: &Client,
-    id: &str,
-    port: u16,
-    callbacks: &mut mpsc::Receiver<HashMap<String, String>>,
-) -> Outcome {
+async fn sign_in(client: &Client, id: &str, loopback: &mut Loopback) -> Outcome {
     let card = CancellationToken::new();
     let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
     let events = client.events(hello.seq, card.clone()).await;
@@ -147,7 +85,7 @@ async fn sign_in(
         .call::<ConnectorLogin>(
             Method::POST,
             &format!("/connectors/{id}/login"),
-            Some(&json!({ "redirectUri": format!("http://127.0.0.1:{port}/callback") })),
+            Some(&json!({ "redirectUri": loopback.redirect_uri() })),
         )
         .await;
     card.cancel();
@@ -165,26 +103,7 @@ async fn sign_in(
             login_id,
             authorization_url,
         } => {
-            if !is_web_address(&authorization_url) {
-                return Err(format!(
-                    "refused: the sign-in address {authorization_url} is not a web address"
-                ));
-            }
-            println!("sign in at {authorization_url}");
-            open_in_browser(&authorization_url);
-            let params = tokio::time::timeout(CALLBACK_WAIT, callbacks.recv())
-                .await
-                .ok()
-                .flatten()
-                .ok_or("the browser never came back")?;
-            let callback: Map<String, Value> = ["code", "state", "iss", "error"]
-                .iter()
-                .filter_map(|name| {
-                    params
-                        .get(*name)
-                        .map(|value| (name.to_string(), Value::String(value.clone())))
-                })
-                .collect();
+            let callback = loopback.sign_in(&authorization_url).await?;
             client
                 .call::<Value>(
                     Method::POST,

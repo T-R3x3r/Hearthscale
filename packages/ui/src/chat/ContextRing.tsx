@@ -1,7 +1,8 @@
 /**
  * How full the model's window is, as a ring in the composer's footer: the
  * arc in the muted ink, in the bad hue above nine tenths. A press opens
- * the share used in words, one sentence on compaction, the Compact action
+ * the share used in words, one sentence on compaction, what the running
+ * turn spent of each limit its agent sets, the Compact action
  * and its answer, and behind Details what the summary must keep, the token
  * count, the prompt's layers and tools, the tools the conversation found
  * and what the session spent.
@@ -123,6 +124,33 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
             <span className="hs-ring-note">
               Older messages are compacted automatically when this fills up.
             </span>
+            {view?.budget && (
+              <>
+                <span className="hs-ring-title">This turn</span>
+                {view.budget.tokens && (
+                  <>
+                    <span className="hs-ring-share">
+                      {short(view.budget.tokens.spent)} of {short(view.budget.tokens.limit)} tokens
+                    </span>
+                    <Meter
+                      value={Math.min(1, view.budget.tokens.spent / view.budget.tokens.limit)}
+                      label="Tokens this turn"
+                    />
+                  </>
+                )}
+                {view.budget.rounds && (
+                  <>
+                    <span className="hs-ring-share">
+                      {num(view.budget.rounds.spent)} of {num(view.budget.rounds.limit)} requests
+                    </span>
+                    <Meter
+                      value={Math.min(1, view.budget.rounds.spent / view.budget.rounds.limit)}
+                      label="Requests this turn"
+                    />
+                  </>
+                )}
+              </>
+            )}
             <div className="hs-ring-actions">
               <Button size="sm" disabled={busy || running} onClick={run}>
                 {busy ? 'Compacting…' : 'Compact'}

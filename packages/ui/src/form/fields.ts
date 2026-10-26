@@ -8,6 +8,7 @@
  * from the person's own files and folders). A form that holds any other
  * field is not drawn at all.
  */
+import { networkCovers } from '@hearthscale/contract';
 import { baseName } from '../chat/tool-words.js';
 
 /** One value a choice offers: the value it answers, the words it shows,
@@ -119,23 +120,30 @@ const STRING_KEYS = new Set([
 ]);
 const FORMATS = new Set(['email', 'uri', 'date', 'date-time']);
 
-/** A picture an MCP icon carries as a `data:` address. The shell loads
- *  no picture from the network for an app, so an `https:` icon draws the
- *  field's own fallback. */
-function pictureOf(icon: unknown): string | undefined {
+/** A picture an MCP icon carries: a `data:` address, or an `https:` one
+ *  on a host the app's `environment.network` names. Any other icon draws
+ *  the field's own fallback. */
+function pictureOf(icon: unknown, network: string[]): string | undefined {
   const src = isObject(icon) ? text(icon.src) : undefined;
-  return src && /^data:image\//i.test(src) ? src : undefined;
+  if (!src) return undefined;
+  if (/^data:image\//i.test(src)) return src;
+  if (!URL.canParse(src)) return undefined;
+  const address = new URL(src);
+  const port = address.port === '' ? 443 : Number(address.port);
+  return address.protocol === 'https:' && networkCovers(network, address.hostname, port)
+    ? src
+    : undefined;
 }
 
 /** The titled `const` options of `oneOf`, `anyOf` or suggestions; null
  *  when one is not such an option. */
-function choicesOf(options: unknown): FormChoice[] | null {
+function choicesOf(options: unknown, network: string[]): FormChoice[] | null {
   if (!Array.isArray(options) || options.length === 0) return null;
   const out: FormChoice[] = [];
   for (const option of options) {
     if (!isObject(option) || typeof option.const !== 'string') return null;
     const description = text(option.description);
-    const picture = pictureOf(option['x-openai-thumbnail']);
+    const picture = pictureOf(option['x-openai-thumbnail'], network);
     out.push({
       value: option.const,
       title: text(option.title) ?? option.const,
@@ -179,6 +187,7 @@ function resourceOf(
   input: Json,
   multiple: boolean,
   initial: unknown,
+  network: string[],
 ): FormField | null {
   if (input.type !== 'resource' && input.type !== 'file') return null;
   if (!Array.isArray(input.options)) return null;
@@ -186,7 +195,7 @@ function resourceOf(
   for (const option of input.options) {
     if (!isObject(option) || !text(option.uri)) return null;
     const meta = option._meta;
-    const picture = isObject(meta) ? pictureOf(meta['openai/thumbnail']) : undefined;
+    const picture = isObject(meta) ? pictureOf(meta['openai/thumbnail'], network) : undefined;
     const preview = previewOf(meta);
     options.push({
       uri: option.uri as string,
@@ -224,7 +233,12 @@ function resourceOf(
 }
 
 /** One property as a field, or null when the form cannot draw it. */
-function fieldOf(name: string, schema: unknown, required: boolean): FormField | null {
+function fieldOf(
+  name: string,
+  schema: unknown,
+  required: boolean,
+  network: string[],
+): FormField | null {
   if (!isObject(schema)) return null;
   const description = text(schema.description);
   const base: FieldBase = {
@@ -236,8 +250,8 @@ function fieldOf(name: string, schema: unknown, required: boolean): FormField | 
   const input = schema['x-openai-input'];
   if (input !== undefined) {
     if (!isObject(input)) return null;
-    if (schema.type === 'string') return resourceOf(base, input, false, schema.default);
-    if (schema.type === 'array') return resourceOf(base, input, true, schema.default);
+    if (schema.type === 'string') return resourceOf(base, input, false, schema.default, network);
+    if (schema.type === 'array') return resourceOf(base, input, true, schema.default, network);
     return null;
   }
   switch (schema.type) {
@@ -266,7 +280,7 @@ function fieldOf(name: string, schema: unknown, required: boolean): FormField | 
       if (schema.oneOf !== undefined || schema.enum !== undefined) {
         const choices =
           schema.oneOf !== undefined
-            ? choicesOf(schema.oneOf)
+            ? choicesOf(schema.oneOf, network)
             : enumChoices(schema.enum, schema.enumNames);
         if (!choices) return null;
         return {
@@ -282,7 +296,7 @@ function fieldOf(name: string, schema: unknown, required: boolean): FormField | 
       const suggestions =
         schema['x-openai-suggestions'] === undefined
           ? []
-          : choicesOf(schema['x-openai-suggestions']);
+          : choicesOf(schema['x-openai-suggestions'], network);
       if (!suggestions) return null;
       const minLength = count(schema.minLength);
       const maxLength = count(schema.maxLength);
@@ -312,7 +326,9 @@ function fieldOf(name: string, schema: unknown, required: boolean): FormField | 
         : [];
       if (items.anyOf !== undefined || items.enum !== undefined) {
         const choices =
-          items.anyOf !== undefined ? choicesOf(items.anyOf) : enumChoices(items.enum, undefined);
+          items.anyOf !== undefined
+            ? choicesOf(items.anyOf, network)
+            : enumChoices(items.enum, undefined);
         if (!choices) return null;
         return {
           ...base,
@@ -324,7 +340,9 @@ function fieldOf(name: string, schema: unknown, required: boolean): FormField | 
       }
       if (items.type !== 'string') return null;
       const suggestions =
-        items['x-openai-suggestions'] === undefined ? [] : choicesOf(items['x-openai-suggestions']);
+        items['x-openai-suggestions'] === undefined
+          ? []
+          : choicesOf(items['x-openai-suggestions'], network);
       if (!suggestions) return null;
       return { ...base, kind: 'words', suggestions, ...bounds, initial };
     }
@@ -333,8 +351,12 @@ function fieldOf(name: string, schema: unknown, required: boolean): FormField | 
 }
 
 /** The form's fields in the schema's order; null when the schema holds a
- *  field the form cannot draw. */
-export function readForm(schema: Record<string, unknown> | undefined): FormField[] | null {
+ *  field the form cannot draw. `network` is the asking app's
+ *  `environment.network`, the hosts its pictures may come from. */
+export function readForm(
+  schema: Record<string, unknown> | undefined,
+  network: string[],
+): FormField[] | null {
   if (!isObject(schema) || schema.type !== 'object') return null;
   const properties = schema.properties ?? {};
   if (!isObject(properties)) return null;
@@ -345,7 +367,7 @@ export function readForm(schema: Record<string, unknown> | undefined): FormField
   );
   const fields: FormField[] = [];
   for (const [name, property] of Object.entries(properties)) {
-    const field = fieldOf(name, property, required.has(name));
+    const field = fieldOf(name, property, required.has(name), network);
     if (!field) return null;
     fields.push(field);
   }

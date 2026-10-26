@@ -10,6 +10,9 @@ export interface RailApp {
   id: string;
   name: string;
   mark: ReactNode;
+  /** At Bypass all permissions, which a warning mark on the plate and a
+   *  chip in its tip show. */
+  bypass?: boolean;
 }
 
 /** One rung of the system ladder, which unfolds upward from the rail's

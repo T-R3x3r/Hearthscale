@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
+use crate::backend::OAuthEndpoints;
 use crate::manifest::ChatIconRole;
 use crate::schema::JsNumber;
 use crate::sensors::Sensor;
@@ -712,11 +713,29 @@ pub struct Mentions {
     pub tool: String,
 }
 
-/// A remote MCP server, by its address.
+/// A remote MCP server, by its address, with the sign-in its service
+/// documents where the server publishes no OAuth metadata.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RemoteMcpServer {
     pub url: String,
+    pub oauth: Option<RemoteOAuth>,
+}
+
+/// The sign-in of a remote MCP server that publishes no OAuth metadata, as
+/// its service documents it: the public client the service issued, its
+/// endpoints as `ctx.oauth.login` names them, and the scopes a sign-in asks
+/// for. With a device endpoint the person types a code at the service;
+/// without one the browser comes back to this computer, which needs the
+/// authorization endpoint.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteOAuth {
+    pub client_id: String,
+    pub endpoints: OAuthEndpoints,
+    pub scopes: Option<Vec<String>>,
 }
 
 /// A JavaScript file in the package the platform runs in the app's

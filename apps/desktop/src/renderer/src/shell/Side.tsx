@@ -20,7 +20,12 @@ export function Side() {
     <div className="hs-side">
       <Rail
         top={<Mark />}
-        apps={shellApps.map((a) => ({ id: a.id, name: a.name, mark: a.logo }))}
+        apps={shellApps.map((a) => ({
+          id: a.id,
+          name: a.name,
+          mark: a.logo,
+          bypass: shell.platform.levels?.apps[a.id] === 'bypass',
+        }))}
         active={frontPage ? null : selAppId}
         onOpen={(app) => {
           appOpened(app, 'rail', shell.platform.apps);

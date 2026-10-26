@@ -12,6 +12,7 @@ import type {
   AppEnvironment,
   AppLeftover,
   AppRecord,
+  AppServerInfo,
   AppSignIn,
   Ask,
   AskAnswer,
@@ -226,6 +227,9 @@ export interface Client {
     /** Switches the connector off for an app it is attached to, or on
      *  again; the attachment stays either way. */
     setDisabled(id: string, app: string, disabled: boolean): Promise<void>;
+    /** Puts the connector's tools in every request of the app's agent as
+     *  its own, or leaves them to the tool search. */
+    setLoaded(id: string, app: string, loaded: boolean): Promise<void>;
     setToolOn(id: string, name: string, on: boolean): Promise<void>;
     reconnect(id: string): Promise<void>;
     /** Raises the card over the tools the server added; the answer names them. */
@@ -427,6 +431,14 @@ export interface Client {
     environment(id: string): Promise<AppEnvironment>;
     /** The services the app is signed in to. */
     logins(id: string): Promise<AppSignIn[]>;
+    /** The MCP servers the app's manifest names, with their states and
+     *  the tools the app waits to take. */
+    servers(id: string): Promise<AppServerInfo[]>;
+    /** Signs the app in at each remote server that waits for a sign-in;
+     *  answers once each card closed, whether every one signed in. */
+    signInServers(id: string): Promise<boolean>;
+    /** The app decides again on the tools its servers changed. */
+    reviewServers(id: string): Promise<void>;
     /** The secrets the app's bundled MCP servers name in `env`, each with
      *  whether this computer's keychain holds it. */
     secrets(id: string): Promise<SecretSlot[]>;
@@ -702,6 +714,7 @@ export function connect(
       detach: (id, app) => act('POST', `/connectors/${id}/detach`, { app }),
       setDisabled: (id, app, disabled) =>
         act('PATCH', `/connectors/${id}/attach`, { app, disabled }),
+      setLoaded: (id, app, loaded) => act('PATCH', `/connectors/${id}/attach`, { app, loaded }),
       setToolOn: (id, name, on) =>
         act('POST', `/connectors/${id}/tools/${encodeURIComponent(name)}`, { on }),
       reconnect: (id) => act('POST', `/connectors/${id}/reconnect`),
@@ -854,6 +867,10 @@ export function connect(
       dev: (path) => call('POST', '/apps/dev', { path }),
       environment: (id) => call('GET', `/apps/${id}/environment`),
       logins: (id) => call('GET', `/apps/${id}/logins`),
+      servers: (id) => call('GET', `/apps/${id}/servers`),
+      signInServers: async (id) =>
+        (await call<{ signedIn: boolean }>('POST', `/apps/${id}/servers/login`)).signedIn,
+      reviewServers: (id) => act('POST', `/apps/${id}/servers/review`),
       secrets: (id) => call('GET', `/apps/${id}/secrets`),
       setSecrets: (id, values) => call('PUT', `/apps/${id}/secrets`, { secrets: values }),
       logout: async (id, issuer) =>

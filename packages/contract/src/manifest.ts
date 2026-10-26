@@ -500,7 +500,21 @@ const settingsSchema = z.strictObject({
  *  person enters. Its tools, `ui://` views and resources are the app's. */
 const mcpServerSchema = z.union(
   [
-    z.strictObject({ url: z.string() }),
+    z.strictObject({
+      url: z.string(),
+      /** The sign-in of a server that publishes no OAuth metadata. */
+      oauth: z
+        .strictObject({
+          clientId: z.string(),
+          endpoints: z.strictObject({
+            authorization: z.string().exactOptional(),
+            token: z.string(),
+            device: z.string().exactOptional(),
+          }),
+          scopes: z.array(z.string()).exactOptional(),
+        })
+        .exactOptional(),
+    }),
     z.strictObject({ entry: z.string(), env: z.array(z.string()).exactOptional() }),
   ],
   { error: 'is { "url" } or { "entry", "env" }' },
@@ -946,6 +960,29 @@ function mcpChecks(m: Manifest): string[] {
         problems.push(
           `"mcp" names ${server.url}, which is not an https: address, nor an http: address on this computer`,
         );
+      }
+      const oauth = server.oauth;
+      if (oauth) {
+        if (!oauth.clientId.trim()) {
+          problems.push(`"mcp" entry ${server.url} names an empty "oauth.clientId"`);
+        }
+        const { authorization, token, device } = oauth.endpoints;
+        if (authorization === undefined && device === undefined) {
+          problems.push(
+            `"mcp" entry ${server.url} names neither "oauth.endpoints.authorization" nor "oauth.endpoints.device"`,
+          );
+        }
+        for (const endpoint of [authorization, token, device]) {
+          if (endpoint === undefined) continue;
+          if (!reachableUrl(endpoint)) {
+            problems.push(
+              `"mcp" entry ${server.url} names the endpoint ${endpoint}, which is not an https: address, nor an http: address on this computer`,
+            );
+          }
+        }
+        if ((oauth.scopes ?? []).some((scope) => !scope || /\s/.test(scope))) {
+          problems.push(`"mcp" entry ${server.url} names a scope that is empty or holds a space`);
+        }
       }
       continue;
     }

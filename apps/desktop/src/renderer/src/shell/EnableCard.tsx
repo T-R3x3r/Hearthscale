@@ -12,19 +12,10 @@ import {
   SettingsNote,
   SettingsSection,
   SettingsTitle,
-  factLines,
 } from '@hearthscale/ui';
 import { client } from '../platform.ts';
+import { AppConsentRow, AppStateRow } from './appFacts.tsx';
 import { kindWords, problemWords } from './words.ts';
-
-const STATE: Record<AppRecord['state'], [string, 'ok' | 'mut' | 'warn' | 'bad']> = {
-  enabled: ['Enabled', 'ok'],
-  found: ['Not enabled', 'mut'],
-  'needs-review': ['Needs review', 'warn'],
-  disabled: ['Switched off', 'mut'],
-  quarantined: ['Quarantined', 'bad'],
-  error: ['Not usable', 'bad'],
-};
 
 export function EnableCard({
   app,
@@ -37,8 +28,6 @@ export function EnableCard({
   onEnabled: () => void;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
-  const [stateLabel, stateTone] = STATE[app.state];
-  const lines = factLines(app.manifest, (id) => apps.find((a) => a.id === id)?.manifest.name ?? id);
   const enable = () => {
     setProblem(null);
     void client.apps
@@ -54,25 +43,11 @@ export function EnableCard({
         <FactRow label="Description" value={app.manifest.description} />
         <FactRow label="Kind" value={kindWords(app.manifest)} />
         <FactRow label="Version" value={app.manifest.version} />
-        <FactRow
-          label="State"
-          value={
-            <span className="hs-app-state" data-tone={stateTone}>
-              {stateLabel}
-            </span>
-          }
-        />
+        <AppStateRow app={app} />
         {app.reason && <FactRow label="Reason" value={app.reason} />}
-        <FactRow
-          label={app.state === 'enabled' ? 'Agreed to' : 'Would allow'}
-          value={
-            <span className="hs-fact-lines">
-              {lines.length === 0 && <span>Nothing beyond talking with you.</span>}
-              {lines.map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </span>
-          }
+        <AppConsentRow
+          app={app}
+          nameOf={(id) => apps.find((a) => a.id === id)?.manifest.name ?? id}
         />
         {(app.state === 'found' || app.state === 'needs-review') && (
           <SettingsActions>

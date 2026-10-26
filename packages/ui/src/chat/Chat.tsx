@@ -63,6 +63,7 @@ import {
   ChangedFilesCard,
   CompactionRow,
   NoticeRow,
+  LevelMarkRow,
   TailMarkRow,
   ThinkingRow,
   TurnFoldRow,
@@ -1119,6 +1120,8 @@ export function Chat(props: ChatProps) {
         return <CompactionRow key={row.id} row={row} />;
       case 'thread-mark':
         return <TailMarkRow key={row.id} />;
+      case 'level':
+        return <LevelMarkRow key={row.id} level={row.level} />;
       case 'notice':
         return <NoticeRow key={row.id} row={row} />;
       case 'app-entry':

@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use contract::authority::PermissionLevel;
 use contract::harness::SpentTokens;
 use contract::schema::JsNumber;
 use contract::session::{
@@ -73,6 +74,8 @@ pub struct Loaded {
     pub spent: SpentTokens,
     /// The folders attached to the session by `session.roots` entries.
     pub roots: Vec<SessionRoot>,
+    /// The level the newest `session.level` entry holds.
+    pub level: Option<PermissionLevel>,
     /// Every path a completed call read or wrote, for the overwrite rule.
     pub read_paths: HashSet<String>,
     /// The newest description of each image, by asset id: the index of its
@@ -783,6 +786,7 @@ fn build_state(entries: Vec<Entry>, bytes: u64) -> Result<Loaded> {
         last_turn: None,
         spent: SpentTokens::default(),
         roots: Vec::new(),
+        level: None,
         read_paths: HashSet::new(),
         descriptions: HashMap::new(),
         fold: None,
@@ -836,6 +840,7 @@ fn apply_entry(state: &mut Loaded, at: usize) {
         }
         EntryBody::SessionSettings { model: Some(model) } => state.model = model.clone(),
         EntryBody::SessionRoots { attached } => state.roots = attached.clone(),
+        EntryBody::SessionLevel { level } => state.level = Some(*level),
         EntryBody::TurnStarted { turn, .. } => {
             state.open_turn = Some(turn.clone());
             state.open_asks.clear();

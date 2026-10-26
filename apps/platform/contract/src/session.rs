@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
-use crate::authority::{Grant, Right};
+use crate::authority::{Grant, PermissionLevel, Right};
 use crate::harness::SpentTokens;
 use crate::manifest::ChatIconRole;
 use crate::models::EffectiveModel;
@@ -711,6 +711,10 @@ pub enum EntryBody {
     },
     #[serde(rename = "session.roots")]
     SessionRoots { attached: Vec<SessionRoot> },
+    /// The level the session's turns run at from here on, written as a
+    /// turn starts at a level other than the one the log last holds.
+    #[serde(rename = "session.level")]
+    SessionLevel { level: PermissionLevel },
     #[serde(rename = "turn.started")]
     TurnStarted {
         turn: String,

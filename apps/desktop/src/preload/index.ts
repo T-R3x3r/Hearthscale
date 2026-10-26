@@ -132,6 +132,10 @@ if (overlay) {
   });
 }
 
+/** The window's listeners to the offline switch, which only this window
+ *  sets. */
+const offlineHeard = new Set<(on: boolean) => void>();
+
 /** Calls `fn` with the arguments of every message on a channel. Returns
  *  the way to stop listening. */
 function subscribe<A extends unknown[]>(channel: string, fn: (...args: A) => void): () => void {
@@ -238,7 +242,18 @@ const bridge = {
       mode: 'read' | 'read-write',
     ): Promise<Mount | null> => ipcRenderer.invoke('hs:view:pick-root', app, purpose, shape, mode),
     offline: (): Promise<boolean> => ipcRenderer.invoke('hs:views:offline'),
-    setOffline: (on: boolean): Promise<void> => ipcRenderer.invoke('hs:views:set-offline', on),
+    setOffline: async (on: boolean): Promise<void> => {
+      await ipcRenderer.invoke('hs:views:set-offline', on);
+      for (const heard of offlineHeard) heard(on);
+    },
+    /** Each change of the offline switch from now on; returns the way to
+     *  stop listening. */
+    onOffline: (fn: (on: boolean) => void): (() => void) => {
+      offlineHeard.add(fn);
+      return () => {
+        offlineHeard.delete(fn);
+      };
+    },
   },
   /** The browser data of apps: the apps whose views or pages ran here;
    *  those of them the platform holds no more, neither installed nor left

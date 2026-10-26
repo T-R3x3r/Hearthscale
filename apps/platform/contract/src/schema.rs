@@ -24,7 +24,7 @@ use crate::catalogue::{
     MarketListing, MarketRefresh, MentionGroup, MentionResult, MentionSearch, PickedFiles,
     ProjectRecord, ReaderClaim, SystemOpen, ThemeManifest,
 };
-use crate::connectors::{AppSignIn, ConnectorInfo, ConnectorLogin, SecretSlot};
+use crate::connectors::{AppServerInfo, AppSignIn, ConnectorInfo, ConnectorLogin, SecretSlot};
 use crate::consent::LevelState;
 use crate::events::{AttachedHello, PlatformEvent, SettingsPatch, SurfaceResult};
 use crate::files::{
@@ -328,6 +328,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<MemoryState>,
     SchemaGenerator::subschema_for::<LevelState>,
     SchemaGenerator::subschema_for::<ConnectorInfo>,
+    SchemaGenerator::subschema_for::<AppServerInfo>,
     SchemaGenerator::subschema_for::<ConnectorLogin>,
     SchemaGenerator::subschema_for::<SecretSlot>,
     SchemaGenerator::subschema_for::<AppSignIn>,

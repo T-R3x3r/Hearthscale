@@ -518,21 +518,26 @@ impl Market {
     }
 
     /// Installs every catalogue version that differs from the folder this
-    /// machine took, one after another; a failure is a log line and the
-    /// next one still runs.
+    /// machine took, an app's or a connector's, one after another; a
+    /// failure is a log line and the next one still runs.
     async fn apply_updates(&self) {
         let installed = self.cache().installed.clone();
         for id in installed {
             let Some(MarketEntry::Package(package)) = self.entry(&id) else {
                 continue;
             };
-            if package.kind == ManifestKind::Connector {
-                continue;
-            }
-            let Some(record) = self.options.catalogue.record(&id) else {
+            let connector = package.kind == ManifestKind::Connector;
+            let version = if connector {
+                self.options.mcp.connector_version(&id)
+            } else {
+                self.options
+                    .catalogue
+                    .record(&id)
+                    .map(|record| record.manifest.version)
+            };
+            let Some(version) = version else {
                 continue;
             };
-            let version = record.manifest.version;
             if version == package.artifact.version || self.installing().contains(&id) {
                 continue;
             }
@@ -540,10 +545,13 @@ impl Market {
                 "{id} {version} is installed and the catalogue lists {}",
                 package.artifact.version
             ));
-            if let Err(e) = self
-                .install_artifact(&package, PrincipalRef::Core, false)
-                .await
-            {
+            let updated = if connector {
+                self.install_connector(&package, PrincipalRef::Core).await
+            } else {
+                self.install_artifact(&package, PrincipalRef::Core, false)
+                    .await
+            };
+            if let Err(e) = updated {
                 self.log(&format!("updating {id} failed: {e}"));
             }
         }
@@ -641,8 +649,8 @@ impl Market {
     }
 
     /// Whether the catalogue lists another version of an installed
-    /// connector than its folder holds: the catalogue never rewrites what
-    /// is configured, so a difference is a line on the connector's page.
+    /// connector than its folder holds, a line on the connector's page
+    /// until the update run installs it.
     pub fn connector_changed(&self, id: &str, version: &str) -> bool {
         let cache = self.cache();
         if !cache.installed.iter().any(|i| i == id) {

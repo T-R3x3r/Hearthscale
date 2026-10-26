@@ -35,6 +35,7 @@ impl SessionLog for SessionStore {
             last_turn: state.last_turn.clone(),
             spent: state.spent,
             roots: state.roots.clone(),
+            level: state.level,
             read_paths: state.read_paths.clone(),
             descriptions: state.descriptions.clone(),
             fold: state.fold,

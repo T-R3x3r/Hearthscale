@@ -108,6 +108,7 @@ pub fn connector_config(manifest: &Manifest) -> Result<ConnectorConfig, String> 
         endpoints: None,
         client_id: None,
         scope: None,
+        oauth: None,
     };
     match server {
         McpServerDeclaration::Remote(remote) => {
@@ -115,6 +116,11 @@ pub fn connector_config(manifest: &Manifest) -> Result<ConnectorConfig, String> 
                 url: remote.url.clone(),
                 headers: None,
             };
+            if let Some(oauth) = &remote.oauth {
+                config.client_id = Some(oauth.client_id.clone());
+                config.scope = oauth.scopes.as_ref().map(|scopes| scopes.join(" "));
+                config.oauth = Some(oauth.endpoints.clone());
+            }
         }
         McpServerDeclaration::Bundled(bundled) => {
             config.transport = ConnectorTransport::Stdio {
@@ -379,6 +385,12 @@ impl Connectors {
         }));
     }
 
+    /// The version of the package a connector's folder holds; none for a
+    /// connector configured by address, or a folder that does not read.
+    pub fn version_of(&self, id: &str) -> Option<String> {
+        self.package_of(id).ok().flatten().map(|p| p.version)
+    }
+
     /// The package a connector's folder holds; none for a folder with no
     /// `app.json`, as a connector configured by address has.
     fn package_of(&self, id: &str) -> Result<Option<HeldPackage>, String> {
@@ -578,6 +590,7 @@ impl Connectors {
             tools,
             bindings: self.bindings_of(id),
             registry_changed: registry_changed.then_some(true),
+            version: package.as_ref().map(|p| p.version.clone()),
             icon: package.and_then(|p| p.icon),
             config,
         })
@@ -1275,6 +1288,7 @@ impl Connectors {
                 app: app.to_string(),
                 connector: connector.to_string(),
                 disabled: None,
+                loaded: None,
             });
             // Attaching is the consent to the tools listed now; before the
             // server lists them, the app pins none, and takes the first
@@ -1334,6 +1348,34 @@ impl Connectors {
     /// the connector's tools and keeps the attachment and its pins; on, it
     /// decides on the tools that changed meanwhile. False when the
     /// connector is not attached to the app.
+    /// Keeps a connector's tools in every request of an app's agent, or
+    /// leaves them to the bridge; answers whether the connector is attached
+    /// to the app.
+    pub fn set_loaded(&self, app: &str, connector: &str, loaded: bool) -> bool {
+        {
+            let mut grants = locked(&self.grants);
+            let Some(binding) = grants
+                .bindings
+                .iter_mut()
+                .find(|b| b.app == app && b.connector == connector)
+            else {
+                return false;
+            };
+            binding.loaded = loaded.then_some(True);
+        }
+        self.save_grants();
+        self.emit_changed(connector);
+        true
+    }
+
+    /// Whether an app's agent carries a connector's tools as its own.
+    pub fn loaded(&self, app: &str, connector: &str) -> bool {
+        locked(&self.grants)
+            .bindings
+            .iter()
+            .any(|b| b.app == app && b.connector == connector && b.loaded.is_some())
+    }
+
     pub fn set_disabled(&self, app: &str, connector: &str, disabled: bool) -> bool {
         {
             let mut grants = locked(&self.grants);

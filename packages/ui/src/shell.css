@@ -2916,9 +2916,14 @@
 }
 
 .hs-fork-origin,
-.hs-tail-mark {
+.hs-tail-mark,
+.hs-level-mark {
   display: flex;
   margin: var(--space) 0;
+}
+
+.hs-level-mark[data-level='bypass'] .hs-thread-mark-text {
+  color: var(--bad);
 }
 
 .hs-compaction {
@@ -9529,20 +9534,6 @@ a.hs-docs-card:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space);
-}
-
-/* An app's state on the card that enables it, in the state's hue. */
-.hs-app-state[data-tone='ok'] {
-  color: var(--ok);
-}
-.hs-app-state[data-tone='mut'] {
-  color: var(--mut);
-}
-.hs-app-state[data-tone='warn'] {
-  color: var(--warn);
-}
-.hs-app-state[data-tone='bad'] {
-  color: var(--bad);
 }
 
 /* The facts an update added, listed under the question they raise. */

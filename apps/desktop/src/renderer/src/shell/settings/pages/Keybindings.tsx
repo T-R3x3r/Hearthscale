@@ -2,7 +2,7 @@
  * The shell's shortcuts, each rebindable in place: click the key, press a
  * combination, done. A clash blocks the save and offers one remedy inline.
  */
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   Button,
   CloseGlyph,
@@ -16,10 +16,11 @@ import {
   SettingsSection,
   Tip,
 } from '@hearthscale/ui';
-import { COMMANDS } from '../../../../../shared/commands.ts';
+import { useShell } from '../../context.ts';
 import {
   COMPOSER_KEYS,
   bindingOf,
+  commandList,
   comboFromEvent,
   displayCombo,
   modifiersOf,
@@ -31,6 +32,8 @@ import {
 
 export function KeybindingsPage() {
   const overrides = useKeybindingOverrides();
+  const { apps } = useShell().platform;
+  const commands = useMemo(() => commandList(apps), [apps]);
   const [filter, setFilter] = useState('');
   const [recording, setRecording] = useState<string | null>(null);
   const [held, setHeld] = useState<string[]>([]);
@@ -53,7 +56,7 @@ export function KeybindingsPage() {
         setHeld(modifiersOf(e));
         return;
       }
-      const other = COMMANDS.find((c) => c.id !== recording && bindingOf(c.id) === combo);
+      const other = commands.find((c) => c.id !== recording && bindingOf(c.id) === combo);
       if (other) setClash({ id: recording, combo, other: other.id });
       else setBinding(recording, combo);
       setRecording(null);
@@ -66,10 +69,10 @@ export function KeybindingsPage() {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keyup', onUp, true);
     };
-  }, [recording]);
+  }, [recording, commands]);
 
   const q = filter.trim().toLowerCase();
-  const rows = COMMANDS.filter((c) => {
+  const rows = commands.filter((c) => {
     if (!q) return true;
     const combo = bindingOf(c.id, overrides);
     return (
@@ -162,7 +165,7 @@ export function KeybindingsPage() {
                   title={
                     <span className="hs-key-clash">
                       {displayCombo(rowClash.combo)} is already used by{' '}
-                      {COMMANDS.find((x) => x.id === rowClash.other)?.title ?? rowClash.other}.
+                      {commands.find((x) => x.id === rowClash.other)?.title ?? rowClash.other}.
                     </span>
                   }
                   actions={

@@ -134,51 +134,10 @@ person's decision or on a step outside the repository.
 
 ## The app platform
 
-- **An app that needs a model that is not installed.** When no model
-  covers the kind an app's agent or job asks for, the platform refuses
-  and tells the person to pick another one; nothing offers to install
-  one. With the person's yes, the platform installs a model on this
-  computer's Server, or sends an install request to a paired Server,
-  whose request inbox (`hearthd requests`, `/control/plans`) exists and
-  has no sender.
-- **MCP apps: sign-ins and changed tools.** An app's remote MCP server gets
-  no sign-in, and no review follows when it changes its tools after the
-  enable card; a connector has both.
-- **A connector's own client id and endpoints.** A manifest's remote `mcp`
-  entry takes only `url`, and a connector signs in only where its server
-  publishes OAuth metadata, so a server that publishes none, such as
-  GitHub's, cannot sign in.
-- **Updates for installed connectors.** The Marketplace page reads versions
-  only from app records, so an installed connector shows no Update there,
-  and the automatic update run skips connectors.
-- **Signing an app in from the CLI.** `hearthscale connector login` signs a
-  connector in on a computer with no desktop window; no command does that
-  for an app, so on a computer with only the CLI an app's
-  `ctx.oauth.login` cannot finish. A `hearthscale app login` would take the
-  card, open the browser and take the callback, as `connector login` does.
-- **"Always loaded" connectors.** A connector's tools reach an agent only
-  through the bridge's `tool_search` and `tool_call`; no connector's tools
-  are in the request's own tools.
-- **Pictures from the network in a form.** A form's choice or resource
-  whose picture is an `https:` address shows the field's own mark: the
-  shell draws only `data:` pictures, and nothing limits a network picture to
-  the hosts the app declares.
-- **A key for an app's surface.** No command or key opens a surface an app
-  places in a tab, such as the Files app's or the Terminal app's.
-- **More kinds of file opened from a view.** `openai/files/open` opens in
-  the system's app only the kinds `file-kinds.ts` marks as opening, so no
-  archive, older Office document or source file opens there.
-- **The Bypass all permissions mark on the rail.** An app at Bypass all
-  permissions shows no mark on its rail plate.
-- **The level of each turn in the transcript.** A turn records no
-  permission level, so the transcript cannot show the level a turn ran at;
-  only the composer shows the app's level.
-- **A turn's budget on screen.** No surface shows how much of its budget
-  the running turn has left; the context ring shows what the whole
-  conversation spent.
-- **One state table for the enable card and the App page.** `EnableCard`
-  copies the App settings page's state words and facts, and draws them with
-  its own `hs-app-state` class in place of `StatusWord`.
+- **A level change inside a running turn in the transcript.** The log
+  records the level a conversation's turns run at as each turn starts, and
+  the transcript marks where it changes; a change while a turn runs shows
+  only from the next turn, though the calls after it ran at the new level.
 
 ## First-party apps, in their own repositories
 

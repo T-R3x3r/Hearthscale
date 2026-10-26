@@ -125,12 +125,16 @@ sensors/     the broker of the person's sensors and actions: the
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over
              Streamable HTTP; the connectors, installed once and attached
-             per app, with their pins and the review of tools that change;
-             an app's own `mcp` servers; the OAuth of the http connectors
-             and of the apps' sign-ins (`ctx.oauth`); the catalogue entries
-             of their tools, the calls of them, their `ui://` views, the
-             routes under /connectors and /apps/login, and a server read
-             once, outside any connection, for `hearthscale import`
+             per app, with their pins and the review of tools that change,
+             and kept loaded for an app's agent where the person says so;
+             an app's own `mcp` servers, with their sign-ins and the review
+             of their changed tools in `app-servers.json`; the OAuth of the
+             http connectors, from their discovery or their package's own
+             endpoints, and of the apps' sign-ins (`ctx.oauth`); the
+             catalogue entries of their tools, the calls of them, their
+             `ui://` views, the routes under /connectors, /apps/login and
+             /apps/:id/servers, and a server read once, outside any
+             connection, for `hearthscale import`
 account/     the account link and the routes under /account: the state
              answered offline, a link signed with the machine's iroh key
              and proved with PKCE, its poll until the approval, the device

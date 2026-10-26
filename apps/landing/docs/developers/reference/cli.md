@@ -17,6 +17,7 @@ Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-
 | `hearthscale level [app] [level] [--confirm]`                | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                               |
 | `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer. `cancel` stops a link that waits for approval.                                               |
 | `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window. See [connector login](#connector-login).                                                          |
+| `hearthscale app login <app>`                                | Signs an app in to its service from a computer with no desktop window. See [app login](#app-login).                                                            |
 | `hearthscale chat <text>`                                    | Runs one completion on the model of the chat role, and streams it to the terminal.                                                                             |
 | `hearthscale dev [dir]`                                      | Links an app folder into the daemon, and links it again on every save.                                                                                         |
 | `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Standalone.**                                                                |
@@ -65,6 +66,17 @@ Only HTTP connectors support this command. It uses the sign-in flow offered by t
 
 - **In the browser.** The terminal displays the same approval request as the sign-in card. An open desktop window shows the card as well, and the first answer counts. Then the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this computer. If the redirect never arrives, the command fails with `the browser never came back`.
 - **With a code.** If the server offers a device code, the command asks nothing and opens no browser. It prints `open <address> and enter the code <code>` and `the daemon finishes the sign-in when the server confirms the code`, and exits. The daemon finishes the sign-in once you enter the code at that address.
+
+## Sign in an app (`app login`) {#app-login}
+
+```text
+waiting for mail-sorter to ask for a sign-in
+Sign mail-sorter in to https://accounts.example.com? [y/N] y
+sign in at https://accounts.example.com/authorize?response_type=code&client_id=…
+mail-sorter is signed in to https://accounts.example.com
+```
+
+The command waits for the app's sign-in card, which the app raises when its backend calls `ctx.oauth.login`. The terminal asks the same question as the card; an open desktop window shows the card as well, and the first answer counts. Then the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this computer. A no ends the sign-in and the command exits with 1.
 
 ## Package a release (`pack`) {#pack}
 

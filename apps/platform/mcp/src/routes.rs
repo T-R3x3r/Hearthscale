@@ -76,6 +76,9 @@ pub fn routes(mcp: Arc<Mcp>, hosts: Arc<Hosts>) -> Router {
         .route("/apps/login/{login}/start", post(app_login_start))
         .route("/apps/login/{login}/callback", post(app_login_callback))
         .route("/apps/{id}/logins", get(app_logins))
+        .route("/apps/{id}/servers", get(app_servers))
+        .route("/apps/{id}/servers/login", post(app_servers_login))
+        .route("/apps/{id}/servers/review", post(app_servers_review))
         .route("/apps/{id}/logout", post(app_logout))
         .route("/apps/{id}/secrets", get(app_secrets).put(set_app_secrets))
         .with_state(Arc::new(Routes { mcp, hosts }))
@@ -378,16 +381,26 @@ async fn switch(State(mcp): State<Shared>, Param(id): Param<String>, body: Bytes
     else {
         return refused(ErrorCode::Invalid, "app is required");
     };
-    let Some(disabled) = body.get("disabled").and_then(Value::as_bool) else {
-        return refused(ErrorCode::Invalid, "disabled is a boolean");
+    let disabled = body.get("disabled").and_then(Value::as_bool);
+    let loaded = body.get("loaded").and_then(Value::as_bool);
+    let (attached, answer) = match (disabled, loaded) {
+        (Some(disabled), None) => (
+            mcp.connectors.set_disabled(app, &id, disabled),
+            json!({ "disabled": disabled }),
+        ),
+        (None, Some(loaded)) => (
+            mcp.connectors.set_loaded(app, &id, loaded),
+            json!({ "loaded": loaded }),
+        ),
+        _ => return refused(ErrorCode::Invalid, "disabled or loaded is a boolean"),
     };
-    if !mcp.connectors.set_disabled(app, &id, disabled) {
+    if !attached {
         return refused(
             ErrorCode::NotFound,
             format!("the connector {id} is not attached to {app}"),
         );
     }
-    Json(json!({ "disabled": disabled })).into_response()
+    Json(answer).into_response()
 }
 
 async fn tool_switch(
@@ -529,6 +542,34 @@ async fn app_login_callback(
         Ok(()) => Json(json!({ "signedIn": true })).into_response(),
         Err(refusal) => refusal.into_response(),
     }
+}
+
+/// The MCP servers an app's manifest names, with their states and the
+/// tools the app waits to take.
+async fn app_servers(State(mcp): State<Shared>, Param(id): Param<String>) -> Response {
+    match mcp.servers.info(&id) {
+        Some(servers) => Json(servers).into_response(),
+        None => refused(ErrorCode::NotFound, format!("no app \"{id}\"")),
+    }
+}
+
+/// Signs the app in at the issuer of each remote server that waits for a
+/// sign-in; the answer comes once each card closed.
+async fn app_servers_login(State(mcp): State<Shared>, Param(id): Param<String>) -> Response {
+    match mcp.servers.sign_in(&id).await {
+        Ok(signed_in) => Json(json!({ "signedIn": signed_in })).into_response(),
+        Err(words) => refused(ErrorCode::Refused, words),
+    }
+}
+
+/// The app decides again on the tools its servers changed.
+async fn app_servers_review(State(mcp): State<Shared>, Param(id): Param<String>) -> Response {
+    if mcp.catalogue.record(&id).is_none() {
+        return refused(ErrorCode::NotFound, format!("no app \"{id}\""));
+    }
+    let servers = mcp.servers.clone();
+    tokio::spawn(async move { servers.decide(&id).await });
+    StatusCode::ACCEPTED.into_response()
 }
 
 async fn app_logins(State(mcp): State<Shared>, Param(id): Param<String>) -> Response {

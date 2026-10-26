@@ -1,7 +1,8 @@
 /**
  * The rail at the window's left edge: the mark at the top, a square plate
- * for each app with its name in a floating tip, the system ladder folded at
- * its foot, and the Marketplace press at the bottom. A plate dragged along
+ * for each app with its name in a floating tip and a warning mark while it
+ * is at Bypass all permissions, the system ladder folded at its foot, and
+ * the Marketplace press at the bottom. A plate dragged along
  * the rail lifts, the others make room, and it settles into its new place;
  * a right click on a plate opens its app's menu. Each plate and press is a
  * button the keyboard reaches and presses with Enter or Space.
@@ -10,7 +11,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { tokenMs } from '../motion/motion.js';
 import { pointerDrag } from '../pointerDrag.js';
 import { pressOnKey } from '../press.js';
-import { MarketGlyph } from '../shell-icons.js';
+import { LevelBypassGlyph, MarketGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { Ladder } from './Ladder.js';
 import type { RailProps } from './types.js';
@@ -110,14 +111,18 @@ export function Rail(props: RailProps) {
         {apps.map((app, i) => {
           const lit = active === app.id;
           const lifted = lift?.id === app.id;
-          const { hover, tip } = tips(app.id, lift ? undefined : app.name);
+          const { hover, tip } = tips(
+            app.id,
+            lift ? undefined : app.name,
+            app.bypass ? 'Bypass all permissions' : undefined,
+          );
           return (
             <span
               key={app.id}
               className={`${lit ? 'hs-boxact' : 'hs-hovbox'} hs-sidebar-rail-item hs-rail-plate`}
               role="button"
               tabIndex={0}
-              aria-label={app.name}
+              aria-label={app.bypass ? `${app.name}, Bypass all permissions` : app.name}
               aria-pressed={lit}
               data-active={lit ? 'true' : undefined}
               data-lifted={lifted ? 'true' : undefined}
@@ -135,6 +140,11 @@ export function Rail(props: RailProps) {
               {...hover}
             >
               <span className="hs-sidebar-rail-mark">{app.mark}</span>
+              {app.bypass && (
+                <span className="hs-rail-plate-bypass">
+                  <LevelBypassGlyph size={12} />
+                </span>
+              )}
               {tip}
             </span>
           );

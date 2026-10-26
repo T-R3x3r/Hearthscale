@@ -297,6 +297,7 @@ fn draft(app: &str, project: Option<String>, model: Option<String>) -> SessionSt
         last_turn: None,
         spent: SpentTokens::default(),
         roots: Vec::new(),
+        level: None,
         read_paths: HashSet::new(),
         descriptions: HashMap::new(),
         fold: None,
@@ -1360,6 +1361,7 @@ impl Harness {
         let block = turn_block(&facts);
         let t = thresholds_of(card.context_tokens, held.prefix.tokens());
         let (_, _, history) = self.view_of(session, &state, &card, &held, &t, &block)?;
+        let running = self.turns().active.contains_key(session);
         Ok(HarnessView {
             model: card.id.clone(),
             context_tokens: card.context_tokens,
@@ -1381,6 +1383,7 @@ impl Harness {
                 rounds: state.spent.rounds,
             },
             roots: held.roots.clone(),
+            budget: running.then(|| self.budgets.of(session)).flatten(),
         })
     }
 
@@ -1815,6 +1818,19 @@ impl Harness {
                 .filter(|t| names.contains(&t.definition.name))
                 .map(|t| Arc::new(Tool::remote(t))),
         );
+        // The connectors the person keeps loaded for an agent that names the
+        // bridge add their tools as the agent's own; a name the agent's
+        // tools already hold stays theirs.
+        if bridged {
+            for entry in self.ports.capabilities.loaded(app) {
+                if tools.iter().any(|t| t.name() == entry.name) {
+                    continue;
+                }
+                if let Ok(tool) = self.ports.tools.of(&entry) {
+                    tools.push(Arc::new(Tool::remote(tool)));
+                }
+            }
+        }
         // A program's tools come last: their description names the others.
         let carried = tools.clone();
         tools.extend(
@@ -2089,6 +2105,15 @@ impl Harness {
         let mut batch: Option<Vec<Pending>> = None;
         match &resume {
             None => {
+                let level = self.ports.policy.level(&app);
+                if state.level != Some(level) {
+                    let entry = self.ports.sessions.append(
+                        session,
+                        EntryBody::SessionLevel { level },
+                        core_options(origin, false),
+                    )?;
+                    self.emit_entry(entry);
+                }
                 let entry = self.ports.sessions.append(
                     session,
                     EntryBody::TurnStarted {

@@ -6,12 +6,14 @@
  * `<shared>/keybindings.json`.
  */
 import { useSyncExternalStore } from 'react';
+import type { AppRecord } from '@hearthscale/contract';
 import {
   COMMANDS,
   bindingIn,
   comboOf,
   commandIn,
   modifierNames,
+  surfaceCommand,
   type KeyPress,
 } from '../../../shared/commands.ts';
 import { settingChanged } from './telemetry.ts';
@@ -72,6 +74,25 @@ function snapshot(): Record<string, string | null> {
 
 export function useKeybindingOverrides(): Record<string, string | null> {
   return useSyncExternalStore(subscribe, snapshot);
+}
+
+/** Every command the person binds: the fixed ones, then one for each
+ *  surface an enabled app places in the rail or a tab. */
+export function commandList(apps: AppRecord[]): { id: string; title: string }[] {
+  const surfaces = apps
+    .filter((app) => app.state === 'enabled')
+    .flatMap((app) =>
+      (app.manifest.surfaces ?? [])
+        .filter((s) => s.placements.includes('rail') || s.placements.includes('tab'))
+        .map((s) => ({
+          id: surfaceCommand(app.id, s.id),
+          title:
+            s.title === app.manifest.name
+              ? `Open ${s.title}`
+              : `Open ${app.manifest.name}: ${s.title}`,
+        })),
+    );
+  return [...COMMANDS, ...surfaces];
 }
 
 /** The combination bound to a command: the override when the file names

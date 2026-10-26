@@ -510,54 +510,57 @@ struct HuggingFaceRef {
 /// row the catalogue document carries, as soon as the task is spawned;
 /// Progress rides the residency frame. Every file requires a published
 /// checksum and enough free disk space before its download starts.
-async fn local_models_pull(
-    State(state): State<SharedState>,
-    Json(req): Json<PullRequest>,
-) -> Response {
-    let model = match (req.catalogue, req.hf) {
-        (Some(id), None) => match state.model(&id) {
-            Some(model) => model,
-            None => {
-                return error(
-                    StatusCode::NOT_FOUND,
-                    fail("model_unknown", format!("no model named {id}")),
-                )
-            }
-        },
-        (None, Some(hf)) => {
-            match crate::huggingface::record(
-                &state.http,
-                &hf.repo,
-                &hf.file,
-                hf.projector.as_deref(),
-                &hf.companions,
-                pipelines(&state).as_deref(),
+/// The model a pull or a plan names: a row of this Server's catalogue, a
+/// packed row with its archive, or a Hugging Face file.
+async fn requested_model(
+    state: &SharedState,
+    catalogue: Option<String>,
+    hf: Option<HuggingFaceRef>,
+) -> Result<crate::library::ModelRecord, Response> {
+    let model = match (catalogue, hf) {
+        (Some(id), None) => state.model(&id).ok_or_else(|| {
+            error(
+                StatusCode::NOT_FOUND,
+                fail("model_unknown", format!("no model named {id}")),
             )
-            .await
-            {
-                Ok(model) => model,
-                Err(e) => return refuse(e),
-            }
-        }
+        })?,
+        (None, Some(hf)) => crate::huggingface::record(
+            &state.http,
+            &hf.repo,
+            &hf.file,
+            hf.projector.as_deref(),
+            &hf.companions,
+            pipelines(state).as_deref(),
+        )
+        .await
+        .map_err(refuse)?,
         _ => {
-            return error(
+            return Err(error(
                 StatusCode::BAD_REQUEST,
                 fail(
                     "model_unknown",
-                    "a pull names a catalogue row or a Hugging Face file",
+                    "a request names a catalogue row or a Hugging Face file",
                 ),
-            )
+            ))
         }
     };
     if model.source.kind == "github-release"
         && !model.files.iter().any(|file| file.part == "archive")
     {
-        match crate::model_packs::record(&state.http, &model.id).await {
-            Ok(packed) => start_model_pull(&state, packed).await,
-            Err(e) => refuse(e),
-        }
-    } else {
-        start_model_pull(&state, model).await
+        return crate::model_packs::record(&state.http, &model.id)
+            .await
+            .map_err(refuse);
+    }
+    Ok(model)
+}
+
+async fn local_models_pull(
+    State(state): State<SharedState>,
+    Json(req): Json<PullRequest>,
+) -> Response {
+    match requested_model(&state, req.catalogue, req.hf).await {
+        Ok(model) => start_model_pull(&state, model).await,
+        Err(refused) => refused,
     }
 }
 
@@ -1595,13 +1598,16 @@ struct PrepareRequest {
     /// The build of the model's family the owner needs; the family's
     /// selected or default build when absent.
     runtime: Option<crate::plans::RuntimeRef>,
+    /// A row of this Server's catalogue; a Hugging Face file when absent.
+    catalogue: Option<String>,
     #[serde(flatten)]
-    hf: HuggingFaceRef,
+    hf: Option<HuggingFaceRef>,
 }
 
-/// The plan for a Hugging Face file on this machine: the runtime that
-/// runs it, whether that runtime must be installed, and what the whole
-/// of it costs. Nothing is written until the plan is approved.
+/// The plan for a catalogue row or a Hugging Face file on this machine:
+/// the runtime that runs it, whether that runtime must be installed, and
+/// what the whole of it costs. Nothing is written until the plan is
+/// approved.
 async fn local_plans_prepare(
     State(state): State<SharedState>,
     Json(req): Json<PrepareRequest>,
@@ -1610,19 +1616,9 @@ async fn local_plans_prepare(
 }
 
 async fn prepare_plan(state: &SharedState, requester: &str, req: PrepareRequest) -> Response {
-    let hf = req.hf;
-    let model = match crate::huggingface::record(
-        &state.http,
-        &hf.repo,
-        &hf.file,
-        hf.projector.as_deref(),
-        &hf.companions,
-        pipelines(state).as_deref(),
-    )
-    .await
-    {
+    let model = match requested_model(state, req.catalogue, req.hf).await {
         Ok(model) => model,
-        Err(e) => return refuse(e),
+        Err(refused) => return refused,
     };
     if let Some(runtime) = &req.runtime {
         if let Err(e) = list_build(state, &model.engine, runtime).await {

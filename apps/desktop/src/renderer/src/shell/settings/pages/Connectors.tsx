@@ -6,7 +6,7 @@
  * folder. Which page shows is the caller's, so the breadcrumb can name it.
  */
 import { useCallback, useContext, useEffect, useState } from 'react';
-import type { AppRecord, Ask, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
+import type { AppRecord, Ask, ConnectorInfo } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   Button,
@@ -21,11 +21,9 @@ import {
   SettingsSection,
   SettingsSelect,
   ShellConfirm,
-  StatusWord,
   TextInput,
   ToggleRow,
   TrashGlyph,
-  type StatusTone,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
@@ -34,25 +32,7 @@ import { browserSignIn } from '../../sign-in.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { SecretsSection } from '../SecretsSection.tsx';
-
-const STATE: Record<ConnectorState, [string, StatusTone]> = {
-  connected: ['Connected', 'ok'],
-  connecting: ['Connecting', 'dim'],
-  disabled: ['Disconnected', 'dim'],
-  needs_auth: ['Not signed in', 'warn'],
-  needs_client_registration: ['Cannot sign in', 'warn'],
-  failed: ['Failed', 'bad'],
-  unavailable: ['Not available', 'bad'],
-};
-
-function StateWord({ state }: { state: ConnectorState }) {
-  const [words, tone] = STATE[state];
-  return (
-    <StatusWord tone={tone} live={state === 'connecting'}>
-      {words}
-    </StatusWord>
-  );
-}
+import { ServerStateWord } from '../ServerState.tsx';
 
 /** The names of the apps a connector is attached to. */
 function usedBy(c: ConnectorInfo, apps: AppRecord[]): string[] {
@@ -215,7 +195,7 @@ export function ConnectorsPage({
             </span>
           }
           name={c.config.name}
-          sub={<StateWord state={c.state} />}
+          sub={<ServerStateWord state={c.state} />}
         />
         {noticeLine}
         {c.error && <SettingsNote tone="bad">{c.error}</SettingsNote>}
@@ -223,15 +203,14 @@ export function ConnectorsPage({
           <SettingsCard>
             <InfoRow
               id="reinstall"
-              title="The Marketplace changed this connector"
-              sub="Install it again to take the change."
+              title="The Marketplace lists a new version"
               value={
                 <Button
                   variant="primary"
                   disabled={busy !== null}
                   onClick={() => void act('reinstall', () => client.market.install(id))}
                 >
-                  {label('reinstall', 'Re-install')}
+                  {label('reinstall', 'Update')}
                 </Button>
               }
             />
@@ -435,7 +414,7 @@ export function ConnectorsPage({
                   )}
                 </>
               }
-              value={<StateWord state={c.state} />}
+              value={<ServerStateWord state={c.state} />}
               onOpen={() => onOpen(c.config.id)}
             />
           );

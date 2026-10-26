@@ -75,14 +75,14 @@ impl Mcp {
         let connectors = Connectors::new(ConnectorsOptions {
             data_root: options.data_root.clone(),
             secrets: options.secrets,
-            asks: options.asks,
-            levels: options.levels,
-            reviewer: options.reviewer,
-            authority: options.authority,
+            asks: options.asks.clone(),
+            levels: options.levels.clone(),
+            reviewer: options.reviewer.clone(),
+            authority: options.authority.clone(),
             log: options.log.clone(),
             fence: options.fence.clone(),
             servers: options.servers.clone(),
-            emit: options.emit,
+            emit: options.emit.clone(),
             market: market.clone(),
         });
         connectors.init()?;
@@ -92,8 +92,15 @@ impl Mcp {
             servers: options.servers,
             secrets: options.app_secrets,
             app_data_dir: options.data_root.join("app-data"),
+            file: options.data_root.join("app-servers.json"),
+            logins: options.logins.clone(),
+            asks: options.asks,
+            levels: options.levels,
+            reviewer: options.reviewer,
+            authority: options.authority,
+            emit: options.emit,
             log: options.log,
-        });
+        })?;
         Ok(Arc::new(Mcp {
             connectors,
             servers,

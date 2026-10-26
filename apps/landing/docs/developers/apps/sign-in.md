@@ -56,6 +56,8 @@ Cards and browser callbacks each have a ten-minute timeout. A conversation
 card raised with no window open waits for a window and an answer instead.
 Device codes expire when the service says. The tool timeout pauses while the
 card waits. Calls outside a tool show over the window and end if the backend stops.
+On a computer with no desktop window, the person answers the card and signs
+in with [`hearthscale app login <app>`](/docs/developers/reference/cli#app-login).
 
 ## Call the service's API {#call-the-service}
 

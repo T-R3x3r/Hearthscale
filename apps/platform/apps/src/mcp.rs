@@ -49,9 +49,14 @@ pub trait Mcp: Send + Sync {
     async fn app_stopped(&self, app: &str);
     /// Whether a connector of this id is configured.
     fn has_connector(&self, id: &str) -> bool;
+    /// Whether an app's agent carries a connector's tools as its own.
+    fn connector_loaded(&self, app: &str, connector: &str) -> bool;
     /// Whether a configured connector is switched on; none while there is
     /// no such connector.
     fn connector_enabled(&self, id: &str) -> Option<bool>;
+    /// The version of the package a connector's folder holds; none for a
+    /// connector configured by address.
+    fn connector_version(&self, id: &str) -> Option<String>;
     /// The folder a connector package of this id is unpacked into.
     fn connector_folder(&self, id: &str) -> PathBuf;
     /// Switches a connector off before its folder is replaced.
