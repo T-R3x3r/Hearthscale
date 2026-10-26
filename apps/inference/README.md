@@ -53,10 +53,13 @@ catalogue states the same plan for each present model (`memory` on the row:
 the figures and the words the dashboard and the picker show). The plan
 reads `llama-fit-params` (`fit.rs`) with the server's slots (four, sharing
 one cache, where none is set), and adds what no buffer line states: the
-graphics memory the process takes of its own on each device, the system
-memory the runtime takes of its own (learned per build and model from each
-load: the process's private bytes less its graphics memory less its
-buffers, kept in the measurement record), the prompt cache (`cache-ram`,
+graphics memory the process takes of its own on each device (the most any
+load without a projector showed per device, kept in the measurement record
+and read again at start), the system memory the runtime takes of its own
+(learned per build and model from each load: the process's private bytes
+less its graphics memory less its buffers, kept in the measurement record;
+before a build's first measured load, the bytes the build's files hold on
+disk), the prompt cache (`cache-ram`,
 half of what stays free beside the load) and the context checkpoints of a
 model with recurrent or sliding-window state (the Server sets
 `ctx-checkpoints` to the spacing the build publishes over the context, plus
@@ -83,12 +86,22 @@ A model goes by one label (`library::label`): each catalogue row carries
 it as `label`, the dashboard, the tray and the platform show it, and every
 word of the broker names the model by it. No client builds it again.
 
-Each catalogue row of a present language model states `fits`
-(`memory::roomy`): whether the computer holds the model's files and
-still leaves half of its system memory to the person's programs, the
-system and the platform. It weighs total memory only, never what is free
-at the moment, so it reads the same at every start; the platform's
-Automatic pick passes over a row that does not fit.
+`catalog.json` lists the models recommended for each kind of computer,
+the kind with the most graphics memory first: the Server takes the first
+entry whose `deviceMib` its largest graphics device meets (on a Mac, its
+shared memory) and answers that entry's model for each role, less one whose
+runtime this computer has none of, as `recommended` in `/control/models`.
+A first run downloads them, and the platform runs a kind on its recommended
+model while no role names one. Utility work runs on the chat choice, so the
+list names no utility model.
+
+Each catalogue row of a present language model states `cramped`
+(`memory::cramped_words`) where the computer cannot hold the model's files
+and still leave half of its system memory to the person's programs, the
+system and the platform (`memory::roomy`). It weighs total memory only,
+never what is free at the moment, so it reads the same at every start.
+Where nothing recommends a model, the platform's pick passes over a
+cramped row, and names its words when every row is cramped.
 
 Media jobs run on two lanes (`render.rs`): images and music on the first
 graphics device, speech and transcription on the CPU. A job follows a plan
@@ -108,7 +121,8 @@ one size alone it grows by the build's other models' steepest growth, and
 not at all where none shows: one job cannot show which part of what it
 held grows with its request. A model with no measured job takes its
 weights and the most the build's other models held beyond theirs; a
-build's first job plans its weights alone. Where the whole picture does
+build's first job plans its weights, and in system memory the bytes the
+build's files hold on disk. Where the whole picture does
 not get the graphics memory it needs now, the plan draws it in tiles;
 past that the job is refused before its process starts, in the words of
 a language model's load. While a job runs, `job.rs` holds its process to
@@ -127,7 +141,8 @@ for its turn and unloads every text model.
 
 `measurements.rs` appends one JSON line per load, completion and media job
 to `<data>/measurements.jsonl` (rotated at 8 MiB): load seconds with the
-planned and measured claims, prompt and answer speed from the engine's own
+planned and measured claims and the runtime's own memory beside its
+buffers, in system memory and on each device, prompt and answer speed from the engine's own
 `timings`, job seconds with the request's size, the plan and what the
 process held. No prompt, answer, file name or path. The broker weighs an eviction by the model's last measured load time.
 
@@ -200,7 +215,29 @@ lineage (`model_identity.rs` resolves publisher artwork from declared
 lineage, never from a name). Downloads pin a commit and verify digests;
 multi-file models need their complete companions. `local_import.rs` imports
 GGUF files from disk through a native picker, copying and hashing into
-managed storage. The Server marks a runtime **Unused** when it is installed,
+managed storage.
+
+`elsewhere.rs` lists the GGUF language models other apps keep: LM Studio,
+Ollama, Msty, Jan, GPT4All, the llama.cpp cache, and the Hugging Face hub
+cache where `huggingface_hub` keeps it on every system (`HF_HUB_CACHE`,
+else `hub` under `HF_HOME`, else `huggingface/hub` under `XDG_CACHE_HOME`
+or `~/.cache`). **Use in place** writes a row of source kind `elsewhere`
+whose file names its path (`ModelFile.at`); the Server reads the file there
+and never writes or removes it, and a delete removes only the row. A path
+the runtime preset cannot carry (`#`, `;`, a line break, a space at an
+edge) is refused at the link. Once the other app no longer keeps the file,
+the row is `unavailable` with the app's name and the path, the window
+offers only Delete, and a pull of the row is refused.
+
+A LoRA adapter is a row of role `adapter`: a GGUF whose `general.type` is
+`adapter` and `adapter.type` is `lora`. Import takes one, and the Hub
+listing names a file one by its own name (a `lora` segment and no
+`merged`); `write_record` checks the file's metadata either way. An adapter
+never loads, pins or serves on its own: a model's load settings name it
+(`loraAdapter`, the preset key `lora`), its architecture must be the
+model's, and it cannot be deleted while a model's settings name it.
+
+The Server marks a runtime **Unused** when it is installed,
 recommended by no default row and named by no model record and no plan.
 
 ## Interfaces

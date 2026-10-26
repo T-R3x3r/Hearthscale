@@ -45,7 +45,9 @@ If the model cannot fit, the refusal names the memory or configured limit and
 what to change. Check the estimate before loading in
 [My models](/docs/server/models/library#memory), the model's
 [Load settings](/docs/server/models/settings#load), or Hearthscale's model picker.
-First-load estimates can be low; later loads use measured runtime overhead.
+Before a runtime build's first load, the estimate counts the size of the
+build's files for the runtime's own memory; later loads use the measured
+overhead.
 
 ## Graphics and system memory {#split}
 

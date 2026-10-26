@@ -8,9 +8,16 @@
 
 use std::path::PathBuf;
 
-#[cfg(unix)]
-fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").expect("HOME is set"))
+/// The person's home folder as the system names it, `USERPROFILE` on
+/// Windows and `HOME` elsewhere; none where it names none.
+pub fn home() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let var = "USERPROFILE";
+    #[cfg(unix)]
+    let var = "HOME";
+    std::env::var_os(var)
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
 }
 
 /// The root every program of the family shares on this machine.
@@ -22,6 +29,7 @@ fn root_dir() -> PathBuf {
 #[cfg(target_os = "macos")]
 fn root_dir() -> PathBuf {
     home()
+        .expect("HOME is set")
         .join("Library")
         .join("Application Support")
         .join("Hearthscale")
@@ -31,7 +39,7 @@ fn root_dir() -> PathBuf {
 fn root_dir() -> PathBuf {
     std::env::var("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| home().join(".local").join("share"))
+        .unwrap_or_else(|_| home().expect("HOME is set").join(".local").join("share"))
         .join("hearthscale")
 }
 

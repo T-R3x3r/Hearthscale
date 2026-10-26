@@ -34,6 +34,7 @@ export function ModelsPage({
   installedIds,
   pendingIds,
   importIds,
+  linkedIds,
   visionModel,
   onModelSettings,
   onRuntime,
@@ -44,6 +45,7 @@ export function ModelsPage({
   installedIds: string[];
   pendingIds: string[];
   importIds: string[];
+  linkedIds: string[];
   visionModel: string | null;
   onModelSettings: (id: string) => void;
   /** Opens the Runtime page, where a family's builds are chosen and added. */
@@ -59,6 +61,7 @@ export function ModelsPage({
   const installed = new Set(installedIds);
   const incomplete = new Set(pendingIds);
   const imports = new Set(importIds);
+  const linked = new Set(linkedIds);
   const visionModels = models.filter(
     (model) =>
       model.capabilities.vision && (model.state === 'present' || model.state === 'resident'),
@@ -67,6 +70,7 @@ export function ModelsPage({
   const library = models.filter(
     (model) =>
       installed.has(model.id) ||
+      linked.has(model.id) ||
       incomplete.has(model.id) ||
       model.state === 'downloading' ||
       (!!model.reason && model.state === 'absent'),
@@ -175,6 +179,7 @@ export function ModelsPage({
                   </IconButton>
                 )}
                 {(installed.has(model.id) ||
+                  linked.has(model.id) ||
                   (incomplete.has(model.id) && model.state !== 'downloading')) && (
                   <IconButton
                     className="hs-model-hover-action"
@@ -202,7 +207,7 @@ export function ModelsPage({
                           : 'Load'}
                     </SettingsButton>
                   )}
-                {model.state === 'unavailable' && (
+                {model.state === 'unavailable' && installed.has(model.id) && (
                   <SettingsButton disabled={pending !== null} onClick={onRuntime}>
                     Choose a build
                   </SettingsButton>
@@ -310,9 +315,11 @@ export function ModelsPage({
           }}
         >
           <p className="hs-settings-note">
-            {imports.has(remove.id)
-              ? 'This removes the imported copies from your library. Your original files stay unchanged and can be imported again.'
-              : 'This removes the downloaded files from this computer. You can download the model again from Explore.'}
+            {linked.has(remove.id)
+              ? "This removes the model from your library. The Server never changes or deletes the other app's file."
+              : imports.has(remove.id)
+                ? 'This removes the imported copies from your library. Your original files stay unchanged and can be imported again.'
+                : 'This removes the downloaded files from this computer. You can download the model again from Explore.'}
           </p>
           {refusal?.id === remove.id && (
             <p className="hs-settings-note hs-model-error" role="alert">

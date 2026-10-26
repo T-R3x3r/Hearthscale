@@ -83,6 +83,7 @@ export function App() {
   const [installedIds, setInstalledIds] = useState<string[]>([]);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [importIds, setImportIds] = useState<string[]>([]);
+  const [linkedIds, setLinkedIds] = useState<string[]>([]);
   const [visionModel, setVisionModel] = useState<string | null>(null);
   const [surfaces, setSurfaces] = useState<SurfaceRow[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
@@ -194,6 +195,7 @@ export function App() {
       setInstalledIds(i.ids);
       setPendingIds(i.pendingIds);
       setImportIds(i.importIds);
+      setLinkedIds(i.linkedIds);
       setVisionModel(m.visionModel);
       setSurfaces(s);
       setAccount(a);
@@ -293,6 +295,7 @@ export function App() {
             installedIds={installedIds}
             pendingIds={pendingIds}
             importIds={importIds}
+            linkedIds={linkedIds}
             visionModel={visionModel}
             onModelSettings={openModelSettings}
             onRuntime={() => navigate('runtime')}

@@ -362,21 +362,24 @@ struct LoadRequest {
     config: LoadConfig,
 }
 
-/// The model files installed independently of runtime availability.
+/// The model files installed independently of runtime availability, the
+/// imported rows, and the rows that run another app's file in place.
 async fn local_models_installed(State(state): State<SharedState>) -> Response {
     let models = state.models();
-    let ids: Vec<&str> = models
-        .iter()
-        .filter(|model| crate::library::present(model))
-        .map(|model| model.id.as_str())
-        .collect();
-    let import_ids: Vec<&str> = models
-        .iter()
-        .filter(|model| model.source.kind == "local")
-        .map(|model| model.id.as_str())
-        .collect();
-    Json(json!({ "ids": ids, "pendingIds": state.pending_download_ids(), "importIds": import_ids }))
-        .into_response()
+    let ids = |keep: fn(&crate::library::ModelRecord) -> bool| -> Vec<&str> {
+        models
+            .iter()
+            .filter(|model| keep(model))
+            .map(|model| model.id.as_str())
+            .collect()
+    };
+    Json(json!({
+        "ids": ids(crate::library::present),
+        "pendingIds": state.pending_download_ids(),
+        "importIds": ids(|model| model.source.kind == "local"),
+        "linkedIds": ids(crate::elsewhere::linked),
+    }))
+    .into_response()
 }
 
 /// The model an import writes into the library.
@@ -409,7 +412,8 @@ async fn local_models_import(
 /// The language models other apps keep on this computer.
 async fn local_models_elsewhere(State(state): State<SharedState>) -> Response {
     match tokio::task::spawn_blocking(move || state.elsewhere()).await {
-        Ok(found) => Json(found).into_response(),
+        Ok(Ok(found)) => Json(found).into_response(),
+        Ok(Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
     }
 }

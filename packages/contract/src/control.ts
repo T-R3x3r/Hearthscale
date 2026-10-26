@@ -183,8 +183,6 @@ export interface ModelCatalog {
   /** The model the catalogue recommends for this computer for each role,
    *  by role; a first run downloads them. */
   recommended: Record<string, string>;
-  /** Every byte the recommended models hold, downloaded or not. */
-  recommendedBytes: number;
   /** The Server still installs a runtime the recommendation and its
    *  models wait on; it settles once every one is in or has failed. */
   runtimesInstalling: boolean;

@@ -13,7 +13,8 @@
 //! describes. A model none of whose jobs has been measured takes its
 //! weights and the most that the build's other models of the kind held
 //! beyond theirs at the request's size, by the same growth; the first job
-//! of a build plans its weights alone.
+//! of a build plans its weights, on the graphics device where it computes
+//! there, and the bytes the build's files hold on disk in system memory.
 //!
 //! One job cannot show which part of what it held grows with its request,
 //! so the growth past the sizes measured comes only from two sizes: the
@@ -119,6 +120,8 @@ pub struct Inputs<'a> {
     pub holders: &'a [Holder],
     pub history: &'a History,
     pub build: &'a str,
+    /// The bytes the build's files hold on disk, in MiB.
+    pub build_mib: u64,
     pub model: &'a str,
     pub weights_mib: u64,
     /// Another model's weights in MiB, by id, where the library holds it.
@@ -213,21 +216,10 @@ fn on_device(kind: Kind) -> bool {
     matches!(kind, Kind::Image | Kind::Music)
 }
 
-/// What a job of a kind takes beside its weights before any job of its
-/// build was measured, as first jobs measured it: Whisper Tiny held
-/// 684 MiB for 74 of weights, SD-Turbo 3.0 GB for 1.9.
-fn first_share_mib(kind: Kind) -> u64 {
-    match kind {
-        Kind::Transcription => 610,
-        Kind::Image => 1126,
-        _ => 0,
-    }
-}
-
 /// What the job takes, from its own model's jobs, else from the build's
-/// other models of the kind, else its weights and the share a first job of
-/// its kind takes beside them; never less than a job of its size or less
-/// that was stopped held.
+/// other models of the kind, else its weights and, in system memory, the
+/// build's files; never less than a job of its size or less that was
+/// stopped held.
 fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     let kind = request.kind.name();
     let key = |model: &str, tiled: bool| Key {
@@ -303,9 +295,8 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         let held = stopped.iter().filter_map(read).max();
         planned.max(held)
     };
-    let first = inputs.weights_mib + first_share_mib(request.kind);
-    let total =
-        estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.system_mib)).unwrap_or(first);
+    let total = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.system_mib))
+        .unwrap_or(inputs.weights_mib + inputs.build_mib);
     if !on_device(request.kind) {
         return Takes {
             graphics_mib: 0,
@@ -313,7 +304,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         };
     }
     let graphics = estimate(|took| took.graphics_mib)
-        .unwrap_or(first)
+        .unwrap_or(inputs.weights_mib)
         .min(total);
     Takes {
         graphics_mib: graphics,
