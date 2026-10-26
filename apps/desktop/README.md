@@ -84,7 +84,9 @@ memory.ts        each conversation's draft, shelf and model, kept through
                  records.ts
 pages.ts         Settings, the documentation, the Marketplace and the
                  account, each one tab of the workspace
-account/         the account page: the link, the account's computers
+account/         the account page: the link, the account's computers, whose
+                 read (directory.ts) Providers shares; a link that ended
+                 reads as not linked at once
 settings/        Settings in a tab: the navigation and its search, one file
                  per fixed page under pages/, and each app's page
 docs/            the documentation in a tab, read from the site; map.json
@@ -207,6 +209,9 @@ with its dependencies out of `node_modules`, and the engine catalogue from
 the notices are committed.
 `package` runs the release job's own step list and writes the installer to
 `build-output/` at the repository root, as the release job does.
+The platform reads the Marketplace's catalogue strictly, so a release whose
+client reads a field the api adds to the catalogue, such as `downloads`,
+ships after the deploy of that api.
 
 A version with a pre-release part, such as 1.3.0-beta.1, is published as a
 pre-release, which only the Beta channel of General reads; Beta reads every

@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 import { createDatabase, createPool } from '@hearthscale/db';
+import { entryAt } from '@hearthscale/ui/server';
 import { sql } from 'drizzle-orm';
 import { config } from '../config.js';
 
@@ -27,11 +28,12 @@ export function unseal(value: string, purpose: 'link' | 'mail'): unknown {
   return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString());
 }
 
-/** Where a sign-in may return to: a device link's approval page, or a page
- *  of the usage dashboard. */
+/** Where a sign-in may return to: a device link's approval page, a
+ *  Marketplace entry's page, or a page of the usage dashboard. */
 export function returnTarget(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   if (/^\/api\/link\/[A-Za-z0-9_-]{22}$/.test(value)) return value;
+  if (entryAt(value)) return value;
   return URL.canParse(value) && new URL(value).origin === config.dashboardOrigin ? value : null;
 }
 

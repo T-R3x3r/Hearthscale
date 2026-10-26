@@ -43,6 +43,7 @@ import {
   whereWords,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
+import { withDirectory } from '../../account/directory.ts';
 import { usePlatformEvent } from '../../../events.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { plural, problemWords } from '../../words.ts';
@@ -283,13 +284,10 @@ export function ProvidersPage() {
     setListing(null);
     void client.account
       .state()
-      .then(async (state) => {
+      .then(withDirectory)
+      .then(({ state, directory }) => {
         setLinking(state.linking);
-        if (!state.linked) {
-          setListing('unlinked');
-          return;
-        }
-        setListing(await client.account.directory().catch(() => 'unavailable' as const));
+        setListing(directory ?? 'unlinked');
       })
       .catch(() => setListing('unavailable'));
   }, []);

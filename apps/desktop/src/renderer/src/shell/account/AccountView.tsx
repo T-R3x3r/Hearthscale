@@ -21,6 +21,7 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { accountWords } from '../words.ts';
+import { withDirectory } from './directory.ts';
 
 /** What a computer on the account runs, by the identity it linked. */
 const KIND_WORDS: Record<AccountDirectory['devices'][number]['kind'], string> = {
@@ -36,15 +37,15 @@ export function AccountView({ front }: { front: boolean }) {
   const [leaving, setLeaving] = useState(false);
 
   const read = useCallback(() => {
-    void client.account.state().then(
-      async (next) => {
+    void client.account
+      .state()
+      .then(async (next) => {
         setState(next);
-        setDirectory(
-          next.linked ? await client.account.directory().catch(() => 'unavailable' as const) : null,
-        );
-      },
-      (e) => setProblem(accountWords(e)),
-    );
+        const reading = await withDirectory(next);
+        setState(reading.state);
+        setDirectory(reading.directory);
+      })
+      .catch((e: unknown) => setProblem(accountWords(e)));
   }, []);
   useEffect(() => {
     if (front) read();

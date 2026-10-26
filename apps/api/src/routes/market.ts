@@ -26,9 +26,9 @@ import type { PublishedEntry } from '../market/scan.js';
 
 /**
  * The catalogue: the listed entries with their downloads and ratings, the
- * publisher's own rows under the session, the admin's rows, and the
- * signed-in reader's rating of an entry. The catalogue is public and every
- * origin may read it, since the desktop's renderer reads it too.
+ * publisher's own rows under the session, the signed-in reader's rating of
+ * an entry, and the admin's rows. The catalogue is public and every origin
+ * may read it, since the desktop's renderer reads it too.
  */
 export const marketRouter: Router = Router();
 
@@ -295,9 +295,6 @@ marketRouter.get('/market/:id/versions', async (req, res) => {
   return res.json({ versions: await listedVersions(id) });
 });
 
-// ---- The admin's rows ---------------------------------------------------
-
-/** Marks an entry as drawn large above the grid, or not. */
 // ---- The reader's rating --------------------------------------------------
 
 /** The signed-in reader and whether they publish the listed entry, or the
@@ -367,6 +364,9 @@ marketRouter.delete('/market/:id/rating', async (req, res) => {
   return res.json({ ok: true, rating: (await ratings([id])).get(id) ?? null });
 });
 
+// ---- The admin's rows ---------------------------------------------------
+
+/** Marks an entry as drawn large above the grid, or not. */
 marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) => {
   const db = getDb()!;
   const id = String(req.params.id);

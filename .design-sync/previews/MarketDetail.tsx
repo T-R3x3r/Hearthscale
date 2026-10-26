@@ -24,9 +24,12 @@ const notes: MarketEntry = {
   readme: 'https://raw.githubusercontent.com/jane/hearthscale-notes/1.2.0/README.md',
   source: { repo: 'jane/hearthscale-notes', publisher: 'jane', firstPublished: '2026-08-20T10:00:00Z' },
   facts: ['network:api.example.com', 'tool:add_note:mutating::', 'tool:search_notes:::', 'uses:sessions'],
+  titles: { tools: { add_note: 'Add a note', search_notes: 'Search notes' }, asks: {} },
   publishedAt: '2026-08-20T10:00:00Z',
   updatedAt: '2026-09-18T10:00:00Z',
   featured: true,
+  downloads: 1284,
+  rating: { average: 4.6, count: 23 },
 };
 
 const stage: React.CSSProperties = {

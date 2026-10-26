@@ -92,7 +92,9 @@ Developers and listed in `developers/reference/cli.md`.
 `/account` uses email codes for both signup and login. The optional email link
 lands in a URL fragment, clears it and asks for confirmation before signing
 in. `returnTo` accepts a device link's `/api/link/<id>`, which leads to its
-approval at `/link/<id>`, or a page of the usage dashboard. The approval page
+approval at `/link/<id>`, a Marketplace entry's page, where a reader who
+signed in to rate it goes back, or a page of the usage dashboard. The api
+keeps the same targets through an email code. The approval page
 is the sign-in's column with the link's computer and key fingerprint; it sends
 a visitor with no session, or with no name yet, back to the sign-in. The api
 serves one built `link.html` for every `/link/<id>`.
