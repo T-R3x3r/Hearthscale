@@ -890,7 +890,9 @@ export type SensorOp =
       | 'overlay.hide'
     )
   | 'copy'
-  | 'overlay.show';
+  | 'overlay.show'
+  | 'front'
+  | 'cancel';
 /**
  * Where an app stands in the catalogue.
  */
@@ -4101,6 +4103,11 @@ export interface SettingsPatch {
  */
 export interface TriggerState {
   app: string;
+  /**
+   * The app's name, which the window shows beside the trigger's own
+   * words.
+   */
+  appName: string;
   trigger: TriggerDeclaration;
   /**
    * For an inbound trigger: the path on this platform's address that a
@@ -4155,6 +4162,10 @@ export interface Computer {
 export interface Ability {
   sensor: Sensor;
   available: boolean;
+  /**
+   * Why the sensor is not available; for one the computer serves in
+   * part, which part it cannot serve and why.
+   */
   reason?: string;
 }
 /**

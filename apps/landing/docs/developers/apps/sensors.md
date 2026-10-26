@@ -17,10 +17,12 @@ line:
 | `desktop.actions`      | `ctx.desktop.type`, `paste`, `keys`       | Types into other apps                                                |
 | `desktop.overlay`      | `ctx.overlay.show`, `hide`                | Shows notes over your other apps                                     |
 
-While an app captures or acts, a mark in the rail names it, and every use
-goes into a log the person reads in **Settings > Sensors**. The person can
-stop all sensors and actions at once: then every capture and watch ends, every
-note hides, and every request is refused until they switch it off.
+While an app captures or acts, a mark in the rail and a red dot on the tray
+icon name it, and every use goes into a log the person reads in **Settings >
+Sensors**. A one-shot `ctx.desktop.context()` shows there for a few seconds,
+as an action does. The person can stop all sensors and actions at once: then
+every capture, watch and typing ends, every note hides, and every request is
+refused until they switch it off.
 
 ## Capture sound {#sound}
 
@@ -74,8 +76,10 @@ ctx.desktop.on('change', (context) => update(context));
 ```
 
 A field is missing where the computer cannot read it. The selected text and
-the program in front are read on Linux with X11. `watch` sends each change,
-read twice a second, and keeps the backend running until `unwatch`.
+the program in front are read on Linux with X11; on Windows and macOS the
+person's **Settings > Sensors** shows what other programs show as partly
+available, with the reason. `watch` sends each change, read twice a second,
+and keeps the backend running until `unwatch`.
 
 ## Type into other programs {#actions}
 
@@ -93,9 +97,10 @@ such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 `backspace`, `delete`, `insert`, `space`, `up`, `down`, `left`, `right`,
 `home`, `end`, `pageup`, `pagedown` or `f1` to `f12`.
 
-An action inside a tool body needs the tool to be declared `mutating`.
-Typing works on Linux with X11; elsewhere the request is refused with the
-reason.
+`type` takes at most 2000 characters; `paste` a longer text. Typing stops
+when the person stops all sensors and actions. An action inside a tool body
+needs the tool to be declared `mutating`. Typing works on Linux with X11;
+elsewhere the request is refused with the reason.
 
 ## Show a note over other programs {#overlay}
 
@@ -110,8 +115,10 @@ person keeps typing where they were. It sits by the pointer unless `at` names
 `top` or `bottom` of the screen the pointer is on, or `tray`; where the system
 gives no tray position, as on Linux, `tray` is the top right corner. An app
 has one note: `show` replaces the last one. The note hides after `hideAfter`
-milliseconds when that is named, when the app calls `hide`, or when the
-person presses it. Notes need X11 on Linux; on Wayland the request is refused
+milliseconds when that is named, when the app calls `hide`, when the person
+presses it, or when the app's backend stops. The note shows the app's name
+before its `title`, and it stays out of sight while Hearthscale shows the
+person a request. Notes need X11 on Linux; on Wayland the request is refused
 with the reason.
 
 ## When a request is refused {#refusals}

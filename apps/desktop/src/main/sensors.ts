@@ -4,8 +4,10 @@
  * other programs show, typing into them, and the apps' notes over them.
  * The microphone and the sound the computer plays are the window page's,
  * which can open them. A picture or a change the platform no longer takes
- * ends what sent it.
+ * ends what sent it, and typing stops at the stop of all sensors and at
+ * the platform's cancel of its request.
  */
+import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { clipboard, desktopCapturer, screen, systemPreferences } from 'electron';
 import { ClientError, type Client } from '@hearthscale/client';
@@ -31,6 +33,9 @@ const TEXT_MOST = 32_768;
 /** How long a paste leaves the text on the clipboard before it puts back
  *  what the clipboard held. */
 const PASTE_SETTLE_MS = 250;
+/** Tells this process's names of the window in front from another
+ *  process's names, which may be the same numbers. */
+const PROCESS = randomUUID();
 
 const OS_WORDS: Partial<Record<NodeJS.Platform, string>> = {
   win32: 'Windows',
@@ -62,7 +67,7 @@ function textOf(args: Record<string, unknown>): string {
 }
 
 /** One combination as `ctrl+shift+a` names it. */
-export function combinationOf(words: string): Combination {
+function combinationOf(words: string): Combination {
   const parts = words.toLowerCase().split('+');
   const key = parts.pop() ?? '';
   const modifiers = parts.map((part) => {
@@ -92,8 +97,17 @@ function regionOf(value: unknown): Region | null {
   return { x: x as number, y: y as number, width: width as number, height: height as number };
 }
 
+/** What the window page tells of the sensors: whether the person stopped
+ *  them all, and each app and what it uses now, in words. */
+export interface SensorsShown {
+  stopped: boolean;
+  uses: string[];
+}
+
 export class ComputerSensors {
   private readonly frames = new Map<string, { stop: boolean }>();
+  /** The typing that runs, by the platform's request. */
+  private readonly typing = new Map<string, AbortController>();
   private watching: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -107,6 +121,7 @@ export class ComputerSensors {
   report(): ComputerReport {
     const os = OS_WORDS[process.platform] ?? process.platform;
     const desktop = this.platform.desktop();
+    const unread = [desktop.frontReason, desktop.selectionReason].filter((r) => r !== null);
     const wayland =
       process.platform === 'linux' &&
       (process.env.XDG_SESSION_TYPE === 'wayland' ||
@@ -128,7 +143,13 @@ export class ComputerSensors {
             ? 'Wayland lets a program see the screen only through a picker the person answers each time.'
             : macDenied('screen'),
         ),
-        ability('desktop.context', null),
+        // The clipboard and the pointer are read everywhere; the reason
+        // names what is not.
+        {
+          sensor: 'desktop.context',
+          available: true,
+          ...(unread.length > 0 && { reason: unread.join(' ') }),
+        },
         ability('desktop.actions', desktop.typingReason),
         ability(
           'desktop.overlay',
@@ -157,11 +178,33 @@ export class ComputerSensors {
       case 'context.unwatch':
         this.unwatch();
         return null;
-      case 'type':
-        await this.platform.desktop().type(textOf(args));
+      case 'type': {
+        const text = textOf(args);
+        this.stillInFront(args);
+        const typing = new AbortController();
+        this.typing.set(request.id, typing);
+        try {
+          await this.platform.desktop().type(text, typing.signal);
+        } finally {
+          this.typing.delete(request.id);
+        }
         return null;
-      case 'paste':
-        await this.paste(textOf(args));
+      }
+      case 'paste': {
+        const text = textOf(args);
+        this.stillInFront(args);
+        await this.paste(text);
+        return null;
+      }
+      case 'front': {
+        const window = this.platform.desktop().frontId();
+        if (window === null) throw new Error('No window is in front to type into.');
+        return `${PROCESS}:${window}`;
+      }
+      case 'cancel':
+        this.typing
+          .get(String(args.request))
+          ?.abort(new Error('The platform stopped waiting for the typing.'));
         return null;
       case 'copy':
         clipboard.writeText(textOf(args));
@@ -181,12 +224,25 @@ export class ComputerSensors {
     }
   }
 
-  /** Ends every capture and watch this process runs, and hides every
-   *  note. */
+  /** Ends every capture, watch and typing this process runs, and hides
+   *  every note. */
   stopAll(): void {
     for (const run of this.frames.values()) run.stop = true;
+    for (const typing of this.typing.values()) {
+      typing.abort(new Error('The person stopped all sensors and actions.'));
+    }
     this.unwatch();
     this.overlays.hideAll();
+  }
+
+  /** Refuses an action held to the window in front at its start, `front`,
+   *  once another window is in front. */
+  private stillInFront(args: Record<string, unknown>): void {
+    if (args.front === undefined) return;
+    const window = this.platform.desktop().frontId();
+    if (window === null || args.front !== `${PROCESS}:${window}`) {
+      throw new Error('The window in front changed after the handoff started.');
+    }
   }
 
   /** A picture of the primary screen, cut to a region when one is named. */
@@ -247,7 +303,7 @@ export class ComputerSensors {
   private context(): DesktopContext {
     const desktop = this.platform.desktop();
     const front = desktop.frontReason === null ? desktop.front() : {};
-    const selection = process.platform === 'linux' ? clip(clipboard.readText('selection')) : '';
+    const selection = desktop.selectionReason === null ? clip(clipboard.readText('selection')) : '';
     const text = clip(clipboard.readText());
     const pointer = screen.getCursorScreenPoint();
     return {

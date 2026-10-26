@@ -4,6 +4,7 @@ import { OverlayNote } from '@hearthscale/ui';
 export function WithTitle() {
   return (
     <OverlayNote
+      app="Meeting Notes"
       title="Summary"
       text="The meeting moved to Friday at ten. Anna brings the figures."
       onDismiss={() => {}}
@@ -11,7 +12,13 @@ export function WithTitle() {
   );
 }
 
-/** A bare note: the text alone. */
+/** A bare note: the app's name and the text. */
 export function TextOnly() {
-  return <OverlayNote text="Recording. Press Ctrl+Shift+Y to stop." onDismiss={() => {}} />;
+  return (
+    <OverlayNote
+      app="Dictation"
+      text="Recording. Press Ctrl+Shift+Y to stop."
+      onDismiss={() => {}}
+    />
+  );
 }

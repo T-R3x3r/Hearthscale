@@ -49,6 +49,8 @@ impl Sensor {
 pub struct Ability {
     pub sensor: Sensor,
     pub available: bool,
+    /// Why the sensor is not available; for one the computer serves in
+    /// part, which part it cannot serve and why.
     pub reason: Option<String>,
 }
 
@@ -142,6 +144,14 @@ pub enum SensorOp {
     OverlayShow,
     #[serde(rename = "overlay.hide")]
     OverlayHide,
+    /// Names the window in front, which typing or pasting that names it
+    /// back as `front` reaches alone.
+    #[serde(rename = "front")]
+    Front,
+    /// Stops what the window still runs for the request `request`, which
+    /// the platform no longer waits for. It needs no answer.
+    #[serde(rename = "cancel")]
+    Cancel,
 }
 
 /// A request for the window that serves the sensors, answered with

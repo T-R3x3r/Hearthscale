@@ -22,7 +22,7 @@ import type { SensorUse } from '@hearthscale/contract';
 import { useShell } from '../context.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { useUpdates, type Updates } from '../updates.tsx';
-import { listed, SENSOR_USES } from '../words.ts';
+import { listed, sensingWords } from '../words.ts';
 
 /** The update's rung, solid, while an offer, a download, an install
  *  waiting on a restart or the install itself is under way. */
@@ -73,10 +73,9 @@ function sensingRung(
   open: () => void,
 ): RailRung | null {
   if (uses.length === 0) return null;
-  const sentences = [...new Set(uses.map((u) => `${nameOf(u.app)} ${SENSOR_USES[u.sensor]}`))];
   return {
     id: 'sensing',
-    label: listed(sentences),
+    label: listed(sensingWords(uses, nameOf)),
     icon: <SensingGlyph size={18} />,
     solid: true,
     onPress: open,

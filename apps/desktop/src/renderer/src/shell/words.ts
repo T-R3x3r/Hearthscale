@@ -12,6 +12,7 @@ import {
   type Manifest,
   type Sensor,
   type SensorAct,
+  type SensorUse,
 } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { remoteMessage } from './remote-error.ts';
@@ -102,6 +103,12 @@ export const SENSOR_USES: Record<Sensor, string> = {
   'desktop.actions': 'types into another app',
   'desktop.overlay': 'shows a note over your other apps',
 };
+
+/** Each app and what it uses now, once each: "Notes hears your
+ *  microphone". */
+export function sensingWords(uses: SensorUse[], nameOf: (app: string) => string): string[] {
+  return [...new Set(uses.map((u) => `${nameOf(u.app)} ${SENSOR_USES[u.sensor]}`))];
+}
 
 export const SENSOR_ACTS: Record<SensorAct, string> = {
   started: 'started',

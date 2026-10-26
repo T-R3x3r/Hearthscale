@@ -1,7 +1,8 @@
 /**
  * The apps' hotkeys and tray items, registered from the list of triggers
  * the window page reads, each press fired on the platform. A hotkey that
- * another program already holds is answered back as not registered.
+ * another program already holds is answered back as not registered. A
+ * tray item names its app before its own words.
  */
 import { globalShortcut, type MenuItemConstructorOptions } from 'electron';
 import type { Client } from '@hearthscale/client';
@@ -50,7 +51,7 @@ export class TriggerKeys {
     this.trayItems(
       states.flatMap((state) =>
         state.trigger.kind === 'tray'
-          ? [{ label: state.trigger.title, click: () => this.fire(state) }]
+          ? [{ label: `${state.appName}: ${state.trigger.title}`, click: () => this.fire(state) }]
           : [],
       ),
     );

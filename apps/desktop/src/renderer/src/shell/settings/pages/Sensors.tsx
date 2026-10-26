@@ -1,7 +1,7 @@
 /**
  * The Sensors page: the one switch that stops every capture and action,
- * what apps capture or do now, what each computer can serve and why not,
- * and the log of every use, newest first.
+ * what apps capture or do now, what each computer can serve and why not
+ * or only in part, and the log of every use, newest first.
  */
 import { useEffect, useState } from 'react';
 import type { AppRecord, SensorLogEntry } from '@hearthscale/contract';
@@ -81,7 +81,13 @@ export function SensorsPage({ apps }: { apps: AppRecord[] }) {
                 key={ability.sensor}
                 title={SENSOR_TITLES[ability.sensor]}
                 {...(ability.reason && { help: ability.reason })}
-                value={ability.available ? 'Available' : 'Not available'}
+                value={
+                  !ability.available
+                    ? 'Not available'
+                    : ability.reason
+                      ? 'Partly available'
+                      : 'Available'
+                }
               />
             ))}
           </SettingsCard>

@@ -6112,7 +6112,7 @@ html.hs-view .hs-tooltip {
 .hs-overlay-note-text {
   max-height: calc(var(--space) * 60);
   overflow: hidden;
-  line-height: 1.4;
+  line-height: var(--lh-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

@@ -24,6 +24,7 @@ import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
 import type { CredentialOffer } from '../main/web-credentials.ts';
+import type { SensorsShown } from '../main/sensors.ts';
 import type { Unregistered } from '../main/triggers.ts';
 import type { WebDownloadNote } from '../main/web-surfaces.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
@@ -152,15 +153,19 @@ const bridge = {
    *  wear too. */
   wearOverlays: (appearance: ViewAppearance): void =>
     ipcRenderer.send('hs:overlay:appearance', appearance),
+  /** Whether the window shows a request the person answers, during which
+   *  the apps' notes over other programs stay out of sight. */
+  coverOverlays: (covered: boolean): void => ipcRenderer.send('hs:overlay:cover', covered),
   /** This computer's sensors and actions, which the main process serves
    *  but for the microphone and the sound the computer plays. */
   sensors: {
     report: (): Promise<ComputerReport> => ipcRenderer.invoke('hs:sensors:report'),
     perform: (request: SensorRequest): Promise<unknown> =>
       ipcRenderer.invoke('hs:sensors:perform', request),
-    /** Ends every capture and watch the main process runs and hides
-     *  every note. */
-    stopAll: (): Promise<void> => ipcRenderer.invoke('hs:sensors:stop-all'),
+    /** What runs now, which the tray shows, and whether the person
+     *  stopped all sensors, which ends every capture, watch, typing and
+     *  note the main process runs. */
+    shown: (shown: SensorsShown): void => ipcRenderer.send('hs:sensors:shown', shown),
   },
   /** The platform through the main process, which holds this window's
    *  attachment: one request with a JSON answer, one streamed answer, and

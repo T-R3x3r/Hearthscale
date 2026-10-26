@@ -516,13 +516,16 @@ impl Hosts {
     /// A backend that is not a service stops after a while with no call.
     /// The timer stays held while the calls are counted, so a call that
     /// starts meanwhile finds the timer and ends it. The stop runs as a
-    /// task of its own, because the stop ends the timer's task.
+    /// task of its own, because the stop ends the timer's task. A backend
+    /// that stops arms none: the timer stops the app by its id, which
+    /// would reach the app's next backend.
     fn arm_idle(&self, running: &Arc<Running>) {
         let mut idle = locked(&running.idle);
         if let Some(timer) = idle.take() {
             timer.abort();
         }
-        if is_service(&running.manifest)
+        if running.stopping.load(Ordering::SeqCst)
+            || is_service(&running.manifest)
             || running.busy()
             || self.options.deps.sensors.holds(&running.app)
         {

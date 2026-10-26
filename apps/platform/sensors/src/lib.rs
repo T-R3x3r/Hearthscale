@@ -1,15 +1,16 @@
 //! The broker of the person's sensors and actions. A window reports its
 //! computer and what it can do; the computer that reported last serves
 //! every request, which goes to that window alone. An app's capture, its
-//! watch of the desktop and each action it takes is a use: the uses that
-//! run show in every window, where an app cannot hide them, every use is
-//! in the log the person reads, and the one switch ends them all and
-//! refuses new ones until it is off again.
+//! watch of the desktop and each read and action it takes is a use: the
+//! uses that run show in every window, where an app cannot hide them,
+//! every use is in the log the person reads, and the one switch ends them
+//! all and refuses new ones until it is off again.
 
 mod log;
 mod routes;
 
 use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
@@ -20,6 +21,8 @@ use contract::sensors::{
     CaptureChunk, Computer, ComputerReport, DesktopContext, Sensor, SensorAct, SensorOp,
     SensorRequest, SensorUse, SensorsState,
 };
+use ports::{Log, LogLevel};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use store::clock::now_iso;
 use tokio::sync::oneshot;
@@ -29,8 +32,12 @@ pub use routes::routes;
 
 /// How long the window that serves may take over one request.
 const ANSWER: Duration = Duration::from_secs(60);
-/// How long an action stays among the uses after it ran.
+/// How long a read or an action stays among the uses after it ran.
 const ACT_SHOWN: Duration = Duration::from_secs(3);
+/// The most characters one request types. The window pauses 8 ms after
+/// each key, and twice for a character no key carries, so these are typed
+/// well within [`ANSWER`].
+const TYPED_MOST: usize = 2_000;
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
@@ -46,6 +53,7 @@ pub trait Backends: Send + Sync {
 enum Kind {
     Capture,
     Watch,
+    /// A one-shot read or an action, shown for [`ACT_SHOWN`] after it ran.
     Act,
 }
 
@@ -69,6 +77,14 @@ struct Held {
     computers: Vec<(String, ComputerReport)>,
     uses: Vec<Use>,
     pending: HashMap<String, (String, oneshot::Sender<Answer>)>,
+    /// Each app's note by the window that shows it.
+    notes: Vec<(String, String)>,
+}
+
+/// `sensors.json`: the one switch.
+#[derive(Serialize, Deserialize)]
+struct Switch {
+    stopped: bool,
 }
 
 pub struct Sensors {
@@ -84,23 +100,50 @@ pub struct Sensors {
 /// The words of a refusal while the switch is on.
 const STOPPED: &str = "the person stopped all sensors and actions";
 
+/// The sensor an action shows and is logged under, and whether it needs
+/// that sensor's ability of the computer: putting text on the clipboard
+/// needs none.
+fn acted_on(op: SensorOp) -> (Sensor, bool) {
+    match op {
+        SensorOp::OverlayShow | SensorOp::OverlayHide => (Sensor::Overlay, true),
+        SensorOp::Copy => (Sensor::Actions, false),
+        _ => (Sensor::Actions, true),
+    }
+}
+
 impl Sensors {
     /// The broker, with the switch as `sensors.json` keeps it and the log
-    /// in `sensors.jsonl`, both in the data root.
-    pub fn open(data_root: &Path, attachments: Arc<Attachments>, emit: Emit) -> Arc<Sensors> {
+    /// in `sensors.jsonl`, both in the data root. A switch file that cannot
+    /// be read keeps every sensor and action stopped, and the daemon's log
+    /// says why.
+    pub fn open(
+        data_root: &Path,
+        attachments: Arc<Attachments>,
+        emit: Emit,
+        daemon_log: &dyn Log,
+    ) -> Arc<Sensors> {
         let file = data_root.join("sensors.json");
-        let stopped = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .and_then(|v| v.get("stopped").and_then(Value::as_bool))
-            .unwrap_or(false);
+        let read = match std::fs::read(&file) {
+            Ok(bytes) => serde_json::from_slice::<Switch>(&bytes)
+                .map_err(|e| format!("{} does not parse: {e}", file.display())),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Switch { stopped: false }),
+            Err(e) => Err(format!("{} cannot be read: {e}", file.display())),
+        };
+        let switch = read.unwrap_or_else(|words| {
+            daemon_log.write(
+                "sensors",
+                LogLevel::Error,
+                &format!("{words}; all sensors and actions stay stopped"),
+            );
+            Switch { stopped: true }
+        });
         Arc::new_cyclic(|me| Sensors {
             file,
             log: log::UseLog::open(data_root.join("sensors.jsonl")),
             attachments,
             emit,
             held: Mutex::new(Held {
-                stopped,
+                stopped: switch.stopped,
                 ..Held::default()
             }),
             backends: OnceLock::new(),
@@ -165,8 +208,14 @@ impl Sensors {
             .any(|u| u.app == app && u.kind != Kind::Act)
     }
 
-    /// The window that serves a sensor now, or why none does.
-    fn serving(&self, sensor: Sensor) -> Result<String, String> {
+    /// Whether a use still runs.
+    fn runs(&self, id: &str) -> bool {
+        self.held().uses.iter().any(|u| u.id == id)
+    }
+
+    /// The window that serves a sensor now, or why none does; `ability`
+    /// asks that the computer can serve the sensor too.
+    fn serving(&self, sensor: Sensor, ability: bool) -> Result<String, String> {
         let held = self.held();
         if held.stopped {
             return Err(STOPPED.into());
@@ -174,6 +223,9 @@ impl Sensors {
         let Some((attachment, report)) = held.computers.last() else {
             return Err("no Hearthscale window is open on a computer to serve it".into());
         };
+        if !ability {
+            return Ok(attachment.clone());
+        }
         match report.abilities.iter().find(|a| a.sensor == sensor) {
             Some(ability) if ability.available => Ok(attachment.clone()),
             Some(ability) => Err(ability
@@ -189,8 +241,8 @@ impl Sensors {
     }
 
     /// The window that serves a sensor, or the refusal, logged.
-    fn served(&self, app: &str, sensor: Sensor) -> Result<String, String> {
-        self.serving(sensor).inspect_err(|words| {
+    fn served(&self, app: &str, sensor: Sensor, ability: bool) -> Result<String, String> {
+        self.serving(sensor, ability).inspect_err(|words| {
             self.log
                 .record(app, sensor, SensorAct::Refused, Some(words.clone()));
         })
@@ -245,6 +297,18 @@ impl Sensors {
         taken
     }
 
+    /// Takes a read's or an action's use away once it showed for
+    /// [`ACT_SHOWN`].
+    fn fade(&self, id: String) {
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(ACT_SHOWN).await;
+            if let Some(sensors) = me.upgrade() {
+                sensors.take(|u| u.id == id);
+            }
+        });
+    }
+
     /// Tells the backends of apps that hold nothing any more.
     fn release(&self, apps: impl IntoIterator<Item = String>) {
         let Some(backends) = self.backends.get() else {
@@ -257,7 +321,8 @@ impl Sensors {
         }
     }
 
-    /// One request to a window, answered or failed in words.
+    /// One request to a window, answered or failed in words. A request
+    /// that runs out of time is cancelled on the window.
     async fn ask(
         &self,
         attachment: &str,
@@ -284,7 +349,18 @@ impl Sensors {
         match answer {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => Err("the window that serves the sensors closed".into()),
-            Err(_) => Err("the window that serves the sensors did not answer in time".into()),
+            Err(_) => {
+                (self.emit)(PlatformEvent::SensorRequest {
+                    request: SensorRequest {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        app: app.into(),
+                        op: SensorOp::Cancel,
+                        args: Map::from_iter([("request".to_string(), json!(id))]),
+                    },
+                    to: attachment.into(),
+                });
+                Err("the window that serves the sensors did not answer in time".into())
+            }
         }
     }
 
@@ -301,26 +377,41 @@ impl Sensors {
         ) {
             return Err(format!("{} is not captured", sensor.as_str()));
         }
-        let attachment = self.served(app, sensor)?;
+        let attachment = self.served(app, sensor, true)?;
         let id = self.begin(app, sensor, Kind::Capture, &attachment)?;
         args.insert("capture".into(), json!(id));
         args.insert("source".into(), json!(sensor.as_str()));
-        match self
+        let started = self
             .ask(&attachment, app, SensorOp::CaptureStart, args)
-            .await
-        {
-            Ok(_) => {
+            .await;
+        let words = match started {
+            Ok(_) if self.runs(&id) => {
                 self.log.record(app, sensor, SensorAct::Started, None);
-                Ok(id)
+                return Ok(id);
+            }
+            // The stop that took the capture while it started may have
+            // reached the window before the device was open, so it is sent
+            // again.
+            Ok(_) => {
+                let args = Map::from_iter([("capture".to_string(), json!(id))]);
+                let _ = self
+                    .ask(&attachment, app, SensorOp::CaptureStop, args)
+                    .await;
+                if self.held().stopped {
+                    STOPPED.to_string()
+                } else {
+                    "the capture ended as it started".to_string()
+                }
             }
             Err(words) => {
                 self.take(|u| u.id == id);
-                self.log
-                    .record(app, sensor, SensorAct::Refused, Some(words.clone()));
-                self.release([app.to_string()]);
-                Err(words)
+                words
             }
-        }
+        };
+        self.log
+            .record(app, sensor, SensorAct::Refused, Some(words.clone()));
+        self.release([app.to_string()]);
+        Err(words)
     }
 
     /// Stops an app's capture; answers whether it ran.
@@ -341,7 +432,8 @@ impl Sensors {
 
     /// What other programs show now.
     pub async fn context(&self, app: &str) -> Result<Value, String> {
-        let attachment = self.served(app, Sensor::Context)?;
+        let attachment = self.served(app, Sensor::Context, true)?;
+        let id = self.begin(app, Sensor::Context, Kind::Act, &attachment)?;
         let read = self
             .ask(&attachment, app, SensorOp::ContextRead, Map::new())
             .await;
@@ -354,6 +446,7 @@ impl Sensors {
                 Some(words.clone()),
             ),
         }
+        self.fade(id);
         read
     }
 
@@ -367,7 +460,7 @@ impl Sensors {
         {
             return Ok(());
         }
-        let attachment = self.served(app, Sensor::Context)?;
+        let attachment = self.served(app, Sensor::Context, true)?;
         let id = self.begin(app, Sensor::Context, Kind::Watch, &attachment)?;
         match self
             .ask(&attachment, app, SensorOp::ContextWatch, Map::new())
@@ -419,6 +512,26 @@ impl Sensors {
         }
     }
 
+    /// Checks, before the work that leads to an action, that the computer
+    /// can take it for an app. For typing and pasting it also answers the
+    /// window in front as `front`, which the action names back to reach
+    /// that window or none.
+    pub async fn ready(&self, app: &str, op: SensorOp) -> Result<Map<String, Value>, String> {
+        let (sensor, ability) = acted_on(op);
+        let attachment = self.served(app, sensor, ability)?;
+        if !matches!(op, SensorOp::Type | SensorOp::Paste) {
+            return Ok(Map::new());
+        }
+        let front = self
+            .ask(&attachment, app, SensorOp::Front, Map::new())
+            .await
+            .inspect_err(|words| {
+                self.log
+                    .record(app, sensor, SensorAct::Refused, Some(words.clone()));
+            })?;
+        Ok(Map::from_iter([("front".to_string(), front)]))
+    }
+
     /// Types, pastes, copies or presses keys in the program in front, or
     /// shows or hides a note over other programs, for an app.
     pub async fn act(
@@ -427,23 +540,15 @@ impl Sensors {
         op: SensorOp,
         args: Map<String, Value>,
     ) -> Result<(), String> {
-        let sensor = match op {
-            SensorOp::OverlayShow | SensorOp::OverlayHide => Sensor::Overlay,
-            _ => Sensor::Actions,
-        };
+        let (sensor, ability) = acted_on(op);
+        let count = args
+            .get("text")
+            .and_then(Value::as_str)
+            .map_or(0, |text| text.chars().count());
         let detail = match op {
-            SensorOp::Type | SensorOp::Paste | SensorOp::Copy => {
-                let count = args
-                    .get("text")
-                    .and_then(Value::as_str)
-                    .map_or(0, |text| text.chars().count());
-                let verb = match op {
-                    SensorOp::Type => "typed",
-                    SensorOp::Paste => "pasted",
-                    _ => "copied",
-                };
-                format!("{verb} {count} characters")
-            }
+            SensorOp::Type => format!("typed {count} characters"),
+            SensorOp::Paste => format!("pasted {count} characters"),
+            SensorOp::Copy => format!("copied {count} characters"),
             SensorOp::Keys => format!(
                 "pressed {}",
                 args.get("keys")
@@ -456,22 +561,30 @@ impl Sensors {
                     })
                     .unwrap_or_default()
             ),
-            SensorOp::OverlayShow => format!(
-                "showed {} characters",
-                args.get("text")
-                    .and_then(Value::as_str)
-                    .map_or(0, |text| text.chars().count())
-            ),
+            SensorOp::OverlayShow => format!("showed {count} characters"),
             SensorOp::OverlayHide => "hid its note".to_string(),
             _ => {
                 return Err("an action types, pastes, copies, presses keys or shows a note".into());
             }
         };
-        let attachment = self.served(app, sensor)?;
+        if op == SensorOp::Type && count > TYPED_MOST {
+            let words = format!(
+                "{count} characters take too long to type; type at most {TYPED_MOST} at once, or paste them"
+            );
+            self.log
+                .record(app, sensor, SensorAct::Refused, Some(words.clone()));
+            return Err(words);
+        }
+        let attachment = self.served(app, sensor, ability)?;
         let id = self.begin(app, sensor, Kind::Act, &attachment)?;
         let acted = self.ask(&attachment, app, op, args).await;
         match &acted {
-            Ok(_) => self.log.record(app, sensor, SensorAct::Acted, Some(detail)),
+            Ok(_) => {
+                self.log.record(app, sensor, SensorAct::Acted, Some(detail));
+                if matches!(op, SensorOp::OverlayShow | SensorOp::OverlayHide) {
+                    self.noted(app, &attachment, op == SensorOp::OverlayShow);
+                }
+            }
             Err(words) => self.log.record(
                 app,
                 sensor,
@@ -479,20 +592,42 @@ impl Sensors {
                 Some(format!("{detail}: {words}")),
             ),
         }
-        let me = self.me.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(ACT_SHOWN).await;
-            if let Some(sensors) = me.upgrade() {
-                sensors.take(|u| u.id == id);
-            }
-        });
+        self.fade(id);
         acted.map(|_| ())
     }
 
-    /// Ends what an app's backend holds as it stops.
+    /// Keeps whether a window shows an app's note, so the note hides when
+    /// the app's backend stops.
+    fn noted(&self, app: &str, attachment: &str, shown: bool) {
+        let mut held = self.held();
+        held.notes.retain(|(a, w)| a != app || w != attachment);
+        if shown {
+            held.notes.push((app.into(), attachment.into()));
+        }
+    }
+
+    /// Ends what an app's backend holds as it stops, and hides its notes.
     pub fn end_app(&self, app: &str) {
         let ended = self.take(|u| u.app == app && u.kind != Kind::Act);
         self.wind_down(ended, "its app stopped", false, true);
+        let windows: Vec<String> = {
+            let mut held = self.held();
+            let (noted, kept) = held.notes.drain(..).partition(|(a, _)| a == app);
+            held.notes = kept;
+            noted.into_iter().map(|(_, window)| window).collect()
+        };
+        let Some(sensors) = self.me.upgrade() else {
+            return;
+        };
+        for window in windows {
+            let sensors = sensors.clone();
+            let app = app.to_string();
+            tokio::spawn(async move {
+                let _ = sensors
+                    .ask(&window, &app, SensorOp::OverlayHide, Map::new())
+                    .await;
+            });
+        }
     }
 
     /// Ends uses: with `tell` each backend hears the reason, and with
@@ -544,19 +679,28 @@ impl Sensors {
     }
 
     /// The one switch: on, every capture and watch ends and nothing new
-    /// starts.
+    /// starts. It holds at once; a failed write of `sensors.json` is
+    /// reported after.
     pub fn set_stopped(&self, stopped: bool) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(&json!({ "stopped": stopped }))
-            .map_err(|e| e.to_string())?;
-        atomic_write(&self.file, format!("{text}\n").as_bytes())
-            .map_err(|e| format!("{}: {e}", self.file.display()))?;
-        self.held().stopped = stopped;
+        {
+            let mut held = self.held();
+            held.stopped = stopped;
+            if stopped {
+                held.notes.clear();
+            }
+        }
         self.changed();
         if stopped {
-            let ended = self.take(|_| true);
+            let ended: Vec<Use> = self
+                .take(|_| true)
+                .into_iter()
+                .filter(|u| u.kind != Kind::Act)
+                .collect();
             self.wind_down(ended, STOPPED, true, true);
         }
-        Ok(())
+        let text = serde_json::to_string_pretty(&Switch { stopped }).map_err(|e| e.to_string())?;
+        atomic_write(&self.file, format!("{text}\n").as_bytes())
+            .map_err(|e| format!("{}: {e}", self.file.display()))
     }
 
     /// A window reported its computer, which serves from now on.
@@ -577,6 +721,7 @@ impl Sensors {
             let before = held.computers.len();
             held.computers.retain(|(id, _)| id != attachment);
             held.pending.retain(|_, (to, _)| to != attachment);
+            held.notes.retain(|(_, window)| window != attachment);
             before != held.computers.len()
         };
         let ended = self.take(|u| u.attachment == attachment);

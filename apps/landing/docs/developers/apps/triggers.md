@@ -34,12 +34,22 @@ module.exports = {
 | `tray`    | `title`: the item's words, at most 60 characters                       | The person chooses the item in the tray's menu.  |
 | `inbound` |                                                                        | A program on this computer posts to its address. |
 
+Each trigger has a `name` of its own in the manifest. The tray's menu shows
+an item as the app's name and its `title`, such as **Notes: Start
+recording**.
+
 `keys` names modifiers such as `CommandOrControl`, `Control`, `Alt`, `Shift`
 and `Super`, then one key: a letter, a digit, `F1` to `F24`, `Space`, `Tab`,
 `Enter`, an arrow, `Home`, `End`, `PageUp`, `PageDown`, `Escape`,
-`Backspace`, `Delete`, `Insert` or `Plus`. When two apps name the same keys,
-the app that held them first keeps them. The app's settings page says when
-its hotkey is not active, and why.
+`Backspace`, `Delete`, `Insert` or `Plus`. A hotkey takes its keys from
+every program, so the manifest check refuses keys other programs need: a
+combination with no modifier but `Shift` or `AltGr`, which types text, and
+the keys that edit text or switch and close windows, such as `Control+C`,
+`Control+V`, `Control+Z`, `Control+A`, `Alt+Tab` and `Alt+F4`, with
+`Command` or `Super` as well as with `Control`. When two apps name the same
+keys, the app that held them first keeps them. `CommandOrControl+K` and
+`Control+K` are the same keys on Windows and Linux. The app's settings page
+says when its hotkey is not active, and why.
 
 ## Inbound calls {#inbound}
 
@@ -54,6 +64,26 @@ curl -X POST http://127.0.0.1:<port>/inbound/<secret> -d '{"message":"Build done
 
 The address answers only on the loopback interface. The secret is the whole
 of the permission, so treat the address as a password.
+
+### Find the current port {#port}
+
+The secret stays the same, but the port changes each time Hearthscale
+starts. Read the current port before each call from the discovery file
+`hearthp.json` in the [platform data folder](/docs/developers/start/workflow#data).
+The file is there while Hearthscale runs.
+
+```powershell title="Windows"
+$port = (Get-Content "$env:LOCALAPPDATA\Hearthscale\platform\hearthp.json" | ConvertFrom-Json).port
+Invoke-RestMethod -Method Post "http://127.0.0.1:$port/inbound/<secret>" -ContentType 'application/json' -Body '{"message":"Build done"}'
+```
+
+```sh title="Linux"
+port=$(jq .port ~/.local/share/hearthscale/platform/hearthp.json)
+curl -X POST "http://127.0.0.1:$port/inbound/<secret>" -d '{"message":"Build done"}'
+```
+
+[Attach to the daemon](/docs/developers/reference/client#attach) describes
+the file's other fields.
 
 ## Hand off to an agent {#handoff}
 
@@ -80,15 +110,21 @@ turn runs in a new conversation of the app, which the person finds in its
 list, or of another app named by `app`, which needs `sessions.create`. The
 result is `{ session, text, stopReason }`.
 
-| `answer`         | Where the answer goes                       | Needs             |
-| ---------------- | ------------------------------------------- | ----------------- |
-| `reply`          | Only to the result. The default.            |                   |
-| `clipboard`      | The clipboard.                              | `desktop.actions` |
-| `caret`          | Typed at the caret of the program in front. | `desktop.actions` |
-| `selection`      | Pasted over the selection.                  | `desktop.actions` |
-| `notification`   | A notification.                             | `notifications`   |
-| `overlay`        | A note over other programs.                 | `desktop.overlay` |
-| `{ file: path }` | A file of a mount, written whole.           | `roots`           |
+| `answer`                   | Where the answer goes                       | Needs             |
+| -------------------------- | ------------------------------------------- | ----------------- |
+| `reply`                    | Only to the result. The default.            |                   |
+| `clipboard`                | The clipboard.                              | `desktop.actions` |
+| `caret`                    | Typed at the caret of the program in front. | `desktop.actions` |
+| `selection`                | Pasted over the selection.                  | `desktop.actions` |
+| `notification`             | A notification.                             | `notifications`   |
+| `overlay`                  | A note over other programs.                 | `desktop.overlay` |
+| `{ file: { root, path } }` | A file of a mount, written whole.           | `roots`           |
 
-A destination the manifest does not use is refused before the turn runs.
-From inside a tool body, the tool must be declared `mutating`.
+A destination is refused before the turn runs when the manifest does not
+use what it needs, or when the person's computer cannot take it, such as
+typing on Windows. A `caret` or `selection` answer goes only to the window
+that was in front when the handoff started: when the person moved to
+another window meanwhile, the answer is refused, and the result of the
+turn stays in its conversation. A `caret` answer types at most 2000
+characters; `selection` pastes any length. From inside a tool body, the
+tool must be declared `mutating`.

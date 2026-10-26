@@ -8,7 +8,8 @@ glass square on the same grid. It becomes the Server's macOS .icns and its
 Linux PNGs.
 `mark.svg` is the bare mark; scaled to the width of a transparent square less
 one pixel each side, it becomes the Windows icons, gold for the client and
-white for Hearthscale Server, and the favicons here.
+white for Hearthscale Server, the client's tray icons, plain and with the red
+dot they carry while an app captures or acts, and the favicons here.
 
 The constants below mirror the two SVGs exactly. If you change the mark or
 the palette, change the tokens in `.design-sync/conventions.md` first, then
@@ -19,7 +20,7 @@ the SVGs, then the constants here, then re-run:
 Renders at a supersample and downsamples with LANCZOS; the .ico files hold
 one exact rendering per size as 32-bit bitmaps. Requires Pillow.
 """
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 import pathlib
 
 BRAND = pathlib.Path(__file__).resolve().parent
@@ -49,6 +50,11 @@ GOLD_TOP = (255, 208, 116)  # #ffd074  gradient top
 GOLD_BOT = (255, 157, 46)   # #ff9d2e  gradient base
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
+BAD = (213, 87, 63)         # #d5573f  --bad, the status colour of a failure (dark scheme)
+
+# --- the tray's dot while an app captures or acts, in parts of the icon's width ---
+DOT_R = 0.2                 # the dot's radius; the dot touches the bottom right corner
+DOT_RING = 0.07             # the clear ring that parts the dot from the bars
 
 
 def _capsule(draw, x, top, bottom, r, fill):
@@ -141,7 +147,7 @@ def render_server_tile(size):
     return tile.resize((size, size), Image.LANCZOS)
 
 
-def render_mark(size, colour=None):
+def render_mark(size, colour=None, dot=False):
     ss = max(4, -(-1024 // size))
     S = size * ss
     scale = (S - 2 * ss) / (50 - 14 + MARK_SW)      # the bars with their caps fill the width, one pixel in
@@ -155,7 +161,21 @@ def render_mark(size, colour=None):
 
     out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     out.paste(_paint(S, colour, bottom - 27 * scale, bottom), (0, 0), mask)
+    if dot:
+        _dot(out, S)
     return out.resize((size, size), Image.LANCZOS)
+
+
+def _dot(image, S):
+    """The red dot in the bottom right corner, cut out of the bars with a
+    clear ring around it."""
+    r = DOT_R * S
+    ring = r + DOT_RING * S
+    c = S - r
+    clear = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(clear).ellipse([c - ring, c - ring, c + ring, c + ring], fill=255)
+    image.putalpha(ImageChops.subtract(image.getchannel("A"), clear))
+    ImageDraw.Draw(image).ellipse([c - r, c - r, c + r, c + r], fill=BAD + (255,))
 
 
 def render_mark_snapped(size, colour=None):
@@ -220,6 +240,9 @@ if __name__ == "__main__":
     # size and its 2x companion, which Electron picks by the file's suffix.
     render_mark(16).save(DESKTOP / "tray.png")
     render_mark(32).save(DESKTOP / "tray@2x.png")
+    write_ico(DESKTOP / "tray-sensing.ico", [render_mark(n, dot=True) for n in tray])
+    render_mark(16, dot=True).save(DESKTOP / "tray-sensing.png")
+    render_mark(32, dot=True).save(DESKTOP / "tray-sensing@2x.png")
     render_mark(256).save(DESKTOP / "icon.png")
     write_ico(SERVER / "icon.ico", [render_mark(n, WHITE) for n in app])
     write_ico(HEARTHD / "icon.ico", [render_mark(n, WHITE) for n in app])
@@ -234,4 +257,4 @@ if __name__ == "__main__":
     for f in favicons:
         f.save(BRAND / f"favicon-{f.size[0]}.png")
     write_ico(BRAND / "favicon.ico", favicons)
-    print("Wrote the tiles, the Server's tile, the Windows icons of both programs and the favicons")
+    print("Wrote the tiles, the Server's tile, the Windows icons of both programs, the tray icons and the favicons")

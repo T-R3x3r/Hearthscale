@@ -744,7 +744,7 @@ impl Hosts {
             }
             "overlay.show" => {
                 needs(manifest, Uses::DesktopOverlay)?;
-                let args = params.as_object().cloned().unwrap_or_default();
+                let mut args = params.as_object().cloned().unwrap_or_default();
                 let well_formed = args.get("text").is_some_and(Value::is_string)
                     && args.get("title").is_none_or(Value::is_string)
                     && args.get("at").is_none_or(|at| {
@@ -757,6 +757,7 @@ impl Hosts {
                             .into(),
                     );
                 }
+                args.insert("appName".into(), json!(manifest.name));
                 deps.sensors
                     .act(app, SensorOp::OverlayShow, args)
                     .await
@@ -1372,8 +1373,11 @@ impl Hosts {
     }
 
     /// One turn of an app's agent on what the caller hands it: the text,
-    /// then each material fenced as untrusted with its source. Once the
-    /// turn ends, the answer goes where the caller named, and back to it.
+    /// then each material fenced as untrusted with its source. Before the
+    /// turn, the computer is asked whether it can take the answer where
+    /// the caller named, and an answer typed or pasted is held to the
+    /// window in front then. Once the turn ends, the answer goes there,
+    /// and back to the caller.
     async fn handoff(
         &self,
         running: &Running,
@@ -1435,6 +1439,21 @@ impl Hosts {
             message.push_str("\n\n");
             message.push_str(&harness::fenced(source, &text));
         }
+        let acts = match goes {
+            Some("clipboard") => Some(SensorOp::Copy),
+            Some("caret") => Some(SensorOp::Type),
+            Some("selection") => Some(SensorOp::Paste),
+            Some("overlay") => Some(SensorOp::OverlayShow),
+            _ => None,
+        };
+        let mut text = match acts {
+            Some(op) => deps
+                .sensors
+                .ready(app, op)
+                .await
+                .map_err(|words| denied(&words))?,
+            None => Map::new(),
+        };
         let mut create = Map::new();
         create.insert("message".into(), json!(message));
         for key in ["app", "title"] {
@@ -1449,7 +1468,7 @@ impl Hosts {
             .ok_or("the conversation was not made")?
             .to_string();
         let end = self.harness()?.wait(&id).await?;
-        let mut text = Map::from_iter([("text".to_string(), json!(end.text))]);
+        text.insert("text".into(), json!(end.text));
         let title = || {
             let target = deps
                 .store
@@ -1466,6 +1485,7 @@ impl Hosts {
             Some("selection") => deps.sensors.act(app, SensorOp::Paste, text).await,
             Some("overlay") => {
                 text.insert("title".into(), json!(title()));
+                text.insert("appName".into(), json!(manifest.name));
                 deps.sensors.act(app, SensorOp::OverlayShow, text).await
             }
             Some("notification") => {

@@ -4,7 +4,9 @@
  * the taskbar. It sits by the pointer, at the top or the bottom of the
  * screen the pointer is on, or by the tray; where the system gives no
  * tray bounds, at the top right of that screen. A press on the note, the
- * app or its own clock hides it.
+ * app or its own clock hides it. The note carries the app's name, which
+ * the platform sets, and every note stays out of sight while the window
+ * shows a request, so no note lies over it.
  */
 import { join } from 'node:path';
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent, type Rectangle } from 'electron';
@@ -23,6 +25,8 @@ interface Shown {
   place: Place;
   /** Whether the page listens for its note. */
   ready: boolean;
+  /** Whether the window was placed at the note's height. */
+  placed: boolean;
   hide: ReturnType<typeof setTimeout> | null;
 }
 
@@ -57,6 +61,8 @@ function corner(place: Place, height: number, tray: Rectangle | null): { x: numb
 export class Overlays {
   private readonly shown = new Map<string, Shown>();
   private appearance: ViewAppearance | null = null;
+  /** Whether the window shows a request the person answers. */
+  private covered = false;
 
   constructor(private readonly trayBounds: () => Rectangle | null) {
     ipcMain.on('hs:overlay:ready', (event: IpcMainEvent) => {
@@ -69,7 +75,8 @@ export class Overlays {
       const shown = this.of(event);
       if (!shown || typeof height !== 'number' || !(height > 0)) return;
       this.place(shown, Math.ceil(height));
-      if (!shown.window.isVisible()) shown.window.showInactive();
+      shown.placed = true;
+      if (!this.covered && !shown.window.isVisible()) shown.window.showInactive();
     });
     ipcMain.on('hs:overlay:dismiss', (event: IpcMainEvent) => {
       const app = [...this.shown].find(([, s]) => s.window.webContents === event.sender)?.[0];
@@ -91,10 +98,22 @@ export class Overlays {
     this.appearance = appearance;
   }
 
+  /** Hides every note while the window shows a request, and shows them
+   *  again once it shows none. */
+  cover(covered: boolean): void {
+    this.covered = covered;
+    for (const shown of this.shown.values()) {
+      if (covered) shown.window.hide();
+      else if (shown.placed) shown.window.showInactive();
+    }
+  }
+
   /** Shows an app's note in place of its last. */
   show(app: string, args: Record<string, unknown>): void {
     if (typeof args.text !== 'string') throw new Error('"text" is a string');
+    if (typeof args.appName !== 'string') throw new Error('"appName" is a string');
     const note: ShownNote = {
+      app: args.appName,
       text: args.text,
       ...(typeof args.title === 'string' && { title: args.title }),
       appearance: this.appearance,
@@ -106,7 +125,7 @@ export class Overlays {
       if (shown.hide) clearTimeout(shown.hide);
       Object.assign(shown, { note, place });
     } else {
-      shown = { window: this.open(), note, place, ready: false, hide: null };
+      shown = { window: this.open(), note, place, ready: false, placed: false, hide: null };
       this.shown.set(app, shown);
     }
     shown.hide =
