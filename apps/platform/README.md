@@ -53,15 +53,17 @@ apps/        the manifest read and checked against the generated schema
 models/      the model registry (providers.json, this device's Server, a
              paired Server dialled over iroh, Ollama and LM Studio found on
              their ports, OpenAI-compatible records), roles and app cards,
-             the OpenAI v1 client, jobs (the Server render jobs followed
-             now in renders.json, cancelled at the next start when the
+             the OpenAI v1 client, jobs (the Server render jobs it follows,
+             kept in renders.json, cancelled at the next start when the
              daemon stopped following them), the transcription streams an
-             app's backend opens on a Server, the listener of the Servers
-             on this computer's network over mDNS, which advertises
-             nothing, and the routes under /models, this device's
-             Server's usage data and the Servers nearby among them; the
-             iroh dialer and the HTTP client, over TCP or over one iroh
-             connection, serve the command line too
+             app's backend opens on a Server and a window's dictations, the
+             listener of the Servers on this computer's network over mDNS,
+             which advertises nothing, and the routes under /models, this
+             device's Server's usage data and the Servers nearby among them
+net/         the connections the platform makes: the HTTP client, over TCP
+             or over one iroh connection, and the iroh dialer that reaches
+             a peer by its endpoint id, which the model registry's paired
+             Servers and the command line's computers share
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
              and SOCKS5) every fenced process reaches the network through,

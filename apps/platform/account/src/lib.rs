@@ -18,7 +18,7 @@ use contract::account::{AccountDirectory, AccountState};
 use contract::authority::AuthorityAct;
 use contract::principal::PrincipalRef;
 use iroh_base::SecretKey;
-use models::http::{Answer, DEADLINE_WORDS, Http, request, within};
+use net::http::{Answer, DEADLINE_WORDS, Http, request, within};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use ports::{Log, LogLevel};
 use serde::{Deserialize, Serialize};
@@ -127,7 +127,7 @@ impl Account {
     ) -> Result<Arc<Account>, String> {
         Ok(Arc::new(Account {
             origin: std::env::var("HEARTHSCALE_API").unwrap_or_else(|_| SERVICE.to_string()),
-            http: models::http::client()?,
+            http: net::http::client()?,
             secrets,
             authority,
             log,
@@ -162,7 +162,10 @@ impl Account {
             None => {}
         }
         let secret = iroh_secret(&self.secrets).map_err(|_| LinkError::NoKeychain)?;
-        let started = self.start(&secret).await.map_err(LinkError::StartFailed)?;
+        let started = self
+            .start(SecretKey::from_bytes(&secret))
+            .await
+            .map_err(LinkError::StartFailed)?;
         let back = format!("/api/link/{}", started.link_id);
         let flow = Arc::new(Flow {
             url: format!(
@@ -227,8 +230,7 @@ impl Account {
 
     /// Asks the service to start a link for this machine's identity, with
     /// a fresh PKCE verifier.
-    async fn start(&self, secret: &str) -> Result<Started, String> {
-        let key = secret_key(secret).ok_or("the machine's iroh secret is not 32 bytes of hex")?;
+    async fn start(&self, key: SecretKey) -> Result<Started, String> {
         let verifier = random_hex(32);
         let body = json!({
             "endpointId": key.public().to_string(),
@@ -464,15 +466,6 @@ fn linked_token(body: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|token| !token.is_empty())
         .map(String::from)
-}
-
-/// The iroh secret from its hex, or none when it is not 32 bytes.
-fn secret_key(hex: &str) -> Option<SecretKey> {
-    let bytes: Vec<u8> = (0..hex.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok())
-        .collect::<Option<_>>()?;
-    Some(SecretKey::from_bytes(&bytes.try_into().ok()?))
 }
 
 fn sha256_hex(value: &str) -> String {

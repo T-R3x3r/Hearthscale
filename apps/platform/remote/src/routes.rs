@@ -49,16 +49,13 @@ pub(crate) fn pairing(remote: Shared, connection: Connection) -> Router {
         .with_state(remote)
 }
 
-/// The words a computer that is not paired is refused with.
-pub(crate) fn not_paired_words() -> String {
-    format!(
-        "{} does not list this computer among its paired computers",
-        computer_name()
-    )
-}
+/// The words a computer that is not paired is refused with; they name no
+/// computer.
+pub(crate) const NOT_PAIRED: &str =
+    "that computer does not list this computer among its paired computers";
 
 async fn not_paired() -> Response {
-    refused(ErrorCode::Unauthorized, not_paired_words())
+    refused(ErrorCode::Unauthorized, NOT_PAIRED)
 }
 
 async fn state(State(remote): State<Shared>) -> Response {
@@ -107,7 +104,7 @@ fn shown(name: &str) -> bool {
 }
 
 /// Raises the pairing card on this computer and answers once the person
-/// answered it; one card of a computer at a time.
+/// answered it; one card at a time, of any computer.
 async fn pair(
     State(remote): State<Shared>,
     Extension(Peer(peer)): Extension<Peer>,
@@ -126,7 +123,7 @@ async fn pair(
             );
         }
     };
-    let _asking = match remote.ask(&peer) {
+    let _asking = match remote.ask() {
         Ok(asking) => asking,
         Err(words) => return refused(ErrorCode::Busy, words),
     };

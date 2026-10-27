@@ -13,6 +13,7 @@ dependencies = [
  "gethostname",
  "iroh-base",
  "models",
+ "net",
  "percent-encoding",
  "ports",
  "serde",
@@ -247,6 +248,7 @@ dependencies = [
  "indexmap 2.14.2",
  "jsonschema",
  "models",
+ "net",
  "notify",
  "ports",
  "serde",
@@ -2175,6 +2177,7 @@ dependencies = [
  "indexmap 2.14.2",
  "lopdf",
  "ports",
+ "serde",
  "serde_json",
  "sha2",
  "tokio",
@@ -2246,6 +2249,7 @@ dependencies = [
  "libc",
  "mcp",
  "models",
+ "net",
  "notify",
  "peers",
  "ports",
@@ -3575,28 +3579,22 @@ dependencies = [
  "authority",
  "axum",
  "base64 0.22.1",
- "bytes",
  "contract",
- "fence",
  "futures-util",
  "http-body-util",
  "hyper",
- "hyper-rustls",
- "hyper-util",
  "indexmap 2.14.2",
  "iroh",
  "iroh-mdns-address-lookup",
+ "net",
  "ports",
- "rustls",
  "serde",
  "serde_json",
  "store",
  "tokio",
  "tokio-util",
  "toolkit",
- "tower-service",
  "url",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3688,6 +3686,25 @@ name = "ndk-context"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b"
+
+[[package]]
+name = "net"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "fence",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "iroh",
+ "iroh-mdns-address-lookup",
+ "rustls",
+ "tokio",
+ "tokio-util",
+ "tower-service",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "netdev"
@@ -4500,6 +4517,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "contract",
+ "serde",
  "serde_json",
  "tokio-util",
  "toolkit",

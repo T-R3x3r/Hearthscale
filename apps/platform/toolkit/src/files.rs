@@ -7,24 +7,33 @@ use std::path::Path;
 
 use crate::ids::random_hex;
 
-/// Writes a sibling temp file, then renames it over the target; a rename
-/// that fails leaves no temp file behind.
+/// Writes a sibling temp file, then renames it over the target; a failure
+/// leaves the target as it was and no temp file behind.
 pub fn atomic_write(target: &Path, data: &[u8]) -> io::Result<()> {
-    let name = target
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let temp = target.with_file_name(format!(".{name}.{}.tmp", random_hex(4)));
-    fs::write(&temp, data)?;
-    fs::rename(&temp, target).inspect_err(|_| {
-        let _ = fs::remove_file(&temp);
-    })
+    write_beside(target, false, |file| file.write_all(data))
+}
+
+/// Writes as `atomic_write` does, with what `fill` writes into the temp
+/// file as the content.
+pub fn atomic_write_with(
+    target: &Path,
+    fill: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
+    write_beside(target, false, fill)
 }
 
 /// Writes as `atomic_write` does, with the content and the rename on the
 /// disk before it answers, so a power loss leaves the old content or the
 /// new.
 pub fn durable_write(target: &Path, data: &[u8]) -> io::Result<()> {
+    write_beside(target, true, |file| file.write_all(data))
+}
+
+fn write_beside(
+    target: &Path,
+    durable: bool,
+    fill: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
     let name = target
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -32,8 +41,10 @@ pub fn durable_write(target: &Path, data: &[u8]) -> io::Result<()> {
     let temp = target.with_file_name(format!(".{name}.{}.tmp", random_hex(4)));
     let written = (|| {
         let mut file = File::create(&temp)?;
-        file.write_all(data)?;
-        file.sync_all()?;
+        fill(&mut file)?;
+        if durable {
+            file.sync_all()?;
+        }
         drop(file);
         fs::rename(&temp, target)
     })();
@@ -41,7 +52,7 @@ pub fn durable_write(target: &Path, data: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&temp);
         return Err(e);
     }
-    if let Some(folder) = target.parent() {
+    if durable && let Some(folder) = target.parent() {
         sync_folder(folder);
     }
     Ok(())

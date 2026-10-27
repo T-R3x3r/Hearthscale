@@ -88,7 +88,7 @@ pub struct Market {
     options: MarketOptions,
     file: PathBuf,
     registry: String,
-    http: models::http::Http,
+    http: net::http::Http,
     cache: Mutex<Cache>,
     /// The writes of the cache, one after another.
     writes: Mutex<()>,
@@ -272,7 +272,7 @@ impl Market {
     pub fn new(options: MarketOptions) -> Result<Arc<Market>, String> {
         let registry =
             std::env::var("HEARTHSCALE_MARKET_URL").unwrap_or_else(|_| REGISTRY_URL.to_string());
-        let http = models::http::client()?;
+        let http = net::http::client()?;
         Ok(Arc::new_cyclic(|me| Market {
             file: options.data_root.join("market.json"),
             options,
@@ -738,7 +738,7 @@ impl Market {
         let headers: Vec<(&str, String)> = etag
             .map(|tag| vec![("if-none-match", tag)])
             .unwrap_or_default();
-        let answer = models::http::request(
+        let answer = net::http::request(
             &self.http,
             hyper::Method::GET,
             &self.registry,

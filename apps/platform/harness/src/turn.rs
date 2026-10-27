@@ -61,6 +61,7 @@ use crate::compaction::{
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
 use crate::projection::{FoldMark, in_view};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, fenced, sha256, turn_block};
+use crate::recovery::Resumed;
 use crate::roots::{file_root, folder_root, project_root, resolved, root_words, writable_holder};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool};
@@ -124,8 +125,8 @@ pub enum Posted {
     Queued,
 }
 
-/// A turn that runs now.
-struct ActiveTurn {
+/// A turn that runs now, or is about to on the session it claimed.
+pub(crate) struct ActiveTurn {
     signal: CancellationToken,
     /// The messages posted while the turn runs.
     queue: Mutex<VecDeque<KeptMessage>>,
@@ -174,7 +175,8 @@ impl ActiveTurn {
 
 /// What a turn's prefix carried that the next turn of its session tells
 /// the model about when it changed.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Seen {
     /// A hash of the memory index the prefix carries.
     memory_key: String,
@@ -187,48 +189,12 @@ struct Seen {
 impl Seen {
     /// The form kept beside the session's log.
     fn kept(&self) -> Value {
-        let bridge: Vec<Value> = self
-            .bridge
-            .iter()
-            .map(|t| {
-                json!({
-                    "name": t.name,
-                    "source": t.source,
-                    "sourceName": t.source_name,
-                    "connector": t.connector,
-                    "signature": t.signature,
-                })
-            })
-            .collect();
-        json!({
-            "memoryKey": self.memory_key,
-            "listingKey": self.listing_key,
-            "bridge": bridge,
-        })
+        json!(self)
     }
 
     /// The kept form read back; none when it does not parse.
     fn of_kept(kept: &Value) -> Option<Seen> {
-        let text = |v: &Value, key: &str| v.get(key)?.as_str().map(str::to_string);
-        let bridge = kept
-            .get("bridge")?
-            .as_array()?
-            .iter()
-            .map(|t| {
-                Some(Callable {
-                    name: text(t, "name")?,
-                    source: text(t, "source")?,
-                    source_name: text(t, "sourceName")?,
-                    connector: t.get("connector")?.as_bool()?,
-                    signature: text(t, "signature")?,
-                })
-            })
-            .collect::<Option<Vec<Callable>>>()?;
-        Some(Seen {
-            memory_key: text(kept, "memoryKey")?,
-            listing_key: text(kept, "listingKey")?,
-            bridge: bridge.into(),
-        })
+        serde::Deserialize::deserialize(kept).ok()
     }
 }
 
@@ -345,6 +311,16 @@ enum Start {
         message: KeptMessage,
         rest: Vec<KeptMessage>,
     },
+}
+
+/// Adds kept messages to a turn's queue, each number once, in order.
+fn merge(queue: &mut VecDeque<KeptMessage>, kept: Vec<KeptMessage>) {
+    for message in kept {
+        if !queue.iter().any(|q| q.number == message.number) {
+            queue.push_back(message);
+        }
+    }
+    queue.make_contiguous().sort_by_key(|q| q.number);
 }
 
 /// A call of the running batch.
@@ -709,42 +685,109 @@ impl Harness {
 
     /// Posts a message: a running turn takes it as a steer and keeps it
     /// beside the log until the log holds it, and an idle session starts a
-    /// turn on it, after the messages it still keeps.
+    /// turn on it, after the messages it still keeps. The check for a
+    /// running turn and the claim of an idle session are one step under
+    /// the guard, so one turn starts. A turn the platform ends for a
+    /// change of its app takes no message.
     pub fn post(&self, session: &str, message: PostedMessage) -> Result<Posted, String> {
         if !self.accepting() {
             return Err("shutting-down".into());
         }
-        if let Some(running) = self.turns().active.get(session) {
-            let number = self.ports.sessions.push_queued(session, &message)?;
-            running.queue().push_back(KeptMessage { number, message });
-            return Ok(Posted::Queued);
+        let turn = {
+            let mut turns = self.turns();
+            if let Some(running) = turns.active.get(session) {
+                if running.stop_with().is_some() {
+                    return Err("the session's turn is ending for a change of its app".into());
+                }
+                let kept = self.ports.sessions.push_queued(session, &message)?;
+                running.queue().push_back(kept);
+                return Ok(Posted::Queued);
+            }
+            let turn = ActiveTurn::new();
+            turns.active.insert(session.to_string(), turn.clone());
+            turn
+        };
+        match self.first_of(session, message) {
+            Ok(start) => {
+                self.launch(session, turn, start);
+                Ok(Posted::Started)
+            }
+            Err(e) => {
+                self.unclaim(session, turn);
+                Err(e)
+            }
         }
+    }
+
+    /// How a post starts the turn of the idle session it claimed: after
+    /// the messages the session still keeps, kept beside them, else on
+    /// itself once the log holds it.
+    fn first_of(&self, session: &str, message: PostedMessage) -> Result<Start, String> {
         if self.ports.sessions.open(session)?.is_none() {
             return Err(format!("no session {session}"));
         }
         let mut kept = self.ports.sessions.queued(session)?;
         if !kept.is_empty() {
-            let number = self.ports.sessions.push_queued(session, &message)?;
-            kept.push(KeptMessage { number, message });
+            kept.push(self.ports.sessions.push_queued(session, &message)?);
             let first = kept.remove(0);
-            self.begin(
-                session,
-                Start::Next {
-                    message: first,
-                    rest: kept,
-                },
-            );
-            return Ok(Posted::Started);
+            return Ok(Start::Next {
+                message: first,
+                rest: kept,
+            });
         }
         self.end_failed(session)?;
-        self.append_message(session, &message, message.origin)?;
-        self.begin(session, Start::Fresh(message.origin));
-        Ok(Posted::Started)
+        self.append_message(session, &message, message.origin, None)?;
+        Ok(Start::Fresh(message.origin))
+    }
+
+    /// Claims an idle session for a turn about to start; none where a
+    /// turn runs or is about to.
+    pub(crate) fn claim(&self, session: &str) -> Option<Arc<ActiveTurn>> {
+        let mut turns = self.turns();
+        if turns.active.contains_key(session) {
+            return None;
+        }
+        let turn = ActiveTurn::new();
+        turns.active.insert(session.to_string(), turn.clone());
+        Some(turn)
+    }
+
+    /// Lets go of a claimed session whose turn did not start; a message
+    /// posted to it meanwhile starts the turn instead.
+    fn unclaim(&self, session: &str, turn: Arc<ActiveTurn>) {
+        let (mut queued, late) = {
+            let mut turns = self.turns();
+            let queued: Vec<KeptMessage> = turn.queue().drain(..).collect();
+            let late = if queued.is_empty() {
+                turns.active.remove(session);
+                turns.waiters.remove(session)
+            } else {
+                None
+            };
+            (queued, late)
+        };
+        if queued.is_empty() {
+            for waiter in late.into_iter().flatten() {
+                let _ = waiter.send(self.last_end(session));
+            }
+            self.release_tree_lock(session);
+            let _ = turn.done.send(true);
+            return;
+        }
+        let first = queued.remove(0);
+        self.launch(
+            session,
+            turn,
+            Start::Next {
+                message: first,
+                rest: queued,
+            },
+        );
     }
 
     /// Starts the turns of the messages kept beside the logs: a session
-    /// whose turn runs again takes them as steers, and any other starts a
-    /// turn on them.
+    /// whose turn runs takes them as steers, each once, and any other
+    /// starts a turn on them.
     pub(crate) fn deliver_kept(&self) {
         let sessions = match self.ports.sessions.queued_sessions() {
             Ok(sessions) => sessions,
@@ -770,21 +813,24 @@ impl Harness {
                     continue;
                 }
             };
-            // A post since the read keeps its message in the files and in
-            // the queue, so the queue takes each number once, in order.
-            if let Some(turn) = self.turns().active.get(&session) {
-                let mut queue = turn.queue();
-                for message in kept {
-                    if !queue.iter().any(|q| q.number == message.number) {
-                        queue.push_back(message);
+            let claimed = {
+                let mut turns = self.turns();
+                match turns.active.get(&session) {
+                    Some(turn) => {
+                        merge(&mut turn.queue(), kept);
+                        continue;
+                    }
+                    None => {
+                        let turn = ActiveTurn::new();
+                        turns.active.insert(session.clone(), turn.clone());
+                        turn
                     }
                 }
-                queue.make_contiguous().sort_by_key(|q| q.number);
-                continue;
-            }
+            };
             let first = kept.remove(0);
-            self.begin(
+            self.launch(
                 &session,
+                claimed,
                 Start::Next {
                     message: first,
                     rest: kept,
@@ -844,29 +890,27 @@ impl Harness {
         }
     }
 
-    /// Continues a turn the log holds open: its batch runs on from the
-    /// calls without a result, with the open cards kept under their ids.
-    pub fn resume(&self, session: &str, turn: &str, origin: Origin) {
-        self.begin(
-            session,
+    /// Continues a turn the log holds open, on the session recovery
+    /// claimed for it: its batch runs on from the calls without a result,
+    /// with the open cards kept under their ids.
+    pub(crate) fn resume(&self, resumed: Resumed) {
+        self.launch(
+            &resumed.session,
+            resumed.active,
             Start::Resume {
-                turn: turn.to_string(),
-                origin,
+                turn: resumed.turn,
+                origin: resumed.origin,
             },
         );
     }
 
-    /// Runs a turn's body. A message the body left queued, because the turn
-    /// ended first, starts the next turn as a message to an idle session
-    /// does, with the rest queued in that turn. While shutting down, it stays
-    /// kept beside the log, and the next start delivers it. A body or an
-    /// append that fails, such as on a full disk, is logged and ends the turn
-    /// as `failed` says.
-    fn begin(&self, session: &str, start: Start) {
-        let turn = ActiveTurn::new();
-        self.turns()
-            .active
-            .insert(session.to_string(), turn.clone());
+    /// Runs the body of a claimed session's turn. A message the body left
+    /// queued, because the turn ended first, starts the next turn as a
+    /// message to an idle session does, with the rest queued in that turn.
+    /// While shutting down, it stays kept beside the log, and the next
+    /// start delivers it. A body or an append that fails, such as on a full
+    /// disk, is logged and ends the turn as `failed` says.
+    fn launch(&self, session: &str, turn: Arc<ActiveTurn>, start: Start) {
         let harness = self.this();
         let session = session.to_string();
         tokio::spawn(async move { harness.drive(session, turn, start).await });
@@ -882,11 +926,20 @@ impl Harness {
                     self.run(&session, &turn, origin, Some(id)).await
                 }
                 Start::Next { message, rest } => {
-                    turn.queue().extend(rest);
+                    {
+                        let mut queue = turn.queue();
+                        queue.retain(|q| q.number != message.number);
+                        merge(&mut queue, rest);
+                    }
                     let origin = message.message.origin;
-                    let opened = self
-                        .end_failed(&session)
-                        .and_then(|_| self.append_message(&session, &message.message, origin));
+                    let opened = self.end_failed(&session).and_then(|_| {
+                        self.append_message(
+                            &session,
+                            &message.message,
+                            origin,
+                            Some(&message.entry),
+                        )
+                    });
                     match opened {
                         Ok(()) => {
                             self.delivered(&session, message.number);
@@ -1039,29 +1092,37 @@ impl Harness {
         Ok(true)
     }
 
-    /// Appends a message at the leaf.
+    /// Appends a message at the leaf; a kept message under the entry id it
+    /// was kept with, which the log does not take twice.
     fn append_message(
         &self,
         session: &str,
         message: &PostedMessage,
         origin: Origin,
+        kept: Option<&str>,
     ) -> Result<(), String> {
         let lock = self.tree_lock(session);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let parent = self.ports.sessions.leaf(session)?;
-        let entry = self.ports.sessions.append(
-            session,
-            EntryBody::UserMessage {
-                parent,
-                parts: message.parts.clone(),
-            },
-            AppendOptions {
-                by: message.by.clone(),
-                origin,
-                fsync: true,
-            },
-        )?;
-        self.emit_entry(entry);
+        let body = EntryBody::UserMessage {
+            parent,
+            parts: message.parts.clone(),
+        };
+        let options = AppendOptions {
+            by: message.by.clone(),
+            origin,
+            fsync: true,
+        };
+        let entry = match kept {
+            Some(entry) => self
+                .ports
+                .sessions
+                .append_kept(session, entry, body, options)?,
+            None => Some(self.ports.sessions.append(session, body, options)?),
+        };
+        if let Some(entry) = entry {
+            self.emit_entry(entry);
+        }
         Ok(())
     }
 
@@ -1122,23 +1183,29 @@ impl Harness {
             .iter()
             .map(|(id, t)| (id.clone(), t.clone()))
             .collect();
-        let mut ending = Vec::new();
-        for (session, turn) in active {
-            let of_app = self
-                .ports
-                .sessions
-                .summary(&session)
-                .ok()
-                .flatten()
-                .is_some_and(|s| s.app == app);
-            if !of_app {
-                continue;
+        let ending: Vec<(String, Arc<ActiveTurn>)> = active
+            .into_iter()
+            .filter(|(session, _)| {
+                self.ports
+                    .sessions
+                    .summary(session)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|s| s.app == app)
+            })
+            .collect();
+        // The reason is set under the guard a post takes, so no post joins
+        // a turn once the abort has dropped what it holds queued.
+        {
+            let _turns = self.turns();
+            for (_, turn) in &ending {
+                *turn.stop_with.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason);
             }
-            *turn.stop_with.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason);
-            self.abort(&session, &turn);
-            ending.push(turn);
         }
-        join_all(ending.iter().map(|t| t.ended())).await;
+        for (session, turn) in &ending {
+            self.abort(session, turn);
+        }
+        join_all(ending.iter().map(|(_, t)| t.ended())).await;
     }
 
     /// Ends an app's turns with the reason, and its programs and commands
@@ -1253,22 +1320,29 @@ impl Harness {
         Ok((agent, card))
     }
 
-    /// `definition_of`, asked again while this computer's Server may still
-    /// be starting, so a turn that begins beside its start, such as a kept
-    /// message's at the platform's start, runs once the Server answers. A
-    /// Stop ends the wait.
+    /// `definition_of`, its card asked again while this computer's Server
+    /// may still be starting, so a turn that begins beside its start, such
+    /// as a kept message's at the platform's start, runs once the Server
+    /// answers. A Stop ends the wait.
     async fn definition_once_up(
         &self,
         state: &SessionState,
         signal: &CancellationToken,
     ) -> Result<(AgentOf, Card), String> {
+        let agent = self
+            .ports
+            .agents
+            .agent_of(&state.created.app, &state.created.agent)?;
         loop {
-            let chosen = self.definition_of(state);
-            if chosen.is_ok() || !self.ports.models.server_starting() {
-                return chosen;
+            let card =
+                self.ports
+                    .models
+                    .resolve(&state.created.app, &agent.agent, state.model.as_deref());
+            if card.is_ok() || !self.ports.models.server_starting() {
+                return card.map(|card| (agent, card));
             }
             tokio::select! {
-                () = signal.cancelled() => return chosen,
+                () = signal.cancelled() => return card.map(|card| (agent, card)),
                 () = tokio::time::sleep(SERVER_WAIT) => {}
             }
         }
@@ -2372,7 +2446,7 @@ impl Harness {
                 }
                 let state = fresh(session)?;
                 self.measured(session, &state, request_leaf_seq, outcome.usage.as_ref());
-                let expanded = self.expand(session, &app, &held, &outcome.tool_calls);
+                let expanded = self.expand(session, &app, &held, &outcome.tool_calls)?;
                 let tool_calls: Vec<ToolCall> = expanded
                     .iter()
                     .map(|c| ToolCall {
@@ -2473,14 +2547,7 @@ impl Harness {
                         by: PrincipalRef::Core,
                         origin: Origin::Core,
                     };
-                    // Under the guard a post takes, so the kept files and the
-                    // queue hold the messages in one order.
-                    let _turns = self.turns();
-                    let number = self.ports.sessions.push_queued(session, &reminder)?;
-                    turn.queue().push_back(KeptMessage {
-                        number,
-                        message: reminder,
-                    });
+                    self.append_message(session, &reminder, reminder.origin, None)?;
                     continue;
                 }
                 if turn.queue().is_empty() {
@@ -2611,12 +2678,12 @@ impl Harness {
         app: &str,
         held: &HeldPrefix,
         calls: &[ToolCall],
-    ) -> Vec<Proposed> {
+    ) -> Result<Vec<Proposed>, String> {
         let bridged = held.tool("tool_call").is_some();
         let mut out = Vec::new();
         for call in calls {
             let own = Proposed {
-                id: self.call_id(Some(session)),
+                id: self.call_id(session)?,
                 name: call.name.clone(),
                 arguments: call.arguments.clone(),
                 deferred: false,
@@ -2649,7 +2716,7 @@ impl Harness {
                         // itself.
                         let deferred = held.tool(&name).is_none();
                         out.push(Proposed {
-                            id: self.call_id(Some(session)),
+                            id: self.call_id(session)?,
                             name,
                             arguments,
                             deferred,
@@ -2659,7 +2726,7 @@ impl Harness {
                 _ => out.push(own),
             }
         }
-        out
+        Ok(out)
     }
 
     /// Every prepared call is durable before any runs. A call that repeats
@@ -2976,7 +3043,7 @@ impl Harness {
             } else {
                 kept.message.origin
             };
-            self.append_message(session, &kept.message, origin)?;
+            self.append_message(session, &kept.message, origin, Some(&kept.entry))?;
             self.delivered(session, kept.number);
         }
         Ok(())

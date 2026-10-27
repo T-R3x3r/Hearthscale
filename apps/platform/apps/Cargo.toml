@@ -25,6 +25,7 @@ futures-util.workspace = true
 notify = "8.2.0"
 harness.workspace = true
 models.workspace = true
+net.workspace = true
 fence.workspace = true
 dunce.workspace = true
 uuid.workspace = true

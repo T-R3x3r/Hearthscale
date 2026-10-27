@@ -147,8 +147,12 @@ pub(crate) async fn call(
         }
         _ => None,
     });
+    let id = match views.harness.call_id(session) {
+        Ok(id) => id,
+        Err(e) => return fault(e),
+    };
     let invocation = Invocation {
-        id: views.harness.call_id(Some(session)),
+        id,
         under: Some(call.clone()),
         app: view.host.clone(),
         caller: view.host.clone(),

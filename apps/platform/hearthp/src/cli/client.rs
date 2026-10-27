@@ -10,7 +10,7 @@ use http_body_util::BodyExt;
 use hyper::Method;
 use hyper::body::Incoming;
 use models::SseFrames;
-use models::http::{Http, request};
+use net::http::{Http, request};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -64,7 +64,7 @@ impl Client {
         method: Method,
         path: &str,
         body: Option<&Value>,
-    ) -> Result<models::http::Answer, Failure> {
+    ) -> Result<net::http::Answer, Failure> {
         let mut headers = vec![("authorization", format!("Bearer {}", self.token))];
         if body.is_some() {
             headers.push(("content-type", "application/json".into()));

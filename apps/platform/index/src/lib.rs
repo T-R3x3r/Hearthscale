@@ -256,8 +256,14 @@ impl Index {
                 .await?
                 .and_then(|(card, mut vectors)| vectors.pop().map(|v| (card, v))),
         };
-        let near = match &query_vector {
-            Some((card, vector)) => self.by_vector(app, card, vector)?,
+        let near = match query_vector {
+            Some((card, vector)) => {
+                let index = self.me.upgrade().ok_or("the index closed")?;
+                let app = app.to_string();
+                tokio::task::spawn_blocking(move || index.by_vector(&app, &card, &vector))
+                    .await
+                    .map_err(|e| e.to_string())??
+            }
             None => Vec::new(),
         };
         let mut fused: HashMap<i64, (f64, String)> = HashMap::new();
@@ -348,40 +354,51 @@ impl Index {
 
     /// The app's passages whose vectors on the card lie nearest the
     /// query's, nearest first; a passage at a right angle to the query or
-    /// beyond it is not near.
+    /// beyond it is not near. It reads every vector of the app, so it runs
+    /// on a blocking thread; only the nearest passages' texts are read.
     fn by_vector(&self, app: &str, card: &str, query: &[f32]) -> Result<Vec<Candidate>, String> {
+        let nearest_first = |scored: &mut Vec<(f64, i64)>| {
+            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+            scored.truncate(CANDIDATES);
+        };
         let db = self.db();
         let mut statement = db
             .prepare(
-                "SELECT c.id, c.text, c.vector FROM chunks c
+                "SELECT c.id, c.vector FROM chunks c
                  JOIN documents d ON d.id = c.document
                  WHERE d.app = ?1 AND c.card = ?2 AND c.vector IS NOT NULL",
             )
             .map_err(|e| e.to_string())?;
         let rows = statement
             .query_map(params![app, card], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Vec<u8>>(2)?,
-                ))
+                Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
             })
             .map_err(|e| e.to_string())?;
-        let mut scored = Vec::new();
+        let mut scored = Vec::with_capacity(2 * CANDIDATES);
         for row in rows {
-            let (id, text, bytes) = row.map_err(|e| e.to_string())?;
+            let (id, bytes) = row.map_err(|e| e.to_string())?;
             let vector = vector_of(&bytes);
             let near = (vector.len() == query.len()).then(|| cosine(query, &vector));
             if let Some(near) = near.filter(|near| *near > 0.0) {
-                scored.push((near, Candidate { id, text }));
+                scored.push((near, id));
+                if scored.len() == 2 * CANDIDATES {
+                    nearest_first(&mut scored);
+                }
             }
         }
-        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-        Ok(scored
+        nearest_first(&mut scored);
+        let mut text_of = db
+            .prepare("SELECT text FROM chunks WHERE id = ?1")
+            .map_err(|e| e.to_string())?;
+        scored
             .into_iter()
-            .take(CANDIDATES)
-            .map(|(_, candidate)| candidate)
-            .collect())
+            .map(|(_, id)| {
+                let text = text_of
+                    .query_row(params![id], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+                Ok(Candidate { id, text })
+            })
+            .collect()
     }
 
     fn watching(&self) -> MutexGuard<'_, HashMap<(String, PathBuf), watch::Armed>> {

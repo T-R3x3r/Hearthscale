@@ -19,6 +19,7 @@ use url::Url;
 use contract::catalogue::ManifestKind;
 
 use crate::issues::schema_issues;
+use crate::triggers::hotkey_words;
 use toolkit::js::{as_parsed, number_words};
 use toolkit::schemas::{schema_error, schema_problem};
 
@@ -337,18 +338,12 @@ fn trigger_checks(m: &Manifest) -> Vec<String> {
 
 /// Why a hotkey may not take its keys, if it may not.
 fn hotkey_problem(keys: &str) -> Option<&'static str> {
-    let lower = keys.to_ascii_lowercase();
-    let mut words: Vec<&str> = lower.split('+').collect();
-    let key = match words.pop()? {
-        "return" => "enter",
-        "esc" => "escape",
-        key => key,
-    };
+    let mut words = hotkey_words(keys);
+    let key = words.pop()?;
     let mut held: Vec<&str> = words
         .iter()
-        .map(|word| match *word {
-            "shift" | "altgr" => *word,
-            "alt" | "option" => "alt",
+        .map(|word| match word.as_str() {
+            "shift" | "altgr" | "alt" => word.as_str(),
             _ => "primary",
         })
         .collect();

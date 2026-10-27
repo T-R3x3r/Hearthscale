@@ -18,8 +18,8 @@ use contract::session::ModelLocation;
 use serde_json::{Value, json};
 use url::Url;
 
-use crate::http::{Answer, Http, request, within};
 use crate::openai::{Call, Endpoint, ModelError, body_json, refusal_of, send};
+use net::http::{Answer, Http, request, within};
 
 /// How long a well-known port has to answer before the runtime behind it
 /// counts as absent.

@@ -17,7 +17,6 @@
 mod computers;
 mod routes;
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -59,7 +58,8 @@ pub const MDNS_SERVICE: &str = "hearthscale-platform";
 const KEY: &str = "remote-secret";
 /// The file of the data root that keeps the switch.
 const SWITCH_FILE: &str = "remote-control.json";
-/// How long a computer waits after one pairing request before the next.
+/// How long this computer waits after one pairing request, from any
+/// computer, before it takes the next.
 const ASK_EVERY: Duration = Duration::from_secs(30);
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
@@ -88,8 +88,8 @@ struct Control {
     problem: Option<String>,
 }
 
-/// A computer's last pairing request: when it came, and whether its card
-/// is still open.
+/// The last pairing request of any computer: when it came, and whether
+/// its card is still open.
 struct Asked {
     at: Instant,
     open: bool,
@@ -103,7 +103,7 @@ pub struct Remote {
     control: tokio::sync::Mutex<Control>,
     /// The router the endpoint serves, set once the daemon serves.
     router: OnceLock<Router>,
-    asked: Mutex<HashMap<String, Asked>>,
+    asked: Mutex<Option<Asked>>,
     options: RemoteOptions,
 }
 
@@ -142,15 +142,14 @@ fn read_switch(file: &Path) -> Result<bool, String> {
     }
 }
 
-/// One open pairing card of a computer; dropping it marks the card closed.
+/// The open pairing card; dropping it marks the card closed.
 pub(crate) struct Asking {
     remote: Arc<Remote>,
-    peer: String,
 }
 
 impl Drop for Asking {
     fn drop(&mut self) {
-        if let Some(asked) = locked(&self.remote.asked).get_mut(&self.peer) {
+        if let Some(asked) = locked(&self.remote.asked).as_mut() {
             asked.open = false;
         }
     }
@@ -297,7 +296,7 @@ impl Remote {
                             Some(Peer(peer)) if remote.paired.holds(peer) => {
                                 next.run(request).await
                             }
-                            _ => refused(ErrorCode::Unauthorized, routes::not_paired_words()),
+                            _ => refused(ErrorCode::Unauthorized, routes::NOT_PAIRED),
                         }
                     }
                 }))
@@ -314,33 +313,34 @@ impl Remote {
         }
     }
 
-    /// Takes a pairing request of a computer: refused while its card is
-    /// open, and within `ASK_EVERY` of its last request.
-    pub(crate) fn ask(self: &Arc<Self>, peer: &str) -> Result<Asking, String> {
+    /// Takes a pairing request: refused while the card of any computer is
+    /// open, and within `ASK_EVERY` of the last request of any computer.
+    /// The words name no computer, because the one that asks is not
+    /// paired.
+    pub(crate) fn ask(self: &Arc<Self>) -> Result<Asking, String> {
         let mut asked = locked(&self.asked);
-        asked.retain(|_, a| a.open || a.at.elapsed() < ASK_EVERY);
-        if let Some(last) = asked.get(peer) {
-            let name = computer_name();
-            return Err(if last.open {
-                format!("a pairing card of this computer is open on {name} already")
-            } else {
-                let wait = ASK_EVERY.saturating_sub(last.at.elapsed()).as_secs().max(1);
-                format!(
-                    "{name} takes one pairing request from a computer every {} seconds; ask again in {wait} seconds",
+        if let Some(last) = asked.as_ref() {
+            if last.open {
+                return Err(
+                    "a pairing card is open on that computer already; ask again once it is answered"
+                        .into(),
+                );
+            }
+            let since = last.at.elapsed();
+            if since < ASK_EVERY {
+                let wait = (ASK_EVERY - since).as_secs().max(1);
+                return Err(format!(
+                    "that computer takes one pairing request every {} seconds; ask again in {wait} seconds",
                     ASK_EVERY.as_secs()
-                )
-            });
+                ));
+            }
         }
-        asked.insert(
-            peer.to_string(),
-            Asked {
-                at: Instant::now(),
-                open: true,
-            },
-        );
+        *asked = Some(Asked {
+            at: Instant::now(),
+            open: true,
+        });
         Ok(Asking {
             remote: self.clone(),
-            peer: peer.to_string(),
         })
     }
 

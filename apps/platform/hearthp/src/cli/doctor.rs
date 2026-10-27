@@ -13,8 +13,8 @@ use contract::app::AppRecord;
 use contract::events::AttachedHello;
 use contract::models::ModelsAnswer;
 use hyper::Method;
-use models::http::{client, request};
 use models::{LOOPBACK_PORT, read_inference_token};
+use net::http::{client, request};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 

@@ -7,7 +7,7 @@
 //! reads for a minute is dropped.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -26,6 +26,9 @@ use crate::openai::Endpoint;
 
 const IDLE: Duration = Duration::from_secs(60);
 
+/// How often idle dictations are dropped.
+const SWEEP: Duration = Duration::from_secs(15);
+
 /// The rate dictated sound is sent at, 16-bit mono.
 const RATE: u32 = 16_000;
 
@@ -33,49 +36,88 @@ const RATE: u32 = 16_000;
 /// once, less the WAV header.
 const MOST_KEPT: usize = 25 * 1024 * 1024 - 44;
 
-/// What a dictation has told, for its event stream.
+/// What a dictation has told, and its readers' wake-up.
 #[derive(Default)]
-pub(crate) struct Told {
-    events: Mutex<Vec<ListenEvent>>,
+struct Told {
+    said: Mutex<Said>,
     changed: Notify,
+}
+
+/// Every segment, error and `done` of a dictation in order, and the open
+/// segment's latest words, which replace the words before them.
+#[derive(Default)]
+struct Said {
+    events: Vec<ListenEvent>,
+    partial: Option<ListenEvent>,
+    /// How many partials came, so a reader knows one it has not read.
+    partials: u64,
 }
 
 impl Told {
     fn push(&self, event: ListenEvent) {
-        self.events
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(event);
+        {
+            let mut said = self.said.lock().unwrap_or_else(|e| e.into_inner());
+            if matches!(event, ListenEvent::Partial { .. }) {
+                said.partial = Some(event);
+                said.partials += 1;
+            } else {
+                said.partial = None;
+                said.events.push(event);
+            }
+        }
         self.changed.notify_waiters();
     }
+}
 
-    /// The event at `at` once it is told, none after `done`.
-    pub(crate) async fn next(&self, at: usize) -> Option<ListenEvent> {
+/// A reader of a dictation's events. It keeps the dictation from going
+/// idle while it reads, and ends after `done` or once the dictation is
+/// dropped.
+pub(crate) struct Reader {
+    dictation: Weak<Dictation>,
+    told: Arc<Told>,
+    /// The next of the events to send.
+    at: usize,
+    /// The partials sent or passed over.
+    partials: u64,
+}
+
+impl Reader {
+    /// The next event, then the open segment's latest words where they
+    /// are new; none after `done`.
+    pub(crate) async fn next(&mut self) -> Option<ListenEvent> {
         loop {
-            let changed = self.changed.notified();
+            let changed = self.told.changed.notified();
             tokio::pin!(changed);
             changed.as_mut().enable();
             {
-                let events = self.events.lock().unwrap_or_else(|e| e.into_inner());
-                let last = at.checked_sub(1).and_then(|i| events.get(i));
+                let said = self.told.said.lock().unwrap_or_else(|e| e.into_inner());
+                let last = self.at.checked_sub(1).and_then(|i| said.events.get(i));
                 if matches!(last, Some(ListenEvent::Done { .. })) {
                     return None;
                 }
-                if let Some(event) = events.get(at) {
+                if let Some(event) = said.events.get(self.at) {
+                    self.at += 1;
                     return Some(event.clone());
                 }
+                if said.partials > self.partials {
+                    self.partials = said.partials;
+                    if let Some(partial) = &said.partial {
+                        return Some(partial.clone());
+                    }
+                }
             }
-            changed.await;
+            self.dictation.upgrade()?.touch();
+            let _ = tokio::time::timeout(IDLE / 2, changed).await;
         }
     }
 }
 
 enum Hearing {
-    /// A live Server stream, whose events a reader relays.
+    /// A live Server stream, whose events a task relays.
     Live {
         endpoint: Box<Endpoint>,
         remote: String,
-        reader: JoinHandle<()>,
+        relay: JoinHandle<()>,
     },
     /// The sound, kept for one recording at the end.
     Kept(Mutex<Vec<u8>>),
@@ -107,10 +149,10 @@ impl Drop for Dictation {
         if let Hearing::Live {
             endpoint,
             remote,
-            reader,
+            relay,
         } = &self.hearing
         {
-            reader.abort();
+            relay.abort();
             let (endpoint, remote) = (endpoint.as_ref().clone(), remote.clone());
             if let Ok(runtime) = tokio::runtime::Handle::try_current() {
                 runtime.spawn(async move { drop_remote(&endpoint, &remote).await });
@@ -126,9 +168,19 @@ pub(crate) struct Dictations {
 
 impl Dictations {
     fn held(&self) -> MutexGuard<'_, HashMap<String, Arc<Dictation>>> {
-        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
-        held.retain(|_, dictation| !dictation.idle());
-        held
+        self.held.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Drops every dictation nobody has fed or read for a minute, each
+    /// `SWEEP`, while the dictations are kept.
+    pub(crate) async fn sweep(dictations: Weak<Dictations>) {
+        loop {
+            tokio::time::sleep(SWEEP).await;
+            let Some(dictations) = dictations.upgrade() else {
+                return;
+            };
+            dictations.held().retain(|_, dictation| !dictation.idle());
+        }
     }
 
     fn get(&self, id: &str) -> Result<Arc<Dictation>, String> {
@@ -178,7 +230,7 @@ impl Models {
                     let told = told.clone();
                     Arc::new(move |_, event| told.push(event))
                 };
-                let reader = {
+                let relay = {
                     let (endpoint, remote, id, app) = (
                         opened.endpoint.clone(),
                         opened.remote.clone(),
@@ -190,7 +242,7 @@ impl Models {
                 Hearing::Live {
                     endpoint: Box::new(opened.endpoint),
                     remote: opened.remote,
-                    reader,
+                    relay,
                 }
             }
             Some(opened) => {
@@ -247,7 +299,6 @@ impl Models {
                 let pcm = std::mem::take(&mut *kept.lock().unwrap_or_else(|e| e.into_inner()));
                 if !pcm.is_empty() {
                     let cancel = CancellationToken::new();
-                    let _hung_up = cancel.clone().drop_guard();
                     let seconds = pcm.len() as f64 / f64::from(RATE * 2);
                     let event = match self.transcribe(&dictation.app, wav_of(&pcm), &cancel).await {
                         Ok(text) => ListenEvent::Segment {
@@ -278,8 +329,14 @@ impl Models {
         self.dictations.held().remove(id).is_some()
     }
 
-    /// What a dictation tells, from its first event.
-    pub(crate) fn dictation_told(&self, id: &str) -> Result<Arc<Told>, String> {
-        Ok(self.dictations.get(id)?.told.clone())
+    /// A reader of what a dictation tells, from its first event.
+    pub(crate) fn dictation_reader(&self, id: &str) -> Result<Reader, String> {
+        let dictation = self.dictations.get(id)?;
+        Ok(Reader {
+            dictation: Arc::downgrade(&dictation),
+            told: dictation.told.clone(),
+            at: 0,
+            partials: 0,
+        })
     }
 }

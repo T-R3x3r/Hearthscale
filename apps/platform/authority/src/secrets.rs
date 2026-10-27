@@ -211,17 +211,15 @@ fn minted(store: &KeychainStore, name: &str) -> Result<String> {
     Ok(minted)
 }
 
-/// The machine's one iroh identity, 32 bytes as hex, minted on first use
+/// The machine's one iroh identity as its 32 bytes, minted on first use
 /// and kept in the platform's keychain: the dialer that reaches a paired
 /// Server and the account link both sign with it.
-pub fn iroh_secret(store: &KeychainStore) -> Result<String> {
-    minted(store, "iroh-secret")
+pub fn iroh_secret(store: &KeychainStore) -> std::result::Result<[u8; 32], String> {
+    hex_key(store, "iroh-secret")
 }
 
 /// An iroh key of the platform as its 32 bytes, minted on first use and
-/// kept as hex under `name`: `iroh-secret`, which the dialer of a paired
-/// Server signs with, and `remote-secret`, the key of the endpoint remote
-/// surfaces reach, which this computer drives other computers with too.
+/// kept as hex under `name`.
 pub fn hex_key(store: &KeychainStore, name: &str) -> std::result::Result<[u8; 32], String> {
     let hex = minted(store, name).map_err(|e| e.to_string())?;
     (0..hex.len())

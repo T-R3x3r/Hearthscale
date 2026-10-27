@@ -472,7 +472,7 @@ impl ToolRun {
         };
         let Some(under) = self
             .harness
-            .nested(&self.call, &reader, self.invocation.origin)
+            .nested(&self.call, &reader, self.invocation.origin)?
         else {
             return Ok(None);
         };
@@ -805,16 +805,31 @@ impl Harness {
             .cloned()
     }
 
-    /// A call id that no running call holds and, for a call in a
-    /// conversation, that its log names nowhere.
-    pub fn call_id(&self, session: Option<&str>) -> String {
+    /// Whether a running call holds the id.
+    fn held_id(&self, id: &str) -> bool {
+        self.calls
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(id)
+    }
+
+    /// A call id in a conversation that no running call holds and its log
+    /// names nowhere; a log that cannot mint one fails it.
+    pub fn call_id(&self, session: &str) -> Result<String, String> {
         loop {
-            let id = match session.map(|s| self.ports.sessions.mint_id(s)) {
-                Some(Ok(id)) => id,
-                _ => short_id(),
-            };
-            let running = self.calls.running.lock().unwrap_or_else(|e| e.into_inner());
-            if !running.contains_key(&id) {
+            let id = self.ports.sessions.mint_id(session)?;
+            if !self.held_id(&id) {
+                return Ok(id);
+            }
+        }
+    }
+
+    /// A call id outside any conversation that no running call holds.
+    fn root_id(&self) -> String {
+        loop {
+            let id = short_id();
+            if !self.held_id(&id) {
                 return id;
             }
         }
@@ -824,7 +839,7 @@ impl Harness {
     /// of its own tree, acting as the app.
     pub fn root(&self, app: &str, origin: Origin, signal: CancellationToken) -> Invocation {
         Invocation {
-            id: self.call_id(None),
+            id: self.root_id(),
             under: None,
             app: app.to_string(),
             caller: app.to_string(),
@@ -846,16 +861,28 @@ impl Harness {
     /// keeps that call's conversation and level; its signal is a child of
     /// the outer call's, so it is cancelled with the outer call or on its
     /// own. None when no such call runs now.
-    pub fn nested(&self, under: &str, caller: &str, origin: Origin) -> Option<Invocation> {
-        let (outer, chain) = self
+    pub fn nested(
+        &self,
+        under: &str,
+        caller: &str,
+        origin: Origin,
+    ) -> Result<Option<Invocation>, String> {
+        let Some((outer, chain)) = self
             .calls
             .running
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(under)
-            .cloned()?;
-        Some(Invocation {
-            id: self.call_id(outer.session.as_ref().map(|s| s.id.as_str())),
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        let id = match &outer.session {
+            Some(session) => self.call_id(&session.id)?,
+            None => self.root_id(),
+        };
+        Ok(Some(Invocation {
+            id,
             under: Some(under.to_string()),
             app: outer.app.clone(),
             caller: caller.to_string(),
@@ -868,7 +895,7 @@ impl Harness {
             given: None,
             opened_path: None,
             on_hold: None,
-        })
+        }))
     }
 
     /// Runs work that is not a tool call of its own, such as a reader, as

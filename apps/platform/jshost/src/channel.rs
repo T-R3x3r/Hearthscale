@@ -1186,7 +1186,7 @@ impl Hosts {
         let harness = self.harness()?;
         let invocation = match call {
             Some(call) => harness
-                .nested(&call.call_id, app, Origin::App)
+                .nested(&call.call_id, app, Origin::App)?
                 .ok_or_else(|| "the call this request was made in has ended".to_string())?,
             None => harness.root(app, Origin::App, CancellationToken::new()),
         };
@@ -1437,6 +1437,8 @@ impl Hosts {
         let manifest = &running.manifest;
         let app = running.app.as_str();
         let deps = &self.options.deps;
+        needs(manifest, Uses::Sessions)?;
+        mutating(call)?;
         let answer = params.get("answer").cloned().unwrap_or(json!("reply"));
         let goes = match answer.as_str() {
             Some("reply") => None,
@@ -1454,7 +1456,6 @@ impl Hosts {
             }
             None if answer.get("file").is_some() => {
                 needs(manifest, Uses::Roots)?;
-                mutating(call)?;
                 in_mount(running, &answer["file"], true)?;
                 Some("file")
             }

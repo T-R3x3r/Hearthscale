@@ -12,6 +12,7 @@
 //! prepared one `skipped`, beside the tree.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use ports::LogLevel;
 use ports::contract::principal::{Origin, PrincipalRef};
@@ -22,12 +23,15 @@ use ports::contract::session::{
 use ports::sessions::AppendOptions;
 
 use crate::Harness;
+use crate::turn::ActiveTurn;
 
-/// A turn the harness continues once the platform serves.
+/// A turn the harness continues once the platform serves, on the session
+/// recovery claimed for it, so a message posted before is its steer.
 pub struct Resumed {
-    pub session: String,
-    pub turn: String,
-    pub origin: Origin,
+    pub(crate) session: String,
+    pub(crate) turn: String,
+    pub(crate) origin: Origin,
+    pub(crate) active: Arc<ActiveTurn>,
 }
 
 /// What recovery did with one open turn.
@@ -77,7 +81,7 @@ impl Harness {
                     turn.session, turn.turn
                 ),
             );
-            self.resume(&turn.session, &turn.turn, turn.origin);
+            self.resume(turn);
         }
         self.deliver_kept();
     }
@@ -285,10 +289,14 @@ impl Harness {
         }
 
         if !prepared.is_empty() {
+            let active = self
+                .claim(session)
+                .ok_or_else(|| format!("session {session}: a turn runs before recovery"))?;
             return Ok(Recovered::Resumed(Resumed {
                 session: session.to_string(),
                 turn,
                 origin,
+                active,
             }));
         }
 

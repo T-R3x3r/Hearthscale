@@ -523,42 +523,47 @@ impl Harness {
         };
         let held_cell = cell.clone();
         let harness = self.clone();
-        let invocation_in = move |turn: String| Invocation {
-            id: harness.call_id(Some(&held_cell.session)),
-            under: Some(held_cell.call_id.clone()),
-            app: held_cell.app.clone(),
-            caller: held_cell.app.clone(),
-            chain: vec![PrincipalRef::App {
-                id: held_cell.app.clone(),
-            }],
-            depth: 1,
-            origin: Origin::Agent,
-            session: Some(CallSession {
-                id: held_cell.session.clone(),
-                turn,
-                authority_session: held_cell.authority_session.clone(),
-            }),
-            signal: held_cell.controller.clone(),
-            activation: None,
-            given: None,
-            opened_path: None,
-            on_hold: {
-                let held = Arc::downgrade(&held_cell);
-                Some(Arc::new(move |on: bool| {
-                    if let Some(cell) = held.upgrade() {
-                        let mut state = cell.state();
-                        if on {
-                            state.cards += 1;
-                        } else {
-                            state.cards = state.cards.saturating_sub(1);
+        let invocation_in = move |turn: String| -> Result<Invocation, String> {
+            Ok(Invocation {
+                id: harness.call_id(&held_cell.session)?,
+                under: Some(held_cell.call_id.clone()),
+                app: held_cell.app.clone(),
+                caller: held_cell.app.clone(),
+                chain: vec![PrincipalRef::App {
+                    id: held_cell.app.clone(),
+                }],
+                depth: 1,
+                origin: Origin::Agent,
+                session: Some(CallSession {
+                    id: held_cell.session.clone(),
+                    turn,
+                    authority_session: held_cell.authority_session.clone(),
+                }),
+                signal: held_cell.controller.clone(),
+                activation: None,
+                given: None,
+                opened_path: None,
+                on_hold: {
+                    let held = Arc::downgrade(&held_cell);
+                    Some(Arc::new(move |on: bool| {
+                        if let Some(cell) = held.upgrade() {
+                            let mut state = cell.state();
+                            if on {
+                                state.cards += 1;
+                            } else {
+                                state.cards = state.cards.saturating_sub(1);
+                            }
                         }
-                    }
-                }))
-            },
+                    }))
+                },
+            })
         };
         let found = match cell.tools.get(&name) {
             Some(own) => Ok(own.clone()),
-            None => self.resolve(&invocation_in(cell.turn.clone()), &name),
+            None => match invocation_in(cell.turn.clone()) {
+                Ok(invocation) => self.resolve(&invocation, &name),
+                Err(words) => return refused(words),
+            },
         };
         let writer = found.as_ref().map_or(true, |t| t.mutating || t.outbound);
         let before: BoxFuture<'static, ()> = {
@@ -580,7 +585,7 @@ impl Harness {
             let Some(scope) = harness.turn_of(&session, &signal).await else {
                 return Err("stopped".to_string());
             };
-            let invocation = invocation_in(scope.turn.clone());
+            let invocation = invocation_in(scope.turn.clone())?;
             let text = js::stringify(&Value::Object(args.clone()));
             let settled = match found {
                 Ok(tool) => harness.call(&invocation, tool, args, &text, None).await,

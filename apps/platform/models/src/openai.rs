@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::http::{Answer, Http, request, transport_words, within};
+use net::http::{Answer, Http, request, transport_words, within};
 
 /// How long a stream may go without a frame before the request aborts: a
 /// provider that went to sleep on another machine would otherwise hang a
@@ -752,7 +752,7 @@ pub async fn stream_chat(
     let mut idle = Idle::new(hold, model);
     let url = format!("{}/chat/completions", endpoint.openai);
     let headers = endpoint.headers(true);
-    let sending = crate::http::request(
+    let sending = net::http::request(
         &endpoint.http,
         Method::POST,
         &url,

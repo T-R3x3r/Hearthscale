@@ -113,6 +113,14 @@ struct Inner {
     held_calls: HashMap<String, HashSet<String>>,
 }
 
+/// A kept message's file: the id its entry takes in the log, and the
+/// message.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct KeptFile {
+    entry: String,
+    message: PostedMessage,
+}
+
 fn closed() -> Error {
     Error::Message("the session store is closed".into())
 }
@@ -406,18 +414,50 @@ impl SessionStore {
     /// truncate that fails too freezes the session.
     pub fn append(&self, id: &str, body: EntryBody, options: AppendOptions) -> Result<Entry> {
         let mut inner = self.lock();
-        if self.opened(&mut inner, id)?.is_none() {
+        let Some(state) = self.opened(&mut inner, id)? else {
             return Err(Error::Message(format!("no session {id}")));
-        }
-        if inner.frozen.contains(id) {
-            return Err(Error::Frozen);
-        }
-        let state = &inner.loaded[id];
+        };
         let mut entry_id = short_id();
         while state.by_id.contains_key(&entry_id) {
             entry_id = short_id();
         }
-        let good = state.bytes;
+        self.append_as(&mut inner, id, entry_id, body, options)
+    }
+
+    /// Appends a kept message's entry under the id it was kept with; none
+    /// where the log holds that id already, as after a delivery cut short
+    /// before its kept file went.
+    pub fn append_kept(
+        &self,
+        id: &str,
+        entry_id: &str,
+        body: EntryBody,
+        options: AppendOptions,
+    ) -> Result<Option<Entry>> {
+        let mut inner = self.lock();
+        let Some(state) = self.opened(&mut inner, id)? else {
+            return Err(Error::Message(format!("no session {id}")));
+        };
+        if state.by_id.contains_key(entry_id) {
+            return Ok(None);
+        }
+        self.append_as(&mut inner, id, entry_id.to_string(), body, options)
+            .map(Some)
+    }
+
+    /// `append` under an entry id the opened session does not hold.
+    fn append_as(
+        &self,
+        inner: &mut Inner,
+        id: &str,
+        entry_id: String,
+        body: EntryBody,
+        options: AppendOptions,
+    ) -> Result<Entry> {
+        if inner.frozen.contains(id) {
+            return Err(Error::Frozen);
+        }
+        let good = inner.loaded[id].bytes;
         let entry = Entry {
             body,
             seq: inner.seq.allocate()?,
@@ -519,17 +559,30 @@ impl SessionStore {
     }
 
     /// Keeps a message posted to the session's running turn after the
-    /// ones kept before it, and answers the number it is kept under.
-    pub fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<u64> {
-        let _held = self.lock();
-        if !self.dir(id).is_dir() {
+    /// ones kept before it, with the id its entry takes in the log, and
+    /// answers it as kept.
+    pub fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<KeptMessage> {
+        let mut inner = self.lock();
+        let Some(state) = self.opened(&mut inner, id)? else {
             return Err(Error::Message(format!("no session {id}")));
+        };
+        let mut entry = short_id();
+        while state.by_id.contains_key(&entry) {
+            entry = short_id();
         }
         let dir = self.queued_dir(id);
         fs::create_dir_all(&dir)?;
-        let next = queued_files(&dir)?.last().map_or(0, |(n, _)| n + 1);
-        durable_write(&queued_file(&dir, next), &serde_json::to_vec(message)?)?;
-        Ok(next)
+        let number = queued_files(&dir)?.last().map_or(0, |(n, _)| n + 1);
+        let file = KeptFile {
+            entry,
+            message: message.clone(),
+        };
+        durable_write(&queued_file(&dir, number), &serde_json::to_vec(&file)?)?;
+        Ok(KeptMessage {
+            number,
+            entry: file.entry,
+            message: file.message,
+        })
     }
 
     /// The messages kept for the session, oldest first. A file that does
@@ -539,8 +592,12 @@ impl SessionStore {
         let _held = self.lock();
         let mut kept = Vec::new();
         for (number, path) in queued_files(&self.queued_dir(id))? {
-            match serde_json::from_slice(&fs::read(&path)?) {
-                Ok(message) => kept.push(KeptMessage { number, message }),
+            match serde_json::from_slice::<KeptFile>(&fs::read(&path)?) {
+                Ok(KeptFile { entry, message }) => kept.push(KeptMessage {
+                    number,
+                    entry,
+                    message,
+                }),
                 Err(e) => {
                     let aside = path.with_extension(format!("{}.unreadable", random_hex(4)));
                     fs::rename(&path, &aside)?;
@@ -577,18 +634,24 @@ impl SessionStore {
         }
     }
 
-    /// The sessions with a kept message.
+    /// The sessions with a kept message, read without the store's lock:
+    /// `queued` reads each of them again under it. A session whose kept
+    /// messages do not list is logged and left out.
     pub fn queued_sessions(&self) -> Result<Vec<String>> {
-        let _held = self.lock();
         let mut found = Vec::new();
-        for folder in fs::read_dir(&self.root)? {
-            let folder = folder?;
+        for folder in fs::read_dir(&self.root)?.flatten() {
             let name = folder.file_name().to_string_lossy().into_owned();
-            if !folder.file_type()?.is_dir() || name.ends_with(".deleting") {
+            if !folder.file_type().is_ok_and(|kind| kind.is_dir()) || name.ends_with(".deleting") {
                 continue;
             }
-            if !queued_files(&folder.path().join("queued"))?.is_empty() {
-                found.push(name);
+            match queued_files(&folder.path().join("queued")) {
+                Ok(files) if !files.is_empty() => found.push(name),
+                Ok(_) => {}
+                Err(e) => self.log.write(
+                    "sessions",
+                    LogLevel::Error,
+                    &format!("session {name}: its kept messages do not list: {e}"),
+                ),
             }
         }
         found.sort();
@@ -813,6 +876,8 @@ fn apply_entry(state: &mut Loaded, at: usize) {
     }
     match &entry.body {
         EntryBody::TurnStarted { turn: id, .. }
+        | EntryBody::TurnFinished { turn: id, .. }
+        | EntryBody::AgentMessage { turn: id, .. }
         | EntryBody::CallPrepared { call_id: id, .. }
         | EntryBody::ToolResult { call_id: id, .. } => {
             state.named.insert(id.clone());
@@ -919,12 +984,12 @@ fn apply_entry(state: &mut Loaded, at: usize) {
     }
 }
 
-/// The kept messages in a `queued/` folder by their number, oldest first;
-/// none when the folder is missing.
 fn queued_file(dir: &Path, number: u64) -> PathBuf {
     dir.join(format!("{number:020}.json"))
 }
 
+/// The kept messages in a `queued/` folder by their number, oldest first;
+/// none when the folder is missing.
 fn queued_files(dir: &Path) -> Result<Vec<(u64, PathBuf)>> {
     let listing = match fs::read_dir(dir) {
         Ok(listing) => listing,

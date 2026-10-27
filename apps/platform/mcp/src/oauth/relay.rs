@@ -103,7 +103,7 @@ pub(crate) struct Discovery {
     /// states; it is not the configured URL.
     pub(crate) resource: String,
     pub(crate) issuer: String,
-    pub(crate) authorization_endpoint: String,
+    pub(crate) authorization_endpoint: Option<String>,
     pub(crate) token_endpoint: String,
     pub(crate) registration_endpoint: Option<String>,
     pub(crate) device_authorization_endpoint: Option<String>,
@@ -340,6 +340,10 @@ impl OAuthRelay {
         }
         let redirect_uri = redirect_uri.ok_or("the loopback grant needs a redirect address")?;
         loopback_redirect(redirect_uri)?;
+        let authorization = meta
+            .authorization_endpoint
+            .as_deref()
+            .ok_or("the loopback grant needs an authorization endpoint")?;
         let answer = self
             .options
             .asks
@@ -350,7 +354,7 @@ impl OAuthRelay {
                 facts: AskFacts {
                     connector: Some(config.id.clone()),
                     issuer: Some(meta.issuer.clone()),
-                    authorization_endpoint: Some(meta.authorization_endpoint.clone()),
+                    authorization_endpoint: Some(authorization.to_string()),
                     ..AskFacts::default()
                 },
                 options: vec![option("yes", "Sign in")],
@@ -365,7 +369,7 @@ impl OAuthRelay {
         let codes = pkce();
         let login_id = Uuid::new_v4().to_string();
         let address = authorization_url(
-            &meta.authorization_endpoint,
+            authorization,
             &AuthorizationRequest {
                 client_id: &client_id,
                 redirect_uri,
@@ -719,7 +723,7 @@ async fn discover(server_url: &str, local: bool) -> Result<Discovery, String> {
     Ok(Discovery {
         resource,
         issuer,
-        authorization_endpoint,
+        authorization_endpoint: Some(authorization_endpoint),
         token_endpoint,
         registration_endpoint: meta.registration_endpoint.filter(|e| !e.is_empty()),
         device_authorization_endpoint: meta.device_authorization_endpoint.filter(|e| !e.is_empty()),
@@ -777,7 +781,7 @@ async fn configured(
     Ok(Discovery {
         resource: server_url.to_string(),
         issuer,
-        authorization_endpoint: endpoints.authorization.clone().unwrap_or_default(),
+        authorization_endpoint: endpoints.authorization.clone(),
         token_endpoint: endpoints.token.clone(),
         registration_endpoint: None,
         device_authorization_endpoint: endpoints.device.clone(),

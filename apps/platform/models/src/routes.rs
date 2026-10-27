@@ -28,9 +28,9 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::Models;
-use crate::http::Answer;
 use crate::openai::{Call, send, truthy};
 use crate::registry::{Error, is_role, model_of};
+use net::http::Answer;
 
 type Shared = Arc<Models>;
 
@@ -556,15 +556,15 @@ async fn dictation_events(
     State(models): State<Shared>,
     Path(Named { id }): Path<Named>,
 ) -> Response {
-    let told = match models.dictation_told(&id) {
-        Ok(told) => told,
+    let reader = match models.dictation_reader(&id) {
+        Ok(reader) => reader,
         Err(words) => return refused(ErrorCode::NotFound, words),
     };
     events_of(futures_util::stream::unfold(
-        (told, 0usize),
-        |(told, at)| async move {
-            let event = told.next(at).await?;
-            Some((frame(&event), (told, at + 1)))
+        reader,
+        |mut reader| async move {
+            let event = reader.next().await?;
+            Some((frame(&event), reader))
         },
     ))
 }

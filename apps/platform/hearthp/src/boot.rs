@@ -914,7 +914,7 @@ async fn boot(
         shutdown,
     });
     let routes = router(platform, open, modules);
-    remote.serve(routes.clone()).await;
+    let remote_routes = routes.clone();
     let mut until = closed;
     let serving = tokio::spawn(async move {
         let _ = axum::serve(listener, routes)
@@ -958,6 +958,9 @@ async fn boot(
         &format!("listening on 127.0.0.1:{port} as {instance_id}"),
     );
     harness.resume_all(resumed);
+    // Paired computers reach the router once the open turns resumed, so a
+    // post of theirs never starts a turn beside one that resumes.
+    remote.serve(remote_routes).await;
     // The rooms this platform joined before it stopped, for the apps that
     // may still be in a room.
     rejoining.resume(move |app| {

@@ -68,6 +68,16 @@ impl SessionLog for SessionStore {
         SessionStore::append(self, id, body, options).map_err(|e| e.to_string())
     }
 
+    fn append_kept(
+        &self,
+        id: &str,
+        entry_id: &str,
+        body: EntryBody,
+        options: AppendOptions,
+    ) -> Result<Option<Entry>, String> {
+        SessionStore::append_kept(self, id, entry_id, body, options).map_err(|e| e.to_string())
+    }
+
     fn keep_reply(&self, id: &str, reply: &ReplyDraft) -> Result<(), String> {
         SessionStore::keep_reply(self, id, reply).map_err(|e| e.to_string())
     }
@@ -80,7 +90,7 @@ impl SessionLog for SessionStore {
         SessionStore::drop_reply(self, id).map_err(|e| e.to_string())
     }
 
-    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<u64, String> {
+    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<KeptMessage, String> {
         SessionStore::push_queued(self, id, message).map_err(|e| e.to_string())
     }
 

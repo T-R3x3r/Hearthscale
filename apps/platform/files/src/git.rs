@@ -412,14 +412,29 @@ pub async fn log_of(root: &Path, base: &str, reader: &Reader<'_>) -> Result<VcsL
     Ok(VcsLog { commits, truncated })
 }
 
-/// What a scope compares, as the arguments of `git diff`: the base or the
-/// commit it names.
-fn scope_args(scope: VcsScope, against: Option<&str>) -> Vec<String> {
+/// The `git` command and its arguments that compare a scope: `diff`
+/// against the index, the base or the working tree, and `diff-tree` on a
+/// commit, against its first parent or, for a root commit, against
+/// nothing, with renames found as `diff` finds them.
+fn scope_args(scope: VcsScope, against: Option<&str>) -> (&'static str, Vec<String>) {
     match (scope, against) {
-        (VcsScope::Staged, _) => vec!["--cached".into()],
-        (VcsScope::Branch, Some(base)) => vec![format!("{base}...HEAD")],
-        (VcsScope::Commit, Some(commit)) => vec![format!("{commit}~1"), commit.to_string()],
-        _ => Vec::new(),
+        (VcsScope::Staged, _) => ("diff", vec!["--cached".into()]),
+        (VcsScope::Branch, Some(base)) => ("diff", vec![format!("{base}...HEAD")]),
+        (VcsScope::Commit, Some(commit)) => (
+            "diff-tree",
+            [
+                "-r",
+                "-p",
+                "-M",
+                "--root",
+                "--no-commit-id",
+                "--diff-merges=first-parent",
+                commit,
+            ]
+            .map(String::from)
+            .to_vec(),
+        ),
+        _ => ("diff", Vec::new()),
     }
 }
 
@@ -436,14 +451,14 @@ pub async fn diff_of(
     hidden: &[PathBuf],
     reader: &Reader<'_>,
 ) -> Result<VcsDiff, String> {
-    let range = scope_args(scope, against);
+    let (command, range) = scope_args(scope, against);
     let scoped: Vec<&str> = range.iter().map(String::as_str).collect();
     let literal: Vec<String> = paths.iter().map(|p| format!(":(literal){p}")).collect();
     let exclusions = exclusions_of(root, hidden).await?;
     let changed = |pathspecs: Vec<String>| {
         let scoped = scoped.clone();
         async move {
-            let mut args = vec!["--no-pager", "diff", "--name-only", "-z"];
+            let mut args = vec!["--no-pager", command, "--name-only", "-z"];
             args.extend(scoped);
             args.push("--");
             args.extend(pathspecs.iter().map(String::as_str));
@@ -454,7 +469,7 @@ pub async fn diff_of(
             Ok::<usize, String>(names.split('\0').filter(|n| !n.is_empty()).count())
         }
     };
-    let mut args = vec!["--no-pager", "diff", "--no-color", "--no-ext-diff"];
+    let mut args = vec!["--no-pager", command, "--no-color", "--no-ext-diff"];
     args.extend(scoped.iter().copied());
     args.push("--");
     args.extend(literal.iter().map(String::as_str));

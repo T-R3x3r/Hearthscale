@@ -17,8 +17,8 @@ use tokio_util::sync::CancellationToken;
 use toolkit::ids::random_hex;
 
 use crate::Models;
-use crate::http::transport_words;
 use crate::openai::{Call, Endpoint, SseFrames, body_json, refusal_of, send, transcribe};
+use net::http::transport_words;
 
 /// Tells an app's backend one event of its stream.
 pub type Tell = Arc<dyn Fn(&str, ListenEvent) + Send + Sync>;
@@ -32,11 +32,15 @@ pub(crate) struct Opened {
     pub live: bool,
 }
 
-/// Sends a Server stream sound: 16 kHz mono 16-bit PCM in base64.
-pub(crate) async fn sound(endpoint: &Endpoint, remote: &str, pcm: &str) -> Result<(), String> {
-    let path = format!("/v1/audio/transcriptions/streams/{remote}/audio");
-    let body = json!({ "pcm": pcm });
-    let sent = send(endpoint, Call::post(&path, Some(&body)))
+/// Posts to a route of a Server stream; answers a refusal in words.
+async fn post(
+    endpoint: &Endpoint,
+    remote: &str,
+    route: &str,
+    body: Option<&Value>,
+) -> Result<(), String> {
+    let path = format!("/v1/audio/transcriptions/streams/{remote}/{route}");
+    let sent = send(endpoint, Call::post(&path, body))
         .await
         .map_err(|e| e.message)?;
     if sent.ok() {
@@ -46,17 +50,14 @@ pub(crate) async fn sound(endpoint: &Endpoint, remote: &str, pcm: &str) -> Resul
     }
 }
 
+/// Sends a Server stream sound: 16 kHz mono 16-bit PCM in base64.
+pub(crate) async fn sound(endpoint: &Endpoint, remote: &str, pcm: &str) -> Result<(), String> {
+    post(endpoint, remote, "audio", Some(&json!({ "pcm": pcm }))).await
+}
+
 /// Ends a Server stream's sound; its last segments and `done` follow.
 pub(crate) async fn end(endpoint: &Endpoint, remote: &str) -> Result<(), String> {
-    let path = format!("/v1/audio/transcriptions/streams/{remote}/end");
-    let sent = send(endpoint, Call::post(&path, None))
-        .await
-        .map_err(|e| e.message)?;
-    if sent.ok() {
-        Ok(())
-    } else {
-        Err(refusal_of(sent, &endpoint.provider).await.message)
-    }
+    post(endpoint, remote, "end", None).await
 }
 
 /// Drops a Server stream at once.
@@ -99,73 +100,70 @@ async fn relay(
 }
 
 /// Tells each event the Server sends of a stream, under the platform's
-/// name of the stream, until `done` or the stream's end.
+/// name of the stream, until `done`; a stream cut short before it is told
+/// as an error, then `done`.
 pub(crate) async fn read(endpoint: &Endpoint, remote: &str, stream: &str, app: &str, tell: &Tell) {
-    let path = format!("/v1/audio/transcriptions/streams/{remote}/events");
-    let cancel = CancellationToken::new();
-    let answer = match send(endpoint, Call::get(&path).cancel(&cancel)).await {
-        Ok(answer) if answer.ok() => answer,
-        Ok(answer) => {
-            let refusal = refusal_of(answer, &endpoint.provider).await;
-            failed(tell, app, stream, refusal.message);
-            return;
-        }
-        Err(e) => {
-            failed(tell, app, stream, e.message);
-            return;
-        }
-    };
-    let mut frames = SseFrames::default();
-    let mut body = answer.body;
-    let cut = |message: &str| failed(tell, app, stream, message.to_string());
-    use http_body_util::BodyExt;
-    loop {
-        match body.frame().await {
-            None => {
-                cut("the Server ended the stream before it was done");
-                return;
-            }
-            Some(Err(e)) => {
-                cut(&transport_words(&e));
-                return;
-            }
-            Some(Ok(frame)) => {
-                let Ok(chunk) = frame.into_data() else {
-                    continue;
-                };
-                let Ok(events) = frames.feed(&chunk) else {
-                    cut("the Server sent an event that does not read");
-                    return;
-                };
-                for mut event in events {
-                    if let Some(fields) = event.as_object_mut() {
-                        fields.insert("stream".into(), json!(stream));
-                    }
-                    let Ok(event) = serde_json::from_value::<ListenEvent>(event) else {
-                        cut("the Server sent an event that does not read");
-                        return;
-                    };
-                    let done = matches!(event, ListenEvent::Done { .. });
-                    tell(app, event);
-                    if done {
-                        return;
-                    }
-                }
-            }
-        }
+    if let Err(message) = relay_events(endpoint, remote, stream, app, tell).await {
+        tell(
+            app,
+            ListenEvent::Error {
+                stream: stream.to_string(),
+                index: None,
+                message,
+            },
+        );
+        tell(
+            app,
+            ListenEvent::Done {
+                stream: stream.to_string(),
+            },
+        );
     }
 }
 
-/// Tells the app that its stream failed, in words.
-fn failed(tell: &Tell, app: &str, stream: &str, message: String) {
-    tell(
-        app,
-        ListenEvent::Error {
-            stream: stream.to_string(),
-            index: None,
-            message,
-        },
-    );
+/// Tells each event the Server sends of a stream until `done`; answers
+/// why the events ended before it.
+async fn relay_events(
+    endpoint: &Endpoint,
+    remote: &str,
+    stream: &str,
+    app: &str,
+    tell: &Tell,
+) -> Result<(), String> {
+    const UNREAD: &str = "the Server sent an event that does not read";
+    let path = format!("/v1/audio/transcriptions/streams/{remote}/events");
+    let answer = send(endpoint, Call::get(&path))
+        .await
+        .map_err(|e| e.message)?;
+    if !answer.ok() {
+        return Err(refusal_of(answer, &endpoint.provider).await.message);
+    }
+    let mut frames = SseFrames::default();
+    let mut body = answer.body;
+    use http_body_util::BodyExt;
+    loop {
+        let frame = match body.frame().await {
+            None => return Err("the Server ended the stream before it was done".into()),
+            Some(Err(e)) => return Err(transport_words(&e)),
+            Some(Ok(frame)) => frame,
+        };
+        let Ok(chunk) = frame.into_data() else {
+            continue;
+        };
+        let events = frames.feed(&chunk).map_err(|_| UNREAD.to_string())?;
+        for mut event in events {
+            if let Some(fields) = event.as_object_mut() {
+                fields.insert("stream".into(), json!(stream));
+            }
+            let event =
+                serde_json::from_value::<ListenEvent>(event).map_err(|_| UNREAD.to_string())?;
+            let done = matches!(event, ListenEvent::Done { .. });
+            tell(app, event);
+            if done {
+                return Ok(());
+            }
+        }
+    }
 }
 
 impl Models {
@@ -255,6 +253,9 @@ impl Models {
             ));
         };
         let stream = format!("listen-{}", random_hex(8));
+        // The relay lets the stream go once it ends, so its entry is in
+        // place before the relay can take the lock.
+        let mut held = self.listens.held();
         let reader = tokio::spawn(relay(
             self.listens.clone(),
             opened.endpoint.clone(),
@@ -263,7 +264,7 @@ impl Models {
             app.to_string(),
             tell,
         ));
-        self.listens.held().insert(
+        held.insert(
             stream.clone(),
             Held {
                 app: app.into(),

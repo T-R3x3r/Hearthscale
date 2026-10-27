@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 ports.workspace = true
 toolkit.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 indexmap.workspace = true
 tokio.workspace = true

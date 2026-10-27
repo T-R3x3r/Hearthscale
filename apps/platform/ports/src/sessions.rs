@@ -29,6 +29,9 @@ pub struct Created {
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptMessage {
     pub number: u64,
+    /// The id the message's entry takes in the log, so a message the log
+    /// holds already is not appended again.
+    pub entry: String,
     pub message: PostedMessage,
 }
 
@@ -112,6 +115,15 @@ pub trait SessionLog: Send + Sync {
     /// Appends one entry after the appends before it; tree entries carry
     /// the parent the caller chose.
     fn append(&self, id: &str, body: EntryBody, options: AppendOptions) -> Result<Entry, String>;
+    /// Appends a kept message's entry under the id it was kept with; none
+    /// where the log holds that id already.
+    fn append_kept(
+        &self,
+        id: &str,
+        entry_id: &str,
+        body: EntryBody,
+        options: AppendOptions,
+    ) -> Result<Option<Entry>, String>;
     /// Keeps the words of the reply a turn is writing, in place of the ones
     /// kept before, beside the log: a crash keeps them, and the log holds
     /// only the reply once it is whole.
@@ -127,8 +139,8 @@ pub trait SessionLog: Send + Sync {
     fn seen(&self, id: &str) -> Result<Option<serde_json::Value>, String>;
     /// Keeps a message posted to the session's running turn, after the
     /// ones kept before it, until the log holds it: a crash keeps it. It
-    /// answers the number the message is kept under.
-    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<u64, String>;
+    /// answers the message as kept.
+    fn push_queued(&self, id: &str, message: &PostedMessage) -> Result<KeptMessage, String>;
     /// The messages kept for the session, oldest first; a file that does
     /// not parse is set aside and logged.
     fn queued(&self, id: &str) -> Result<Vec<KeptMessage>, String>;

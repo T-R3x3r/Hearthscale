@@ -17,7 +17,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use authority::http::refused;
 use authority::principals::Caller;
 use axum::body::Bytes;
-use axum::extract::{Path as RoutePath, State};
+use axum::extract::rejection::BytesRejection;
+use axum::extract::{DefaultBodyLimit, Path as RoutePath, State};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
@@ -52,11 +54,16 @@ pub struct Triggers {
     kept: Mutex<Kept>,
 }
 
-/// The combination as the holders key it: the words in lower case, each
-/// modifier as the key it means on this system, and the modifiers in one
-/// order. Electron reads Command, Super and Meta as one key, and
-/// CommandOrControl as Command on macOS and as Control elsewhere.
+/// The combination as the holders key it.
 fn combination(keys: &str) -> String {
+    hotkey_words(keys).join("+")
+}
+
+/// The words of a hotkey's keys: each in lower case, each modifier as the
+/// key it means on this system, the modifiers in one order and once each,
+/// and the key last. Electron reads Command, Super and Meta as one key,
+/// and CommandOrControl as Command on macOS and as Control elsewhere.
+pub(crate) fn hotkey_words(keys: &str) -> Vec<String> {
     let mut words: Vec<String> = keys
         .split('+')
         .map(|word| match word.to_ascii_lowercase().as_str() {
@@ -74,7 +81,7 @@ fn combination(keys: &str) -> String {
     words.sort();
     words.dedup();
     words.push(key);
-    words.join("+")
+    words
 }
 
 /// Whether a path's secret is an inbound trigger's. The two are compared
@@ -255,11 +262,15 @@ async fn fire(
 async fn inbound(
     State(triggers): State<Arc<Triggers>>,
     RoutePath(secret): RoutePath<String>,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    if body.len() > INBOUND_BYTES {
-        return refused(ErrorCode::Invalid, "an inbound call carries at most 64 KiB");
-    }
+    let body = match body {
+        Ok(body) => body,
+        Err(rejection) if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+            return refused(ErrorCode::Invalid, "an inbound call carries at most 64 KiB");
+        }
+        Err(rejection) => return refused(ErrorCode::Invalid, rejection.body_text()),
+    };
     let data = if body.is_empty() {
         Value::Null
     } else {
@@ -280,11 +291,7 @@ async fn inbound(
     }) {
         Some(state) => {
             triggers.fire(state, data);
-            (
-                axum::http::StatusCode::ACCEPTED,
-                Json(json!({ "fired": true })),
-            )
-                .into_response()
+            (StatusCode::ACCEPTED, Json(json!({ "fired": true }))).into_response()
         }
         None => refused(ErrorCode::NotFound, "no trigger answers at this address"),
     }
@@ -302,6 +309,6 @@ pub fn routes(triggers: Arc<Triggers>) -> Router {
 pub fn inbound_route(triggers: Arc<Triggers>) -> Router {
     Router::new()
         .route("/inbound/{secret}", post(inbound))
-        .layer(axum::extract::DefaultBodyLimit::max(INBOUND_BYTES + 1))
+        .layer(DefaultBodyLimit::max(INBOUND_BYTES))
         .with_state(triggers)
 }

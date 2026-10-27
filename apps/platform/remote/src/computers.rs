@@ -12,11 +12,14 @@ use toolkit::locked;
 pub struct Computers {
     file: PathBuf,
     list: Mutex<Vec<PairedComputer>>,
+    /// Why the file did not read.
+    unread: Option<String>,
 }
 
 impl Computers {
     /// The computers the file holds, none before the first pairing; a file
-    /// that does not read holds none, and the words say why.
+    /// that does not read holds none, the words say why, and the list
+    /// refuses every change, so the file keeps the computers it holds.
     pub fn load(file: PathBuf) -> (Computers, Option<String>) {
         let (list, problem) = match fs::read(&file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Vec::new(), None),
@@ -30,6 +33,7 @@ impl Computers {
         let computers = Computers {
             file,
             list: Mutex::new(list),
+            unread: problem.clone(),
         };
         (computers, problem)
     }
@@ -61,6 +65,7 @@ impl Computers {
 
     /// Keeps a computer, in place of one with the same endpoint id.
     pub fn keep(&self, computer: PairedComputer) -> Result<(), String> {
+        self.loaded()?;
         let mut list = locked(&self.list);
         list.retain(|c| c.endpoint_id != computer.endpoint_id);
         list.push(computer);
@@ -69,6 +74,7 @@ impl Computers {
 
     /// Forgets a computer; false when the list did not hold it.
     pub fn forget(&self, endpoint_id: &str) -> Result<bool, String> {
+        self.loaded()?;
         let mut list = locked(&self.list);
         let before = list.len();
         list.retain(|c| c.endpoint_id != endpoint_id);
@@ -76,6 +82,13 @@ impl Computers {
             return Ok(false);
         }
         self.write(&list).map(|()| true)
+    }
+
+    fn loaded(&self) -> Result<(), String> {
+        match &self.unread {
+            Some(problem) => Err(format!("{problem}; the list is not changed")),
+            None => Ok(()),
+        }
     }
 
     fn write(&self, list: &[PairedComputer]) -> Result<(), String> {

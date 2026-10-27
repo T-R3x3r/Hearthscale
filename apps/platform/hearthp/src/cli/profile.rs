@@ -21,7 +21,8 @@ use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use store::lock::DataRootLock;
-use toolkit::paths::is_inside;
+use toolkit::files::atomic_write_with;
+use toolkit::paths::{is_inside, is_within};
 
 use super::Outcome;
 use crate::discovery::describe_holder;
@@ -79,9 +80,6 @@ pub fn backup(data_root: &Path, shared: &Path, file: &Path) -> Outcome {
     let held = lock(data_root, "backup")?;
     let written = write(data_root, shared, &target);
     held.release();
-    if written.is_err() {
-        let _ = fs::remove_file(&target);
-    }
     written?;
     println!(
         "{}: the profile of {} and the settings of {}",
@@ -93,23 +91,22 @@ pub fn backup(data_root: &Path, shared: &Path, file: &Path) -> Outcome {
 }
 
 fn write(data_root: &Path, shared: &Path, target: &Path) -> Result<(), String> {
-    let failed = |e: std::io::Error| format!("{}: {e}", target.display());
-    let mut tar = tar::Builder::new(GzEncoder::new(
-        File::create(target).map_err(failed)?,
-        Compression::default(),
-    ));
-    add(&mut tar, data_root, Path::new(PLATFORM_FOLDER), &LEFT_OUT).map_err(failed)?;
-    if shared.is_dir() {
-        add(&mut tar, shared, Path::new(SHARED_FOLDER), &SHARED_LEFT_OUT).map_err(failed)?;
-    }
-    tar.into_inner().map_err(failed)?.finish().map_err(failed)?;
-    Ok(())
+    atomic_write_with(target, |file| {
+        let mut tar = tar::Builder::new(GzEncoder::new(file, Compression::default()));
+        add(&mut tar, data_root, Path::new(PLATFORM_FOLDER), &LEFT_OUT)?;
+        if shared.is_dir() {
+            add(&mut tar, shared, Path::new(SHARED_FOLDER), &SHARED_LEFT_OUT)?;
+        }
+        tar.into_inner()?.finish()?;
+        Ok(())
+    })
+    .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// The entries of a folder under `part` in the archive, but the ones left
 /// out and every link.
 fn add(
-    tar: &mut tar::Builder<GzEncoder<File>>,
+    tar: &mut tar::Builder<GzEncoder<&mut File>>,
     folder: &Path,
     part: &Path,
     left_out: &[&str],
@@ -201,22 +198,28 @@ fn aside_of(data_root: &Path) -> PathBuf {
 }
 
 /// Where an entry of a backup goes: under `platform` into the data root,
-/// under `shared` into the shared folder; none for any other path or for
-/// one that climbs out of its folder.
+/// under `shared` into the shared folder; none for any other path, for one
+/// that climbs out of its folder, for a part with a drive or a stream
+/// (`C:`, `notes:hidden`), and for one that a link in the folder leads out
+/// of it.
 fn placed(name: &Path, data_root: &Path, shared: &Path) -> Option<PathBuf> {
     let mut parts = name.components().filter(|c| *c != Component::CurDir);
-    let mut out = match parts.next()? {
-        Component::Normal(first) if first == PLATFORM_FOLDER => data_root.to_path_buf(),
-        Component::Normal(first) if first == SHARED_FOLDER => shared.to_path_buf(),
+    let root = match parts.next()? {
+        Component::Normal(first) if first == PLATFORM_FOLDER => data_root,
+        Component::Normal(first) if first == SHARED_FOLDER => shared,
         _ => return None,
     };
+    let mut out = root.to_path_buf();
     for part in parts {
         let Component::Normal(part) = part else {
             return None;
         };
+        if part.to_string_lossy().contains(':') {
+            return None;
+        }
         out.push(part);
     }
-    Some(out)
+    is_within(&out, root).then_some(out)
 }
 
 fn unpack(data_root: &Path, shared: &Path, file: &Path) -> Result<(), String> {
@@ -225,9 +228,9 @@ fn unpack(data_root: &Path, shared: &Path, file: &Path) -> Result<(), String> {
     for entry in archive.entries().map_err(failed)? {
         let mut entry = entry.map_err(failed)?;
         let kind = entry.header().entry_type();
-        if kind.is_symlink() || kind.is_hard_link() {
+        if !kind.is_file() && !kind.is_dir() {
             return Err(format!(
-                "{} holds a link, which a profile never does",
+                "{} holds a link or another entry that is neither a file nor a folder, which a profile never does",
                 file.display()
             ));
         }

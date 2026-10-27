@@ -161,11 +161,13 @@ impl Index {
     }
 
     /// Indexes the watched places again of each app whose embedding card
-    /// is now another one, so their passages carry its vectors.
+    /// is now another one, so their passages carry its vectors. An app with
+    /// no card has none noted, so the card's return is a change too.
     pub fn models_changed(&self) {
         let apps: HashSet<String> = self.watching().keys().map(|(app, _)| app.clone()).collect();
         for app in apps {
             let Some(card) = self.models.embedding_card(&app) else {
+                self.cards().remove(&app);
                 continue;
             };
             if self.cards().get(&app) == Some(&card) {

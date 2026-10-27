@@ -4,7 +4,8 @@
 use contract::harness::CapabilityEntry;
 
 /// One tool a caller can call now, as a change of the listing names it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Callable {
     pub name: String,
     pub source: String,

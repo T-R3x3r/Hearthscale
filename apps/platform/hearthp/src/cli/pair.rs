@@ -14,7 +14,7 @@ use authority::secrets::platform_secrets;
 use contract::remote::{PairAnswer, PairedComputer, RemoteState};
 use contract::surface::ErrorBody;
 use hyper::Method;
-use models::http::{client_over, request};
+use net::http::{client_over, request};
 use remote::{computer_name, driven, endpoint_id_of, key, short_id};
 use serde_json::{Value, json};
 use store::clock::now_iso;

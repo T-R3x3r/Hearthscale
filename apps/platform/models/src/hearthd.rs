@@ -26,8 +26,8 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::adapters::REACH_DEADLINE;
-use crate::http::{Answer, transport_words};
 use crate::openai::{Call, Endpoint, ModelError, SseFrames, body_json, send};
+use net::http::{Answer, transport_words};
 
 /// The inference contract this platform speaks.
 pub const CONTRACT_VERSION: &str = "5.0.0";

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["contract", "ports", "toolkit", "harness", "sessions", "store", "authority", "hearthp", "api", "models", "consent", "apps", "fence", "jshost", "jshost/worker", "files", "terminals", "views", "mcp", "account", "peers", "remote", "index", "sensors"]
+members = ["contract", "ports", "toolkit", "harness", "sessions", "store", "authority", "hearthp", "api", "models", "consent", "apps", "fence", "jshost", "jshost/worker", "files", "terminals", "views", "mcp", "account", "peers", "remote", "index", "sensors", "net"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,7 +17,7 @@ store = { path = "store" }
 authority = { path = "authority" }
 api = { path = "api" }
 models = { path = "models" }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = { version = "1.0.151", features = ["preserve_order", "raw_value"] }
 schemars = { version = "1.2.2", features = ["preserve_order", "indexmap2"] }
 indexmap = { version = "2.12.0", features = ["serde"] }
@@ -48,6 +48,7 @@ account = { path = "account" }
 peers = { path = "peers" }
 index = { path = "index" }
 sensors = { path = "sensors" }
+net = { path = "net" }
 jsonschema = { version = "0.58.3", default-features = false }
 referencing = "0.58.3"
 url = "2.5.8"

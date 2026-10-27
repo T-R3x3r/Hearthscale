@@ -619,6 +619,7 @@ async fn import(
         .catalogue
         .agent_of(&imported.app, "agent")
         .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
+    above_floor(&s.data_root)?;
     let id = s
         .store
         .create(CreateOptions {
@@ -634,9 +635,29 @@ async fn import(
             origin: caller.origin(),
         })
         .map_err(|e| s.fault("POST /sessions/import", e))?;
+    if let Err(e) = write_import(&s, &caller, &id, &imported) {
+        if let Err(gone) = s.store.delete(&id) {
+            s.fault("POST /sessions/import", gone);
+        }
+        return Err(e);
+    }
+    s.emit(PlatformEvent::SessionChanged {
+        session: id.clone(),
+    });
+    status(StatusCode::CREATED, s.present_id(&id)?)
+}
+
+/// Appends the title and the messages of an import to the conversation
+/// made for it.
+fn write_import(
+    s: &Shared,
+    caller: &Caller,
+    id: &str,
+    imported: &ConversationImport,
+) -> Result<(), Error> {
     let write = |body: EntryBody| {
         s.store
-            .append(&id, body, by_caller(&caller))
+            .append(id, body, by_caller(caller))
             .map_err(|e| s.fault("POST /sessions/import", e))
     };
     if !js::trim(&imported.title).is_empty() {
@@ -645,7 +666,7 @@ async fn import(
         })?;
     }
     let mut parent = None;
-    for (n, message) in messages.iter().enumerate() {
+    for (n, message) in imported.messages.iter().enumerate() {
         let body = match message.role {
             ImportedRole::User => EntryBody::UserMessage {
                 parent: parent.clone(),
@@ -673,10 +694,19 @@ async fn import(
         };
         parent = Some(write(body)?.id);
     }
-    s.emit(PlatformEvent::SessionChanged {
-        session: id.clone(),
-    });
-    status(StatusCode::CREATED, s.present_id(&id)?)
+    Ok(())
+}
+
+/// Refuses a write that adds to the conversations while the disk is below
+/// the free-space floor.
+fn above_floor(data_root: &Path) -> Result<(), Error> {
+    if free_bytes(data_root) < STORAGE_FLOOR_BYTES {
+        return Err(Error::refused(
+            ErrorCode::StorageFull,
+            "the disk is below the 500 MB free-space floor",
+        ));
+    }
+    Ok(())
 }
 
 async fn list(
@@ -856,12 +886,7 @@ async fn events(
             s.catalogue
                 .agent_of(&summary.app, &summary.agent)
                 .map_err(|words| Error::refused(ErrorCode::Refused, words))?;
-            if free_bytes(&s.data_root) < STORAGE_FLOOR_BYTES {
-                return Err(Error::refused(
-                    ErrorCode::StorageFull,
-                    "the disk is below the 500 MB free-space floor",
-                ));
-            }
+            above_floor(&s.data_root)?;
             if s.store.frozen(&id) {
                 return Err(Error::refused(
                     ErrorCode::StorageFull,

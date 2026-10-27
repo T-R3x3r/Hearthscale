@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use authority::secrets::{KeychainStore, hex_key};
+use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
     AppCards, AppEffective, AppEffectiveModel, CardState, CompletionDelta, Effective,
@@ -33,15 +33,15 @@ use tokio_util::sync::CancellationToken;
 use toolkit::files::atomic_write;
 
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
-use crate::dial::{Dial, dial};
 use crate::hearthd::{
     EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
     Residency, cards_of, cramped, endpoint_id_of, hello, recommended, vision_rows,
 };
-use crate::http::{Answer, Http};
 use crate::openai::{
     Call, Endpoint, Hold, Key, ModelError, Progress, data_url, send, stream_chat, truthy,
 };
+use net::dial::{Dial, dial};
+use net::http::{Answer, Http};
 
 const LOCAL_ENGINE_ID: &str = "hearthd";
 
@@ -851,7 +851,7 @@ impl Registry {
             Ok(text) => ProvidersFile::read(&text)?,
             Err(_) => ProvidersFile::default(),
         };
-        let http = crate::http::client()?;
+        let http = net::http::client()?;
         let registry = Arc::new_cyclic(|me| Registry {
             inner: Mutex::new(Inner {
                 file,
@@ -1268,11 +1268,13 @@ impl Registry {
             .map(|(card, _)| card)
     }
 
-    /// Whether this computer's Server may still be starting: it has not
-    /// answered since the platform started, and `SERVER_START` has not
-    /// passed.
+    /// Whether this computer's Server may still be starting: one is
+    /// installed, it has not answered since the platform started, and
+    /// `SERVER_START` has not passed.
     pub fn server_starting(&self) -> bool {
-        !self.server_answered.load(Ordering::Relaxed) && self.started.elapsed() < SERVER_START
+        !self.server_answered.load(Ordering::Relaxed)
+            && self.started.elapsed() < SERVER_START
+            && crate::hearthd::read_inference_token(&self.options.inference_root).is_ok()
     }
 
     /// The chat card a session's turn runs on: the session's own model, the
@@ -2042,7 +2044,7 @@ impl Registry {
         let Some(remote) = remote else {
             return false;
         };
-        let dialled = match hex_key(&self.options.secrets, "iroh-secret") {
+        let dialled = match iroh_secret(&self.options.secrets) {
             Ok(key) => dial(
                 SecretKey::from_bytes(&key),
                 &remote.endpoint_id,
@@ -2061,13 +2063,20 @@ impl Registry {
                 return false;
             }
         };
-        let endpoint = self.with_state(id, serial, |s| {
-            s.dial = Some(dialled.clone());
+        let placed = self.with_state(id, serial, |s| {
+            let replaced = s.dial.replace(dialled.clone());
             s.record.base_url = Some(dialled.base_url.clone());
             s.endpoint = self.endpoint_for(&s.record);
-            s.endpoint.clone()
+            (replaced, s.endpoint.clone())
         });
-        let Some(Some(endpoint)) = endpoint else {
+        let Some((replaced, endpoint)) = placed else {
+            dialled.close().await;
+            return false;
+        };
+        if let Some(replaced) = replaced {
+            replaced.close().await;
+        }
+        let Some(endpoint) = endpoint else {
             dialled.close().await;
             return false;
         };
@@ -2286,6 +2295,9 @@ impl LinkEvents for Sink {
         let Some(registry) = self.registry.upgrade() else {
             return;
         };
+        if self.id == LOCAL_ENGINE_ID {
+            registry.server_answered.store(true, Ordering::Relaxed);
+        }
         let moved = registry.with_state(&self.id, self.serial, |s| {
             s.hold.clear();
             let before = s.seen();

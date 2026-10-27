@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
+use crate::app::Uses;
 use crate::schema::JsNumber;
 
 /// A sensor or an action an app may use, each one consent line and one
@@ -30,16 +31,9 @@ pub enum Sensor {
 }
 
 impl Sensor {
-    /// The word the sensor is written as.
+    /// The word the sensor is written as: its `uses` word.
     pub fn as_str(self) -> &'static str {
-        match self {
-            Sensor::Microphone => "capture.microphone",
-            Sensor::SystemSound => "capture.system-sound",
-            Sensor::Screen => "capture.screen",
-            Sensor::Context => "desktop.context",
-            Sensor::Actions => "desktop.actions",
-            Sensor::Overlay => "desktop.overlay",
-        }
+        Uses::of_sensor(self).as_str()
     }
 }
 

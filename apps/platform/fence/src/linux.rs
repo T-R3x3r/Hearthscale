@@ -27,6 +27,7 @@ use std::process::{Command, ExitCode};
 use std::sync::{Arc, OnceLock};
 
 use contract::events::FenceTry;
+use contract::names::BOOTSTRAP_ACCOUNT;
 use landlock::{
     ABI, Access, AccessFs, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus,
     path_beneath_rules,
@@ -359,8 +360,9 @@ pub fn keychain_try(service: &str) -> String {
         })
         .collect();
     format!(
-        "{reach}busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service SearchItems 'a{{ss}}' 2 service {} username bootstrap",
-        crate::runs::shell_quote(service)
+        "{reach}busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service SearchItems 'a{{ss}}' 2 service {} username {}",
+        crate::runs::shell_quote(service),
+        crate::runs::shell_quote(BOOTSTRAP_ACCOUNT)
     )
 }
 

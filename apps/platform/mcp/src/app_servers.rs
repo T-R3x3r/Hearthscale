@@ -301,7 +301,7 @@ impl AppServers {
                     let app = listed.clone();
                     Box::pin(async move {
                         if let Some(servers) = me.upgrade() {
-                            servers.adopt(&app, index).await;
+                            servers.adopt(&app, index);
                         }
                     })
                 })),
@@ -544,8 +544,9 @@ impl AppServers {
     /// A server listed its tools. The app takes the first listing of each
     /// server as it is, which its enable card, or the review of the update
     /// that named the server, covered; after that, it decides on the tools
-    /// that changed.
-    async fn adopt(&self, app: &str, index: usize) {
+    /// that changed on a task of its own, so the server connects while a
+    /// card or a review waits.
+    fn adopt(&self, app: &str, index: usize) {
         let Some(key) = self.keys_of(app).into_iter().nth(index) else {
             return;
         };
@@ -570,7 +571,13 @@ impl AppServers {
         if first {
             self.pin(app, &listed, PrincipalRef::Core);
         } else {
-            self.decide(app).await;
+            let me = self.me.clone();
+            let app = app.to_string();
+            tokio::spawn(async move {
+                if let Some(servers) = me.upgrade() {
+                    servers.decide(&app).await;
+                }
+            });
         }
     }
 
@@ -749,7 +756,7 @@ impl AppServers {
             }
             let hosts = hosts_of_endpoints(&[
                 Some(&found.issuer),
-                Some(&found.authorization_endpoint),
+                found.authorization_endpoint.as_ref(),
                 Some(&found.token_endpoint),
                 found.device_authorization_endpoint.as_ref(),
                 found.registration_endpoint.as_ref(),

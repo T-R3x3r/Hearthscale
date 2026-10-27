@@ -168,7 +168,7 @@ struct LevelArgs {
 
 /// The names of the commands, so a word that names none prints the usage
 /// as an answer rather than as a refusal.
-const COMMANDS: [&str; 21] = [
+const COMMANDS: [&str; 22] = [
     "serve",
     "stop",
     "doctor",
@@ -178,6 +178,7 @@ const COMMANDS: [&str; 21] = [
     "level",
     "account",
     "connector",
+    "app",
     "chat",
     "dev",
     "logs",
