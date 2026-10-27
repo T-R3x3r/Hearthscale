@@ -4,7 +4,6 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { marketEntry, marketRating, marketScan, type MarketState } from '@hearthscale/db';
 import type { MarketEntry, MarketRating } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
-import { requireAdmin } from '../auth/admin.js';
 import { resolveUserId } from '../auth/session.js';
 import {
   checkRelease,
@@ -26,8 +25,9 @@ import type { PublishedEntry } from '../market/scan.js';
 
 /**
  * The catalogue: the listed entries with their downloads and ratings, the
- * publisher's own rows under the session, the signed-in reader's rating of
- * an entry, and the admin's rows. The catalogue is public and every origin
+ * publisher's own rows under the session, and the signed-in reader's
+ * rating of an entry. The admin's changes are the usage dashboard's
+ * (`dashboard/marketplace.tsx`). The catalogue is public and every origin
  * may read it, since the desktop's renderer reads it too.
  */
 export const marketRouter: Router = Router();
@@ -362,56 +362,4 @@ marketRouter.delete('/market/:id/rating', async (req, res) => {
     .delete(marketRating)
     .where(and(eq(marketRating.entryId, id), eq(marketRating.userId, who.userId)));
   return res.json({ ok: true, rating: (await ratings([id])).get(id) ?? null });
-});
-
-// ---- The admin's rows ---------------------------------------------------
-
-/** Marks an entry as drawn large above the grid, or not. Only an entry
- *  with a cover can be marked. */
-marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) => {
-  const db = getDb()!;
-  const id = String(req.params.id);
-  const featured = (req.body as { featured?: unknown })?.featured;
-  if (typeof featured !== 'boolean') {
-    return res.status(400).json({ ok: false, error: '"featured" must be a boolean' });
-  }
-  if (featured) {
-    const [row] = await db
-      .select({ entry: marketEntry.entry })
-      .from(marketEntry)
-      .where(eq(marketEntry.id, id));
-    if (!row) return res.status(404).json({ ok: false, error: 'No such entry' });
-    if ((row.entry as PublishedEntry | null)?.cover === undefined) {
-      return res.status(409).json({
-        ok: false,
-        error: 'The listing has no cover: its repository needs cover.webp, cover.png or cover.jpg',
-      });
-    }
-  }
-  const changed = await db
-    .update(marketEntry)
-    .set({
-      featured,
-      entry: featured
-        ? sql`jsonb_set(${marketEntry.entry}, '{featured}', 'true')`
-        : sql`${marketEntry.entry} - 'featured'`,
-      updatedAt: new Date(),
-    })
-    .where(eq(marketEntry.id, id))
-    .returning({ id: marketEntry.id });
-  if (changed.length === 0) return res.status(404).json({ ok: false, error: 'No such entry' });
-  return res.json({ ok: true });
-});
-
-/** Takes an entry out of the catalogue; an installed copy keeps working. */
-marketRouter.delete('/admin/market/:id', requireAdmin, async (req, res) => {
-  const db = getDb()!;
-  const state: MarketState = 'removed';
-  const changed = await db
-    .update(marketEntry)
-    .set({ state, updatedAt: new Date() })
-    .where(eq(marketEntry.id, String(req.params.id)))
-    .returning({ id: marketEntry.id });
-  if (changed.length === 0) return res.status(404).json({ ok: false, error: 'No such entry' });
-  return res.json({ ok: true });
 });

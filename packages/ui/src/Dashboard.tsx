@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Button } from './Button.js';
 import { Lockup } from './Logo.js';
 import { CloseGlyph, MenuGlyph } from './shell-icons.js';
 
@@ -94,4 +95,53 @@ export function DashboardFrame({
  */
 export function DashboardNote({ children }: { children: ReactNode }) {
   return <p className="hs-dashboard-note">{children}</p>;
+}
+
+/** One press of a `DashboardActions` row: its words, the address its form
+ *  posts to, and, where it cannot be pressed, the reason as its tooltip. */
+export interface DashboardAction {
+  label: string;
+  action: string;
+  /** A press that only opens a page, which asks before it changes anything. */
+  opens?: boolean;
+  disabled?: string;
+}
+
+/**
+ * The presses of one row of a dashboard table, side by side: each is a
+ * form that posts to its address, so a page with no script changes
+ * things, and one that only opens a page is a link to it.
+ * @category Dashboard
+ */
+export function DashboardActions({ actions }: { actions: DashboardAction[] }) {
+  return (
+    <div className="hs-dashboard-actions">
+      {actions.map((press) =>
+        press.opens ? (
+          <Button key={press.label} href={press.action}>
+            {press.label}
+          </Button>
+        ) : (
+          <form key={press.label} method="post" action={press.action}>
+            <Button type="submit" disabled={press.disabled !== undefined} title={press.disabled}>
+              {press.label}
+            </Button>
+          </form>
+        ),
+      )}
+    </div>
+  );
+}
+
+/**
+ * What the last change on a dashboard page did, in a line above its tiles:
+ * in the text's own ink where it was done, and in the error ink where not.
+ * @category Dashboard
+ */
+export function DashboardSaid({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return (
+    <p className="hs-dashboard-said" data-ok={ok ? 'true' : 'false'} role="status">
+      {children}
+    </p>
+  );
 }

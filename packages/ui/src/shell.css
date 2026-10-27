@@ -10036,6 +10036,46 @@ a.hs-docs-card:hover {
   text-wrap: pretty;
 }
 
+/* What the last change did, over the tiles. */
+.hs-dashboard-said {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.hs-dashboard-said[data-ok='false'] {
+  color: var(--bad);
+}
+
+/* A row's presses, side by side at the end of its cell; each is a form. */
+.hs-dashboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: calc(var(--space) * 1.5);
+}
+
+.hs-dashboard-actions form {
+  display: contents;
+}
+
+/* A listing in a dashboard table: its mark beside its name and its id. */
+.hs-dashboard-listing {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) * 2.5);
+}
+
+.hs-dashboard-listing > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-dashboard-listing small {
+  color: var(--mut);
+  font-size: var(--fs-sm);
+}
+
 /* Twelve columns; a tile spans its share of them. */
 .hs-bento {
   display: grid;

@@ -198,6 +198,9 @@ export {
   DashboardNote,
   type DashboardFrameProps,
   type DashboardPage,
+  DashboardActions,
+  DashboardSaid,
+  type DashboardAction,
 } from './Dashboard.js';
 export { WorldMap, type WorldMapProps } from './WorldMap.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';

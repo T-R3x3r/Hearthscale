@@ -2,20 +2,35 @@ import type { ReactNode } from 'react';
 import { Router, type Request, type Response } from 'express';
 import {
   BrainGlyph,
+  Button,
   ChartGlyph,
   DashboardFrame,
   DashboardNote,
   GlobeGlyph,
   LaptopGlyph,
+  MarketGlyph,
   NetworkGlyph,
   PersonGlyph,
+  TrashGlyph,
   type DashboardFrameProps,
   type DashboardPage,
 } from '@hearthscale/ui/server';
+import { eq } from 'drizzle-orm';
+import { marketEntry } from '@hearthscale/db';
 import { admitAdmin, type AdminRefusal } from '../auth/admin.js';
 import { config, missingPostHogQuery } from '../config.js';
+import { getDb } from '../db/client.js';
 import { accounts } from '../dashboard/accounts.js';
 import { installations } from '../dashboard/installations.js';
+import { marketplace } from '../dashboard/marketplace.js';
+import {
+  removeListing,
+  restoreListing,
+  scanAgain,
+  setFeatured,
+  type Change,
+} from '../market/admin.js';
+import type { PublishedEntry } from '../market/scan.js';
 import { models } from '../dashboard/models.js';
 import { overview } from '../dashboard/overview.js';
 import type { Page } from '../dashboard/parts.js';
@@ -34,23 +49,69 @@ import { htmlPage, PAGE_POLICY } from '../page.js';
  */
 export const dashboardRouter: Router = Router({ strict: true });
 
-const PAGES: { path: string; name: string; icon: ReactNode; read: () => Promise<Page> }[] = [
-  { path: '/', name: 'Overview', icon: <ChartGlyph size={14} />, read: overview },
+/** The pages, each read on every request; a page that `needsUsage` shows
+ *  nothing until the api may query PostHog. */
+const PAGES: {
+  path: string;
+  name: string;
+  icon: ReactNode;
+  needsUsage: boolean;
+  read: (req: Request) => Promise<Page>;
+}[] = [
+  {
+    path: '/',
+    name: 'Overview',
+    icon: <ChartGlyph size={14} />,
+    needsUsage: true,
+    read: overview,
+  },
   {
     path: '/installations',
     name: 'Installations',
     icon: <LaptopGlyph size={14} />,
+    needsUsage: true,
     read: installations,
   },
-  { path: '/accounts', name: 'Accounts', icon: <PersonGlyph size={14} />, read: accounts },
-  { path: '/servers', name: 'Servers', icon: <NetworkGlyph size={14} />, read: servers },
+  {
+    path: '/accounts',
+    name: 'Accounts',
+    icon: <PersonGlyph size={14} />,
+    needsUsage: true,
+    read: accounts,
+  },
+  {
+    path: '/servers',
+    name: 'Servers',
+    icon: <NetworkGlyph size={14} />,
+    needsUsage: true,
+    read: servers,
+  },
   {
     path: '/models',
     name: 'Models and hardware',
     icon: <BrainGlyph size={14} />,
+    needsUsage: true,
     read: models,
   },
-  { path: '/website', name: 'Website', icon: <GlobeGlyph size={14} />, read: website },
+  {
+    path: '/marketplace',
+    name: 'Marketplace',
+    icon: <MarketGlyph size={14} />,
+    needsUsage: false,
+    read: (req) =>
+      marketplace(
+        typeof req.query.said === 'string'
+          ? { ok: req.query.ok === 'true', words: req.query.said }
+          : undefined,
+      ),
+  },
+  {
+    path: '/website',
+    name: 'Website',
+    icon: <GlobeGlyph size={14} />,
+    needsUsage: true,
+    read: website,
+  },
 ];
 
 /** The links of the dashboard's bar, one per page. */
@@ -120,9 +181,9 @@ dashboardRouter.use((_req, res, next) => {
 dashboardRouter.use(admitAdmin(refuse));
 
 for (const page of PAGES) {
-  dashboardRouter.get(page.path, async (_req, res) => {
+  dashboardRouter.get(page.path, async (req, res) => {
     const missing = missingPostHogQuery();
-    if (missing.length > 0) {
+    if (page.needsUsage && missing.length > 0) {
       return res
         .status(503)
         .send(
@@ -140,7 +201,7 @@ for (const page of PAGES) {
     }
     let shown: Page;
     try {
-      shown = await page.read();
+      shown = await page.read(req);
     } catch (error) {
       if (!(error instanceof Unread)) throw error;
       return res
@@ -158,6 +219,79 @@ for (const page of PAGES) {
     );
   });
 }
+
+// ---- The Marketplace's changes -------------------------------------------
+
+/** The changes an admin makes to a listing, each by a form's post. */
+const CHANGES: Record<string, (id: string) => Promise<Change>> = {
+  feature: (id) => setFeatured(id, true),
+  unfeature: (id) => setFeatured(id, false),
+  scan: scanAgain,
+  remove: removeListing,
+  restore: restoreListing,
+};
+
+/** Asks before a listing leaves the Marketplace. */
+dashboardRouter.get('/marketplace/:id/remove', async (req, res) => {
+  const id = String(req.params.id);
+  const db = getDb();
+  const [row] = db
+    ? await db.select({ entry: marketEntry.entry }).from(marketEntry).where(eq(marketEntry.id, id))
+    : [];
+  if (!row) {
+    return res
+      .status(404)
+      .send(notice('Not found', `There is no listing ${id}.`, LINKS, '/marketplace'));
+  }
+  const name = (row.entry as PublishedEntry | null)?.name ?? id;
+  return res.send(
+    dashboardPage({
+      home: '/',
+      pages: LINKS,
+      current: '/marketplace',
+      title: `Remove ${name}?`,
+      centered: true,
+      children: (
+        <>
+          <DashboardNote>
+            {name} leaves the Marketplace. Copies already installed keep working, and it can be
+            restored later.
+          </DashboardNote>
+          <div className="hs-dashboard-actions">
+            <Button href={`/marketplace#listing-${id}`} size="md">
+              Cancel
+            </Button>
+            <form method="post" action={`/marketplace/${encodeURIComponent(id)}/remove`}>
+              <Button type="submit" variant="danger" size="md" icon={<TrashGlyph size={14} />}>
+                Remove {name}
+              </Button>
+            </form>
+          </div>
+        </>
+      ),
+    }),
+  );
+});
+
+/** Makes one change and returns to the Marketplace page, which says what
+ *  happened. A post from another origin changes nothing. */
+dashboardRouter.post('/marketplace/:id/:verb', async (req, res) => {
+  if (req.get('origin') !== config.dashboardOrigin) {
+    return res
+      .status(403)
+      .send(notice('Not from this page', 'A change comes only from the dashboard itself.', LINKS));
+  }
+  const change = CHANGES[String(req.params.verb)];
+  if (!change) {
+    return res
+      .status(404)
+      .send(notice('Not found', 'The usage dashboard has no such page.', LINKS));
+  }
+  const id = String(req.params.id);
+  const done = await change(id);
+  const said = new URLSearchParams({ said: done.words, ok: String(done.ok) });
+  return res.redirect(303, `/marketplace?${said}#listing-${id}`);
+});
 
 dashboardRouter.use((_req, res) => {
   res.status(404).send(notice('Not found', 'The usage dashboard has no such page.', LINKS));
