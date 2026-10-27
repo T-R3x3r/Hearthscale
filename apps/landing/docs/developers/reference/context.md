@@ -13,7 +13,8 @@ JSON, bytes are `Uint8Array`, and files use mount-relative paths.
 
 The **Needs** column names required `uses` entries. Undeclared members are
 absent, except `assets.import`, which remains present but refuses calls
-without `roots`. `net` requires a declared or granted host.
+without `roots`. `net` is present when `environment.network` names a host or
+`environment.listen` a port, and a request reaches only a declared or granted host.
 
 ## Backend exports {#what-the-backend-exports}
 
@@ -84,9 +85,9 @@ the file's name as its path.
 | `ctx.assets.release(id)`                                                             |                            | Drops the app's reference to the asset.                                                                                      |
 | `ctx.store.get(key)`, `set`, `delete`                                                | `store`                    | The app's JSON values, which its views share. `null` for a key never set.                                                    |
 | `ctx.index.put(document)`, `remove(source)`                                          | `index`                    | The app's documents in the shared index. See [Search](/docs/developers/apps/search).                                         |
-| `ctx.index.search(query, limit?)`                                                    | `index`                    | The passages that best answer the query, best first.                                                                         |
+| `ctx.index.search(query, limit?)`                                                    | `index`                    | The passages that best answer the query, best first; ten unless you pass `limit`.                                            |
 | `ctx.index.watch(path)`, `unwatch(path)`                                             | `index`                    | Keeps the text files at or under a mount path in the index.                                                                  |
-| `ctx.capture.start(source, options?)`, `stop(capture)`, `on('chunk' \| 'ended', fn)` | `capture.*`                | Sound or pictures of the person's computer. See [Capture](/docs/developers/apps/sensors).                                    |
+| `ctx.capture.start(source, options?)`, `stop(capture)`, `on('chunk' \| 'ended', fn)` | `capture.*`                | Sound or pictures of the user's computer. See [Capture](/docs/developers/apps/sensors).                                      |
 | `ctx.desktop.context()`, `watch()`, `unwatch()`, `on('change' \| 'ended', fn)`       | `desktop.context`          | What other programs show.                                                                                                    |
 | `ctx.desktop.type(text)`, `paste(text)`, `keys(keys)`                                | `desktop.actions`          | Types into the program in front.                                                                                             |
 | `ctx.overlay.show(note)`, `hide()`                                                   | `desktop.overlay`          | One note over other programs. See [Capture](/docs/developers/apps/sensors#overlay).                                          |
@@ -146,12 +147,12 @@ backend stops after one minute unless `lifetime` is `service`.
 
 ## Cards, notifications and events {#the-person}
 
-| Member                                                         | Needs           | What it does                                                                                                                                     |
-| -------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ctx.ask({ kind, text })`                                      |                 | A card of a kind declared in `asks`, from inside a tool function. Returns `{ allow, option? }`.                                                  |
-| `ctx.surfaces.show(surface)`                                   |                 | Brings the app's own rail or tab surface to the front beside the conversation of the tool call, or opens it there. Returns what the window does. |
-| `ctx.notify({ title, body, session? })`                        | `notifications` | A system notification from the app. A click opens `session`, a conversation of this app or one it started.                                       |
-| `ctx.events.emit({ name, data, durable, session?, context? })` | `events`        | An event for the app's views. A durable event with a session is also an entry in that conversation, which the model reads when `context` is set. |
+| Member                                                         | Needs           | What it does                                                                                                                                                                                                                               |
+| -------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ctx.ask({ kind, text })`                                      |                 | A card of a kind declared in `asks`, from inside a tool function. Returns `{ allow, option? }`.                                                                                                                                            |
+| `ctx.surfaces.show(surface)`                                   |                 | Brings the app's own rail or tab surface to the front beside the conversation of the tool call, or opens it there. Returns what the window does. Rejects outside a tool call in a conversation, or while no window shows the conversation. |
+| `ctx.notify({ title, body, session? })`                        | `notifications` | A system notification from the app. A click opens `session`, a conversation of this app or one it started.                                                                                                                                 |
+| `ctx.events.emit({ name, data, durable, session?, context? })` | `events`        | An event for the app's views. A durable event with a session is also an entry in that conversation, which the model reads when `context` is set.                                                                                           |
 
 ## Conversations
 
@@ -188,8 +189,8 @@ names the root conversation where cards appear.
 
 - `net`, `peers.send`, `oauth.login` and surface commands except `show`
   require `outbound`.
-- File writes, edits and exports, `exec.run`, and `sessions.create/send`
-  require `mutating`.
+- File writes, edits and exports, `exec.run`, `sessions.create/send`,
+  `handoff` and `desktop.type/paste/keys` require `mutating`.
 
 Missing effects or `uses` declarations fail with `capability.denied`.
 

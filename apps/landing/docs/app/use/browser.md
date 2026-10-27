@@ -28,8 +28,9 @@ has the keyboard.
 
 The **⋯** menu contains page search, printing, zoom, a device-size preview,
 screenshots, passwords, downloads, history and settings. Links that open a
-new window open as tabs. A sign-in pop-up opens in a window of its own and
-returns you to the page that opened it. Sites cannot use the camera,
+new window open as tabs. A pop-up that sets its own size, such as a sign-in,
+opens in a separate window that stays linked to the page that opened it and
+closes with it. Sites cannot use the camera,
 microphone, location, notifications or clipboard writing.
 
 :::figure{caption="The Browser's menu."}
@@ -73,11 +74,12 @@ Use **Passwords and autofill** to remove entries or import a browser's CSV
 export. Agents cannot retrieve saved passwords, and page reads hide password fields.
 
 Under **Contact details** on the same page, enter your name, email, phone,
-organization and address. They are kept in the keychain too. When you click
-or Tab into a form field that asks for one of them, Browser fills the empty
+organization and address, then choose **Save**. They are kept in the keychain
+too. Browser fills only fields that the page marks as one of these details.
+When you click or Tab into such a field, Browser fills the empty marked
 fields of that form that you can see. Sign-in forms, fields hidden from you
-and forms inside a frame of another page are left alone. **Remove** forgets all of
-them.
+and forms inside a frame are left alone. **Remove** beside **All contact
+details** forgets all of them.
 
 ## Choose where web links open {#links}
 

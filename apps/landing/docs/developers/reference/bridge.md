@@ -95,7 +95,7 @@ Tab-filling views can control their web page without a `uses` entry.
 | `hearthscale/web/downloads`            | `{ ask }`                                              | `{}`                                                      |
 | `hearthscale/web/downloads-folder`     | `{}`                                                   | `{ folder }`, with `folder: null` for the system's folder |
 | `hearthscale/web/set-downloads-folder` | `{ pick }`. Click.                                     | `{ folder }`                                              |
-| `hearthscale/web/keys`                 | `{ keys }`, as `Control+F`                             | `{}`                                                      |
+| `hearthscale/web/keys`                 | `{ keys }`, a list of keys such as `Control+F`         | `{}`                                                      |
 | `hearthscale/web/contact`              | `{}`                                                   | `{ contact }`, with `contact: null` before any is kept    |
 | `hearthscale/web/set-contact`          | `{ contact }`, or `null` to forget. Click.             | `{}`                                                      |
 | `hearthscale/web/download`             | `{ id, action: 'open' \| 'show' \| 'cancel' }`. Click. | `{}`                                                      |

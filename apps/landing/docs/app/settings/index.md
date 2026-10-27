@@ -20,6 +20,7 @@ use **Search settings**. **Ctrl+W** closes the tab.
 | [Connectors](/docs/app/extend/connectors)     | Tool servers and their attached apps.                             |
 | [Memory](/docs/app/settings/memory)           | Notes kept between conversations.                                 |
 | [Skills](/docs/app/extend/skills)             | Available instructions.                                           |
+| [Sensors](/docs/app/settings/sensors)         | What apps hear, see and type, the switch that stops it, the log.  |
 | [Privacy](/docs/app/settings/privacy)         | Usage data sharing, and what is sent.                             |
 
 ## App settings {#apps}
@@ -59,7 +60,7 @@ downloads show a reason; **Check now** retries.
 
 **Release channel** chooses which versions arrive. **Stable** brings each
 version once it is released to everyone. **Beta** also brings the versions
-before that, and checks at once when you choose it. Back on **Stable**,
+before that. Hearthscale checks at once when you change the channel. Back on **Stable**,
 Hearthscale keeps the version it has until a newer stable one.
 
 A new version can reach some computers before others; yours may see it a
@@ -71,8 +72,10 @@ Choose **General → Show onboarding → Show** to reopen setup using the
 computer's current state.
 
 After **Finish**, a tour lights the parts of the window one at a time: the
-rail, the composer, the model, the permission level and the system ladder.
-**Next** and **Back** move along it, and **Close** or Esc ends it. Choose
+rail, the composer, the model, the permission level and the **System** button.
+A part that is not on screen is passed over. **Next** and **Back**, or the
+left and right arrow keys, move along it, and **Close**, **Done** on the last
+part or Esc ends it. Choose
 **General → Take the tour → Start** to take it again.
 
 ## Where web links open {#web}

@@ -29,6 +29,8 @@ Draft weights load with a chat model; see [speculative decoding](/docs/server/mo
 
 **Unavailable** means the active runtime build cannot read the model. The reason names a compatible installed build, if one exists. Choose **Choose a build**, select it in [Runtime](/docs/server/runtime#build), then **Use this build**. Otherwise, [add a fork](/docs/server/runtime/forks) that supports the model.
 
+A model you [use in place](/docs/server/models/import#in-place) also shows **unavailable** once the other app no longer keeps its file. Its reason says so, and you can only delete it.
+
 ## Follow a download {#downloads}
 
 | State                                            | What to do                                                           |

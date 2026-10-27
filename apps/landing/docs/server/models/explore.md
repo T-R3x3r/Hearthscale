@@ -51,6 +51,7 @@ Server offers only files it can run. An original repository may hold weights in 
 | Language and vision      | GGUF weights or complete GGUF shards, with a vision projector where needed           |
 | Embeddings and reranking | GGUF models made for feature extraction, similarity or ranking                       |
 | Draft weights            | EAGLE3, DFlash, DSpark or MTP GGUF weights                                           |
+| LoRA adapters            | GGUF LoRA adapters of a language model, whose file name says LoRA                    |
 | Image generation         | Complete diffusion checkpoints, or separate weights with their VAE and text encoders |
 | Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, or NeMo speech GGUF      |
 | Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                  |

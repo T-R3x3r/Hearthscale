@@ -70,7 +70,9 @@ In the model picker, a model that computer's Server offers but has not
 installed shows **Ask** with the computer's name, and so does the app's
 settings page when the app has no model it can run. Choose it to send an
 install request; until someone at that computer approves it, the model shows
-**Waiting for** and the computer's name. See
+**Waiting for** and the computer's name, also after you restart Hearthscale.
+If the request is denied, fails or expires, the model shows **Ask** again, and
+the app's settings page says why. See
 [Install requests](/docs/server/sharing/requests).
 
 ## Set default models {#defaults}
@@ -85,6 +87,7 @@ model** until you choose one:
 | Utility                             | Summaries, conversation titles and Auto permission reviews. |
 | Image, speech, transcription, music | The corresponding generation or transcription task.         |
 | Embedding                           | Text vectors for search.                                    |
+| Rerank                              | Ordering search results by how well they answer the query.  |
 
 ## If a model is unavailable
 

@@ -19,7 +19,7 @@ Filter apps and connectors by category, or search the whole catalogue by name an
 
 ## Review a listing {#listing}
 
-Each listing shows the publisher, version, price, size, licence, number of downloads, rating, screenshots and README. The number of downloads counts every download of the package from its publisher's GitHub releases. The rating is the mean of the stars that signed-in readers gave on the website, with the number of ratings. Prices are marked **Free**, **Optional payment** or **Paid**, with details in the README. Hearthscale's first-party apps are free: Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts.
+Each listing shows the publisher, version, price, size, licence, number of downloads, rating, screenshots and README. The number of downloads counts every download of the package from its publisher's GitHub releases. The rating is the mean of the stars that signed-in readers gave on the website, with the number of ratings. A listing that nobody has rated shows no rating. Prices are marked **Free**, **Optional payment** or **Paid**, with details in the README. Hearthscale's first-party apps are free: Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts.
 
 For an app or a connector, read **Access and requirements** before you install it. It lists what the package may do, such as "Reads files", "Talks to the network: api.example.com" or "Can browse as you", using the same wording as the app's settings page. This list comes from the package's manifest, the file that describes its contents and requested access. Hearthscale checks that the downloaded package declares the same access. A theme lists what it **Supplies** instead: its shape, its light or dark colours, its icons or its font.
 
@@ -27,7 +27,7 @@ The listing also names its repository and licence. Every package downloads from 
 
 ## Rate a listing {#rate}
 
-On the [Marketplace website](/marketplace), open the listing and choose a star under **Your rating**: one star is the lowest rating, five the highest. Choose **Log in to rate** first if you are not signed in. Choose your star again to remove your rating. You can rate a listing once, and a new choice replaces your rating. A publisher cannot rate their own listings.
+On the [Marketplace website](/marketplace), open the listing and choose a star under **Your rating**: one star is the lowest rating, five the highest. If you are not signed in, choose **Sign in to rate** first. Choose your star again to remove your rating. You can rate a listing once, and a new choice replaces your rating. A publisher cannot rate their own listings.
 
 Listings show only the mean and the number of ratings, never who rated them.
 

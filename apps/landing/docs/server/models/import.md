@@ -34,4 +34,4 @@ Deleting an imported model removes only Server's copy.
 
 Server finds the language models that LM Studio, Ollama, Msty, Jan and GPT4All keep on this computer, and those in the Hugging Face and llama.cpp download caches. **Import model** lists them under **Models in other apps**. Choose **Use in place** beside one to add it to your library with no copy: Server reads the file where it is, and the other app doesn't need to run.
 
-Server never changes or deletes the other app's file. Deleting the model in Server removes it from your library only. If the other app deletes or moves the file, **My models** shows the model as unavailable with the reason and offers only **Delete**. Server can't run a file whose path holds a `#` or `;`, a line break, or a space at its start or end.
+Server never changes or deletes the other app's file. Deleting the model in Server removes it from your library only. If the other app deletes or moves the file, **My models** shows the model as unavailable with the reason and offers only its delete button. Server can't run a file whose path holds a `#` or `;`, a line break, or a space at its start or end.

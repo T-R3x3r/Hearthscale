@@ -37,7 +37,7 @@ const hits = await ctx.index.search('when do the beans go in', 5);
 
 A search ranks passages by their words and, when an embedding model serves
 your app, by their meaning, and joins the two orders. When a rerank model
-serves it too, it puts the best of them in order. Your app's model of a kind
+serves your app, it puts the best of them in order. Your app's model of a kind
 is the one the user picked for it, else the one of that kind's role, else
 the recommended one. The default limit is 10. Each hit gives the passage,
 its source, title, page and score; a higher score is a better answer.
@@ -65,9 +65,9 @@ file again when it changes. A text file is UTF-8 with no NUL and at most
 1 MiB; names that start with a dot, links and junctions are left out. The
 watch continues after a restart while the app may still read the path. It
 rests while the app is disabled or waits for a review, and it ends, with
-the documents it read, when the user takes the folder away or an update of
-the app drops `index` from `uses`.
+the documents it read, when the user takes the folder away.
 
-`ctx.index.unwatch(path)` stops the watch and removes what it put.
+`ctx.index.unwatch({ root, path })` stops the watch and removes what it put.
 
-Removing the app removes its documents and watches.
+Removing the app, or an update of the app that drops `index` from `uses`,
+removes all of its documents and watches.

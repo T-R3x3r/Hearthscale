@@ -75,7 +75,8 @@ after 30 seconds of silence.
 
 With a model that hears speech as it comes, such as **Nemotron 3.5 ASR
 Streaming**, your words show at the cursor while you speak. Other
-transcription models write the words when you stop. To change something
+transcription models write the words when you stop, and take up to about 14
+minutes of sound in one dictation. To change something
 while you dictate, click into the text and type: dictation stops, and
 nothing is sent.
 
@@ -109,8 +110,8 @@ use. It appears after the first message and turns red above 90%. Hearthscale
 automatically summarizes older messages as the conversation grows.
 
 Click the ring, then **Compact**, to summarize now. While a reply runs whose
-app limits each turn, **This turn** shows how much of those tokens and
-requests it has used. **Details** shows token and request counts, discovered
+app limits the tokens or requests of each turn, **This turn** shows how much
+of each limit the reply has used. **Details** shows token and request counts, discovered
 tools, and the parts of the prompt. You can also tell a manual summary what it
 must keep.
 

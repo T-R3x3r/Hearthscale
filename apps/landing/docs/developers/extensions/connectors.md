@@ -95,7 +95,7 @@ Choose **Sign in** on the connector's page and finish in your browser within ten
 
 Never put tokens in the URL. Without a desktop window, use [`hearthscale connector login`](/docs/developers/reference/cli#connector-login).
 
-A server that publishes no OAuth metadata, such as one behind a service's own sign-in, signs in with what its package names: the public client the service issued, its endpoints and the scopes to ask for. With a `device` endpoint the person types a code at the service; without one the browser comes back to this computer through `authorization`.
+A server that publishes no OAuth metadata, such as one behind a service's own sign-in, signs in with what its package names: the public client the service issued, its endpoints and the scopes to ask for. With a `device` endpoint the user types a code at the service; without one the browser comes back to this computer through `authorization`.
 
 ```json title="app.json"
 "mcp": [

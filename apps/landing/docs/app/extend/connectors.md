@@ -31,9 +31,11 @@ use **Attach a connector** or **Detach** in an app's settings.
 An attached connector's switch in app settings or the composer's **+** menu
 disables its tools for that app without detaching it.
 
-**Always load** under an attached connector in app settings gives the app's
-agent the connector's tools in every request, so the model calls them without
-searching for them first. Each loaded tool takes room in the model's context.
+For an app with an agent, each attached connector that is switched on has an
+**Always load** switch with the connector's name, such as **Always load
+Gmail**. It puts the connector's tools in every request of the app's agent,
+so the model calls them without searching for them first. Each loaded tool
+takes room in the model's context.
 
 ## Review a connector's tools {#tools}
 
@@ -73,7 +75,8 @@ off for individual apps.
 - A new version in the Marketplace installs on its own, as an app's does;
   **Update** installs it at once. A version that asks for more than the
   installed one, such as another network address, waits until you choose
-  **Update**. Its new or changed tools then wait for review.
+  **Update**. After an update, new or changed tools need acceptance as in
+  [Review a connector's tools](#tools).
 
 To remove access from one app, switch that app off in connector settings.
 See [Build a connector](/docs/developers/extensions/connectors) to make your own.

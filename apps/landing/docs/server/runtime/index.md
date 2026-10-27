@@ -9,14 +9,14 @@ A runtime is the program that runs a model. On its first start, Server installs 
 ![The Runtime page with llama.cpp and stable-diffusion.cpp cards, each Active, with Acceleration, Build and Forks.](/docs/images/server-runtime.jpg)
 :::
 
-| Runtime                  | Runs                                                               |
-| ------------------------ | ------------------------------------------------------------------ |
-| **llama.cpp**            | Chat, vision, embedding and reranking models in GGUF               |
-| **stable-diffusion.cpp** | Image generation                                                   |
-| **whisper.cpp**          | Whisper transcription, on Windows and Linux                        |
-| **sherpa-onnx**          | Whisper ONNX transcription, and Kokoro or VITS voices              |
-| **NeMo-Speech.cpp**      | Live transcription, on Windows and Linux x64 and on Apple silicon  |
-| **Diffusers**            | Music generation, on Windows or Linux with an NVIDIA graphics card |
+| Runtime                  | Runs                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| **llama.cpp**            | Chat, vision, embedding and reranking models in GGUF                                                    |
+| **stable-diffusion.cpp** | Image generation                                                                                        |
+| **whisper.cpp**          | Whisper transcription, on Windows and Linux                                                             |
+| **sherpa-onnx**          | Whisper ONNX transcription, and Kokoro or VITS voices                                                   |
+| **NeMo-Speech.cpp**      | NeMo speech transcription, live for a model that streams, on Windows and Linux x64 and on Apple silicon |
+| **Diffusers**            | Music generation, on Windows or Linux with an NVIDIA graphics card                                      |
 
 ## Choose a build {#build}
 

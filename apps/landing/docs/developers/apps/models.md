@@ -133,8 +133,9 @@ their own.
 ## Transcribe as people speak {#listen}
 
 `ctx.models.listen()` opens a stream on the app's transcription model, which
-must run on a Hearthscale Server. Write 16 kHz mono 16-bit PCM into it, such as
-the parts of a [microphone capture](/docs/developers/apps/sensors#sound):
+must run on a Hearthscale Server. Write 16 kHz mono 16-bit little-endian PCM
+into it, at most 10 seconds per `write`, such as the parts of a
+[microphone capture](/docs/developers/apps/sensors#sound):
 
 ```javascript
 const listening = await ctx.models.listen({ language: 'en' });
@@ -151,8 +152,9 @@ A segment ends at a pause. `segment` carries the final text of each segment in
 order, with its start and end in seconds, and `done` follows the last segment
 after `end()`. A model that hears speech as it comes, such as Nemotron 3.5 ASR
 Streaming, also sends `partial` with the open segment's words while they are
-spoken; other models send each segment once it ends. A stream that fails
-sends `error` with the reason, then `done`. `close()` drops the stream at
+spoken; other models send each segment once it ends. A segment that fails
+sends `error` with its `index` and the reason. A stream that fails sends
+`error` with the reason, then `done`. `close()` drops the stream at
 once. The streams of an app close when its backend stops.
 
 ## List the models for a conversation {#models-for-a-conversation}

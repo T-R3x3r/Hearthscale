@@ -4,9 +4,10 @@ description: Name the events that start your app's backend, a hotkey in any prog
 ---
 
 A trigger starts the app's backend when it is not running and calls the
-handler the backend registered for it. The install sheet lists every
-trigger, such as **Starts when you press CommandOrControl+Shift+Space in any
-program**.
+handler the backend registered for it. A package that declares triggers needs
+a `backend.js`: packing and the Marketplace refuse one without it. The enable
+card lists every trigger, such as **Starts when you press
+CommandOrControl+Shift+Space in any program**.
 
 ```json title="app.json"
 "triggers": [
@@ -34,12 +35,13 @@ module.exports = {
 | `tray`    | `title`: the item's words, at most 60 characters                       | The user chooses the item in the tray's menu.    |
 | `inbound` |                                                                        | A program on this computer posts to its address. |
 
-Each trigger has a `name` of its own in the manifest. The tray's menu shows
-an item as the app's name and its `title`, such as **Notes: Start
-recording**.
+Each trigger has a `name` of its own in the manifest, of lowercase letters,
+digits and dashes. The tray's menu shows an item as the app's name and its
+`title`, such as **Notes: Start recording**. Hotkeys and tray items work while
+the Hearthscale desktop app runs.
 
 `keys` names modifiers such as `CommandOrControl`, `Control`, `Alt`, `Shift`
-and `Super`, then one key: a letter, a digit, `F1` to `F24`, `Space`, `Tab`,
+and `Super`, then one key: a capital letter, a digit, `F1` to `F24`, `Space`, `Tab`,
 `Enter`, an arrow, `Home`, `End`, `PageUp`, `PageDown`, `Escape`,
 `Backspace`, `Delete`, `Insert` or `Plus`. A hotkey takes its keys from
 every program, so the manifest check refuses keys other programs need: a
@@ -90,7 +92,8 @@ the file's other fields.
 A trigger often starts a short job for the app's agent: summarize the
 selected text, answer a mail, rewrite a paragraph. `ctx.handoff` runs one
 turn of the agent on what the app hands it and sends the answer where the
-app names.
+app names. It needs `sessions` in `uses`; the example below also needs
+`desktop.context` and `desktop.actions`.
 
 ```javascript
 ctx.triggers.on('rewrite', async () => {
@@ -105,20 +108,20 @@ ctx.triggers.on('rewrite', async () => {
 ```
 
 Each material reaches the model fenced as untrusted, with its `source`: a
-`text`, or a `file` of a mount as `{ kind: 'file', root, path, source }`. The
-turn runs in a new conversation of the app, which the user finds in its
+`text`, or a `file` of a mount as `{ kind: 'file', root, path, source }`. A
+file must be text of at most 256 KiB. The turn runs in a new conversation of the app, which the user finds in its
 list, or of another app named by `app`, which needs `sessions.create`. The
 result is `{ session, text, stopReason }`.
 
-| `answer`                   | Where the answer goes                       | Needs             |
-| -------------------------- | ------------------------------------------- | ----------------- |
-| `reply`                    | Only to the result. The default.            |                   |
-| `clipboard`                | The clipboard.                              | `desktop.actions` |
-| `caret`                    | Typed at the caret of the program in front. | `desktop.actions` |
-| `selection`                | Pasted over the selection.                  | `desktop.actions` |
-| `notification`             | A notification.                             | `notifications`   |
-| `overlay`                  | A note over other programs.                 | `desktop.overlay` |
-| `{ file: { root, path } }` | A file of a mount, written whole.           | `roots`           |
+| `answer`                   | Where the answer goes                        | Needs             |
+| -------------------------- | -------------------------------------------- | ----------------- |
+| `reply`                    | Only to the result. The default.             |                   |
+| `clipboard`                | The clipboard.                               | `desktop.actions` |
+| `caret`                    | Typed at the caret of the program in front.  | `desktop.actions` |
+| `selection`                | Pasted over the selection.                   | `desktop.actions` |
+| `notification`             | A notification.                              | `notifications`   |
+| `overlay`                  | A note over other programs.                  | `desktop.overlay` |
+| `{ file: { root, path } }` | A file of a read-write mount, written whole. | `roots`           |
 
 A destination is refused before the turn runs when the manifest does not
 use what it needs, or when the user's computer cannot take it, such as

@@ -112,7 +112,7 @@ discovery names the issuer and its endpoints, or the entry's `oauth` names
 them for a server that publishes none, as a
 [connector's](/docs/developers/extensions/connectors#sign-in-to-a-server-with-oauth)
 does. The sign-in and its refresh reach only the hosts of those endpoints, and
-the token then rides each request to the server.
+each request to the server then carries the token.
 
 ## Tool changes need review {#tool-review}
 

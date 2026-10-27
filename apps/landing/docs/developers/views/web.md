@@ -90,8 +90,8 @@ and the popup closes with it.
 While the page has the keyboard, it receives every key except the shell's
 bindings and the keys the app's views name with `hearthscale/web/keys`, such
 as `Control+F` or `Meta+L`. A named key holds Control, Alt or Meta, or is a
-function key: typing stays the page's. A named key reaches the view of the page's tab as
-`hearthscale/web/key` instead.
+function key: typing stays the page's. Each call replaces the list before. A
+named key reaches the view of the page's tab as `hearthscale/web/key` instead.
 
 ### Downloads, passwords and contact details {#downloads-passwords-contacts}
 
@@ -135,7 +135,7 @@ additional device prompt.
 ```
 
 An enabled, available view surface with `tab` placement and `https:` or
-`http:` in `opens` becomes a browser choice under **Settings → General ?
+`http:` in `opens` becomes a browser choice under **Settings → General →
 Open web links in**. With no available selection, a single eligible app is
 chosen; otherwise links use the system browser.
 

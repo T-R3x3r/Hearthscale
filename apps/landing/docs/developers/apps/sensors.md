@@ -5,10 +5,10 @@ description: Record the microphone or the screen, read what other programs show,
 
 An app's backend never opens a device itself. It asks the platform, and the
 Hearthscale window on the user's computer captures or acts for it. Each
-sensor and action is one `uses` entry, which the install sheet shows as one
+sensor and action is one `uses` entry, which the enable card shows as one
 line:
 
-| `uses`                 | Gives the backend                         | Install sheet                                                        |
+| `uses`                 | Gives the backend                         | Enable card                                                          |
 | ---------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
 | `capture.microphone`   | `ctx.capture.start('microphone')`         | Hears your microphone                                                |
 | `capture.system-sound` | `ctx.capture.start('system-sound')`       | Hears the sound your computer plays                                  |
@@ -19,8 +19,8 @@ line:
 
 While an app captures or acts, a mark in the rail and a red dot on the tray
 icon name it, and every use goes into a log the user reads in **Settings →
-Sensors**. A one-shot `ctx.desktop.context()` shows there for a few seconds,
-as an action does. The user can stop all sensors and actions at once: then
+Sensors**. A one-shot `ctx.desktop.context()` and each action show in the
+rail and on the tray icon for a few seconds. The user can stop all sensors and actions at once: then
 every capture, watch and typing ends, every note hides, and every request is
 refused until they switch it off.
 
@@ -41,13 +41,15 @@ second. Each part carries its `seq`, its loudness `level` in dBFS and `voice`,
 which is true when a stretch of 20 ms in it is louder than -45 dBFS. A capture
 keeps the backend running, also while the user works in other windows, until
 the app stops it, the user stops all sensors, or the window that captures
-closes. Then `ended` names the reason.
+closes. A capture that ends without the app stopping it, also when its device
+stops, sends `ended` with the reason.
 
 `system-sound` captures what the computer plays, such as the other side of a
-call. On Linux it reads the monitor device of PulseAudio or PipeWire.
+call. On Linux it reads the monitor device of PulseAudio or PipeWire. Windows
+and macOS refuse it with the reason.
 
-A view or a web page that hears the microphone itself declares `microphone`
-in its `permissions` instead.
+For a view or a web page that hears the microphone itself, declare
+`microphone` in the manifest's `permissions` instead.
 
 ## Capture the screen {#screen}
 
@@ -62,9 +64,10 @@ ctx.capture.on('chunk', (part) => {
 ```
 
 A frame is a JPEG picture of the primary screen, every `interval` ms (1000
-unless named, at least 250), cut to `region` in screen pixels when it is
-named. The first picture is taken before `start` answers, so a screen that
-cannot be captured rejects the start.
+unless named, at least 250), cut to `region` in the screen's physical pixels
+when it is named. The first picture is taken before `start` answers, so a
+screen that cannot be captured rejects the start. Linux with Wayland, and
+macOS without the screen recording permission, refuse it with the reason.
 
 ## Read what other programs show {#context}
 
@@ -78,8 +81,11 @@ ctx.desktop.on('change', (context) => update(context));
 A field is missing where the computer cannot read it. The selected text and
 the program in front are read on Linux with X11; on Windows and macOS the
 user's **Settings → Sensors** shows what other programs show as partly
-available, with the reason. `watch` sends each change, read twice a second,
-and keeps the backend running until `unwatch`.
+available, with the reason. The selection and the clipboard are cut to
+32,768 characters. `watch` sends each change, read twice a second, and keeps
+the backend running until `unwatch`. A watch that ends without `unwatch`, when
+the user stops all sensors or the window closes, sends `ended` with the
+reason.
 
 ## Type into other programs {#actions}
 
@@ -91,7 +97,7 @@ await ctx.desktop.keys(['ctrl+a', 'backspace']);
 
 `type` sends each character as a key press to the focused field of the
 program in front. `paste` puts the text on the clipboard, presses the paste
-keys, and puts back the text the clipboard held. `keys` presses each
+keys, and puts back what the clipboard held. `keys` presses each
 combination in turn: a key, with `ctrl`, `shift`, `alt` or `meta` before it,
 such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 `backspace`, `delete`, `insert`, `space`, `up`, `down`, `left`, `right`,
@@ -99,8 +105,8 @@ such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 
 `type` takes at most 2000 characters; `paste` a longer text. Typing stops
 when the user stops all sensors and actions. An action inside a tool body
-needs the tool to be declared `mutating`. Typing works on Linux with X11;
-elsewhere the request is refused with the reason.
+needs the tool to be declared `mutating`. `type`, `paste` and `keys` work on
+Linux with X11; elsewhere the request is refused with the reason.
 
 ## Show a note over other programs {#overlay}
 

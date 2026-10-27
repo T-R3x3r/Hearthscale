@@ -37,8 +37,9 @@ Use a dark glyph for the light theme and a light glyph for the dark theme.
 
 ## Environment (`environment`) {#environment}
 
-Required for backends, packaged views, web surfaces and bundled MCP servers;
-forbidden without any of these. Declaring `tools` requires a backend.
+Required for backends, packaged views, web surfaces and bundled MCP servers.
+An app with only remote `ui://` views may declare one to name the hosts they
+reach; any other app may not. Declaring `tools` requires a backend.
 
 | Field      | Value                                                                                                                                                                   |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -128,10 +129,10 @@ See [Build a tool](/docs/developers/apps/tools).
 
 ## MCP servers (`mcp`) {#mcp-servers}
 
-| Entry             | Value                                                                                                                                                                        |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `{ entry, env? }` | A `.js`, `.cjs` or `.mjs` file in the package, run in the app's environment. `env` names the environment variables it reads, in upper case. Each one is a secret of the app. |
-| `{ url }`         | A remote server over Streamable HTTP: an `https:` address, or `http:` on this computer. The enable card lists the address for the user to approve.                           |
+| Entry             | Value                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ entry, env? }` | A `.js`, `.cjs` or `.mjs` file in the package, run in the app's environment. `env` names the environment variables it reads, in upper case. Each one is a secret of the app.                                                                                                                                                                                                           |
+| `{ url, oauth? }` | A remote server over Streamable HTTP: an `https:` address, or `http:` on this computer. The enable card lists the address for the user to approve. `oauth` names the sign-in of a server that publishes no OAuth metadata: `clientId`, `endpoints` (`token`, with `authorization` or `device`) and `scopes`. See [Connect a remote server](/docs/developers/apps/mcp#a-remote-server). |
 
 Tools, resources and `ui://` views belong to the app.
 See [MCP servers](/docs/developers/apps/mcp).
@@ -148,8 +149,8 @@ See [Share tools](/docs/developers/apps/capabilities).
 ## Triggers (`triggers`) {#triggers}
 
 The events that start the app's backend: a hotkey in any program, a tray item,
-or a call from a program on this computer. Each is a line of the install
-sheet. See [Triggers](/docs/developers/apps/triggers).
+or a call from a program on this computer. Each is a line of the enable
+card. See [Triggers](/docs/developers/apps/triggers).
 
 ## Platform APIs (`uses`) {#what-the-backend-and-the-views-call}
 
@@ -183,9 +184,10 @@ Undeclared namespaces are unavailable to backends and views.
 | `catalogue`            | `ctx.capabilities`: the tools other apps offer.                                                           |                                                       |
 | `surface`              | `ctx.surface`: commands to the app's web page.                                                            |                                                       |
 
-Core agent tools, `ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask` and basic
-view UI methods need no entry. `assets.import` needs `roots`; `ctx.net` follows
-`environment.network`. See [Permissions](/docs/developers/apps/permissions).
+Core agent tools, `ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask`,
+`ctx.surfaces` and basic view UI methods need no entry. `assets.import` needs
+`roots`; `ctx.net` follows `environment.network` and `environment.listen`. See
+[Permissions](/docs/developers/apps/permissions).
 
 ## Settings, the @ list and sample prompts {#settings-the-list-and-examples}
 

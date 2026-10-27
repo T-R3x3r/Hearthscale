@@ -32,7 +32,7 @@ Archiving a conversation hides it from the app's list of conversations. It does 
 
 Linking your account helps your computers find one another. The Server still approves each new computer that asks to connect. Serving a model does not give that computer access to the Server's files, commands or credentials.
 
-While the Server runs, it announces its computer's name and its endpoint id on every local network the computer is on, so the desktop app on another computer there finds it. The desktop app announces nothing until you turn on **Let paired computers control this computer** in [Permissions](/docs/app/settings/permissions#paired); while that is on, it announces its endpoint id on the local network and keeps a connection to a relay, so a paired computer reaches it from elsewhere.
+While the Server runs, it announces its computer's name and its endpoint id on every local network the computer is on, so the desktop app on another computer there finds it. The desktop app announces nothing until you turn on **Let paired computers control this computer** in [Permissions](/docs/app/settings/permissions#paired); while that is on, it announces its endpoint id on the local network. The Server, and the desktop app while that switch is on, also keep a connection to a public relay and publish their endpoint id with the relay's address to a public DNS service, so a computer elsewhere reaches them. The relay and the DNS service are run by n0, the maker of iroh, the network library Hearthscale uses. Neither receives the computer's name.
 
 ## Downloads and updates
 

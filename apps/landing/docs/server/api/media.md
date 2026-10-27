@@ -22,14 +22,14 @@ A NeMo-Speech.cpp model runs in its own engine process, which the Server starts 
 3. Send the sound to `POST /v1/audio/transcriptions/streams/{id}/audio` as `{ "pcm": "…" }`: 16 kHz mono 16-bit little-endian PCM in base64, at most 10 seconds in one request.
 4. Send `POST /v1/audio/transcriptions/streams/{id}/end` when the sound ends. `DELETE /v1/audio/transcriptions/streams/{id}` drops the stream at once.
 
-A model that hears speech as it comes is live: its engine hears the sound as it arrives and, with `pauses`, ends a segment after 600 ms of quiet. Nemotron 3.5 ASR Streaming and Nemotron Speech Streaming are live. For any other model, the Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS. With `pauses`, it ends after 600 ms of quiet or at 20 seconds. Each segment runs as one interactive transcription. The events are:
+A NeMo-Speech.cpp model whose GGUF sets `asr.encoder.cache_supported`, such as Nemotron 3.5 ASR Streaming, is live: its engine hears the sound as it arrives and, with `pauses`, ends a segment after 600 ms of quiet. For any other model, the Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS. With `pauses`, it ends after 600 ms of quiet or at 20 seconds. Without `pauses`, it ends when the stream ends, or once it holds the most sound one transcription takes, about 14 minutes. Each segment runs as one interactive transcription. The events are:
 
 | `type`    | Fields                          | When                                                                                                                    |
 | --------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `partial` | `index`, `text`                 | On a live stream, as words come, with the open segment's words so far. A reader that falls behind gets only the latest. |
 | `segment` | `index`, `start`, `end`, `text` | When a segment ends, in order. `start` and `end` are seconds.                                                           |
 | `error`   | `index`, `message`              | When a segment's transcription fails.                                                                                   |
-| `done`    |                                 | After the last segment of an ended stream.                                                                              |
+| `done`    |                                 | After the last segment of an ended stream, or after the `error` of a live stream whose engine failed.                   |
 
 A stream is dropped after 60 seconds with no audio request and no open events request. Audio keeps a stream open, also when it is silent.
 
@@ -37,7 +37,7 @@ A stream is dropped after 60 seconds with no audio request and no open events re
 
 Send `model` and `input` to `POST /v1/audio/speech`. You can add `voice`, a speaker number as text such as `"0"`, and `speed`, from 0.25 to 4. The response is WAV audio.
 
-Speech, and transcription with whisper.cpp or sherpa-onnx, run on the processor, one job at a time in the Server's media queue. Closing a request cancels its work.
+Speech, and transcription with whisper.cpp or sherpa-onnx, run on the processor. Speech and transcription jobs run one at a time in the Server's media queue. Closing a request cancels its work.
 
 ## Music {#music}
 

@@ -22,7 +22,7 @@ The Windows downloads are not signed yet, so Windows does not know who made them
 
 If Smart App Control is on, it blocks the installer, and there is no way past it.
 
-The [releases page](https://github.com/T-R3x3r/hearthscale-releases/releases/latest) also has `Hearthscale-<version>-x64.exe`, the package the installer downloads. Use it on a computer that cannot download during setup. Windows shows it the same way: check the app name, then choose **More info** and **Run anyway**.
+The [releases page](https://github.com/T-R3x3r/hearthscale-releases/releases/latest) also has `Hearthscale-<version>-x64.exe`, the package the installer downloads. Run it to install Hearthscale when the installer cannot download it. Hearthscale still needs the internet afterwards to download runtimes and models. Windows shows it the same way: choose **More info**, check that the app is `Hearthscale-<version>-x64.exe`, and choose **Run anyway**.
 
 ### Install on Linux
 

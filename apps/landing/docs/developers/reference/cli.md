@@ -44,7 +44,7 @@ If a command needs the daemon and finds none, it fails with ``no daemon is runni
 - An unknown command prints the usage line and exits with status 1. Rejected command arguments also exit with status 1.
 - A flag with no value fails with `<flag> needs a value`, such as `--port needs a value`.
 - A command that fails prints its reason on standard error and exits with status 1.
-- These commands also exit with status 1 when they report a problem: `doctor` when the data root is in a synced folder, `fsck` when it finds a problem, `level <app> bypass` without `--confirm`, `sandbox status` when the sandbox is not enforced, `sandbox setup` when you dismiss the administrator prompt, `account link` when the link ends without approval, `import` when the new `app.json` needs fixes, and `serve` when another daemon holds the data root (it prints `refused: <holder>`).
+- These commands also exit with status 1 when they report a problem: `doctor` when the data root is in a synced folder, `fsck` when it finds a problem, `level <app> bypass` without `--confirm`, `sandbox status` when the sandbox is not enforced, `sandbox setup` when you dismiss the administrator prompt, `account link` when the link ends without approval, `app login` when the app is not signed in, `import` when the new `app.json` needs fixes, and `serve` when another daemon holds the data root (it prints `refused: <holder>`).
 
 ## Link an app for development (`dev`) {#dev}
 
@@ -214,7 +214,7 @@ hearthscale restore --replace $HOME\hearthscale-profile.tar.gz
 ```
 
 Start Hearthscale again. `--replace` moves the profile that was there to a
-folder beside it, `platform.before-restore`, and prints its path. Without
+folder beside it, such as `platform.before-restore`, and prints its path. Without
 `--replace`, `restore` takes only a data root that holds nothing.
 
 If `backup` or `restore` names a daemon that still runs, stop it with
@@ -285,7 +285,6 @@ paired with studio; run a command there with `hearthscale --on studio <command>`
 $ hearthscale cards
 3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 a tool card: rm -rf build
   once Allow once
-  always Always allow
 $ hearthscale cards 3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 once
 answered
 ```

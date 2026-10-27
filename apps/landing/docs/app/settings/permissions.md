@@ -48,7 +48,7 @@ an action without approval or review.
 
 Open the app's settings, choose **Bypass all permissions** under **Permission
 level**, then read and confirm the warning. The composer can show this level
-but cannot enable it, and the app's plate on the rail wears a red warning mark
+but cannot enable it, and the app's icon on the rail shows a red warning mark
 while it is set. Choose another level to leave it immediately.
 
 The [`hearthscale level`](/docs/developers/reference/cli#level) command requires
@@ -120,8 +120,8 @@ an app as **Works**.
 On Windows, choose **Set up (administrator)** and restart Hearthscale to
 apply the one-time setup. Granting a large folder can take a few seconds.
 When you uninstall Hearthscale, the uninstaller asks whether to remove the
-sandbox too. Choose **No** if another account on this computer uses
-Hearthscale: the sandbox serves every account.
+sandbox too. Removing it needs administrator rights. Choose **No** if another
+account on this computer uses Hearthscale: the sandbox serves every account.
 
 Sandboxed commands can work in granted folders and the app's data. On
 Windows, they can also read folders outside your home that Windows opens to
@@ -201,7 +201,7 @@ fails until you turn it on again. Turning it on or off takes effect at once.
    start and end of its endpoint id. Compare it with **Endpoint id** under
    **Paired computers** on that computer. Choose **Pair**.
 
-The other computer then runs commands here with `hearthscale --on <computer>`.
+The other computer then runs some commands here with `hearthscale --on <computer>`.
 Each paired computer is listed by its name and the start and end of its
 endpoint id. **Unpair** beside a computer ends its access at once. What it
 changed while it was paired stays: permission levels, grants, providers,
