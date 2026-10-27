@@ -559,7 +559,7 @@ function Rows({ scheme }: { scheme: Scheme }) {
       </Row>
       <Row
         flip
-        title="Hearthscale Server."
+        title="Scale with Hearthscale Server."
         art={
           <Art
             scheme={scheme}
@@ -585,10 +585,9 @@ function Rows({ scheme }: { scheme: Scheme }) {
           />
         }
       >
-        Install Hearthscale Server on your most capable computer, and every other computer running
-        Hearthscale can use its models. On a local network it works without an internet connection;
-        across networks it connects over the internet with end-to-end encryption. An organisation
-        can run one dedicated machine that serves models to every workstation.
+        Run Hearthscale Server on your most capable device, and every other device with Hearthscale
+        can use its models. Connections are end-to-end encrypted and work on a local network without
+        internet access. A single device can serve models to an entire organisation.
       </Row>
       <Row
         title="Secure by default."
