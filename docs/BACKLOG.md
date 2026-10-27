@@ -168,6 +168,11 @@ person's decision or on a step outside the repository.
 
 - **Diff after a repository is chosen.** After Choose a repository, the
   Diff view does not show the chosen repository until its tab opens again.
+- **Whiteboard parts left by two writers.** A board above 2 MiB is kept in
+  parts in the app store. When two views, or a view and the backend's
+  `draw`, write the same board at once, the parts of the losing write stay
+  in the store: the store's `set` does not answer the value it replaced, so
+  no writer can let go of the parts of a head it overwrote unread.
 
 ## Next platform layers
 
