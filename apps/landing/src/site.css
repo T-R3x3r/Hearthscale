@@ -336,6 +336,13 @@
   text-decoration: none;
 }
 
+/* The site draws the lockup at its zoom, where the word's drop of a pixel
+   sets it lower beside the mark than the apps' title bars show it; half the
+   drop places it as they do. */
+.site .hs-lockup-word {
+  top: 0.5px;
+}
+
 /* On a wide screen the sheet is no box; the links lie in the bar. */
 .site-nav-menu {
   display: none;
