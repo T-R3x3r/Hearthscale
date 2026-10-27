@@ -553,9 +553,9 @@ function Rows({ scheme }: { scheme: Scheme }) {
           />
         }
       >
-        Install apps from the Marketplace, or build your own on top of local models: an AI notetaker
-        for your meetings, a music or video editor, an email client with AI built in. Everything
-        runs privately on your computer, and each app only reaches what you allow.
+        Install apps from the Marketplace or build your own on top of local models: an AI notetaker
+        for meetings, a music or video editor, an email client with AI built in. Apps make it easy
+        to try open models of every kind, and your data stays private on your computer.
       </Row>
       <Row
         flip
@@ -585,10 +585,10 @@ function Rows({ scheme }: { scheme: Scheme }) {
           />
         }
       >
-        Put Hearthscale Server on your most powerful computer, and every other computer running
-        Hearthscale can use its models. On your local network it works without the internet. Away
-        from home it connects through the internet, end-to-end encrypted. One strong PC can run the
-        models for a whole office.
+        Install Hearthscale Server on your most capable computer, and every other computer running
+        Hearthscale can use its models. On a local network it works without an internet connection;
+        across networks it connects over the internet with end-to-end encryption. An organisation
+        can run one dedicated machine that serves models to every workstation.
       </Row>
       <Row
         title="Secure by default."
@@ -619,9 +619,9 @@ function Rows({ scheme }: { scheme: Scheme }) {
           />
         }
       >
-        Every app runs in a sandbox and only gets the files and folders you give it. You set a
-        permission level for each app, and on Auto a classifier model checks each tool call that
-        needs permission and blocks the risky ones.
+        Every app runs in a sandbox with access only to the files and folders you grant it. Each app
+        has its own permission level, and on Auto, a classifier checks tool calls and blocks risky
+        ones.
       </Row>
       <Row
         flip
@@ -652,8 +652,9 @@ function Rows({ scheme }: { scheme: Scheme }) {
           />
         }
       >
-        Pick light or dark, a colourway, a theme and your type. Make your own themes or get them
-        from the Marketplace. An organisation can style Hearthscale in its own corporate identity.
+        Customise Hearthscale with light and dark modes, colourways, themes and fonts. Create your
+        own themes or download them from the Marketplace, for example to match an organisation's
+        corporate identity.
       </Row>
     </section>
   );
