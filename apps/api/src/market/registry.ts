@@ -280,11 +280,16 @@ async function scanAndRecord(
   await recordScan(row.id, release.tag_name, scan.findings, passed);
   if (passed && scan.entry) {
     // The state and the featured mark are the row's as it stands: the
-    // publisher or an admin may change them while the scan runs.
+    // publisher or an admin may change them while the scan runs. A release
+    // without a cover ends the mark, since only a cover is drawn featured.
+    const covered = scan.entry.cover !== undefined;
     await db
       .update(marketEntry)
       .set({
-        entry: sql`${JSON.stringify(scan.entry)}::jsonb || case when ${marketEntry.featured} then '{"featured": true}'::jsonb else '{}'::jsonb end`,
+        entry: covered
+          ? sql`${JSON.stringify(scan.entry)}::jsonb || case when ${marketEntry.featured} then '{"featured": true}'::jsonb else '{}'::jsonb end`
+          : sql`${JSON.stringify(scan.entry)}::jsonb`,
+        ...(!covered && { featured: false }),
         kind: scan.entry.kind,
         state: sql`case ${marketEntry.state} when 'withheld' then 'listed' else ${marketEntry.state} end`,
         updatedAt: new Date(),

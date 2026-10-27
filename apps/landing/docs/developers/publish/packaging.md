@@ -110,14 +110,17 @@ Themes request no access, so `pack` prints no access facts. [Check your theme](/
 
 Commit these beside the manifest. The Marketplace reads them at the release tag, rather than from release attachments.
 
-| File           | Requirement                                                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| The icon       | Up to 256 KiB. An app's icon must be in the zip and in the repository. A theme's is `icon.svg` or `icon.png`, in the repository only. |
-| `README.md`    | Required. Describe the package, its setup and any payment or account needs.                                                           |
-| `screenshots/` | PNG, JPEG or WebP files, up to 2 MiB each. The first ten by file name are shown. Larger files are skipped with a warning.             |
-| `LICENSE`      | At the repository root, so GitHub can identify it.                                                                                    |
+| File                                     | Requirement                                                                                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The icon                                 | Up to 256 KiB. An app's icon must be in the zip and in the repository. A theme's is `icon.svg` or `icon.png`, in the repository only.    |
+| `README.md`                              | Required. Describe the package, its setup and any payment or account needs.                                                              |
+| `screenshots/`                           | PNG, JPEG or WebP files, up to 2 MiB each. The first ten by file name are shown. Larger files are skipped with a warning.                |
+| `cover.webp`, `cover.png` or `cover.jpg` | Optional. One wide picture, 2400 by 1000 pixels, up to 2 MiB. Only a listing with a cover can be featured at the top of the Marketplace. |
+| `LICENSE`                                | At the repository root, so GitHub can identify it.                                                                                       |
 
 Name screenshots in display order, such as `01.png`, `02.png`. The first is the listing and shared-link preview. Exclude credentials and private work.
+
+A cover is an illustration, not a screenshot. The name, the description and the icon are drawn over its lower left, so keep that part calm, and keep the subject in the middle, where a narrow screen crops the picture.
 
 README Markdown renders without HTML. Relative links and images resolve at the release tag. Add a language to code fences for highlighting.
 

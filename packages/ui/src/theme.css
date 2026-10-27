@@ -460,15 +460,15 @@
     --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.3);
     --ring-marker: 0 0 0 1px rgba(0, 0, 0, 0.35);
     /* An app's mark on the Marketplace: the light and shade of its raised
-       tile, the light from its top edge, and on a tile the lift off its
-       plate and the veil its words stand on. */
+       tile, the light from its top edge, and on a featured cover the lift
+       off the picture and the veil its words stand on. */
     --shadow-logo:
       inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.12),
       inset 0 -1px 0 rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3),
       0 0.3em 0.9em rgba(0, 0, 0, 0.32);
     --gloss-logo: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 62%);
-    --shadow-tile-logo: 0 16px 28px -14px rgb(0 0 0 / 0.5);
-    --scrim-tile: linear-gradient(to bottom, rgb(0 0 0 / 0.32), transparent);
+    --shadow-feature-logo: 0 16px 28px -14px rgb(0 0 0 / 0.5);
+    --scrim-feature: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.5) 70%);
     /* The installer's progress fill: the light over it and on its edge. */
     --gloss-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 55%);
     --gloss-fill-edge: inset 0 1px 0 rgba(255, 255, 255, 0.55);
@@ -585,13 +585,12 @@
     --fs-docs-code-title: 12.5px;
     --docs-callout-info: #3b82f6;
     /* The Marketplace's display type, shared with the site's store: the
-       front's title and lead, a tile's name and the first tile's, an
-       entry's name on its banner and on a narrow page, its line, a value in
-       its strip of facts, and the weight of its name. */
+       front's title and lead, a featured name, an entry's name on its
+       banner and on a narrow page, its line, a value in its strip of
+       facts, and the weight of its name. */
     --fs-market-title: clamp(32px, 4.2cqi, 64px);
     --fs-market-lead: 20px;
-    --fs-market-tile: clamp(22px, 2.2vw, 30px);
-    --fs-market-tile-first: clamp(28px, 3vw, 40px);
+    --fs-market-feature: clamp(26px, 3cqi, 40px);
     --fs-market-name: 40px;
     --fs-market-name-narrow: 32px;
     --fs-market-line: 18px;
@@ -609,6 +608,8 @@
        how bright that plate is drawn under them. */
     --market-hero-ink: #fff;
     --market-hero-brightness: 0.82;
+    /* The shape of a featured listing's cover on a wide screen. */
+    --market-cover-ratio: 12 / 5;
     /* Set at run time on the element that reads them: the hue of a
        Marketplace plate, the strength of a counted country's gold on a
        map and of the start of its scale, the count of a fan's buttons and

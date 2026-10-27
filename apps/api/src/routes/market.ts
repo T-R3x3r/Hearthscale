@@ -366,13 +366,27 @@ marketRouter.delete('/market/:id/rating', async (req, res) => {
 
 // ---- The admin's rows ---------------------------------------------------
 
-/** Marks an entry as drawn large above the grid, or not. */
+/** Marks an entry as drawn large above the grid, or not. Only an entry
+ *  with a cover can be marked. */
 marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) => {
   const db = getDb()!;
   const id = String(req.params.id);
   const featured = (req.body as { featured?: unknown })?.featured;
   if (typeof featured !== 'boolean') {
     return res.status(400).json({ ok: false, error: '"featured" must be a boolean' });
+  }
+  if (featured) {
+    const [row] = await db
+      .select({ entry: marketEntry.entry })
+      .from(marketEntry)
+      .where(eq(marketEntry.id, id));
+    if (!row) return res.status(404).json({ ok: false, error: 'No such entry' });
+    if ((row.entry as PublishedEntry | null)?.cover === undefined) {
+      return res.status(409).json({
+        ok: false,
+        error: 'The listing has no cover: its repository needs cover.webp, cover.png or cover.jpg',
+      });
+    }
   }
   const changed = await db
     .update(marketEntry)
