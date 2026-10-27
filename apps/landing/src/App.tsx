@@ -2,7 +2,7 @@ import { Account } from './Account';
 import { DeviceLink } from './DeviceLink';
 import { api, field } from './api';
 import { track } from './analytics.ts';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   BrandMark,
   SignInMethod,
@@ -24,6 +24,7 @@ import {
   SunGlyph,
   TextField,
   ThemeRoot,
+  groundBehind,
   type Brand,
 } from '@hearthscale/ui';
 import {
@@ -36,6 +37,7 @@ import {
   TERMS,
   type LegalText,
 } from './legal.tsx';
+import { GrainGradient, MeshGradient, StaticMeshGradient, Warp } from '@hearthscale/ui/shaders';
 import { Docs } from './docs/Docs.tsx';
 import { Publishing } from './Publishing.tsx';
 import { Marketplace, MarketplaceEntry } from './Marketplace.tsx';
@@ -225,9 +227,60 @@ function useReveal() {
   }, []);
 }
 
-/** The nav. On a narrow screen the links and the account sit in a sheet
- *  a menu button opens; Escape or a press outside closes it. */
-function Nav({ page, joined }: { page: Page; joined: boolean }) {
+/** Where along the nav its ground is read, as shares of its width. */
+const ACROSS = [0.12, 0.3, 0.5, 0.7, 0.88];
+
+/**
+ * The scheme of what lies under the nav, read along it whenever the page
+ * scrolls, the window changes size, or a picture under it loads or turns:
+ * the nav wears it, so its glass and words stand out from a light ground
+ * and a dark one alike. The page's own scheme stands where nothing under
+ * the nav can be read.
+ */
+function useGround(nav: RefObject<HTMLElement | null>, scheme: Scheme): Scheme {
+  const [ground, setGround] = useState<Scheme>(scheme);
+  useEffect(() => {
+    const element = nav.current;
+    if (!element) return;
+    let live = true;
+    let frame = 0;
+    const read = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        void groundBehind(element, ACROSS).then((found) => {
+          if (live) setGround(found ?? scheme);
+        });
+      });
+    };
+    read();
+    window.addEventListener('scroll', read, { passive: true });
+    window.addEventListener('resize', read);
+    const timer = setInterval(read, 1500);
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      clearInterval(timer);
+      window.removeEventListener('scroll', read);
+      window.removeEventListener('resize', read);
+    };
+  }, [nav, scheme]);
+  return ground;
+}
+
+/** The nav, in the scheme of the ground under it. On a narrow screen the
+ *  links and the account sit in a sheet a menu button opens; Escape or a
+ *  press outside closes it. */
+function Nav({
+  page,
+  joined,
+  ground,
+  bar,
+}: {
+  page: Page;
+  joined: boolean;
+  ground: Scheme;
+  bar: RefObject<HTMLElement | null>;
+}) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -251,7 +304,9 @@ function Nav({ page, joined }: { page: Page; joined: boolean }) {
   }, [open]);
   return (
     <header
-      className="site-nav"
+      ref={bar}
+      className="site-nav hs-shell"
+      data-theme={ground}
       data-scrolled={scrolled || open}
       data-joined={joined}
       data-open={open}
@@ -314,7 +369,7 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
         >
           The local AI platform, built for everyone, not just developers.
           <br />
-          Free, private, secure, with no setup needed.
+          Text, voice, image and music models. Free, private, no setup needed.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
           <GetButton os={os}>
@@ -353,14 +408,71 @@ function Statement() {
   );
 }
 
+/** A part of the app as a row shows it: one picture per colour scheme, its
+ *  size in pixels, and the words for a reader who cannot see it. */
+interface Shot {
+  name: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+/**
+ * A row's picture: a still shader in the row's own colours, and over it a
+ * part of the app, drawn larger than it is and running off the ground's
+ * edge. `place` sets where the part's top left corner sits on the ground
+ * and how wide it is drawn, as shares of the ground.
+ */
+function Art({
+  scheme,
+  ground,
+  shot,
+  place,
+}: {
+  scheme: Scheme;
+  ground: ReactNode;
+  shot: Shot;
+  place: { x: string; y: string; w: string };
+}) {
+  return (
+    <div
+      className="site-art site-reveal-item site-reveal-far"
+      style={
+        {
+          '--delay': '0.2s',
+          '--x': place.x,
+          '--y': place.y,
+          '--w': place.w,
+        } as React.CSSProperties
+      }
+    >
+      <div className="site-art-ground" aria-hidden="true">
+        {ground}
+      </div>
+      <img
+        className="site-art-shot"
+        src={`/shots/${shot.name}-${scheme}.webp`}
+        data-src-light={`/shots/${shot.name}-light.webp`}
+        data-src-dark={`/shots/${shot.name}-dark.webp`}
+        width={shot.width}
+        height={shot.height}
+        alt={shot.alt}
+        loading="lazy"
+      />
+    </div>
+  );
+}
+
 function Row({
   flip = false,
   title,
   children,
+  art,
 }: {
   flip?: boolean;
   title: string;
   children: ReactNode;
+  art: ReactNode;
 }) {
   return (
     <article className="site-row site-reveal" data-flip={flip}>
@@ -373,32 +485,144 @@ function Row({
           {children}
         </p>
       </div>
-      <div
-        className="site-placeholder site-glass site-reveal-item site-reveal-far"
-        style={{ '--delay': '0.2s' } as React.CSSProperties}
-        aria-hidden="true"
-      />
+      {art}
     </article>
   );
 }
 
-function Rows() {
+/** The grounds' shaders hold still: one frame of each, chosen by eye. */
+const STILL = { speed: 0 } as const;
+
+function Rows({ scheme }: { scheme: Scheme }) {
   return (
     <section className="site-wrap site-rows">
-      <Row title="Apps, not a chat box.">
-        Install apps from the Marketplace. Each one brings its own screens and tools, and reaches
-        only what you allow.
+      <Row
+        title="Apps, not a chat box."
+        art={
+          <Art
+            scheme={scheme}
+            ground={
+              <MeshGradient
+                {...STILL}
+                frame={4000}
+                colors={['#ffb347', '#ff7a3d', '#7a3cff', '#1d1340', '#ffd074']}
+                distortion={0.8}
+                swirl={0.35}
+                grainMixer={0.25}
+                grainOverlay={0.25}
+              />
+            }
+            shot={{
+              name: 'apps',
+              width: 1900,
+              height: 1500,
+              alt: 'The Marketplace in the Hearthscale app: Ash on a large cover, and the apps listed under it',
+            }}
+            place={{ x: '9%', y: '12%', w: '128%' }}
+          />
+        }
+      >
+        Install apps from the Marketplace, or build your own on top of local models: an AI notetaker
+        for your meetings, a music or video editor, an email client with AI built in. Everything
+        runs privately on your computer, and each app only reaches what you allow.
       </Row>
-      <Row flip title="The model in the next room.">
-        Put Hearthscale Server on the machine with the graphics card. Use it from every computer you
-        own.
+      <Row
+        flip
+        title="Hearthscale Server."
+        art={
+          <Art
+            scheme={scheme}
+            ground={
+              <GrainGradient
+                {...STILL}
+                frame={4000}
+                colorBack="#06121f"
+                colors={['#2f7bff', '#2fd4c4', '#9be7ff', '#1b3a8c']}
+                softness={0.7}
+                intensity={0.35}
+                noise={0.35}
+                shape="blob"
+              />
+            }
+            shot={{
+              name: 'server',
+              width: 1500,
+              height: 1300,
+              alt: 'Hearthscale Server with its models: chat, vision, transcription, music, embeddings, speech and image generation',
+            }}
+            place={{ x: '9%', y: '11%', w: '118%' }}
+          />
+        }
+      >
+        Put Hearthscale Server on your most powerful computer, and every other computer running
+        Hearthscale can use its models. On your local network it works without the internet. Away
+        from home it connects through the internet, end-to-end encrypted. One strong PC can run the
+        models for a whole office.
       </Row>
-      <Row title="It asks first.">
-        Every app runs in a sandbox, at the level you set. Supervised asks before anything outside
-        the folders you gave it.
+      <Row
+        title="Secure by default."
+        art={
+          <Art
+            scheme={scheme}
+            ground={
+              <Warp
+                {...STILL}
+                frame={4000}
+                colors={['#0f3d3a', '#1fbf8f', '#b9f5d0', '#12715e']}
+                proportion={0.4}
+                softness={1}
+                distortion={0.25}
+                swirl={0.8}
+                swirlIterations={10}
+                shape="checks"
+                shapeScale={0.08}
+              />
+            }
+            shot={{
+              name: 'asks',
+              width: 1200,
+              height: 520,
+              alt: 'A request on the composer: Ash asks to change a file, with the change below and the answers Not now and Allow once',
+            }}
+            place={{ x: '9%', y: '30%', w: '128%' }}
+          />
+        }
+      >
+        Every app runs in a sandbox and only gets the files and folders you give it. You set a
+        permission level for each app, and on Auto a classifier model checks each tool call that
+        needs permission and blocks the risky ones.
       </Row>
-      <Row flip title="Make it yours.">
-        Glass over colour, light or dark. Colourways, themes, and type set the way you read.
+      <Row
+        flip
+        title="Make it yours."
+        art={
+          <Art
+            scheme={scheme}
+            ground={
+              <StaticMeshGradient
+                colors={['#ff8fb1', '#7b4dff', '#ffb36b', '#2a1650']}
+                positions={42}
+                waveX={0.6}
+                waveXShift={0.3}
+                waveY={0.7}
+                waveYShift={0.2}
+                mixing={0.6}
+                grainMixer={0.2}
+                grainOverlay={0.2}
+              />
+            }
+            shot={{
+              name: 'yours',
+              width: 1600,
+              height: 1600,
+              alt: 'The Appearance settings: the colour scheme, the themes Hearthscale, Compact and Cupertino, and the colourways',
+            }}
+            place={{ x: '-12%', y: '12%', w: '104%' }}
+          />
+        }
+      >
+        Pick light or dark, a colourway, a theme and your type. Make your own themes or get them
+        from the Marketplace. An organisation can style Hearthscale in its own corporate identity.
       </Row>
     </section>
   );
@@ -1198,6 +1422,8 @@ function App({
   const [os] = useState<Os | null>(visitorOs);
   // The Marketplace's bar, stuck under the floating nav, joins it.
   const [joined, setJoined] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+  const ground = useGround(nav, scheme);
   useReveal();
   useEffect(() => {
     if (page !== 'docs') document.title = PAGE_TITLE[page];
@@ -1221,14 +1447,14 @@ function App({
           <Lockup />
         </a>
       ) : (
-        <Nav page={page} joined={joined} />
+        <Nav page={page} joined={joined} ground={ground} bar={nav} />
       )}
       <main className={PERSONAL.includes(page) ? 'ph-no-capture' : undefined}>
         {page === 'home' && (
           <>
             <Hero scheme={scheme} os={os} />
             <Statement />
-            <Rows />
+            <Rows scheme={scheme} />
             <Close os={os} />
           </>
         )}
@@ -1237,7 +1463,9 @@ function App({
         {page === 'account' && <Account />}
         {page === 'link' && <DeviceLink path={path} />}
         {page === 'publishing' && <Publishing />}
-        {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
+        {page === 'marketplace' && (
+          <Marketplace path={path} onStuck={setJoined} barTheme={joined ? ground : undefined} />
+        )}
         {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}

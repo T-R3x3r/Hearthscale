@@ -259,6 +259,9 @@ person's decision or on a step outside the repository.
   versions on the site; a second language; a help popover.** The client
   carries the documentation of its own version; the site shows the
   newest.
+- **The front page's picture as a turn through apps**, each shown with the
+  model it runs. It waits for more first-party apps that show well; the
+  front page shows one picture of the app.
 
 ## Accounts and payments
 
