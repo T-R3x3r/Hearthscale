@@ -3,7 +3,7 @@ title: hearthscale CLI
 description: hearthscale commands, arguments, output and exit status.
 ---
 
-`hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, while `pack`, `publish` and `import` work on your folder.
+`hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, `pack`, `publish` and `import` work on your folder, and `pair` with an endpoint id reaches the other computer directly.
 
 Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-the-hearthscale-command). Installed copies include the bundler and JavaScript host, so you can also pack, publish and import with the installed `hearthscale` command. `dev` needs a daemon started with `--dev`.
 
@@ -29,7 +29,7 @@ Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-
 | `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                                  |
 | `hearthscale backup <file>`                                  | Writes the profile of the data root and the shared settings to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**              |
 | `hearthscale restore [--replace] <file>`                     | Unpacks a backup into an empty data root, or with `--replace` in place of the profile there, while no daemon runs on it. See [backup and restore](#backup). **Standalone.** |
-| `hearthscale pair [endpoint id]`                             | Pairs this computer with another, so it can drive that computer's Hearthscale. Alone, lists the pairings. See [pair](#pair).                                                |
+| `hearthscale pair [endpoint id]`                             | With an endpoint id, pairs this computer with another, so it can drive that computer's Hearthscale, **Standalone**. Alone, lists the pairings. See [pair](#pair).           |
 | `hearthscale unpair <computer>`                              | Forgets a paired computer on both sides. See [pair](#pair).                                                                                                                 |
 
 `dir` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root for every command that uses one, and `serve --data-root` overrides it.
@@ -271,7 +271,7 @@ paired with studio; run a command there with `hearthscale --on studio <command>`
 
 - On the other computer, turn on **Let paired computers control this computer** in **Settings → Permissions → Paired computers**. It is off until you turn it on, and while it is off that computer takes no pairing request and no command from a paired computer.
 - The endpoint id is in the same section; **Copy** copies it. A pairing card opens there and shows the start and end of this computer's endpoint id. Check it against **Paired computers** on this computer, or the line `pair` printed. Only a Hearthscale window on that computer can confirm the card; the command waits until it is answered.
-- A computer has one pairing card open at a time on another computer, and asks again at most every 30 seconds.
+- A computer shows one pairing card at a time, from any computer, and takes a new pairing request at most every 30 seconds.
 - A paired computer drives the other with your full authority: everything a Hearthscale window there can do. Commands and tools still run on the computer it drives.
 - `--on` takes the computer's name or the first characters of its endpoint id. A computer that does not answer has remote control off, or Hearthscale does not run there.
 - `pair` alone prints this computer's endpoint id with the command another computer pairs with, whether remote control is on, the computers that drive this one and the computers it drives.
@@ -284,9 +284,9 @@ paired with studio; run a command there with `hearthscale --on studio <command>`
 ```text
 $ hearthscale cards
 3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 a tool card: rm -rf build
-  yes Allow once
+  once Allow once
   always Always allow
-$ hearthscale cards 3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 yes
+$ hearthscale cards 3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 once
 answered
 ```
 

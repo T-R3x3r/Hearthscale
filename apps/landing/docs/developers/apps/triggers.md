@@ -30,8 +30,8 @@ module.exports = {
 
 | `kind`    | Fields                                                                 | When it fires                                    |
 | --------- | ---------------------------------------------------------------------- | ------------------------------------------------ |
-| `hotkey`  | `keys`: a combination with at least one modifier, as Electron names it | The person presses the keys in any program.      |
-| `tray`    | `title`: the item's words, at most 60 characters                       | The person chooses the item in the tray's menu.  |
+| `hotkey`  | `keys`: a combination with at least one modifier, as Electron names it | The user presses the keys in any program.        |
+| `tray`    | `title`: the item's words, at most 60 characters                       | The user chooses the item in the tray's menu.    |
 | `inbound` |                                                                        | A program on this computer posts to its address. |
 
 Each trigger has a `name` of its own in the manifest. The tray's menu shows
@@ -106,7 +106,7 @@ ctx.triggers.on('rewrite', async () => {
 
 Each material reaches the model fenced as untrusted, with its `source`: a
 `text`, or a `file` of a mount as `{ kind: 'file', root, path, source }`. The
-turn runs in a new conversation of the app, which the person finds in its
+turn runs in a new conversation of the app, which the user finds in its
 list, or of another app named by `app`, which needs `sessions.create`. The
 result is `{ session, text, stopReason }`.
 
@@ -121,9 +121,9 @@ result is `{ session, text, stopReason }`.
 | `{ file: { root, path } }` | A file of a mount, written whole.           | `roots`           |
 
 A destination is refused before the turn runs when the manifest does not
-use what it needs, or when the person's computer cannot take it, such as
+use what it needs, or when the user's computer cannot take it, such as
 typing on Windows. A `caret` or `selection` answer goes only to the window
-that was in front when the handoff started: when the person moved to
+that was in front when the handoff started: when the user moved to
 another window meanwhile, the answer is refused, and the result of the
 turn stays in its conversation. A `caret` answer types at most 2000
 characters; `selection` pastes any length. From inside a tool body, the

@@ -18,9 +18,10 @@ Choose **Install** on its [Marketplace listing](/docs/marketplace), or open
 Choose **Install**. Local connectors cannot start programs or run commands
 entered in a form.
 
-If the connector's server needs secrets, such as an API key, enter them under
-**Secrets** on the connector's settings page and choose **Save secrets**. The
-values stay in the system keychain.
+If a connector that runs on this computer, such as one installed from a
+folder, needs secrets, such as an API key, enter them under **Secrets** on the
+connector's settings page and choose **Save secrets**. The values stay in the
+system keychain. A connector at a server address has no **Secrets** section.
 
 ## Attach a connector to an app {#attach}
 
@@ -70,8 +71,9 @@ off for individual apps.
 - **Remove** signs out and deletes configuration, the copied folder and secrets
   after confirmation.
 - A new version in the Marketplace installs on its own, as an app's does;
-  **Update** installs it at once. Its new or changed tools then wait for
-  review.
+  **Update** installs it at once. A version that asks for more than the
+  installed one, such as another network address, waits until you choose
+  **Update**. Its new or changed tools then wait for review.
 
 To remove access from one app, switch that app off in connector settings.
 See [Build a connector](/docs/developers/extensions/connectors) to make your own.

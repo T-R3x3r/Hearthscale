@@ -127,7 +127,7 @@ Every connector call sends a request to a server, including tools marked `readOn
 
 ## Publish a connector {#publish-it}
 
-Follow [Package an app](/docs/developers/publish/packaging). An installed connector takes a new version from the Marketplace on its own, as an app does; its new or changed tools then wait for review. Marketplace installation does not collect secrets: the user enters them under **Secrets** on the connector's page. Until then, a connector whose `env` secret isn't stored shows **Failed** with `secret connector:<id>/<NAME> is not in the keychain`.
+Follow [Package an app](/docs/developers/publish/packaging). An installed connector takes a new version from the Marketplace on its own, as an app does; its new or changed tools then wait for review. A version that asks for more than the installed one, such as another network address, waits until the user chooses **Update**. Marketplace installation does not collect secrets: the user enters them under **Secrets** on the connector's page. Until then, a connector whose `env` secret isn't stored shows **Failed** with `secret connector:<id>/<NAME> is not in the keychain`.
 
 ## If the connector does not connect {#if-it-does-not-connect}
 

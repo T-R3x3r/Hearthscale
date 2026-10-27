@@ -45,6 +45,16 @@ jobs:
       range: ${{ steps.resolve.outputs.range }}
       date: ${{ steps.resolve.outputs.date }}
     steps:
+      - name: A share the rollout takes
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          SHARE: ${{ inputs.share }}
+        run: |
+          if ! [[ "$SHARE" =~ ^[0-9]+$ ]] || (( 10#$SHARE < 1 || 10#$SHARE > 100 )); then
+            echo "::error::share is $SHARE; it is a whole number from 1 to 100"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

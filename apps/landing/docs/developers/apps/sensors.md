@@ -1,10 +1,10 @@
 ---
 title: Capture and act on the desktop
-description: Record the microphone or the screen, read what other programs show, type into them and show notes over them, with the person's sensors and actions.
+description: Record the microphone or the screen, read what other programs show, type into them and show notes over them, with the user's sensors and actions.
 ---
 
 An app's backend never opens a device itself. It asks the platform, and the
-Hearthscale window on the person's computer captures or acts for it. Each
+Hearthscale window on the user's computer captures or acts for it. Each
 sensor and action is one `uses` entry, which the install sheet shows as one
 line:
 
@@ -18,9 +18,9 @@ line:
 | `desktop.overlay`      | `ctx.overlay.show`, `hide`                | Shows notes over your other apps                                     |
 
 While an app captures or acts, a mark in the rail and a red dot on the tray
-icon name it, and every use goes into a log the person reads in **Settings >
+icon name it, and every use goes into a log the user reads in **Settings →
 Sensors**. A one-shot `ctx.desktop.context()` shows there for a few seconds,
-as an action does. The person can stop all sensors and actions at once: then
+as an action does. The user can stop all sensors and actions at once: then
 every capture, watch and typing ends, every note hides, and every request is
 refused until they switch it off.
 
@@ -39,8 +39,8 @@ await ctx.capture.stop(capture);
 Sound comes as 16 kHz mono 16-bit little-endian PCM, in parts of about half a
 second. Each part carries its `seq`, its loudness `level` in dBFS and `voice`,
 which is true when a stretch of 20 ms in it is louder than -45 dBFS. A capture
-keeps the backend running, also while the person works in other windows, until
-the app stops it, the person stops all sensors, or the window that captures
+keeps the backend running, also while the user works in other windows, until
+the app stops it, the user stops all sensors, or the window that captures
 closes. Then `ended` names the reason.
 
 `system-sound` captures what the computer plays, such as the other side of a
@@ -77,7 +77,7 @@ ctx.desktop.on('change', (context) => update(context));
 
 A field is missing where the computer cannot read it. The selected text and
 the program in front are read on Linux with X11; on Windows and macOS the
-person's **Settings > Sensors** shows what other programs show as partly
+user's **Settings → Sensors** shows what other programs show as partly
 available, with the reason. `watch` sends each change, read twice a second,
 and keeps the backend running until `unwatch`.
 
@@ -98,7 +98,7 @@ such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 `home`, `end`, `pageup`, `pagedown` or `f1` to `f12`.
 
 `type` takes at most 2000 characters; `paste` a longer text. Typing stops
-when the person stops all sensors and actions. An action inside a tool body
+when the user stops all sensors and actions. An action inside a tool body
 needs the tool to be declared `mutating`. Typing works on Linux with X11;
 elsewhere the request is refused with the reason.
 
@@ -111,14 +111,14 @@ await ctx.overlay.hide();
 ```
 
 A note floats on top of every other window and never takes the focus, so the
-person keeps typing where they were. It sits by the pointer unless `at` names
+user keeps typing where they were. It sits by the pointer unless `at` names
 `top` or `bottom` of the screen the pointer is on, or `tray`; where the system
 gives no tray position, as on Linux, `tray` is the top right corner. An app
 has one note: `show` replaces the last one. The note hides after `hideAfter`
-milliseconds when that is named, when the app calls `hide`, when the person
+milliseconds when that is named, when the app calls `hide`, when the user
 presses it, or when the app's backend stops. The note shows the app's name
 before its `title`, and it stays out of sight while Hearthscale shows the
-person a request. Notes need X11 on Linux; on Wayland the request is refused
+user a request. Notes need X11 on Linux; on Wayland the request is refused
 with the reason.
 
 ## When a request is refused {#refusals}
@@ -126,6 +126,6 @@ with the reason.
 A request rejects with `capability.denied:` and the reason, such as:
 
 - the manifest does not use the sensor;
-- the person stopped all sensors and actions;
+- the user stopped all sensors and actions;
 - no Hearthscale window is open on a computer;
 - the computer cannot serve it, with the computer's own reason.

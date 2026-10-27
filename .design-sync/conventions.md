@@ -240,7 +240,7 @@ composer's height, which the transcript leaves free under its end),
 distance from the fold) and `--share` (a country's share of the largest on
 a dashboard's map).
 
-**Motion — 8.**
+**Motion — 9.**
 
 | Token           | Value                        | The role it names                                                        |
 | --------------- | ---------------------------- | ------------------------------------------------------------------------ |
@@ -251,6 +251,7 @@ a dashboard's map).
 | `--dur-spin`    | 0.9s                         | one turn of the working arc                                              |
 | `--dur-shine`   | 2.2s                         | one pass of a live label's shine                                         |
 | `--dur-flash`   | 1.2s                         | the flash of a settings row a search landed on                           |
+| `--dur-copied`  | 1.5s                         | how long a copy control says it copied                                   |
 | `--dur-scroll`  | 25ms                         | the time a long label takes to scroll one pixel as it shows its end      |
 
 The grammar is: **every small change moves quickly on one decelerating

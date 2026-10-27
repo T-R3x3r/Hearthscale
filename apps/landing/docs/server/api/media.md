@@ -13,7 +13,7 @@ The response is a `jobId`, not the image. Poll `GET /control/renders/{jobId}` un
 
 Send a multipart form with `model` and `file` to `POST /v1/audio/transcriptions`. The file must be mono, 16-bit PCM WAV, up to 25 MiB. You can add `language`. The response contains the transcript in `text`.
 
-A NeMo-Speech.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start, a few seconds.
+A NeMo-Speech.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start: about 15 seconds the first time on a computer, a few seconds after that.
 
 ### Transcribe sound as it comes {#transcription-streams}
 
@@ -24,15 +24,14 @@ A NeMo-Speech.cpp model runs in its own engine process, which the Server starts 
 
 A model that hears speech as it comes is live: its engine hears the sound as it arrives and, with `pauses`, ends a segment after 600 ms of quiet. Nemotron 3.5 ASR Streaming and Nemotron Speech Streaming are live. For any other model, the Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS. With `pauses`, it ends after 600 ms of quiet or at 20 seconds. Each segment runs as one interactive transcription. The events are:
 
-| `type`    | Fields                          | When                                                                        |
-| --------- | ------------------------------- | --------------------------------------------------------------------------- |
-| `partial` | `index`, `text`                 | On a live stream, as each word comes, with the open segment's words so far. |
-| `segment` | `index`, `start`, `end`, `text` | When a segment ends, in order. `start` and `end` are seconds.               |
-| `error`   | `index`, `message`              | When a segment's transcription fails.                                       |
-| `done`    |                                 | After the last segment of an ended stream.                                  |
+| `type`    | Fields                          | When                                                                                                                    |
+| --------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `partial` | `index`, `text`                 | On a live stream, as words come, with the open segment's words so far. A reader that falls behind gets only the latest. |
+| `segment` | `index`, `start`, `end`, `text` | When a segment ends, in order. `start` and `end` are seconds.                                                           |
+| `error`   | `index`, `message`              | When a segment's transcription fails.                                                                                   |
+| `done`    |                                 | After the last segment of an ended stream.                                                                              |
 
-A stream that gets no request for 60 seconds is dropped. Silence is sound,
-so a stream that is fed keeps its events open however long nobody speaks.
+A stream is dropped after 60 seconds with no audio request and no open events request. Audio keeps a stream open, also when it is silent.
 
 ## Speech {#speech}
 
@@ -61,7 +60,7 @@ An NVIDIA graphics card with bfloat16 support. Server uses its own worker to run
 
 ## Follow a job's progress {#jobs}
 
-Every kind of request on this page can also run as a job that reports its progress. Send `kind`, `model` and `input` to `POST /control/renders`:
+Every kind of request on this page can also run as a job that reports its progress. Send `kind`, `model`, `input` and `priority` to `POST /control/renders`:
 
 | `kind`          | `input`                                                                                                         |
 | --------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -70,7 +69,7 @@ Every kind of request on this page can also run as a job that reports its progre
 | `speech`        | `text`, and `voice` (a speaker number as text).                                                                 |
 | `transcription` | `audio` (a mono, 16-bit PCM WAV file in base64) and `language`.                                                 |
 
-Add `priority: "interactive"` for a job a person waits on. On each worker, interactive jobs run before batch jobs, each class in the order it came. A job is `batch` unless it says otherwise. The OpenAI-shaped routes run their jobs as interactive.
+Set `priority` to `"interactive"` for a job a person waits on and to `"batch"` for any other job. On each worker, interactive jobs run before batch jobs, each class in the order it came. The OpenAI-shaped routes run their jobs as interactive.
 
 The response is a `jobId`. `GET /control/renders/{jobId}` returns the job's `state`:
 

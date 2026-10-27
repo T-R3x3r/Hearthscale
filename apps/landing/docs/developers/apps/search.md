@@ -35,22 +35,23 @@ const hits = await ctx.index.search('when do the beans go in', 5);
 // [{ source: 'note:42', title: 'Garden plan', text: '…', score: 0.03 }]
 ```
 
-A search ranks passages by their words and, when the user set an
-embedding model for your app, by their meaning, and joins the two orders.
-When a rerank model is set too, it puts the best of them in order. The
-default limit is 10. Each hit gives the passage, its source, title, page
-and score; a higher score is a better answer.
+A search ranks passages by their words and, when an embedding model serves
+your app, by their meaning, and joins the two orders. When a rerank model
+serves it too, it puts the best of them in order. Your app's model of a kind
+is the one the user picked for it, else the one of that kind's role, else
+the recommended one. The default limit is 10. Each hit gives the passage,
+its source, title, page and score; a higher score is a better answer.
 
 The index sends text only to models on a Hearthscale Server, this
 computer's or a paired one, so what an app keeps in it never goes to a
 cloud provider. When the app's embedding or rerank model is on another
-provider, the index works as if none were set.
+provider, the index works as if there were none.
 
-A document keeps the vectors of the embedding model set when it was put.
-Without one, the index keeps only its words. After the user changes the
-model, put the document again; watched files are read again with the new
-model at once. While the Server is stopped, a watched file that did not
-change keeps its vectors.
+A document keeps the vectors of the embedding model that served your app
+when it was put. Without one, the index keeps only its words. After that
+model changes, put the document again; watched files are read again with
+the new model at once. While the Server is stopped, a watched file that did
+not change keeps its vectors.
 
 ## Keep a folder in the index {#watch}
 

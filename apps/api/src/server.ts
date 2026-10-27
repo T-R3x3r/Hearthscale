@@ -23,7 +23,8 @@ const migrate = (): Promise<void> =>
   });
 await migrate();
 
-// The registry's five-minute read of every listed repository's releases.
+// The registry's five-minute read of every listed repository's releases and
+// its hourly count of their downloads.
 startWatch();
 
 const stopCodeMail = startCodeMail();

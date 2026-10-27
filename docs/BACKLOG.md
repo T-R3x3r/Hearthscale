@@ -81,6 +81,14 @@ person's decision or on a step outside the repository.
 - **A render job on a paired Server that comes back.** A render job of a
   paired Server that has no endpoint at the daemon's start is cancelled at
   a later start, not when the Server answers again in the same run.
+- **A plan declined on a paired Server.** A person who declines an
+  install plan on the paired Server's computer sends no event back, so the
+  composer and the app's settings show "Waiting for" that Server until the
+  window loads again.
+- **A steer's kept file under one guard.** A message posted to a running
+  turn is written beside the log, with a sync, while the harness holds the
+  guard of every conversation's turn; a lock for each conversation would
+  let the others go on.
 
 ## The release
 
@@ -89,13 +97,12 @@ person's decision or on a step outside the repository.
   `install-hearthd.sh` refuses an ARM Linux computer.
 - **The first-party apps on their `main`.** The platform takes only
   manifest api 6. Ash, Browser and Schedules are api 4 on their `main` and
-  Artifacts is api 1, so the platform refuses all four; their views are on
-  the branches `parity/c3`, `parity/c1`, `parity/c4` and `parity/c5`. Files,
-  Diff and Terminal are api 6 on `main` with no release tag, so no listing
-  reads them. Browser, Diff, Files, Terminal and Whiteboard carry their
-  newest work on `backlog/06-first-party-apps`, which builds on their
-  `release/hearthscale-0.2.0` (Browser's holds `parity/c1`). Each needs its
-  `main`, a tag and a publish.
+  Artifacts is api 1, so the platform refuses all four; their api 6 views
+  are on working branches of their repositories. Files, Diff and Terminal
+  are api 6 on `main` with no release tag, so no listing reads them. The
+  newest work of Browser, Diff, Files, Terminal and Whiteboard is on working
+  branches too. Each app needs that work merged into its `main`, a tag and a
+  publish.
 
 ## Foundations for new app capabilities
 
@@ -130,7 +137,8 @@ person's decision or on a step outside the repository.
   its card; an app's request to keep its card's model loaded is not built.
 - **Streaming speech.** Transcription streams on the Server; speech that
   streams audio out while its text comes in is not built.
-- **Speech runtimes on the graphics card, long audio and speakers.**
+- **whisper.cpp and sherpa-onnx on the graphics card, long audio and
+  speakers.**
   whisper.cpp and sherpa-onnx ship CPU builds only, a transcription job
   takes at most 25 MiB of WAV audio, which the Server does not cut up, and
   nothing tells the speakers apart.
@@ -169,14 +177,14 @@ person's decision or on a step outside the repository.
 ## Inference Server
 
 - **The runtime's own memory on a Mac.** A Mac reads no process figure, so
-  its plans never weigh what a llama.cpp process holds beside its buffers;
-  a first load of a CUDA or Vulkan build plans a measured default until a
-  load of it is measured, and Metal has no measurement to start from.
+  its plans never measure what a llama.cpp process holds beside its
+  buffers and always count the bytes the build's files hold on disk in its
+  place, as a build's first load does on the other systems.
 - **A media job's graphics memory off Windows.** Linux reads a job's peak
   resident memory but not its graphics memory, and a Mac reads neither, so
   a job on a Mac is not held to its ceiling of system memory. A build's
-  first job plans its weights and a share measured once for its kind
-  (transcription and image); the music worker's choice of memory mode
+  first job plans its weights and the bytes the build's files hold on disk,
+  whatever the request's size; the music worker's choice of memory mode
   inside its budget counts 1.5 GB of working memory and 512 MiB for
   PyTorch's context.
 - **Where an image model gets slow.** stable-diffusion.cpp keeps its main
@@ -186,7 +194,7 @@ person's decision or on a step outside the repository.
   jobs held and draws it in tiles where the whole picture does not fit, but
   it knows no such budget and starts a job with less; the measurement
   record has each job's time, size and graphics memory to learn each
-  model's edge from. It waits on a computer with a graphics card.
+  model's edge from.
 - **A LoRA adapter's scale, and more than one adapter.** A model loads with
   one adapter at its full weight.
 

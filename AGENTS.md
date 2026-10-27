@@ -209,7 +209,8 @@ packages/
                same build.
 tools/         Person-run scripts: release/ (the version stamp, the resources
                link and staging, the catalogue staging, the Windows package,
-               the mock update server, a local release rehearsal),
+               the mock update server, a local release rehearsal, the
+               staged rollout),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
                failure paths of compaction and of a stream cut short) and
                mock-posthog.mjs (a stand-in for PostHog's capture and query
