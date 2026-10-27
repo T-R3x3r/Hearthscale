@@ -40,12 +40,9 @@ function injected(): MarketData | null {
 export function Marketplace({
   path,
   onStuck,
-  barTheme,
 }: {
   path: string;
   onStuck: (stuck: boolean) => void;
-  /** The nav's scheme while the bar is joined to it. */
-  barTheme: 'light' | 'dark' | undefined;
 }) {
   const [data, setData] = useState<MarketData | null>(injected);
   const [filters, setFilters] = useState<MarketFilters>(() =>
@@ -76,7 +73,6 @@ export function Marketplace({
             hrefOf={entryHref}
             bar="sticky"
             onStuck={onStuck}
-            {...(barTheme && { barTheme })}
           />
         )}
       </div>

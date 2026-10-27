@@ -334,7 +334,6 @@ export function MarketBrowse({
   bar,
   onStuck,
   offline,
-  barTheme,
 }: {
   entries: MarketEntry[];
   filters: MarketFilters;
@@ -350,9 +349,6 @@ export function MarketBrowse({
   /** Told when the bar takes to the top of the scroll and when it leaves
    *  it, for a host whose own bar sits there. */
   onStuck?: (stuck: boolean) => void;
-  /** The scheme the sticky bar's controls take while the host's own bar,
-   *  drawn in that scheme, lies under them; absent, they take the page's. */
-  barTheme?: 'light' | 'dark';
 } & MarketLinking) {
   const barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -444,11 +440,7 @@ export function MarketBrowse({
         <p className="hs-market-lead">{hero.lead}</p>
       </div>
       {bar === 'sticky' && (
-        <div
-          ref={barRef}
-          className={barTheme ? 'hs-market-bar hs-shell' : 'hs-market-bar'}
-          data-theme={barTheme}
-        >
+        <div ref={barRef} className="hs-market-bar">
           <MarketControls entries={entries} filters={filters} onFilters={onFilters} {...linking} />
         </div>
       )}

@@ -322,7 +322,7 @@
 /* The light popup fill is near opaque so dialog text can sit over page
    text; the bar floats over headings and pictures, so on the site it lets
    more through. */
-.site-nav[data-theme='light'][data-scrolled='true'] .site-nav-bar::before {
+.site[data-theme='light'] .site-nav[data-scrolled='true'] .site-nav-bar::before {
   background: rgb(var(--tiprgb) / 0.7);
 }
 
@@ -334,6 +334,25 @@
 .site-nav-brand {
   color: inherit;
   text-decoration: none;
+}
+
+/* Over a ground the page's own words stand out too little from, the nav's
+   words, and the words of the store's bar joined to it, take the other
+   colour; nothing else of either changes. */
+.site-nav[data-ink='light'],
+.site-nav[data-bar-ink='light'][data-joined='true'] ~ main .hs-market-bar {
+  --text: var(--glass-on-dark-ink);
+  --mut: var(--glass-on-dark-ink);
+  --dim: var(--glass-on-dark-ink);
+  color: var(--text);
+}
+
+.site-nav[data-ink='dark'],
+.site-nav[data-bar-ink='dark'][data-joined='true'] ~ main .hs-market-bar {
+  --text: var(--glass-on-light-ink);
+  --mut: var(--glass-on-light-ink);
+  --dim: var(--glass-on-light-ink);
+  color: var(--text);
 }
 
 /* The site draws the lockup at its zoom, where the word's drop of a pixel
@@ -2787,11 +2806,6 @@ button.site-glass-link:disabled {
    the nav's plate covers it. */
 .site-store .hs-market-bar {
   z-index: 60;
-}
-
-/* Joined to the nav, the bar wears the nav's scheme, words included. */
-.site-store .hs-market-bar[data-theme] {
-  color: var(--text);
 }
 
 /* An entry's page opens under the nav, and its banner's art runs from the

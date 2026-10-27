@@ -102,8 +102,6 @@
               ? 'dark'
               : 'light';
         root.dataset.theme = scheme;
-        var nav = root.querySelector('.site-nav');
-        if (nav) nav.dataset.theme = scheme;
         root.querySelectorAll('img[data-src-light]').forEach(function (shot) {
           shot.src = scheme === 'light' ? shot.dataset.srcLight : shot.dataset.srcDark;
         });

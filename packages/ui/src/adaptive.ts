@@ -26,43 +26,61 @@ export function useAdaptiveGlass(ref: RefObject<HTMLElement | null>, deps: Depen
 }
 
 /** The ground behind an element: `light` or `dark`, or null where nothing
- *  painted can be read beneath it. It is read along the element's middle
- *  at each share of its width in `across`, a square as tall as the
- *  element at each, and the ground most of them read stands. */
-export async function groundBehind(
-  element: HTMLElement,
-  across: readonly number[] = [0.5],
-): Promise<'light' | 'dark' | null> {
+ *  painted can be read beneath it. */
+async function groundBehind(element: HTMLElement): Promise<'light' | 'dark' | null> {
   const rect = element.getBoundingClientRect();
-  let light = 0;
-  let dark = 0;
-  for (const share of across) {
-    const x = rect.left + rect.width * share;
-    const side = Math.min(rect.width, rect.height);
-    const spot = new DOMRect(x - side / 2, rect.top, side, rect.height);
-    const ground = await groundAt(element, spot);
-    if (ground === 'light') light += 1;
-    if (ground === 'dark') dark += 1;
-  }
-  if (light + dark === 0) return null;
-  return light > dark ? 'light' : 'dark';
+  const read = await readBehind(element, rect);
+  if (!read) return null;
+  return read.luminance > (read.picture ? 0.55 : 0.5) ? 'light' : 'dark';
 }
 
-/** The ground under the middle of `spot`, below `element`. */
-async function groundAt(element: HTMLElement, spot: DOMRect): Promise<'light' | 'dark' | null> {
+/** The mean luminance behind an element, 0 for black and 1 for white, read
+ *  along its middle at each share of its width in `across`, a square as
+ *  tall as the element at each, and seen through a veil of the colour
+ *  `veil` where one is named; null where nothing painted can be read. */
+export async function luminanceBehind(
+  element: HTMLElement,
+  across: readonly number[],
+  veil?: string,
+): Promise<number | null> {
+  const rect = element.getBoundingClientRect();
+  const side = Math.min(rect.width, rect.height);
+  let sum = 0;
+  let count = 0;
+  for (const share of across) {
+    const x = rect.left + rect.width * share;
+    const read = await readBehind(element, new DOMRect(x - side / 2, rect.top, side, rect.height));
+    if (read) {
+      sum += read.luminance;
+      count += 1;
+    }
+  }
+  if (count === 0) return null;
+  const ground = sum / count;
+  const over = veil ? parseColour(veil) : null;
+  if (!over) return ground;
+  return over.alpha * relativeLuminance(over) + (1 - over.alpha) * ground;
+}
+
+/** The luminance under the middle of `spot`, below `element`: the pixels
+ *  of a picture there, or else the first painted background colour up the
+ *  tree beneath it. */
+async function readBehind(
+  element: HTMLElement,
+  spot: DOMRect,
+): Promise<{ luminance: number; picture: boolean } | null> {
   const beneath = document
     .elementsFromPoint(spot.left + spot.width / 2, spot.top + spot.height / 2)
     .filter((e) => e !== element && !element.contains(e));
   for (const under of beneath) {
     if (under instanceof HTMLImageElement) {
       const luminance = await pictureLuminance(under, spot);
-      if (luminance !== null) return luminance > 0.55 ? 'light' : 'dark';
+      if (luminance !== null) return { luminance, picture: true };
       continue;
     }
     const colour = parseColour(getComputedStyle(under).backgroundColor);
-    if (colour && colour.alpha > 0.5) {
-      return relativeLuminance(colour) > 0.5 ? 'light' : 'dark';
-    }
+    if (colour && colour.alpha > 0.5)
+      return { luminance: relativeLuminance(colour), picture: false };
   }
   return null;
 }

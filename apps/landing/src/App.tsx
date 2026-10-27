@@ -24,7 +24,7 @@ import {
   SunGlyph,
   TextField,
   ThemeRoot,
-  groundBehind,
+  luminanceBehind,
   type Brand,
 } from '@hearthscale/ui';
 import {
@@ -230,26 +230,46 @@ function useReveal() {
 /** Where along the nav its ground is read, as shares of its width. */
 const ACROSS = [0.12, 0.3, 0.5, 0.7, 0.88];
 
+/** The luminance above which dark words stand out from a ground better
+ *  than white ones do: where their contrast ratios meet. */
+const DARK_WORDS_ABOVE = 0.179;
+
+/** The colour words take where the page's own would stand out too little:
+ *  `light` or `dark`, or null for the page's own. */
+type Ink = Scheme | null;
+
 /**
- * The scheme of what lies under the nav, read along it whenever the page
- * scrolls, the window changes size, or a picture under it loads or turns:
- * the nav wears it, so its glass and words stand out from a light ground
- * and a dark one alike. The page's own scheme stands where nothing under
- * the nav can be read.
+ * The colour of the nav's words and of the words of the store's bar joined
+ * under it. The ground under each is read through the nav's glass, along
+ * it, whenever the page scrolls, the window changes size, or a picture
+ * under it loads or turns; the glass itself never changes.
  */
-function useGround(nav: RefObject<HTMLElement | null>, scheme: Scheme): Scheme {
-  const [ground, setGround] = useState<Scheme>(scheme);
+function useInk(nav: RefObject<HTMLElement | null>, scheme: Scheme): { nav: Ink; bar: Ink } {
+  const [ink, setInk] = useState<{ nav: Ink; bar: Ink }>({ nav: null, bar: null });
   useEffect(() => {
     const element = nav.current;
     if (!element) return;
+    const bar = element.querySelector<HTMLElement>('.site-nav-bar')!;
+    const own: Scheme = scheme === 'dark' ? 'light' : 'dark';
     let live = true;
     let frame = 0;
+    const inkOver = async (over: HTMLElement, veil: string): Promise<Ink> => {
+      const seen = await luminanceBehind(over, ACROSS, veil);
+      if (seen === null) return null;
+      const wanted: Scheme = seen > DARK_WORDS_ABOVE ? 'dark' : 'light';
+      return wanted === own ? null : wanted;
+    };
     const read = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        void groundBehind(element, ACROSS).then((found) => {
-          if (live) setGround(found ?? scheme);
-        });
+        const veil = getComputedStyle(bar, '::before').backgroundColor;
+        const joined = element.dataset.joined === 'true';
+        const store = joined ? document.querySelector<HTMLElement>('.hs-market-bar') : null;
+        void Promise.all([inkOver(element, veil), store ? inkOver(store, veil) : null]).then(
+          ([forNav, forBar]) => {
+            if (live) setInk({ nav: forNav, bar: forBar });
+          },
+        );
       });
     };
     read();
@@ -264,21 +284,20 @@ function useGround(nav: RefObject<HTMLElement | null>, scheme: Scheme): Scheme {
       window.removeEventListener('resize', read);
     };
   }, [nav, scheme]);
-  return ground;
+  return ink;
 }
 
-/** The nav, in the scheme of the ground under it. On a narrow screen the
- *  links and the account sit in a sheet a menu button opens; Escape or a
- *  press outside closes it. */
+/** The nav. On a narrow screen the links and the account sit in a sheet
+ *  a menu button opens; Escape or a press outside closes it. */
 function Nav({
   page,
   joined,
-  ground,
+  ink,
   bar,
 }: {
   page: Page;
   joined: boolean;
-  ground: Scheme;
+  ink: { nav: Ink; bar: Ink };
   bar: RefObject<HTMLElement | null>;
 }) {
   const [scrolled, setScrolled] = useState(false);
@@ -305,8 +324,9 @@ function Nav({
   return (
     <header
       ref={bar}
-      className="site-nav hs-shell"
-      data-theme={ground}
+      className="site-nav"
+      data-ink={ink.nav ?? undefined}
+      data-bar-ink={ink.bar ?? undefined}
       data-scrolled={scrolled || open}
       data-joined={joined}
       data-open={open}
@@ -1423,7 +1443,7 @@ function App({
   // The Marketplace's bar, stuck under the floating nav, joins it.
   const [joined, setJoined] = useState(false);
   const nav = useRef<HTMLElement>(null);
-  const ground = useGround(nav, scheme);
+  const ink = useInk(nav, scheme);
   useReveal();
   useEffect(() => {
     if (page !== 'docs') document.title = PAGE_TITLE[page];
@@ -1447,7 +1467,7 @@ function App({
           <Lockup />
         </a>
       ) : (
-        <Nav page={page} joined={joined} ground={ground} bar={nav} />
+        <Nav page={page} joined={joined} ink={ink} bar={nav} />
       )}
       <main className={PERSONAL.includes(page) ? 'ph-no-capture' : undefined}>
         {page === 'home' && (
@@ -1463,9 +1483,7 @@ function App({
         {page === 'account' && <Account />}
         {page === 'link' && <DeviceLink path={path} />}
         {page === 'publishing' && <Publishing />}
-        {page === 'marketplace' && (
-          <Marketplace path={path} onStuck={setJoined} barTheme={joined ? ground : undefined} />
-        )}
+        {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
         {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
