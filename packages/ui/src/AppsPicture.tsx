@@ -76,16 +76,7 @@ export function AppsPicture() {
     }
   }
   return (
-    <div
-      className="hs-apps-picture"
-      aria-hidden="true"
-      style={{
-        position: 'relative',
-        width: '100%',
-        height: '100%',
-        overflow: 'hidden',
-      }}
-    >
+    <div className="hs-apps-picture" aria-hidden="true">
       <MeshBackdrop />
       {tiles}
     </div>

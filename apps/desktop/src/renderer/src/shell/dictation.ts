@@ -4,16 +4,15 @@
  * app, and its words come back while the person speaks where the model
  * hears sound as it comes, else once the dictation ends. A rising tone
  * says the microphone hears, a falling one that the dictation ended; 30 s
- * without a voice ends it. Nothing of the sound is kept.
+ * without a voice ends it, and so does a part that could not be sent.
+ * Nothing of the sound is kept.
  */
 import type { Dictation, DictationListener } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import { capture, loudness, pcm16, RATE } from './sound.ts';
+import { capture, loudness, openInput, pcm16, RATE, release, VOICE_DBFS } from './sound.ts';
 
 /** 100 ms of sound at `RATE`. */
 const PART = RATE / 10;
-/** A part louder than this holds a voice. */
-const VOICE_DBFS = -45;
 /** The silence that ends a dictation. */
 const SILENCE_MS = 30_000;
 
@@ -42,16 +41,11 @@ function tone(rising: boolean) {
 }
 
 export async function dictate(app: string, listener: DictationListener): Promise<Dictation> {
-  const stream = await navigator.mediaDevices
-    .getUserMedia({ audio: { channelCount: 1 } })
-    .catch((e: unknown) => {
-      throw notOpened(e);
-    });
-  const stopTracks = () => {
-    for (const track of stream.getTracks()) track.stop();
-  };
+  const stream = await openInput().catch((e: unknown) => {
+    throw notOpened(e);
+  });
   const { id } = await client.dictations.open({ app }).catch((e: unknown) => {
-    stopTracks();
+    release(stream);
     throw e;
   });
   const reading = new AbortController();
@@ -78,6 +72,7 @@ export async function dictate(app: string, listener: DictationListener): Promise
   let stopCapture: () => void;
   try {
     stopCapture = await capture(stream, PART, (samples) => {
+      if (failure) return;
       if (first) {
         first = false;
         tone(true);
@@ -87,26 +82,26 @@ export async function dictate(app: string, listener: DictationListener): Promise
       sending = sending
         .then(() => client.dictations.audio(id, pcm))
         .catch((e: unknown) => {
-          failure ??= e instanceof Error ? e.message : String(e);
+          if (failure) return;
+          failure = e instanceof Error ? e.message : String(e);
+          listener.ended();
         });
     });
   } catch (e) {
-    stopTracks();
     reading.abort();
     void client.dictations.close(id).catch(() => {});
     throw notOpened(e);
   }
   const silence = setInterval(() => {
-    if (Date.now() - lastVoice > SILENCE_MS) listener.silent();
+    if (Date.now() - lastVoice > SILENCE_MS) listener.ended();
   }, 1000);
-  const release = () => {
+  const quiet = () => {
     clearInterval(silence);
     stopCapture();
-    stopTracks();
   };
   return {
     stop: async () => {
-      release();
+      quiet();
       tone(false);
       try {
         await sending;
@@ -120,7 +115,7 @@ export async function dictate(app: string, listener: DictationListener): Promise
       return settled.filter(Boolean).join(' ');
     },
     cancel: () => {
-      release();
+      quiet();
       reading.abort();
       void client.dictations.close(id).catch(() => {});
     },

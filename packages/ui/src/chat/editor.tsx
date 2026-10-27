@@ -423,7 +423,6 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
           if (!text) return;
           editor
             .chain()
-            .focus()
             .insertContentAt(at, { type: 'text', text: spacedAt(editor.state.doc, at, text) })
             .run();
         },

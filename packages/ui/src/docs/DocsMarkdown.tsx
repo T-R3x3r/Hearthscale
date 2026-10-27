@@ -11,6 +11,7 @@ import {
 import Markdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
+import { useCopy } from '../copy.js';
 import { ChevronRightGlyph, CopyGlyph, LinkGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { remarkCodeTabs, remarkDocsDirectives, remarkHeadingIds } from './content.js';
@@ -461,18 +462,14 @@ export function DocsCode({
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
     <button
       type="button"
       className="hs-docs-code-copy"
       aria-label={copied ? 'Copied' : 'Copy'}
       data-copied={copied}
-      onClick={() => {
-        void navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
+      onClick={(e) => copy(text, e.currentTarget)}
     >
       {copied ? <DocsIcon name="check-line" size={13} /> : <CopyGlyph size={13} />}
     </button>

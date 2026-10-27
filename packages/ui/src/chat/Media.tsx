@@ -15,6 +15,7 @@ import {
   PauseGlyph,
   PlayGlyph,
 } from '../shell-icons.js';
+import { useCopy } from '../copy.js';
 import { useChat, type AssetUrl } from './source.js';
 import type { TimelineRow } from './timeline.js';
 import { inputOf } from './tool-words.js';
@@ -101,7 +102,7 @@ function ChatImage({
   const src = useAssetUrl(source.assetUrl, item.asset);
   const name = item.name ?? 'picture';
   const [broken, setBroken] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
     <div className="hs-chat-image" style={{ aspectRatio: aspect }}>
       {broken ? (
@@ -132,15 +133,8 @@ function ChatImage({
           <button
             type="button"
             aria-label="Copy the picture"
-            onClick={() =>
-              void source
-                .assetBlob(item.asset)
-                .then(copyPicture)
-                .then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1000);
-                })
-                .catch(() => {})
+            onClick={(e) =>
+              copy(() => source.assetBlob(item.asset).then(copyPicture), e.currentTarget)
             }
           >
             {copied ? <DoneGlyph size={14} /> : <CopyGlyph size={14} />}

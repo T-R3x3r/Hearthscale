@@ -180,10 +180,21 @@ type ScrollMode = 'follow' | 'anchor' | 'free';
 /** The key a row keeps while it streams and once it is logged. */
 const rowKey = (row: TimelineRow) => (row.kind === 'assistant' ? row.key : row.id);
 
-/** A row whose calls left a program or a command running. */
-const runsWork = (row: TimelineRow) =>
+/** A row with a call, at any depth, that runs one of `running`'s cells or
+ *  processes. */
+const runsWork = (running: { cells: number[]; processes: number[] }) => (row: TimelineRow) =>
   'entries' in row &&
-  row.entries.some((e) => 'cell' in e && (e.cell !== undefined || e.process !== undefined));
+  row.entries.some((e) => {
+    const work = !('kind' in e) ? e : e.kind === 'work' ? e.work : null;
+    return (
+      work !== null &&
+      callsUnder(work).some(
+        (call) =>
+          (call.cell !== undefined && running.cells.includes(call.cell)) ||
+          (call.process !== undefined && running.processes.includes(call.process)),
+      )
+    );
+  });
 
 /** The keys of the rows at the two ends of a selection, a point beyond the
  *  list standing at its first or last row; `null` for a selection that
@@ -1088,7 +1099,7 @@ export function Chat(props: ChatProps) {
       props.onOpenSession?.(helper.id);
       return;
     }
-    reveal(runsWork);
+    reveal(runsWork(background));
   };
   const stopWork = () => {
     for (const child of helpers) {
@@ -1541,27 +1552,24 @@ const PromptItem = memo(function PromptItem({
     (row.entry?.parts.some((p) => p.kind !== 'text') ?? false) ||
     promptPieces(row.text).blocks.length > 0;
   return (
-    <div data-row="user">
-      <UserRow
-        id={row.id}
-        at={row.at}
-        entry={row.entry}
-        {...(row.parts && { parts: row.parts })}
-        text={row.text}
-        locked={locked}
-        editing={editing}
-        onEditChange={(text) => actions.edit(row.id, text)}
-        onEditSubmit={() => actions.submitEdit(row.id, carried)}
-        onEditCancel={actions.cancelEdit}
-        onEdit={() => actions.edit(row.id, promptPieces(row.text).words)}
-        onRegenerate={() => actions.regenerate(row.id, promptPieces(row.text).words)}
-        pager={
-          branchCount > 1
-            ? { index: branchIndex, count: branchCount, onStep: (d) => actions.step(row.id, d) }
-            : null
-        }
-      />
-    </div>
+    <UserRow
+      at={row.at}
+      entry={row.entry}
+      {...(row.parts && { parts: row.parts })}
+      text={row.text}
+      locked={locked}
+      editing={editing}
+      onEditChange={(text) => actions.edit(row.id, text)}
+      onEditSubmit={() => actions.submitEdit(row.id, carried)}
+      onEditCancel={actions.cancelEdit}
+      onEdit={() => actions.edit(row.id, promptPieces(row.text).words)}
+      onRegenerate={() => actions.regenerate(row.id, promptPieces(row.text).words)}
+      pager={
+        branchCount > 1
+          ? { index: branchIndex, count: branchCount, onStep: (d) => actions.step(row.id, d) }
+          : null
+      }
+    />
   );
 });
 

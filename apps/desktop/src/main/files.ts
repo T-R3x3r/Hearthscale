@@ -20,10 +20,6 @@ const PREVIEW_HEIGHT = 128;
 /** How many kinds of file the icon cache holds. */
 const ICON_KINDS = 256;
 
-/** The alternate data stream Windows reads as a file's Mark of the Web:
- *  zone 3 is the internet. */
-const INTERNET_ZONE = '[ZoneTransfer]\r\nZoneId=3\r\n';
-
 /** A name made safe to write: no folders, no characters a file system
  *  refuses. */
 export const fileName = (name: string) =>
@@ -135,9 +131,7 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     const stem = basename(fileName(name), extname(name)) || 'file';
     const file = join(folder, `${stem}${extension}`);
     await writeFile(file, new Uint8Array(await answer.arrayBuffer()));
-    if (process.platform === 'win32') {
-      await writeFile(`${file}:Zone.Identifier`, INTERNET_ZONE);
-    }
+    await platform.markFromInternet(file);
     return (await shell.openPath(file)) === '';
   });
 }

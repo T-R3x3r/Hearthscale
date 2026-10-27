@@ -104,13 +104,21 @@ export function bindingIn(overrides: Record<string, string | null>, id: string):
   return COMMANDS.find((c) => c.id === id)?.default ?? null;
 }
 
-/** The command a combination fires under the overrides, if any: a command
- *  the overrides bind to it, a surface command among them, or else one
- *  whose default it is. */
-export function commandIn(overrides: Record<string, string | null>, combo: string): string | null {
-  const bound = Object.keys(overrides).find((id) => overrides[id] === combo);
+/** The command a combination fires under the overrides, if any: a current
+ *  command the overrides bind to it, or else one whose default it is. The
+ *  binding of a command that is not current, such as a surface of an app
+ *  that is off, stays in the overrides and fires nothing. */
+export function commandIn(
+  overrides: Record<string, string | null>,
+  combo: string,
+  current: ReadonlySet<string>,
+): string | null {
+  const bound = Object.keys(overrides).find((id) => current.has(id) && overrides[id] === combo);
   return bound ?? COMMANDS.find((c) => !(c.id in overrides) && c.default === combo)?.id ?? null;
 }
+
+/** The fixed commands, which are current before the apps are known. */
+export const FIXED_COMMANDS: ReadonlySet<string> = new Set(COMMANDS.map((c) => c.id));
 
 /** Whether a key a view takes from its pages leaves the page's typing
  *  alone: it holds Control, Alt or Meta, or it is a function key. Plain

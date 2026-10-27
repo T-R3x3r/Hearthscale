@@ -89,8 +89,9 @@ account/         the account page: the link, the account's computers, whose
                  reads as not linked at once
 settings/        Settings in a tab: the navigation and its search, one file
                  per fixed page under pages/, and each app's page
-docs/            the documentation in a tab, read from the site; map.json
-                 names the page each settings page links to
+docs/            the documentation in a tab, read from the copy the client
+                 carries; map.json names the page each settings page links
+                 to
 market/          the Marketplace in a tab
 sensors.ts       the window's part of the sensors: the computer's report,
                  the requests the platform sends it, the microphone and the

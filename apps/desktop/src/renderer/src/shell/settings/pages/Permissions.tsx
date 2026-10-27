@@ -37,6 +37,7 @@ import {
   ToggleRow,
   TrashGlyph,
   UiIcon,
+  useCopy,
   type MenuAnchor,
   type StatusTone,
 } from '@hearthscale/ui';
@@ -453,7 +454,7 @@ export function PermissionsPage({
 function PairedComputers() {
   const [state, setState] = useState<RemoteState | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = useCallback(
     () =>
@@ -505,13 +506,7 @@ function PairedComputers() {
           }
           help="Run hearthscale pair with this id on another computer to drive this one from there. You confirm it here. When this computer pairs with another, the card there shows this id."
           value={
-            <Button
-              onClick={() => {
-                void navigator.clipboard.writeText(endpointId);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-            >
+            <Button onClick={(e) => copy(endpointId, e.currentTarget)}>
               {copied ? 'Copied' : 'Copy'}
             </Button>
           }

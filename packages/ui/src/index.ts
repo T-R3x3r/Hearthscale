@@ -248,6 +248,7 @@ export type {
 } from './workspace/types.js';
 export type { RailApp, RailProps, RailRung } from './rail/types.js';
 export { tokenMs } from './motion/motion.js';
+export { useCopy } from './copy.js';
 export { Markdown } from './chat/markdown.js';
 export {
   SettingsBreadcrumbs,

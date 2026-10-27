@@ -145,16 +145,15 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       null,
     );
     const dictation = useRef<Dictation | null>(null);
-    const dictateTip = tips(
-      'dictate',
+    const dictateLabel =
       dictating === 'opening'
         ? 'Opening the microphone'
         : dictating === 'listening'
           ? 'Stop dictation'
           : dictating === 'transcribing'
             ? 'Transcribing'
-            : 'Dictate',
-    );
+            : 'Dictate';
+    const dictateTip = tips('dictate', dictateLabel);
     const editor = useRef<PromptEditorHandle | null>(null);
     const ring = useRef<ContextRingHandle | null>(null);
     const [empty, setEmpty] = useState(true);
@@ -480,8 +479,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       }
     };
 
-    // A first press opens the microphone at the caret's place, a second
-    // one, or a long silence, ends the dictation. The button waits while
+    // A first press opens the microphone at the caret's place; a second
+    // one ends the dictation, or it ends by itself. The button waits while
     // the microphone opens.
     const dictate = async () => {
       const held = dictation.current;
@@ -494,7 +493,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       try {
         opened = await source.dictate({
           heard: (words) => editor.current?.dictating(words),
-          silent: () => {
+          ended: () => {
             if (opened && dictation.current === opened) void finish(opened);
           },
         });
@@ -628,8 +627,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
               <button
                 type="button"
                 className="hs-composer-tool hs-hovbox"
-                aria-label={dictating === 'listening' ? 'Stop dictation' : 'Dictate'}
-                aria-pressed={dictating === 'listening'}
+                aria-label={dictateLabel}
                 data-state={dictating ?? undefined}
                 disabled={dictating === 'opening' || dictating === 'transcribing'}
                 onClick={() => void dictate()}

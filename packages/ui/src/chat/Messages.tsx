@@ -6,6 +6,7 @@
  * the final answer of a settled turn, are Copy and Fork from here.
  */
 import { memo, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCopy } from '../copy.js';
 import type { DescriptionFailure, Entry, UserPart } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
 import { ChatIcon } from '../chat-icons.js';
@@ -102,18 +103,10 @@ function Action({
 
 /** Copy, and a moment of thanks when the words landed. */
 function CopyAction({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
     <span className="hs-copy">
-      <Action
-        label="Copy"
-        onClick={() =>
-          void navigator.clipboard.writeText(text).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1000);
-          })
-        }
-      >
+      <Action label="Copy" onClick={(e) => copy(text, e.currentTarget)}>
         {copied ? <DoneGlyph /> : <CopyGlyph />}
       </Action>
       {copied && <span className="hs-copy-tip">Copied</span>}
@@ -320,7 +313,6 @@ export const QueuedRow = memo(function QueuedRow({ text }: { text: string }) {
 });
 
 interface UserRowProps {
-  id: string;
   at: string;
   entry: UserMessage | null;
   /** A prompt not yet logged carries its parts here. */
@@ -374,7 +366,7 @@ export function UserRow(props: UserRowProps) {
     showPictures(items, start);
   };
   return (
-    <div className="hs-turn hs-user-turn" data-turn={props.id}>
+    <div className="hs-turn hs-user-turn">
       {props.editing !== null ? (
         <textarea
           className="hs-ta hs-user-edit"

@@ -33,6 +33,25 @@ function placeOf(part: DOMRect, card: HTMLElement): { top: number; left: number 
   return { top, left };
 }
 
+/** Makes every element of the document outside `own` and its ancestors
+ *  inert, and returns what gives them back and the focus to where it was. */
+function inertAround(own: HTMLElement): () => void {
+  const previous = document.activeElement as HTMLElement | null;
+  const made: HTMLElement[] = [];
+  for (let at: HTMLElement | null = own; at && at !== document.body; at = at.parentElement) {
+    for (const sibling of at.parentElement?.children ?? []) {
+      if (sibling !== at && sibling instanceof HTMLElement && !sibling.inert) {
+        sibling.inert = true;
+        made.push(sibling);
+      }
+    }
+  }
+  return () => {
+    for (const element of made) element.inert = false;
+    previous?.focus();
+  };
+}
+
 /** Whether a part of the window is on screen: drawn, with a size. */
 function onScreen(target: string): boolean {
   const box = document.querySelector(target)?.getBoundingClientRect();
@@ -50,6 +69,7 @@ export function Tour({ stops, onClose }: TourProps) {
   const [at, setAt] = useState(0);
   const [part, setPart] = useState<DOMRect | null>(null);
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  const tour = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const stop = shown?.[at];
   const last = shown !== null && at === shown.length - 1;
@@ -90,9 +110,19 @@ export function Tour({ stops, onClose }: TourProps) {
   }, [at, last, onClose]);
 
   const root = document.querySelector('.hs-shell');
+  const drawn = Boolean(shown && stop && part && root);
+  useEffect(() => (drawn && tour.current ? inertAround(tour.current) : undefined), [drawn]);
+
+  const placed = place !== null;
+  useEffect(() => {
+    if (drawn && placed) {
+      card.current?.querySelector<HTMLElement>('.hs-button[data-variant="primary"]')?.focus();
+    }
+  }, [drawn, placed, stop]);
+
   if (!shown || !stop || !part || !root) return null;
   return createPortal(
-    <div className="hs-tour" role="dialog" aria-label="Tour">
+    <div ref={tour} className="hs-tour" role="dialog" aria-modal="true" aria-label="Tour">
       <div
         className="hs-tour-part"
         style={{ top: part.top, left: part.left, width: part.width, height: part.height }}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCopy } from './copy.js';
 import { CopyGlyph } from './shell-icons.js';
 
 export interface CodeBlockProps {
@@ -19,21 +19,17 @@ export interface CodeBlockProps {
  * @category Chat
  */
 export function CodeBlock({ code, language, reason }: CodeBlockProps) {
-  const [copied, setCopied] = useState(false);
-
-  const copy = () => {
-    void navigator.clipboard.writeText(code.replace(/\n$/, '')).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1_500);
-    });
-  };
-
+  const { copied, copy } = useCopy();
   return (
     <div className="hs-code-block">
       <div className="hs-code-head">
         <span className="hs-code-language">{language ?? 'code'}</span>
         {reason && <span className="hs-code-reason">{reason}</span>}
-        <button type="button" onClick={copy} className="hs-code-copy">
+        <button
+          type="button"
+          onClick={(e) => copy(code.replace(/\n$/, ''), e.currentTarget)}
+          className="hs-code-copy"
+        >
           <CopyGlyph size={11} />
           {copied ? 'Copied' : 'Copy'}
         </button>

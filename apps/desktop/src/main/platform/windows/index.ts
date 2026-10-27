@@ -1,24 +1,17 @@
 import { spawn } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { app } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
-import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
+import { LOGIN_ARG, unbuiltDesktop, type Platform } from '../platform.ts';
 import { folderIcon } from './folder-icon.ts';
 
-const TYPING = 'Typing into other apps is not built for Windows yet.';
+const UNBUILT = unbuiltDesktop('Windows');
 
-/** Neither the program in front, the selected text nor typing into
- *  another program is built here. */
-const UNBUILT: Desktop = {
-  frontReason: 'Reading the program in front is not built for Windows yet.',
-  selectionReason: 'Reading the selected text is not built for Windows yet.',
-  typingReason: TYPING,
-  front: () => ({}),
-  frontId: () => null,
-  type: () => Promise.reject(new Error(TYPING)),
-  press: () => Promise.reject(new Error(TYPING)),
-};
+/** The alternate data stream Windows reads as a file's Mark of the Web:
+ *  zone 3 is the internet. */
+const INTERNET_ZONE = '[ZoneTransfer]\r\nZoneId=3\r\n';
 
 /** Windows implementation. The start at sign-in is the user's Run entry
  *  for this executable with `LOGIN_ARG`; Task Manager may switch it off,
@@ -70,6 +63,9 @@ export const platform: Platform = {
     const [major, , build] = release().split('.');
     const eleven = Number(build) >= 22000;
     return build ? `Windows ${eleven ? '11' : major} (${build})` : null;
+  },
+  async markFromInternet(file) {
+    await writeFile(`${file}:Zone.Identifier`, INTERNET_ZONE);
   },
   senseReason(sense) {
     return sense === 'system-sound'

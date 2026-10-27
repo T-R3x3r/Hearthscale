@@ -62,6 +62,7 @@ export const platform: Platform = {
     const distro = [fields.NAME, fields.VERSION_ID].filter(Boolean).join(' ');
     return `Linux${distro ? ` (${distro})` : ''}, kernel ${release()}`;
   },
+  async markFromInternet() {},
   senseReason(sense) {
     if (!onWayland()) return null;
     switch (sense) {

@@ -14,11 +14,7 @@ function Line() {
  */
 export function ServerPicture() {
   return (
-    <div
-      className="hs-server-picture"
-      aria-hidden="true"
-      style={{ position: 'relative', width: '100%', height: '100%' }}
-    >
+    <div className="hs-server-picture" aria-hidden="true">
       <MeshBackdrop />
       <div
         style={{

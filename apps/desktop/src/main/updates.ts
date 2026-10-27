@@ -18,7 +18,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, net, powerMonitor, type BrowserWindow } from 'electron';
+import { app, powerMonitor, session, type BrowserWindow } from 'electron';
 import type { UpdateInfo } from 'electron-updater';
 import { build } from '../../package.json';
 import { answer } from './window-channels.ts';
@@ -140,7 +140,9 @@ async function aim(channel: UpdateChannel): Promise<void> {
     return;
   }
   const releases = `https://github.com/${owner}/${repo}/releases`;
-  const listed = await net.fetch(`${releases}.atom`);
+  // A session of its own: the default session's request filter holds the
+  // views' network, and refuses this request.
+  const listed = await session.fromPartition('update-feed').fetch(`${releases}.atom`);
   if (!listed.ok) throw new Error(`The list of releases answered ${listed.status}.`);
   const tag = /href="[^"]*\/releases\/tag\/([^"/]+)"/.exec(await listed.text())?.[1];
   if (!tag) throw new Error('The list of releases holds no release.');

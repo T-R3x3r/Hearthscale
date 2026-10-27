@@ -2,22 +2,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, nativeImage, systemPreferences } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
-import type { Desktop, Platform } from '../platform.ts';
+import { unbuiltDesktop, type Platform } from '../platform.ts';
 import { killGroup } from '../process-group.ts';
 
-const TYPING = 'Typing into other apps is not built for macOS yet.';
-
-/** Neither the program in front, the selected text nor typing into
- *  another program is built here. */
-const UNBUILT: Desktop = {
-  frontReason: 'Reading the program in front is not built for macOS yet.',
-  selectionReason: 'Reading the selected text is not built for macOS yet.',
-  typingReason: TYPING,
-  front: () => ({}),
-  frontId: () => null,
-  type: () => Promise.reject(new Error(TYPING)),
-  press: () => Promise.reject(new Error(TYPING)),
-};
+const UNBUILT = unbuiltDesktop('macOS');
 
 /** macOS releases by their major version, as the Server's reports name
  *  them. */
@@ -63,6 +51,7 @@ export const platform: Platform = {
     const friendly = RELEASES[version.split('.')[0] ?? ''];
     return friendly ? `macOS ${version} ${friendly}` : `macOS ${version}`;
   },
+  async markFromInternet() {},
   senseReason(sense) {
     switch (sense) {
       case 'microphone':

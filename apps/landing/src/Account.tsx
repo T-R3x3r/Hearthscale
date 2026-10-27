@@ -12,12 +12,17 @@ import {
 } from '@simplewebauthn/browser';
 import {
   BrandMark,
+  Button,
   CodeInput,
   KeyGlyph,
+  ListRow,
   Mark,
   TextField,
   MailGlyph,
+  SettingsCard,
+  SettingsSection,
   SignInMethod,
+  TrashGlyph,
   entryAt,
   useFloatingTips,
 } from '@hearthscale/ui';
@@ -175,30 +180,22 @@ export function Account() {
     return list;
   };
 
-  /** After a sign-in: the offer of a passkey when the account has none and
-   *  its session can still add one, otherwise the page the sign-in returns
-   *  to. */
+  /** After a sign-in: the account's passkeys, then the offer of a passkey
+   *  when it has none and its session can still add one, otherwise the
+   *  page the sign-in returns to. */
   const proceed = async (current: Session, target: string | null, passkey: boolean) => {
     if (!current.user.name.trim()) return;
     if (
       passkey &&
+      (await loadPasskeys()).length === 0 &&
       !offerDeclined() &&
-      Date.now() - Date.parse(current.session.createdAt) < FRESH_MS &&
-      (await loadPasskeys()).length === 0
+      Date.now() - Date.parse(current.session.createdAt) < FRESH_MS
     ) {
       setOffering(true);
       return;
     }
     if (target) location.replace(target);
   };
-
-  useEffect(() => {
-    if (!session || !passkeyEnabled) {
-      setPasskeys([]);
-      return;
-    }
-    loadPasskeys().catch((err: Error) => setError(err.message));
-  }, [session, passkeyEnabled]);
 
   // A passkey offered in the email field's autofill. The request starts when
   // the field first gets the focus, so opening the page makes no challenge
@@ -338,7 +335,7 @@ export function Account() {
     setLastUsed('passkey');
     const current = await refresh();
     if (!current) throw new Error('Could not load your account. Refresh this page to continue.');
-    if (current.user.name.trim() && returnTo) location.replace(returnTo);
+    await proceed(current, returnTo, passkeyEnabled);
   };
   /** Adds a passkey; false when none was added and no error says why. */
   const addPasskey = async () => {
@@ -395,6 +392,7 @@ export function Account() {
     const result = await api('/auth/sign-out', {});
     requireOk(result, 'Could not sign out. Try again.');
     setSession(null);
+    setPasskeys([]);
     setDeleting(false);
     setNotice(null);
     setReauth(null);
@@ -414,6 +412,7 @@ export function Account() {
     }
     requireOk(result, 'Could not delete your account. Try again.');
     setSession(null);
+    setPasskeys([]);
     setDeleting(false);
     setEmail('');
     setNotice('Your account is deleted.');
@@ -541,23 +540,32 @@ export function Account() {
         </div>
         {passkeyEnabled && (
           <div className="site-passkeys">
-            <h2 className="site-plan-name">Passkeys</h2>
-            {passkeys.map((key) => (
-              <div key={key.id} className="site-passkey">
-                <KeyGlyph size={16} />
-                <strong>{key.name ?? 'Passkey'}</strong>
-                <span>{when(key.createdAt)}</span>
-                <button
-                  type="button"
-                  className="site-more"
-                  disabled={busy}
-                  aria-label={`Remove ${key.name ?? 'passkey'} added on ${when(key.createdAt)}`}
-                  onClick={() => void run(() => removePasskey(key.id))}
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
+            <SettingsSection first>Passkeys</SettingsSection>
+            {passkeys.length > 0 && (
+              <SettingsCard>
+                {passkeys.map((key) => (
+                  <ListRow
+                    key={key.id}
+                    mark={<KeyGlyph size={16} />}
+                    title={key.name ?? 'Passkey'}
+                    actions={
+                      <>
+                        <span className="hs-setting-value">{when(key.createdAt)}</span>
+                        <Button
+                          variant="danger"
+                          icon={<TrashGlyph size={13} />}
+                          disabled={busy}
+                          aria-label={`Remove ${key.name ?? 'passkey'} added on ${when(key.createdAt)}`}
+                          onClick={() => void run(() => removePasskey(key.id))}
+                        >
+                          Remove
+                        </Button>
+                      </>
+                    }
+                  />
+                ))}
+              </SettingsCard>
+            )}
             <SignInMethod type="button" disabled={busy} onClick={() => void run(addPasskey)}>
               <KeyGlyph size={16} />
               Add a passkey

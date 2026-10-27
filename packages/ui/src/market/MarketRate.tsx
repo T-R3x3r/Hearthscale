@@ -17,8 +17,8 @@ const STARS = [1, 2, 3, 4, 5] as const;
  * The site's rating control: five stars the signed-in reader sets, and
  * presses again to take back. A reader who is not signed in is sent to
  * sign in and brought back to `returnTo`; the publisher of the entry rates
- * none of their own. `onRated` is told the entry's rating after each
- * change.
+ * none of their own. The stars take no press while the reader's rating is
+ * read. `onRated` is told the entry's rating after each change.
  * @category Market
  */
 export function MarketRate({
@@ -58,7 +58,6 @@ export function MarketRate({
     onRated(body.rating);
   };
 
-  if (own.kind === 'reading') return null;
   if (own.kind === 'unread') {
     return <span className="hs-market-rate-failed">Ratings are not available right now</span>;
   }
@@ -68,7 +67,7 @@ export function MarketRate({
         className="hs-glassbtn hs-market-rate-in"
         href={`/account?returnTo=${encodeURIComponent(returnTo)}`}
       >
-        Log in to rate
+        Sign in to rate
       </a>
     );
   }
@@ -76,7 +75,13 @@ export function MarketRate({
   const publisher = own.kind === 'publisher';
   const { hover, tip } = tips('rate', publisher ? 'You publish this entry.' : undefined);
   return (
-    <div className="hs-market-rate" role="group" aria-label="Your rating" {...hover}>
+    <div
+      className="hs-market-rate"
+      role="group"
+      aria-label="Your rating"
+      aria-busy={own.kind === 'reading'}
+      {...hover}
+    >
       {STARS.map((n) => (
         <button
           key={n}

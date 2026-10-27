@@ -9,7 +9,10 @@
 import type { Rect } from '../workspace/types.js';
 
 /** A duration token as it stands where `el` sits, in milliseconds. */
-export function tokenMs(el: Element, token: '--dur' | '--dur-slow' | '--dur-flash'): number {
+export function tokenMs(
+  el: Element,
+  token: '--dur' | '--dur-slow' | '--dur-flash' | '--dur-copied',
+): number {
   const value = getComputedStyle(el).getPropertyValue(token).trim();
   return value.endsWith('ms') ? parseFloat(value) : parseFloat(value) * 1000;
 }

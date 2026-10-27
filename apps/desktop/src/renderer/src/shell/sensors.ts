@@ -15,12 +15,11 @@ import { client } from '../platform.ts';
 import type { PlatformState } from './platform.ts';
 import { remoteMessage } from './remote-error.ts';
 import { sensingWords } from './words.ts';
-import { capture, loudness, pcm16, RATE } from './sound.ts';
+import { capture, loudness, openInput, pcm16, RATE, VOICE_DBFS } from './sound.ts';
 
 /** About half a second of sound at `RATE`. */
 const PART = 8_000;
-/** A stretch of 20 ms louder than this counts as a voice. */
-const VOICE_DBFS = -45;
+/** A stretch of 20 ms louder than `VOICE_DBFS` counts as a voice. */
 const VOICE_STRETCH = 320;
 
 /** How PulseAudio and PipeWire name the device that carries the sound the
@@ -61,14 +60,11 @@ async function openSound(request: SensorRequest): Promise<() => void> {
     if (!monitor) throw new Error('No device carries the sound this computer plays.');
     deviceId = monitor.deviceId;
   }
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      ...(deviceId && { deviceId: { exact: deviceId } }),
-      channelCount: 1,
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
+  const stream = await openInput({
+    ...(deviceId && { deviceId: { exact: deviceId } }),
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
   });
   let seq = 0;
   let ended = false;
@@ -77,7 +73,6 @@ async function openSound(request: SensorRequest): Promise<() => void> {
     if (ended) return;
     ended = true;
     stopCapture();
-    for (const track of stream.getTracks()) track.stop();
     if (reason) void client.sensors.chunk(id, { kind: 'ended', reason }).catch(() => {});
   };
   const send = (part: Float32Array) => {
@@ -95,12 +90,7 @@ async function openSound(request: SensorRequest): Promise<() => void> {
       });
     seq += 1;
   };
-  try {
-    stopCapture = await capture(stream, PART, send);
-  } catch (e) {
-    for (const track of stream.getTracks()) track.stop();
-    throw e;
-  }
+  stopCapture = await capture(stream, PART, send);
   for (const track of stream.getTracks()) {
     track.addEventListener('ended', () => end('The device stopped.'));
   }

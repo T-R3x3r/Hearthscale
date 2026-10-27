@@ -5,10 +5,11 @@
  * ones in `shared/commands.ts`. Overrides live in
  * `<shared>/keybindings.json`.
  */
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
 import {
   COMMANDS,
+  FIXED_COMMANDS,
   bindingIn,
   comboOf,
   commandIn,
@@ -104,9 +105,21 @@ export function bindingOf(
   return bindingIn(from, id);
 }
 
+let current: ReadonlySet<string> = FIXED_COMMANDS;
+
+/** Keeps the commands that fire in step with the apps, here and in the
+ *  main process, which reads the keys pressed in guest pages. */
+export function useCurrentCommands(apps: AppRecord[]): void {
+  useEffect(() => {
+    const ids = commandList(apps).map((c) => c.id);
+    current = new Set(ids);
+    window.hearthscale.setCommands(ids);
+  }, [apps]);
+}
+
 /** The command a combination fires, if any. */
 export function commandFor(combo: string): string | null {
-  return commandIn(overrides, combo);
+  return commandIn(overrides, combo, current);
 }
 
 function write(next: Record<string, string | null>): void {

@@ -5108,7 +5108,13 @@ html.hs-view .hs-tooltip {
    lines between them. */
 .hs-server-picture,
 .hs-apps-picture {
+  position: relative;
+  width: 100%;
+  height: 100%;
   color: var(--picture-ink);
+}
+.hs-apps-picture {
+  overflow: hidden;
 }
 .hs-picture-mesh {
   position: absolute;
@@ -5122,6 +5128,7 @@ html.hs-view .hs-tooltip {
   display: grid;
   place-items: center;
   border: var(--bw) solid var(--picture-rim);
+  border-radius: var(--r-icon);
   background: var(--picture-film);
   box-shadow: var(--picture-gloss);
   backdrop-filter: var(--blur-film);

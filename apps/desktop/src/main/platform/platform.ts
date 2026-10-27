@@ -18,11 +18,40 @@ export interface Desktop {
   /** The window in front, by a name no other window has while it lives;
    *  null where none can be named. */
   frontId(): string | null;
-  /** Types text into the focused field of the program in front, one key
-   *  after another until the signal aborts. */
-  type(text: string, signal: AbortSignal): Promise<void>;
+  /** Types text into the focused field of the window `front`, as
+   *  `frontId` names it, one key after another; it stops before a key
+   *  once another window is in front or the signal aborts. */
+  type(text: string, front: string | null, signal: AbortSignal): Promise<void>;
   /** Presses one combination of keys. */
   press(combination: Combination): Promise<void>;
+}
+
+/** A desktop whose other programs cannot be reached, each part refused
+ *  with its reason. */
+export function unreachableDesktop(reasons: {
+  front: string;
+  selection: string | null;
+  typing: string;
+}): Desktop {
+  return {
+    frontReason: reasons.front,
+    selectionReason: reasons.selection,
+    typingReason: reasons.typing,
+    front: () => ({}),
+    frontId: () => null,
+    type: () => Promise.reject(new Error(reasons.typing)),
+    press: () => Promise.reject(new Error(reasons.typing)),
+  };
+}
+
+/** The desktop of an OS where neither the program in front, the selected
+ *  text nor typing into another program is built. */
+export function unbuiltDesktop(os: string): Desktop {
+  return unreachableDesktop({
+    front: `Reading the program in front is not built for ${os} yet.`,
+    selection: `Reading the selected text is not built for ${os} yet.`,
+    typing: `Typing into other apps is not built for ${os} yet.`,
+  });
 }
 
 /** The keys a combination names by word; any other key is one
@@ -112,6 +141,10 @@ export interface Platform {
   /** The system's name for its release, in the form the Server's reports
    *  give it; null where the system states none. */
   systemVersion(): Promise<string | null>;
+  /** Gives a file the system's mark of a file from the internet, which the
+   *  programs that open it read; nothing on a system the client marks no
+   *  file on. */
+  markFromInternet(file: string): Promise<void>;
   /** Why a sense is not available here; null where it is. */
   senseReason(sense: Sense): string | null;
   /** The text selected anywhere on the desktop, where the OS keeps it. */

@@ -110,15 +110,27 @@ function detailOf(at: EventTarget | null): string | null {
   return token && token in CONTACT ? token : null;
 }
 
+/** The least width and height of a field a person sees, in CSS pixels,
+ *  and the least opacity it is drawn with. */
+const FIELD_LEAST_PX = 10;
+const FIELD_LEAST_OPACITY = 0.5;
+
 /** Whether the person can see and edit a field: it is enabled, not read
- *  only, drawn with a size, not hidden by its style, and on the page. */
+ *  only, drawn with a size and an opacity a person sees, not hidden by
+ *  its style, and on top at its middle, inside the window. */
 function shown(field: FormField): boolean {
   if (field.disabled || ('readOnly' in field && field.readOnly)) return false;
   if (field instanceof HTMLInputElement && field.type === 'hidden') return false;
   const box = field.getBoundingClientRect();
-  if (box.width < 2 || box.height < 2) return false;
-  if (box.right + scrollX <= 0 || box.bottom + scrollY <= 0) return false;
-  return field.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  if (box.width < FIELD_LEAST_PX || box.height < FIELD_LEAST_PX) return false;
+  if (!field.checkVisibility({ visibilityProperty: true })) return false;
+  let opacity = 1;
+  for (let at: Element | null = field; at; at = at.parentElement) {
+    opacity *= Number(getComputedStyle(at).opacity);
+  }
+  if (opacity < FIELD_LEAST_OPACITY) return false;
+  const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  return top === field || (top instanceof HTMLLabelElement && top.control === field);
 }
 
 /** Fills the empty fields that name a contact detail in the form a field

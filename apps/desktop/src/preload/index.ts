@@ -287,8 +287,8 @@ const bridge = {
    *  the answer is the redirect address to hand the daemon. */
   oauthLoopback: (): Promise<string> => ipcRenderer.invoke('hs:oauth-loopback'),
   /** The query fields the browser brought to the listener at this
-   *  redirect address, or null when it never came; the listener's ten
-   *  minutes start with the first ask. */
+   *  redirect address, or null when it never came within the listener's
+   *  ten minutes. */
   oauthCallback: (
     redirectUri: string,
   ): Promise<{
@@ -592,6 +592,8 @@ const bridge = {
     writeFileSync(keybindingsFile(sharedDir), JSON.stringify(next, null, 2));
     ipcRenderer.send('hs:keybindings');
   },
+  /** The commands that fire now, for the keys pressed in guest pages. */
+  setCommands: (ids: string[]): void => ipcRenderer.send('hs:commands', ids),
 };
 contextBridge.exposeInMainWorld('hearthscale', bridge);
 

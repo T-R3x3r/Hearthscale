@@ -4,8 +4,8 @@
  * other programs show, typing into them, and the apps' notes over them.
  * The microphone and the sound the computer plays are the window page's,
  * which can open them. A picture or a change the platform no longer takes
- * ends what sent it, and typing stops at the stop of all sensors and at
- * the platform's cancel of its request.
+ * ends what sent it, and typing stops at the stop of all sensors, at the
+ * platform's cancel of its request and once another window is in front.
  */
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -18,7 +18,7 @@ import type {
   Sensor,
   SensorRequest,
 } from '@hearthscale/contract';
-import type { Overlays } from './overlays.ts';
+import { TIMER_MOST_MS, type Overlays } from './overlays.ts';
 import {
   KEY_NAMES,
   MODIFIER_NAMES,
@@ -78,13 +78,25 @@ interface Region {
 }
 
 function regionOf(value: unknown): Region | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const { x, y, width, height } = value as Record<string, unknown>;
+  if (value === undefined) return null;
+  const { x, y, width, height } = (typeof value === 'object' && value !== null ? value : {}) as {
+    [field: string]: unknown;
+  };
   const whole = [x, y, width, height].every((n) => typeof n === 'number' && Number.isInteger(n));
   if (!whole || (width as number) <= 0 || (height as number) <= 0) {
     throw new Error('"region" is x, y, width and height in whole pixels');
   }
   return { x: x as number, y: y as number, width: width as number, height: height as number };
+}
+
+/** The pause between two pictures an app names, no shorter than the
+ *  shortest it may name. */
+function intervalOf(value: unknown): number {
+  if (value === undefined) return FRAME_MS;
+  if (typeof value !== 'number' || !(value <= TIMER_MOST_MS)) {
+    throw new Error(`"interval" is a number of milliseconds, at most ${TIMER_MOST_MS}`);
+  }
+  return Math.max(FRAME_LEAST_MS, value);
 }
 
 /** What the window page tells of the sensors: whether the person stopped
@@ -153,11 +165,11 @@ export class ComputerSensors {
         return null;
       case 'type': {
         const text = textOf(args);
-        this.stillInFront(args);
+        const front = this.stillInFront(args);
         const typing = new AbortController();
         this.typing.set(request.id, typing);
         try {
-          await this.platform.desktop().type(text, typing.signal);
+          await this.platform.desktop().type(text, front, typing.signal);
         } finally {
           this.typing.delete(request.id);
         }
@@ -189,8 +201,7 @@ export class ComputerSensors {
         this.overlays.hide(request.app);
         return null;
       case 'keys': {
-        const words = Array.isArray(args.keys) ? args.keys : [];
-        const combinations = words.map((w) => combinationOf(String(w)));
+        const combinations = (args.keys as string[]).map(combinationOf);
         for (const combination of combinations) await this.platform.desktop().press(combination);
         return null;
       }
@@ -208,14 +219,14 @@ export class ComputerSensors {
     this.overlays.hideAll();
   }
 
-  /** Refuses an action held to the window in front at its start, `front`,
-   *  once another window is in front. */
-  private stillInFront(args: Record<string, unknown>): void {
-    if (args.front === undefined) return;
+  /** The window in front; an action held to the window in front at its
+   *  start, `front`, is refused once another window is in front. */
+  private stillInFront(args: Record<string, unknown>): string | null {
     const window = this.platform.desktop().frontId();
-    if (window === null || args.front !== `${PROCESS}:${window}`) {
+    if (args.front !== undefined && (window === null || args.front !== `${PROCESS}:${window}`)) {
       throw new Error('The window in front changed after the handoff started.');
     }
+    return window;
   }
 
   /** A picture of the primary screen, cut to a region when one is named. */
@@ -236,8 +247,7 @@ export class ComputerSensors {
   /** Takes the first picture before it answers, so a capture that cannot
    *  run fails its start, then sends one each interval until it stops. */
   private async startFrames(capture: string, args: Record<string, unknown>): Promise<null> {
-    const named = typeof args.interval === 'number' ? args.interval : FRAME_MS;
-    const interval = Math.max(FRAME_LEAST_MS, named);
+    const interval = intervalOf(args.interval);
     const region = regionOf(args.region);
     let next = await this.frame(region);
     const run = { stop: false };
@@ -315,11 +325,17 @@ export class ComputerSensors {
     this.watching = null;
   }
 
-  /** Pastes through the clipboard, and puts back the text it held. */
+  /** Pastes through the clipboard, and puts back the text, HTML, rich text
+   *  and picture it held. */
   private async paste(text: string) {
     const desktop = this.platform.desktop();
     if (desktop.typingReason) throw new Error(desktop.typingReason);
-    const held = clipboard.readText();
+    const held = {
+      text: clipboard.readText(),
+      html: clipboard.readHTML(),
+      rtf: clipboard.readRTF(),
+      image: clipboard.readImage(),
+    };
     clipboard.writeText(text);
     try {
       await desktop.press({
@@ -328,7 +344,13 @@ export class ComputerSensors {
       });
       await sleep(PASTE_SETTLE_MS);
     } finally {
-      clipboard.writeText(held);
+      clipboard.clear();
+      clipboard.write({
+        ...(held.text && { text: held.text }),
+        ...(held.html && { html: held.html }),
+        ...(held.rtf && { rtf: held.rtf }),
+        ...(!held.image.isEmpty() && { image: held.image }),
+      });
     }
   }
 }

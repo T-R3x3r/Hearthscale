@@ -53,7 +53,7 @@ export function MeshBackdrop() {
 /** A glass tile: a film of white over the mesh, a rim, a gloss line. */
 export function Tile({ size, children }: { size: number; children: ReactNode }) {
   return (
-    <div className="hs-picture-tile" style={{ width: size, height: size, borderRadius: size / 4 }}>
+    <div className="hs-picture-tile" style={{ width: size, height: size }}>
       {children}
     </div>
   );

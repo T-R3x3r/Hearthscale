@@ -2,17 +2,18 @@
  * Other programs on an X11 desktop, through Xlib and the XTEST extension,
  * loaded with koffi. The window in front is the one the window manager
  * names active, else the one with the input focus, else the one under the
- * pointer; its title and program come from its own properties. Typing
- * sends each character's key, with Shift where the key holds it second; a
- * character no key carries is bound for the moment to a spare keycode, as
- * xdotool does. An X error, such as a window that closed meanwhile, is
- * passed over. Wayland lets no program read or type into another, so
- * there both are unavailable.
+ * pointer; its title and program come from its own properties. Typing and
+ * a combination send each character's key, with Shift where the key holds
+ * it second; a character no key carries is bound for the moment to a spare
+ * keycode, as xdotool does. Typing reads the window in front before each
+ * key and stops once it is another. An X error, such as a window that
+ * closed meanwhile, is passed over. Wayland lets no program read or type
+ * into another, so there both are unavailable.
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type * as Koffi from 'koffi';
-import type { Combination, Desktop, KeyName } from '../platform.ts';
+import { unreachableDesktop, type Combination, type Desktop, type KeyName } from '../platform.ts';
 
 /** The pause after each key, so the program in front reads a change of
  *  the keyboard mapping before the key that needs it. */
@@ -362,22 +363,20 @@ export function x11Desktop(): Desktop {
   const wayland = onWayland();
   const x = wayland ? null : openXlib();
   if (!x) {
-    const front = wayland
-      ? 'Wayland does not let a program read which program is in front.'
-      : 'No X display is open to read the program in front.';
-    const typing = wayland
-      ? 'Wayland does not let a program type into others.'
-      : 'No X display is open to type into.';
-    return {
-      frontReason: front,
-      selectionReason: null,
-      typingReason: typing,
-      front: () => ({}),
-      frontId: () => null,
-      type: () => Promise.reject(new Error(typing)),
-      press: () => Promise.reject(new Error(typing)),
-    };
+    return unreachableDesktop({
+      front: wayland
+        ? 'Wayland does not let a program read which program is in front.'
+        : 'No X display is open to read the program in front.',
+      selection: null,
+      typing: wayland
+        ? 'Wayland does not let a program type into others.'
+        : 'No X display is open to type into.',
+    });
   }
+  const frontId = () => {
+    const window = frontWindow(x);
+    return window === null ? null : String(window);
+  };
   return {
     frontReason: null,
     selectionReason: null,
@@ -390,17 +389,17 @@ export function x11Desktop(): Desktop {
       const program = programOf(x, named);
       return { ...(program && { program }), ...(title && { window: title }) };
     },
-    frontId() {
-      const window = frontWindow(x);
-      return window === null ? null : String(window);
-    },
-    async type(text, signal) {
+    frontId,
+    async type(text, front, signal) {
       const keys = new Keys(x);
       try {
         const shift = await keys.code(MODIFIERS.shift);
         for (const char of text) {
-          signal.throwIfAborted();
           const { code, shift: shifted } = await keys.code(keysymOf(char));
+          signal.throwIfAborted();
+          if (frontId() !== front) {
+            throw new Error('The window in front changed, so the typing stopped.');
+          }
           await keys.tap(shifted ? [shift.code] : [], code);
         }
       } finally {
@@ -413,7 +412,9 @@ export function x11Desktop(): Desktop {
         const held: number[] = [];
         for (const modifier of modifiers) held.push((await keys.code(MODIFIERS[modifier])).code);
         const keysym = key in NAMED ? NAMED[key as KeyName] : keysymOf(key);
-        const { code } = await keys.code(keysym);
+        const { code, shift } = await keys.code(keysym);
+        const shiftCode = (await keys.code(MODIFIERS.shift)).code;
+        if (shift && !held.includes(shiftCode)) held.push(shiftCode);
         await keys.tap(held, code);
       } finally {
         await keys.release();

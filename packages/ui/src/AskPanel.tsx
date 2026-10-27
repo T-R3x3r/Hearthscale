@@ -224,7 +224,8 @@ export function askTitle(ask: Ask, appName: string): string {
     case 'app.dev':
       return 'Link an app in development?';
     case 'pair':
-      return `Let ${facts.computer ?? 'a computer'} drive this one?`;
+      if (facts.computer) return `Let ${facts.computer} drive this one?`;
+      break;
     case 'tool': {
       if (facts.label) return `${facts.title ?? facts.tool ?? 'Use a tool'}?`;
       if (facts.source) return `Let ${appName} use ${facts.title ?? facts.source}?`;
@@ -330,13 +331,13 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         </>
       );
     case 'pair':
-      return (
+      return facts.computer && facts.endpointId ? (
         <>
-          {facts.computer ?? 'A computer'} asks to drive Hearthscale here with your full authority,
-          as a window here does. Its endpoint id is <Data>{shortKey(facts.endpointId ?? '')}</Data>;
-          that computer shows its own in Settings, under Permissions.
+          {facts.computer} asks to drive Hearthscale here with your full authority, as a window here
+          does. Its endpoint id is <Data>{shortKey(facts.endpointId)}</Data>; that computer shows
+          its own in Settings, under Permissions.
         </>
-      );
+      ) : null;
   }
   if (facts.label) return <>The button said: {facts.label}</>;
   if (facts.command !== undefined) return <>{appName} wants to run this command.</>;
@@ -397,6 +398,9 @@ export function AskPanel({
     () => (asking ? readForm(facts.schema, network) : null),
     [asking, facts.schema, network],
   );
+  /** A request the card offers no way to allow: a form it cannot draw, or
+   *  a pairing that does not name the computer and its endpoint id. */
+  const unreadable = asking ? !form : ask.kind === 'pair' && !(facts.computer && facts.endpointId);
   const [values, setValues] = useState<FormValues>(() => (form ? initialValues(form) : {}));
   const [checked, setChecked] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -457,7 +461,7 @@ export function AskPanel({
   };
 
   const choose = (option: AskOption | undefined) => {
-    if (guarded() || picking) return;
+    if (guarded() || picking || unreadable) return;
     if (asking) {
       send();
       return;
@@ -549,8 +553,10 @@ export function AskPanel({
                 No sandbox holds this command: it runs with your own access.
               </span>
             )}
-            {asking && !form && (
-              <span className="hs-ask-note">Hearthscale cannot show this form.</span>
+            {unreadable && (
+              <span className="hs-ask-note">
+                Hearthscale cannot show this {asking ? 'form' : 'request'}.
+              </span>
             )}
           </div>
           {data !== undefined ? (
@@ -627,7 +633,7 @@ export function AskPanel({
             <Button size="sm" variant="secondary" onClick={decline}>
               Not now
             </Button>
-            {(!asking || form) && (
+            {!unreadable && (
               <Button
                 size="sm"
                 variant="primary"

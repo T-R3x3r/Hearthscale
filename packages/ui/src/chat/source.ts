@@ -50,8 +50,9 @@ export interface DictationListener {
   /** The words heard so far, while the person speaks, where the model
    *  hears the sound as it comes. */
   heard(words: string): void;
-  /** The person has been silent so long that the dictation ends. */
-  silent(): void;
+  /** The dictation ends by itself: the person has been silent for long,
+   *  or its sound could not be sent. */
+  ended(): void;
 }
 
 export interface ChatSource {

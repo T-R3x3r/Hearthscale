@@ -37,7 +37,7 @@ import {
   type TriggerState,
   type ViewAppearance,
 } from '@hearthscale/contract';
-import { comboOf, commandIn, takesFromPages } from '../shared/commands.ts';
+import { FIXED_COMMANDS, comboOf, commandIn, takesFromPages } from '../shared/commands.ts';
 import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN } from '../shared/palette.ts';
@@ -426,6 +426,10 @@ async function start(): Promise<void> {
   hear('hs:keybindings', () => {
     bindings = readKeybindings(sharedDir);
   });
+  let current = FIXED_COMMANDS;
+  hear<[string[]]>('hs:commands', (_event, ids) => {
+    current = new Set(ids);
+  });
   /** The combination of a key press, or null for anything but a key
    *  going down. */
   const pressed = (input: Electron.Input) =>
@@ -442,7 +446,7 @@ async function start(): Promise<void> {
    *  did. */
   const relayKey = (event: Electron.Event, input: Electron.Input): boolean => {
     const combo = pressed(input);
-    const command = combo ? commandIn(bindings, combo) : null;
+    const command = combo ? commandIn(bindings, combo, current) : null;
     if (!command) return false;
     event.preventDefault();
     win.webContents.send('hs:command', command);
@@ -699,13 +703,18 @@ async function start(): Promise<void> {
   // owns the loopback listeners the browser comes back to, one per
   // sign-in, by its redirect address; the daemon owns discovery, the
   // verifier and the redemption. A listener takes only its `/callback`
-  // and closes once the browser came back, ten minutes after the wait for
-  // the browser began, or when the window closes it.
+  // and closes once the browser came back, ten minutes after it opened,
+  // when the window closes it, or when the window's page that opened it
+  // goes.
   type Landing = { code?: string; state?: string; iss?: string; error?: string } | null;
-  const loopbacks = new Map<
-    string,
-    { landed: Promise<Landing>; wait: () => void; close: () => void }
-  >();
+  const loopbacks = new Map<string, { landed: Promise<Landing>; close: () => void }>();
+  const closeLoopbacks = () => {
+    for (const loopback of loopbacks.values()) loopback.close();
+  };
+  win.webContents.on('render-process-gone', closeLoopbacks);
+  win.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) closeLoopbacks();
+  });
   answer('hs:oauth-loopback', async () => {
     const { createServer } = await import('node:http');
     const server = createServer();
@@ -717,16 +726,13 @@ async function start(): Promise<void> {
     const redirectUri = `http://127.0.0.1:${port}/callback`;
     let land!: (landing: Landing) => void;
     const landed = new Promise<Landing>((resolveLanding) => (land = resolveLanding));
-    let deadline: ReturnType<typeof setTimeout> | undefined;
     const end = (landing: Landing) => {
       clearTimeout(deadline);
       server.close();
       loopbacks.delete(redirectUri);
       land(landing);
     };
-    const wait = () => {
-      deadline ??= setTimeout(() => end(null), OAUTH_WAIT_MS);
-    };
+    const deadline = setTimeout(() => end(null), OAUTH_WAIT_MS);
     server.on('request', (req, res) => {
       const url = new URL(req.url ?? '/', redirectUri);
       if (url.pathname !== '/callback') {
@@ -739,14 +745,13 @@ async function start(): Promise<void> {
         url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
       end({ ...field('code'), ...field('state'), ...field('iss'), ...field('error') });
     });
-    loopbacks.set(redirectUri, { landed, wait, close: () => end(null) });
+    loopbacks.set(redirectUri, { landed, close: () => end(null) });
     return redirectUri;
   });
-  answer('hs:oauth-callback', (_event, redirectUri: string) => {
-    const loopback = loopbacks.get(redirectUri);
-    loopback?.wait();
-    return loopback?.landed ?? null;
-  });
+  answer(
+    'hs:oauth-callback',
+    (_event, redirectUri: string) => loopbacks.get(redirectUri)?.landed ?? null,
+  );
   answer('hs:oauth-close', (_event, redirectUri: string) => {
     loopbacks.get(redirectUri)?.close();
   });
@@ -1175,8 +1180,10 @@ async function start(): Promise<void> {
   let trayItems: MenuItemConstructorOptions[] = [];
   /** Each app and what it uses now, in words. */
   let sensing: string[] = [];
-  /** Sets the switch of Settings > Sensors. */
+  /** Stops every capture, typing and note of this process at once, then
+   *  sets the switch of Settings > Sensors. */
   const stopSensing = () => {
+    sensors.stopAll();
     void daemon
       .windowClient()
       ?.sensors.setStopped(true)

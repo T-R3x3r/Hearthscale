@@ -17,6 +17,10 @@ import type { ShownNote } from '../preload/overlay.ts';
 const WIDTH = 360;
 const POINTER_GAP = 12;
 
+/** The longest wait a timer holds, in milliseconds; a longer one fires at
+ *  once. */
+export const TIMER_MOST_MS = 2 ** 31 - 1;
+
 type Place = 'cursor' | 'top' | 'bottom' | 'tray';
 
 interface Shown {
@@ -112,6 +116,9 @@ export class Overlays {
   show(app: string, args: Record<string, unknown>): void {
     if (typeof args.text !== 'string') throw new Error('"text" is a string');
     if (typeof args.appName !== 'string') throw new Error('"appName" is a string');
+    if (typeof args.hideAfter === 'number' && args.hideAfter > TIMER_MOST_MS) {
+      throw new Error(`"hideAfter" is at most ${TIMER_MOST_MS} milliseconds`);
+    }
     const note: ShownNote = {
       app: args.appName,
       text: args.text,

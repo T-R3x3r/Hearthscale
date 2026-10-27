@@ -6,6 +6,20 @@
 /** The rate sound is recorded and sent at. */
 export const RATE = 16_000;
 
+/** Sound louder than this, in dBFS, holds a voice. */
+export const VOICE_DBFS = -45;
+
+/** Opens a sound input in mono: the microphone, or the device the
+ *  constraints name. */
+export function openInput(constraints: MediaTrackConstraints = {}): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia({ audio: { ...constraints, channelCount: 1 } });
+}
+
+/** Lets a sound input go. */
+export function release(stream: MediaStream) {
+  for (const track of stream.getTracks()) track.stop();
+}
+
 /** Samples as 16-bit PCM. */
 export function pcm16(samples: Float32Array): Int16Array<ArrayBuffer> {
   const pcm = new Int16Array(samples.length);
@@ -58,7 +72,8 @@ registerProcessor('hs-capture', Capture);
 );
 
 /** Captures a stream's sound at `RATE` and hands each part of `size`
- *  samples to `part`; answers how to stop. */
+ *  samples to `part`; answers how to stop. Stopping, or a capture that
+ *  does not start, lets the stream's input go. */
 export async function capture(
   stream: MediaStream,
   size: number,
@@ -69,6 +84,7 @@ export async function capture(
     await context.audioWorklet.addModule(WORKLET);
   } catch (e) {
     void context.close();
+    release(stream);
     throw e;
   }
   const input = context.createMediaStreamSource(stream);
@@ -81,5 +97,6 @@ export async function capture(
     input.disconnect();
     node.disconnect();
     void context.close();
+    release(stream);
   };
 }

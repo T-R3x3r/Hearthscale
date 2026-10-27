@@ -18,6 +18,7 @@ import { Caption } from './chrome/Caption.tsx';
 import { ShellContext } from './context.ts';
 import { useFrame } from './frame.ts';
 import { InnerWindow } from './InnerWindow.tsx';
+import { useCurrentCommands } from './keybindings.ts';
 import { useMemory } from './memory.ts';
 import { useModals } from './modals.tsx';
 import { OpenWithMenu, RailMenu, TileMenu, useMenus } from './menus.tsx';
@@ -36,6 +37,7 @@ import { useWorkspace } from './workspace/useWorkspace.ts';
 
 export function Shell() {
   const platform = usePlatform();
+  useCurrentCommands(platform.apps);
   const walk = useWalk(platform.apps);
   const frame = useFrame();
   const menus = useMenus();

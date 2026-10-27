@@ -66,6 +66,7 @@ import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark } from '../../AppMark.tsx';
 import { AppConsentRow, AppStateRow } from '../../appFacts.tsx';
 import { useShell } from '../../context.ts';
+import { pairedServers, usePairedAsks } from '../../pairedAsks.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { kindWords, listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
 import { AppSettings } from '../AppSettings.tsx';
@@ -613,9 +614,7 @@ function ModelSection({
   const [pulling, setPulling] = useState<Record<string, number>>({});
   const pullingRef = useRef(pulling);
   pullingRef.current = pulling;
-  /** The cards of paired Servers asked for, whose install waits for the
-   *  person there. */
-  const [asked, setAsked] = useState<string[]>([]);
+  const { asked, ask: askServer } = usePairedAsks(models);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(
     () =>
@@ -639,9 +638,7 @@ function ModelSection({
   const thisServer = new Set(
     models.providers.filter((p) => p.kind === 'hearthd' && !p.remote).map((p) => p.id),
   );
-  const paired = new Map(
-    models.providers.filter((p) => p.kind === 'hearthd' && p.remote).map((p) => [p.id, p.label]),
-  );
+  const paired = pairedServers(models.providers);
   const pick = (kind: ModelKind, card: string | null) => {
     setNotice(null);
     void client.models
@@ -662,11 +659,7 @@ function ModelSection({
   };
   const ask = (card: string) => {
     setNotice(null);
-    setAsked((held) => [...held, card]);
-    void client.models.pull(card).catch((e: unknown) => {
-      setAsked((held) => held.filter((c) => c !== card));
-      setNotice(problemWords(e));
-    });
+    void askServer(card).catch((e: unknown) => setNotice(problemWords(e)));
   };
 
   return (

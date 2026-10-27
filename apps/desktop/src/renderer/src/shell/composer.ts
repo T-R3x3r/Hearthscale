@@ -14,6 +14,7 @@ import {
 } from '@hearthscale/contract';
 import type { ModelPickerKind } from '@hearthscale/ui';
 import { client } from '../platform.ts';
+import { pairedServers, usePairedAsks } from './pairedAsks.ts';
 import { levelChanged, settingChanged } from './telemetry.ts';
 import { problemWords } from './words.ts';
 import type { MemoryState } from './memory.ts';
@@ -44,9 +45,7 @@ export function useComposer({
   const { levels, models, loads, refreshModels, sessions: rows } = platform;
   const { selSession } = sessions;
   const { memory: held, setMemory } = memory;
-  /** The cards of paired Servers this window asked for, whose install
-   *  waits for the person there. */
-  const [asked, setAsked] = useState<string[]>([]);
+  const { asked, ask } = usePairedAsks(models);
   /** The words of a level change a composer asked for and the platform
    *  refused, with the app, the conversation it was asked in and the
    *  app's level in force then; they stand until the next pick or until
@@ -121,11 +120,9 @@ export function useComposer({
     };
     const download = (card: string) => {
       const provider = models?.cards.find((c) => c.id === card)?.provider;
-      const paired = models?.providers.some((p) => p.id === provider && p.remote) === true;
-      if (paired) setAsked((held) => [...held, card]);
-      void client.models.pull(card).catch(() => {
-        if (paired) setAsked((held) => held.filter((c) => c !== card));
-      });
+      const paired =
+        models !== null && provider !== undefined && pairedServers(models.providers).has(provider);
+      void (paired ? ask(card) : client.models.pull(card)).catch(() => {});
     };
     if (app.state !== 'enabled' || !models)
       return { kinds: [], pick, download, asked, ...(waiting && { waiting }) };
