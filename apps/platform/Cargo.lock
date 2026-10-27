@@ -1779,6 +1779,7 @@ dependencies = [
  "seccompiler",
  "sha2",
  "srt-win",
+ "tauri-winres",
  "tokio",
  "tokio-rustls",
  "tokio-util",

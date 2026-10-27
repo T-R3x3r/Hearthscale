@@ -7,8 +7,9 @@ grid. It becomes the macOS .icns, the Linux PNG sets and the tile PNGs here.
 glass square on the same grid. It becomes the Server's macOS .icns and its
 Linux PNGs.
 `mark.svg` is the bare mark; scaled to the width of a transparent square less
-one pixel each side, it becomes the Windows icons, gold for the client and
-white for Hearthscale Server, the client's tray icons, plain and with the red
+one pixel each side, it becomes the Windows icons, gold for the client, the
+installer and the platform's programs and white for Hearthscale Server, the
+client's tray icons, plain and with the red
 dot they carry while an app captures or acts, and the favicons here.
 
 The constants below mirror the two SVGs exactly. If you change the mark or
@@ -28,6 +29,7 @@ REPO = BRAND.parent.parent
 DESKTOP = REPO / "apps" / "desktop" / "resources"
 SERVER = REPO / "apps" / "inference" / "shell" / "icons"
 HEARTHD = REPO / "apps" / "inference" / "hearthd"
+PLATFORM = REPO / "apps" / "platform"
 INSTALLER = REPO / "apps" / "installer" / "icons"
 
 # --- the tile (mirrors icon.svg, on its 1024 canvas) ---
@@ -234,6 +236,7 @@ if __name__ == "__main__":
     tray = [16, 20, 24, 32, 40, 48, 64]
     write_ico(DESKTOP / "icon.ico", [render_mark(n) for n in app])
     write_ico(INSTALLER / "icon.ico", [render_mark(n) for n in app])
+    write_ico(PLATFORM / "icon.ico", [render_mark(n) for n in app])
     render_mark(256).save(INSTALLER / "icon-win-256.png")
     write_ico(DESKTOP / "tray.ico", [render_mark(n) for n in tray])
     # The tray on macOS and Linux, where Electron reads no ICO: one point

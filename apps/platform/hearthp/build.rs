@@ -12,10 +12,10 @@
 //!   for it. The download is kept in the build's own folder, so a build
 //!   fetches it once.
 //!
-//! On Windows it embeds the version information Windows shows for the
-//! executable: in the file's properties, and in the firewall dialog the
-//! sockets of the remote endpoint and of the nearby Servers' listener
-//! raise.
+//! On Windows it embeds the icon and the version information Windows shows
+//! for the executable: in the file's properties, and in the firewall
+//! dialog the sockets of the remote endpoint and of the nearby Servers'
+//! listener raise.
 
 use std::env;
 use std::fs;
@@ -75,8 +75,10 @@ fn main() {
     stage_kit(&profile);
     place_esbuild(&out, &profile);
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        println!("cargo:rerun-if-changed=../icon.ico");
         let mut resource = tauri_winres::WindowsResource::new();
         resource
+            .set_icon("../icon.ico")
             .set("ProductName", "Hearthscale")
             .set("FileDescription", "Hearthscale")
             .set("CompanyName", "Hearthscale");
