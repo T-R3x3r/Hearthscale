@@ -24,6 +24,7 @@ import {
   SunGlyph,
   TextField,
   ThemeRoot,
+  colourLuminance,
   luminanceBehind,
   type Brand,
 } from '@hearthscale/ui';
@@ -234,8 +235,17 @@ const ACROSS = [0.12, 0.3, 0.5, 0.7, 0.88];
  *  than white ones do: where their contrast ratios meet. */
 const DARK_WORDS_ABOVE = 0.179;
 
-/** The colour words take where the page's own would stand out too little:
- *  `light` or `dark`, or null for the page's own. */
+/** The contrast the page's muted words keep their own colour at. */
+const ENOUGH_CONTRAST = 4.5;
+
+/** The contrast ratio of two luminances. */
+function contrast(a: number, b: number): number {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/** The colour all the words take where the page's muted words would stand
+ *  out too little: `light` or `dark`, whichever stands out more, or null
+ *  for the page's own colours. */
 type Ink = Scheme | null;
 
 /**
@@ -250,14 +260,15 @@ function useInk(nav: RefObject<HTMLElement | null>, scheme: Scheme): { nav: Ink;
     const element = nav.current;
     if (!element) return;
     const bar = element.querySelector<HTMLElement>('.site-nav-bar')!;
-    const own: Scheme = scheme === 'dark' ? 'light' : 'dark';
+    const muted = colourLuminance(
+      getComputedStyle(element.closest<HTMLElement>('.site')!).getPropertyValue('--mut'),
+    );
     let live = true;
     let frame = 0;
     const inkOver = async (over: HTMLElement, veil: string): Promise<Ink> => {
       const seen = await luminanceBehind(over, ACROSS, veil);
-      if (seen === null) return null;
-      const wanted: Scheme = seen > DARK_WORDS_ABOVE ? 'dark' : 'light';
-      return wanted === own ? null : wanted;
+      if (seen === null || muted === null || contrast(muted, seen) >= ENOUGH_CONTRAST) return null;
+      return seen > DARK_WORDS_ABOVE ? 'dark' : 'light';
     };
     const read = () => {
       cancelAnimationFrame(frame);
