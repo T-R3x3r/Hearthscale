@@ -43,8 +43,13 @@ impl ports::models::Models for Models {
         self.card_of(self.registry.resolve(app, agent, session_model)?)
     }
 
-    fn server_starting(&self) -> bool {
-        self.registry.server_starting()
+    fn awaits_server(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        session_model: Option<&str>,
+    ) -> bool {
+        self.registry.awaits_server(app, agent, session_model)
     }
 
     fn utility(&self, chat: Result<Card, String>) -> Result<Card, NoCard> {

@@ -141,6 +141,9 @@ pub struct SessionStore {
     root: PathBuf,
     log: Arc<dyn Log>,
     inner: Mutex<Inner>,
+    /// Held while a kept reply is written, read or removed: on Windows a
+    /// read of a file that a rename replaces at the same time is denied.
+    replies: Mutex<()>,
 }
 
 impl SessionStore {
@@ -161,6 +164,7 @@ impl SessionStore {
                 last_opened: HashMap::new(),
                 held_calls: HashMap::new(),
             }),
+            replies: Mutex::new(()),
         })
     }
 
@@ -509,14 +513,20 @@ impl SessionStore {
         if !self.dir(id).is_dir() {
             return Err(Error::Message(format!("no session {id}")));
         }
-        atomic_write(&self.reply_path(id), &serde_json::to_vec(reply)?)?;
+        let bytes = serde_json::to_vec(reply)?;
+        let _held = self.replies.lock().unwrap_or_else(|e| e.into_inner());
+        atomic_write(&self.reply_path(id), &bytes)?;
         Ok(())
     }
 
     /// The words of the reply a turn is writing, as far as they were kept;
     /// none while no reply is being written.
     pub fn reply(&self, id: &str) -> Result<Option<ReplyDraft>> {
-        match fs::read(self.reply_path(id)) {
+        let read = {
+            let _held = self.replies.lock().unwrap_or_else(|e| e.into_inner());
+            fs::read(self.reply_path(id))
+        };
+        match read {
             Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
@@ -525,6 +535,7 @@ impl SessionStore {
 
     /// Removes the kept words once the reply is in the log.
     pub fn drop_reply(&self, id: &str) -> Result<()> {
+        let _held = self.replies.lock().unwrap_or_else(|e| e.into_inner());
         match fs::remove_file(self.reply_path(id)) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
             _ => Ok(()),

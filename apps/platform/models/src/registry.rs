@@ -647,6 +647,21 @@ impl Inner {
         Err(self.unmet(&need, context.agent))
     }
 
+    /// The card a context names for a need, in the order `choose` reads
+    /// them: the session's own, the app's, then the role's.
+    fn named<'a>(&'a self, need: &Need, context: &Context<'a>) -> Option<&'a str> {
+        context
+            .session
+            .or_else(|| {
+                context
+                    .app
+                    .and_then(|app| self.file.apps.get(app))
+                    .and_then(|cards| cards.get(need.kind.as_str()))
+                    .map(String::as_str)
+            })
+            .or_else(|| self.file.roles.get(need.kind.as_str()).map(String::as_str))
+    }
+
     /// Why no card meets a need, in words, with what the person does about
     /// it: the Server on this computer is not running, the cards that meet
     /// it leave too little room for everything else, the one that meets it
@@ -1268,13 +1283,32 @@ impl Registry {
             .map(|(card, _)| card)
     }
 
-    /// Whether this computer's Server may still be starting: one is
-    /// installed, it has not answered since the platform started, and
-    /// `SERVER_START` has not passed.
-    pub fn server_starting(&self) -> bool {
-        !self.server_answered.load(Ordering::Relaxed)
+    /// Whether the chat card a session cannot have now may come with this
+    /// computer's Server, which may still be starting: one is installed,
+    /// it has not answered or refused since the platform started,
+    /// `SERVER_START` has not passed, and the card the context names is the
+    /// Server's, or it names none.
+    pub fn awaits_server(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        session_model: Option<&str>,
+    ) -> bool {
+        let starting = !self.server_answered.load(Ordering::Relaxed)
             && self.started.elapsed() < SERVER_START
-            && crate::hearthd::read_inference_token(&self.options.inference_root).is_ok()
+            && crate::hearthd::read_inference_token(&self.options.inference_root).is_ok();
+        if !starting {
+            return false;
+        }
+        let context = Context {
+            app: Some(app),
+            agent: Some(agent),
+            session: session_model,
+        };
+        let need = Need::of(ModelKind::Chat, Some(agent));
+        self.lock()
+            .named(&need, &context)
+            .is_none_or(|card| provider_of(card) == LOCAL_ENGINE_ID)
     }
 
     /// The chat card a session's turn runs on: the session's own model, the

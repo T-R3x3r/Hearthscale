@@ -1320,10 +1320,10 @@ impl Harness {
         Ok((agent, card))
     }
 
-    /// `definition_of`, its card asked again while this computer's Server
-    /// may still be starting, so a turn that begins beside its start, such
-    /// as a kept message's at the platform's start, runs once the Server
-    /// answers. A Stop ends the wait.
+    /// `definition_of`, its card asked again while it may come with this
+    /// computer's Server, which may still be starting, so a turn that
+    /// begins beside its start, such as a kept message's at the platform's
+    /// start, runs once the Server answers. A Stop ends the wait.
     async fn definition_once_up(
         &self,
         state: &SessionState,
@@ -1338,7 +1338,13 @@ impl Harness {
                 self.ports
                     .models
                     .resolve(&state.created.app, &agent.agent, state.model.as_deref());
-            if card.is_ok() || !self.ports.models.server_starting() {
+            let waits = card.is_err()
+                && self.ports.models.awaits_server(
+                    &state.created.app,
+                    &agent.agent,
+                    state.model.as_deref(),
+                );
+            if !waits {
                 return card.map(|card| (agent, card));
             }
             tokio::select! {
