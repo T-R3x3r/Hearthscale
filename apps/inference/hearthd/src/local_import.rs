@@ -95,6 +95,15 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
     if info.architecture == "clip" {
         bail!("This file is a multimodal projector. Choose its language model first and add this file as the projector");
     }
+    // NeMo's converter names a speech recognition GGUF's architecture `asr`,
+    // and its runtime reads the model from one file.
+    if info.architecture == "asr" {
+        anyhow::ensure!(
+            info.split_count.unwrap_or(1) == 1,
+            "A speech recognition GGUF must be one file"
+        );
+        return Ok(("nemo-speech", "transcription"));
+    }
     if let Some(role @ ("draft-eagle3" | "draft-dflash" | "draft-dspark")) = info.draft_type {
         return Ok(("llama.cpp", role));
     }

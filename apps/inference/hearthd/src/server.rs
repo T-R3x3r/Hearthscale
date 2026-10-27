@@ -411,7 +411,7 @@ async fn local_models_import(
 
 /// The language models other apps keep on this computer.
 async fn local_models_elsewhere(State(state): State<SharedState>) -> Response {
-    match tokio::task::spawn_blocking(move || state.elsewhere()).await {
+    match tokio::task::spawn_blocking(move || crate::elsewhere::found(&state.models())).await {
         Ok(Ok(found)) => Json(found).into_response(),
         Ok(Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),

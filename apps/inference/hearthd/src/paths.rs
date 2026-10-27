@@ -108,6 +108,14 @@ pub fn plans_dir() -> PathBuf {
     data_dir().join("plans")
 }
 
+/// The folder this program runs from.
+fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_default()
+}
+
 /// The daemon's own directory, which carries the release's catalogue: the
 /// Cargo profile directory in a checkout, and
 /// `resources/inference` in an installed tree — inside
@@ -118,10 +126,7 @@ pub fn plans_dir() -> PathBuf {
 /// from `usr/bin`, and Tauri's bundler puts its resources in
 /// `usr/lib/<product name>`.
 pub fn bundle_root() -> PathBuf {
-    let dir = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_default();
+    let dir = exe_dir();
     #[cfg(target_os = "macos")]
     if dir.file_name().is_some_and(|name| name == "MacOS")
         && dir
@@ -144,10 +149,7 @@ pub fn bundle_root() -> PathBuf {
 /// Whether this program is the copy the Hearthscale app carries, in the
 /// app's `resources/inference`: the app starts that Server itself.
 pub fn in_client() -> bool {
-    let dir = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_default();
+    let dir = exe_dir();
     dir.file_name().is_some_and(|name| name == "inference")
         && dir
             .parent()

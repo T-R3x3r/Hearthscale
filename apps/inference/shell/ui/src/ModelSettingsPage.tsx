@@ -164,10 +164,10 @@ export function ModelSettingsPage({
       return next;
     });
   };
-  const inherited = (section: Section, key: string) => {
+  const inherited = (section: Section, key: string, unset = 'Auto') => {
     const value = document?.catalog[section] as Record<string, unknown> | undefined;
     if (typeof value?.[key] === 'boolean') return value[key] ? 'On' : 'Off';
-    return value?.[key] === undefined ? 'Auto' : String(value[key]);
+    return value?.[key] === undefined ? unset : String(value[key]);
   };
   const unavailable = (section: Section, key: string) =>
     document?.unavailableSettings[`${section}.${key}`];
@@ -235,6 +235,7 @@ export function ModelSettingsPage({
     options: { value: string; label: string }[],
     help?: string,
     disabled = false,
+    unset?: string,
   ) => {
     const current = String(
       (settings?.[section] as Record<string, unknown> | undefined)?.[String(key)] ?? '',
@@ -253,7 +254,7 @@ export function ModelSettingsPage({
             disabled={pending || disabled || (!!reason && !current)}
             value={current}
             options={[
-              { value: '', label: `Default (${inherited(section, String(key))})` },
+              { value: '', label: `Default (${inherited(section, String(key), unset)})` },
               ...allowed,
               ...(current && !allowed.some((option) => option.value === current)
                 ? [
@@ -521,6 +522,7 @@ export function ModelSettingsPage({
     (entry) => entry.role === 'adapter' && installedIds.includes(entry.id),
   );
   const effectiveDraftModel = settings?.load?.draftModel ?? document?.catalog.load?.draftModel;
+  const effectiveLoraAdapter = settings?.load?.loraAdapter ?? document?.catalog.load?.loraAdapter;
   const languageUnavailable = document?.unavailableSettings['audio.language'];
   const contextShiftUnavailable = document?.unavailableValues['load.contextShift']?.['true'];
   const estimateText =
@@ -759,19 +761,25 @@ export function ModelSettingsPage({
                             </>
                           )}
                       </SettingsCard>
-                      <SettingsSection>LoRA adapter</SettingsSection>
-                      <SettingsCard>
-                        {choice(
-                          'load',
-                          'loraAdapter',
-                          'Adapter',
-                          adapterOptions.map((entry) => ({
-                            value: entry.id,
-                            label: [entry.name, entry.quantization].filter(Boolean).join(' '),
-                          })),
-                          'The model loads with this LoRA adapter applied. The adapter must be made for this model’s architecture.',
-                        )}
-                      </SettingsCard>
+                      {(adapterOptions.length > 0 || effectiveLoraAdapter) && (
+                        <>
+                          <SettingsSection>LoRA adapter</SettingsSection>
+                          <SettingsCard>
+                            {choice(
+                              'load',
+                              'loraAdapter',
+                              'Adapter',
+                              adapterOptions.map((entry) => ({
+                                value: entry.id,
+                                label: [entry.name, entry.quantization].filter(Boolean).join(' '),
+                              })),
+                              'The model loads with this LoRA adapter applied. The adapter must be made for this model’s architecture.',
+                              false,
+                              'None',
+                            )}
+                          </SettingsCard>
+                        </>
+                      )}
                     </>
                   )}
                   <SettingsSection

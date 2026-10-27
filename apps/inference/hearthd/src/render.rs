@@ -69,7 +69,7 @@ impl Kind {
 }
 
 /// Which jobs go first: the ones a person waits on, then the batch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Priority {
     Interactive,
@@ -152,7 +152,7 @@ pub struct Job {
     pub output: Option<Vec<u8>>,
     cancel: bool,
     memory: Option<crate::contract::MemoryPlan>,
-    pub priority: Priority,
+    priority: Priority,
 }
 
 impl Job {

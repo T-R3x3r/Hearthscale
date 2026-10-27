@@ -19,6 +19,7 @@ import type { CatalogModel } from '@hearthscale/contract';
 import { get, post } from '../daemon.ts';
 import {
   countdown,
+  isTextRole,
   RENDER_KIND_LABELS,
   renderLabel,
   tokens,
@@ -185,17 +186,19 @@ export function LoadedPage({
                 >
                   <GearGlyph size={15} />
                 </IconButton>
-                <span className="hs-tipwrap">
-                  <Toggle
-                    aria-label={`Keep ${model.label} loaded`}
-                    checked={model.instance?.pinned ?? false}
-                    disabled={pending !== null || model.state === 'loading'}
-                    onChange={(pinned) =>
-                      void run(model.id, `/local/models/${model.id}/pin`, { pinned })
-                    }
-                  />
-                  <Tip title="Keep loaded" sub="Prevent automatic unloading when idle." />
-                </span>
+                {isTextRole(model.role) && (
+                  <span className="hs-tipwrap">
+                    <Toggle
+                      aria-label={`Keep ${model.label} loaded`}
+                      checked={model.instance?.pinned ?? false}
+                      disabled={pending !== null || model.state === 'loading'}
+                      onChange={(pinned) =>
+                        void run(model.id, `/local/models/${model.id}/pin`, { pinned })
+                      }
+                    />
+                    <Tip title="Keep loaded" sub="Prevent automatic unloading when idle." />
+                  </span>
+                )}
                 <SettingsButton
                   disabled={pending !== null || model.state === 'loading'}
                   onClick={() => void run(model.id, '/local/models/unload', { id: model.id })}

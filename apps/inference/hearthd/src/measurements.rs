@@ -5,9 +5,8 @@
 //! file name or path. The broker reads load times from it, and the reports
 //! a person may choose to share are built from it.
 
-use std::io::Write;
-
 use std::collections::BTreeMap;
+use std::io::Write;
 
 use serde::{Deserialize, Serialize};
 

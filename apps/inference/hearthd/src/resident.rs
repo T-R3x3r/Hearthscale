@@ -26,8 +26,7 @@ use crate::library::{self, ModelRecord};
 use crate::memory::{Claim, Holder, Need};
 use crate::state::{Admission, AppState, SharedState};
 
-/// The longest an engine takes to answer once spawned: a first start
-/// builds the graphics backend's shader cache.
+/// The longest an engine takes to answer once spawned.
 const START: Duration = Duration::from_secs(180);
 
 /// How long an engine start waits for busy models to free the memory it
@@ -96,7 +95,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn url(&self, path: &str) -> String {
+    fn url(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
     }
 
@@ -109,7 +108,7 @@ impl Engine {
         )
     }
 
-    pub fn bearer(&self) -> String {
+    fn bearer(&self) -> String {
         format!("Bearer {}", self.key)
     }
 
@@ -412,24 +411,23 @@ impl Drop for Reserved<'_> {
 }
 
 /// Takes the engine's memory from the broker, waiting while busy models
-/// hold it; answers the grant and what the engine may take on each
-/// device.
-async fn reserve<'a>(
+/// hold it; answers the grant and the need it was granted on.
+async fn reserve<'a, 'n>(
     state: &'a SharedState,
     model: &ModelRecord,
     name: &str,
-    needs: &[Need],
-) -> Result<(Reserved<'a>, BTreeMap<String, u64>)> {
+    needs: &'n [Need],
+) -> Result<(Reserved<'a>, &'n Need)> {
     let ledger = format!("resident:{}", model.id);
     let since = Instant::now();
     loop {
         let freed = state.memory_freed();
         match state.reserve_resident(&ledger, name, needs).await? {
-            Admission::Load(budget) => return Ok((Reserved { state, ledger }, budget)),
-            Admission::Wait(reason) if since.elapsed() > MEMORY_WAIT => {
+            (Admission::Load(_), need) => return Ok((Reserved { state, ledger }, need)),
+            (Admission::Wait(reason), _) if since.elapsed() > MEMORY_WAIT => {
                 return Err(fail("model_unavailable", reason));
             }
-            Admission::Wait(_) => {
+            (Admission::Wait(_), _) => {
                 let _ = tokio::time::timeout(Duration::from_secs(5), freed).await;
             }
         }
@@ -437,9 +435,9 @@ async fn reserve<'a>(
 }
 
 /// Starts a model's engine under the broker's grant and waits until it
-/// answers. The engine keeps a whole model on one device, so it runs on
-/// the graphics device only where the grant holds all its weights there.
-/// The grant stays in the ledger until the caller has placed the engine.
+/// answers, on the graphics device where the granted need is the one
+/// with its weights there. The grant stays in the ledger until the caller
+/// has placed the engine.
 async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engine, Reserved<'a>)> {
     let weights = library::asset_path(model, "weights")
         .with_context(|| format!("{} requires a weights asset", model.id))?;
@@ -450,16 +448,8 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
         .selected_binary(&model.engine)?;
     let name = state.label(model);
     let (needs, build) = needs_of(state, model)?;
-    let (reserved, budget) = reserve(state, model, &name, &needs).await?;
-    let on_device = needs.first().filter(|need| {
-        !need.devices.is_empty()
-            && need
-                .devices
-                .iter()
-                .all(|(device, mib)| budget.get(device).copied().unwrap_or(0) >= *mib)
-    });
-    let need = on_device.unwrap_or(&needs[needs.len() - 1]);
-    let spawned = spawn(&state.http, &binary, &weights, on_device.is_some()).await?;
+    let (reserved, need) = reserve(state, model, &name, &needs).await?;
+    let spawned = spawn(&state.http, &binary, &weights, !need.devices.is_empty()).await?;
     let (graphics, system) = spawned.process.held();
     tracing::info!(
         "{} started on {build} in {:.1} s, port {}",

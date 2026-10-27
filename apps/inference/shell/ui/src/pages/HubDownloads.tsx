@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { isDraftRole, type CatalogModel, type InstallPlan } from '@hearthscale/contract';
+import {
+  isAuxiliaryRole,
+  isDraftRole,
+  type CatalogModel,
+  type InstallPlan,
+} from '@hearthscale/contract';
 import {
   ModelDetails,
   ModelFit,
@@ -210,7 +215,7 @@ function CompanionPicker({
 
 function preferredVariant(candidates: Candidate[]): string {
   const available = candidates.filter((candidate) => candidate.verifiable && !candidate.reason);
-  const primary = available.filter((candidate) => !candidate.role.startsWith('draft-'));
+  const primary = available.filter((candidate) => !isAuxiliaryRole(candidate.role));
   return (
     (
       primary.find((candidate) => /^(?:UD-)?Q4_K(?:_M)?$/i.test(candidate.quantization)) ??
@@ -436,7 +441,7 @@ export function HubDownloads({
               options={downloadListing!.candidates.map((candidate) => ({
                 value: candidate.path,
                 label: [
-                  candidate.role.startsWith('draft-') ? roleLabel(candidate.role) : null,
+                  isAuxiliaryRole(candidate.role) ? roleLabel(candidate.role) : null,
                   formatLabel(candidate.format),
                   candidate.quantization,
                   sizeWords(candidate.sizeBytes),

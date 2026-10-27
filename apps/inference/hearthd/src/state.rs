@@ -2292,15 +2292,15 @@ impl AppState {
     }
 
     /// Asks the broker for a resident engine's memory under the load lock,
-    /// as a model's load does. A granted engine holds its claim in the
-    /// ledger under `id`, as a busy holder, until `release_job` once it has
-    /// started.
-    pub async fn reserve_resident(
+    /// as a model's load does; answers the decision and the need it was
+    /// taken on. A granted engine holds its claim in the ledger under `id`,
+    /// as a busy holder, until `release_job` once it has started.
+    pub async fn reserve_resident<'a>(
         &self,
         id: &str,
         name: &str,
-        needs: &[crate::memory::Need],
-    ) -> Result<Admission> {
+        needs: &'a [crate::memory::Need],
+    ) -> Result<(Admission, &'a crate::memory::Need)> {
         let _load = self.loads.lock().await;
         let _plan = self.residency.lock().await;
         let listed = self.engines.lock().unwrap().devices.clone();
@@ -2315,7 +2315,7 @@ impl AppState {
         if let Admission::Load(budget) = &admission {
             self.hold_grant(id, name, need, granted(need, budget));
         }
-        Ok(admission)
+        Ok((admission, need))
     }
 
     /// The plan of a media job that runs one at a time: every text model
@@ -3704,11 +3704,6 @@ impl AppState {
         Ok(())
     }
 
-    /// The language models other apps keep on this computer.
-    pub fn elsewhere(&self) -> Result<Vec<crate::elsewhere::Found>> {
-        crate::elsewhere::found(&self.models())
-    }
-
     /// Adds a model another app keeps to the library, run where it lies;
     /// answers its row. A file the library runs already is refused.
     pub fn link(&self, path: &std::path::Path) -> Result<ModelRecord> {
@@ -3796,8 +3791,9 @@ fn granted(need: &crate::memory::Need, budget: &BTreeMap<String, u64>) -> Claim 
     }
 }
 
-/// The broker's decision on a resident engine: on the first of its needs
-/// that loads now in full, else on its last.
+/// The broker's decision on a resident engine, which keeps a whole model
+/// on one device: on the first of its needs that loads now in full, else
+/// on its last.
 fn resident_decision<'a>(
     snapshot: &crate::memory::probe::Snapshot,
     limits: &crate::memory::Limits,

@@ -296,11 +296,16 @@ fn close(state: &SharedState, stream: &Arc<Stream>, open: Open) {
 }
 
 /// Takes the sound of a stream the Server cuts: frames it, opens and
-/// closes segments, and starts their transcriptions.
+/// closes segments, and starts their transcriptions. Sound that comes
+/// once the stream has ended is dropped, so no segment opens after its
+/// last one.
 fn hear(state: &SharedState, stream: &Arc<Stream>, bytes: &[u8]) {
     let mut closed = Vec::new();
     {
         let mut cut = stream.cut();
+        if cut.ended {
+            return;
+        }
         let samples = bytes
             .chunks_exact(2)
             .map(|pair| i16::from_le_bytes([pair[0], pair[1]]));

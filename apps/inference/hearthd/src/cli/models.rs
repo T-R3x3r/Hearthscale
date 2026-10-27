@@ -146,12 +146,13 @@ pub fn installed(model: &CatalogModel) -> bool {
     !matches!(model.state, State::Absent | State::Downloading)
 }
 
-/// A language model that is not in memory. Draft weights load only beside
-/// the model they speed up.
+/// A language model that is not in memory. Draft weights and LoRA
+/// adapters load only beside the model they serve.
 pub fn loadable(model: &CatalogModel) -> bool {
     matches!(model.state, State::Present | State::Failed)
         && hearthd::library::text_role(&model.role)
         && !model.role.starts_with("draft-")
+        && model.role != "adapter"
 }
 
 pub fn unloadable(model: &CatalogModel) -> bool {
