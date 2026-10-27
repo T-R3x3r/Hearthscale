@@ -7773,9 +7773,12 @@ a.hs-docs-card:hover {
   box-shadow: var(--shadow-pop);
 }
 
+/* The strip clips to the card's corners itself: a cover drawn on a layer of
+   its own is not cut by the corners of the box around the scroller. */
 .hs-market-feature-track {
   display: flex;
   overflow-x: auto;
+  clip-path: inset(0 round var(--r-card));
   scroll-snap-type: x mandatory;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
