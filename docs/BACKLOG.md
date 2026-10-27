@@ -67,6 +67,11 @@ person's decision or on a step outside the repository.
   writes as its app declares them, for every site alike, with no question; a
   card on the tab must let the person allow one for that site, as a browser
   asks.
+- **A listener on a model program's own port.** `environment.listen`
+  refuses 7283, 11434 and 1234, where the Hearthscale Server, Ollama and LM
+  Studio serve by default, but not a port that `OLLAMA_HOST` or LM Studio's
+  settings name; an app that listens on that port while the program is off
+  takes the requests the platform sends to it, prompts included.
 - **CSS escapes in the theme lint.** Neither copy of the lint
   (`checkThemeFiles` in `packages/contract`, which the Marketplace scan and
   the client's theme install use, and `hearthscale pack`) decodes CSS
@@ -159,6 +164,11 @@ person's decision or on a step outside the repository.
   the transcript marks where it changes; a change while a turn runs shows
   only from the next turn, though the calls after it ran at the new level.
 
+## First-party apps, in their own repositories
+
+- **Diff after a repository is chosen.** After Choose a repository, the
+  Diff view does not show the chosen repository until its tab opens again.
+
 ## Next platform layers
 
 - **Remote surfaces beyond the command line.** A paired computer drives
@@ -200,10 +210,17 @@ person's decision or on a step outside the repository.
 
 ## Client and design system
 
-- **Hands-free conversation.** Dictation ends at a press or after 30 s of
-  silence and leaves its words in the composer; a conversation by voice
-  needs the end of a spoken turn to send the message, and the answer
-  spoken back.
+- **One wheel step up from the end of a transcript.** The first step of a
+  smooth wheel scroll lies within 40 px of the end, so the transcript
+  follows the end again, and the next words of a reply take the view back
+  there; two steps or more stop following.
+- **The first prompt of a new conversation at the top.** A conversation
+  gets its id after its first message is sent, and the change of id sets
+  the transcript to follow the end, so the first prompt is not held at the
+  top of the view as every later one is.
+- **Hands-free conversation.** Dictation ends at a press, a typed key, a
+  send or 30 s of silence; a conversation by voice needs the end of a
+  spoken turn to send the message, and the answer spoken back.
 - **Dictation into other programs.** Dictation writes into the composer;
   dictating into any program needs typing into other programs on Windows
   and macOS, the caret's place for the words heard so far, and a key-up
@@ -218,6 +235,12 @@ person's decision or on a step outside the repository.
 
 ## Code and tooling
 
+- **One home for the names `hearthd` and the installer share.** `hearthd`
+  writes the product folder, the platform's folder, its discovery file
+  `hearthp.json` and the shared folder as literals in `paths.rs`, and the
+  installer the inference token's keychain entry in `setup.rs`, as copies
+  of the constants in the platform's `names.rs` and `hearthd`'s
+  `contract.rs`, which their Cargo workspaces do not read.
 - **The Windows sandbox without a helper executable.** The fence starts
   every fenced command through `srt-win.exe`; the platform calls the system
   itself in its place, and no copy of the helper is placed.
@@ -279,7 +302,7 @@ person's decision or on a step outside the repository.
   (Windows 11 with the August or September 2026 update) gives each
   process its own folders with no change to any file's permissions and
   no elevated step, which would replace `srt-win`, its sandbox account
-  and its one-time folder walk. Git Bash does not start inside it yet
+  and its one-time folder walk. Git Bash does not start inside it
   (microsoft/mxc#1061), and it runs on no Windows 10. It waits on that
   fix or on a person's choice of another shell for agent commands on
   Windows, and on a person's yes to that version floor; a spike of 2 to
@@ -312,8 +335,8 @@ person's decision or on a step outside the repository.
   `install-hearthd.sh` names a macOS archive no leg builds.
 - **whisper.cpp on a Mac.** whisper.cpp publishes no macOS binary in its
   releases (only an xcframework), so `engine-set.json` has no
-  `darwin-arm64` whisper.cpp row; a Mac transcribes only the ONNX Whisper
-  models that sherpa-onnx runs.
+  `darwin-arm64` whisper.cpp row; a Mac runs Whisper models only in the
+  ONNX form that sherpa-onnx runs.
 - **vLLM and MLX as runtimes.** Designed as managed-Python packages
   with the one-process-per-model server shape; nothing is written, for want
   of a Linux NVIDIA box and a Mac.
@@ -344,10 +367,10 @@ person's decision or on a step outside the repository.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The site, the
   documentation, the Marketplace's migrations, the store's live pages, the
   usage events' route, the usage dashboard and the device-link page of
-  `main` are not deployed. Until then the live api answers 404 to the usage
-  events, which 0.2.0 keeps in its queues, and to the weekly reports, which
-  its Server drops; and its directory names no account usage id, so a
-  0.2.0 that signs in shows "Your computers are not available right now."
+  `main` are not deployed. The live api answers 404 to the usage events,
+  which 0.2.0 keeps in its queues, and to the weekly reports, which its
+  Server drops; and its directory names no account usage id, so a 0.2.0
+  that signs in shows "Your computers are not available right now."
 - **Google sign-in on the apex.** The Google OAuth client's redirect URI for
   `hearthscale.com` and a verified consent screen are not confirmed.
 - **The GitHub connector.** The OAuth device authorization grant is

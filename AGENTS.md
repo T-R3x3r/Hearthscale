@@ -15,8 +15,9 @@ built, and the only planning document.
 Two workflows: `.github/workflows/deploy.yml` ships the site and the api only
 when it is dispatched by hand — a push to `main` deploys nothing — and
 `.github/workflows/release.yml` builds and publishes a release when a
-`v*.*.*` tag is pushed. **Neither runs tests.** Nothing is checked
-automatically; run the commands below yourself.
+`v*.*.*` tag is pushed, or when it is dispatched by hand with a version and
+the share of installs its update reaches first. **Neither runs tests.**
+Nothing is checked automatically; run the commands below yourself.
 
 ## Code principles
 
@@ -188,8 +189,9 @@ apps/
   api/         Express — the cloud service: sign-in and the account, the
                device directory and link approval, the Marketplace's
                registry, scan, verified builds and catalogue, the enterprise
-               and feedback inboxes, the usage events and the usage dashboard
-               at the `admin.` host, and the site from `FRONTEND_DIST` with
+               and feedback inboxes, the usage events, the Servers'
+               performance reports and the usage dashboard at the
+               `admin.` host, and the site from `FRONTEND_DIST` with
                the store's pages rendered live.
   landing/     hearthscale.com with its cookieless analytics, the account
                and device-link approval pages, and the documentation under
@@ -208,9 +210,9 @@ packages/
                parts, built from `packages/ui`; the view host serves the
                same build.
 tools/         Person-run scripts: release/ (the version stamp, the resources
-               link and staging, the catalogue staging, the Windows package,
-               the mock update server, a local release rehearsal, the
-               staged rollout),
+               staging, the catalogue staging, the Windows package, the mock
+               update server, a local release rehearsal, the staged
+               rollout),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
                failure paths of compaction and of a stream cut short) and
                mock-posthog.mjs (a stand-in for PostHog's capture and query

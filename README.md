@@ -15,8 +15,9 @@ Three programs in two downloads, any of which may run on another machine:
   and the tiles, the chat, the cards, the settings, the onboarding and the
   documentation, and hosts each app's views and web pages.
 - **The inference Server** (`apps/inference`, Rust, inside a Tauri shell):
-  five runtime families in router or job shape, the model library, plans
-  that install a runtime with a model, forks, iroh pairing and a dashboard.
+  six runtime families in router, resident or job shape, the model library,
+  plans that install a runtime with a model, forks, iroh pairing and a
+  dashboard.
 - **The cloud service** (`apps/api`): accounts, the device directory, the
   marketplace and its scan, and the site with its documentation
   (`apps/landing`).
