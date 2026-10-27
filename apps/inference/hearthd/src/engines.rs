@@ -490,6 +490,23 @@ impl Engines {
         self.rows.iter().find(|r| selection_name(&r.spec) == *name)
     }
 
+    /// A family's selected build: its name, what its files take in MiB,
+    /// and the graphics device it computes on, none for a CPU build.
+    pub fn selected_build(&self, kind: &str) -> Result<(String, u64, Option<String>)> {
+        let row = self
+            .selected_row(kind)
+            .ok_or_else(|| fail("engine_absent", format!("No {kind} build is selected")))?;
+        let device = if row.spec.gpu.framework == "CPU" {
+            None
+        } else {
+            self.devices
+                .iter()
+                .find(|device| !device.id.starts_with("CPU"))
+                .map(|device| device.id.clone())
+        };
+        Ok((selection_name(&row.spec), row.installed_mib(), device))
+    }
+
     /// The executable the daemon runs for an engine kind, or the coded
     /// failure that says why it cannot.
     pub fn selected_binary(&self, kind: &str) -> Result<PathBuf> {

@@ -531,7 +531,7 @@ pub async fn approve(state: &SharedState, digest: &str) -> Result<Plan> {
         .record_fork(&plan.runtime.engine, &plan.runtime.repo);
     let started = forked.and_then(|()| {
         if plan.install {
-            state.request_engine(plan.runtime.clone(), false)?;
+            state.request_engine(plan.runtime.clone())?;
         }
         state.start_download(plan.model.clone())
     });

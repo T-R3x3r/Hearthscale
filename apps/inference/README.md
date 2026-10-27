@@ -234,8 +234,8 @@ or `~/.cache`). **Use in place** writes a row of source kind `elsewhere`
 whose file names its path (`ModelFile.at`); the Server reads the file there
 and never writes or removes it, and a delete removes only the row. A path
 the runtime preset cannot carry (`#`, `;`, a line break, a space at an
-edge) is refused at the link. Once the other app no longer keeps the file,
-the row is `unavailable` with the app's name and the path, the window
+edge) is refused at the link. When the other app's file is gone, the row
+is `unavailable` with the app's name and the path, the window
 offers only Delete, and a pull of the row is refused.
 
 A LoRA adapter is a row of role `adapter`: a GGUF whose `general.type` is
@@ -261,8 +261,8 @@ transcription, which `/control/renders` submits and follows and the
 OpenAI routes under `/v1/images` and `/v1/audio` also feed; on each lane
 the interactive jobs, which the OpenAI routes and a request that says so
 make, run before the batch. `streams.rs` serves the transcription streams
-under `/v1/audio/transcriptions/streams`: it cuts the sound it takes at
-pauses and runs each segment, and the open segment every 1.5 s, as an
+under `/v1/audio/transcriptions/streams`: on a model that does not stream,
+it cuts the sound it takes at pauses and runs each segment as an
 interactive job. The local
 plane (`/local/*`) is loopback only and needs the install token: runtimes,
 plans, settings, grants, account linking, logs. `diagnostics.rs` keeps a

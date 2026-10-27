@@ -2,10 +2,14 @@
 //! loopback port with a key of its own when a request first needs the
 //! model, held in the memory broker beside the loaded models, and stopped
 //! once it has been idle past the keep-alive, when the broker needs its
-//! memory, and as the Server stops. `nemo-speech serve` is the one resident
-//! family: it transcribes a whole WAV on `/v1/audio/transcriptions`, and
-//! sound as it comes on the realtime WebSocket of
-//! `/v1/audio/transcriptions/realtime`.
+//! memory, when its family's build changes, and as the Server stops.
+//! `nemo-speech serve` is the one resident family: it transcribes a whole
+//! WAV on `/v1/audio/transcriptions`, and sound as it comes on the realtime
+//! WebSocket of `/v1/audio/transcriptions/realtime`.
+//!
+//! A use of an engine is taken under the residency lock, so an engine the
+//! broker weighed as idle stays idle while its decision runs, and only an
+//! engine nobody uses stops before the Server does.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -20,7 +24,7 @@ use serde::Deserialize;
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::memory::{Claim, Holder, Need};
-use crate::state::{Admission, SharedState};
+use crate::state::{Admission, AppState, SharedState};
 
 /// The longest an engine takes to answer once spawned: a first start
 /// builds the graphics backend's shader cache.
@@ -30,16 +34,54 @@ const START: Duration = Duration::from_secs(180);
 /// needs.
 const MEMORY_WAIT: Duration = Duration::from_secs(120);
 
-/// One running engine.
+/// An engine process, ended with its descendants when dropped.
+struct Process(Option<Child>);
+
+impl Process {
+    fn alive(&mut self) -> bool {
+        self.0
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    }
+
+    /// What the process holds now, in MiB: graphics memory, then system
+    /// memory.
+    fn held(&self) -> (Option<u64>, Option<u64>) {
+        let Some(child) = &self.0 else {
+            return (None, None);
+        };
+        let mut watch = crate::memory::probe::Watch::new(child.id());
+        watch.sample(child);
+        (watch.peak(child).graphics_mib, watch.system_mib())
+    }
+
+    /// Ends the process where it still runs, and forgets it.
+    fn end(&mut self) {
+        let Some(mut child) = self.0.take() else {
+            return;
+        };
+        let pid = child.id();
+        if matches!(child.try_wait(), Ok(None)) {
+            crate::supervise::kill(pid);
+            let _ = child.wait();
+        }
+        crate::supervise::release(pid);
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+/// One running engine; its process ends with the last reference to it.
 pub struct Engine {
     model: String,
     name: String,
     port: u16,
     key: String,
-    /// The model's encoder keeps a cache across stretches of sound, so the
-    /// engine transcribes sound as it comes.
-    pub streams: bool,
-    child: Mutex<Child>,
+    process: Mutex<Process>,
     users: AtomicUsize,
     last_used: Mutex<Instant>,
     started: Instant,
@@ -48,7 +90,7 @@ pub struct Engine {
     /// How long the start took, which a reload costs again.
     start_seconds: f64,
     weights_mib: u64,
-    claim: Mutex<Claim>,
+    claim: Claim,
     /// The last line the engine printed, for the reason it stopped.
     last_line: Arc<Mutex<String>>,
 }
@@ -72,23 +114,23 @@ impl Engine {
     }
 
     fn alive(&self) -> bool {
-        matches!(self.child.lock().unwrap().try_wait(), Ok(None))
+        self.process.lock().unwrap().alive()
     }
 
-    fn stop(&self) {
-        let mut child = self.child.lock().unwrap();
-        let pid = child.id();
-        crate::supervise::kill(pid);
-        let _ = child.wait();
-        crate::supervise::release(pid);
+    fn idle(&self) -> bool {
+        self.users.load(Ordering::Acquire) == 0
+    }
+
+    fn reason(&self) -> String {
+        self.last_line.lock().unwrap().clone()
     }
 
     fn holder(&self, held: &HashMap<u16, u64>) -> Holder {
         Holder {
             id: self.model.clone(),
             name: self.name.clone(),
-            claim: self.claim.lock().unwrap().clone(),
-            busy: self.users.load(Ordering::Acquire) > 0,
+            claim: self.claim.clone(),
+            busy: !self.idle(),
             pinned: false,
             idle_seconds: self.last_used.lock().unwrap().elapsed().as_secs(),
             resident_seconds: self.started.elapsed().as_secs(),
@@ -100,21 +142,26 @@ impl Engine {
 }
 
 /// A use of a running engine; the engine counts as idle from the moment
-/// the last use ends.
-pub struct Lease(Arc<Engine>);
+/// the last use ends, which wakes the loads that wait for memory.
+pub struct Lease {
+    engine: Arc<Engine>,
+    state: SharedState,
+}
 
 impl std::ops::Deref for Lease {
     type Target = Engine;
 
     fn deref(&self) -> &Engine {
-        &self.0
+        &self.engine
     }
 }
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        *self.0.last_used.lock().unwrap() = Instant::now();
-        self.0.users.fetch_sub(1, Ordering::AcqRel);
+        *self.engine.last_used.lock().unwrap() = Instant::now();
+        if self.engine.users.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.state.wake_loads();
+        }
     }
 }
 
@@ -124,6 +171,22 @@ impl Drop for Lease {
 struct Slot {
     starting: tokio::sync::Mutex<()>,
     engine: Mutex<Option<Arc<Engine>>>,
+}
+
+impl Slot {
+    /// The engine with one more use, where its process still runs; an
+    /// engine that stopped by itself is let go.
+    fn take_use(&self) -> Option<Arc<Engine>> {
+        let mut slot = self.engine.lock().unwrap();
+        let engine = slot.clone()?;
+        if !engine.alive() {
+            tracing::warn!("{}'s engine had stopped: {}", engine.model, engine.reason());
+            *slot = None;
+            return None;
+        }
+        engine.users.fetch_add(1, Ordering::AcqRel);
+        Some(engine)
+    }
 }
 
 #[derive(Default)]
@@ -136,10 +199,20 @@ impl Residents {
         self.slots.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn slot(&self, model: &str) -> Option<Arc<Slot>> {
+        self.slots().get(model).cloned()
+    }
+
+    fn every_slot(&self) -> Vec<Arc<Slot>> {
+        self.slots().values().cloned().collect()
+    }
+
+    /// The engines whose process still runs.
     fn running(&self) -> Vec<Arc<Engine>> {
-        self.slots()
-            .values()
+        self.every_slot()
+            .iter()
             .filter_map(|slot| slot.engine.lock().unwrap().clone())
+            .filter(|engine| engine.alive())
             .collect()
     }
 
@@ -157,127 +230,202 @@ impl Residents {
             .collect()
     }
 
+    /// How many requests use the running engines now.
+    pub fn uses(&self) -> u32 {
+        self.running()
+            .iter()
+            .map(|engine| engine.users.load(Ordering::Acquire) as u32)
+            .sum()
+    }
+
     /// A model's running engine: when it started, in seconds since the
     /// Unix epoch, and how long it has been idle, none while it is used.
     pub fn instance(&self, model: &str) -> Option<(u64, Option<u64>)> {
-        let slot = self.slots().get(model).cloned()?;
-        let engine = slot.engine.lock().unwrap().clone()?;
-        let idle = (engine.users.load(Ordering::Acquire) == 0)
+        let engine = self
+            .slot(model)?
+            .engine
+            .lock()
+            .unwrap()
+            .clone()
+            .filter(|engine| engine.alive())?;
+        let idle = engine
+            .idle()
             .then(|| engine.last_used.lock().unwrap().elapsed().as_secs());
         Some((engine.started_at, idle))
     }
 
-    /// Stops a model's engine; answers whether one ran.
-    pub fn stop(&self, model: &str) -> bool {
-        let Some(slot) = self.slots().get(model).cloned() else {
-            return false;
-        };
-        let Some(engine) = slot.engine.lock().unwrap().take() else {
-            return false;
-        };
-        engine.stop();
-        true
+    /// Whether a model's engine is in use or starting.
+    pub fn busy(&self, model: &str) -> bool {
+        self.slot(model).is_some_and(|slot| {
+            slot.starting.try_lock().is_err()
+                || slot
+                    .engine
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|engine| !engine.idle())
+        })
     }
 
-    /// Stops every engine nobody has used past the keep-alive; answers
-    /// whether one stopped.
+    /// Stops the engines nobody uses of the models `pick` names; answers
+    /// whether one stopped. Callers hold the residency lock.
+    pub fn stop_idle(&self, pick: impl Fn(&str) -> bool) -> bool {
+        let slots: Vec<Arc<Slot>> = self
+            .slots()
+            .iter()
+            .filter(|(model, _)| pick(model))
+            .map(|(_, slot)| slot.clone())
+            .collect();
+        let stopped: Vec<Arc<Engine>> = slots
+            .iter()
+            .filter_map(|slot| {
+                let mut engine = slot.engine.lock().unwrap();
+                if engine.as_ref().is_some_and(|engine| engine.idle()) {
+                    engine.take()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        !stopped.is_empty()
+    }
+
+    /// Stops every engine nobody has used past the keep-alive, and lets go
+    /// of every engine that stopped by itself; answers whether one went.
+    /// Callers hold the residency lock.
     pub fn sweep(&self, keep_alive: Duration) -> bool {
-        let mut stopped = false;
-        for engine in self.running() {
-            let idle = engine.users.load(Ordering::Acquire) == 0
-                && engine.last_used.lock().unwrap().elapsed() > keep_alive;
-            if idle {
-                tracing::info!("{} idle past keep-alive; stopping its engine", engine.model);
-                stopped |= self.stop(&engine.model);
+        let gone: Vec<Arc<Engine>> = self
+            .every_slot()
+            .iter()
+            .filter_map(|slot| {
+                let mut engine = slot.engine.lock().unwrap();
+                let go = match engine.as_ref() {
+                    Some(running) if !running.alive() => {
+                        tracing::warn!("{}'s engine stopped: {}", running.model, running.reason());
+                        true
+                    }
+                    Some(running)
+                        if running.idle()
+                            && running.last_used.lock().unwrap().elapsed() > keep_alive =>
+                    {
+                        tracing::info!(
+                            "{} idle past keep-alive; stopping its engine",
+                            running.model
+                        );
+                        true
+                    }
+                    _ => false,
+                };
+                if go {
+                    engine.take()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        !gone.is_empty()
+    }
+
+    /// Ends every engine now, used or not.
+    pub fn stop_all(&self) {
+        for slot in self.every_slot() {
+            if let Some(engine) = slot.engine.lock().unwrap().take() {
+                engine.process.lock().unwrap().end();
             }
         }
-        stopped
     }
 
-    pub fn stop_all(&self) {
-        let models: Vec<String> = self.slots().keys().cloned().collect();
-        for model in models {
-            self.stop(&model);
-        }
-    }
-
-    /// A use of the model's engine, which starts it where none runs.
+    /// A use of the model's engine, which starts it where none runs. A
+    /// render that holds the device refuses it, as it refuses a turn.
     pub async fn hold(&self, state: &SharedState, model: &ModelRecord) -> Result<Lease> {
         let slot = self.slots().entry(model.id.clone()).or_default().clone();
         let _start = slot.starting.lock().await;
-        let running = slot.engine.lock().unwrap().clone();
-        if let Some(engine) = running {
-            if engine.alive() {
-                engine.users.fetch_add(1, Ordering::AcqRel);
-                return Ok(Lease(engine));
+        {
+            let _plan = state.residency.lock().await;
+            state.admit()?;
+            if let Some(engine) = slot.take_use() {
+                return Ok(Lease {
+                    engine,
+                    state: state.clone(),
+                });
             }
-            let reason = engine.last_line.lock().unwrap().clone();
-            tracing::warn!("{}'s engine had stopped: {reason}", model.id);
-            slot.engine.lock().unwrap().take();
-            crate::supervise::release(engine.child.lock().unwrap().id());
         }
-        let engine = Arc::new(start(state, model).await?);
-        engine.users.fetch_add(1, Ordering::AcqRel);
-        *slot.engine.lock().unwrap() = Some(engine.clone());
+        let (engine, _reserved) = start(state, model).await?;
+        let engine = Arc::new(engine);
+        {
+            let _plan = state.residency.lock().await;
+            engine.users.fetch_add(1, Ordering::AcqRel);
+            *slot.engine.lock().unwrap() = Some(engine.clone());
+        }
         state
             .events
             .control(crate::contract::ControlEvent::CatalogChanged);
-        Ok(Lease(engine))
+        Ok(Lease {
+            engine,
+            state: state.clone(),
+        })
     }
 }
 
-/// What a model's engine needs: its weights on the graphics device the
-/// build computes on, else in system memory, and the build's own files in
-/// system memory.
-fn need_of(state: &SharedState, model: &ModelRecord) -> Result<(Need, String)> {
-    let engines = state.engines.lock().unwrap();
-    let row = engines.selected_row(&model.engine).ok_or_else(|| {
-        fail(
-            "engine_absent",
-            format!("No {} build is selected", model.engine),
-        )
-    })?;
-    let device = (row.spec.gpu.framework != "CPU")
-        .then(|| {
-            engines
-                .devices
-                .iter()
-                .find(|device| !device.id.starts_with("CPU"))
-                .map(|device| device.id.clone())
-        })
-        .flatten();
+/// What a model's engine needs, in the order the broker is asked: its
+/// weights on the graphics device the build computes on, then everything
+/// in system memory. The build's own files take system memory either way.
+/// Answers the build's name too.
+pub fn needs_of(state: &AppState, model: &ModelRecord) -> Result<(Vec<Need>, String)> {
+    let (build, build_mib, device) = state
+        .engines
+        .lock()
+        .unwrap()
+        .selected_build(&model.engine)?;
     let weights_mib = library::files_mib(model);
-    let build_mib = row.installed_mib();
-    let need = match &device {
-        Some(device) => Need {
-            devices: BTreeMap::from([(device.clone(), weights_mib)]),
-            host_mib: build_mib,
-            growth_mib: 0,
-            weights_mib,
-        },
-        None => Need {
-            devices: BTreeMap::new(),
-            host_mib: weights_mib + build_mib,
-            growth_mib: 0,
-            weights_mib,
-        },
+    let in_system = Need {
+        devices: BTreeMap::new(),
+        host_mib: weights_mib + build_mib,
+        growth_mib: 0,
+        weights_mib,
     };
-    Ok((need, row.spec.name.clone()))
+    let needs = match device {
+        Some(device) => vec![
+            Need {
+                devices: BTreeMap::from([(device, weights_mib)]),
+                host_mib: build_mib,
+                growth_mib: 0,
+                weights_mib,
+            },
+            in_system,
+        ],
+        None => vec![in_system],
+    };
+    Ok((needs, build))
+}
+
+/// A grant in the broker's ledger, released when dropped.
+struct Reserved<'a> {
+    state: &'a SharedState,
+    ledger: String,
+}
+
+impl Drop for Reserved<'_> {
+    fn drop(&mut self) {
+        self.state.release_job(&self.ledger);
+    }
 }
 
 /// Takes the engine's memory from the broker, waiting while busy models
-/// hold it; answers what it may take on each device.
-async fn reserve(
-    state: &SharedState,
-    id: &str,
+/// hold it; answers the grant and what the engine may take on each
+/// device.
+async fn reserve<'a>(
+    state: &'a SharedState,
+    model: &ModelRecord,
     name: &str,
-    need: &Need,
-) -> Result<BTreeMap<String, u64>> {
+    needs: &[Need],
+) -> Result<(Reserved<'a>, BTreeMap<String, u64>)> {
+    let ledger = format!("resident:{}", model.id);
     let since = Instant::now();
     loop {
         let freed = state.memory_freed();
-        match state.reserve_resident(id, name, need).await? {
-            Admission::Load(budget) => return Ok(budget),
+        match state.reserve_resident(&ledger, name, needs).await? {
+            Admission::Load(budget) => return Ok((Reserved { state, ledger }, budget)),
             Admission::Wait(reason) if since.elapsed() > MEMORY_WAIT => {
                 return Err(fail("model_unavailable", reason));
             }
@@ -289,8 +437,10 @@ async fn reserve(
 }
 
 /// Starts a model's engine under the broker's grant and waits until it
-/// answers.
-async fn start(state: &SharedState, model: &ModelRecord) -> Result<Engine> {
+/// answers. The engine keeps a whole model on one device, so it runs on
+/// the graphics device only where the grant holds all its weights there.
+/// The grant stays in the ledger until the caller has placed the engine.
+async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engine, Reserved<'a>)> {
     let weights = library::asset_path(model, "weights")
         .with_context(|| format!("{} requires a weights asset", model.id))?;
     let binary = state
@@ -298,65 +448,69 @@ async fn start(state: &SharedState, model: &ModelRecord) -> Result<Engine> {
         .lock()
         .unwrap()
         .selected_binary(&model.engine)?;
-    let streams = {
-        let weights = weights.clone();
-        tokio::task::spawn_blocking(move || crate::gguf::inspect(&weights))
-            .await??
-            .streams
-    };
     let name = state.label(model);
-    let (need, build) = need_of(state, model)?;
-    let ledger = format!("resident:{}", model.id);
-    let budget = reserve(state, &ledger, &name, &need).await?;
-    let started = spawn(&binary, &weights, &need, &budget).await;
-    state.release_job(&ledger);
-    let (child, port, key, last_line, start_seconds) = started?;
-    let mut watch = crate::memory::probe::Watch::new(child.id());
-    watch.sample(&child);
-    let graphics = watch.peak(&child).graphics_mib;
-    let devices = need
-        .devices
-        .iter()
-        .map(|(device, planned)| (device.clone(), graphics.unwrap_or(*planned)))
-        .collect();
-    let host = watch.system_mib().unwrap_or(need.host_mib);
+    let (needs, build) = needs_of(state, model)?;
+    let (reserved, budget) = reserve(state, model, &name, &needs).await?;
+    let on_device = needs.first().filter(|need| {
+        !need.devices.is_empty()
+            && need
+                .devices
+                .iter()
+                .all(|(device, mib)| budget.get(device).copied().unwrap_or(0) >= *mib)
+    });
+    let need = on_device.unwrap_or(&needs[needs.len() - 1]);
+    let spawned = spawn(&state.http, &binary, &weights, on_device.is_some()).await?;
+    let (graphics, system) = spawned.process.held();
     tracing::info!(
-        "{} started on {build} in {start_seconds:.1} s, port {port}",
-        model.id
+        "{} started on {build} in {:.1} s, port {}",
+        model.id,
+        spawned.seconds,
+        spawned.port
     );
-    Ok(Engine {
+    let engine = Engine {
         model: model.id.clone(),
         name,
-        port,
-        key,
-        streams,
-        child: Mutex::new(child),
+        port: spawned.port,
+        key: spawned.key,
+        process: Mutex::new(spawned.process),
         users: AtomicUsize::new(0),
         last_used: Mutex::new(Instant::now()),
         started: Instant::now(),
         started_at: crate::clock::unix_now(),
-        start_seconds,
+        start_seconds: spawned.seconds,
         weights_mib: need.weights_mib,
-        claim: Mutex::new(Claim {
-            devices,
-            host_mib: host,
+        claim: Claim {
+            devices: need
+                .devices
+                .iter()
+                .map(|(device, planned)| (device.clone(), graphics.unwrap_or(*planned)))
+                .collect(),
+            host_mib: system.unwrap_or(need.host_mib),
             growth_mib: 0,
             measured: true,
-        }),
-        last_line,
-    })
+        },
+        last_line: spawned.last_line,
+    };
+    Ok((engine, reserved))
 }
 
-type Spawned = (Child, u16, String, Arc<Mutex<String>>, f64);
+/// An engine process that answers.
+struct Spawned {
+    process: Process,
+    port: u16,
+    key: String,
+    last_line: Arc<Mutex<String>>,
+    /// How long it took to answer.
+    seconds: f64,
+}
 
-/// Spawns `nemo-speech serve` for the weights and waits for `/ready`. The
-/// engine keeps a whole model on one device, so a grant of less graphics
-/// memory than the weights need runs it on the CPU.
+/// Spawns `nemo-speech serve` for the weights, on the graphics device or
+/// on the CPU, and waits for `/ready`.
 async fn spawn(
+    http: &reqwest::Client,
     binary: &Path,
     weights: &Path,
-    need: &Need,
-    budget: &BTreeMap<String, u64>,
+    on_device: bool,
 ) -> Result<Spawned> {
     let port = std::net::TcpListener::bind("127.0.0.1:0")?
         .local_addr()?
@@ -378,11 +532,6 @@ async fn spawn(
         .arg("--asr-model")
         .arg(weights)
         .arg("--asr.endpointing.enable=true");
-    let on_device = !need.devices.is_empty()
-        && need
-            .devices
-            .iter()
-            .all(|(device, mib)| budget.get(device).copied().unwrap_or(0) >= *mib);
     if !on_device {
         command.args(["--device", "cpu"]);
     }
@@ -404,17 +553,16 @@ async fn spawn(
         });
     }
     crate::supervise::adopt(&child);
+    let mut process = Process(Some(child));
     let began = Instant::now();
-    let http = reqwest::Client::new();
     #[derive(Deserialize)]
     struct Ready {
         ready: bool,
     }
     while began.elapsed() < START {
-        if let Some(status) = child.try_wait()? {
-            crate::supervise::release(child.id());
+        if !process.alive() {
             let line = last_line.lock().unwrap().clone();
-            bail!("nemo-speech exited during startup ({status}): {line}");
+            bail!("nemo-speech stopped during startup: {line}");
         }
         let ready = http
             .get(format!("http://127.0.0.1:{port}/ready"))
@@ -423,15 +571,17 @@ async fn spawn(
             .await;
         if let Ok(answer) = ready {
             if answer.json::<Ready>().await.is_ok_and(|r| r.ready) {
-                return Ok((child, port, key, last_line, began.elapsed().as_secs_f64()));
+                return Ok(Spawned {
+                    process,
+                    port,
+                    key,
+                    last_line,
+                    seconds: began.elapsed().as_secs_f64(),
+                });
             }
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    let pid = child.id();
-    crate::supervise::kill(pid);
-    let _ = child.wait();
-    crate::supervise::release(pid);
     bail!("nemo-speech did not answer within {} s", START.as_secs())
 }
 

@@ -538,9 +538,10 @@ impl AppState {
     /// Downloads an engine row into the data root, with the progress on
     /// the row while it runs, and surveys it once every asset has landed.
     /// The devices are read again when the row is the selected text
-    /// engine, so the recommendation follows. Answers whether the row is on disk at
-    /// the end.
-    pub async fn install_engine(&self, spec: EngineSpec) -> bool {
+    /// engine, so the recommendation follows, and a family with no build
+    /// selected takes the row as its build. Answers whether the row is on
+    /// disk at the end.
+    pub async fn install_engine(self: &Arc<Self>, spec: EngineSpec) -> bool {
         let name = crate::engines::selection_name(&spec);
         {
             let mut engines = self.engines.lock().unwrap();
@@ -612,6 +613,9 @@ impl AppState {
         self.events.control(ControlEvent::EngineState {
             engines: self.engine_states().await,
         });
+        if installed {
+            self.adopt_runtime(&spec, false).await;
+        }
         installed
     }
 
@@ -778,6 +782,16 @@ impl AppState {
                     .insert(field.to_owned(), model_settings::ENGLISH_ONLY.to_owned());
             }
         }
+        if model.engine == "nemo-speech" {
+            unavailable_settings.insert(
+                "audio.translate".to_owned(),
+                model_settings::NO_TRANSLATION.to_owned(),
+            );
+            unavailable_settings.insert(
+                "audio.threads".to_owned(),
+                model_settings::OWN_THREADS.to_owned(),
+            );
+        }
         if library::projector_path(&model).is_some() {
             unavailable_values.insert(
                 "load.contextShift".to_owned(),
@@ -865,7 +879,8 @@ impl AppState {
             .active()
             .iter()
             .any(|job| model_ids.contains(&job.model));
-        if active > 0 || rendering {
+        let engines_busy = model_ids.iter().any(|id| self.residents.busy(id));
+        if active > 0 || rendering || engines_busy {
             return Err(fail("no_capacity", format!("{kind} is in use. Wait for its requests to finish before changing its runtime.")));
         }
         Ok(())
@@ -1116,11 +1131,15 @@ impl AppState {
         self.freed.notify_waiters();
     }
 
-    /// Stops a family's router; every resident model of the family goes
-    /// with it.
-    pub async fn router_stop(&self, kind: &str) {
+    /// Stops a family's router, with every model it holds, and the engines
+    /// of the family's models that nobody uses.
+    pub async fn stop_family(&self, kind: &str) {
         if let Some(router) = self.routers.lock().await.remove(kind) {
             router.kill();
+        }
+        let family = self.family_ids(kind);
+        if self.residents.stop_idle(|model| family.contains(model)) {
+            self.events.control(ControlEvent::CatalogChanged);
         }
         self.family_unloaded(kind);
     }
@@ -1158,7 +1177,7 @@ impl AppState {
     pub async fn router_stop_all(&self) {
         let kinds: Vec<String> = self.routers.lock().await.keys().cloned().collect();
         for kind in kinds {
-            self.router_stop(&kind).await;
+            self.stop_family(&kind).await;
         }
     }
 
@@ -2103,28 +2122,8 @@ impl AppState {
         settings: &crate::settings::Settings,
         subject: &str,
     ) -> Result<(String, crate::memory::media::Planned, MemoryPlan)> {
-        let (build, build_mib, device) = {
-            let engines = self.engines.lock().unwrap();
-            let build = engines
-                .selected
-                .get(&model.engine)
-                .cloned()
-                .ok_or_else(|| {
-                    fail(
-                        "engine_absent",
-                        format!("No {} build is selected", model.engine),
-                    )
-                })?;
-            let build_mib = engines
-                .row(&build)
-                .map_or(0, crate::engines::EngineRow::installed_mib);
-            let device = engines
-                .devices
-                .iter()
-                .find(|device| !device.id.starts_with("CPU"))
-                .map(|device| device.id.clone());
-            (build, build_mib, device)
-        };
+        let (build, build_mib, device) =
+            self.engines.lock().unwrap().selected_build(&model.engine)?;
         let limits = crate::memory::limits(settings, &snapshot.system);
         let history = self.media.lock().unwrap();
         let models = self.models();
@@ -2187,11 +2186,6 @@ impl AppState {
                 request.about
             ));
         }
-        let spill: u64 = need
-            .devices
-            .iter()
-            .map(|(device, mib)| mib.saturating_sub(budget.get(device).copied().unwrap_or(0)))
-            .sum();
         // The runtime places the job's parts on the device by its own rule,
         // and puts a part it does not see room for on the CPU: it may use
         // all a new load could have of the device now, while the ledger
@@ -2207,7 +2201,8 @@ impl AppState {
                     .system_mib,
             )
         };
-        let ceiling_mib = (need.host_mib + spill).max(room.system_mib);
+        let claim = granted(need, &budget);
+        let ceiling_mib = claim.host_mib.max(room.system_mib);
         let given: BTreeMap<String, u64> = budget
             .iter()
             .map(|(device, mib)| {
@@ -2215,26 +2210,7 @@ impl AppState {
                 (device.clone(), (*mib).max(room))
             })
             .collect();
-        self.jobs.lock().unwrap().insert(
-            job.to_owned(),
-            Holder {
-                id: job.to_owned(),
-                name: name.to_owned(),
-                claim: Claim {
-                    devices: budget.clone(),
-                    host_mib: need.host_mib + spill,
-                    growth_mib: 0,
-                    measured: false,
-                },
-                busy: true,
-                pinned: false,
-                idle_seconds: 0,
-                resident_seconds: 0,
-                weights_mib: need.weights_mib,
-                reload_cost: need.weights_mib as f64,
-                held_mib: None,
-            },
-        );
+        self.hold_grant(job, name, need, claim);
         let grant = Grant {
             budget: given,
             ceiling_mib,
@@ -2295,6 +2271,26 @@ impl AppState {
         Ok(Admission::Load(budget))
     }
 
+    /// Holds a granted need in the ledger under `id`, as a busy holder,
+    /// until `release_job`.
+    fn hold_grant(&self, id: &str, name: &str, need: &crate::memory::Need, claim: Claim) {
+        self.jobs.lock().unwrap().insert(
+            id.to_owned(),
+            Holder {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                claim,
+                busy: true,
+                pinned: false,
+                idle_seconds: 0,
+                resident_seconds: 0,
+                weights_mib: need.weights_mib,
+                reload_cost: need.weights_mib as f64,
+                held_mib: None,
+            },
+        );
+    }
+
     /// Asks the broker for a resident engine's memory under the load lock,
     /// as a model's load does. A granted engine holds its claim in the
     /// ledger under `id`, as a busy holder, until `release_job` once it has
@@ -2303,7 +2299,7 @@ impl AppState {
         &self,
         id: &str,
         name: &str,
-        need: &crate::memory::Need,
+        needs: &[crate::memory::Need],
     ) -> Result<Admission> {
         let _load = self.loads.lock().await;
         let _plan = self.residency.lock().await;
@@ -2312,36 +2308,12 @@ impl AppState {
         let settings = self.settings.read().unwrap().clone();
         let limits = crate::memory::limits(&settings, &snapshot.system);
         let holders = self.memory_holders().await;
-        let decision = crate::memory::decide(&snapshot, &limits, &holders, need, name);
+        let (need, decision) = resident_decision(&snapshot, &limits, &holders, needs, name);
         let admission = self
             .take_decision(decision, &holders, &snapshot, need, name)
             .await?;
         if let Admission::Load(budget) = &admission {
-            let spill: u64 = need
-                .devices
-                .iter()
-                .map(|(device, mib)| mib.saturating_sub(budget.get(device).copied().unwrap_or(0)))
-                .sum();
-            self.jobs.lock().unwrap().insert(
-                id.to_owned(),
-                Holder {
-                    id: id.to_owned(),
-                    name: name.to_owned(),
-                    claim: Claim {
-                        devices: budget.clone(),
-                        host_mib: need.host_mib + spill,
-                        growth_mib: 0,
-                        measured: false,
-                    },
-                    busy: true,
-                    pinned: false,
-                    idle_seconds: 0,
-                    resident_seconds: 0,
-                    weights_mib: need.weights_mib,
-                    reload_cost: need.weights_mib as f64,
-                    held_mib: None,
-                },
-            );
+            self.hold_grant(id, name, need, granted(need, budget));
         }
         Ok(admission)
     }
@@ -2395,7 +2367,9 @@ impl AppState {
     /// The plan of a job of a present media model, for the request the
     /// catalogue states it for: a picture of the size its settings ask, a
     /// clip of the length they ask, else the longest text, audio or clip a
-    /// request may carry. None where its family has no build selected.
+    /// request may carry. A model on a resident engine is planned as its
+    /// engine, which takes the same memory for audio of any length. None
+    /// where its family has no build selected.
     fn media_memory(
         &self,
         model: &ModelRecord,
@@ -2406,6 +2380,25 @@ impl AppState {
         // The words stand beside the model's own name wherever they show.
         const SUBJECT: &str = "It";
         let kind = crate::render::Kind::of_role(&model.role)?;
+        if self.engines.lock().unwrap().shape_of(&model.engine) == Some(Shape::Resident) {
+            let (needs, _) = crate::resident::needs_of(self, model).ok()?;
+            let limits = crate::memory::limits(settings, &snapshot.system);
+            let (need, decision) = resident_decision(snapshot, &limits, holders, &needs, SUBJECT);
+            let request = crate::memory::media::Request {
+                kind,
+                units: 0,
+                about: "audio of any length".to_owned(),
+                tiled: Some(false),
+            };
+            let planned = crate::memory::media::Planned {
+                tiled: false,
+                need: need.clone(),
+                decision,
+            };
+            return Some(crate::memory::media::memory(
+                SUBJECT, &request, &planned, snapshot, &limits,
+            ));
+        }
         let resolved = self.resolved_settings(model);
         let ((units, about), tiled) = match kind {
             crate::render::Kind::Image => {
@@ -2450,6 +2443,11 @@ impl AppState {
         self.freed.notified()
     }
 
+    /// Wakes every load that waits for memory.
+    pub fn wake_loads(&self) {
+        self.freed.notify_waiters();
+    }
+
     /// Unloads idle models the broker chose to make room, and notes why.
     async fn evict(&self, evicted: &[&Holder], for_name: &str) -> Result<()> {
         let routers = self.routers.lock().await;
@@ -2457,7 +2455,7 @@ impl AppState {
             let Some(model) = self.model(&holder.id) else {
                 continue;
             };
-            if self.residents.stop(&holder.id) {
+            if self.residents.stop_idle(|model| model == holder.id) {
                 self.events.control(ControlEvent::CatalogChanged);
             } else {
                 if let Some(router) = routers.get(&model.engine) {
@@ -2766,7 +2764,7 @@ impl AppState {
 
     /// Refuses a turn while a render holds the device or waits for the
     /// running turns to end before it takes it.
-    fn admit(&self) -> Result<()> {
+    pub fn admit(&self) -> Result<()> {
         if let Some((job, job_state)) = self.renders.holder() {
             let progress = match job_state {
                 crate::render::JobState::Running { progress } => {
@@ -2871,14 +2869,13 @@ impl AppState {
         if active > 0 {
             return Err(fail("no_capacity", busy(&label, active, "Unload it")));
         }
-        if let Some((_, idle)) = self.residents.instance(id) {
-            if idle.is_none() {
-                return Err(fail(
-                    "no_capacity",
-                    format!("{label} is transcribing. Unload it once it has finished."),
-                ));
-            }
-            self.residents.stop(id);
+        if self.residents.busy(id) {
+            return Err(fail(
+                "no_capacity",
+                format!("{label} is transcribing. Unload it once it has finished."),
+            ));
+        }
+        if self.residents.stop_idle(|model| model == id) {
             self.events.control(ControlEvent::CatalogChanged);
             self.freed.notify_waiters();
             return Ok(());
@@ -2899,9 +2896,13 @@ impl AppState {
         Ok(())
     }
 
-    /// Unloads every resident model; a render takes the whole device.
+    /// Unloads every resident model and stops every idle resident engine;
+    /// a render takes the whole device.
     pub async fn unload_all(&self) -> Result<()> {
         let _plan = self.residency.lock().await;
+        if self.residents.stop_idle(|_| true) {
+            self.events.control(ControlEvent::CatalogChanged);
+        }
         let routers = self.routers.lock().await;
         for router in routers.values() {
             for id in router.loaded_ids() {
@@ -2946,9 +2947,11 @@ impl AppState {
         }
     }
 
-    /// Unloads every idle, unpinned model past the keep-alive.
+    /// Unloads every idle, unpinned model past the keep-alive, and drops
+    /// every idle transcription stream.
     pub async fn sweep(&self) {
         self.rescan_library();
+        self.streams.sweep();
         let _plan = self.residency.lock().await;
         let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
         if self.residents.sweep(keep_alive) {
@@ -3069,8 +3072,10 @@ impl AppState {
                 }
             }
         };
+        if adopted {
+            self.stop_family(&spec.engine).await;
+        }
         if adopted && spec.shape == Shape::Server {
-            self.router_stop(&spec.engine).await;
             if let Err(error) = self.router_start(&spec.engine).await {
                 tracing::warn!("{} not started: {error:#}", spec.engine);
             }
@@ -3095,10 +3100,8 @@ impl AppState {
 
     /// Marks a runtime row wanted and starts its download unless it is on
     /// disk or under way. A wanted row is fetched again at the next start
-    /// if this one is cut off. With `adopt`, the build becomes its
-    /// family's active build once it has installed, where the family has
-    /// none.
-    pub fn request_engine(self: &Arc<Self>, spec: EngineSpec, adopt: bool) -> Result<()> {
+    /// if this one is cut off.
+    pub fn request_engine(self: &Arc<Self>, spec: EngineSpec) -> Result<()> {
         crate::engines::ensure_host(&spec)?;
         {
             let mut engines = self.engines.lock().unwrap();
@@ -3128,9 +3131,7 @@ impl AppState {
         }
         let st = self.clone();
         tokio::spawn(async move {
-            if st.install_engine(spec.clone()).await && adopt {
-                st.adopt_runtime(&spec, false).await;
-            }
+            st.install_engine(spec).await;
         });
         Ok(())
     }
@@ -3167,7 +3168,7 @@ impl AppState {
             ));
         };
         if !installed {
-            return self.request_engine(spec, true);
+            return self.request_engine(spec);
         }
         let st = self.clone();
         tokio::spawn(async move { st.adopt_runtime(&spec, false).await });
@@ -3626,6 +3627,12 @@ impl AppState {
         if active > 0 {
             return Err(fail("no_capacity", busy(&label, active, "Delete it")));
         }
+        if self.residents.busy(id) {
+            return Err(fail(
+                "no_capacity",
+                format!("{label} is transcribing. Delete it once it has finished."),
+            ));
+        }
         if downloading {
             return Err(fail(
                 "no_capacity",
@@ -3637,6 +3644,7 @@ impl AppState {
                 router.unload(id).await?;
             }
         }
+        self.residents.stop_idle(|model| model == id);
         let dir = library::dir(id);
         if dir.exists() {
             std::fs::remove_dir_all(&dir)?;
@@ -3704,13 +3712,9 @@ impl AppState {
     /// Adds a model another app keeps to the library, run where it lies;
     /// answers its row. A file the library runs already is refused.
     pub fn link(&self, path: &std::path::Path) -> Result<ModelRecord> {
-        let found = self
-            .elsewhere()?
-            .into_iter()
-            .find(|found| found.path == path)
-            .ok_or_else(|| {
-                anyhow::anyhow!("No app on this computer keeps a language model at that path")
-            })?;
+        let found = crate::elsewhere::at(path, &self.models())?.ok_or_else(|| {
+            anyhow::anyhow!("No app on this computer keeps a language model at that path")
+        })?;
         if let Some(id) = &found.linked {
             anyhow::bail!("The library runs this file already, as {id}");
         }
@@ -3774,4 +3778,48 @@ fn busy(label: &str, active: u32, action: &str) -> String {
         ("requests", "they end")
     };
     format!("{label} is answering {active} {requests}. {action} once {end}.")
+}
+
+/// What a granted need holds: the budget on each device, and in system
+/// memory the need's own and what its devices did not get.
+fn granted(need: &crate::memory::Need, budget: &BTreeMap<String, u64>) -> Claim {
+    let spill: u64 = need
+        .devices
+        .iter()
+        .map(|(device, mib)| mib.saturating_sub(budget.get(device).copied().unwrap_or(0)))
+        .sum();
+    Claim {
+        devices: budget.clone(),
+        host_mib: need.host_mib + spill,
+        growth_mib: 0,
+        measured: false,
+    }
+}
+
+/// The broker's decision on a resident engine: on the first of its needs
+/// that loads now in full, else on its last.
+fn resident_decision<'a>(
+    snapshot: &crate::memory::probe::Snapshot,
+    limits: &crate::memory::Limits,
+    holders: &[Holder],
+    needs: &'a [crate::memory::Need],
+    name: &str,
+) -> (&'a crate::memory::Need, Decision) {
+    let (last, first) = needs.split_last().expect("an engine has a need");
+    for need in first {
+        let decision = crate::memory::decide(snapshot, limits, holders, need, name);
+        if let Decision::Load { budget, .. } = &decision {
+            let full = need
+                .devices
+                .iter()
+                .all(|(device, mib)| budget.get(device).copied().unwrap_or(0) >= *mib);
+            if full {
+                return (need, decision);
+            }
+        }
+    }
+    (
+        last,
+        crate::memory::decide(snapshot, limits, holders, last, name),
+    )
 }

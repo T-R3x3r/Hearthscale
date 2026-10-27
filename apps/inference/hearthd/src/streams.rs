@@ -69,16 +69,32 @@ const MOST_BODY: usize = MOST_BYTES * 4 / 3 + 1024;
 /// What a stream has told its reader, and the reader's wake-up.
 #[derive(Default)]
 struct Told {
-    events: Mutex<Vec<TranscriptionStreamEvent>>,
+    said: Mutex<Said>,
     changed: Notify,
+}
+
+/// Every segment, error and `done` of a stream in order, and the open
+/// segment's latest words, which replace the words before them.
+#[derive(Default)]
+struct Said {
+    events: Vec<TranscriptionStreamEvent>,
+    partial: Option<TranscriptionStreamEvent>,
+    /// How many partials came, so a reader knows one it has not read.
+    partials: u64,
 }
 
 impl Told {
     fn push(&self, event: TranscriptionStreamEvent) {
-        self.events
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(event);
+        {
+            let mut said = self.said.lock().unwrap_or_else(|e| e.into_inner());
+            if matches!(event, TranscriptionStreamEvent::Partial { .. }) {
+                said.partial = Some(event);
+                said.partials += 1;
+            } else {
+                said.partial = None;
+                said.events.push(event);
+            }
+        }
         self.changed.notify_waiters();
     }
 }
@@ -182,9 +198,16 @@ impl Streams {
     }
 
     fn get(&self, id: &str) -> Option<Arc<Stream>> {
-        let mut held = self.held();
-        held.retain(|_, stream| !stream.idle());
-        held.get(id).cloned()
+        self.held().get(id).cloned()
+    }
+
+    fn holds(&self, id: &str) -> bool {
+        self.held().contains_key(id)
+    }
+
+    /// Drops every stream nobody has fed or read for a minute.
+    pub fn sweep(&self) {
+        self.held().retain(|_, stream| !stream.idle());
     }
 }
 
@@ -234,10 +257,10 @@ async fn transcribe(state: &SharedState, stream: &Stream, samples: &[i16]) -> Re
     Ok(String::from_utf8_lossy(&bytes).trim().to_string())
 }
 
-/// Transcribes a closed segment, then tells the segments that are ready
-/// in order, and `done` after the last one of an ended stream.
+/// Transcribes a closed segment, which the caller has counted in
+/// `working`, then tells the segments that are ready in order, and `done`
+/// after the last one of an ended stream.
 fn close(state: &SharedState, stream: &Arc<Stream>, open: Open) {
-    stream.cut().working += 1;
     let state = state.clone();
     let stream = stream.clone();
     tokio::spawn(async move {
@@ -255,25 +278,18 @@ fn close(state: &SharedState, stream: &Arc<Stream>, open: Open) {
                 message: format!("{e:#}"),
             },
         };
-        let mut ready = Vec::new();
-        let finished = {
-            let mut cut = stream.cut();
-            cut.working -= 1;
-            cut.finished.insert(open.index, event);
-            loop {
-                let told = cut.told;
-                let Some(event) = cut.finished.remove(&told) else {
-                    break;
-                };
-                ready.push(event);
-                cut.told += 1;
-            }
-            cut.ended && cut.working == 0 && cut.open.is_none()
-        };
-        for event in ready {
+        let mut cut = stream.cut();
+        cut.working -= 1;
+        cut.finished.insert(open.index, event);
+        loop {
+            let told = cut.told;
+            let Some(event) = cut.finished.remove(&told) else {
+                break;
+            };
             stream.told.push(event);
+            cut.told += 1;
         }
-        if finished {
+        if cut.ended && cut.working == 0 && cut.open.is_none() {
             stream.told.push(TranscriptionStreamEvent::Done);
         }
     });
@@ -321,7 +337,10 @@ fn hear(state: &SharedState, stream: &Arc<Stream>, bytes: &[u8]) {
             let paused =
                 stream.pauses && (open.quiet >= PAUSE || open.samples.len() >= LONGEST * FRAME);
             if paused || open.samples.len() >= MOST_SAMPLES {
-                closed.extend(cut.open.take());
+                if let Some(open) = cut.open.take() {
+                    cut.working += 1;
+                    closed.push(open);
+                }
             }
         }
     }
@@ -585,21 +604,22 @@ async fn end(State(state): State<SharedState>, Path(id): Path<String>) -> Respon
             }
         }
         Hearing::Cut(_) => {
-            let (open, done) = {
+            let open = {
                 let mut cut = stream.cut();
                 if cut.ended {
                     return StatusCode::NO_CONTENT.into_response();
                 }
                 cut.ended = true;
                 let open = cut.open.take();
-                let done = open.is_none() && cut.working == 0;
-                (open, done)
+                if open.is_some() {
+                    cut.working += 1;
+                } else if cut.working == 0 {
+                    stream.told.push(TranscriptionStreamEvent::Done);
+                }
+                open
             };
             if let Some(open) = open {
                 close(&state, &stream, open);
-            }
-            if done {
-                stream.told.push(TranscriptionStreamEvent::Done);
             }
         }
     }
@@ -607,38 +627,72 @@ async fn end(State(state): State<SharedState>, Path(id): Path<String>) -> Respon
 }
 
 async fn drop_stream(State(state): State<SharedState>, Path(id): Path<String>) -> Response {
-    match state.streams.held().remove(&id) {
-        Some(_) => StatusCode::NO_CONTENT.into_response(),
+    let dropped = state.streams.held().remove(&id);
+    match dropped {
+        Some(stream) => {
+            stream.told.changed.notify_waiters();
+            StatusCode::NO_CONTENT.into_response()
+        }
         None => unknown(&id),
     }
 }
 
+/// Where a reader is in what its stream told.
+struct Reader {
+    state: SharedState,
+    id: String,
+    stream: Arc<Stream>,
+    /// The next of the stream's events to send.
+    at: usize,
+    /// The partials sent or passed over.
+    partials: u64,
+}
+
+/// Sends a stream's events, then its open segment's latest words where
+/// they are new. A reader keeps its stream from going idle, and ends after
+/// `done` or once the stream is dropped.
 async fn events(State(state): State<SharedState>, Path(id): Path<String>) -> Response {
     let Some(stream) = state.streams.get(&id) else {
         return unknown(&id);
     };
-    let sent = futures_util::stream::unfold((stream, 0usize), |(stream, at)| async move {
+    let reader = Reader {
+        state,
+        id,
+        stream,
+        at: 0,
+        partials: 0,
+    };
+    let sent = futures_util::stream::unfold(reader, |mut reader| async move {
         loop {
-            let told = stream.told.clone();
+            reader.stream.touch();
+            let told = reader.stream.told.clone();
             let changed = told.changed.notified();
             tokio::pin!(changed);
             changed.as_mut().enable();
-            let (last, next) = {
-                let events = told.events.lock().unwrap_or_else(|e| e.into_inner());
-                let last = at.checked_sub(1).and_then(|i| events.get(i).cloned());
-                (last, events.get(at).cloned())
+            let next = {
+                let said = told.said.lock().unwrap_or_else(|e| e.into_inner());
+                let last = reader.at.checked_sub(1).and_then(|i| said.events.get(i));
+                if matches!(last, Some(TranscriptionStreamEvent::Done)) {
+                    return None;
+                }
+                if let Some(event) = said.events.get(reader.at) {
+                    reader.at += 1;
+                    Some(event.clone())
+                } else if said.partials > reader.partials {
+                    reader.partials = said.partials;
+                    said.partial.clone()
+                } else {
+                    None
+                }
             };
-            if last.is_some_and(|e| matches!(e, TranscriptionStreamEvent::Done)) {
-                return None;
-            }
             if let Some(event) = next {
-                stream.touch();
                 let sent = Event::default().data(serde_json::to_string(&event).unwrap_or_default());
-                return Some((Ok::<Event, Infallible>(sent), (stream, at + 1)));
+                return Some((Ok::<Event, Infallible>(sent), reader));
             }
-            if tokio::time::timeout(IDLE, changed).await.is_err() && stream.idle() {
+            if !reader.state.streams.holds(&reader.id) {
                 return None;
             }
+            let _ = tokio::time::timeout(IDLE / 2, changed).await;
         }
     });
     Sse::new(sent)

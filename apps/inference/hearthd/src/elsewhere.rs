@@ -225,45 +225,63 @@ fn language_model(path: &Path) -> Option<gguf::GgufInfo> {
     (model && first && crate::local_import::language_role(&info).is_some()).then_some(info)
 }
 
+/// A candidate file as the library lists it, where it is a language
+/// model the Server runs.
+fn listed(
+    app: &'static str,
+    path: PathBuf,
+    named: Option<String>,
+    library: &[ModelRecord],
+) -> Option<Found> {
+    let info = language_model(&path)?;
+    let size_bytes = std::fs::metadata(&path).ok()?.len();
+    let name = named
+        .or(info.name)
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| {
+            path.file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        });
+    let linked = library
+        .iter()
+        .find(|model| {
+            model
+                .files
+                .iter()
+                .any(|f| f.at.as_deref() == Some(path.as_path()))
+        })
+        .map(|model| model.id.clone());
+    Some(Found {
+        app,
+        path,
+        name,
+        size_bytes,
+        linked,
+    })
+}
+
 /// Every language model the other apps keep, each with the library row
 /// that runs it in place, where one does.
 pub fn found(library: &[ModelRecord]) -> Result<Vec<Found>> {
     Ok(candidates()?
         .into_iter()
-        .filter_map(|(app, path, named)| {
-            let info = language_model(&path)?;
-            let size_bytes = std::fs::metadata(&path).ok()?.len();
-            let name = named
-                .or(info.name.clone())
-                .filter(|name| !name.trim().is_empty())
-                .unwrap_or_else(|| {
-                    path.file_stem()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned()
-                });
-            let linked = library
-                .iter()
-                .find(|model| {
-                    model
-                        .files
-                        .iter()
-                        .any(|f| f.at.as_deref() == Some(path.as_path()))
-                })
-                .map(|model| model.id.clone());
-            Some(Found {
-                app,
-                path,
-                name,
-                size_bytes,
-                linked,
-            })
-        })
+        .filter_map(|(app, path, named)| listed(app, path, named, library))
         .collect())
 }
 
+/// The language model another app keeps at `path`, where one does.
+pub fn at(path: &Path, library: &[ModelRecord]) -> Result<Option<Found>> {
+    Ok(candidates()?
+        .into_iter()
+        .find(|(_, candidate, _)| candidate == path)
+        .and_then(|(app, path, named)| listed(app, path, named, library)))
+}
+
 /// The library row of a model another app keeps, which reads its file in
-/// place. A path the runtime's preset cannot carry is refused.
+/// place; `library::write_record` fills what the file's metadata states.
+/// A path the runtime's preset cannot carry is refused.
 pub fn record(found: &Found) -> Result<ModelRecord> {
     crate::load::preset_line("model", &found.path.to_string_lossy()).map_err(|_| {
         anyhow::anyhow!(
@@ -306,8 +324,8 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
             repo: found.app.to_owned(),
             revision: id,
         },
-        max_context_length: info.context_length,
-        params: Some(info.params),
+        max_context_length: None,
+        params: None,
         defaults: Default::default(),
         added_at: 0,
     })

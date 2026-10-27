@@ -31,8 +31,8 @@ pub struct Peer(pub String);
 /// with room for the rest of the request.
 pub(crate) const MAX_REQUEST_BYTES: usize = crate::audio::MAX_AUDIO_BYTES.div_ceil(3) * 4 + 65536;
 
-/// How long a chat that the router answered with a failure waits to learn
-/// whether the model's process ended.
+/// How long a chat that the router answered with a server error waits to
+/// learn whether the model's process ended.
 const ENDED_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Who asked, for the surfaces list.
@@ -538,10 +538,6 @@ struct HuggingFaceRef {
     companions: Vec<crate::huggingface::Companion>,
 }
 
-/// Starts downloading a catalogue row or a Hugging Face file. Answers the
-/// row the catalogue document carries, as soon as the task is spawned;
-/// Progress rides the residency frame. Every file requires a published
-/// checksum and enough free disk space before its download starts.
 /// The model a pull or a plan names: a row of this Server's catalogue, a
 /// packed row with its archive, or a Hugging Face file.
 async fn requested_model(
@@ -586,6 +582,10 @@ async fn requested_model(
     Ok(model)
 }
 
+/// Starts downloading a catalogue row or a Hugging Face file. Answers the
+/// row the catalogue document carries, as soon as the task is spawned;
+/// progress rides the residency frame. Every file requires a published
+/// checksum and enough free disk space before its download starts.
 async fn local_models_pull(
     State(state): State<SharedState>,
     Json(req): Json<PullRequest>,
@@ -816,9 +816,10 @@ async fn chat(
             .to_string();
         return if kind == "exceed_context_size_error" {
             error(StatusCode::BAD_REQUEST, fail("context_overflow", message))
-        } else if state
-            .model_ended(&record.engine, &model, ENDED_WITHIN)
-            .await
+        } else if status.is_server_error()
+            && state
+                .model_ended(&record.engine, &model, ENDED_WITHIN)
+                .await
         {
             error(
                 StatusCode::BAD_GATEWAY,
@@ -1402,8 +1403,8 @@ async fn local_engines_fork_add(
     }
 }
 
-/// Removes a fork and every build it brought; the family's router stops
-/// first when it runs on one of them.
+/// Removes a fork and every build it brought; the family stops first
+/// when it runs on one of them.
 async fn local_engines_fork_remove(
     State(state): State<SharedState>,
     axum::extract::Path((engine, owner, name)): axum::extract::Path<(String, String, String)>,
@@ -1414,7 +1415,7 @@ async fn local_engines_fork_remove(
         return refuse(e);
     }
     if state.engines.lock().unwrap().fork_selected(&engine, &repo) {
-        state.router_stop(&engine).await;
+        state.stop_family(&engine).await;
     }
     let result = state.engines.lock().unwrap().remove_fork(&engine, &repo);
     match result {
@@ -1535,11 +1536,12 @@ async fn local_engines_select(
             Ok(devices) => state.engines.lock().unwrap().devices = devices,
             Err(e) => return refuse(e),
         }
-        state.router_stop(&pick.engine).await;
+        state.stop_family(&pick.engine).await;
         if let Err(e) = state.router_start(&pick.engine).await {
             return refuse(e);
         }
     } else {
+        state.stop_family(&pick.engine).await;
         state.events.control(ControlEvent::EngineState {
             engines: state.engine_states().await,
         });
@@ -1577,7 +1579,7 @@ async fn local_engines_remove(
         .get(&pick.engine)
         .is_some_and(|s| s == &pick.name);
     if selected {
-        state.router_stop(&pick.engine).await;
+        state.stop_family(&pick.engine).await;
     }
     match state
         .engines
@@ -1619,7 +1621,7 @@ async fn local_engines_install(
             anyhow::anyhow!("no engine named {}", pick.name),
         );
     };
-    match state.request_engine(spec, false) {
+    match state.request_engine(spec) {
         Ok(()) => StatusCode::ACCEPTED.into_response(),
         Err(e) => refuse(e),
     }
@@ -1634,7 +1636,6 @@ struct PrepareRequest {
     runtime: Option<crate::plans::RuntimeRef>,
     /// A row of this Server's catalogue; a Hugging Face file when absent.
     catalogue: Option<String>,
-    #[serde(flatten)]
     hf: Option<HuggingFaceRef>,
 }
 
@@ -1990,7 +1991,7 @@ async fn local_settings_patch(
     if restart {
         let running: Vec<String> = state.routers.lock().await.keys().cloned().collect();
         for kind in running {
-            state.router_stop(&kind).await;
+            state.stop_family(&kind).await;
             if let Err(e) = state.router_start(&kind).await {
                 return refuse(e);
             }

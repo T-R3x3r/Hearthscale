@@ -404,6 +404,14 @@ impl ModelSettings {
             {
                 return Err(fail("invalid_config", ENGLISH_ONLY));
             }
+            if model.engine == "nemo-speech" {
+                if self.audio.translate.is_some() {
+                    return Err(fail("invalid_config", NO_TRANSLATION));
+                }
+                if self.audio.threads.is_some() {
+                    return Err(fail("invalid_config", OWN_THREADS));
+                }
+            }
         }
         Ok(())
     }
@@ -412,6 +420,14 @@ impl ModelSettings {
 /// Why English-only transcription weights take no language or translation
 /// setting, as the settings document and the refusal both state it.
 pub const ENGLISH_ONLY: &str = "These weights transcribe English only.";
+
+/// Why a NeMo-Speech model takes no translation setting, as the settings
+/// document and the refusal both state it.
+pub const NO_TRANSLATION: &str = "This runtime writes what it hears in the spoken language.";
+
+/// Why a NeMo-Speech model takes no thread setting, as the settings
+/// document and the refusal both state it.
+pub const OWN_THREADS: &str = "This runtime chooses its own threads.";
 
 /// A generation or prompt field that needs engine options beyond the
 /// request itself: the field as the settings document keys it, the

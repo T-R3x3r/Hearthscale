@@ -464,10 +464,11 @@ fn announce(state: &SharedState, id: &str) {
     }
 }
 
-/// Requests streaming through a language runtime right now.
+/// Requests streaming through a language runtime or using a resident
+/// engine right now.
 fn turns_running(state: &SharedState) -> u32 {
     let models = state.models();
-    state
+    let text: u32 = state
         .runtime
         .lock()
         .unwrap()
@@ -478,7 +479,8 @@ fn turns_running(state: &SharedState) -> u32 {
                 .any(|model| model.id == **id && crate::library::text_role(&model.role))
         })
         .map(|(_, r)| r.active)
-        .sum()
+        .sum();
+    text + state.residents.uses()
 }
 
 /// One lane's worker: its jobs one at a time, the interactive first, each
@@ -884,7 +886,8 @@ fn resident(state: &SharedState, id: &str) -> bool {
 
 /// Runs a job on its model's resident engine, which holds its memory in
 /// the broker already, so the job takes none of its own and is not
-/// measured.
+/// measured. The job ends at its cancel or after ten minutes, its
+/// engine's start included.
 async fn on_engine(state: &SharedState, id: &str) {
     state.renders.progress(state, id, 0.0);
     let taken = {
@@ -892,15 +895,30 @@ async fn on_engine(state: &SharedState, id: &str) {
         jobs.get_mut(id)
             .and_then(|job| Some((state.model(&job.model)?, job.input.take()?)))
     };
-    let outcome = match taken {
-        Some((model, Input::Transcription { wav, config, .. })) => {
-            crate::resident::transcribe(state, &model, wav, config.language.as_deref()).await
+    let work = async {
+        match taken {
+            Some((model, Input::Transcription { wav, config, .. })) => {
+                crate::resident::transcribe(state, &model, wav, config.language.as_deref()).await
+            }
+            Some((model, _)) => Err(fail(
+                "engine_absent",
+                format!("{} runs only transcriptions", model.engine),
+            )),
+            None => Err(anyhow::anyhow!("job {id} has already run")),
         }
-        Some((model, _)) => Err(fail(
-            "engine_absent",
-            format!("{} runs only transcriptions", model.engine),
-        )),
-        None => Err(anyhow::anyhow!("job {id} has already run")),
+    };
+    let cancel = async {
+        while !state.renders.cancelled(id) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    };
+    let outcome = tokio::select! {
+        outcome = tokio::time::timeout(Duration::from_secs(600), work) => {
+            outcome.unwrap_or_else(|_| {
+                Err(fail("engine_failed", "the speech engine did not finish within its deadline"))
+            })
+        }
+        () = cancel => Err(fail("cancelled", "the media job was cancelled")),
     };
     let final_state = match outcome {
         _ if state.renders.cancelled(id) => JobState::Cancelled,

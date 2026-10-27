@@ -471,10 +471,12 @@ pub async fn prepare(repo: &str, candidate: &Candidate, projector: Option<&str>)
     post(
         "/local/plans/prepare",
         json!({
-            "repo": repo,
-            "file": candidate.path,
-            "projector": projector,
-            "companions": companions,
+            "hf": {
+                "repo": repo,
+                "file": candidate.path,
+                "projector": projector,
+                "companions": companions,
+            },
         }),
     )
     .await

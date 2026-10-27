@@ -473,14 +473,16 @@ export function HubDownloads({
               onClick={() => {
                 setDownloading(true);
                 void post<InstallPlan>('/local/plans/prepare', {
-                  repo: downloadListing!.repo,
-                  file: selected.path,
-                  ...(selectedProjector ? { projector: selectedProjector.path } : {}),
-                  companions: selected.requires.map((need) => ({
-                    role: need.role,
-                    repo: companions[need.role]!.repo,
-                    file: companions[need.role]!.path,
-                  })),
+                  hf: {
+                    repo: downloadListing!.repo,
+                    file: selected.path,
+                    ...(selectedProjector ? { projector: selectedProjector.path } : {}),
+                    companions: selected.requires.map((need) => ({
+                      role: need.role,
+                      repo: companions[need.role]!.repo,
+                      file: companions[need.role]!.path,
+                    })),
+                  },
                 })
                   .then((prepared) => {
                     if (prepared.install || prepared.select) setReview(prepared);
