@@ -37,6 +37,8 @@ interface ComposerProps {
   onKey(event: KeyboardEvent, empty: boolean): boolean;
   onTrigger(trigger: EditorTrigger | null): void;
   onFiles(files: File[]): void;
+  /** The person changed the text while a dictation runs. */
+  onDictationEdit(): void;
   /** The drawers on the top edge. */
   dock?: ReactNode;
   shelf?: ReactNode;
@@ -79,6 +81,7 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
             onTrigger={props.onTrigger}
             onKey={props.onKey}
             onFiles={props.onFiles}
+            onDictationEdit={props.onDictationEdit}
             {...(props.fileIcon && { fileIcon: props.fileIcon })}
           />
           {!props.answering && (

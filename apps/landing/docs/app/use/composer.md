@@ -74,8 +74,10 @@ stop and send at once, press Enter or click Send. Dictation also stops
 after 30 seconds of silence.
 
 With a model that hears speech as it comes, such as **Nemotron 3.5 ASR
-Streaming**, your words show at the cursor in grey while you speak. Other
-transcription models write the words when you stop.
+Streaming**, your words show at the cursor while you speak. Other
+transcription models write the words when you stop. To change something
+while you dictate, click into the text and type: dictation stops, and
+nothing is sent.
 
 The recording goes to the transcription model of the conversation's app (see
 [Set default models](/docs/app/extend/models#defaults)) and is not kept.

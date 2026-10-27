@@ -1294,10 +1294,6 @@
   pointer-events: none;
 }
 
-.hs-composer-dictation {
-  color: var(--dim);
-}
-
 .hs-composer[data-answering='true'] .hs-composer-field {
   margin-bottom: calc(var(--space) * 2.5);
 }

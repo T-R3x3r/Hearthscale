@@ -579,6 +579,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
           setTrigger(next);
         }}
         onFiles={take}
+        onDictationEdit={() => {
+          const held = dictation.current;
+          if (held) void finish(held);
+        }}
         {...(source.fileIcon && { fileIcon: source.fileIcon })}
         leading={
           <>

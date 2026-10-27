@@ -4,7 +4,8 @@
  * caret steps over as one unit. It reports the trigger the caret sits in (`/` at a
  * line start, `@` at a token start), hands every key to the host first,
  * and reads back as the text of a message with the parts its chips name.
- * A dictation's words show where it began until they are final.
+ * A dictation writes its words as text where it began, and an edit of the
+ * person's while it runs ends it.
  */
 import {
   createContext,
@@ -17,8 +18,7 @@ import {
 } from 'react';
 import { Extension, mergeAttributes, Node, type JSONContent } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import {
   EditorContent,
   NodeViewWrapper,
@@ -60,11 +60,12 @@ export interface PromptEditorHandle {
   clear(): void;
   /** Puts text in place of the draft, the caret at its end. */
   setText(text: string): void;
-  /** Shows the words a dictation has heard so far where it began, the
-   *  caret's place at the first call; null ends the showing. */
+  /** Writes the words a dictation has heard so far where it began, the
+   *  caret's place at the first call, in place of the words it wrote
+   *  before; null ends the dictation and takes its words away. */
   dictating(words: string | null): void;
-  /** Puts a dictation's final words where it began, in place of the words
-   *  it showed. */
+  /** Ends a dictation: its final words take the place of the words it
+   *  wrote, unless the person edited those. */
   settle(text: string): void;
   /** Replaces a trigger's range with a chip and the space after it. */
   insertChip(range: { from: number; to: number }, chip: ChipAttrs): void;
@@ -87,6 +88,8 @@ interface PromptEditorProps {
   onKey(event: KeyboardEvent, empty: boolean): boolean;
   /** Files pasted into the editor. */
   onFiles(files: File[]): void;
+  /** The person changed the text while a dictation runs. */
+  onDictationEdit(): void;
   fileIcon?: FileIconSource;
 }
 
@@ -240,47 +243,45 @@ const Chip = Node.create({
   },
 });
 
-/** Where a dictation began, and the words it has heard so far. */
+/** The range a dictation's words fill in the document. */
 interface Dictated {
-  at: number | null;
-  words: string;
+  from: number;
+  to: number;
 }
 
-const dictatedKey = new PluginKey<Dictated>('dictated');
+/** A transaction that writes a dictation's words carries the range they
+ *  fill after it, null where the dictation lets go of them. */
+const dictatedKey = new PluginKey<Dictated | null>('dictated');
 
-/** A dictation's words, drawn where it began and kept there as the person
- *  edits around them; they are not part of the document. */
+/** Keeps a dictation's range as the person edits around it; an edit inside
+ *  it lets go of the range, so the dictation no longer writes there. Text
+ *  typed at an edge stays outside, and text typed where an empty range
+ *  stands goes before it. */
 const DictatedWords = Extension.create({
   name: 'dictatedWords',
   addProseMirrorPlugins() {
     return [
-      new Plugin<Dictated>({
+      new Plugin<Dictated | null>({
         key: dictatedKey,
         state: {
-          init: () => ({ at: null, words: '' }),
-          apply: (tr, value) => {
-            const next = tr.getMeta(dictatedKey) as Dictated | undefined;
-            if (next) return next;
-            return value.at === null ? value : { ...value, at: tr.mapping.map(value.at) };
-          },
-        },
-        props: {
-          decorations: (state) => {
-            const dictated = dictatedKey.getState(state);
-            if (!dictated || dictated.at === null || !dictated.words) return null;
-            const words = dictated.words;
-            return DecorationSet.create(state.doc, [
-              Decoration.widget(
-                dictated.at,
-                () => {
-                  const shown = document.createElement('span');
-                  shown.className = 'hs-composer-dictation';
-                  shown.textContent = words;
-                  return shown;
-                },
-                { key: words, side: 1 },
-              ),
-            ]);
+          init: () => null,
+          apply: (tr, range) => {
+            const next = tr.getMeta(dictatedKey) as { range: Dictated | null } | undefined;
+            if (next) return next.range;
+            if (!range || !tr.docChanged) return range;
+            let { from, to } = range;
+            for (const step of tr.steps) {
+              const map = step.getMap();
+              let inside = false;
+              map.forEach((start, end) => {
+                if (end > from && start < to) inside = true;
+              });
+              if (inside) return null;
+              const empty = from === to;
+              from = map.map(from, 1);
+              to = empty ? from : map.map(to, -1);
+            }
+            return { from, to };
           },
         },
       }),
@@ -303,7 +304,8 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
     const latest = useRef(props);
     latest.current = props;
     const [empty, setEmpty] = useState(true);
-    const [dictated, setDictated] = useState(false);
+    /** A dictation runs: from its first words until it ends. */
+    const listening = useRef(false);
     const reported = useRef(props.draft);
     const editor = useEditor({
       immediatelyRender: true,
@@ -347,9 +349,15 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
           return true;
         },
       },
-      onUpdate: ({ editor: e }) => {
+      onUpdate: ({ editor: e, transaction }) => {
         const now = e.isEmpty;
         setEmpty(now);
+        // The words of a dictation that runs are reported when it ends.
+        const dictated = transaction.getMeta(dictatedKey) !== undefined;
+        if (listening.current) {
+          if (dictated) return;
+          latest.current.onDictationEdit();
+        }
         reported.current = e.getJSON();
         latest.current.onChange(reported.current, now);
       },
@@ -409,22 +417,52 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
         },
         dictating: (words) => {
           const { state } = editor;
-          const at =
-            words === null ? null : (dictatedKey.getState(state)?.at ?? state.selection.from);
-          const shown = at === null || !words ? '' : spacedAt(state.doc, at, words);
-          editor.view.dispatch(state.tr.setMeta(dictatedKey, { at, words: shown }));
-          setDictated(shown !== '');
+          if (words === null) {
+            listening.current = false;
+            const range = dictatedKey.getState(state);
+            const tr = range ? state.tr.delete(range.from, range.to) : state.tr;
+            editor.view.dispatch(
+              tr.setMeta(dictatedKey, { range: null }).setMeta('addToHistory', false),
+            );
+            return;
+          }
+          const at = state.selection.from;
+          const range = listening.current ? dictatedKey.getState(state) : { from: at, to: at };
+          listening.current = true;
+          if (!range) return;
+          const shown = words ? spacedAt(state.doc, range.from, words) : '';
+          const tr = shown
+            ? state.tr.insertText(shown, range.from, range.to)
+            : state.tr.delete(range.from, range.to);
+          editor.view.dispatch(
+            tr
+              .setMeta(dictatedKey, { range: { from: range.from, to: range.from + shown.length } })
+              .setMeta('addToHistory', false),
+          );
         },
         settle: (text) => {
+          listening.current = false;
           const { state } = editor;
-          const at = dictatedKey.getState(state)?.at ?? state.selection.from;
-          editor.view.dispatch(state.tr.setMeta(dictatedKey, { at: null, words: '' }));
-          setDictated(false);
+          const range = dictatedKey.getState(state);
+          if (!range) return;
+          // The words written while the dictation ran leave outside the
+          // history and the final ones come in it, so an undo takes the
+          // dictation away whole; a caret before them stays there.
+          const { selection } = state;
+          const caret = selection.empty && selection.from <= range.from ? selection.from : null;
+          editor.view.dispatch(
+            state.tr
+              .delete(range.from, range.to)
+              .setMeta(dictatedKey, { range: null })
+              .setMeta('addToHistory', false),
+          );
           if (!text) return;
-          editor
-            .chain()
-            .insertContentAt(at, { type: 'text', text: spacedAt(editor.state.doc, at, text) })
-            .run();
+          const tr = editor.state.tr.insertText(
+            spacedAt(editor.state.doc, range.from, text),
+            range.from,
+          );
+          if (caret !== null) tr.setSelection(TextSelection.create(tr.doc, caret));
+          editor.view.dispatch(tr);
         },
         insertChip: (range, chip) => {
           editor
@@ -448,9 +486,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
       <IconSource.Provider value={props.fileIcon}>
         <div className="hs-composer-field">
           <EditorContent editor={editor} />
-          {empty && !dictated && (
-            <span className="hs-composer-placeholder">{props.placeholder}</span>
-          )}
+          {empty && <span className="hs-composer-placeholder">{props.placeholder}</span>}
         </div>
       </IconSource.Provider>
     );
