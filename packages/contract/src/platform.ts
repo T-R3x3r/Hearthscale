@@ -975,6 +975,13 @@ export type ModelEvent =
  * The kinds a job runs on: every kind but chat.
  */
 export type JobKind = 'embedding' | 'image' | 'music' | 'speech' | 'transcription';
+/**
+ * How soon a Hearthscale Server runs a completion or a job: `interactive`
+ * for work a person waits on (a conversation's turn, a press or a key
+ * inside a view, a tool call such work started), before the `batch` work
+ * an app does on its own. The platform decides it; no caller names it.
+ */
+export type Priority = 'interactive' | 'batch';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 /**
  * Every error body is `{ error, message }`; the codes are a closed list.
@@ -2202,6 +2209,7 @@ export interface Job {
    */
   callId?: string;
   card: string;
+  priority: Priority;
   status: JobStatus;
   submittedAt: string;
   /**

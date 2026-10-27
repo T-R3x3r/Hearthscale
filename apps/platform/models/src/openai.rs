@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use authority::secrets::KeychainStore;
 use base64::Engine as _;
-use contract::models::{CompletionDelta, CompletionStop};
+use contract::models::{CompletionDelta, CompletionStop, Priority};
 use contract::schema::True;
 use contract::session::{ToolCall, Usage};
 use http_body_util::BodyExt;
@@ -637,13 +637,14 @@ fn wire_message(message: &Value) -> Value {
 /// image parts already carry their URLs. A repeatable request takes a
 /// fixed seed, and on a Hearthscale Server no prompt cache, since an engine
 /// that reads part of a prompt from its cache may compute other numbers.
-fn to_wire(request: &Value, model: &str, hearthd: bool) -> Value {
+fn to_wire(request: &Value, model: &str, hearthd: bool, priority: Priority) -> Value {
     let mut out = Map::new();
     out.insert("model".into(), json!(model));
     out.insert("stream".into(), json!(true));
     out.insert("stream_options".into(), json!({ "include_usage": true }));
     if hearthd {
         out.insert("return_progress".into(), json!(true));
+        out.insert("priority".into(), json!(priority.as_str()));
         carry(&mut out, "context_tokens", request.get("context"));
     }
     if truthy(request.get("repeatable")) {
@@ -737,6 +738,7 @@ pub type Progress<'a> = &'a (dyn Fn(PromptProgress) + Send + Sync);
 /// `finish_reason` was cut and fails. The idle deadline is off while the
 /// hold is held, and waits on while another stream on the same model
 /// receives frames.
+#[allow(clippy::too_many_arguments)]
 pub async fn stream_chat(
     endpoint: &Endpoint,
     request: &Value,
@@ -745,10 +747,11 @@ pub async fn stream_chat(
     hold: &Hold,
     out: &mpsc::Sender<CompletionDelta>,
     progress: Option<Progress<'_>>,
+    priority: Priority,
 ) -> Result<(), ModelError> {
     let provider = endpoint.provider.as_str();
     let sent_tools = listed(request.get("tools")).is_some();
-    let body = to_wire(request, model, endpoint.hearthd);
+    let body = to_wire(request, model, endpoint.hearthd, priority);
     let mut idle = Idle::new(hold, model);
     let url = format!("{}/chat/completions", endpoint.openai);
     let headers = endpoint.headers(true);

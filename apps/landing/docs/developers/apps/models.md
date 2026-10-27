@@ -78,6 +78,14 @@ Deltas contain `{ text, reasoning? }`. The final delta is
 `tool_calls`, `length`, `cancelled` or `error`. Failures arrive in that delta,
 not as rejected promises.
 
+Work a person waits on runs first. A completion or a job that your backend
+starts inside a tool call of a conversation or a view, or that a view starts
+from a press or a key, is interactive. One your backend starts on its own,
+from a trigger, a timer or another app's call, is batch: on a Hearthscale
+Server it waits while a person's request runs on the same model. The
+platform decides this; your app does not name it. A job's `priority` shows
+which it got.
+
 Pass an `AbortSignal` as the second argument to cancel. It must not already
 be aborted; only later abort events cancel the stream. Usage counts toward
 a calling turn's budget only when the tool function returns successfully.

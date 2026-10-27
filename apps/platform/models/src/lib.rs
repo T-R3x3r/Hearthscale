@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use authority::secrets::KeychainStore;
 use contract::app::{AgentDefinition, ModelKind};
-use contract::models::{CompletionDelta, EffectiveModel, Job, JobKind, ModelCard};
+use contract::models::{CompletionDelta, EffectiveModel, Job, JobKind, ModelCard, Priority};
 use ports::{CancellationToken, Log};
 use serde_json::Value;
 use store::assets::AssetStore;
@@ -172,10 +172,11 @@ impl Models {
         request: &Value,
         cancel: &CancellationToken,
         out: &mpsc::Sender<CompletionDelta>,
+        priority: Priority,
     ) -> Result<(), String> {
         let model = card.id.get(card.provider.len() + 1..).unwrap_or("");
         self.registry
-            .complete(&card.provider, model, request, cancel, out, None)
+            .complete(&card.provider, model, request, cancel, out, None, priority)
             .await
             .map_err(|failed| failed.message())
     }
@@ -207,9 +208,12 @@ impl Models {
         app: &str,
         session: Option<&str>,
         call: Option<&str>,
+        priority: Priority,
     ) -> Result<Job, String> {
         let card = self.registry.card_for(Some(app), kind.model_kind())?;
-        Ok(self.jobs.submit(kind, input, card, app, session, call))
+        Ok(self
+            .jobs
+            .submit(kind, input, card, app, session, call, priority))
     }
 
     /// The card the index runs a kind on for an app, with its endpoint: a

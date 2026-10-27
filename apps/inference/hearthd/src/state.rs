@@ -149,6 +149,8 @@ pub struct AppState {
     /// the count a request takes on a resident model. A load runs outside
     /// it, so a request for a resident model never waits for one.
     pub residency: tokio::sync::Mutex<()>,
+    /// The order of chat requests on each model.
+    pub turns: crate::turns::Turns,
     /// Serialises the loads themselves: each runtime fits a load to the
     /// device memory the load before it left, and a second request for a
     /// model waits for the load under way and finds the model resident.
@@ -450,6 +452,7 @@ impl AppState {
             routers: tokio::sync::Mutex::new(HashMap::new()),
             router_errors: std::sync::Mutex::new(HashMap::new()),
             residency: tokio::sync::Mutex::new(()),
+            turns: crate::turns::Turns::default(),
             loads: tokio::sync::Mutex::new(()),
             reads: crate::reads::Reads::default(),
             freed: tokio::sync::Notify::new(),

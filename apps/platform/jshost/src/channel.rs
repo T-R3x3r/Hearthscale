@@ -27,7 +27,7 @@ use contract::backend::{
 };
 use contract::connectors::SchemedIcon;
 use contract::events::PlatformEvent;
-use contract::models::{CompletionDelta, CompletionStop, JobKind};
+use contract::models::{CompletionDelta, CompletionStop, JobKind, Priority};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
 use contract::sensors::{Sensor, SensorOp};
@@ -129,6 +129,18 @@ fn needs(manifest: &Manifest, namespace: Uses) -> Result<(), String> {
         .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_default();
     Err(denied(&format!("the manifest does not use \"{name}\"")))
+}
+
+/// The priority of the work a backend asks for: interactive inside a tool
+/// call that a person's turn or view started, batch when the backend works
+/// on its own or for another backend.
+fn priority_of(call: Option<&RunningCall>) -> Priority {
+    match call.map(|call| call.context.origin) {
+        None | Some(Origin::App | Origin::Core) => Priority::Batch,
+        Some(Origin::User | Origin::Steer | Origin::Agent | Origin::View | Origin::Surface) => {
+            Priority::Interactive
+        }
+    }
 }
 
 fn mutating(call: Option<&RunningCall>) -> Result<(), String> {
@@ -932,9 +944,14 @@ impl Hosts {
                 }
                 let session = call.and_then(|c| c.context.session.as_deref());
                 let call_id = call.and_then(|c| c.context.call.as_deref());
-                let job = deps
-                    .models
-                    .submit_job(kind, input.clone(), app, session, call_id)?;
+                let job = deps.models.submit_job(
+                    kind,
+                    input.clone(),
+                    app,
+                    session,
+                    call_id,
+                    priority_of(call),
+                )?;
                 serde_json::to_value(job).map_err(|e| e.to_string())
             }
             "jobs.get" | "jobs.cancel" => {
@@ -1660,7 +1677,9 @@ impl Hosts {
                 .event("models.delta", json!({ "stream": stream, "delta": delta }));
         };
         let ended = {
-            let completing = deps.models.complete_on(&card, &request, &cancel, &out);
+            let completing =
+                deps.models
+                    .complete_on(&card, &request, &cancel, &out, priority_of(call));
             tokio::pin!(completing);
             loop {
                 tokio::select! {

@@ -324,6 +324,26 @@ pub struct DictationOpened {
     pub id: String,
 }
 
+/// How soon a Hearthscale Server runs a completion or a job: `interactive`
+/// for work a person waits on (a conversation's turn, a press or a key
+/// inside a view, a tool call such work started), before the `batch` work
+/// an app does on its own. The platform decides it; no caller names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    Interactive,
+    Batch,
+}
+
+impl Priority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Priority::Interactive => "interactive",
+            Priority::Batch => "batch",
+        }
+    }
+}
+
 /// The kinds a job runs on: every kind but chat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -391,6 +411,7 @@ pub struct Job {
     /// The tool call that submitted it, for a job a tool started.
     pub call_id: Option<String>,
     pub card: String,
+    pub priority: Priority,
     pub status: JobStatus,
     pub submitted_at: String,
     /// Why the job has not started on the machine that runs it, such as

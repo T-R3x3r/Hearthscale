@@ -452,6 +452,18 @@ function clicked(meta: unknown): boolean {
   );
 }
 
+/** A view's completion or job with the priority its start gives it:
+ *  interactive when a press or a key inside the view started it. */
+function ranked(
+  method: ViewExtensionMethod,
+  params: Record<string, unknown>,
+  activation: boolean,
+): Record<string, unknown> {
+  return method === 'hearthscale/models/complete' || method === 'hearthscale/jobs/submit'
+    ? { ...params, priority: activation ? 'interactive' : 'batch' }
+    : params;
+}
+
 /** Whether an extension call runs only on a click inside the view: one
  *  that sends the person's words, deletes what cannot come back, opens
  *  something on the person's screen, or puts the app in a room. */
@@ -870,7 +882,7 @@ export function ViewFrame({
         if (needsClick(method, rest) && !clicked(meta)) {
           throw new Error(`${method} runs only on a click inside the view`);
         }
-        return served.call(method, rest);
+        return served.call(method, ranked(method, rest, clicked(meta)));
       }
       throw new Error(`the host answers no ${request.method}`);
     };

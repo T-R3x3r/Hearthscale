@@ -60,6 +60,7 @@ import type {
   PermissionLevel,
   PlatformEvent,
   PrincipalRef,
+  Priority,
   ProviderPatch,
   ProviderSummary,
   RemoteServer,
@@ -400,7 +401,7 @@ export interface Client {
     /** One completion: on the card named, else on the app's chat card,
      *  else on the chat role. */
     complete(
-      request: CompletionRequest & { model?: string; app?: string },
+      request: CompletionRequest & { model?: string; app?: string; priority?: Priority },
       signal: AbortSignal,
     ): AsyncIterable<CompletionDelta>;
   };
@@ -424,7 +425,13 @@ export interface Client {
     check(id: string): Promise<ProviderSummary>;
   };
   jobs: {
-    submit(body: { kind: JobKind; input: JobInput; app: string; session?: string }): Promise<Job>;
+    submit(body: {
+      kind: JobKind;
+      input: JobInput;
+      app: string;
+      session?: string;
+      priority?: Priority;
+    }): Promise<Job>;
     get(id: string): Promise<Job>;
     cancel(id: string): Promise<Job>;
   };

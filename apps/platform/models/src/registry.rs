@@ -19,8 +19,8 @@ use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
     AppCards, AppEffective, AppEffectiveModel, CardState, CompletionDelta, Effective,
     EffectiveModel, MODEL_KINDS, ModelCard, ModelEvent, ModelSource, ModelsAnswer, PairedInstall,
-    ProviderKind, ProviderStatus, ProviderSummary, Recommended, RemoteServer, Roles, UTILITY,
-    model_kind,
+    Priority, ProviderKind, ProviderStatus, ProviderSummary, Recommended, RemoteServer, Roles,
+    UTILITY, model_kind,
 };
 use contract::session::{ModelLocation, Usage};
 use futures_util::future::join_all;
@@ -1687,6 +1687,7 @@ impl Registry {
     /// provider. An image part becomes its data URL here, because the
     /// runtime holds no asset. A failure the provider raised shows on the
     /// record's row, so the Providers page and what just happened agree.
+    #[allow(clippy::too_many_arguments)]
     pub async fn complete(
         &self,
         provider: &str,
@@ -1695,6 +1696,7 @@ impl Registry {
         cancel: &CancellationToken,
         out: &mpsc::Sender<CompletionDelta>,
         progress: Option<Progress<'_>>,
+        priority: Priority,
     ) -> Result<(), Failed> {
         let held = self.lock().states.get(provider).and_then(|s| {
             s.endpoint
@@ -1707,13 +1709,15 @@ impl Registry {
             )));
         };
         let request = self.with_pictures(request).map_err(Failed::Words)?;
-        stream_chat(&endpoint, &request, model, cancel, &hold, out, progress)
-            .await
-            .map(|()| self.answered(provider))
-            .map_err(|e| {
-                self.notice(&e);
-                Failed::Model(e)
-            })
+        stream_chat(
+            &endpoint, &request, model, cancel, &hold, out, progress, priority,
+        )
+        .await
+        .map(|()| self.answered(provider))
+        .map_err(|e| {
+            self.notice(&e);
+            Failed::Model(e)
+        })
     }
 
     /// A request a ready record answered clears the words a failed request
@@ -1826,7 +1830,16 @@ impl Registry {
             ],
         });
         let (tx, mut rx) = mpsc::channel(64);
-        let streaming = stream_chat(&endpoint, &request, model, cancel, &hold, &tx, None);
+        let streaming = stream_chat(
+            &endpoint,
+            &request,
+            model,
+            cancel,
+            &hold,
+            &tx,
+            None,
+            Priority::Interactive,
+        );
         let mut streaming = std::pin::pin!(streaming);
         let mut text = String::new();
         let mut usage = None;

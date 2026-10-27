@@ -4,7 +4,7 @@
 
 use contract::app::AgentDefinition;
 use contract::harness::CompletionRequest;
-use contract::models::{CompletionDelta, JobStatus, ModelCard};
+use contract::models::{CompletionDelta, JobStatus, ModelCard, Priority};
 use ports::models::{
     Card, Described, Finished, Frame, Generated, Generation, Made, ModelFailure, NoCard,
     PromptProgress, VisionTarget,
@@ -116,6 +116,7 @@ impl ports::models::Models for Models {
             signal,
             &tx,
             Some(&progress),
+            Priority::Interactive,
         );
         let mut completing = std::pin::pin!(completing);
         let mut finished = None;
@@ -187,6 +188,7 @@ impl ports::models::Models for Models {
             generation.app,
             generation.session,
             Some(generation.call),
+            Priority::Interactive,
         );
         let ended = tokio::select! {
             ended = self.jobs.wait(&job.id) => ended,

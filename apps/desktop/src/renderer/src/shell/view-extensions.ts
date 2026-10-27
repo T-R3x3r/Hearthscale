@@ -16,6 +16,7 @@ import {
   type JobInput,
   type JobKind,
   type PlatformEvent,
+  type Priority,
   type Session,
   type VcsDiffQuery,
 } from '@hearthscale/contract';
@@ -383,7 +384,7 @@ export function viewExtensions(
           completions.set(stream, controller);
           try {
             for await (const delta of own.models.complete(
-              params.request as CompletionRequest,
+              { ...(params.request as CompletionRequest), priority: params.priority as Priority },
               controller.signal,
             )) {
               tell('hearthscale/models/delta', { stream, delta });
@@ -404,6 +405,7 @@ export function viewExtensions(
               kind: params.kind as JobKind,
               input: params.input as JobInput,
               app: view.app,
+              priority: params.priority as Priority,
             }),
           };
         case 'hearthscale/jobs/get':

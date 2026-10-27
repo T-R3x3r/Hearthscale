@@ -6,10 +6,9 @@
 //! Every move of a job is a `job.progress` frame; the result assets belong
 //! to the session the job ran for, or else to the app, and also to the app
 //! that submitted the job when the session is another app's. A render job
-//! made in a conversation is interactive on the Server, and one an app
-//! makes on its own is batch. A render job a Server runs is named in
-//! `renders.json` while it is followed, so the next start cancels one the
-//! daemon stopped following.
+//! runs on the Server at the job's priority. A render job a Server runs is
+//! named in `renders.json` while it is followed, so the next start cancels
+//! one the daemon stopped following.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -17,7 +16,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use contract::asset::{AssetOwner, AssetOwnerKind};
-use contract::models::{Job, JobKind, JobProgress, JobStatus, ModelCard, ModelEvent};
+use contract::models::{Job, JobKind, JobProgress, JobStatus, ModelCard, ModelEvent, Priority};
 use contract::schema::JsNumber;
 use indexmap::IndexMap;
 use ports::{Log, LogLevel};
@@ -229,6 +228,7 @@ impl Jobs {
 
     /// Submits one job on a card, for the tool call `call` when a tool
     /// submits it, and answers it queued; the work runs on.
+    #[allow(clippy::too_many_arguments)]
     pub fn submit(
         self: &Arc<Self>,
         kind: JobKind,
@@ -237,6 +237,7 @@ impl Jobs {
         app: &str,
         session: Option<&str>,
         call: Option<&str>,
+        priority: Priority,
     ) -> Job {
         let id = random_hex(8);
         let job = Job {
@@ -246,6 +247,7 @@ impl Jobs {
             session: session.map(String::from),
             call_id: call.map(String::from),
             card: card.id.clone(),
+            priority,
             status: JobStatus::Queued,
             submitted_at: now_iso(),
             waiting: None,
@@ -372,8 +374,7 @@ impl Jobs {
         let output = match Render::of(job.kind) {
             None => embed(&endpoint, model, input, cancel).await?,
             Some(kind) => {
-                let interactive = job.session.is_some();
-                let request = self.request(kind, model, input, interactive)?;
+                let request = self.request(kind, model, input, job.priority)?;
                 let (media_type, name) = kind.output();
                 Output {
                     bytes: self.render(&job.id, &endpoint, &request, cancel).await?,
@@ -419,7 +420,7 @@ impl Jobs {
         kind: Render,
         model: &str,
         input: &Value,
-        interactive: bool,
+        priority: Priority,
     ) -> Result<Value, String> {
         let mut stated = Map::new();
         let word = match kind {
@@ -456,8 +457,7 @@ impl Jobs {
                 "transcription"
             }
         };
-        let priority = if interactive { "interactive" } else { "batch" };
-        Ok(json!({ "kind": word, "model": model, "input": stated, "priority": priority }))
+        Ok(json!({ "kind": word, "model": model, "input": stated, "priority": priority.as_str() }))
     }
 
     /// One media job: the Server answers a job at once and runs it from its

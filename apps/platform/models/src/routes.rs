@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Json};
 use contract::app::ModelKind;
-use contract::models::{CompletionDelta, CompletionStop, JobKind, model_kind};
+use contract::models::{CompletionDelta, CompletionStop, JobKind, Priority, model_kind};
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
@@ -106,6 +106,16 @@ fn unchanged(models: &Models, method: &Method, uri: &Uri, error: Error) -> Respo
 }
 
 /// A string field that is set.
+/// The priority of a caller's request: a view's as its host states it
+/// from a press or a key inside the view, and a person's own surface's
+/// always interactive.
+fn priority_of(caller: &Caller, body: &Value) -> Priority {
+    match (&caller.view, named(body, "priority")) {
+        (Some(_), Some("interactive")) | (None, _) => Priority::Interactive,
+        (Some(_), _) => Priority::Batch,
+    }
+}
+
 fn named<'a>(body: &'a Value, field: &str) -> Option<&'a str> {
     body.get(field)
         .and_then(Value::as_str)
@@ -369,6 +379,7 @@ async fn complete(
     let cancel = CancellationToken::new();
     let hung_up = cancel.clone().drop_guard();
     let registry = models.registry.clone();
+    let priority = priority_of(&caller, &body);
     tokio::spawn(async move {
         let completed = registry
             .complete(
@@ -378,6 +389,7 @@ async fn complete(
                 &cancel,
                 &tx,
                 None,
+                priority,
             )
             .await;
         if let Err(failed) = completed {
@@ -512,9 +524,15 @@ async fn submit(
         Ok(card) => card,
         Err(words) => return refused(ErrorCode::Unavailable, words),
     };
-    let job = models
-        .jobs
-        .submit(kind, input.clone(), card, app, session, None);
+    let job = models.jobs.submit(
+        kind,
+        input.clone(),
+        card,
+        app,
+        session,
+        None,
+        priority_of(&caller, &body),
+    );
     (StatusCode::ACCEPTED, Json(job)).into_response()
 }
 

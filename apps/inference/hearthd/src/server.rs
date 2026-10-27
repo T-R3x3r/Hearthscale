@@ -754,6 +754,7 @@ async fn chat(
     }
     let mut settings = state.resolved_settings(&record);
     let request = req.as_object_mut().expect("model field requires an object");
+    let batch = request.remove("priority").as_ref().and_then(|p| p.as_str()) == Some("batch");
     let least = request
         .remove("context_tokens")
         .and_then(|tokens| tokens.as_u64())
@@ -768,6 +769,7 @@ async fn chat(
         return error(StatusCode::BAD_REQUEST, e);
     }
 
+    let turn = state.turns.begin(&model, batch).await;
     let lease = match state.serve(&model, least).await {
         Ok(lease) => lease,
         Err(e) => return refuse(e),
@@ -838,9 +840,9 @@ async fn chat(
     let events = content_type.starts_with("text/event-stream");
 
     let stream = futures_util::stream::unfold(
-        Some((resp, lease, state, model, Closing::default())),
+        Some((resp, (lease, turn), state, model, Closing::default())),
         move |open| async move {
-            let (mut resp, lease, state, model, mut closing) = open?;
+            let (mut resp, held, state, model, mut closing) = open?;
             let cut = match resp.chunk().await {
                 Ok(Some(chunk)) => {
                     closing.feed(&chunk);
@@ -863,7 +865,7 @@ async fn chat(
                     }
                     return Some((
                         Ok::<_, std::io::Error>(chunk),
-                        Some((resp, lease, state, model, closing)),
+                        Some((resp, held, state, model, closing)),
                     ));
                 }
                 Ok(None) if closing.done || !events => return None,
