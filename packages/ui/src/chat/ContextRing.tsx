@@ -2,10 +2,10 @@
  * How full the model's window is, as a ring in the composer's footer: the
  * arc in the muted ink, in the bad hue above nine tenths. A press opens
  * the share used in words, one sentence on compaction, what the running
- * turn spent of each limit its agent sets, the Compact action
- * and its answer, and behind Details what the summary must keep, the token
- * count, the prompt's layers and tools, the tools the conversation found
- * and what the session spent.
+ * turn spent of each limit its agent sets, the Compact action and its
+ * answer, and behind Details what the summary must keep, the token count,
+ * the prompt's layers and tools, the tools the conversation found and what
+ * the session spent.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { HarnessView } from '@hearthscale/contract';

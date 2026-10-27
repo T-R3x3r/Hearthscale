@@ -2,10 +2,10 @@
  * The rail at the window's left edge: the mark at the top, a square plate
  * for each app with its name in a floating tip and a warning mark while it
  * is at Bypass all permissions, the system ladder folded at its foot, and
- * the Marketplace press at the bottom. A plate dragged along
- * the rail lifts, the others make room, and it settles into its new place;
- * a right click on a plate opens its app's menu. Each plate and press is a
- * button the keyboard reaches and presses with Enter or Space.
+ * the Marketplace press at the bottom. A plate dragged along the rail
+ * lifts, the others make room, and it settles into its new place; a right
+ * click on a plate opens its app's menu. Each plate and press is a button
+ * the keyboard reaches and presses with Enter or Space.
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { tokenMs } from '../motion/motion.js';

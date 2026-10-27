@@ -59,10 +59,11 @@ the change.
   first-party API for what the OpenAI shape cannot say: the handshake,
   health and engine state, the catalogue with each model's publisher
   identity, download progress, the error codes, the render jobs, the
-  runtime spec, the installation plans, the saved model settings, the Hub
-  task vocabulary, the performance reports, and the Server's folder and
-  the inference token's keychain entry and file, which the platform and
-  the desktop read the token by.
+  transcription streams, the runtime spec, the installation plans, the
+  saved model settings, the Hub task vocabulary, the performance reports,
+  the mDNS service a Server advertises itself under, and the Server's
+  folder and the inference token's keychain entry and file, which the
+  platform and the desktop read the token by.
 - **Session** (`src/session.ts`): the values and words beside the
   platform's types: `PLATFORM_API`, the bound on a daemon's close, the
   names of the levels, the words of a load, a read and the bypass warning,
@@ -281,7 +282,8 @@ alone as `workspace.open`.
   (`EngineSpec`), `render.rs`, `model_tasks.rs`, `reports.rs` and
   `telemetry.rs`. The platform speaks the same half from its own copy: the
   constants and the handshake in `apps/platform/models/src/hearthd.rs`, the
-  render jobs in `models/src/jobs.rs`, and the catalogue's shapes in
+  render jobs in `models/src/jobs.rs`, the transcription streams in
+  `models/src/listen.rs`, and the catalogue's shapes in
   `apps/platform/contract/src/models.rs`. Change every side in the same
   commit.
 - The values and words of the hand-written platform half have Rust copies

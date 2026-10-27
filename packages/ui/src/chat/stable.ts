@@ -39,7 +39,7 @@ export function sameData(a: unknown, b: unknown): boolean {
 /** The rows of `next`, each one the row of `previous` with its id where
  *  their data is the same; the array of `previous` itself when every row
  *  is. */
-export function keepRows<T extends { id: string }>(previous: readonly T[], next: T[]): T[] {
+function keepRows<T extends { id: string }>(previous: readonly T[], next: T[]): T[] {
   const byId = new Map(previous.map((row) => [row.id, row]));
   let all = previous.length === next.length;
   const kept = next.map((row, i) => {

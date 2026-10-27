@@ -5,7 +5,6 @@
  * so a change of the window that starts it has landed; a stop whose part
  * is not on screen then is passed, and a tour with none closes at once.
  * Escape and Close end it; the arrow keys move along it.
- * @category Overlays
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -58,6 +57,7 @@ function onScreen(target: string): boolean {
   return box !== undefined && box.width > 0 && box.height > 0;
 }
 
+/** @category Overlays */
 export function Tour({ stops, onClose }: TourProps) {
   const [shown, setShown] = useState<TourStop[] | null>(null);
   useEffect(() => {

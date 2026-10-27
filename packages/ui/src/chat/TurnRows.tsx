@@ -2,8 +2,8 @@
  * The rows around a turn's work: the live turn's header and its end
  * placeholder, the fold of a settled turn, the compaction separator, the
  * mark where the model reads word for word again and the one where the
- * level the turns run at changes, notices of what went wrong, an app's own entry, and the card of the files a turn
- * changed.
+ * level the turns run at changes, notices of what went wrong, an app's own
+ * entry, and the card of the files a turn changed.
  */
 import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { PERMISSION_LEVEL_LABELS, type Entry, type PermissionLevel } from '@hearthscale/contract';

@@ -304,7 +304,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
     const latest = useRef(props);
     latest.current = props;
     const [empty, setEmpty] = useState(true);
-    /** A dictation runs: from its first words until it ends. */
+    /** A dictation runs: from the first `dictating` call until it ends. */
     const listening = useRef(false);
     const reported = useRef(props.draft);
     const editor = useEditor({
