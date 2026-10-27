@@ -13,7 +13,7 @@ The response is a `jobId`, not the image. Poll `GET /control/renders/{jobId}` un
 
 Send a multipart form with `model` and `file` to `POST /v1/audio/transcriptions`. The file must be mono, 16-bit PCM WAV, up to 25 MiB. You can add `language`. The response contains the transcript in `text`.
 
-A NeMo-Speech.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start: about 15 seconds the first time on a computer, a few seconds after that.
+A NeMo-Speech.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start, which takes under a second. The first time a computer runs the model on its graphics card, the first answer takes about 15 seconds longer while the engine prepares the card.
 
 ### Transcribe sound as it comes {#transcription-streams}
 

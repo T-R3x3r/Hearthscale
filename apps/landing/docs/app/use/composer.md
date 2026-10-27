@@ -69,8 +69,9 @@ The Attach menu also lets you switch attached connectors on or off and open
 
 Click the microphone and speak. A short rising tone tells you that
 Hearthscale hears you. Click the microphone again to stop: a falling tone
-plays, and what you said is at the cursor, ready to change and send.
-Dictation also stops after 30 seconds of silence.
+plays, and what you said is at the cursor, ready to change and send. To
+stop and send at once, press Enter or click Send. Dictation also stops
+after 30 seconds of silence.
 
 With a model that hears speech as it comes, such as **Nemotron 3.5 ASR
 Streaming**, your words show at the cursor in grey while you speak. Other

@@ -42,9 +42,9 @@ puts on the command line and reads from the output.
 A transcription stream (`streams.rs`) on a model that streams goes to its
 resident engine's realtime WebSocket, which says what it heard as words
 come; on any other model the Server cuts the sound at pauses and
-transcribes each segment. NeMo-Speech.cpp's first start on a computer
-builds the Vulkan shader cache, about 15 s; later starts take a few
-seconds.
+transcribes each segment. NeMo-Speech.cpp starts without its warmup run,
+in under a second; the first decode on a computer's graphics card builds
+the Vulkan shader cache, about 15 s.
 
 ## Memory
 

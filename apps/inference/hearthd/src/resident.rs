@@ -505,7 +505,9 @@ struct Spawned {
 }
 
 /// Spawns `nemo-speech serve` for the weights, on the graphics device or
-/// on the CPU, and waits for `/ready`.
+/// on the CPU, and waits for `/ready`. The engine's warmup run is skipped:
+/// it costs seconds at each start, and the first words come as soon
+/// without it.
 async fn spawn(
     http: &reqwest::Client,
     binary: &Path,
@@ -528,6 +530,7 @@ async fn spawn(
             "--port",
             &port.to_string(),
             "--no-ui",
+            "--no-warmup",
         ])
         .arg("--asr-model")
         .arg(weights)

@@ -145,6 +145,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       null,
     );
     const dictation = useRef<Dictation | null>(null);
+    /** A dictation's end until its words are in the editor; it answers
+     *  whether they came. */
+    const settling = useRef<Promise<boolean> | null>(null);
     const dictateLabel =
       dictating === 'opening'
         ? 'Opening the microphone'
@@ -355,9 +358,14 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     takeRef.current = take;
     useImperativeHandle(ref, () => ({ take: (files) => takeRef.current(files) }), []);
 
+    // A dictation still open ends first, and its words go with the message;
+    // one that fails to give them sends nothing.
     const submit = async () => {
       const edit = editor.current;
-      if (!edit) return;
+      if (!edit || opening.current) return;
+      const held = dictation.current;
+      const heard = held ? finish(held) : settling.current;
+      if (heard && !(await heard)) return;
       if (p.answerText) {
         const words = edit.read().text.trim();
         if (!words) return;
@@ -466,17 +474,24 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
 
     // Ends a dictation: its final words go where it began, in place of
     // the words it showed while the person spoke.
-    const finish = async (held: Dictation) => {
+    const finish = (held: Dictation) => {
       dictation.current = null;
       setDictating('transcribing');
-      try {
-        editor.current?.settle(await held.stop());
-      } catch (e) {
-        editor.current?.dictating(null);
-        setRefused([`Dictation was not transcribed: ${String((e as Error).message ?? e)}`]);
-      } finally {
-        setDictating(null);
-      }
+      const words = (async () => {
+        try {
+          editor.current?.settle(await held.stop());
+          return true;
+        } catch (e) {
+          editor.current?.dictating(null);
+          setRefused([`Dictation was not transcribed: ${String((e as Error).message ?? e)}`]);
+          return false;
+        } finally {
+          settling.current = null;
+          setDictating(null);
+        }
+      })();
+      settling.current = words;
+      return words;
     };
 
     // A first press opens the microphone at the caret's place; a second
@@ -484,7 +499,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     // the microphone opens.
     const dictate = async () => {
       const held = dictation.current;
-      if (held) return finish(held);
+      if (held) return void finish(held);
       if (!source.dictate || opening.current) return;
       opening.current = true;
       setDictating('opening');
@@ -534,7 +549,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         ? [{ handle: r.handle, path: r.path, kind: r.kind }]
         : [],
     );
-    const ready = !empty || p.shelf.some((i) => i.kind !== 'folder');
+    const ready =
+      !empty ||
+      p.shelf.some((i) => i.kind !== 'folder') ||
+      dictating === 'listening' ||
+      dictating === 'transcribing';
     const running = p.helpers.length + p.programs + p.commands;
 
     return (
