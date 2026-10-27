@@ -2,7 +2,6 @@ import { createDatabase, createPool, migrateToLatest, type Database } from '@hea
 import { config } from '../config.js';
 
 let cached: Database | null = null;
-let migrated: Promise<void> | null = null;
 let ready = false;
 
 /**
@@ -18,24 +17,12 @@ export function getDb(): Database | null {
   return cached;
 }
 
-/**
- * Apply migrations until they land once per process. Idempotent and safe to
- * call on startup; a no-op when there is no database configured. A failed
- * run is forgotten, so the next call tries again.
- */
-export function runMigrations(): Promise<void> {
+/** Apply the migrations; a no-op when there is no database configured. */
+export async function runMigrations(): Promise<void> {
   const db = getDb();
-  if (!db) return Promise.resolve();
-  migrated ??= migrateToLatest(db).then(
-    () => {
-      ready = true;
-    },
-    (err: unknown) => {
-      migrated = null;
-      throw err;
-    },
-  );
-  return migrated;
+  if (!db) return;
+  await migrateToLatest(db);
+  ready = true;
 }
 
 /** Whether the product routes can run: there is no database, or its schema

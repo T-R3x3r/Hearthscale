@@ -11,6 +11,7 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
+  BRAND_NAMES,
   BrandMark,
   ModelAvatar,
   CheckedGlyph,
@@ -23,6 +24,7 @@ import {
   SettingsButton,
   UncheckedGlyph,
   Walkthrough,
+  type Brand,
   type WalkthroughCard,
 } from '@hearthscale/ui';
 import { TitleBar } from './TitleBar.tsx';
@@ -58,7 +60,6 @@ interface Model {
   id: string;
   name: string;
   identity: ComponentProps<typeof ModelAvatar>['identity'];
-  role: string;
   bytes: number;
   present: boolean;
 }
@@ -149,6 +150,12 @@ const installFraction = (step: Step): number => {
       return 1;
   }
 };
+
+/** The mark of a graphics make, where the brand marks hold one. */
+function makeMark(make: string): ReactNode {
+  const brand = make.toLowerCase();
+  return brand in BRAND_NAMES ? <BrandMark brand={brand as Brand} size={16} /> : undefined;
+}
 
 type RowState = 'done' | 'current' | 'pending' | 'failed';
 
@@ -493,7 +500,7 @@ export function App() {
                   <PickRow
                     checked
                     fixed
-                    mark={<BrandMark brand="nvidia" size={16} />}
+                    mark={makeMark(offer.pack.make)}
                     label={`${offer.pack.framework} engine`}
                     detail={gigabytes(offer.pack.bytes)}
                   />
@@ -544,7 +551,7 @@ export function App() {
                 {pack && (
                   <StageRow
                     state={packState}
-                    mark={<BrandMark brand="nvidia" size={16} />}
+                    mark={makeMark(pack.make)}
                     label={`Installing the ${pack.framework} engine`}
                     detail={
                       step.stage === 'pack'

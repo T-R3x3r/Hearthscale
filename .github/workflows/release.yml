@@ -45,7 +45,7 @@ jobs:
       range: ${{ steps.resolve.outputs.range }}
       date: ${{ steps.resolve.outputs.date }}
     steps:
-      - name: A share the rollout takes
+      - name: The share is a whole number from 1 to 100
         if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           SHARE: ${{ inputs.share }}

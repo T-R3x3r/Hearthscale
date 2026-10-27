@@ -52,6 +52,7 @@ export function startCodeMail(): () => void {
   const tick = async () => {
     running = true;
     let delay = 5000;
+    let delivering = false;
     try {
       const job = await withCodeLock(async (tx) => {
         const now = new Date();
@@ -79,6 +80,7 @@ export function startCodeMail(): () => void {
       idle = !job;
       if (job) {
         delay = 500;
+        delivering = true;
         const payload = unseal(job.payload, 'mail') as CodeMail;
         const { url } = payload;
         await sendMail(
@@ -105,12 +107,17 @@ export function startCodeMail(): () => void {
             ],
           },
         );
+        delivering = false;
         await getDb()!
           .delete(signInMail)
           .where(and(eq(signInMail.id, job.id), eq(signInMail.payload, job.payload)));
       }
     } catch {
-      console.error('[api] sign-in mail delivery failed; queued messages retry until expiry');
+      console.error(
+        delivering
+          ? '[api] sign-in mail delivery failed; queued messages retry until expiry'
+          : '[api] the sign-in mail queue could not be read or updated in the database; it is tried again',
+      );
     } finally {
       running = false;
       if (!stopped) {

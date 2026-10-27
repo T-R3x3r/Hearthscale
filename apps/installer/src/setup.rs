@@ -318,7 +318,6 @@ pub struct Model {
     pub id: String,
     pub name: String,
     pub identity: ModelIdentity,
-    pub role: String,
     pub bytes: u64,
     pub present: bool,
 }
@@ -409,7 +408,6 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
                         "Server returned an invalid model identity: {error}"
                     ))
                 })?,
-                role: text(&m["role"]),
                 bytes: m["sizeBytes"].as_u64().unwrap_or(0),
                 present: present(&m["state"]),
             })

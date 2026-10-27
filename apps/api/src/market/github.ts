@@ -3,9 +3,9 @@ import { config } from '../config.js';
 /**
  * What the registry reads from GitHub: a repository, its latest release,
  * its releases page by page, a folder's listing at a tag, one user, and
- * one organization's public members. Every call carries the api's own token where one is set and a
- * conditional header where the caller holds an `ETag`; a `304` costs
- * nothing against the limit.
+ * one organization's public members. Every call carries the api's own
+ * token where one is set and a conditional header where the caller holds
+ * an `ETag`; a `304` costs nothing against the limit.
  */
 
 const API = 'https://api.github.com';
