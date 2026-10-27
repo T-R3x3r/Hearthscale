@@ -228,6 +228,9 @@ impl Asks {
                 },
                 body,
                 session: Some(input.session),
+                notice: None,
+                open: None,
+                buttons: None,
             });
         }
         self.wait(ask, input.origin, input.signal).await

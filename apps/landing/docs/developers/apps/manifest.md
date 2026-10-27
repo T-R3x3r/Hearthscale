@@ -178,7 +178,7 @@ Undeclared namespaces are unavailable to backends and views.
 | `surfaces.open`        |                                                                                                           | `hearthscale/surfaces/open`.                          |
 | `secrets`              | `ctx.secrets`, in the system keychain.                                                                    |                                                       |
 | `oauth`                | `ctx.oauth`: sign-ins to the app's services.                                                              |                                                       |
-| `notifications`        | `ctx.notify`.                                                                                             |                                                       |
+| `notifications`        | `ctx.notify`, `ctx.notifications`.                                                                        |                                                       |
 | `readers`              | `ctx.readers`: file formats for every app's `read` tool.                                                  |                                                       |
 | `exec`                 | `ctx.exec`: programs in the sandbox.                                                                      |                                                       |
 | `catalogue`            | `ctx.capabilities`: the tools other apps offer.                                                           |                                                       |

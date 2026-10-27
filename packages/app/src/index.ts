@@ -411,16 +411,23 @@ export interface AppContext {
      *  was one. */
     unwatch(path: MountPath): Promise<boolean>;
   };
+  /** A system notification. A press opens `session` or the place `open`
+   *  names; a button with an `id` tells the backend through
+   *  `notifications.on('action')`, starting it when it is not up. */
   notify?(notice: AppNotice): Promise<void>;
+  notifications?: {
+    on(event: 'action', fn: (press: { id: string }) => void): () => void;
+  };
   /** Drawn in the conversation at every level, from inside a tool body. */
   ask(question: AppQuestion): Promise<AppAnswer>;
   surfaces: {
     /** Brings this app's surface, one its manifest places in the rail or a
      *  tab, to the front beside the conversation of the tool call, opening
      *  it there when no tab shows it; answers what the window does, in
-     *  words. Rejects outside a conversation's tool call, or while no
-     *  window shows the conversation. */
-    show(surface: string): Promise<string>;
+     *  words; a view opens at `path`, which starts with `/`. Rejects
+     *  outside a conversation's tool call, or while no window shows the
+     *  conversation. */
+    show(surface: string, path?: string): Promise<string>;
   };
   sessions?: {
     /** This app's sessions and the ones it started in other apps. */

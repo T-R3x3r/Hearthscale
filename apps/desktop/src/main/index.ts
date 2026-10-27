@@ -595,11 +595,12 @@ async function start(): Promise<void> {
     });
   });
   // An OS notification the window asks for, an app's own prefixed with the
-  // app's name; a click opens the conversation or the app's settings page
-  // it names. Each one shown is held until it is clicked or the person
-  // closes it: a
-  // notification the garbage collector took hears no click, and one that
-  // timed out can still be clicked in the system's list.
+  // app's name; a click opens the conversation, the app's settings page or
+  // the place in the app it names, and a button opens its https: address or
+  // calls the app through the platform. Each one shown is held until it is
+  // clicked or the person closes it: a notification the garbage collector
+  // took hears no click, and one that timed out can still be clicked in the
+  // system's list.
   const notifications = new Set<Notification>();
   hear('hs:notify', (_event, notice: Notice) => {
     if (quitting || !Notification.isSupported()) return;
@@ -608,9 +609,13 @@ async function start(): Promise<void> {
     console.log(
       `notify: "${String(notice.title)}"${notice.session ? ` for ${notice.session}` : ''}`,
     );
+    const buttons = Array.isArray(notice.buttons) ? notice.buttons.slice(0, 2) : [];
     const notification = new Notification({
       title: String(notice.title),
       body: String(notice.body),
+      ...(buttons.length > 0 && {
+        actions: buttons.map((b) => ({ type: 'button' as const, text: String(b.title) })),
+      }),
     });
     const session = notice.session;
     if (typeof session === 'string' && /^[0-9a-f-]{36}$/i.test(session)) {
@@ -630,9 +635,38 @@ async function start(): Promise<void> {
         win.webContents.send('hs:open-app-page', appId);
       });
     }
+    const open = notice.open;
+    if (open && /^[a-z0-9][a-z0-9-]*$/.test(String(open.app))) {
+      notification.on('click', () => {
+        if (quitting) return;
+        console.log(`notify: clicked, opening ${open.app} ${open.surface}`);
+        bringUp();
+        win.webContents.send('hs:open-surface', open);
+      });
+    }
+    notification.on('action', (details) => {
+      if (quitting) return;
+      const index = details.actionIndex;
+      const button = buttons[index];
+      if (!button) return;
+      if (button.url !== undefined) {
+        if (URL.canParse(button.url) && new URL(button.url).protocol === 'https:') {
+          void shell.openExternal(button.url);
+        }
+        return;
+      }
+      if (typeof notice.notice === 'string') {
+        console.log(`notify: button ${index} pressed, calling the app`);
+        void daemon
+          .windowClient()
+          ?.notices.press(notice.notice, index)
+          .catch((e: unknown) => console.error(`notify: the button reached no app: ${String(e)}`));
+      }
+    });
     notifications.add(notification);
     const release = () => notifications.delete(notification);
     notification.on('click', release);
+    notification.on('action', release);
     notification.on('close', (details) => {
       if (details.reason !== 'timedOut') release();
     });

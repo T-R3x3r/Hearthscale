@@ -615,7 +615,12 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     () =>
       subscribeTurn((event) => {
         if (event.type === 'workspace.open') {
-          openSurface.current(event.open.app, event.open.surface, event.open.from);
+          openSurface.current(
+            event.open.app,
+            event.open.surface,
+            event.open.from,
+            event.open.path !== undefined ? { path: event.open.path } : {},
+          );
         }
       }),
     [subscribeTurn],

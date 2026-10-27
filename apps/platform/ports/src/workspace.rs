@@ -18,7 +18,13 @@ pub trait Workspace: Send + Sync {
     /// it.
     fn shown(&self, session: &str) -> Option<Shown>;
     /// Asks the window that shows the conversation `from` to open an app's
-    /// surface beside it; answers what it asked for, in words, or why it
-    /// cannot, with the surfaces that can open.
-    fn open(&self, from: &str, app: &str, surface: &str) -> Result<String, String>;
+    /// surface beside it, at `path` inside a view; answers what it asked
+    /// for, in words, or why it cannot, with the surfaces that can open.
+    fn open(
+        &self,
+        from: &str,
+        app: &str,
+        surface: &str,
+        path: Option<&str>,
+    ) -> Result<String, String>;
 }

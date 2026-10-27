@@ -23,7 +23,11 @@ impl Body for Open {
         };
         let app = string_arg(args, "app", true)?;
         let surface = string_arg(args, "surface", true)?;
-        let opened = run.harness().ports.workspace.open(from, &app, &surface)?;
+        let opened = run
+            .harness()
+            .ports
+            .workspace
+            .open(from, &app, &surface, None)?;
         Ok(Answer::text(opened))
     }
 }

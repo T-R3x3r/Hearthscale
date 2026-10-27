@@ -167,6 +167,20 @@ export function useCommands({
   const openAppPage = useRef(openSettings);
   openAppPage.current = openSettings;
   useEffect(() => window.hearthscale.onOpenAppPage((app) => openAppPage.current(appPage(app))), []);
+  // A notification about a place in an app opens it in the focused tile.
+  const openNotified = useRef(workspace.openSurface);
+  openNotified.current = workspace.openSurface;
+  useEffect(
+    () =>
+      window.hearthscale.onOpenSurface((open) => {
+        const refused = openNotified.current(open.app, open.surface, null, {
+          ...(open.path !== undefined && { path: open.path }),
+          here: true,
+        });
+        if (refused) window.hearthscale.notify({ title: 'The place did not open', body: refused });
+      }),
+    [],
+  );
   return { openPrompt };
 }
 

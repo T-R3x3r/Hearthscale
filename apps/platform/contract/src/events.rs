@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
 use crate::app::{AppState, Enforcement, EnvironmentKind};
-use crate::backend::SurfaceAnswer;
+use crate::backend::{NoticeOpen, SurfaceAnswer};
 use crate::models::ModelEvent;
 use crate::peers::Room;
 use crate::schema::{JsNumber, True};
@@ -145,12 +145,24 @@ pub struct WorkspaceReport {
 }
 
 /// An app surface the platform asks a window to open for an agent,
-/// beside the tile that shows the conversation `from`.
+/// beside the tile that shows the conversation `from`, at `path` inside a
+/// view.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceOpen {
     pub app: String,
     pub surface: String,
     pub from: String,
+    pub path: Option<String>,
+}
+
+/// A button of a notice as the window draws it: one with `url` opens that
+/// address, one without calls the app through the platform.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NoticeButton {
+    pub title: String,
+    pub url: Option<String>,
 }
 
 /// One setting's value.
@@ -253,13 +265,19 @@ pub enum PlatformEvent {
         session: Option<String>,
         data: Value,
     },
-    /// An OS notification an app asked for, through the surfaces.
+    /// An OS notification an app asked for, through the surfaces. A press
+    /// of a button that calls the app goes back as
+    /// `POST /notices/{notice}/buttons/{index}`; `notice` is there while a
+    /// button calls the app.
     #[serde(rename = "notify")]
     Notify {
         app: String,
+        notice: Option<String>,
         title: String,
         body: String,
         session: Option<String>,
+        open: Option<NoticeOpen>,
+        buttons: Option<Vec<NoticeButton>>,
     },
     /// A snapshot of a running tool call's output.
     #[serde(rename = "run.output")]

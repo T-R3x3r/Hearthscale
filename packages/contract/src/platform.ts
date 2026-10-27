@@ -782,9 +782,12 @@ export type PlatformEvent =
     }
   | {
       app: string;
+      notice?: string;
       title: string;
       body: string;
       session?: string;
+      open?: NoticeOpen;
+      buttons?: NoticeButton[];
       type: 'notify';
     }
   | {
@@ -1672,6 +1675,19 @@ export type ListenEvent =
       type: 'done';
     };
 /**
+ * A button of a notice: one opens an `https:` address, the other tells
+ * the app's backend its `id`.
+ */
+export type NoticeAction =
+  | {
+      title: string;
+      url: string;
+    }
+  | {
+      title: string;
+      id: string;
+    };
+/**
  * How a sign-in reaches the person: `loopback` opens their browser and
  * comes back to this computer; `device` shows a code to enter on any
  * device.
@@ -2105,6 +2121,22 @@ export interface SensorRequest {
   };
 }
 /**
+ * A place in an app a notice opens: a surface the app places in the rail
+ * or a tab, at `path` inside a view.
+ */
+export interface NoticeOpen {
+  surface: string;
+  path?: string;
+}
+/**
+ * A button of a notice as the window draws it: one with `url` opens that
+ * address, one without calls the app through the platform.
+ */
+export interface NoticeButton {
+  title: string;
+  url?: string;
+}
+/**
  * What one window shows: its tiles in layout order, and the index of the
  * tile with focus.
  */
@@ -2131,12 +2163,14 @@ export interface WorkspaceTab {
 }
 /**
  * An app surface the platform asks a window to open for an agent,
- * beside the tile that shows the conversation `from`.
+ * beside the tile that shows the conversation `from`, at `path` inside a
+ * view.
  */
 export interface WorkspaceOpen {
   app: string;
   surface: string;
   from: string;
+  path?: string;
 }
 /**
  * What the chips of a view hold from its last `ui/update-model-context`:
@@ -4334,12 +4368,19 @@ export interface AppEvent {
   context?: string;
 }
 /**
- * An OS notification an app asks for.
+ * An OS notification an app asks for. A press opens `session`, a
+ * conversation of the app or one it started, or else the place `open`
+ * names in the app's own surface.
  */
 export interface AppNotice {
   title: string;
   body: string;
   session?: string;
+  open?: NoticeOpen;
+  /**
+   * At most two buttons, where the system draws them.
+   */
+  actions?: NoticeAction[];
 }
 /**
  * A sign-in to an online service of the app's own, with the app's own

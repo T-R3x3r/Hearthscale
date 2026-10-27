@@ -218,13 +218,36 @@ pub struct AppEvent {
     pub context: Option<String>,
 }
 
-/// An OS notification an app asks for.
+/// An OS notification an app asks for. A press opens `session`, a
+/// conversation of the app or one it started, or else the place `open`
+/// names in the app's own surface.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AppNotice {
     pub title: String,
     pub body: String,
     pub session: Option<String>,
+    pub open: Option<NoticeOpen>,
+    /// At most two buttons, where the system draws them.
+    pub actions: Option<Vec<NoticeAction>>,
+}
+
+/// A place in an app a notice opens: a surface the app places in the rail
+/// or a tab, at `path` inside a view.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NoticeOpen {
+    pub surface: String,
+    pub path: Option<String>,
+}
+
+/// A button of a notice: one opens an `https:` address, the other tells
+/// the app's backend its `id`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum NoticeAction {
+    Link { title: String, url: String },
+    Call { title: String, id: String },
 }
 
 /// The endpoints of an authorization server that publishes no metadata.

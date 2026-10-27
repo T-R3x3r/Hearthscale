@@ -19,14 +19,15 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use consent::asks::Asks;
 use consent::reviewer::Reviewer;
-use contract::app::{Manifest, ModelKind, Schemed, Uses};
+use contract::app::{Manifest, ModelKind, Placement, Schemed, SurfaceDeclaration, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
 use contract::backend::{
-    AppListing, IndexDocument, ModelListing, OpenedSession, ProjectListing, SessionListing,
+    AppListing, IndexDocument, ModelListing, NoticeAction, NoticeOpen, OpenedSession,
+    ProjectListing, SessionListing,
 };
 use contract::connectors::SchemedIcon;
-use contract::events::PlatformEvent;
+use contract::events::{NoticeButton, PlatformEvent};
 use contract::models::{CompletionDelta, CompletionStop, JobKind, Priority};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
@@ -57,6 +58,7 @@ use toolkit::edit_match::{
 use toolkit::files::{atomic_write, node_words};
 use toolkit::js;
 use toolkit::paths::{in_one_file, is_inside, is_one_file, is_within, resolve, same_path};
+use url::Url;
 
 use crate::hosts::{Hosts, Running, RunningCall};
 use crate::logins::{LoginAsk, LoginCaller, Logins};
@@ -100,6 +102,8 @@ pub struct Deps {
     pub logins: Arc<dyn Logins>,
     /// The rooms the apps are in.
     pub peers: Arc<Peers>,
+    /// The notices the apps showed, whose buttons call them.
+    pub notices: Arc<apps::notices::Notices>,
     pub emit: Emit,
     /// The harness, once it started: it runs the turns a backend's
     /// sessions post.
@@ -118,6 +122,99 @@ fn str_of<'a>(params: &'a Value, name: &str) -> Result<&'a str, String> {
         .get(name)
         .and_then(Value::as_str)
         .ok_or_else(|| format!("\"{name}\" is a string"))
+}
+
+/// The place inside a view a request names: a path that starts with `/`;
+/// none where the request names none.
+fn view_path(params: &Value) -> Result<Option<&str>, String> {
+    match params.get("path") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(path)) if path.starts_with('/') => Ok(Some(path)),
+        Some(_) => Err("\"path\" is a string that starts with /".into()),
+    }
+}
+
+/// The most buttons a notice carries, and the most characters of a
+/// button's title and of the id it gives the app.
+const NOTICE_BUTTONS: usize = 2;
+const BUTTON_TITLE_MOST: usize = 40;
+const BUTTON_ID_MOST: usize = 256;
+
+/// The place in the app a notice opens: a surface the app places in the
+/// rail or a tab, at a path inside a view.
+fn notice_open(manifest: &Manifest, params: &Value) -> Result<Option<NoticeOpen>, String> {
+    let Some(open) = params.get("open").filter(|o| !o.is_null()) else {
+        return Ok(None);
+    };
+    let surface = str_of(open, "surface")?;
+    let declared = manifest.surfaces.iter().flatten().find(|s| {
+        s.id() == surface
+            && s.placements()
+                .iter()
+                .any(|p| matches!(p, Placement::Rail | Placement::Tab))
+    });
+    let Some(declared) = declared else {
+        return Err(format!(
+            "the app places no surface \"{surface}\" in the rail or a tab"
+        ));
+    };
+    let path = view_path(open)?;
+    if path.is_some() && matches!(declared, SurfaceDeclaration::Web(_)) {
+        return Err(format!(
+            "\"{surface}\" is a web page, which opens on no path"
+        ));
+    }
+    Ok(Some(NoticeOpen {
+        surface: surface.to_string(),
+        path: path.map(String::from),
+    }))
+}
+
+/// A notice's buttons: each `{ title, url }` with an `https:` address, or
+/// `{ title, id }`.
+fn notice_actions(params: &Value) -> Result<Vec<NoticeAction>, String> {
+    let Some(listed) = params.get("actions").filter(|a| !a.is_null()) else {
+        return Ok(Vec::new());
+    };
+    let Some(listed) = listed.as_array().filter(|a| a.len() <= NOTICE_BUTTONS) else {
+        return Err(format!(
+            "\"actions\" lists at most {NOTICE_BUTTONS} buttons"
+        ));
+    };
+    listed
+        .iter()
+        .map(|action| {
+            let title = str_of(action, "title")?;
+            if title.is_empty() || title.chars().count() > BUTTON_TITLE_MOST {
+                return Err(format!(
+                    "a button's title has 1 to {BUTTON_TITLE_MOST} characters"
+                ));
+            }
+            let title = title.to_string();
+            match (action.get("url"), action.get("id")) {
+                (Some(Value::String(url)), None) => {
+                    if Url::parse(url).map_or(true, |u| u.scheme() != "https") {
+                        return Err(format!("{url} is no https: address"));
+                    }
+                    Ok(NoticeAction::Link {
+                        title,
+                        url: url.clone(),
+                    })
+                }
+                (None, Some(Value::String(id)))
+                    if !id.is_empty() && id.chars().count() <= BUTTON_ID_MOST =>
+                {
+                    Ok(NoticeAction::Call {
+                        title,
+                        id: id.clone(),
+                    })
+                }
+                _ => Err(format!(
+                    "a button has a \"url\" or an \"id\" of 1 to {BUTTON_ID_MOST} characters"
+                )),
+            }
+        })
+        .collect()
 }
 
 fn needs(manifest: &Manifest, namespace: Uses) -> Result<(), String> {
@@ -562,6 +659,30 @@ impl Hosts {
                     Some(id) => Some(self.own_session(app, id)?),
                     None => None,
                 };
+                let open = notice_open(manifest, &params)?;
+                if session.is_some() && open.is_some() {
+                    return Err(
+                        "a notice opens a conversation or a place in the app, not both".into(),
+                    );
+                }
+                let actions = notice_actions(&params)?;
+                let buttons = actions
+                    .iter()
+                    .map(|action| match action {
+                        NoticeAction::Link { title, url } => NoticeButton {
+                            title: title.clone(),
+                            url: Some(url.clone()),
+                        },
+                        NoticeAction::Call { title, .. } => NoticeButton {
+                            title: title.clone(),
+                            url: None,
+                        },
+                    })
+                    .collect::<Vec<_>>();
+                let calls = actions
+                    .iter()
+                    .any(|a| matches!(a, NoticeAction::Call { .. }));
+                let notice = calls.then(|| deps.notices.keep(app, actions));
                 self.options.log.write(
                     &format!("app:{app}"),
                     LogLevel::Info,
@@ -575,9 +696,12 @@ impl Hosts {
                 );
                 (deps.emit)(PlatformEvent::Notify {
                     app: app.to_string(),
+                    notice,
                     title,
                     body,
                     session,
+                    open,
+                    buttons: (!buttons.is_empty()).then_some(buttons),
                 });
                 Ok(Value::Null)
             }
@@ -979,7 +1103,10 @@ impl Hosts {
                     ));
                 };
                 let surface = str_of(&params, "surface")?;
-                deps.workspace.open(from, app, surface).map(Value::String)
+                let path = view_path(&params)?;
+                deps.workspace
+                    .open(from, app, surface, path)
+                    .map(Value::String)
             }
             "surface.command" => {
                 needs(manifest, Uses::Surface)?;
@@ -1559,9 +1686,12 @@ impl Hosts {
             Some("notification") => {
                 (deps.emit)(PlatformEvent::Notify {
                     app: app.to_string(),
+                    notice: None,
                     title: title(),
                     body: js::slice(&end.text, 0, 500),
                     session: Some(id.clone()),
+                    open: None,
+                    buttons: None,
                 });
                 Ok(())
             }

@@ -356,6 +356,12 @@ function buildContext(params) {
   }
   if (uses.has('notifications')) {
     ctx.notify = (notice) => rpc('notify', notice);
+    ctx.notifications = {
+      on: (event, fn) => {
+        if (event !== 'action') throw new TypeError('ctx.notifications.on hears "action"');
+        return onEvent('notice.action', (d) => fn(d));
+      },
+    };
   }
   if (uses.has('sessions')) {
     ctx.sessions = {
@@ -407,7 +413,9 @@ function buildContext(params) {
     };
   }
   ctx.ask = (question) => rpc('ask', question);
-  ctx.surfaces = { show: (surface) => rpc('surfaces.show', { surface }) };
+  ctx.surfaces = {
+    show: (surface, path) => rpc('surfaces.show', { surface, ...(path !== undefined && { path }) }),
+  };
   if (uses.has('surface')) {
     ctx.surface = { command: (op, args) => rpc('surface.command', { op, args: args ?? {} }) };
   }

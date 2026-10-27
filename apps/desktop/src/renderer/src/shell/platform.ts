@@ -466,6 +466,9 @@ export function usePlatformStream({
               title: `${from}: ${event.title}`,
               body: event.body,
               ...(event.session && { session: event.session }),
+              ...(event.open && { open: { app: event.app, ...event.open } }),
+              ...(event.buttons && { buttons: event.buttons }),
+              ...(event.notice && { notice: event.notice }),
             });
             break;
           }

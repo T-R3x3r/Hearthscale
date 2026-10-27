@@ -665,6 +665,7 @@ async fn boot(
             )
         })
         .clone();
+    let notices = Arc::new(apps::notices::Notices::default());
     let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
         worker: worker.clone(),
@@ -697,6 +698,7 @@ async fn boot(
             workspace: workspaces.clone(),
             logins: mcp.logins.clone(),
             peers: peers.clone(),
+            notices: notices.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
         },
@@ -891,6 +893,7 @@ async fn boot(
         .merge(jshost::surface::routes(surface))
         .merge(sensors::routes(sensors))
         .merge(apps::triggers::routes(triggers))
+        .merge(apps::notices::routes(notices, hosts.clone()))
         .merge(mcp::routes(mcp.clone(), hosts.clone()));
 
     let (closing, closed) = watch::channel(false);

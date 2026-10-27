@@ -306,6 +306,10 @@ export interface Client {
     /** A hotkey pressed or a tray item chosen. */
     fire(app: string, name: string): Promise<void>;
   };
+  notices: {
+    /** A press of a notice's button that calls its app. */
+    press(notice: string, button: number): Promise<void>;
+  };
   /** The sensors and actions of the person's computers. */
   sensors: {
     get(): Promise<SensorsState>;
@@ -801,6 +805,9 @@ export function connect(
     triggers: {
       list: () => call('GET', '/triggers'),
       fire: (app, name) => act('POST', `/triggers/${app}/${name}`),
+    },
+    notices: {
+      press: (notice, button) => act('POST', `/notices/${notice}/buttons/${button}`),
     },
     sensors: {
       get: () => call('GET', '/sensors'),

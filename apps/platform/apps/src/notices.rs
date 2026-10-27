@@ -1,0 +1,91 @@
+//! The notices the apps showed, kept so that a press of a button that calls
+//! an app reaches that app's backend with the id the app gave it: the
+//! window names a notice and a button only, and the platform holds what
+//! they mean.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use authority::http::refused;
+use authority::principals::Caller;
+use axum::extract::{Path as RoutePath, State};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::{Extension, Json, Router};
+use contract::backend::NoticeAction;
+use contract::surface::ErrorCode;
+use serde_json::json;
+use toolkit::ids::random_hex;
+
+use crate::backends::Backends;
+
+/// The notices kept; an older notice's buttons call nothing.
+const KEPT: usize = 64;
+
+#[derive(Default)]
+pub struct Notices {
+    shown: Mutex<VecDeque<Shown>>,
+}
+
+struct Shown {
+    notice: String,
+    app: String,
+    actions: Vec<NoticeAction>,
+}
+
+impl Notices {
+    /// Keeps a notice an app shows, answering the name the window gives
+    /// back with a press of one of its buttons.
+    pub fn keep(&self, app: &str, actions: Vec<NoticeAction>) -> String {
+        let notice = random_hex(8);
+        let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        if shown.len() == KEPT {
+            shown.pop_front();
+        }
+        shown.push_back(Shown {
+            notice: notice.clone(),
+            app: app.to_string(),
+            actions,
+        });
+        notice
+    }
+
+    /// The app and the id of a notice's button that calls the app.
+    fn call(&self, notice: &str, index: usize) -> Option<(String, String)> {
+        let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = shown.iter().find(|s| s.notice == notice)?;
+        match kept.actions.get(index)? {
+            NoticeAction::Call { id, .. } => Some((kept.app.clone(), id.clone())),
+            NoticeAction::Link { .. } => None,
+        }
+    }
+}
+
+/// A press of a notice's button that calls its app, from the window that
+/// showed it.
+async fn press(
+    State((notices, backends)): State<(Arc<Notices>, Arc<dyn Backends>)>,
+    Extension(caller): Extension<Caller>,
+    RoutePath((notice, index)): RoutePath<(String, usize)>,
+) -> Response {
+    if caller.view.is_some() {
+        return refused(ErrorCode::Scope, "a view cannot press a notice's button");
+    }
+    match notices.call(&notice, index) {
+        Some((app, id)) => {
+            backends.deliver(&app, "notice.action", json!({ "id": id }));
+            Json(json!({ "called": true })).into_response()
+        }
+        None => refused(
+            ErrorCode::NotFound,
+            "no kept notice has a button there that calls its app",
+        ),
+    }
+}
+
+/// The route a window reaches with its attachment.
+pub fn routes(notices: Arc<Notices>, backends: Arc<dyn Backends>) -> Router {
+    Router::new()
+        .route("/notices/{notice}/buttons/{index}", post(press))
+        .with_state((notices, backends))
+}

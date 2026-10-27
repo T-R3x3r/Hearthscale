@@ -342,7 +342,13 @@ impl ports::workspace::Workspace for Workspaces {
         })
     }
 
-    fn open(&self, from: &str, app: &str, surface: &str) -> Result<String, String> {
+    fn open(
+        &self,
+        from: &str,
+        app: &str,
+        surface: &str,
+        path: Option<&str>,
+    ) -> Result<String, String> {
         let Some((attachment, _)) = self.window_of(from, |id| self.attachments.has_stream(id))
         else {
             return Err("No window shows this conversation, so nothing can open beside it.".into());
@@ -360,12 +366,19 @@ impl ports::workspace::Workspace for Workspaces {
         if let Some(refused) = self.catalogue.runnable(app) {
             return Err(format!("{refused}. {}", self.openable()));
         }
+        if path.is_some() && matches!(declared, SurfaceDeclaration::Web(_)) {
+            return Err(format!(
+                "\"{}\" is a web page, which opens on no address",
+                title_of(declared)
+            ));
+        }
         (self.emit)(PlatformEvent::WorkspaceOpen {
             to: attachment,
             open: WorkspaceOpen {
                 app: app.to_string(),
                 surface: surface.to_string(),
                 from: from.to_string(),
+                path: path.map(String::from),
             },
         });
         Ok(format!(
