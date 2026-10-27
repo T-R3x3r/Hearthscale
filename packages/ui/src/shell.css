@@ -10066,7 +10066,7 @@ a.hs-docs-card:hover {
   gap: calc(var(--space) * 2.5);
 }
 
-.hs-dashboard-listing > span {
+.hs-dashboard-listing-name {
   display: flex;
   flex-direction: column;
 }

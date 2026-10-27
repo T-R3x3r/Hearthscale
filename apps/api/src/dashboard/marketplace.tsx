@@ -147,7 +147,7 @@ export async function marketplace(said?: Said): Promise<Page> {
                 cells: [
                   <span className="hs-dashboard-listing" id={`listing-${row.id}`}>
                     {entry && <MarketMark entry={entry as MarketEntry} size={32} />}
-                    <span>
+                    <span className="hs-dashboard-listing-name">
                       {entry?.name ?? row.id}
                       <small>
                         {kindLabel(row.kind)}, {entry ? `${row.id} ${entry.version}` : row.id}
