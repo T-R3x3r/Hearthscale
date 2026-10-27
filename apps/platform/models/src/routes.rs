@@ -290,6 +290,19 @@ pub fn completion_of(body: &Value) -> Result<Value, String> {
             return Err("format names a schema".into());
         }
     }
+    let untrusted = messages
+        .into_iter()
+        .flatten()
+        .filter_map(|message| message.get("content").and_then(Value::as_array))
+        .flatten()
+        .filter(|part| part.get("type").and_then(Value::as_str) == Some("untrusted"));
+    for part in untrusted {
+        if !(part.get("text").is_some_and(Value::is_string)
+            && part.get("source").is_some_and(Value::is_string))
+        {
+            return Err("an untrusted part has a text and a source".into());
+        }
+    }
     let mut request = serde_json::Map::new();
     request.insert("messages".into(), body["messages"].clone());
     for field in [

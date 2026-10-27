@@ -49,6 +49,7 @@ use ports::sessions::{AppendOptions, Created, KeptMessage, SessionState};
 use ports::{CancellationToken, LogLevel};
 use serde_json::{Value, json};
 use tokio::sync::{oneshot, watch};
+use toolkit::fence::fenced;
 use toolkit::ids::short_id;
 use toolkit::js;
 use toolkit::kinds::is_image;
@@ -60,7 +61,7 @@ use crate::compaction::{
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
 use crate::projection::{FoldMark, in_view};
-use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, fenced, sha256, turn_block};
+use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, sha256, turn_block};
 use crate::recovery::Resumed;
 use crate::roots::{file_root, folder_root, project_root, resolved, root_words, writable_holder};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};

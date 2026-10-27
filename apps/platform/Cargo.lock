@@ -2172,7 +2172,6 @@ dependencies = [
  "fancy-regex",
  "futures-util",
  "getrandom 0.4.3",
- "hmac",
  "iana-time-zone",
  "indexmap 2.14.2",
  "lopdf",
@@ -6191,11 +6190,13 @@ dependencies = [
  "dunce",
  "fancy-regex",
  "getrandom 0.4.3",
+ "hmac",
  "icu_collator",
  "icu_normalizer",
  "jsonschema",
  "referencing",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

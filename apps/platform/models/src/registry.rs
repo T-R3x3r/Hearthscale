@@ -30,6 +30,7 @@ use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
+use toolkit::fence::{FENCE_RULES, fenced};
 use toolkit::files::atomic_write;
 
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
@@ -434,6 +435,23 @@ fn shape(body: &Value) -> Option<String> {
 }
 
 /// A reason as the end of a sentence.
+/// Puts what a fence means at the head of the system message, or adds a
+/// system message that says it where the request has none.
+fn explain_fences(messages: &mut Vec<Value>) {
+    match messages.first_mut() {
+        Some(first) if first.get("role").and_then(Value::as_str) == Some("system") => {
+            match first.get_mut("content") {
+                Some(Value::String(text)) => *text = format!("{FENCE_RULES}\n\n{text}"),
+                Some(Value::Array(parts)) => {
+                    parts.insert(0, json!({ "type": "text", "text": FENCE_RULES }));
+                }
+                _ => first["content"] = json!(FENCE_RULES),
+            }
+        }
+        _ => messages.insert(0, json!({ "role": "system", "content": FENCE_RULES })),
+    }
+}
+
 fn ended(reason: &str) -> String {
     if reason.ends_with(['.', '!', '?']) {
         reason.to_string()
@@ -1685,7 +1703,7 @@ impl Registry {
 
     /// One streaming completion of a checked request on a card of a
     /// provider. An image part becomes its data URL here, because the
-    /// runtime holds no asset. A failure the provider raised shows on the
+    /// runtime holds no asset, and an untrusted part its fence. A failure the provider raised shows on the
     /// record's row, so the Providers page and what just happened agree.
     #[allow(clippy::too_many_arguments)]
     pub async fn complete(
@@ -1708,7 +1726,7 @@ impl Registry {
                 "no provider \"{provider}\" answers on this computer"
             )));
         };
-        let request = self.with_pictures(request).map_err(Failed::Words)?;
+        let request = self.for_runtime(request).map_err(Failed::Words)?;
         stream_chat(
             &endpoint, &request, model, cancel, &hold, out, progress, priority,
         )
@@ -1872,19 +1890,33 @@ impl Registry {
         Ok((described, usage))
     }
 
-    /// The request with each image part's asset as its data URL.
-    fn with_pictures(&self, request: &Value) -> Result<Value, String> {
+    /// The request as a runtime reads it: each image part's asset as its
+    /// data URL, and each untrusted part fenced as text, with what a fence
+    /// means in the system message.
+    fn for_runtime(&self, request: &Value) -> Result<Value, String> {
         let mut request = request.clone();
         let Some(messages) = request.get_mut("messages").and_then(Value::as_array_mut) else {
             return Ok(request);
         };
-        for message in messages {
+        let mut fenced_any = false;
+        for message in messages.iter_mut() {
             let Some(parts) = message.get_mut("content").and_then(Value::as_array_mut) else {
                 continue;
             };
             for part in parts {
-                if part.get("type").and_then(Value::as_str) == Some("text") {
-                    continue;
+                match part.get("type").and_then(Value::as_str) {
+                    Some("text") => continue,
+                    Some("untrusted") => {
+                        let text = part.get("text").and_then(Value::as_str).unwrap_or_default();
+                        let source = part
+                            .get("source")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default();
+                        *part = json!({ "type": "text", "text": fenced(source, text) });
+                        fenced_any = true;
+                        continue;
+                    }
+                    _ => {}
                 }
                 let asset = part
                     .get("asset")
@@ -1901,6 +1933,9 @@ impl Registry {
                     std::fs::read(self.options.assets.path(&asset)).map_err(|e| e.to_string())?;
                 *part = json!({ "type": "image", "url": data_url(&bytes, &held.media_type) });
             }
+        }
+        if fenced_any {
+            explain_fences(messages);
         }
         Ok(request)
     }

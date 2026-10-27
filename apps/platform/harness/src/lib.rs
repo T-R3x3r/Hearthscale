@@ -32,7 +32,6 @@ use ports::contract::session::{Entry, EntryBody};
 
 pub use crate::dispatch::{CallSession, Invocation, Settled};
 pub use crate::memory::Memory;
-pub use crate::prompt::fenced;
 pub use crate::roots::{
     Roots, file_handle, file_root, folder_handle, folder_root, is_absolute, project_root,
     resolve_in, writable_holder,

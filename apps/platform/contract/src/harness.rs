@@ -25,8 +25,10 @@ pub enum ChatRole {
     Tool,
 }
 
-/// A part of a message's content: text, or a picture by its asset, which
-/// the model registry turns into its data URL.
+/// A part of a message's content: text; a picture by its asset, which the
+/// model registry turns into its data URL; or untrusted text, such as a
+/// mail or a page, which the registry fences as data with `source` as its
+/// label and explains in the system message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
@@ -36,6 +38,7 @@ pub enum ChatRole {
 pub enum ChatContentPart {
     Text { text: String },
     Image { asset: String, media_type: String },
+    Untrusted { text: String, source: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

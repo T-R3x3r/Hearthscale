@@ -15,7 +15,6 @@ futures-util.workspace = true
 chrono.workspace = true
 iana-time-zone.workspace = true
 sha2.workspace = true
-hmac.workspace = true
 getrandom.workspace = true
 fancy-regex = "0.19.2"
 lopdf = "0.45.0"

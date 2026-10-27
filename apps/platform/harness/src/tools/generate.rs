@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 use toolkit::js;
 
 use crate::dispatch::ToolRun;
-use crate::prompt::fenced;
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, text};
+use toolkit::fence::fenced;
 
 /// The input schema of each kind, so a grammar-bound model and a refusal
 /// both give the right shape.

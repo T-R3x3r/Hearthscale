@@ -13,3 +13,5 @@ jsonschema.workspace = true
 referencing.workspace = true
 dunce.workspace = true
 getrandom.workspace = true
+hmac.workspace = true
+sha2.workspace = true

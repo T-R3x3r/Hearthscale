@@ -1632,7 +1632,7 @@ impl Hosts {
                 _ => return Err("a material is text or a file".into()),
             };
             message.push_str("\n\n");
-            message.push_str(&harness::fenced(source, &text));
+            message.push_str(&toolkit::fence::fenced(source, &text));
         }
         let acts = match goes {
             Some("clipboard") => Some(SensorOp::Copy),

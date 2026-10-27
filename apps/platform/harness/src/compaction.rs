@@ -424,7 +424,8 @@ pub fn message_tokens(messages: &[ChatMessage]) -> u64 {
                 ChatContent::Parts(parts) => parts
                     .iter()
                     .map(|p| match p {
-                        ChatContentPart::Text { text } => tokens_of(text),
+                        ChatContentPart::Text { text }
+                        | ChatContentPart::Untrusted { text, .. } => tokens_of(text),
                         ChatContentPart::Image { .. } => IMAGE_TOKENS,
                     })
                     .sum(),

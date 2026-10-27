@@ -6,6 +6,7 @@
 
 pub mod addresses;
 pub mod edit_match;
+pub mod fence;
 pub mod files;
 pub mod ids;
 pub mod js;

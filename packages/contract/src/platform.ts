@@ -1439,8 +1439,10 @@ export type NetEvent =
 export type ChatRole = 'system' | 'user' | 'assistant' | 'tool';
 export type ChatContent = string | ChatContentPart[];
 /**
- * A part of a message's content: text, or a picture by its asset, which
- * the model registry turns into its data URL.
+ * A part of a message's content: text; a picture by its asset, which the
+ * model registry turns into its data URL; or untrusted text, such as a
+ * mail or a page, which the registry fences as data with `source` as its
+ * label and explains in the system message.
  */
 export type ChatContentPart =
   | {
@@ -1451,6 +1453,11 @@ export type ChatContentPart =
       asset: string;
       mediaType: string;
       type: 'image';
+    }
+  | {
+      text: string;
+      source: string;
+      type: 'untrusted';
     };
 export type CapabilityKind = 'tool' | 'skills';
 export type CapabilityState = 'available' | 'unavailable' | 'unenabled' | 'pending' | 'listed';

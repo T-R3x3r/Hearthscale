@@ -32,9 +32,9 @@ use ports::sessions::SessionState;
 use toolkit::kinds::is_image;
 
 use crate::projection::structured_text;
-use crate::prompt::fenced;
 use crate::roots::resolve_in;
 use crate::skills::skill_handle;
+use toolkit::fence::fenced;
 
 /// How many of the newest user turns a vision card gets pixels for.
 const PIXEL_TURNS: usize = 2;
@@ -357,7 +357,9 @@ fn compact(parts: Vec<ChatContentPart>) -> ChatContent {
             out.into_iter()
                 .map(|p| match p {
                     ChatContentPart::Text { text } => text,
-                    ChatContentPart::Image { .. } => String::new(),
+                    ChatContentPart::Image { .. } | ChatContentPart::Untrusted { .. } => {
+                        String::new()
+                    }
                 })
                 .collect::<Vec<_>>()
                 .join("\n"),
