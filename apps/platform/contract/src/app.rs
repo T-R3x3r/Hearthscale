@@ -847,7 +847,7 @@ pub struct AskDeclaration {
 /// A combination of keys as Electron's accelerators write it, with at
 /// least one modifier: `CommandOrControl+Shift+Space`. The manifest check
 /// refuses the combinations other programs need.
-pub const ACCELERATOR: &str = r"^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$";
+const ACCELERATOR: &str = r"^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$";
 
 /// An event that starts the app's backend.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

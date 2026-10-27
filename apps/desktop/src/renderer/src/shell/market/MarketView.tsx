@@ -261,10 +261,8 @@ function Installed({ onSettings }: { onSettings: () => void }) {
   );
 }
 
-/** The daemon's install control. A package asks first: the confirm shows a
- *  switch per recommended entry at its top, then what the package and each
- *  entry left on may do, in the lines its settings page says; the entries
- *  left on install in the same call. */
+/** The daemon's install control. The confirm comes first, and the
+ *  entries it recommends that are left on install in the same call. */
 function Install({
   entry,
   entries,
@@ -272,7 +270,7 @@ function Install({
   installed,
   onSettings,
 }: {
-  entry: MarketEntry;
+  entry: MarketPackageEntry;
   entries: MarketEntry[];
   versionOf: (id: string) => string | null;
   installed: (entry: MarketEntry) => boolean;
@@ -282,7 +280,8 @@ function Install({
   const [phases, setPhases] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [cleared, setCleared] = useState<string[]>([]);
+  /** The recommended entries the last install took along. */
+  const [kept, setKept] = useState<string[]>([]);
   const [asking, setAsking] = useState(false);
   useEffect(() => {
     return subscribe((event) => {
@@ -294,30 +293,22 @@ function Install({
     });
   }, [subscribe]);
 
-  const packaged = 'facts' in entry ? entry : null;
   const apiLine =
-    packaged && packaged.api !== MANIFEST_API
-      ? packaged.api > MANIFEST_API
+    entry.api !== MANIFEST_API
+      ? entry.api > MANIFEST_API
         ? 'Needs a newer Hearthscale'
         : 'Built for an older Hearthscale'
       : null;
-  const version = packaged ? versionOf(packaged.id) : null;
-  const updateTo =
-    packaged && version !== null && version !== packaged.version ? packaged.version : null;
-  const recommended = recommendsOf(entry)
-    .map((id) => entries.find((e) => e.id === id))
-    .filter((e): e is MarketEntry => e !== undefined && !installed(e));
-  const kept = recommended.filter((e) => !cleared.includes(e.id));
+  const version = versionOf(entry.id);
+  const updateTo = version !== null && version !== entry.version ? entry.version : null;
 
-  const install = async () => {
+  const install = async (recommends: string[]) => {
+    setKept(recommends);
     setFailure(null);
     setPhases({});
     setBusy(true);
     try {
-      await client.market.install(
-        entry.id,
-        kept.map((k) => k.id),
-      );
+      await client.market.install(entry.id, recommends);
     } catch (e) {
       setFailure(problemWords(e));
     }
@@ -339,9 +330,7 @@ function Install({
           size="sm"
           icon={<DownloadGlyph size={13} />}
           onClick={() => {
-            if (busy) return;
-            if (packaged) setAsking(true);
-            else void install();
+            if (!busy) setAsking(true);
           }}
         >
           {busy
@@ -356,73 +345,104 @@ function Install({
           {failure}
         </span>
       )}
-      {kept.map(
-        (rec) =>
-          phases[rec.id] && (
-            <span key={rec.id} className="hs-market-recommend">
+      {kept.map((id) => {
+        const rec = entries.find((e) => e.id === id);
+        return (
+          rec &&
+          !installed(rec) &&
+          phases[id] && (
+            <span key={id} className="hs-market-recommend">
               <MarketMark entry={rec} size={22} />
               <span>
-                {rec.name}: {phases[rec.id]}
+                {rec.name}: {phases[id]}
               </span>
             </span>
-          ),
+          )
+        );
+      })}
+      {asking && (
+        <InstallConfirm
+          entry={entry}
+          entries={entries}
+          installed={installed}
+          updateTo={updateTo}
+          onConfirm={(recommends) => {
+            setAsking(false);
+            void install(recommends);
+          }}
+          onCancel={() => setAsking(false)}
+        />
       )}
-      {asking &&
-        packaged &&
-        createPortal(
-          <ShellConfirm
-            title={
-              updateTo !== null ? `Update ${entry.name} to ${updateTo}` : `Install ${entry.name}`
-            }
-            body={
-              <span className="hs-market-recommends">
-                {recommended.length > 0 && (
-                  <span>
-                    {entry.name} installs these {companionsWord(recommended)}. Disable any you do
-                    not want to install. This may limit what {entry.name} can do.
-                  </span>
-                )}
-                {recommended.map((rec) => {
-                  const off = cleared.includes(rec.id);
-                  return (
-                    <span key={rec.id} className="hs-market-recommend" data-off={off || undefined}>
-                      <MarketMark entry={rec} size={22} />
-                      <span>{rec.name}</span>
-                      <Toggle
-                        checked={!off}
-                        aria-label={`Install ${rec.name}`}
-                        onChange={(on) =>
-                          setCleared((ids) =>
-                            on ? ids.filter((i) => i !== rec.id) : [...ids, rec.id],
-                          )
-                        }
-                      />
-                    </span>
-                  );
-                })}
-                <Access entry={packaged} entries={entries} />
-                {kept.map(
-                  (rec) => 'facts' in rec && <Access key={rec.id} entry={rec} entries={entries} />,
-                )}
-              </span>
-            }
-            action={
-              updateTo !== null
-                ? 'Update'
-                : kept.length > 0
-                  ? `Install ${kept.length + 1}`
-                  : 'Install'
-            }
-            tone="primary"
-            onConfirm={() => {
-              setAsking(false);
-              void install();
-            }}
-            onCancel={() => setAsking(false)}
-          />,
-          document.querySelector('.hs-shell')!,
-        )}
     </div>
+  );
+}
+
+/** The confirm of a package's install or update: a switch per entry it
+ *  recommends that this machine does not hold, at its top, then what the
+ *  package and each entry left on may do, in the lines its settings page
+ *  says. `onConfirm` gets the entries left on. */
+export function InstallConfirm({
+  entry,
+  entries,
+  installed,
+  updateTo,
+  onConfirm,
+  onCancel,
+}: {
+  entry: MarketPackageEntry;
+  entries: MarketEntry[];
+  installed: (entry: MarketEntry) => boolean;
+  /** The version an update installs; null for an install. */
+  updateTo: string | null;
+  onConfirm: (recommends: string[]) => void;
+  onCancel: () => void;
+}) {
+  const [cleared, setCleared] = useState<string[]>([]);
+  const recommended = recommendsOf(entry)
+    .map((id) => entries.find((e) => e.id === id))
+    .filter((e): e is MarketEntry => e !== undefined && !installed(e));
+  const kept = recommended.filter((e) => !cleared.includes(e.id));
+  return createPortal(
+    <ShellConfirm
+      title={updateTo !== null ? `Update ${entry.name} to ${updateTo}` : `Install ${entry.name}`}
+      body={
+        <span className="hs-market-recommends">
+          {recommended.length > 0 && (
+            <span>
+              {entry.name} installs these {companionsWord(recommended)}. Disable any you do not want
+              to install. This may limit what {entry.name} can do.
+            </span>
+          )}
+          {recommended.map((rec) => {
+            const off = cleared.includes(rec.id);
+            return (
+              <span key={rec.id} className="hs-market-recommend" data-off={off || undefined}>
+                <MarketMark entry={rec} size={22} />
+                <span>{rec.name}</span>
+                <Toggle
+                  checked={!off}
+                  aria-label={`Install ${rec.name}`}
+                  onChange={(on) =>
+                    setCleared((ids) => (on ? ids.filter((i) => i !== rec.id) : [...ids, rec.id]))
+                  }
+                />
+              </span>
+            );
+          })}
+          <Access entry={entry} entries={entries} />
+          {kept.map(
+            (rec) => 'facts' in rec && <Access key={rec.id} entry={rec} entries={entries} />,
+          )}
+        </span>
+      }
+      action={
+        updateTo !== null ? 'Update' : kept.length > 0 ? `Install ${kept.length + 1}` : 'Install'
+      }
+      tone="primary"
+      onConfirm={() => onConfirm(kept.map((k) => k.id))}
+      onCancel={onCancel}
+    />,
+    document.querySelector('.hs-shell')!,
   );
 }
 

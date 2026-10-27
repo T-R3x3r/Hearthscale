@@ -18,7 +18,6 @@ mod computers;
 mod routes;
 
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -40,14 +39,14 @@ use hyper::server::conn::http1;
 use hyper_util::rt::TokioIo;
 use hyper_util::service::TowerToHyperService;
 use iroh::endpoint::{Connection, presets};
-use iroh::{Endpoint, EndpointId, SecretKey};
+use iroh::{Endpoint, SecretKey};
 use iroh_mdns_address_lookup::MdnsAddressLookup;
 use ports::{Log, LogLevel};
 use serde::{Deserialize, Serialize};
 use toolkit::files::atomic_write;
 use toolkit::locked;
 
-pub use computers::Computers;
+pub use computers::{Computers, named, one_named};
 pub use routes::routes;
 
 /// The one protocol the platform's endpoint accepts.
@@ -160,7 +159,7 @@ impl Remote {
     /// endpoint starts once `serve` has the router, when the switch is on.
     /// A switch file that cannot be read keeps remote control off, and the
     /// state says why.
-    pub async fn start(options: RemoteOptions) -> Arc<Remote> {
+    pub fn start(options: RemoteOptions) -> Arc<Remote> {
         let (paired, problem) = Computers::load(options.data_root.join("paired.json"));
         if let Some(problem) = problem {
             options.log.write("remote", LogLevel::Warn, &problem);
@@ -189,7 +188,7 @@ impl Remote {
         })
     }
 
-    pub async fn state(&self) -> RemoteState {
+    async fn state(&self) -> RemoteState {
         let control = self.control.lock().await;
         RemoteState {
             on: control.on,
@@ -225,7 +224,7 @@ impl Remote {
     /// Turns remote control on or off at once and keeps the switch: on
     /// starts the endpoint, off closes it with every connection and every
     /// open pairing card. A switch the file did not keep is reported after.
-    pub async fn set_on(self: &Arc<Self>, on: bool) -> Result<(), String> {
+    async fn set_on(self: &Arc<Self>, on: bool) -> Result<(), String> {
         let mut control = self.control.lock().await;
         if on && control.endpoint.is_none() {
             control.endpoint = Some(self.open().await?);
@@ -357,7 +356,7 @@ impl Remote {
 
     /// Forgets a paired computer: its requests are refused from now and its
     /// attachments end. False when it was not paired.
-    pub fn unpair(&self, endpoint_id: &str) -> Result<bool, String> {
+    fn unpair(&self, endpoint_id: &str) -> Result<bool, String> {
         if !self.paired.forget(endpoint_id)? {
             return Ok(false);
         }
@@ -390,14 +389,6 @@ impl Remote {
             endpoint.close().await;
         }
     }
-}
-
-/// An endpoint id as a person typed it, in its hex form; the reason in
-/// words when it is none.
-pub fn endpoint_id_of(word: &str) -> Result<String, String> {
-    EndpointId::from_str(word.trim())
-        .map(|id| id.to_string())
-        .map_err(|_| format!("\"{word}\" is not an endpoint id"))
 }
 
 /// The computers this one drives, kept in its data root.

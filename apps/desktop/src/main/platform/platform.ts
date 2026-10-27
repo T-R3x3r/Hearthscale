@@ -104,14 +104,12 @@ export type Sense = 'microphone' | 'system-sound' | 'screen' | 'overlay';
  *  system's overlay, which keeps the pointer (`page`); by the overlay in
  *  the caption ink (`system`); or as the system's own buttons on the left
  *  (`traffic-lights`). */
-export type Caption = 'page' | 'system' | 'traffic-lights';
+type Caption = 'page' | 'system' | 'traffic-lights';
 
 /** What differs per operating system, one implementation for each. */
 export interface Platform {
   /** The OS family, as the usage events name it. */
   readonly os: 'windows' | 'macos' | 'linux';
-  /** The OS's name in words. */
-  readonly name: string;
   /** The one Hearthscale folder in the OS's per-user app-data location,
    *  which holds a folder for each program of the product. */
   productRoot(): string;

@@ -9,8 +9,9 @@
 //! its only network; an http connector reaches its server with the OAuth
 //! token the relay holds.
 //!
-//! Every connector tool is outbound and reaches an agent only through the
-//! bridge, only for an app the person attached the connector to. Each
+//! Every connector tool is outbound and reaches an agent only for an app
+//! the person attached the connector to: through the bridge, or as the
+//! agent's own tool where the person keeps the connector loaded. Each
 //! attached app holds its own pin of the tool set: attaching is the consent
 //! to the tools listed then. A new tool name, or a changed description or
 //! schema, is taken per app at that app's level: Bypass all permissions and
@@ -508,11 +509,12 @@ impl Connectors {
     }
 
     /// Keeps values for secrets a connector's server names, in the
-    /// keychain, and connects it again with them.
+    /// keychain, and connects it again with them when it is on.
     pub async fn set_secrets(&self, id: &str, values: &[(String, String)]) -> Result<(), String> {
         let config = self
             .config_of(id)
             .ok_or_else(|| format!("no connector {id}"))?;
+        let enabled = config.enabled;
         let named = config.env_secrets.unwrap_or_default();
         for (name, _) in values {
             if !named.contains_key(name) {
@@ -525,7 +527,9 @@ impl Connectors {
                 .set(&named[name], value)
                 .map_err(|e| e.to_string())?;
         }
-        self.reconnect(id).await;
+        if enabled {
+            self.reconnect(id).await;
+        }
         Ok(())
     }
 
@@ -594,15 +598,9 @@ impl Connectors {
         })
     }
 
-    /// Installs or updates one connector. Secret values ride the call and
-    /// land in the keychain, never in a file; the reference names must live
-    /// under the connector's own prefix.
-    pub async fn upsert(
-        &self,
-        config: ConnectorConfig,
-        by: PrincipalRef,
-        secret_values: &[(String, String)],
-    ) -> Result<(), String> {
+    /// Installs or updates one connector; the keychain references of its
+    /// secrets must live under the connector's own prefix.
+    pub async fn upsert(&self, config: ConnectorConfig, by: PrincipalRef) -> Result<(), String> {
         let id = config.id.clone();
         let held = self.package_of(&id)?;
         if let ConnectorTransport::Http {
@@ -624,15 +622,6 @@ impl Connectors {
                     "secret reference {reference} must start with {prefix}"
                 ));
             }
-        }
-        for (name, value) in secret_values {
-            if !name.starts_with(&prefix) {
-                return Err(format!("secret {name} must start with {prefix}"));
-            }
-            self.options
-                .secrets
-                .set(name, value)
-                .map_err(|e| e.to_string())?;
         }
         self.oauth
             .drop_token_for_other_scope(&id, config.scope.as_deref());
@@ -1085,7 +1074,6 @@ impl Connectors {
             tools: summaries(&waiting),
             server: id.to_string(),
             changed_by: format!("The connector {id}"),
-            taken: "the changed tools",
             source: format!("connector:{id}"),
         };
         if let Some(by) = take_changed(deciders, change).await {

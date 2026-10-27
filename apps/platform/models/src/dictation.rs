@@ -216,7 +216,7 @@ fn wav_of(pcm: &[u8]) -> Vec<u8> {
 
 impl Models {
     /// Opens a dictation on the app's transcription card.
-    pub async fn dictate(
+    pub(crate) async fn dictate(
         &self,
         app: &str,
         language: Option<String>,
@@ -264,7 +264,7 @@ impl Models {
     }
 
     /// Takes a dictation's sound: 16 kHz mono 16-bit PCM.
-    pub async fn dictation_sound(&self, id: &str, pcm: &[u8]) -> Result<(), String> {
+    pub(crate) async fn dictation_sound(&self, id: &str, pcm: &[u8]) -> Result<(), String> {
         let dictation = self.dictations.get(id)?;
         match &dictation.hearing {
             Hearing::Live {
@@ -289,7 +289,7 @@ impl Models {
     /// Ends a dictation's sound. A live dictation's last words and `done`
     /// follow on its events; a kept one is transcribed now, and its words
     /// and `done` are told before this answers.
-    pub async fn dictation_end(&self, id: &str) -> Result<(), String> {
+    pub(crate) async fn dictation_end(&self, id: &str) -> Result<(), String> {
         let dictation = self.dictations.get(id)?;
         match &dictation.hearing {
             Hearing::Live {
@@ -325,7 +325,7 @@ impl Models {
     }
 
     /// Drops a dictation at once; answers whether it was open.
-    pub fn dictation_close(&self, id: &str) -> bool {
+    pub(crate) fn dictation_close(&self, id: &str) -> bool {
         self.dictations.held().remove(id).is_some()
     }
 

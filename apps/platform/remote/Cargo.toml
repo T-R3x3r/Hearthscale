@@ -8,7 +8,6 @@ publish.workspace = true
 contract.workspace = true
 ports.workspace = true
 toolkit.workspace = true
-store.workspace = true
 authority.workspace = true
 consent.workspace = true
 serde.workspace = true

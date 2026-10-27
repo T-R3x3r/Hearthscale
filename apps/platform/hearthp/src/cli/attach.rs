@@ -82,17 +82,18 @@ impl Attached {
     }
 }
 
-/// Why `GET /hello` gave no greeting: the status of a refusal, or the
-/// words of a request that got no answer.
+/// Why `GET /hello` or `POST /surfaces` gave no answer to go on with: the
+/// route and the status of a refusal, or the words of a request that got
+/// no answer.
 enum Unanswered {
-    Status(u16),
+    Status(&'static str, u16),
     Words(String),
 }
 
 impl Unanswered {
     fn words(self, url: &str) -> String {
         match self {
-            Unanswered::Status(status) => format!("{url}/hello answered HTTP {status}"),
+            Unanswered::Status(route, status) => format!("{url}{route} answered HTTP {status}"),
             Unanswered::Words(words) => words,
         }
     }
@@ -104,7 +105,7 @@ async fn hello(http: &Http, url: &str, query: &str) -> Result<Hello, Unanswered>
         .await
         .map_err(Unanswered::Words)?;
     if !answer.ok() {
-        return Err(Unanswered::Status(answer.status));
+        return Err(Unanswered::Status("/hello", answer.status));
     }
     let bytes = answer.bytes(None).await.map_err(Unanswered::Words)?;
     serde_json::from_slice(&bytes).map_err(|e| Unanswered::Words(e.to_string()))
@@ -129,12 +130,18 @@ async fn register(http: &Http, url: &str, bootstrap: &str) -> Result<Registered,
             "the daemon on {url} did not prove the bootstrap token"
         ));
     }
-    registered(http, url, Some(bootstrap)).await
+    registered(http, url, Some(bootstrap))
+        .await
+        .map_err(|e| e.words(url))
 }
 
 /// `POST /surfaces` for an attachment with `commands: false`, with the
 /// bootstrap token over loopback and with none over iroh.
-async fn registered(http: &Http, url: &str, bootstrap: Option<&str>) -> Result<Registered, String> {
+async fn registered(
+    http: &Http,
+    url: &str,
+    bootstrap: Option<&str>,
+) -> Result<Registered, Unanswered> {
     let mut headers = vec![("content-type", "application/json".to_string())];
     if let Some(bootstrap) = bootstrap {
         headers.push(("authorization", format!("Bearer {bootstrap}")));
@@ -147,15 +154,13 @@ async fn registered(http: &Http, url: &str, bootstrap: Option<&str>) -> Result<R
         &headers,
         Some(body.into()),
     )
-    .await?;
+    .await
+    .map_err(Unanswered::Words)?;
     if !registered.ok() {
-        return Err(format!(
-            "registering an attachment answered HTTP {}",
-            registered.status
-        ));
+        return Err(Unanswered::Status("/surfaces", registered.status));
     }
-    let bytes = registered.bytes(None).await?;
-    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    let bytes = registered.bytes(None).await.map_err(Unanswered::Words)?;
+    serde_json::from_slice(&bytes).map_err(|e| Unanswered::Words(e.to_string()))
 }
 
 /// Reaches the platform of a computer by its endpoint id, with this
@@ -200,16 +205,18 @@ async fn attach_to(data_root: &Path, word: &str) -> Result<Attached, String> {
         "{name} does not take this computer's commands: it unpaired this computer. Pair with it again: hearthscale pair {}",
         computer.endpoint_id
     );
+    // A computer that unpaired this one refuses it as unauthorized, and is
+    // forgotten here.
+    let unanswered = |e: Unanswered| match e {
+        Unanswered::Status(_, 401) => match driven.forget(&computer.endpoint_id) {
+            Ok(_) => pair_again.clone(),
+            Err(words) => words,
+        },
+        e => format!("{name} does not answer: {}", e.words(PAIRED_URL)),
+    };
     let attached = async {
         let http = client_over(reached.connection())?;
-        let answer = match hello(&http, PAIRED_URL, "").await {
-            Ok(answer) => answer,
-            Err(Unanswered::Status(401)) => {
-                driven.forget(&computer.endpoint_id)?;
-                return Err(pair_again.clone());
-            }
-            Err(e) => return Err(format!("{name} does not answer: {}", e.words(PAIRED_URL))),
-        };
+        let answer = hello(&http, PAIRED_URL, "").await.map_err(unanswered)?;
         if answer.api != PLATFORM_API {
             return Err(format!(
                 "{name} serves api {}; this command speaks api {PLATFORM_API}",
@@ -218,7 +225,7 @@ async fn attach_to(data_root: &Path, word: &str) -> Result<Attached, String> {
         }
         let registered = registered(&http, PAIRED_URL, None)
             .await
-            .map_err(|_| pair_again.clone())?;
+            .map_err(unanswered)?;
         held(
             Client::new(http, PAIRED_URL, &registered.token),
             PAIRED_URL,
@@ -294,18 +301,18 @@ async fn attach_here(data_root: &Path) -> Result<Attached, String> {
 /// what the command answered.
 pub async fn with_daemon<T, F, Fut>(target: &Target, run: F) -> Result<T, String>
 where
-    F: FnOnce(Client, String) -> Fut,
+    F: FnOnce(Client) -> Fut,
     Fut: Future<Output = Result<T, String>>,
 {
     let attached = attach(target).await?;
-    let outcome = run(attached.client.clone(), attached.url.clone()).await;
+    let outcome = run(attached.client.clone()).await;
     attached.detach().await;
     outcome
 }
 
 /// `hearthscale stop`: asks the daemon to drain and stop.
 pub async fn stop(target: Target) -> Outcome {
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         client
             .call::<Value>(Method::POST, "/shutdown", None)
             .await?;

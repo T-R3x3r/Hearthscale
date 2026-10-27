@@ -43,7 +43,7 @@ pub async fn chat(target: Target, text: String) -> Outcome {
     if js::trim(&text).is_empty() {
         return Err("usage: hearthscale chat <text>".into());
     }
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         let models: ModelsAnswer = client.call(Method::GET, "/models", None).await?;
         let card = match &models.effective.chat {
             EffectiveModel::Refused { reason, .. } => return Err(reason.clone()),

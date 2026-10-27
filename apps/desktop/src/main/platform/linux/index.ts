@@ -39,7 +39,6 @@ async function osRelease(): Promise<Record<string, string>> {
  *  whose command carries `LOGIN_ARG`; other programs are X11's. */
 export const platform: Platform = {
   os: 'linux',
-  name: 'Linux',
   productRoot() {
     const base = process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share');
     return join(base, PLATFORM_NAMES.productFolderXdg);

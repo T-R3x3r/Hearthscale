@@ -1298,6 +1298,9 @@ export function packageProblems(manifest: Manifest, files: PackageFiles): string
       'the manifest declares "tools" and the package has no backend.js to implement them',
     );
   }
+  if ((manifest.triggers?.length ?? 0) > 0 && !backend) {
+    problems.push('the manifest declares "triggers" and the package has no backend.js to start');
+  }
   const agents: [string, AgentDefinition][] = [];
   if (manifest.agent) agents.push(['agent', manifest.agent]);
   for (const [name, block] of Object.entries(manifest.agents ?? {})) {

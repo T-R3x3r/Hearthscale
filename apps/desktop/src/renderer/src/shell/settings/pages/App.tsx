@@ -2,8 +2,9 @@
  * One installed app's page: its state with the Enable or Disable press,
  * the review of facts an update added, the quarantine and its Enable, its
  * own settings, the facts the person agreed to, the model of each kind it
- * runs, its permission level and grants, the services it signed in to,
- * the secrets its bundled MCP servers name, the rooms it is in, the connectors and headless apps attached to it,
+ * runs, its permission level and grants, its MCP servers, the services
+ * it signed in to, the secrets its bundled MCP servers name, the rooms it
+ * is in, the connectors and headless apps attached to it, its triggers,
  * its file readers, the conversations it may start in other apps, the
  * environment it runs in, what it offers to other apps, its archived and
  * stored conversations, and the removal.
@@ -614,8 +615,8 @@ function ModelSection({
   const [pulling, setPulling] = useState<Record<string, number>>({});
   const pullingRef = useRef(pulling);
   pullingRef.current = pulling;
-  const { asked, ask: askServer } = usePairedAsks(models);
   const [notice, setNotice] = useState<string | null>(null);
+  const { asked, ask: askServer } = usePairedAsks(models, subscribe, setNotice);
   useEffect(
     () =>
       subscribe((event) => {
@@ -836,8 +837,9 @@ function ServersSection({
 }) {
   const id = app.id;
   const [servers, setServers] = useState<AppServerInfo[]>([]);
-  /** The server whose Sign in waits for its sign-in cards to close. */
-  const [signing, setSigning] = useState<string | null>(null);
+  /** Whether a sign-in runs: it signs in every server that waits for one,
+   *  so every Sign in waits for its cards to close. */
+  const [signing, setSigning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const read = useCallback(() => {
     void client.apps
@@ -847,13 +849,13 @@ function ServersSection({
   }, [id]);
   useEffect(read, [read]);
   usePlatformEvent(['app.changed', 'authority.appended'], read);
-  const signIn = (server: string) => {
-    setSigning(server);
+  const signIn = () => {
+    setSigning(true);
     setNotice(null);
     void client.apps
       .signInServers(id)
       .catch((e: unknown) => setNotice(problemWords(e)))
-      .finally(() => setSigning(null));
+      .finally(() => setSigning(false));
   };
 
   return (
@@ -870,10 +872,7 @@ function ServersSection({
               <span className="hs-key-control">
                 <ServerStateWord state={server.state} />
                 {server.state === 'needs_auth' && (
-                  <Button
-                    disabled={busy || signing === server.server}
-                    onClick={() => signIn(server.server)}
-                  >
+                  <Button disabled={busy || signing} onClick={signIn}>
                     Sign in
                   </Button>
                 )}

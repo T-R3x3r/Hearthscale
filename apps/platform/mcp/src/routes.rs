@@ -4,8 +4,9 @@
 //! switches, the connection controls, the secrets its server names, and
 //! the OAuth relay's two halves for the surface that owns the browser.
 //! Beside them, an app's sign-ins: the window's half of a loopback grant,
-//! the services an app is signed in to, and the sign-out; and the secrets
-//! an app's bundled servers name.
+//! the services an app is signed in to, and the sign-out; and an app's own
+//! MCP servers: their states, their sign-in, the decision on their changed
+//! tools, and the secrets the bundled ones name.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -28,7 +29,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::Mcp;
-use crate::connectors::{connector_config, unnamed_secret};
+use crate::connectors::connector_config;
 use crate::oauth::steps::Callback;
 
 /// What the routes reach: the MCP side, and the backends' hosts, which
@@ -96,7 +97,7 @@ async fn list(State(mcp): State<Shared>) -> Response {
     Json(mcp.connectors.list()).into_response()
 }
 
-/// An http connector by configuration, with its secrets riding once.
+/// An http connector by configuration.
 async fn configure(
     State(mcp): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -137,19 +138,8 @@ async fn configure(
         Ok(config) => config,
         Err(e) => return refused(ErrorCode::Invalid, e.to_string()),
     };
-    let secrets: Vec<(String, String)> = body
-        .get("secrets")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
-        .collect();
     let id = config.id.clone();
-    match mcp
-        .connectors
-        .upsert(config, caller.principal, &secrets)
-        .await
-    {
+    match mcp.connectors.upsert(config, caller.principal).await {
         Ok(()) => created(&mcp, &id),
         Err(e) => refused(ErrorCode::Invalid, e),
     }
@@ -171,8 +161,7 @@ fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// A connector from a folder on this machine that holds its `app.json`:
-/// copied into the connectors folder and run from there. Its secrets ride
-/// once, keyed by the variable names its MCP server declares in `env`.
+/// copied into the connectors folder and run from there.
 async fn folder(
     State(mcp): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -210,35 +199,12 @@ async fn folder(
         Ok(config) => config,
         Err(e) => return refused(ErrorCode::Invalid, e),
     };
-    let env: Vec<String> = config
-        .env_secrets
-        .iter()
-        .flat_map(|s| s.keys().cloned())
-        .collect();
-    let values = match secret_values(&body) {
-        Ok(values) => values,
-        Err(words) => return refused(ErrorCode::Invalid, words),
-    };
-    let mut secrets = Vec::new();
-    for (name, value) in values {
-        if !env.contains(&name) {
-            return refused(
-                ErrorCode::Invalid,
-                unnamed_secret(&manifest.name, &name, env.iter()),
-            );
-        }
-        secrets.push((format!("connector:{}/{name}", manifest.id), value));
-    }
     let target = mcp.connectors.folder_of(&manifest.id);
     let same = dunce::canonicalize(&target).ok() == dunce::canonicalize(&source).ok();
     if !same && let Err(e) = copy_folder(&source, &target) {
         return refused(ErrorCode::Invalid, e.to_string());
     }
-    match mcp
-        .connectors
-        .upsert(config, caller.principal, &secrets)
-        .await
-    {
+    match mcp.connectors.upsert(config, caller.principal).await {
         Ok(()) => created(&mcp, &manifest.id),
         Err(e) => refused(ErrorCode::Invalid, e),
     }

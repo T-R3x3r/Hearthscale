@@ -384,7 +384,9 @@ async fn dispatch(command: Command, on: Option<String>) -> Outcome {
         }
         Command::Sandbox { verb } => with_root(|root| sandbox::sandbox(root, verb)).await,
         Command::Fsck => fsck::fsck(&platform_data_root()?),
-        Command::Backup { file } => profile::backup(&platform_data_root()?, &shared_root()?, &file),
+        Command::Backup { file } => {
+            profile::backup(&platform_data_root()?, &shared_root()?, &resolve(&file))
+        }
         Command::Restore { file, replace } => profile::restore(
             &platform_data_root()?,
             &shared_root()?,

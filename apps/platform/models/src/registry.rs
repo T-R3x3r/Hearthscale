@@ -10,7 +10,6 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -19,13 +18,14 @@ use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
     AppCards, AppEffective, AppEffectiveModel, CardState, CompletionDelta, Effective,
-    EffectiveModel, MODEL_KINDS, ModelCard, ModelEvent, ModelSource, ModelsAnswer, ProviderKind,
-    ProviderStatus, ProviderSummary, Recommended, RemoteServer, Roles, UTILITY, model_kind,
+    EffectiveModel, MODEL_KINDS, ModelCard, ModelEvent, ModelSource, ModelsAnswer, PairedInstall,
+    ProviderKind, ProviderStatus, ProviderSummary, Recommended, RemoteServer, Roles, UTILITY,
+    model_kind,
 };
 use contract::session::{ModelLocation, Usage};
 use futures_util::future::join_all;
 use indexmap::IndexMap;
-use iroh::{EndpointId, SecretKey};
+use iroh::SecretKey;
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
 use tokio::sync::mpsc;
@@ -35,12 +35,12 @@ use toolkit::files::atomic_write;
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
 use crate::hearthd::{
     EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
-    Residency, cards_of, cramped, endpoint_id_of, hello, recommended, vision_rows,
+    Residency, cards_of, cramped, endpoint_id_of, hello, plans, recommended, vision_rows,
 };
 use crate::openai::{
     Call, Endpoint, Hold, Key, ModelError, Progress, data_url, send, stream_chat, truthy,
 };
-use net::dial::{Dial, dial};
+use net::dial::{Dial, dial, endpoint_id_from};
 use net::http::{Answer, Http};
 
 const LOCAL_ENGINE_ID: &str = "hearthd";
@@ -641,7 +641,7 @@ impl Inner {
                 ModelSource::Role,
             );
         }
-        if let Some(card) = self.recommended(&need, need.kind.as_str()) {
+        if let Some(card) = self.recommended(&need) {
             return Ok((card, ModelSource::Recommended));
         }
         Err(self.unmet(&need, context.agent))
@@ -715,9 +715,10 @@ impl Inner {
     /// The card a need runs on while no one chose one, among the usable
     /// cards that meet it in catalogue order: the first an agent's author
     /// recommends, else the one a Server recommends for its computer for
-    /// `role`, this computer's own Server first, else the first whose
-    /// Server does not say its computer cannot hold it with room to spare.
-    fn recommended(&self, need: &Need, role: &str) -> Option<ModelCard> {
+    /// the need's kind, this computer's own Server first, else the first
+    /// whose Server does not say its computer cannot hold it with room to
+    /// spare.
+    fn recommended(&self, need: &Need) -> Option<ModelCard> {
         let mut offered = self.meeting(need);
         let authors = need.recommend.iter().find_map(|name| {
             offered
@@ -725,7 +726,7 @@ impl Inner {
                 .position(|card| card.id.split_once('/').map(|(_, model)| model) == Some(name))
         });
         let at = authors
-            .or_else(|| self.servers_pick(&offered, role))
+            .or_else(|| self.servers_pick(&offered, need.kind.as_str()))
             .or_else(|| {
                 offered
                     .iter()
@@ -1169,11 +1170,8 @@ impl Registry {
                 utility: effective(None),
             },
             recommended: {
-                let of = |kind: ModelKind| {
-                    inner
-                        .recommended(&Need::of(kind, None), kind.as_str())
-                        .map(|card| card.id)
-                };
+                let of =
+                    |kind: ModelKind| inner.recommended(&Need::of(kind, None)).map(|card| card.id);
                 Recommended {
                     chat: of(ModelKind::Chat),
                     embedding: of(ModelKind::Embedding),
@@ -1460,14 +1458,7 @@ impl Registry {
         if kind == ProviderKind::Hearthd && endpoint_id.is_none() {
             return Err("a paired Server states its endpoint id".into());
         }
-        let endpoint_id = match endpoint_id {
-            Some(id) => Some(
-                EndpointId::from_str(id.trim())
-                    .map_err(|_| format!("\"{id}\" is not an endpoint id"))?
-                    .to_string(),
-            ),
-            None => None,
-        };
+        let endpoint_id = endpoint_id.map(endpoint_id_from).transpose()?;
         if kind == ProviderKind::OpenaiCompatible && !truthy(body.get("baseUrl")) {
             return Err("a base URL is required".into());
         }
@@ -1998,6 +1989,34 @@ impl Registry {
         .map(Ok)
     }
 
+    /// The models this computer asked its paired Servers to install, each
+    /// as the Server's newest plan for it stands; a Server that does not
+    /// answer lists none.
+    pub async fn installs(&self) -> Vec<PairedInstall> {
+        let paired: Vec<(String, Endpoint)> = self
+            .lock()
+            .states
+            .iter()
+            .filter(|(_, s)| s.record.kind == ProviderKind::Hearthd && s.record.remote.is_some())
+            .filter_map(|(id, s)| Some((id.clone(), s.endpoint.clone()?)))
+            .collect();
+        let listed = join_all(paired.iter().map(|(_, endpoint)| plans(endpoint))).await;
+        let mut installs: Vec<PairedInstall> = Vec::new();
+        for ((provider, _), plans) in paired.iter().zip(listed) {
+            for plan in plans.map(|p| p.plans).unwrap_or_default() {
+                let card = format!("{provider}/{}", plan.model.id);
+                if !installs.iter().any(|install| install.card == card) {
+                    installs.push(PairedInstall {
+                        card,
+                        state: plan.state,
+                        reason: plan.reason,
+                    });
+                }
+            }
+        }
+        installs
+    }
+
     /// Builds the record's endpoint from what it now says and probes again.
     /// The cards of the previous probe are dropped: a base URL that moved
     /// points at another library.
@@ -2358,6 +2377,18 @@ impl LinkEvents for Sink {
             load: frame.load,
             waiting: frame.waiting,
         });
+    }
+
+    fn plans_changed(&self) {
+        let Some(registry) = self.registry.upgrade() else {
+            return;
+        };
+        let paired = registry.with_state(&self.id, self.serial, |s| s.record.remote.is_some());
+        if paired == Some(true) {
+            (registry.options.emit)(ModelEvent::InstallsChanged {
+                provider: self.id.clone(),
+            });
+        }
     }
 }
 

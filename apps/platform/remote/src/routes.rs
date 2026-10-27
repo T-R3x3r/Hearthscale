@@ -19,7 +19,6 @@ use contract::surface::ErrorCode;
 use iroh::endpoint::Connection;
 use ports::policy::OutsideCard;
 use serde_json::Value;
-use store::clock::now_iso;
 use tokio_util::sync::CancellationToken;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
@@ -165,7 +164,6 @@ async fn pair(
     let computer = PairedComputer {
         endpoint_id: peer,
         name,
-        paired_at: now_iso(),
     };
     if let Err(why) = remote.pair(computer) {
         return fault(why);

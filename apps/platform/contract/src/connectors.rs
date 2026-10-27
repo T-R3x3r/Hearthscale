@@ -116,7 +116,7 @@ pub struct ConnectorInfo {
     /// The apps the connector is attached to.
     pub bindings: Vec<ConnectorBinding>,
     /// Set while the catalogue lists another version of the package this
-    /// connector was installed from, until the update run installs it.
+    /// connector was installed from, until that version is installed.
     pub registry_changed: Option<bool>,
     /// The version its `app.json` declares; none for a connector configured
     /// by address.

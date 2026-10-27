@@ -9,6 +9,28 @@ use contract::remote::PairedComputer;
 use toolkit::files::atomic_write;
 use toolkit::locked;
 
+/// The computer a word names among `computers`: by its endpoint id, the
+/// first characters of it, or its name. None when it names none; a word
+/// that names more than one is refused, in words.
+pub fn named(computers: &[PairedComputer], word: &str) -> Result<Option<PairedComputer>, String> {
+    let mut matching = computers
+        .iter()
+        .filter(|c| c.endpoint_id.starts_with(word) || c.name == word);
+    match (matching.next(), matching.next()) {
+        (None, _) => Ok(None),
+        (Some(one), None) => Ok(Some(one.clone())),
+        (Some(_), Some(_)) => Err(format!(
+            "{word} is not unique: it names more than one paired computer"
+        )),
+    }
+}
+
+/// The one computer a word names among `computers`, or the reason in
+/// words.
+pub fn one_named(computers: &[PairedComputer], word: &str) -> Result<PairedComputer, String> {
+    named(computers, word)?.ok_or_else(|| format!("no paired computer is called {word}"))
+}
+
 pub struct Computers {
     file: PathBuf,
     list: Mutex<Vec<PairedComputer>>,
@@ -20,7 +42,7 @@ impl Computers {
     /// The computers the file holds, none before the first pairing; a file
     /// that does not read holds none, the words say why, and the list
     /// refuses every change, so the file keeps the computers it holds.
-    pub fn load(file: PathBuf) -> (Computers, Option<String>) {
+    pub(crate) fn load(file: PathBuf) -> (Computers, Option<String>) {
         let (list, problem) = match fs::read(&file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Vec::new(), None),
             Err(e) => (Vec::new(), Some(e.to_string())),
@@ -48,19 +70,9 @@ impl Computers {
             .any(|c| c.endpoint_id == endpoint_id)
     }
 
-    /// The one computer a word names: its endpoint id, the first
-    /// characters of it, or its name.
+    /// The one computer a word names, as `one_named` finds it.
     pub fn find(&self, word: &str) -> Result<PairedComputer, String> {
-        let list = locked(&self.list);
-        let named: Vec<&PairedComputer> = list
-            .iter()
-            .filter(|c| c.endpoint_id.starts_with(word) || c.name == word)
-            .collect();
-        match named.as_slice() {
-            [one] => Ok((*one).clone()),
-            [] => Err(format!("no paired computer is called {word}")),
-            _ => Err(format!("{word} names more than one paired computer")),
-        }
+        one_named(&locked(&self.list), word)
     }
 
     /// Keeps a computer, in place of one with the same endpoint id.

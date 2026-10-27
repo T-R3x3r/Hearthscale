@@ -47,9 +47,9 @@ apps/        the manifest read and checked against the generated schema
              projects, readers, the triggers with their holders and
              inbound secrets in `triggers.json`, the Marketplace's
              client, the calls a window makes of the apps' tools, file
-             opens and deep links, and their routes; what it reaches of the backends and of the
-             MCP side are two traits the JS host and the MCP crate
-             implement
+             opens and deep links, and their routes; what it reaches of
+             the backends and of the MCP side are two traits the JS host
+             and the MCP crate implement
 models/      the model registry (providers.json, this device's Server, a
              paired Server dialled over iroh, Ollama and LM Studio found on
              their ports, OpenAI-compatible records), roles and app cards,
@@ -69,8 +69,8 @@ fence/       the fence: the probe, each fenced command's policy and the
              and SOCKS5) every fenced process reaches the network through,
              the relay an app's backend reaches it through, which also
              listens on the loopback ports an app's manifest declares, the
-             pinned downloads the platform makes itself, and the sandbox of each
-             system: on Windows `apps/srt-win` linked as a library, with
+             pinned downloads the platform makes itself, and the sandbox of
+             each system: on Windows `apps/srt-win` linked as a library, with
              the `srt-win` helper built beside `hearthp`; on Linux
              bubblewrap, Landlock and seccomp, with `hearthp` itself as the
              first program inside; on macOS sandbox-exec with a profile
@@ -78,9 +78,9 @@ fence/       the fence: the probe, each fenced command's policy and the
 jshost/      the JS host, the daemon's side: the worker process, started
              inside the fence, and one channel per isolate in it; the app
              backends' lifecycle (started on the first call, stopped idle
-             unless a service, restarted on a new mount and after a crash,
-             with a pause that doubles while it keeps crashing); the methods a
-             backend's `ctx` reaches, each gated by `uses` and the calling
+             unless a service, restarted on a new mount, and a service
+             also after a crash, with a pause that doubles while it keeps
+             crashing); the methods a backend's `ctx` reaches, each gated by `uses` and the calling
              body's flags; the tool port that sends an app's tool calls to
              its backend; the cells `exec` programs run in; the surface
              commands a backend sends the session's window; and the bundled
@@ -125,11 +125,12 @@ remote/      the platform's API over iroh for paired computers, while the
              mDNS, that serves the router to each computer in
              `paired.json`, request by request while it stays paired, and
              to any other computer `POST /pair`, whose card only a window
-             here answers, one card of a computer at a time and one
-             request of it every 30 seconds; the routes under /remote; the
-             list of the computers this one drives, `remotes.json`. The
-             key is this computer's endpoint id on both sides: the
-             command line dials the computers it drives with it
+             here answers, one pairing card at a time and one pairing
+             request of any computer every 30 seconds; the routes under
+             /remote; the list of the computers this one drives,
+             `remotes.json`. The key is this computer's endpoint id on
+             both sides: the command line dials the computers it drives
+             with it
 index/       the shared index in `search.db`: each app's documents cut
              into passages, their words in FTS5 and their vectors from
              the app's embedding card on a Hearthscale Server, the search
@@ -174,14 +175,13 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              daemon through the discovery file and the bootstrap token, or
              with `--on` to a paired computer's daemon over iroh as its
              peer, its requests sent straight over the connection with no
-             loopback listener. Its build
-             places beside it the kit every view loads, as `ui/`, and
-             esbuild, which `pack` and `dev` bundle with and `pack` reads
-             a bundled MCP server's imports with, refusing each Node
-             built-in that `jshost`'s module loader refuses and each name
-             imported from a built-in that its module does not export.
-             On Windows the build embeds the version information the
-             firewall dialog names the program by
+             loopback listener. Its build places beside it the kit every
+             view loads, as `ui/`, and esbuild, which `pack` and `dev`
+             bundle with and `pack` reads a bundled MCP server's imports
+             with, refusing each Node built-in that `jshost`'s module
+             loader refuses and each name imported from a built-in that
+             its module does not export. On Windows the build embeds the
+             version information the firewall dialog names the program by
 scripts/     the contract pipeline's Node half (its own npm package): the
              generated `packages/contract/src/platform.ts`,
              `packages/contract/src/names.ts`,

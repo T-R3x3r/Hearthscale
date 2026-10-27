@@ -2,10 +2,12 @@
  * The shell renderer's one bridge to this machine: the platform through
  * the main process's relay, the daemon's and the Server's states, the
  * appearance, theme, keybinding and onboarding files, and what only the
- * main process can do: the pickers, file icons and saves, a form card's
- * pictures from the network, notifications, a connector sign-in's
- * loopback, a browser page's capture and waking, the usage events, the
- * updates, the quit, and the window's caption and zoom.
+ * main process can do: the pickers, file icons and saves, a data export's
+ * conversations, a form card's pictures from the network, notifications,
+ * a connector sign-in's loopback, a browser page's capture and waking,
+ * this computer's sensors and actions, the apps' hotkeys, tray items and
+ * notes, the usage events, the updates, the quit, and the window's
+ * caption and zoom.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

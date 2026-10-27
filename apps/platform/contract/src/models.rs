@@ -455,6 +455,33 @@ pub struct DownloadProgressBytes {
     pub total_bytes: u64,
 }
 
+/// Where an installation plan of a Server stands: the inference contract's
+/// `PlanState`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("tsType" = "PlanState"))]
+pub enum PlanState {
+    Prepared,
+    AwaitingApproval,
+    Installing,
+    Ready,
+    Failed,
+    Cancelled,
+    Denied,
+    Expired,
+}
+
+/// A model this computer asked a paired Server to install, as
+/// `GET /models/installs` lists it: its card, where the Server's newest
+/// plan for it stands, and why a failed plan failed.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PairedInstall {
+    pub card: String,
+    pub state: PlanState,
+    pub reason: Option<String>,
+}
+
 /// The events the model registry and the jobs emit, as the event stream
 /// carries them.
 #[skip_serializing_none]
@@ -463,6 +490,10 @@ pub struct DownloadProgressBytes {
 pub enum ModelEvent {
     #[serde(rename = "provider.changed")]
     ProviderChanged { provider: String },
+    /// A plan of a paired Server for a model this computer asked it to
+    /// install moved; `GET /models/installs` reads where it stands.
+    #[serde(rename = "installs.changed")]
+    InstallsChanged { provider: String },
     /// A job moved: queued, running with its fraction, or ended.
     #[serde(rename = "job.progress")]
     JobProgress { job: Box<Job> },

@@ -23,7 +23,7 @@ struct Linking {
 }
 
 pub async fn account(target: Target, verb: Option<String>) -> Outcome {
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         match verb.as_deref() {
             None => {
                 let state: AccountState = client.call(Method::GET, "/account", None).await?;

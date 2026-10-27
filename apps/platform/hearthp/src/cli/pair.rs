@@ -14,10 +14,10 @@ use authority::secrets::platform_secrets;
 use contract::remote::{PairAnswer, PairedComputer, RemoteState};
 use contract::surface::ErrorBody;
 use hyper::Method;
+use net::dial::endpoint_id_from;
 use net::http::{client_over, request};
-use remote::{computer_name, driven, endpoint_id_of, key, short_id};
+use remote::{computer_name, driven, key, named, one_named, short_id};
 use serde_json::{Value, json};
-use store::clock::now_iso;
 
 use super::Outcome;
 use super::attach::{PAIRED_URL, SWITCH, Target, reach_computer, with_daemon};
@@ -31,7 +31,7 @@ pub async fn list(data_root: PathBuf) -> Outcome {
     if let Some(problem) = problem {
         return Err(problem);
     }
-    let state = with_daemon(&Target::local(data_root), |client, _| async move {
+    let state = with_daemon(&Target::local(data_root), |client| async move {
         client
             .call::<RemoteState>(Method::GET, "/remote", None)
             .await
@@ -72,7 +72,7 @@ pub async fn list(data_root: PathBuf) -> Outcome {
 /// `hearthscale pair <endpoint id>`: asks that computer to take this
 /// one's commands, waits for the person's answer there, and keeps it.
 pub async fn pair(data_root: PathBuf, word: String) -> Outcome {
-    let endpoint_id = endpoint_id_of(&word)?;
+    let endpoint_id = endpoint_id_from(&word)?;
     let (driven, problem) = driven(&data_root);
     if let Some(problem) = problem {
         return Err(problem);
@@ -119,7 +119,6 @@ pub async fn pair(data_root: PathBuf, word: String) -> Outcome {
     driven.keep(PairedComputer {
         endpoint_id,
         name: name.clone(),
-        paired_at: now_iso(),
     })?;
     let name = printable(&name);
     println!("paired with {name}; run a command there with `hearthscale --on {name} <command>`");
@@ -127,20 +126,20 @@ pub async fn pair(data_root: PathBuf, word: String) -> Outcome {
 }
 
 /// `hearthscale unpair <computer>`: a computer this one drives is asked
-/// to forget this one and is then forgotten here; a computer that drives
-/// this one is unpaired in the daemon.
+/// to forget this one and is then forgotten here; a word that names none
+/// of them unpairs a computer that drives this one in the daemon.
 pub async fn unpair(data_root: PathBuf, word: String) -> Outcome {
     let (driven, problem) = driven(&data_root);
     if let Some(problem) = problem {
         return Err(problem);
     }
-    if let Ok(computer) = driven.find(&word) {
+    if let Some(computer) = named(&driven.all(), &word)? {
         let me = key(&platform_secrets(&data_root))?.public().to_string();
         let target = Target {
             data_root: data_root.clone(),
             on: Some(computer.endpoint_id.clone()),
         };
-        let told = with_daemon(&target, |client, _| async move {
+        let told = with_daemon(&target, |client| async move {
             client
                 .call::<Value>(Method::DELETE, &format!("/remote/paired/{me}"), None)
                 .await
@@ -160,22 +159,11 @@ pub async fn unpair(data_root: PathBuf, word: String) -> Outcome {
         }
         return Ok(ExitCode::SUCCESS);
     }
-    with_daemon(&Target::local(data_root), |client, _| async move {
+    with_daemon(&Target::local(data_root), |client| async move {
         let state = client
             .call::<RemoteState>(Method::GET, "/remote", None)
             .await?;
-        let named: Vec<PairedComputer> = state
-            .paired
-            .into_iter()
-            .filter(|c| c.endpoint_id.starts_with(&word) || c.name == word)
-            .collect();
-        let [computer] = named.as_slice() else {
-            return Err(if named.is_empty() {
-                format!("no paired computer is called {word}")
-            } else {
-                format!("{word} names more than one paired computer")
-            });
-        };
+        let computer = one_named(&state.paired, &word)?;
         client
             .call::<Value>(
                 Method::DELETE,

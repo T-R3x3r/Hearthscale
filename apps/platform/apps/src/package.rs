@@ -139,6 +139,12 @@ pub fn package_problems(manifest: &Manifest, files: &PackageFiles) -> Vec<String
                 .to_string(),
         );
     }
+    if !manifest.triggers.as_deref().unwrap_or_default().is_empty() && !backend {
+        problems.push(
+            "the manifest declares \"triggers\" and the package has no backend.js to start"
+                .to_string(),
+        );
+    }
     for (place, block) in agent_blocks(manifest) {
         for file in block.prompt.iter().flatten() {
             if !files.has(&file.0) {

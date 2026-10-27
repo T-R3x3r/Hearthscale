@@ -85,7 +85,7 @@ pub async fn sandbox(data_root: PathBuf, verb: Option<String>) -> Outcome {
         Some(_) => return Err("usage: hearthscale sandbox <status | setup>".into()),
     }
     let report = if read_discovery(&data_root).is_some() {
-        with_daemon(&Target::local(data_root.clone()), |client, _| async move {
+        with_daemon(&Target::local(data_root.clone()), |client| async move {
             let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
             Ok(hello.sandbox)
         })

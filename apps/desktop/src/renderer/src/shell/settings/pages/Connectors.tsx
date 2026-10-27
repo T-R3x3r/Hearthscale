@@ -6,7 +6,13 @@
  * folder. Which page shows is the caller's, so the breadcrumb can name it.
  */
 import { useCallback, useContext, useEffect, useState } from 'react';
-import type { AppRecord, Ask, ConnectorInfo } from '@hearthscale/contract';
+import type {
+  AppRecord,
+  Ask,
+  ConnectorInfo,
+  MarketEntry,
+  MarketPackageEntry,
+} from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   Button,
@@ -27,6 +33,7 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
+import { InstallConfirm } from '../../market/MarketView.tsx';
 import { plural, problemWords } from '../../words.ts';
 import { browserSignIn } from '../../sign-in.ts';
 import { settingChanged } from '../../telemetry.ts';
@@ -77,6 +84,11 @@ export function ConnectorsPage({
   const [removing, setRemoving] = useState(false);
   /** Ends the sign-in that waits for the browser. */
   const [signing, setSigning] = useState<AbortController | null>(null);
+  /** The listing an update installs, while its confirm is open. */
+  const [update, setUpdate] = useState<{
+    entry: MarketPackageEntry;
+    entries: MarketEntry[];
+  } | null>(null);
   const subscribe = useContext(PlatformEvents);
 
   const load = useCallback(() => {
@@ -208,12 +220,36 @@ export function ConnectorsPage({
                 <Button
                   variant="primary"
                   disabled={busy !== null}
-                  onClick={() => void act('reinstall', () => client.market.install(id))}
+                  onClick={() =>
+                    void act('reinstall', async () => {
+                      const { entries } = await client.market.list();
+                      const entry = entries.find((e) => e.id === id);
+                      if (!entry || entry.kind === 'theme') {
+                        throw new Error('The Marketplace no longer lists this connector.');
+                      }
+                      setUpdate({ entry, entries });
+                    })
+                  }
                 >
                   {label('reinstall', 'Update')}
                 </Button>
               }
             />
+            {update && (
+              <InstallConfirm
+                entry={update.entry}
+                entries={update.entries}
+                installed={(e) =>
+                  apps.some((a) => a.id === e.id) || connectors.some((x) => x.config.id === e.id)
+                }
+                updateTo={update.entry.version}
+                onConfirm={(recommends) => {
+                  setUpdate(null);
+                  void act('reinstall', () => client.market.install(id, recommends));
+                }}
+                onCancel={() => setUpdate(null)}
+              />
+            )}
           </SettingsCard>
         )}
         {device && (

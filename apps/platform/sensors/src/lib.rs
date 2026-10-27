@@ -169,9 +169,8 @@ impl Sensors {
         }
     }
 
-    pub fn state(&self) -> SensorsState {
+    fn state(&self) -> SensorsState {
         let held = self.held();
-        let last = held.computers.len().saturating_sub(1);
         SensorsState {
             stopped: held.stopped,
             active: held
@@ -187,13 +186,10 @@ impl Sensors {
             computers: held
                 .computers
                 .iter()
-                .enumerate()
-                .map(|(at, (attachment, report))| Computer {
+                .map(|(attachment, report)| Computer {
                     attachment: attachment.clone(),
                     name: report.name.clone(),
-                    os: report.os.clone(),
                     abilities: report.abilities.clone(),
-                    current: at == last,
                 })
                 .collect(),
         }
@@ -462,27 +458,38 @@ impl Sensors {
         }
         let attachment = self.served(app, Sensor::Context, true)?;
         let id = self.begin(app, Sensor::Context, Kind::Watch, &attachment)?;
-        match self
+        let started = self
             .ask(&attachment, app, SensorOp::ContextWatch, Map::new())
-            .await
-        {
-            Ok(_) => {
+            .await;
+        let words = match started {
+            Ok(_) if self.runs(&id) => {
                 self.log
                     .record(app, Sensor::Context, SensorAct::Started, None);
-                Ok(())
+                return Ok(());
+            }
+            // The end that took the watch while it started may have
+            // reached the window before the watch, so it is sent again.
+            Ok(_) => {
+                self.unwatch_unless_watched(&attachment, app).await;
+                if self.held().stopped {
+                    STOPPED.to_string()
+                } else {
+                    "the watch ended as it started".to_string()
+                }
             }
             Err(words) => {
                 self.take(|u| u.id == id);
-                self.log.record(
-                    app,
-                    Sensor::Context,
-                    SensorAct::Refused,
-                    Some(words.clone()),
-                );
-                self.release([app.to_string()]);
-                Err(words)
+                words
             }
-        }
+        };
+        self.log.record(
+            app,
+            Sensor::Context,
+            SensorAct::Refused,
+            Some(words.clone()),
+        );
+        self.release([app.to_string()]);
+        Err(words)
     }
 
     /// Ends an app's watch; answers whether it watched.
@@ -681,7 +688,7 @@ impl Sensors {
     /// The one switch: on, every capture and watch ends and nothing new
     /// starts. It holds at once; a failed write of `sensors.json` is
     /// reported after.
-    pub fn set_stopped(&self, stopped: bool) -> Result<(), String> {
+    fn set_stopped(&self, stopped: bool) -> Result<(), String> {
         {
             let mut held = self.held();
             held.stopped = stopped;

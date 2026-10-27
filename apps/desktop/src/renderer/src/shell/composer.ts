@@ -45,7 +45,7 @@ export function useComposer({
   const { levels, models, loads, refreshModels, sessions: rows } = platform;
   const { selSession } = sessions;
   const { memory: held, setMemory } = memory;
-  const { asked, ask } = usePairedAsks(models);
+  const { asked, ask } = usePairedAsks(models, platform.subscribeTurn);
   /** The words of a level change a composer asked for and the platform
    *  refused, with the app, the conversation it was asked in and the
    *  app's level in force then; they stand until the next pick or until

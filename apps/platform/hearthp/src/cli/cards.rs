@@ -5,15 +5,14 @@ use std::process::ExitCode;
 
 use contract::session::{Ask, AskFacts};
 use hyper::Method;
-use serde_json::{Value, json};
 
 use super::Outcome;
 use super::attach::{Target, with_daemon};
 use super::authority::card_words;
-use super::terminal::printable;
+use super::terminal::{answer, printable};
 
-/// What a card is about, as one short line: its command, path, tool,
-/// question or computer.
+/// What a card is about, as one short line: its command, path, question,
+/// computer, title or tool.
 fn about(facts: &AskFacts) -> Option<&str> {
     facts
         .command
@@ -26,7 +25,7 @@ fn about(facts: &AskFacts) -> Option<&str> {
 }
 
 pub async fn cards(target: Target, words: Vec<String>) -> Outcome {
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         match words.as_slice() {
             [] => {
                 let open: Vec<Ask> = client.call(Method::GET, "/asks", None).await?;
@@ -44,15 +43,8 @@ pub async fn cards(target: Target, words: Vec<String>) -> Outcome {
                 }
                 Ok(ExitCode::SUCCESS)
             }
-            [id, answer] => {
-                let body = if answer == "no" {
-                    json!({ "allow": false })
-                } else {
-                    json!({ "allow": true, "option": answer })
-                };
-                client
-                    .call::<Value>(Method::POST, &format!("/asks/{id}"), Some(&body))
-                    .await?;
+            [id, option] => {
+                answer(&client, id, (option != "no").then_some(option.as_str())).await?;
                 println!("answered");
                 Ok(ExitCode::SUCCESS)
             }

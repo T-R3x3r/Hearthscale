@@ -4,8 +4,9 @@
  * app, and its words come back while the person speaks where the model
  * hears sound as it comes, else once the dictation ends. A rising tone
  * says the microphone hears, a falling one that the dictation ended; 30 s
- * without a voice ends it, and so does a part that could not be sent.
- * Nothing of the sound is kept.
+ * without a voice ends it, and so does a part that could not be sent or a
+ * stream of words that failed, with the reason. Nothing of the sound is
+ * kept.
  */
 import type { Dictation, DictationListener } from '@hearthscale/ui';
 import { client } from '../platform.ts';
@@ -59,12 +60,16 @@ export async function dictate(app: string, listener: DictationListener): Promise
       else if (event.type === 'segment') {
         settled[event.index] = event.text;
         pending = '';
-      } else if (event.type === 'error') failure = event.message;
-      else return;
+      } else if (event.type === 'error') {
+        failure = event.message;
+        listener.ended();
+      } else return;
       listener.heard(words());
     }
   })().catch((e: unknown) => {
-    if (!reading.signal.aborted) failure ??= e instanceof Error ? e.message : String(e);
+    if (reading.signal.aborted) return;
+    failure ??= e instanceof Error ? e.message : String(e);
+    listener.ended();
   });
   let sending = Promise.resolve();
   let lastVoice = Date.now();
@@ -92,8 +97,9 @@ export async function dictate(app: string, listener: DictationListener): Promise
     void client.dictations.close(id).catch(() => {});
     throw notOpened(e);
   }
+  // A failure told before the composer held the dictation ends it here.
   const silence = setInterval(() => {
-    if (Date.now() - lastVoice > SILENCE_MS) listener.ended();
+    if (failure || Date.now() - lastVoice > SILENCE_MS) listener.ended();
   }, 1000);
   const quiet = () => {
     clearInterval(silence);
@@ -105,8 +111,10 @@ export async function dictate(app: string, listener: DictationListener): Promise
       tone(false);
       try {
         await sending;
-        await client.dictations.end(id);
-        await heard;
+        if (!failure) {
+          await client.dictations.end(id);
+          await heard;
+        }
       } finally {
         reading.abort();
         void client.dictations.close(id).catch(() => {});

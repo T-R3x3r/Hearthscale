@@ -141,14 +141,12 @@ export class Overlays {
     if (shown.ready) shown.window.webContents.send('hs:overlay:note', note);
   }
 
-  /** Hides an app's note; answers whether one showed. */
-  hide(app: string): boolean {
+  hide(app: string): void {
     const shown = this.shown.get(app);
-    if (!shown) return false;
+    if (!shown) return;
     this.shown.delete(app);
     if (shown.hide) clearTimeout(shown.hide);
     if (!shown.window.isDestroyed()) shown.window.destroy();
-    return true;
   }
 
   hideAll(): void {

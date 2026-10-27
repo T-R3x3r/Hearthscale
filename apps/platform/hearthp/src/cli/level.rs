@@ -62,7 +62,7 @@ pub async fn level(
             }
         },
     };
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         let Some(app) = app else {
             let state: LevelState = client.call(Method::GET, "/levels", None).await?;
             println!("global: {}", state.global.label());

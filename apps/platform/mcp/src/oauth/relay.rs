@@ -109,7 +109,7 @@ pub(crate) struct Discovery {
     pub(crate) device_authorization_endpoint: Option<String>,
     pub(crate) revocation_endpoint: Option<String>,
     /// The token endpoint accepts a client that proves nothing but PKCE.
-    pub(crate) public_client: bool,
+    public_client: bool,
     /// The scope the challenge named.
     pub(crate) scope: Option<String>,
 }

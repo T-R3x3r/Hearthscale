@@ -19,7 +19,6 @@ const INTERNET_ZONE = '[ZoneTransfer]\r\nZoneId=3\r\n';
  *  `taskkill /T /F`. */
 export const platform: Platform = {
   os: 'windows',
-  name: 'Windows',
   productRoot() {
     if (!process.env.LOCALAPPDATA) throw new Error('LOCALAPPDATA is not set');
     return join(process.env.LOCALAPPDATA, PLATFORM_NAMES.productFolder);

@@ -876,8 +876,7 @@ async fn boot(
         authority: authority.clone(),
         log: log.clone(),
         emit: Arc::new(move |event| emit.emit(event)),
-    })
-    .await;
+    });
     started.remote = Some(remote.clone());
     let modules = Router::new()
         .merge(views::routes(views, reachable))

@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 pub struct PairedComputer {
     pub endpoint_id: String,
     pub name: String,
-    pub paired_at: String,
 }
 
 /// `GET /remote` and `PUT /remote`: whether paired computers may control

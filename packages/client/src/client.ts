@@ -56,6 +56,7 @@ import type {
   ModelKind,
   ModelsAnswer,
   NewProvider,
+  PairedInstall,
   PermissionLevel,
   PlatformEvent,
   PrincipalRef,
@@ -218,8 +219,8 @@ export interface Client {
   };
   connectors: {
     list(): Promise<ConnectorInfo[]>;
-    /** An http connector by configuration; the secrets ride once. */
-    add(config: ConnectorConfig, secrets?: Record<string, string>): Promise<ConnectorInfo>;
+    /** An http connector by configuration. */
+    add(config: ConnectorConfig): Promise<ConnectorInfo>;
     /** A connector from a folder that holds its `app.json`. */
     addFolder(path: string): Promise<ConnectorInfo>;
     /** The secrets the connector's server names in `env`, each with
@@ -389,6 +390,9 @@ export interface Client {
     /** Starts a download on this device's Server; progress arrives on
      *  `model.residency` frames. */
     pull(card: string): Promise<void>;
+    /** The models this computer asked its paired Servers to install, as
+     *  their plans stand; `installs.changed` frames say when one moves. */
+    installs(): Promise<PairedInstall[]>;
     /** Starts loading the model a composer's next turn runs on, with the
      *  context that turn asks for; the load arrives on `model.residency`
      *  frames. */
@@ -733,8 +737,7 @@ export function connect(
     },
     connectors: {
       list: () => call('GET', '/connectors'),
-      add: (config, secrets) =>
-        call('POST', '/connectors', { config, ...(secrets && { secrets }) }),
+      add: (config) => call('POST', '/connectors', { config }),
       addFolder: (path) => call('POST', '/connectors/folder', { path }),
       secrets: (id) => call('GET', `/connectors/${id}/secrets`),
       setSecrets: (id, values) => call('PUT', `/connectors/${id}/secrets`, { secrets: values }),
@@ -863,6 +866,7 @@ export function connect(
       setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
       pull: (card) => act('POST', '/models/pull', { card }),
+      installs: () => call('GET', '/models/installs'),
       warm: (request) => act('POST', '/models/warm', request),
       complete: async function* (request, signal) {
         const body = await transport.stream('POST', '/models/complete', request, signal);

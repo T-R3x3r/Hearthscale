@@ -242,10 +242,10 @@ async fn fire(
             && !matches!(s.trigger, TriggerDeclaration::Inbound { .. })
     });
     match found {
-        Some(state) if state.taken_by.is_some() => refused(
-            ErrorCode::Refused,
-            format!("{} holds these keys", state.taken_by.unwrap_or_default()),
-        ),
+        Some(TriggerState {
+            taken_by: Some(holder),
+            ..
+        }) => refused(ErrorCode::Refused, format!("{holder} holds these keys")),
         Some(state) => {
             triggers.fire(&state, Value::Null);
             Json(json!({ "fired": true })).into_response()

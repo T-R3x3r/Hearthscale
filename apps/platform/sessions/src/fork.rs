@@ -6,8 +6,8 @@
 //! calls the copied agent messages propose with the calls made under them,
 //! each with who decided it, the fold and clearing watermark when they
 //! point into the path, and a reference to every asset the copied entries
-//! name. The copied turns have
-//! no `turn.started` of their own. The source is never touched.
+//! name. The copied turns have no `turn.started` of their own. The source
+//! is never touched.
 
 use std::collections::{HashMap, HashSet};
 

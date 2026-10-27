@@ -256,13 +256,18 @@ async function start(): Promise<void> {
   // shell's page is a file, whose origin is no one's, so every origin may
   // read the copy, which holds only what the site publishes.
   protocol.handle('hs-docs', async (request) => {
+    const missing = () => new Response(null, { status: 404 });
     const { pathname } = new URL(request.url);
-    const file = resolve(DOCS, `.${decodeURIComponent(pathname).replace(/^\/docs\//, '/')}`);
-    if (!pathname.startsWith('/docs/') || !file.startsWith(`${DOCS}${sep}`)) {
-      return new Response(null, { status: 404 });
+    let path: string;
+    try {
+      path = decodeURIComponent(pathname);
+    } catch {
+      return missing();
     }
+    const file = resolve(DOCS, `.${path.replace(/^\/docs\//, '/')}`);
+    if (!pathname.startsWith('/docs/') || !file.startsWith(`${DOCS}${sep}`)) return missing();
     const body = await readFile(file).catch(() => null);
-    if (!body) return new Response(null, { status: 404 });
+    if (!body) return missing();
     return new Response(body, {
       headers: { 'content-type': mediaTypeOf(file), 'access-control-allow-origin': '*' },
     });
@@ -454,8 +459,6 @@ async function start(): Promise<void> {
   };
   /** The keys each app's views take from the app's pages. */
   const pageKeys = new Map<string, Set<string>>();
-  /** The popups an app's pages opened, by their contents ids. */
-  const popupPages = new Set<number>();
   /** The one popup window each page has open, by the page's contents id. */
   const pagePopups = new Map<number, BrowserWindow>();
   /** The page that opened each popup, by the popup's contents id. */
@@ -580,11 +583,9 @@ async function start(): Promise<void> {
           opened.on('did-navigate', named);
           pagePopups.set(contents.id, popup);
           popupOpeners.set(opened.id, contents.id);
-          popupPages.add(opened.id);
           popup.once('closed', () => {
             if (pagePopups.get(contents.id) === popup) pagePopups.delete(contents.id);
             popupOpeners.delete(opened.id);
-            popupPages.delete(opened.id);
           });
           opened.setWindowOpenHandler(() => ({ action: 'deny' }));
           if (owner) darkPages.attach(owner, opened);
@@ -847,7 +848,7 @@ async function start(): Promise<void> {
   /** Whether a contents is a page of an app in this window: a guest of
    *  the window, or a popup one of them opened. */
   const appPage = (contents: WebContents) =>
-    contents.hostWebContents === win.webContents || popupPages.has(contents.id);
+    contents.hostWebContents === win.webContents || popupOpeners.has(contents.id);
   // A page's sign-in form sends its password, and a frame of a page asks
   // for the passwords of its own origin: each told by the frame the
   // message came from, never by the message.

@@ -53,7 +53,6 @@ pub struct Ability {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ComputerReport {
     pub name: String,
-    pub os: String,
     pub abilities: Vec<Ability>,
 }
 
@@ -62,10 +61,7 @@ pub struct ComputerReport {
 pub struct Computer {
     pub attachment: String,
     pub name: String,
-    pub os: String,
     pub abilities: Vec<Ability>,
-    /// The computer the sensors run on: the one that reported last.
-    pub current: bool,
 }
 
 /// A sensor an app uses now: a capture, a watch of the desktop, or an

@@ -50,7 +50,7 @@ export function SensorsPage({ apps }: { apps: AppRecord[] }) {
         <ToggleRow
           id="stop-all"
           title="Stop all sensors and actions"
-          help="Ends every capture and watch at once, and refuses new ones until you switch it off."
+          help="Ends every capture, watch and action at once, and refuses new ones until you switch it off."
           on={state?.stopped ?? false}
           {...(state && { onFlip: flip })}
         />

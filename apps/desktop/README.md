@@ -184,11 +184,13 @@ onboarding/      the walkthrough on screen (walk.tsx) and its sequences
 Everything the client reads from disk that is not its own build lives in one
 tree: the platform's folder (`hearthp`, the JS host, esbuild, the Windows
 sandbox helper, the kit every view loads and the MCP SDK the connectors
-import), the colourways, the fonts, the icons and the inference programs.
-`RESOURCES` in `src/main/index.ts` is `process.resourcesPath` in an installed
-tree and `apps/desktop/resources` otherwise. The only other path that
-branches is the platform's program: a development run starts
-`apps/platform/target/release/hearthp`, where cargo wrote it. The views'
+import), the colourways, the fonts, the icons, the inference programs and
+the documentation Help reads. `RESOURCES` in `src/main/index.ts` is
+`process.resourcesPath` in an installed tree and `apps/desktop/resources`
+otherwise. Two other paths branch: a development run starts
+`apps/platform/target/release/hearthp`, where cargo wrote it, and reads
+the documentation from `apps/landing/dist/docs`, where the site's build
+wrote it. The views'
 sandbox proxy pages come from the design system's build into the main
 build, as `out/main/view-host`.
 
@@ -265,8 +267,8 @@ tab. Any other window a page asks for goes to the shell
 surface. A key an app's views name with `hearthscale/web/keys`, one with
 Control, Alt or Meta or a function key, does not reach the page: the main
 process hands it to the shell (`hs:web-key`), which gives the view of the
-page's tab the key and the keyboard. A page opens on the address its tab kept last, and names its
-tab: its title, and its icon as a `data:` picture read on the partition
+page's tab the key and the keyboard. A page opens on the address its tab
+kept last, and names its tab: its title, and its icon as a `data:` picture read on the partition
 (`hs:web-icon`). The shell's frame preload of the partition
 (`src/preload/web-page.ts`, in an isolated world) offers a password a
 form sends and fills a kept one, and fills the visible contact fields of

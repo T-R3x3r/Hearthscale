@@ -186,18 +186,6 @@ struct Seen {
     bridge: Arc<[Callable]>,
 }
 
-impl Seen {
-    /// The form kept beside the session's log.
-    fn kept(&self) -> Value {
-        json!(self)
-    }
-
-    /// The kept form read back; none when it does not parse.
-    fn of_kept(kept: &Value) -> Option<Seen> {
-        serde::Deserialize::deserialize(kept).ok()
-    }
-}
-
 /// One session's prefix while its turn runs, kept while its definition
 /// and roots hold.
 pub struct HeldPrefix {
@@ -842,27 +830,20 @@ impl Harness {
     /// What the session's last turn saw, as kept beside its log; a file
     /// that does not read or parse is logged and taken as none.
     fn kept_seen(&self, session: &str) -> Option<Seen> {
-        match self.ports.sessions.seen(session) {
-            Ok(kept) => {
-                let seen = kept.as_ref().map(Seen::of_kept);
-                if seen.as_ref().is_some_and(Option::is_none) {
-                    self.log(
-                        "turn",
-                        LogLevel::Warn,
-                        &format!("{session}: what the last turn saw did not parse"),
-                    );
-                }
-                seen.flatten()
-            }
-            Err(e) => {
-                self.log(
-                    "turn",
-                    LogLevel::Warn,
-                    &format!("{session}: what the last turn saw was not read: {e}"),
-                );
-                None
-            }
-        }
+        let words = match self.ports.sessions.seen(session) {
+            Ok(None) => return None,
+            Ok(Some(kept)) => match serde_json::from_value(kept) {
+                Ok(seen) => return Some(seen),
+                Err(e) => format!("did not parse: {e}"),
+            },
+            Err(e) => format!("was not read: {e}"),
+        };
+        self.log(
+            "turn",
+            LogLevel::Warn,
+            &format!("{session}: what the last turn saw {words}"),
+        );
+        None
     }
 
     /// Drops the message kept beside the session's log under `number` once
@@ -962,7 +943,7 @@ impl Harness {
                 let mut turns = self.turns();
                 let mut seen = None;
                 if let Some(held) = turns.prefixes.remove(&session) {
-                    seen = Some(held.seen.kept());
+                    seen = Some(json!(held.seen));
                     turns.seen.insert(session.clone(), held.seen.clone());
                 }
                 let late = turns.waiters.remove(&session);

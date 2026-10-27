@@ -57,13 +57,13 @@ async fn answer_in_terminal(
             }
             allow = confirm(format!("Sign in to {id} at {issuer}? [y/N] ")) => allow,
         };
-        let _ = answer(&client, &card.id, allow).await;
+        let _ = answer(&client, &card.id, allow.then_some("yes")).await;
         return;
     }
 }
 
 pub async fn login(target: Target, id: String) -> Outcome {
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         let mut loopback = Loopback::bind().await?;
         sign_in(&client, &id, &mut loopback).await
     })

@@ -14,13 +14,14 @@
  * stay off, so every download and install is one of these.
  */
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { app, powerMonitor, session, type BrowserWindow } from 'electron';
 import type { UpdateInfo } from 'electron-updater';
 import { build } from '../../package.json';
+import { writeSettings } from './setting-file.ts';
 import { answer } from './window-channels.ts';
 
 // `electron-updater` is CommonJS, stays outside the main bundle, and
@@ -534,6 +535,6 @@ export class Updates {
 
   private save(): Promise<void> {
     const { auto, channel } = this.state;
-    return writeFile(this.file, `${JSON.stringify({ auto, channel }, null, 2)}\n`);
+    return writeSettings(this.file, { auto, channel });
   }
 }

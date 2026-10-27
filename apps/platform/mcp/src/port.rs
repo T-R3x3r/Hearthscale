@@ -268,7 +268,7 @@ impl apps::mcp::Mcp for Mcp {
     ) -> Result<(), String> {
         let mut config = connector_config(manifest)?;
         config.enabled = enabled;
-        self.connectors.upsert(config, by, &[]).await
+        self.connectors.upsert(config, by).await
     }
 
     async fn attach(&self, app: &str, connector: &str, by: PrincipalRef) -> Result<(), String> {

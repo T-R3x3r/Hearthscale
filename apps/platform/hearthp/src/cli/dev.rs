@@ -52,7 +52,7 @@ async fn follow(
                         card.facts.path.as_deref().unwrap_or_default()
                     ))
                     .await;
-                    let _ = answer(&client, &card.id, allow).await;
+                    let _ = answer(&client, &card.id, allow.then_some("yes")).await;
                 }
             }
             PlatformEvent::AppChanged {
@@ -99,7 +99,7 @@ async fn link(client: &Client, source: &Path, built: &Path) -> Result<AppRecord,
 pub async fn dev(data_root: PathBuf, source: PathBuf) -> Outcome {
     let app = project_id(&source)?;
     let built = build_folder(&source, "dev");
-    let attached = attach(&Target::local(data_root.clone())).await?;
+    let attached = attach(&Target::local(data_root)).await?;
     let outcome = run(&attached, &app, &source, &built).await;
     attached.detach().await;
     outcome

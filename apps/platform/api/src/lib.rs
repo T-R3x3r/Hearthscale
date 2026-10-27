@@ -95,9 +95,9 @@ impl Gate {
     /// The caller a request's token names, over the channel its attachment
     /// registered on: loopback, or iroh from the same paired computer. A
     /// surface whose attachment ended retries with the same token from
-    /// every call it has in flight,
-    /// so a refused token is one log line, which names the start of the
-    /// token's SHA-256 and no part of the token.
+    /// every call it has in flight, so a refused token is one log line,
+    /// which names the start of the token's SHA-256 and no part of the
+    /// token.
     fn admit(&self, headers: &HeaderMap, peer: Option<&Peer>) -> Result<Caller, Error> {
         let token = bearer(headers);
         if let Some(attachment) = token

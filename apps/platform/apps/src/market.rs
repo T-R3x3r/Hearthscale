@@ -44,7 +44,7 @@ use toolkit::ids::hex;
 use toolkit::js;
 
 use crate::catalogue::Catalogue;
-use crate::manifest::{connector_server, is_app_id, manifest_kind, parse_manifest};
+use crate::manifest::{connector_server, is_app_id, manifest_kind, parse_manifest, read_manifest};
 use crate::mcp::Mcp;
 use crate::package::{consent_facts, folder_files, package_problems};
 
@@ -493,8 +493,7 @@ impl Market {
     /// none when its folder does not read.
     fn installed_facts(&self, id: &str) -> Option<Vec<String>> {
         let folder = self.options.mcp.connector_folder(id);
-        let text = fs::read_to_string(folder.join("app.json")).ok()?;
-        let manifest = parse_manifest(serde_json::from_str(&text).ok()?).ok()?;
+        let manifest = read_manifest(&folder).ok()?;
         let files = folder_files(&folder).ok()?;
         consent_facts(&manifest, &files).ok()
     }
@@ -679,7 +678,7 @@ impl Market {
 
     /// Whether the catalogue lists another version of an installed
     /// connector than its folder holds, a line on the connector's page
-    /// until the update run installs it.
+    /// until that version is installed.
     pub fn connector_changed(&self, id: &str, version: &str) -> bool {
         let cache = self.cache();
         if !cache.installed.iter().any(|i| i == id) {

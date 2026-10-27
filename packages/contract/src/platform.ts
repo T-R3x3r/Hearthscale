@@ -8,6 +8,7 @@ import type {
   DownloadProgressBytes,
   MemoryPlan,
   ModelIdentity,
+  PlanState,
 } from './control.ts';
 
 /**
@@ -937,6 +938,10 @@ export type ModelEvent =
   | {
       provider: string;
       type: 'provider.changed';
+    }
+  | {
+      provider: string;
+      type: 'installs.changed';
     }
   | {
       job: Job;
@@ -2245,7 +2250,6 @@ export interface RemoteState {
 export interface PairedComputer {
   endpointId: string;
   name: string;
-  pairedAt: string;
 }
 /**
  * What `POST /pair` over iroh answers once the person confirmed it: the
@@ -2821,6 +2825,20 @@ export interface AppEffective {
   transcription: AppEffectiveModel;
 }
 /**
+ * A model this computer asked a paired Server to install, as
+ * `GET /models/installs` lists it: its card, where the Server's newest
+ * plan for it stands, and why a failed plan failed.
+ */
+export interface PairedInstall {
+  card: string;
+  /**
+   * Where an installation plan of a Server stands: the inference contract's
+   * `PlanState`.
+   */
+  state: PlanState;
+  reason?: string;
+}
+/**
  * The body of `POST /models/dictations`: the app whose transcription
  * card hears the dictation, and the language spoken where the person
  * names one.
@@ -3161,7 +3179,7 @@ export interface ConnectorInfo {
   bindings: ConnectorBinding[];
   /**
    * Set while the catalogue lists another version of the package this
-   * connector was installed from, until the update run installs it.
+   * connector was installed from, until that version is installed.
    */
   registryChanged?: boolean;
   /**
@@ -4421,12 +4439,7 @@ export interface SensorUse {
 export interface Computer {
   attachment: string;
   name: string;
-  os: string;
   abilities: Ability[];
-  /**
-   * The computer the sensors run on: the one that reported last.
-   */
-  current: boolean;
 }
 /**
  * Whether a computer can serve a sensor, and why not.
@@ -4459,7 +4472,6 @@ export interface SensorLogEntry {
  */
 export interface ComputerReport {
   name: string;
-  os: string;
   abilities: Ability[];
 }
 /**

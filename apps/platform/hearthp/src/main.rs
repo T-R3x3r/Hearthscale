@@ -1,9 +1,10 @@
 //! `hearthp`: the platform daemon and the `hearthscale` command, one
 //! program with one entry. `serve` runs the daemon; `sandbox`, `fsck`,
-//! `logs`, `pack`, `publish` and `import` run alone; every other command
-//! is a client of the running daemon, found through the discovery file of
-//! the data root. On Linux the fence also starts this program inside its
-//! sandbox, ahead of each fenced command.
+//! `logs`, `pack`, `publish`, `import`, `backup`, `restore` and `pair`
+//! with an endpoint id run alone; every other command is a client of the
+//! running daemon, found through the discovery file of the data root. On
+//! Linux the fence also starts this program inside its sandbox, ahead of
+//! each fenced command.
 
 mod boot;
 mod cli;

@@ -110,6 +110,17 @@ fn server_key(app: &str, words: &str) -> String {
     format!("{app}/{words}")
 }
 
+/// The words of the servers that serve these tools, each once.
+fn servers_in(tools: &[(LiveTool, String)]) -> Vec<String> {
+    let mut servers: Vec<String> = Vec::new();
+    for (_, server) in tools {
+        if !servers.contains(server) {
+            servers.push(server.clone());
+        }
+    }
+    servers
+}
+
 /// A sign-in card of an app's server, raised outside any conversation.
 struct OutsideAsk {
     asks: Arc<Asks>,
@@ -362,19 +373,6 @@ impl AppServers {
         )))
     }
 
-    /// The hosts the app's manifest names as its network.
-    fn hosts_of(&self, app: &str) -> Vec<String> {
-        self.options
-            .catalogue
-            .manifest(app)
-            .and_then(|m| m.environment)
-            .and_then(|e| e.network)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|h| h.0)
-            .collect()
-    }
-
     async fn open(
         &self,
         app: &str,
@@ -412,7 +410,14 @@ impl AppServers {
         let package = catalogue
             .dir_of(app)
             .ok_or_else(|| format!("{app} is not installed"))?;
-        let network = self.hosts_of(app);
+        let network = catalogue
+            .manifest(app)
+            .and_then(|m| m.environment)
+            .and_then(|e| e.network)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|h| h.0)
+            .collect();
         open_bundled(
             &self.options.servers,
             ServerSpec {
@@ -504,35 +509,42 @@ impl AppServers {
 
     // ---- The tools the app took -------------------------------------------
 
-    /// The key of each server of the app, by index.
-    fn keys_of(&self, app: &str) -> Vec<String> {
+    /// The words of each server of the app, by index.
+    fn words_of(&self, app: &str) -> Vec<String> {
         self.options
             .catalogue
             .manifest(app)
             .and_then(|m| m.mcp)
             .unwrap_or_default()
             .iter()
-            .map(|declaration| server_key(app, &server_words(declaration)))
+            .map(server_words)
+            .collect()
+    }
+
+    /// The tools the app's servers list, each with the words of its server
+    /// then; the ones of the server at `index` alone when it is named.
+    fn listed(&self, app: &str, index: Option<usize>) -> Vec<(LiveTool, String)> {
+        let words = self.words_of(app);
+        self.tools(app)
+            .into_iter()
+            .filter(|(_, _, i)| index.is_none_or(|index| index == *i))
+            .filter_map(|(t, _, i)| Some((t, words.get(i)?.clone())))
             .collect()
     }
 
     /// The tools the app's servers list now that the app has not taken as
-    /// they are, each with the index of its server. Nothing of a server
+    /// they are, each with the words of its server. Nothing of a server
     /// waits until the app holds that server's first listing.
-    fn waiting(&self, app: &str) -> Vec<(LiveTool, usize)> {
-        let keys = self.keys_of(app);
-        let tools = self.tools(app);
+    fn waiting(&self, app: &str) -> Vec<(LiveTool, String)> {
+        let listed = self.listed(app, None);
         let kept = locked(&self.kept);
-        tools
+        listed
             .into_iter()
-            .filter(|(t, _, index)| {
-                keys.get(*index)
-                    .and_then(|key| kept.pins.get(key))
-                    .is_some_and(|pins| {
-                        pins.get(&t.name).map(String::as_str) != Some(tool_pin(t).as_str())
-                    })
+            .filter(|(t, server)| {
+                kept.pins.get(&server_key(app, server)).is_some_and(|pins| {
+                    pins.get(&t.name).map(String::as_str) != Some(tool_pin(t).as_str())
+                })
             })
-            .map(|(t, _, index)| (t, index))
             .collect()
     }
 
@@ -547,15 +559,11 @@ impl AppServers {
     /// that changed on a task of its own, so the server connects while a
     /// card or a review waits.
     fn adopt(&self, app: &str, index: usize) {
-        let Some(key) = self.keys_of(app).into_iter().nth(index) else {
+        let Some(words) = self.words_of(app).into_iter().nth(index) else {
             return;
         };
-        let listed: Vec<(LiveTool, usize)> = self
-            .tools(app)
-            .into_iter()
-            .filter(|(_, _, i)| *i == index)
-            .map(|(t, _, i)| (t, i))
-            .collect();
+        let key = server_key(app, &words);
+        let listed = self.listed(app, Some(index));
         let first = {
             let mut kept = locked(&self.kept);
             let first = !kept.pins.contains_key(&key);
@@ -593,9 +601,9 @@ impl AppServers {
         locked(&self.deciding).remove(app);
     }
 
-    async fn take(&self, app: &str, waiting: Vec<(LiveTool, usize)>) {
+    async fn take(&self, app: &str, waiting: Vec<(LiveTool, String)>) {
         let options = &self.options;
-        let servers = self.words_of(app, &waiting).join(", ");
+        let servers = servers_in(&waiting).join(", ");
         let deciders = Deciders {
             levels: &options.levels,
             reviewer: &options.reviewer,
@@ -607,7 +615,6 @@ impl AppServers {
             tools: summaries(waiting.iter().map(|(t, _)| t)),
             changed_by: format!("The MCP server {servers} of {app}"),
             server: servers,
-            taken: "its servers' changed tools",
             source: format!("app:{app}"),
         };
         if let Some(by) = take_changed(deciders, change).await {
@@ -615,58 +622,27 @@ impl AppServers {
         }
     }
 
-    /// The words of the servers that serve these tools, each once.
-    fn words_of(&self, app: &str, tools: &[(LiveTool, usize)]) -> Vec<String> {
-        let declarations = self
-            .options
-            .catalogue
-            .manifest(app)
-            .and_then(|m| m.mcp)
-            .unwrap_or_default();
-        let mut words: Vec<String> = Vec::new();
-        for (_, index) in tools {
-            if let Some(declaration) = declarations.get(*index) {
-                let named = server_words(declaration);
-                if !words.contains(&named) {
-                    words.push(named);
-                }
-            }
-        }
-        words
-    }
-
-    fn pin(&self, app: &str, tools: &[(LiveTool, usize)], by: PrincipalRef) {
-        let keys = self.keys_of(app);
+    /// Pins each tool under the server that listed it.
+    fn pin(&self, app: &str, tools: &[(LiveTool, String)], by: PrincipalRef) {
         {
             let mut kept = locked(&self.kept);
-            for (t, index) in tools {
-                if let Some(key) = keys.get(*index) {
-                    kept.pins
-                        .entry(key.clone())
-                        .or_default()
-                        .insert(t.name.clone(), tool_pin(t));
-                }
+            for (t, server) in tools {
+                kept.pins
+                    .entry(server_key(app, server))
+                    .or_default()
+                    .insert(t.name.clone(), tool_pin(t));
             }
         }
         self.save();
-        let declarations = self
-            .options
-            .catalogue
-            .manifest(app)
-            .and_then(|m| m.mcp)
-            .unwrap_or_default();
-        for (index, declaration) in declarations.iter().enumerate() {
+        for server in servers_in(tools) {
             let accepted: Vec<String> = tools
                 .iter()
-                .filter(|(_, i)| *i == index)
+                .filter(|(_, s)| *s == server)
                 .map(|(t, _)| t.name.clone())
                 .collect();
-            if accepted.is_empty() {
-                continue;
-            }
             let act = AuthorityAct::ServerTools {
                 app: app.to_string(),
-                server: server_words(declaration),
+                server,
                 accepted,
             };
             if let Err(e) = self.options.authority.append(by.clone(), act) {
@@ -696,15 +672,16 @@ impl AppServers {
                 .enumerate()
                 .map(|(index, declaration)| {
                     let server = servers.get(index);
+                    let words = server_words(declaration);
                     AppServerInfo {
-                        server: server_words(declaration),
                         state: server.map_or(ConnectorState::Disabled, |s| s.state()),
                         error: server.and_then(|s| s.error()),
                         pending: waiting
                             .iter()
-                            .filter(|(_, i)| *i == index)
+                            .filter(|(_, s)| *s == words)
                             .map(|(t, _)| t.name.clone())
                             .collect(),
+                        server: words,
                     }
                 })
                 .collect(),

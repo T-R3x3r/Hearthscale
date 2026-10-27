@@ -47,12 +47,11 @@ pub async fn open_card(client: &Client, pick: impl Fn(&Ask) -> bool) -> Option<A
     asks.into_iter().find(|ask| pick(ask))
 }
 
-/// Answers a card: a yes takes its `yes` option.
-pub async fn answer(client: &Client, ask: &str, allow: bool) -> Result<(), String> {
-    let body = if allow {
-        json!({ "allow": true, "option": "yes" })
-    } else {
-        json!({ "allow": false })
+/// Answers a card with one of its options, or refuses it with none.
+pub async fn answer(client: &Client, ask: &str, option: Option<&str>) -> Result<(), String> {
+    let body = match option {
+        Some(option) => json!({ "allow": true, "option": option }),
+        None => json!({ "allow": false }),
     };
     client
         .call::<Value>(Method::POST, &format!("/asks/{ask}"), Some(&body))

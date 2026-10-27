@@ -1,8 +1,9 @@
 //! The model routes: the merged catalogue with its roles and app cards,
 //! this device's library and its Server's usage data, the role per kind and
 //! the card per app and kind, a download, the provider records and their
-//! four writes, the Servers nearby, one streaming completion answered as
-//! server-sent events, the jobs, and a window's dictations.
+//! four writes, the Servers nearby, the installs asked of paired Servers,
+//! one streaming completion answered as server-sent events, the jobs, and
+//! a window's dictations.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -66,6 +67,7 @@ pub fn routes(models: Shared) -> Router {
         .route("/roles/{kind}", put(set_role))
         .route("/apps/{app}/{kind}", put(set_app_card))
         .route("/pull", post(pull))
+        .route("/installs", get(installs))
         .route("/complete", post(complete))
         .route("/providers", get(providers).post(create))
         .route("/providers/nearby", get(nearby))
@@ -256,6 +258,12 @@ async fn pull(State(models): State<Shared>, body: Bytes) -> Response {
         Ok(Err(words)) => refused(ErrorCode::Refused, words),
         Ok(Ok(res)) => relayed(res),
     }
+}
+
+/// The models this computer asked its paired Servers to install, as their
+/// plans stand.
+async fn installs(State(models): State<Shared>) -> Response {
+    Json(models.registry.installs().await).into_response()
 }
 
 /// The completion body a caller sent, checked, with only the fields a

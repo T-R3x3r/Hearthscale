@@ -37,8 +37,6 @@ pub struct Change<'a> {
     pub server: String,
     /// What added or changed the tools, as the reviewer reads it.
     pub changed_by: String,
-    /// What the app takes, as the log says it.
-    pub taken: &'a str,
     /// The source of the log line of the reviewer's verdict.
     pub source: String,
 }
@@ -72,8 +70,8 @@ pub async fn take_changed(deciders: Deciders<'_>, change: Change<'_>) -> Option<
             Some(verdict) if taken => (
                 LogLevel::Info,
                 format!(
-                    "{app} takes {}, as the review allowed ({})",
-                    change.taken, verdict.reason
+                    "{app} takes the changed tools, as the review allowed ({})",
+                    verdict.reason
                 ),
             ),
             Some(verdict) => (

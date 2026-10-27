@@ -87,7 +87,7 @@ fn since_at<'a>(signed: &'a [AppSignIn], issuer: &str) -> Option<&'a str> {
 }
 
 pub async fn login(target: Target, app: String) -> Outcome {
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         let stop = CancellationToken::new();
         let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
         let mut events = client.events(hello.seq, stop.clone()).await;
@@ -131,7 +131,7 @@ async fn loopback(
         allow = confirm(format!("Sign {app} in to {issuer}? [y/N] ")) => allow,
     };
     if !allow {
-        answer(client, &card.id, false).await?;
+        answer(client, &card.id, None).await?;
         println!("{app} is not signed in");
         return Ok(ExitCode::FAILURE);
     }

@@ -126,7 +126,6 @@ export class ComputerSensors {
     const unread = [desktop.frontReason, desktop.selectionReason].filter((r) => r !== null);
     return {
       name: hostname(),
-      os: this.platform.name,
       abilities: [
         ability('capture.microphone', reason('microphone')),
         ability('capture.system-sound', reason('system-sound')),

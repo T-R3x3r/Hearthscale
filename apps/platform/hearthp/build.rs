@@ -91,7 +91,6 @@ fn stage_kit(profile: &Path) {
     let built = repo.join("packages/app-ui/dist");
     let sdk = built.join("host/mcp-apps.js");
     println!("cargo:rerun-if-changed={}", built.display());
-    println!("cargo:rerun-if-changed={}", sdk.display());
     let kit = profile.join("ui");
     let _ = fs::remove_dir_all(&kit);
     if !built.is_dir() {

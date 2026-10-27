@@ -9,7 +9,6 @@ contract.workspace = true
 ports.workspace = true
 toolkit.workspace = true
 authority.workspace = true
-models.workspace = true
 net.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -213,24 +213,8 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     'invalid',
     'Echo server is not a connector: its app.json holds more than MCP servers',
   );
-  const echo = await writeConnectorFolder(join(daemon.scratch, 'echo-undeclared'), ECHO_MANIFEST);
-  isRefusal(
-    await folder({ path: echo, secrets: { OTHER_TOKEN: 'x' } }),
-    400,
-    'invalid',
-    'Echo server asks for no secret named OTHER_TOKEN; it asks for ECHO_TOKEN',
-  );
-  const { env: _none, ...plain } = ECHO_FIELDS;
-  const noEnv = await writeConnectorFolder(join(daemon.scratch, 'no-env'), connectorApp(plain));
-  isRefusal(
-    await folder({ path: noEnv, secrets: { ECHO_TOKEN: 'x' } }),
-    400,
-    'invalid',
-    'Echo server asks for no secret',
-  );
 
-  const configure = (config: unknown, secrets?: unknown) =>
-    daemon.raw('POST', '/connectors', { config, ...(secrets !== undefined && { secrets }) });
+  const configure = (config: unknown) => daemon.raw('POST', '/connectors', { config });
   const http = { kind: 'http', url: 'http://127.0.0.1:9/mcp' };
   isRefusal(
     await daemon.raw('POST', '/connectors', {}),
@@ -287,12 +271,6 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     'invalid',
     'secret reference connector:other/KEY must start with connector:web/',
   );
-  isRefusal(
-    await configure({ id: 'web', name: 'Web', transport: http }, { 'connector:other/KEY': 'v' }),
-    400,
-    'invalid',
-    'secret connector:other/KEY must start with connector:web/',
-  );
 
   assert.deepEqual(await daemon.client.connectors.list(), []);
   assert.equal(existsSync(join(daemon.dataRoot, 'connectors.json')), false);
@@ -323,10 +301,17 @@ test('a stdio connector installs from a folder: copied, its secret in the keycha
   const source = await writeConnectorFolder(join(daemon.scratch, 'echo-src'), ECHO_MANIFEST);
   let answer: { status: number; body: unknown } = { status: 0, body: null };
   const events = await daemon.collectEvents(async () => {
-    answer = await daemon.raw('POST', '/connectors/folder', {
-      path: source,
+    answer = await daemon.raw('POST', '/connectors/folder', { path: source });
+    isRefusal(
+      await daemon.raw('PUT', '/connectors/echo/secrets', { secrets: { OTHER_TOKEN: 'x' } }),
+      400,
+      'invalid',
+      'Echo server asks for no secret named OTHER_TOKEN; it asks for ECHO_TOKEN',
+    );
+    const saved = await daemon.raw('PUT', '/connectors/echo/secrets', {
       secrets: { ECHO_TOKEN: SECRET },
     });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
     await waitState('echo', 'connected');
   });
   assert.equal(answer.status, 201, JSON.stringify(answer.body));
@@ -1294,6 +1279,12 @@ test('an http connector by configuration connects with its headers and serves it
     transport: { kind: 'http', url: web.url, headers: { 'x-team': 'blue' } },
     enabled: true,
   });
+  isRefusal(
+    await daemon.raw('PUT', '/connectors/web/secrets', { secrets: { ECHO_TOKEN: 'x' } }),
+    400,
+    'invalid',
+    'Web tools asks for no secret',
+  );
 
   await daemon.client.connectors.attach('web', 'alpha');
   assert.equal(

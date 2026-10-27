@@ -17,6 +17,7 @@ use authority::secrets::KeychainStore;
 use contract::app::ModelKind;
 use contract::models::{
     CardState, CatalogModelState, DownloadProgressBytes, MemoryPlan, ModelCard, ModelIdentity,
+    PlanState,
 };
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
@@ -272,6 +273,42 @@ pub async fn endpoint_id_of(endpoint: &Endpoint) -> Option<String> {
         .map(String::from)
 }
 
+/// `GET /control/plans`, as far as the platform reads it: the plans this
+/// computer asked the Server for, newest first.
+#[derive(Deserialize)]
+pub struct Plans {
+    pub plans: Vec<Plan>,
+}
+
+/// One plan: the model it installs, where it stands, and why it failed.
+#[derive(Deserialize)]
+pub struct Plan {
+    pub model: PlanModel,
+    pub state: PlanState,
+    pub reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct PlanModel {
+    pub id: String,
+}
+
+/// The plans this computer asked a Server for; none while it does not
+/// answer them.
+pub async fn plans(endpoint: &Endpoint) -> Option<Plans> {
+    let res = send(
+        endpoint,
+        Call::get("/control/plans").deadline(REACH_DEADLINE),
+    )
+    .await
+    .ok()?;
+    if !res.ok() {
+        return None;
+    }
+    let body = body_json(res, None).await.ok()?;
+    serde_json::from_value(body).ok()
+}
+
 /// What one Server's link reports to the registry.
 pub trait LinkEvents: Send + Sync + 'static {
     /// The Server greeted this computer with its id.
@@ -281,6 +318,8 @@ pub trait LinkEvents: Send + Sync + 'static {
     /// The Server refused this computer's contract; the link has ended.
     fn refused(&self, message: String);
     fn residency(&self, frame: Residency);
+    /// A plan this computer asked the Server for moved.
+    fn plans_changed(&self);
 }
 
 /// One Server's catalogue, kept current by the engine's event stream for as
@@ -429,6 +468,7 @@ impl Link {
     fn notice(self: &Arc<Self>, event: &Value) {
         match event.get("type").and_then(Value::as_str) {
             Some("catalog/changed") => self.refresh_later(),
+            Some("plan/changed") => self.sink.plans_changed(),
             Some("model/residency") => {
                 let Ok(frame) = serde_json::from_value::<Residency>(event.clone()) else {
                     return;

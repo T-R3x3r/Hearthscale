@@ -51,6 +51,14 @@ const UNTRIED: DialFailed = DialFailed { close_reason: None };
 /// How long a dial waits to reach its relay before it dials anyway.
 const ONLINE: Duration = Duration::from_secs(5);
 
+/// An endpoint id as a person typed it, in its hex form; the reason in
+/// words when it is none.
+pub fn endpoint_id_from(word: &str) -> Result<String, String> {
+    EndpointId::from_str(word.trim())
+        .map(|id| id.to_string())
+        .map_err(|_| format!("\"{word}\" is not an endpoint id"))
+}
+
 /// Binds an endpoint with `key` and dials the peer by its endpoint id
 /// alone, which the relay or the network's mDNS under `service` resolves,
 /// on `alpn`.

@@ -37,7 +37,7 @@ use crate::harness::{
 };
 use crate::models::{
     CompletionDelta, DictationOpened, Job, JobInput, JobInputs, ModelEvent, ModelsAnswer,
-    NewDictation, NewProvider, ProviderPatch,
+    NewDictation, NewProvider, PairedInstall, ProviderPatch,
 };
 use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
@@ -317,6 +317,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AppRecord>,
     SchemaGenerator::subschema_for::<ModelsAnswer>,
     SchemaGenerator::subschema_for::<Job>,
+    SchemaGenerator::subschema_for::<PairedInstall>,
     SchemaGenerator::subschema_for::<NewDictation>,
     SchemaGenerator::subschema_for::<DictationOpened>,
     SchemaGenerator::subschema_for::<CompletionDelta>,

@@ -73,7 +73,7 @@ pub async fn role(target: Target, kind: String, card: Option<String>) -> Outcome
     if !roles.contains(&kind.as_str()) {
         return Err(format!("no role \"{kind}\"; one of {}", roles.join(", ")));
     }
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         if let Some(card) = &card {
             client
                 .call::<serde_json::Value>(

@@ -27,7 +27,6 @@ function denied(device: 'microphone' | 'screen'): boolean {
  *  and the system says whether a start came from it. */
 export const platform: Platform = {
   os: 'macos',
-  name: 'macOS',
   productRoot() {
     return join(homedir(), 'Library', 'Application Support', PLATFORM_NAMES.productFolder);
   },

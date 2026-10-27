@@ -204,7 +204,7 @@ async fn print(client: &Client, mut after: u64) -> Result<u64, Failure> {
 }
 
 pub async fn authority(target: Target) -> Outcome {
-    with_daemon(&target, |client, _| async move {
+    with_daemon(&target, |client| async move {
         let mut after = print(&client, 0).await?;
         let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
         let stop = CancellationToken::new();

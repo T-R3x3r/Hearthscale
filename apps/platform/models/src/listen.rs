@@ -1,5 +1,6 @@
-//! Transcription for apps: a whole recording's words, and streams. For a
-//! stream the platform opens one on the Server that runs the app's
+//! Transcription on an app's transcription card: a whole recording's
+//! words, which a dictation takes, and streams. For a stream an app's
+//! backend opens, the platform opens one on the Server that runs the app's
 //! transcription card, relays the app's sound to it, and tells the app's
 //! backend each event the Server sends: `partial`, `segment`, `error` and
 //! `done`. A stream ends after `done`, when the app closes it, and when
@@ -169,7 +170,7 @@ async fn relay_events(
 impl Models {
     /// The words of a whole WAV recording, from the app's transcription
     /// card; nothing of it is kept.
-    pub async fn transcribe(
+    pub(crate) async fn transcribe(
         &self,
         app: &str,
         wav: Vec<u8>,

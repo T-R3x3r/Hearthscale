@@ -6,10 +6,11 @@
 //! client's other choices). Neither carries a secret or what belongs to
 //! this computer, links included: a link names a place on this computer,
 //! and the daemon makes its own again where it needs them, such as a
-//! connector's `node_modules`. Secrets stay in the OS keychain. A restore unpacks into
-//! an empty data root, or with `--replace` puts the profile there aside
-//! first; it writes the shared settings over the ones there, and refuses a
-//! link or a path that leaves the two folders.
+//! connector's `node_modules`. Secrets stay in the OS keychain. A restore
+//! unpacks into an empty data root, or with `--replace` puts the profile
+//! there aside first; once the whole backup unpacked, it writes the shared
+//! settings over the ones there. It refuses a link or a path that leaves
+//! the two folders.
 
 use std::fs::{self, File};
 use std::io::ErrorKind;
@@ -73,17 +74,16 @@ pub fn backup(data_root: &Path, shared: &Path, file: &Path) -> Outcome {
             data_root.display()
         ));
     }
-    let target = toolkit::paths::resolve(file);
-    if is_inside(&target, data_root) || is_inside(&target, shared) {
+    if is_inside(file, data_root) || is_inside(file, shared) {
         return Err("the backup cannot be written inside the folders it holds".into());
     }
     let held = lock(data_root, "backup")?;
-    let written = write(data_root, shared, &target);
+    let written = write(data_root, shared, file);
     held.release();
     written?;
     println!(
         "{}: the profile of {} and the settings of {}",
-        target.display(),
+        file.display(),
         data_root.display(),
         shared.display()
     );
@@ -157,14 +157,23 @@ pub fn restore(data_root: &Path, shared: &Path, file: &Path, replace: bool) -> O
     } else {
         None
     };
+    let staged = staging_of(shared);
+    let _ = fs::remove_dir_all(&staged);
     let restored = fs::create_dir_all(data_root)
         .map_err(|e| format!("{}: {e}", data_root.display()))
         .and_then(|()| lock(data_root, "restore"))
         .and_then(|held| {
-            let unpacked = unpack(data_root, shared, file);
+            let unpacked = unpack(data_root, &staged, file);
             held.release();
             unpacked
+        })
+        .and_then(|()| {
+            if !staged.is_dir() {
+                return Ok(());
+            }
+            merge(&staged, shared, shared)
         });
+    let _ = fs::remove_dir_all(&staged);
     if let Err(words) = restored {
         let _ = fs::remove_dir_all(data_root);
         if let Some(aside) = &aside {
@@ -197,11 +206,45 @@ fn aside_of(data_root: &Path) -> PathBuf {
     path
 }
 
+/// The folder beside the shared folder that a restore unpacks its shared
+/// settings into.
+fn staging_of(shared: &Path) -> PathBuf {
+    let name = shared
+        .file_name()
+        .map_or_else(|| SHARED_FOLDER.into(), |n| n.to_string_lossy());
+    shared.with_file_name(format!("{name}.restoring"))
+}
+
+/// Moves the entries of `from` into `to`, each file in place of the one of
+/// its name there; the other entries of `to` stay. A path that a link
+/// inside `root` leads out of it is refused.
+fn merge(from: &Path, to: &Path, root: &Path) -> Result<(), String> {
+    let failed = |path: &Path, e: std::io::Error| format!("{}: {e}", path.display());
+    fs::create_dir_all(to).map_err(|e| failed(to, e))?;
+    for entry in fs::read_dir(from).map_err(|e| failed(from, e))? {
+        let entry = entry.map_err(|e| failed(from, e))?;
+        let target = to.join(entry.file_name());
+        if !is_within(&target, root) {
+            return Err(format!(
+                "{} leads out of {}",
+                target.display(),
+                root.display()
+            ));
+        }
+        if entry.file_type().map_err(|e| failed(&target, e))?.is_dir() {
+            merge(&entry.path(), &target, root)?;
+        } else {
+            fs::rename(entry.path(), &target).map_err(|e| failed(&target, e))?;
+        }
+    }
+    Ok(())
+}
+
 /// Where an entry of a backup goes: under `platform` into the data root,
-/// under `shared` into the shared folder; none for any other path, for one
-/// that climbs out of its folder, for a part with a drive or a stream
-/// (`C:`, `notes:hidden`), and for one that a link in the folder leads out
-/// of it.
+/// under `shared` into the folder the shared settings are staged in; none
+/// for any other path, for one that climbs out of its folder, for a part
+/// with a drive or a stream (`C:`, `notes:hidden`), and for one that a link
+/// in the folder leads out of it.
 fn placed(name: &Path, data_root: &Path, shared: &Path) -> Option<PathBuf> {
     let mut parts = name.components().filter(|c| *c != Component::CurDir);
     let root = match parts.next()? {
