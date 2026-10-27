@@ -26,17 +26,36 @@ export function useAdaptiveGlass(ref: RefObject<HTMLElement | null>, deps: Depen
 }
 
 /** The ground behind an element: `light` or `dark`, or null where nothing
- *  painted can be read beneath it. */
-async function groundBehind(element: HTMLElement): Promise<'light' | 'dark' | null> {
+ *  painted can be read beneath it. It is read along the element's middle
+ *  at each share of its width in `across`, a square as tall as the
+ *  element at each, and the ground most of them read stands. */
+export async function groundBehind(
+  element: HTMLElement,
+  across: readonly number[] = [0.5],
+): Promise<'light' | 'dark' | null> {
   const rect = element.getBoundingClientRect();
-  const x = rect.left + rect.width / 2;
-  const y = rect.top + rect.height / 2;
+  let light = 0;
+  let dark = 0;
+  for (const share of across) {
+    const x = rect.left + rect.width * share;
+    const side = Math.min(rect.width, rect.height);
+    const spot = new DOMRect(x - side / 2, rect.top, side, rect.height);
+    const ground = await groundAt(element, spot);
+    if (ground === 'light') light += 1;
+    if (ground === 'dark') dark += 1;
+  }
+  if (light + dark === 0) return null;
+  return light > dark ? 'light' : 'dark';
+}
+
+/** The ground under the middle of `spot`, below `element`. */
+async function groundAt(element: HTMLElement, spot: DOMRect): Promise<'light' | 'dark' | null> {
   const beneath = document
-    .elementsFromPoint(x, y)
+    .elementsFromPoint(spot.left + spot.width / 2, spot.top + spot.height / 2)
     .filter((e) => e !== element && !element.contains(e));
   for (const under of beneath) {
     if (under instanceof HTMLImageElement) {
-      const luminance = await pictureLuminance(under, rect);
+      const luminance = await pictureLuminance(under, spot);
       if (luminance !== null) return luminance > 0.55 ? 'light' : 'dark';
       continue;
     }

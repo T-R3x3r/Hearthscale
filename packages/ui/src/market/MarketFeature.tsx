@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MarketEntry } from '@hearthscale/contract';
-import { ChevronLeftGlyph, ChevronRightGlyph } from '../shell-icons.js';
 import { useReducedMotion } from '../reduced-motion.js';
+import { GlassTurn } from './GlassTurn.js';
 import { MarketMark } from './MarketMark.js';
 import { Link, type MarketLinking } from './MarketBrowse.js';
 
@@ -27,6 +27,9 @@ export function MarketFeature({
   const track = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
   const [held, setHeld] = useState(false);
+  // Each cover that loads counts, so the arrows read the picture under
+  // them once it is there.
+  const [loaded, setLoaded] = useState(0);
   const reducedMotion = useReducedMotion();
   const go = (index: number) => {
     const element = track.current!;
@@ -62,7 +65,14 @@ export function MarketFeature({
       <div ref={track} className="hs-market-feature-track">
         {list.map((e) => (
           <Link key={e.id} entry={e} className="hs-market-feature-card" {...linking}>
-            <img className="hs-market-feature-cover" src={e.cover} alt="" loading="lazy" />
+            <img
+              className="hs-market-feature-cover"
+              src={e.cover}
+              alt=""
+              loading="lazy"
+              crossOrigin="anonymous"
+              onLoad={() => setLoaded((n) => n + 1)}
+            />
             <span className="hs-market-feature-band">
               <MarketMark entry={e} size={72} />
               <span className="hs-market-feature-copy">
@@ -78,26 +88,18 @@ export function MarketFeature({
       </div>
       {list.length > 1 && (
         <>
-          <button
-            type="button"
-            className="hs-market-feature-turn hs-glassbtn"
-            data-on="dark"
-            data-side="back"
-            aria-label="Show the one before"
+          <GlassTurn
+            side="start"
+            label="Show the one before"
+            deps={[shown, loaded]}
             onClick={() => go(shown - 1)}
-          >
-            <ChevronLeftGlyph size={18} />
-          </button>
-          <button
-            type="button"
-            className="hs-market-feature-turn hs-glassbtn"
-            data-on="dark"
-            data-side="next"
-            aria-label="Show the next one"
+          />
+          <GlassTurn
+            side="end"
+            label="Show the next one"
+            deps={[shown, loaded]}
             onClick={() => go(shown + 1)}
-          >
-            <ChevronRightGlyph size={18} />
-          </button>
+          />
           <span className="hs-market-feature-dots">
             {list.map((e, i) => (
               <button

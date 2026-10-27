@@ -308,6 +308,7 @@ export {
 } from './market/MarketBrowse.js';
 export { MarketDetail, companionsWord } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
+export { groundBehind } from './adaptive.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { MarketRate } from './market/MarketRate.js';
