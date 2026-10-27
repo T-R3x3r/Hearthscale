@@ -60,14 +60,9 @@ export function MarketFeature({
       onBlur={() => setHeld(false)}
     >
       <div ref={track} className="hs-market-feature-track">
-        {list.map((e, i) => (
+        {list.map((e) => (
           <Link key={e.id} entry={e} className="hs-market-feature-card" {...linking}>
-            <img
-              className="hs-market-feature-cover"
-              src={e.cover}
-              alt=""
-              loading={i === 0 ? 'eager' : 'lazy'}
-            />
+            <img className="hs-market-feature-cover" src={e.cover} alt="" loading="lazy" />
             <span className="hs-market-feature-band">
               <MarketMark entry={e} size={72} />
               <span className="hs-market-feature-copy">
