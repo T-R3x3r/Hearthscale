@@ -10,7 +10,7 @@
  * closed meanwhile, is passed over. Wayland lets no program read or type
  * into another, so there both are unavailable.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type * as Koffi from 'koffi';
 import { unreachableDesktop, type Combination, type Desktop, type KeyName } from '../platform.ts';
@@ -188,8 +188,23 @@ function titleOf(x: Xlib, window: number): string | null {
   return null;
 }
 
+/** The process a window names as its own; null where it names none. */
+function pidOf(x: Xlib, window: number): number | null {
+  return property(x, window, '_NET_WM_PID')?.items[0] || null;
+}
+
+/** The path of a process's program; null for a process of another user,
+ *  in another namespace, or one that ended. */
+function pathOf(pid: number): string | null {
+  try {
+    return readlinkSync(`/proc/${pid}/exe`);
+  } catch {
+    return null;
+  }
+}
+
 function programOf(x: Xlib, window: number): string | null {
-  const pid = property(x, window, '_NET_WM_PID')?.items[0];
+  const pid = pidOf(x, window);
   if (pid) {
     try {
       return readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
@@ -390,6 +405,12 @@ export function x11Desktop(): Desktop {
       return { ...(program && { program }), ...(title && { window: title }) };
     },
     frontId,
+    frontProcess() {
+      const window = frontWindow(x);
+      const named = window === null ? null : client(x, window);
+      const pid = named === null ? null : pidOf(x, named);
+      return pid === null ? null : { pid, path: pathOf(pid) };
+    },
     async type(text, front, signal) {
       const keys = new Keys(x);
       try {

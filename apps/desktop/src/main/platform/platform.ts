@@ -18,6 +18,9 @@ export interface Desktop {
   /** The window in front, by a name no other window has while it lives;
    *  null where none can be named. */
   frontId(): string | null;
+  /** The process of the window in front and the path of its program, as
+   *  far as known; null where the window names no process. */
+  frontProcess(): { pid: number; path: string | null } | null;
   /** Types text into the focused field of the window `front`, as
    *  `frontId` names it, one key after another; it stops before a key
    *  once another window is in front or the signal aborts. */
@@ -39,6 +42,7 @@ export function unreachableDesktop(reasons: {
     typingReason: reasons.typing,
     front: () => ({}),
     frontId: () => null,
+    frontProcess: () => null,
     type: () => Promise.reject(new Error(reasons.typing)),
     press: () => Promise.reject(new Error(reasons.typing)),
   };

@@ -6,9 +6,12 @@
  * which can open them. A picture or a change the platform no longer takes
  * ends what sent it, and typing stops at the stop of all sensors, at the
  * platform's cancel of its request and once another window is in front.
+ * No action reaches a window of Hearthscale's own, where the person
+ * answers the apps' requests.
  */
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
+import { basename } from 'node:path';
 import { clipboard, desktopCapturer, screen } from 'electron';
 import { ClientError, type Client } from '@hearthscale/client';
 import type {
@@ -164,7 +167,7 @@ export class ComputerSensors {
         return null;
       case 'type': {
         const text = textOf(args);
-        const front = this.stillInFront(args);
+        const front = this.target(args);
         const typing = new AbortController();
         this.typing.set(request.id, typing);
         try {
@@ -176,12 +179,12 @@ export class ComputerSensors {
       }
       case 'paste': {
         const text = textOf(args);
-        this.stillInFront(args);
+        this.target(args);
         await this.paste(text);
         return null;
       }
       case 'front': {
-        const window = this.platform.desktop().frontId();
+        const window = this.target(args);
         if (window === null) throw new Error('No window is in front to type into.');
         return `${PROCESS}:${window}`;
       }
@@ -201,7 +204,13 @@ export class ComputerSensors {
         return null;
       case 'keys': {
         const combinations = (args.keys as string[]).map(combinationOf);
-        for (const combination of combinations) await this.platform.desktop().press(combination);
+        const front = this.target(args);
+        for (const combination of combinations) {
+          if (this.platform.desktop().frontId() !== front) {
+            throw new Error('The window in front changed, so the keys stopped.');
+          }
+          await this.platform.desktop().press(combination);
+        }
         return null;
       }
     }
@@ -218,14 +227,27 @@ export class ComputerSensors {
     this.overlays.hideAll();
   }
 
-  /** The window in front; an action held to the window in front at its
-   *  start, `front`, is refused once another window is in front. */
-  private stillInFront(args: Record<string, unknown>): string | null {
+  /** The window an action goes to: the window in front, refused when it
+   *  is one of Hearthscale's own; an action held to the window in front at
+   *  its start, `front`, is refused once another window is in front. */
+  private target(args: Record<string, unknown>): string | null {
+    if (this.ownInFront()) {
+      throw new Error('A Hearthscale window is in front, and no app acts on it.');
+    }
     const window = this.platform.desktop().frontId();
     if (args.front !== undefined && (window === null || args.front !== `${PROCESS}:${window}`)) {
       throw new Error('The window in front changed after the handoff started.');
     }
     return window;
+  }
+
+  /** Whether the window in front is the client's own, as its windows and
+   *  notes are, or the Server app's. */
+  private ownInFront(): boolean {
+    const front = this.platform.desktop().frontProcess();
+    if (front === null) return false;
+    if (front.pid === process.pid) return true;
+    return front.path !== null && basename(front.path) === basename(this.platform.serverProgram);
   }
 
   /** A picture of the primary screen, cut to a region when one is named. */
