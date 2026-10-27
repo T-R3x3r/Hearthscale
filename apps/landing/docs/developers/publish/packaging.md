@@ -120,9 +120,16 @@ Commit these beside the manifest. The Marketplace reads them at the release tag,
 
 Name screenshots in display order, such as `01.png`, `02.png`. The first is the listing and shared-link preview. Exclude credentials and private work.
 
-Make the cover an illustration, not a screenshot. The name and icon sit on its lower left, and a narrow screen crops its sides.
-
 README Markdown renders without HTML. Relative links and images resolve at the release tag. Add a language to code fences for highlighting.
+
+### Add a cover {#cover}
+
+Hearthscale features a few listings at the top of the Marketplace, on the website and in the app. A featured listing shows its cover, with its icon, name and description over the lower part. Only a listing with a cover can be featured.
+
+1. Draw an illustration of what your package does, 2400 by 1000 pixels. Use a picture, not a screenshot.
+2. Keep the lower left calm, because the icon, the name and the description sit there. A narrow screen shows only the middle, so keep the main subject there.
+3. Save it as `cover.webp`, `cover.png` or `cover.jpg` beside the manifest, at most 2 MiB, and commit it.
+4. Publish a release. The Marketplace reads the cover at the release tag, and the scan reports it.
 
 ## Check the release archive
 
