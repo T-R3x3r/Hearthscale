@@ -37,7 +37,8 @@ await ctx.capture.stop(capture);
 ```
 
 Sound comes as 16 kHz mono 16-bit little-endian PCM, in parts of about half a
-second. Each part carries its `seq`, its loudness `level` in dBFS and `voice`,
+second, from the system's default input, with no echo cancellation, noise
+suppression or gain control. Each part carries its `seq`, its loudness `level` in dBFS and `voice`,
 which is true when a stretch of 20 ms in it is louder than -45 dBFS. A capture
 keeps the backend running, also while the user works in other windows, until
 the app stops it, the user stops all sensors, or the window that captures

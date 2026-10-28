@@ -125,13 +125,13 @@ shown to avoid missing completion. Results list generated assets. Use
 Jobs submitted in another app's conversation belong to that conversation.
 The submitting app also holds their assets until `ctx.assets.release`.
 
-| Kind            | Input                                                        | Result                     |
-| --------------- | ------------------------------------------------------------ | -------------------------- |
-| `image`         | `{ prompt, size? }`, such as `size: '1024x1024'`             | One picture asset.         |
-| `music`         | `{ prompt, seconds, lyrics? }`, `seconds` from 1 to 300      | One WAV asset.             |
-| `speech`        | `{ text, voice? }`                                           | One WAV asset.             |
-| `transcription` | `{ audio, language? }`, `audio` a mono, 16-bit PCM WAV asset | One text asset.            |
-| `embedding`     | `{ texts }`                                                  | One JSON asset of vectors. |
+| Kind            | Input                                                                          | Result                     |
+| --------------- | ------------------------------------------------------------------------------ | -------------------------- |
+| `image`         | `{ prompt, size? }`, such as `size: '1024x1024'`                               | One picture asset.         |
+| `music`         | `{ prompt, seconds, lyrics? }`, `seconds` from 1 to 300                        | One WAV asset.             |
+| `speech`        | `{ text, voice? }`                                                             | One WAV asset.             |
+| `transcription` | `{ audio, language? }`, `audio` a mono, 16-bit PCM WAV asset of at most 25 MiB | One text asset.            |
+| `embedding`     | `{ texts }`                                                                    | One JSON asset of vectors. |
 
 Agents can use the core `generate` tool without a `models` block or `uses` entry.
 

@@ -243,8 +243,8 @@ and Hearthscale data paths. App views refuse protected paths below Bypass.
 
 `hearthscale/surfaces/open` opens a rail/tab surface beside the requesting or
 focused tile, or selects its existing tab. A `path` beginning with `/` becomes
-`openai/deepLink`. Use `session` without `surface` to open a conversation;
-opening a surface alone does not select one.
+`openai/deepLink`, and needs `surface`. Use `session` without `surface` or
+`path` to open a conversation; opening a surface alone does not select one.
 
 See [Open files and links](/docs/developers/apps/files).
 

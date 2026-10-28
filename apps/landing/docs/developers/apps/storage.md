@@ -29,7 +29,9 @@ await ctx.store.delete('preferredFormat');
 ```
 
 The store holds JSON; missing keys return `null`. Backend and view writes
-are serialized. Avoid duplicating platform data such as conversations.
+are serialized. Every write reads and writes the whole store again, so keep
+settings and small state in it, not many records. Avoid duplicating platform
+data such as conversations.
 
 Views use `hearthscale/store/get`, `set` and `delete` with the same namespace.
 Shared keys must be 1–128 ASCII letters, digits, `_`, `.`, `:` or `-`.
