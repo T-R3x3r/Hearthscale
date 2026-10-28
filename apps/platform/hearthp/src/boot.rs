@@ -811,6 +811,7 @@ async fn boot(
         opens,
         models: models.clone(),
         store: store.clone(),
+        assets: assets.clone(),
         emit: Arc::new(move |event| emit.emit(event)),
     });
     // The kit every view loads lies beside the executable, as `ui/`.

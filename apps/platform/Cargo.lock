@@ -5382,7 +5382,6 @@ dependencies = [
  "futures-util",
  "harness",
  "jshost",
- "libc",
  "models",
  "ports",
  "serde",
@@ -5391,7 +5390,6 @@ dependencies = [
  "tokio",
  "toolkit",
  "views",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5643,6 +5641,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "contract",
+ "libc",
  "ports",
  "rusqlite",
  "serde",
@@ -5650,6 +5649,7 @@ dependencies = [
  "sha2",
  "toolkit",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

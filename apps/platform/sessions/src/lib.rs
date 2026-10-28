@@ -8,7 +8,6 @@ mod conversations;
 mod fork;
 mod memory;
 mod skills;
-mod storage;
 mod warm;
 
 pub use assets::ranged_body;

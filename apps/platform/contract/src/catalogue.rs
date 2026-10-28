@@ -57,6 +57,9 @@ pub struct AppEnvironment {
     pub mounts: Vec<Mount>,
     pub network: Vec<String>,
     pub host: Option<RunningHost>,
+    /// The bytes the app keeps on this computer: its data folder, its
+    /// database included, and the assets it holds itself.
+    pub space: u64,
 }
 
 /// A project: one folder under its app's workspace and the instructions

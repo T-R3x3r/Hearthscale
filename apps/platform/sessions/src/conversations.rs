@@ -37,8 +37,8 @@ use store::index::SpawnedBy;
 use toolkit::js;
 use toolkit::paths::resolve;
 
-use crate::storage::{STORAGE_FLOOR_BYTES, free_bytes};
 use crate::{Answer, Sessions, Shared, ok};
+use store::disk::{STORAGE_FLOOR_BYTES, free_bytes};
 
 /// The most one imported conversation may carry: as much as the largest
 /// export a client reads, whose conversations are each at most as long as

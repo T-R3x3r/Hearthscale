@@ -1,10 +1,11 @@
 //! Free-space accounting for the data root. A full disk is a state, not a
-//! crash: below the floor new turns are refused while reads keep working,
-//! and a broken probe never refuses.
+//! crash: below the floor new turns and new assets are refused while
+//! reads keep working, and a broken probe never refuses.
 
 use std::path::Path;
 
-/// The floor under which new turns are refused.
+/// The floor under which new turns are refused, and which no asset
+/// crosses.
 pub const STORAGE_FLOOR_BYTES: u64 = 500 * 1024 * 1024;
 
 /// Bytes available to this user on the data root's volume; a probe error

@@ -19,16 +19,17 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use toolkit::ids::hex;
 
+use crate::disk::{STORAGE_FLOOR_BYTES, free_bytes};
 use crate::sessions::SessionStore;
 use crate::{Error, Result};
 use toolkit::ids::random_hex;
 
 const FORMAT: i64 = 1;
 
-/// Quotas in bytes: per session, per app outside sessions, per data root.
-const SESSION_QUOTA: u64 = 256 * 1024 * 1024;
-const APP_QUOTA: u64 = 256 * 1024 * 1024;
-const ROOT_QUOTA: u64 = 2 * 1024 * 1024 * 1024;
+/// One owner, a session or an app, holds at most this share of the room
+/// the assets have: what they hold and the free space of their volume
+/// above the floor.
+const OWNER_SHARE: u64 = 4;
 
 /// A partial file older than this belongs to no publication in progress.
 const PARTIAL_AGE: Duration = Duration::from_secs(3600);
@@ -148,14 +149,20 @@ impl AssetStore {
         self.with_db(|db| asset(db, id))
     }
 
+    /// The bytes of the assets an owner holds.
+    pub fn held_by(&self, owner: &AssetOwner) -> Result<u64> {
+        self.with_db(|db| owner_bytes(db, owner))
+    }
+
     /// Whether an owner holds a reference to the asset.
     pub fn held(&self, id: &str, owner: &AssetOwner) -> Result<bool> {
         self.with_db(|db| held(db, id, owner))
     }
 
     /// Publishes bytes for an owner. Answers the asset, or refuses in words
-    /// when a quota would be crossed. Bytes already held are not written
-    /// twice; the owner's reference is added.
+    /// when the volume would fall under its floor or the owner would hold
+    /// more than its share of the assets' room. Bytes already held are not
+    /// written twice; the owner's reference is added.
     pub fn publish(
         &self,
         data: &[u8],
@@ -167,22 +174,21 @@ impl AssetStore {
             let id = hex(&Sha256::digest(data));
             let known = asset(db, &id)?.is_some();
             let size = data.len() as u64;
-            let quota = match owner.kind {
-                AssetOwnerKind::Session => SESSION_QUOTA,
-                AssetOwnerKind::App => APP_QUOTA,
-            };
-            let counted = if known && held(db, &id, owner)? { 0 } else { size };
-            if owner_bytes(db, owner)? + counted > quota {
+            let free = free_bytes(&self.dir).saturating_sub(STORAGE_FLOOR_BYTES);
+            if !known && size > free {
                 return Err(Error::Message(format!(
-                    "the {}'s assets would exceed {} MB",
-                    owner.kind.as_str(),
-                    quota / 1024 / 1024
+                    "the disk has room for {} MB more",
+                    free / 1024 / 1024
                 )));
             }
-            if !known && total_bytes(db)? + size > ROOT_QUOTA {
-                return Err(Error::Message(
-                    "the assets of this data root would exceed 2 GB".into(),
-                ));
+            let share = (total_bytes(db)? + free) / OWNER_SHARE;
+            let counted = if known && held(db, &id, owner)? { 0 } else { size };
+            if owner_bytes(db, owner)? + counted > share {
+                return Err(Error::Message(format!(
+                    "the {}'s assets would take more than {} MB, a quarter of the room the disk leaves them",
+                    owner.kind.as_str(),
+                    share / 1024 / 1024
+                )));
             }
             if !known {
                 let partial = self.dir.join(".partial").join(random_hex(8));

@@ -21,6 +21,7 @@ use axum::routing::{delete, get, patch, post};
 use axum::{Extension, Json, Router};
 use consent::asks::Asks;
 use contract::app::EnvironmentKind;
+use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::catalogue::AppEnvironment;
 use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
@@ -32,6 +33,7 @@ use ports::sessions::AppendOptions;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use store::assets::AssetStore;
 use store::index::SpawnedBy;
 use store::sessions::SessionStore;
 use toolkit::ids::hex;
@@ -70,6 +72,7 @@ pub struct Apps {
     pub opens: Arc<Opens>,
     pub models: Arc<models::Models>,
     pub store: Arc<SessionStore>,
+    pub assets: Arc<AssetStore>,
     pub emit: Arc<dyn Fn(PlatformEvent) + Send + Sync>,
 }
 
@@ -252,10 +255,26 @@ async fn environment(
         return not_found(&id);
     };
     let environment = record.manifest.environment.as_ref();
+    let mounts = apps.backends.mounts_of(&id);
+    let data = mounts
+        .iter()
+        .find(|m| m.handle == "data")
+        .map(|m| PathBuf::from(&m.path));
+    let folder = tokio::task::spawn_blocking(move || data.as_deref().map_or(0, folder_bytes))
+        .await
+        .unwrap_or_default();
+    let owner = AssetOwner {
+        kind: AssetOwnerKind::App,
+        id: id.clone(),
+    };
+    let held = match apps.assets.held_by(&owner) {
+        Ok(held) => held,
+        Err(e) => return fault(e.to_string()),
+    };
     let answer = AppEnvironment {
         kind: environment.map_or(EnvironmentKind::Process, |e| e.kind),
         enforces: apps.catalogue.enforcement(),
-        mounts: apps.backends.mounts_of(&id),
+        mounts,
         network: environment
             .and_then(|e| e.network.clone())
             .unwrap_or_default()
@@ -263,8 +282,24 @@ async fn environment(
             .map(|entry| entry.0)
             .collect(),
         host: apps.backends.running(&id).map(|(host, _)| host),
+        space: folder + held,
     };
     Json(answer).into_response()
+}
+
+/// The bytes of the files under a folder, its links not followed.
+fn folder_bytes(folder: &std::path::Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match entry.file_type() {
+            Ok(kind) if kind.is_dir() => folder_bytes(&entry.path()),
+            Ok(kind) if kind.is_file() => entry.metadata().map_or(0, |m| m.len()),
+            _ => 0,
+        })
+        .sum()
 }
 
 /// The refusal of an enable whose body names no facts.

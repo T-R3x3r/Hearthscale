@@ -1071,6 +1071,7 @@ module.exports = {
     enforces: hello.environments[0]!.enforces,
     mounts: [data],
     network: [],
+    space: 0,
   });
 
   const first = await daemon.client.capabilities.call('mounted', 'mounted_mounts', {});
@@ -1119,6 +1120,7 @@ module.exports = {
       },
     ],
     network: [],
+    space: 0,
   });
   const unknown = await refusal(daemon.client.apps.environment('nobody-here'));
   assert.equal(unknown.status, 404);

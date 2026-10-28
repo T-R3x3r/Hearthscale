@@ -21,9 +21,3 @@ futures-util.workspace = true
 jshost.workspace = true
 views.workspace = true
 serde.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2.189"

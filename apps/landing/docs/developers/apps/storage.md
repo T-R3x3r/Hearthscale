@@ -110,6 +110,13 @@ a tool requires `mutating`.
 Returned assets belong to the calling conversation and appear in its transcript.
 Save user-facing files in a folder the user granted.
 
+Assets can use the free space of the disk down to 500 MB. Your app, and each
+of its conversations, holds at most a quarter of the room assets have: the
+bytes they already hold and the free space above those 500 MB. A `put` past
+either limit fails with an error that says so. The app's settings page shows
+the space it uses: its data folder, with its database, and the assets it
+holds itself.
+
 ## Keep files in the app's data folder {#data}
 
 Every backend has a read-write `data` mount for indexes, caches and app files.

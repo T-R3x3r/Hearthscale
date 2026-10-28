@@ -3445,6 +3445,11 @@ export interface AppEnvironment {
   mounts: Mount[];
   network: string[];
   host?: RunningHost;
+  /**
+   * The bytes the app keeps on this computer: its data folder, its
+   * database included, and the assets it holds itself.
+   */
+  space: number;
 }
 /**
  * One folder or file an app's backend reaches, by the handle its channel

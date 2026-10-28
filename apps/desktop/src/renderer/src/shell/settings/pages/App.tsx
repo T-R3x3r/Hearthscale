@@ -465,6 +465,7 @@ export function AppPage({
               }
             />
             {environment && <FactRow label="Backend" value={runningWords(environment)} />}
+            {environment && <FactRow label="Space used" value={sizeWords(environment.space)} />}
           </SettingsCard>
         </>
       )}
