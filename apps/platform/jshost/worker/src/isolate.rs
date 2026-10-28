@@ -209,12 +209,17 @@ extension!(
         compute::op_hs_url_set,
         compute::op_hs_form_parse,
         compute::op_hs_form_serialize,
+        compute::op_hs_encoding_name,
+        compute::op_hs_decoder_new,
+        compute::op_hs_decoder_decode,
+        compute::op_hs_decoder_drop,
         modules::op_hs_resolve,
         modules::op_hs_module,
     ],
     options = { opened: Opened, modules: Option<Rc<modules::Modules>> },
     state = |state, options| {
         state.put(options.opened);
+        state.put(compute::Decoders::default());
         if let Some(modules) = options.modules {
             state.put(modules);
         }

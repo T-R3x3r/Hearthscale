@@ -1,13 +1,17 @@
 //! The ops that are pure computation and touch neither a file nor the
-//! network: UTF-8, base64, hashes, random bytes, and WHATWG URL parsing
-//! over the `url` crate. An op that makes bytes the code keeps writes them
+//! network: UTF-8, base64, hashes, random bytes, WHATWG URL parsing over
+//! the `url` crate, and the decoders of the WHATWG encodings over
+//! `encoding_rs`. An op that makes bytes the code keeps writes them
 //! into a buffer the code made, so the isolate's cap on array buffers
 //! counts them.
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use deno_core::{op2, v8};
+use std::collections::HashMap;
+
+use deno_core::{OpState, op2, v8};
 use deno_error::JsErrorBox;
+use encoding_rs::{DecoderResult, Encoding};
 use sha2::Digest;
 use url::{Url, form_urlencoded, quirks};
 
@@ -138,6 +142,7 @@ pub fn op_hs_hash(
     Ok(match algorithm {
         "sha1" => sha1::Sha1::digest(bytes).to_vec(),
         "sha256" => sha2::Sha256::digest(bytes).to_vec(),
+        "sha384" => sha2::Sha384::digest(bytes).to_vec(),
         "sha512" => sha2::Sha512::digest(bytes).to_vec(),
         "md5" => md5::Md5::digest(bytes).to_vec(),
         other => {
@@ -238,4 +243,111 @@ pub fn op_hs_form_serialize(#[serde] pairs: Vec<(String, String)>) -> String {
     form_urlencoded::Serializer::new(String::new())
         .extend_pairs(pairs)
         .finish()
+}
+
+/// The decoders of an isolate's `TextDecoder`s, by the number each one
+/// holds: a decoder keeps its state between the parts of a stream.
+#[derive(Default)]
+pub struct Decoders {
+    next: u32,
+    held: HashMap<u32, Held>,
+}
+
+struct Held {
+    encoding: &'static Encoding,
+    ignore_bom: bool,
+    decoder: encoding_rs::Decoder,
+}
+
+fn decoder_of(encoding: &'static Encoding, ignore_bom: bool) -> encoding_rs::Decoder {
+    if ignore_bom {
+        encoding.new_decoder_without_bom_handling()
+    } else {
+        encoding.new_decoder_with_bom_removal()
+    }
+}
+
+/// The WHATWG name of the encoding a label names; empty for a label that
+/// names none a decoder may take.
+#[op2]
+#[string]
+pub fn op_hs_encoding_name(#[string] label: &str) -> String {
+    Encoding::for_label_no_replacement(label.trim().as_bytes())
+        .map(|encoding| encoding.name().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// A new decoder of an encoding a WHATWG name names; answers its number.
+#[op2(fast)]
+pub fn op_hs_decoder_new(
+    state: &mut OpState,
+    #[string] name: &str,
+    ignore_bom: bool,
+) -> Result<u32, JsErrorBox> {
+    let encoding = Encoding::for_label_no_replacement(name.as_bytes())
+        .ok_or_else(|| JsErrorBox::range_error(format!("no encoding is named {name}")))?;
+    let decoders = state.borrow_mut::<Decoders>();
+    let id = decoders.next;
+    decoders.next += 1;
+    decoders.held.insert(
+        id,
+        Held {
+            encoding,
+            ignore_bom,
+            decoder: decoder_of(encoding, ignore_bom),
+        },
+    );
+    Ok(id)
+}
+
+/// The text of a part of a decoder's bytes. A part with `stream` keeps an
+/// unfinished sequence for the next part; a part without it ends the
+/// stream, and the decoder starts again. With `fatal`, malformed bytes
+/// fail the part instead of becoming U+FFFD.
+#[op2]
+#[string]
+pub fn op_hs_decoder_decode(
+    state: &mut OpState,
+    id: u32,
+    #[anybuffer] bytes: &[u8],
+    stream: bool,
+    fatal: bool,
+) -> Result<String, JsErrorBox> {
+    let held = state
+        .borrow_mut::<Decoders>()
+        .held
+        .get_mut(&id)
+        .ok_or_else(|| JsErrorBox::type_error("the decoder is closed"))?;
+    let last = !stream;
+    let room = held
+        .decoder
+        .max_utf8_buffer_length(bytes.len())
+        .ok_or_else(|| JsErrorBox::range_error("the bytes are too many to decode"))?;
+    // The longest text the bytes can make, so one call decodes them all.
+    let mut text = String::with_capacity(room);
+    let malformed = if fatal {
+        let (result, _) = held
+            .decoder
+            .decode_to_string_without_replacement(bytes, &mut text, last);
+        matches!(result, DecoderResult::Malformed(..))
+    } else {
+        let _ = held.decoder.decode_to_string(bytes, &mut text, last);
+        false
+    };
+    if last || malformed {
+        held.decoder = decoder_of(held.encoding, held.ignore_bom);
+    }
+    if malformed {
+        return Err(JsErrorBox::type_error(format!(
+            "The encoded data was not valid for encoding {}",
+            held.encoding.name().to_ascii_lowercase()
+        )));
+    }
+    Ok(text)
+}
+
+/// Ends a decoder whose `TextDecoder` is gone.
+#[op2(fast)]
+pub fn op_hs_decoder_drop(state: &mut OpState, id: u32) {
+    state.borrow_mut::<Decoders>().held.remove(&id);
 }

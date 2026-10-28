@@ -31,11 +31,18 @@ and packaging bundle the backend and its imports into one ES module.
 
 Backends run in separate V8 isolates in one worker. Available globals are
 timers, `queueMicrotask`, `structuredClone`, `Event`, `EventTarget`,
-`AbortController`, `AbortSignal`, `DOMException`, UTF-8 `TextEncoder` and
-`TextDecoder`, `atob`, `btoa` and `console`.
+`AbortController`, `AbortSignal`, `DOMException`, a UTF-8 `TextEncoder`, a
+`TextDecoder` of every WHATWG encoding (with `fatal`, `ignoreBOM` and
+`stream`), `URL`, `URLSearchParams`, `Blob`, `crypto.getRandomValues`,
+`crypto.randomUUID`, `crypto.subtle.digest` (SHA-1, SHA-256, SHA-384 and
+SHA-512), `atob`, `btoa` and `console`. The engine's own `Intl`, with the
+data of every locale, `Temporal` and `WebAssembly` are there too.
 
-Node built-ins, additional file imports, `fetch`, `URL`, `crypto`, `Buffer`
-and `process` are unavailable. Use `ctx.net` and `Uint8Array`.
+A timer longer than 2,147,483,647 ms (about 24.8 days) fires at once, and a
+timer runs late when the computer slept. Use a trigger for a time far ahead.
+
+Node built-ins, additional file imports, `fetch`, `Buffer`, `process` and
+streams are unavailable. Use `ctx.net` and `Uint8Array`.
 
 `console.log/info/debug` write INFO log lines; `warn/error` write ERROR.
 Uncaught exceptions and rejected promises are logged without stopping the backend.

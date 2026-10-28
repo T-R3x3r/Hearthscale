@@ -3181,6 +3181,7 @@ dependencies = [
  "base64 0.22.1",
  "deno_core",
  "deno_error",
+ "encoding_rs",
  "getrandom 0.4.3",
  "jshost",
  "md-5",

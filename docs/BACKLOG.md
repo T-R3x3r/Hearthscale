@@ -159,6 +159,9 @@ person's decision or on a step outside the repository.
 
 ## The app platform
 
+- **Streams in backends.** A backend has `Blob` but no `ReadableStream`,
+  `WritableStream` or `TransformStream`, so a library that reads a stream,
+  such as a mail parser given one, needs a polyfill bundled with the app.
 - **A level change inside a running turn in the transcript.** The log
   records the level a conversation's turns run at as each turn starts, and
   the transcript marks where it changes; a change while a turn runs shows
