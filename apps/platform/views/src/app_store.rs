@@ -1,15 +1,17 @@
-//! A view's store: the key-value store of its app's backend, kept in the
-//! app's data folder, which a view reaches as its app and a window does
-//! not reach at all.
+//! A view's store and database: the key-value store and the SQLite
+//! database of its app's backend, kept in the app's data folder, which a
+//! view reaches as its app and a window does not reach at all.
 
 use authority::http::{body_of, fault, refused};
 use authority::principals::{Caller, Refusal};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
+use contract::app::Uses;
 use contract::surface::ErrorCode;
+use ports::CancellationToken;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -35,6 +37,7 @@ pub(crate) fn routes() -> Router<Shared> {
             "/apps/{id}/store/{key}",
             get(read).put(write).delete(remove),
         )
+        .route("/apps/{id}/db/{op}", post(database))
         .layer(DefaultBodyLimit::max(BODY_BYTES))
 }
 
@@ -130,5 +133,61 @@ async fn remove(
     match removed {
         Ok(()) => Json(json!({ "deleted": true })).into_response(),
         Err(words) => fault(words),
+    }
+}
+
+/// The request a route of the database names, and its app.
+#[derive(Deserialize)]
+struct Operation {
+    id: String,
+    op: String,
+}
+
+/// One request of a view on its app's database: `query`, `exec` or
+/// `batch`, with the arguments of the backend's call of the same name. It
+/// stops when the view's request ends.
+async fn database(
+    State(shared): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(operation): Path<Operation>,
+    body: Bytes,
+) -> Response {
+    if caller.view.is_none() {
+        return Refusal::new(
+            ErrorCode::Scope,
+            "this route is not open to the surface scope",
+        )
+        .into_response();
+    }
+    if let Err(no) = caller.own_app(&operation.id) {
+        return no.into_response();
+    }
+    let named = shared
+        .catalogue
+        .manifest(&operation.id)
+        .is_some_and(|m| m.uses.iter().flatten().any(|u| *u == Uses::Db));
+    if !named {
+        return refused(
+            ErrorCode::Scope,
+            "the app's manifest does not name db in uses",
+        );
+    }
+    let data = shared.app_data_dir.join(&operation.id);
+    let request = body_of(&body);
+    let signal = CancellationToken::new();
+    let _ended = signal.clone().drop_guard();
+    let op = operation.op.clone();
+    let answered = tokio::task::spawn_blocking(move || {
+        jshost::db::request(&data, &op, &request, &signal).map(|answer| match op.as_str() {
+            "query" => json!({ "rows": answer }),
+            "batch" => json!({ "results": answer }),
+            _ => answer,
+        })
+    })
+    .await;
+    match answered {
+        Ok(Ok(answer)) => Json(answer).into_response(),
+        Ok(Err(words)) => refused(ErrorCode::Invalid, words),
+        Err(e) => fault(e.to_string()),
     }
 }

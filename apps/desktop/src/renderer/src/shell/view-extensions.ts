@@ -13,6 +13,7 @@ import {
   extensionsFor,
   mediaTypeOf,
   type CompletionRequest,
+  type DbParams,
   type JobInput,
   type JobKind,
   type PlatformEvent,
@@ -300,6 +301,21 @@ export function viewExtensions(
         case 'hearthscale/store/delete':
           await own.store.delete(view.app, text(params, 'key'));
           return {};
+        case 'hearthscale/db/query':
+          return {
+            rows: await own.db.query(view.app, text(params, 'sql'), params.params as DbParams),
+          };
+        case 'hearthscale/db/exec':
+          return {
+            ...(await own.db.exec(view.app, text(params, 'sql'), params.params as DbParams)),
+          };
+        case 'hearthscale/db/batch':
+          return {
+            results: await own.db.batch(
+              view.app,
+              params.statements as { sql: string; params?: DbParams }[],
+            ),
+          };
         case 'hearthscale/roots/list':
           return { mounts: (await own.apps.environment(view.app)).mounts };
         case 'hearthscale/roots/request':

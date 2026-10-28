@@ -33,8 +33,12 @@ pub struct ViewPolicy {
 pub struct HostedView {
     pub instance: String,
     /// The address of the app's own package files under `assets/`, which
-    /// its view fetches, streams and loads workers and worklets from.
+    /// its view fetches, streams and loads worklets from; a worker starts
+    /// from the bytes of its file as a `blob:` address.
     pub assets: String,
+    /// The path of the app's data folder on the platform's machine, which
+    /// its view reads with `hearthscale/fs/*`.
+    pub data: String,
     pub title: String,
     pub sizes: Vec<ViewSize>,
     pub policy: ViewPolicy,

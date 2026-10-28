@@ -57,6 +57,8 @@ way the person reads them. Additional host-context keys are:
 - `hearthscale/appearance`: theme stylesheet.
 - `hearthscale/assets`: `{ url }`, the address of the app's own files under
   `assets/`.
+- `hearthscale/data`: `{ path }`, the app's data folder, which `fs/list`,
+  `fs/read` and `fs/raw` read.
 - `hearthscale/settings`: declared app settings.
 - `openai/modelContext`: remaining context chips.
 - `hearthscale/widgetState`: saved view state.
@@ -165,6 +167,17 @@ Notifications: `hearthscale/sessions/changed` (`{ session }`),
 Shared with `ctx.store`. Keys allow 1–128 ASCII letters, digits, `_`, `.`, `:`
 or `-`. A set request accepts at most 2 MiB of JSON.
 
+## Database (`db`) {#db}
+
+| Method                 | Params                               | Result                                                                     |
+| ---------------------- | ------------------------------------ | -------------------------------------------------------------------------- |
+| `hearthscale/db/query` | `{ sql, params? }`                   | `{ rows }`, each row an object by column name                              |
+| `hearthscale/db/exec`  | `{ sql, params? }`                   | `{ changes, lastInsertRowid }`                                             |
+| `hearthscale/db/batch` | `{ statements: [{ sql, params? }] }` | `{ results }`, one `{ changes, lastInsertRowid }` each, in one transaction |
+
+Shared with `ctx.db`. Bytes are `{ "$bytes": "<base64>" }`. See
+[Keep records in a database](/docs/developers/apps/storage#database).
+
 ## Backend events (`events`) {#events}
 
 `hearthscale/events/event` (`{ name, session?, data }`) carries backend
@@ -186,9 +199,12 @@ or `-`. A set request accepts at most 2 MiB of JSON.
 | `hearthscale/vcs/diff`      | One scope of a comparison: `working`, `staged`, `branch` with `base`, or `commit` with its full id in `commit` | The scope's patch                                                                                                        |
 | `hearthscale/vcs/file`      | One file of a scope                                                                                            | The complete file from the comparison's new side                                                                         |
 
-Paths are absolute on the daemon's computer and must stay within granted
-files or folders, including repository access. Credential paths are refused
-below Bypass. These methods never write; `fs/icon` reads only the file's name.
+Paths are absolute on the daemon's computer and must stay within the app's
+data folder (`hearthscale/data` in the host context) or granted files or
+folders, including repository access. `fs/list`, `fs/read` and `fs/raw` need
+no `uses` entry; without `roots`, the data folder is all they reach.
+Credential paths are refused below Bypass. These methods never write;
+`fs/icon` reads only the file's name.
 Hidden entries start with `.` or have the Windows hidden attribute.
 
 ## Model completions (`models`) {#models}

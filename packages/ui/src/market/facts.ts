@@ -33,6 +33,7 @@ const USES_WORDS: Record<Uses, string> = {
   oauth: 'Signs in to online services of its own, with your approval',
   surface: 'Can browse as you',
   store: 'Keeps its own data on this computer',
+  db: 'Keeps its own records on this computer',
   events: 'Updates its screens and conversations from its own work',
   models: 'Runs your models for its own work',
   jobs: 'Makes pictures and media with your models',

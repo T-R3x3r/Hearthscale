@@ -19,6 +19,8 @@ import type {
   CompletionRequest,
   CompletionStop,
   Content,
+  DbChange,
+  DbParams,
   DesktopContext,
   EffectiveModel,
   FetchAnswer,
@@ -92,6 +94,8 @@ export type {
   HostSlotKind,
   HostSlotNotification,
   IndexDocument,
+  DbChange,
+  DbParams,
   IndexHit,
   Job,
   JobInput,
@@ -135,6 +139,14 @@ export type {
   Usage,
   WebPageState,
 };
+
+/** A value of the app's database as a backend sees it: bytes are a
+ *  `Uint8Array`. A view sees them as `{ $bytes: base64 }` (`DbParams`). */
+export type RowValue = null | boolean | number | string | Uint8Array;
+
+/** A statement's parameters in a backend: in order for `?` and `?N`, or
+ *  by name for `:name`, `@name` and `$name`. */
+export type StatementParams = RowValue[] | Record<string, RowValue>;
 
 /** A relayed TCP or TLS stream. Bytes have no message boundaries; the
  *  protocol on top is the app's. */
@@ -256,11 +268,30 @@ export interface AppContext {
      *  next call; asked outside any call, the answer comes first. */
     request(purpose: string, shape: 'folder' | 'file'): Promise<Mount | null>;
   };
-  fs?: {
+  /** Files on the app's mounts: its data folder, `data`, and the folders
+   *  and files the person granted it. A write to `data` runs from any
+   *  call; a write to another mount only inside a tool declared
+   *  mutating. */
+  fs: {
     read(path: MountPath, options?: { offset?: number; limit?: number }): Promise<string>;
+    /** A file's bytes, or the bytes of a range of it. */
+    readBytes(path: MountPath, range?: { offset: number; length: number }): Promise<Uint8Array>;
     list(path: MountPath): Promise<{ dirs: string[]; files: string[] }>;
+    /** A file or a folder, its size and when it last changed; null where
+     *  nothing is. */
+    stat(
+      path: MountPath,
+    ): Promise<{ kind: 'file' | 'folder'; size: number; modified: string | null } | null>;
     write(path: MountPath, text: string): Promise<void>;
+    writeBytes(path: MountPath, bytes: Uint8Array | ArrayBuffer | string): Promise<void>;
     edit(path: MountPath, oldText: string, newText: string): Promise<void>;
+    /** Makes a folder and the folders above it. */
+    mkdir(path: MountPath): Promise<void>;
+    /** Moves a file or a folder to another path of the same mount. */
+    rename(path: MountPath, to: string): Promise<void>;
+    /** Removes a file, an empty folder, or with `recursive` a folder and
+     *  all it holds. Nothing there is not a failure. */
+    remove(path: MountPath, options?: { recursive?: boolean }): Promise<void>;
     /** Copies an asset's bytes to a path inside a read-write mount. */
     export(asset: string, path: MountPath): Promise<void>;
   };
@@ -309,6 +340,20 @@ export interface AppContext {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
     delete(key: string): Promise<void>;
+  };
+  /** The app's SQLite database, with FTS5 and the JSON functions. Values
+   *  are null, booleans (stored as 0 and 1), numbers, strings and bytes;
+   *  parameters an array for `?` and `?N`, or an object for `:name`,
+   *  `@name` and `$name`. Present when `uses` names `db`. */
+  db?: {
+    /** The rows one statement answers, each by column name. */
+    query(sql: string, params?: StatementParams): Promise<Record<string, RowValue>[]>;
+    /** Runs one statement with its parameters, or, with none, every
+     *  statement of the text. */
+    exec(sql: string, params?: StatementParams): Promise<DbChange>;
+    /** Runs statements in one transaction: all change the database or
+     *  none does. */
+    batch(statements: { sql: string; params?: StatementParams }[]): Promise<DbChange[]>;
   };
   secrets?: {
     get(name: string): Promise<string | null>;

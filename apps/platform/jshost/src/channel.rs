@@ -248,6 +248,15 @@ fn mutating(call: Option<&RunningCall>) -> Result<(), String> {
     }
 }
 
+/// A write to a mount: in the app's own data folder from any call, as
+/// the store's are; anywhere else only from a tool declared mutating.
+fn writes(call: Option<&RunningCall>, params: &Value) -> Result<(), String> {
+    if str_of(params, "root")? == "data" {
+        return Ok(());
+    }
+    mutating(call)
+}
+
 fn outbound(call: Option<&RunningCall>) -> Result<(), String> {
     match call {
         Some(call) if !call.flags.outbound => Err(denied("this tool is not declared outbound")),
@@ -429,6 +438,17 @@ impl Hosts {
                 })?;
                 Ok(Value::Null)
             }
+            "db.query" | "db.exec" | "db.batch" => {
+                needs(manifest, Uses::Db)?;
+                let signal = signal_of(running, call);
+                let data = data.clone();
+                let op = method.trim_start_matches("db.").to_string();
+                tokio::task::spawn_blocking(move || {
+                    crate::db::request(&data, &op, &params, &signal)
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
             "assets.get" => {
                 let id = str_of(&params, "id")?;
                 let asset = deps.assets.get(id).ok().flatten();
@@ -451,7 +471,6 @@ impl Hosts {
                 Ok(Value::String(asset.id))
             }
             "assets.import" => {
-                needs(manifest, Uses::Roots)?;
                 let target = in_mount(running, &params, false)?;
                 let bytes = std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
                 let name = str_of(&params, "path")?
@@ -1144,7 +1163,6 @@ impl Hosts {
                 }
             }
             "fs.read" => {
-                needs(manifest, Uses::Roots)?;
                 let target = in_mount(running, &params, false)?;
                 use std::io::Read;
                 let file =
@@ -1174,8 +1192,78 @@ impl Hosts {
                     });
                 Ok(json!({ "text": lines[start..end.max(start)].join("\n") }))
             }
+            "fs.readBytes" => {
+                let target = in_mount(running, &params, false)?;
+                let bytes = read_range(&target, params.get("range"))?;
+                Ok(json!({ "bytes": STANDARD.encode(bytes) }))
+            }
+            "fs.writeBytes" => {
+                writes(call, &params)?;
+                let target = in_mount(running, &params, true)?;
+                let bytes = STANDARD
+                    .decode(str_of(&params, "bytes")?)
+                    .map_err(|_| "\"bytes\" is base64".to_string())?;
+                atomic_write(&target, &bytes).map_err(|e| node_words(&e, "open", &target))?;
+                Ok(Value::Null)
+            }
+            "fs.stat" => {
+                let target = in_mount(running, &params, false)?;
+                match std::fs::metadata(&target) {
+                    Ok(meta) => Ok(json!({
+                        "kind": if meta.is_dir() { "folder" } else { "file" },
+                        "size": meta.len(),
+                        "modified": meta
+                            .modified()
+                            .ok()
+                            .map(store::clock::iso_of),
+                    })),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Null),
+                    Err(e) => Err(node_words(&e, "stat", &target)),
+                }
+            }
+            "fs.mkdir" => {
+                writes(call, &params)?;
+                let target = in_mount(running, &params, true)?;
+                std::fs::create_dir_all(&target).map_err(|e| node_words(&e, "mkdir", &target))?;
+                Ok(Value::Null)
+            }
+            "fs.rename" => {
+                writes(call, &params)?;
+                let from = in_mount(running, &params, true)?;
+                let mut to = params.clone();
+                to["path"] = Value::String(str_of(&params, "to")?.to_string());
+                let to = in_mount(running, &to, true)?;
+                if from == to || to.starts_with(&from) {
+                    return Err(format!("{} cannot move into itself", from.display()));
+                }
+                if let Some(parent) = to.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| node_words(&e, "mkdir", parent))?;
+                }
+                std::fs::rename(&from, &to).map_err(|e| node_words(&e, "rename", &from))?;
+                Ok(Value::Null)
+            }
+            "fs.remove" => {
+                writes(call, &params)?;
+                let target = in_mount(running, &params, true)?;
+                if str_of(&params, "path")
+                    .unwrap_or_default()
+                    .trim_matches(['.', '/', '\\'])
+                    .is_empty()
+                {
+                    return Err("a mount itself is not removed".into());
+                }
+                let recursive = params.get("recursive").and_then(Value::as_bool) == Some(true);
+                let removed = match std::fs::symlink_metadata(&target) {
+                    Ok(meta) if meta.is_dir() && recursive => std::fs::remove_dir_all(&target),
+                    Ok(meta) if meta.is_dir() => std::fs::remove_dir(&target),
+                    Ok(_) => std::fs::remove_file(&target),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Value::Null),
+                    Err(e) => Err(e),
+                };
+                removed.map_err(|e| node_words(&e, "rm", &target))?;
+                Ok(Value::Null)
+            }
             "fs.list" => {
-                needs(manifest, Uses::Roots)?;
                 let target = in_mount(running, &params, false)?;
                 let entries =
                     std::fs::read_dir(&target).map_err(|e| node_words(&e, "scandir", &target))?;
@@ -1193,16 +1281,14 @@ impl Hosts {
                 Ok(json!({ "dirs": dirs, "files": files }))
             }
             "fs.write" => {
-                needs(manifest, Uses::Roots)?;
-                mutating(call)?;
+                writes(call, &params)?;
                 let target = in_mount(running, &params, true)?;
                 atomic_write(&target, str_of(&params, "text")?.as_bytes())
                     .map_err(|e| node_words(&e, "open", &target))?;
                 Ok(Value::Null)
             }
             "fs.edit" => {
-                needs(manifest, Uses::Roots)?;
-                mutating(call)?;
+                writes(call, &params)?;
                 let target = in_mount(running, &params, true)?;
                 let raw = std::fs::read_to_string(&target)
                     .map_err(|e| node_words(&e, "open", &target))?;
@@ -1222,8 +1308,7 @@ impl Hosts {
                 Ok(Value::Null)
             }
             "fs.export" => {
-                needs(manifest, Uses::Roots)?;
-                mutating(call)?;
+                writes(call, &params)?;
                 let target = in_mount(running, &params, true)?;
                 let id = str_of(&params, "asset")?;
                 if !app_holds(deps, app, id) {
@@ -1982,11 +2067,12 @@ impl Hosts {
 
     /// A host the person named in the app, asked for on a card at every
     /// level, as a folder is: only inside a call a person's press started.
-    /// With `tls`, the card shows the certificate the host presents when
-    /// no authority the system trusts signed it, and allowing the host
-    /// trusts that certificate for it. What the person allows is a lasting
-    /// grant that reaches the backend at once; the answer is whether they
-    /// allowed it.
+    /// The platform reaches the host only once the person allowed it: with
+    /// `tls`, it then looks at the certificate the host presents, and where
+    /// no authority the system trusts signed it, a second card shows it,
+    /// and allowing trusts that certificate for the host. What the person
+    /// allows is a lasting grant that reaches the backend at once; the
+    /// answer is whether the host can be reached as asked.
     async fn net_ask(
         &self,
         running: &Arc<Running>,
@@ -2004,34 +2090,20 @@ impl Hosts {
         let (name, port) = named_host(str_of(params, "host")?)?;
         let entry = port.map_or_else(|| name.clone(), |p| format!("{name}:{p}"));
         let purpose = js::slice(str_of(params, "purpose")?, 0, 300);
-        let certificate = if params.get("tls").and_then(Value::as_bool) == Some(true) {
-            let presented = self
-                .options
-                .deps
-                .relay
-                .presented(&name, port.unwrap_or(443))
-                .await?;
-            (!presented.trusted).then(|| hex(&presented.sha256))
-        } else {
-            None
-        };
         let principal = PrincipalRef::App { id: app.into() };
-        let held = self
-            .options
-            .deps
-            .grants
-            .for_principal(&principal, None)
-            .into_iter()
-            .any(|g| g.right == Right::NetHost && g.subject == entry && g.pin == certificate);
-        if held {
-            return Ok(Value::Bool(true));
-        }
-        let card = AppCard {
+        let held = |deps: &Deps| {
+            deps.grants
+                .for_principal(&principal, None)
+                .into_iter()
+                .find(|g| g.right == Right::NetHost && g.subject == entry)
+        };
+        let deps = &self.options.deps;
+        let ask = |certificate: Option<String>| AppCard {
             kind: AskKind::Core(CoreAskKind::NetHost),
             facts: AskFacts {
-                purpose: Some(purpose),
+                purpose: Some(purpose.clone()),
                 hosts: Some(vec![entry.clone()]),
-                certificate: certificate.clone(),
+                certificate,
                 ..AskFacts::default()
             },
             options: vec![AskOption {
@@ -2042,32 +2114,55 @@ impl Hosts {
             }],
             deadline: None,
         };
-        let resolution = self.ask_for(app, call, card, None).await;
-        if !resolution.allow {
-            return Ok(Value::Bool(false));
+        let grant = |pin: Option<String>| Grant {
+            principal: principal.clone(),
+            right: Right::NetHost,
+            subject: entry.clone(),
+            label: match pin {
+                Some(_) => format!(
+                    "{} may reach {entry} and trusts its certificate",
+                    manifest.name
+                ),
+                None => format!("{} may reach {entry}", manifest.name),
+            },
+            created_at: now_iso(),
+            pin,
+            session: None,
+        };
+        let pin = match held(deps) {
+            Some(g) => g.pin,
+            None => {
+                let resolution = self.ask_for(app, call, ask(None), None).await;
+                if !resolution.allow {
+                    return Ok(Value::Bool(false));
+                }
+                deps.asks
+                    .renew(
+                        grant(None),
+                        resolution.answered_by.unwrap_or(principal.clone()),
+                    )
+                    .map_err(|e| e.to_string())?;
+                None
+            }
+        };
+        if params.get("tls").and_then(Value::as_bool) == Some(true) {
+            let presented = deps.relay.presented(&name, port.unwrap_or(443)).await?;
+            let shown = (!presented.trusted).then(|| hex(&presented.sha256));
+            if shown.is_some() && shown != pin {
+                let resolution = self.ask_for(app, call, ask(shown.clone()), None).await;
+                if !resolution.allow {
+                    running.set_reach(self.reach_of(app));
+                    return Ok(Value::Bool(false));
+                }
+                deps.asks
+                    .renew(
+                        grant(shown.clone()),
+                        resolution.answered_by.unwrap_or(principal.clone()),
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
         }
-        self.options
-            .deps
-            .asks
-            .renew(
-                Grant {
-                    principal: principal.clone(),
-                    right: Right::NetHost,
-                    subject: entry.clone(),
-                    label: match &certificate {
-                        Some(_) => format!(
-                            "{} may reach {entry} and trusts its certificate",
-                            manifest.name
-                        ),
-                        None => format!("{} may reach {entry}", manifest.name),
-                    },
-                    created_at: now_iso(),
-                    pin: certificate,
-                    session: None,
-                },
-                resolution.answered_by.unwrap_or(principal),
-            )
-            .map_err(|e| e.to_string())?;
+        running.set_reach(self.reach_of(app));
         Ok(Value::Bool(true))
     }
 
@@ -2145,7 +2240,7 @@ impl Hosts {
 }
 
 /// A host the person names, `name[:port]` in lowercase: a DNS name or an
-/// IPv4 address, no wildcard, the port 1 to 65535.
+/// IPv4 address of four numbers, no wildcard, the port 1 to 65535.
 fn named_host(text: &str) -> Result<(String, Option<u16>), String> {
     let entry = text.trim().to_lowercase();
     let (name, port) = match entry.rsplit_once(':') {
@@ -2167,7 +2262,14 @@ fn named_host(text: &str) -> Result<(String, Option<u16>), String> {
             && !l.ends_with('-')
             && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
     };
-    if name.len() > 253 || !name.split('.').all(label) {
+    // A name that ends in digits is an IPv4 address written as four
+    // numbers, never a shorter form a resolver also reads as one.
+    let numeric = name
+        .rsplit('.')
+        .next()
+        .is_some_and(|last| last.bytes().all(|b| b.is_ascii_digit()));
+    let address = name.parse::<std::net::Ipv4Addr>().is_ok();
+    if name.len() > 253 || !name.split('.').all(label) || (numeric && !address) {
         return Err(format!("{text} is not a host name or an IPv4 address"));
     }
     Ok((name, port))

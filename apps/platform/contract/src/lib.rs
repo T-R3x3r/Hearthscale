@@ -10,6 +10,7 @@ pub mod backend;
 pub mod catalogue;
 pub mod connectors;
 pub mod consent;
+pub mod db;
 pub mod events;
 pub mod files;
 pub mod harness;

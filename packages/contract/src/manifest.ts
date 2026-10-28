@@ -145,6 +145,7 @@ const USES = [
   'oauth',
   'surface',
   'store',
+  'db',
   'events',
   'models',
   'jobs',

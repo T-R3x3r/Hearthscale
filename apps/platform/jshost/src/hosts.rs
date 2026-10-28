@@ -132,6 +132,11 @@ impl Running {
         locked(&self.reach).clone()
     }
 
+    /// The hosts and certificates the backend reaches from now on.
+    pub(crate) fn set_reach(&self, reach: Reach) {
+        *locked(&self.reach) = reach;
+    }
+
     /// The executor instance a call to the backend binds to: the worker's
     /// pid and when the backend started, as `GET /apps/:id/environment`
     /// names its host.
@@ -899,8 +904,9 @@ impl Hosts {
     /// activated with restarts, because its context holds them: a mount
     /// that went or narrowed stops it at once, so the access ends with the
     /// grant, and mounts only added or widened wait for the calls in
-    /// flight. Hosts or certificates only added reach a running backend in
-    /// place; one that went stops it, ending its connections.
+    /// flight. A change of hosts that removes none, certificates included,
+    /// reaches a running backend in place; a host that went stops it,
+    /// ending its connections.
     pub async fn grants_changed(&self) {
         let running: Vec<Arc<Running>> = locked(&self.running).values().cloned().collect();
         for one in running {
@@ -911,10 +917,8 @@ impl Hosts {
                 if reach == held {
                     continue;
                 }
-                let widened = held.hosts.iter().all(|h| reach.hosts.contains(h))
-                    && held.pins.iter().all(|p| reach.pins.contains(p));
-                if widened {
-                    *locked(&one.reach) = reach;
+                if held.hosts.iter().all(|h| reach.hosts.contains(h)) {
+                    one.set_reach(reach);
                     continue;
                 }
                 self.stop(&one.app, "hosts.changed").await;

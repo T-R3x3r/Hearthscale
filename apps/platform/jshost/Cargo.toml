@@ -26,6 +26,7 @@ index.workspace = true
 sensors.workspace = true
 peers.workspace = true
 tokio-util.workspace = true
+rusqlite.workspace = true
 futures-util.workspace = true
 base64 = "0.22.1"
 url.workspace = true

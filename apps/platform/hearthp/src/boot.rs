@@ -837,6 +837,7 @@ async fn boot(
                         .collect()
                 })
             },
+            app_data_dir: data_root.join("app-data"),
             store: store.clone(),
             agents: catalogue.clone(),
             roots: harness::Roots::new(data_root.to_path_buf()),

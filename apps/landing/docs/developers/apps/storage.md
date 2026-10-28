@@ -9,6 +9,7 @@ views; credentials stay in the system keychain.
 | Data                                | Where                                      | Needs in `uses`                    |
 | ----------------------------------- | ------------------------------------------ | ---------------------------------- |
 | Small app-wide values               | `ctx.store`                                | `store`                            |
+| Records you query and search        | `ctx.db`                                   | `db`                               |
 | Passwords, keys and tokens          | `ctx.secrets`                              | `secrets`                          |
 | Sign-ins to the user's accounts     | `ctx.oauth`                                | `oauth`                            |
 | Pictures, documents and other blobs | `ctx.assets`                               | `roots` to import or export a file |
@@ -41,6 +42,51 @@ Oversized writes store nothing.
 Use [browser storage](/docs/developers/views/display#storage) for local view
 data and [widget state](/docs/developers/views/display#state) for a tab's position.
 
+## Keep records in a database {#database}
+
+```json title="app.json"
+"uses": ["db"]
+```
+
+Each app has its own SQLite database. Use it for records you look up, sort
+or search, such as messages, notes or a library:
+
+```javascript
+await ctx.db.exec(`
+  CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, title TEXT, body TEXT, updated INTEGER);
+  CREATE VIRTUAL TABLE IF NOT EXISTS notes_text USING fts5(title, body, content='notes', content_rowid='id');
+`);
+const { lastInsertRowid } = await ctx.db.exec(
+  'INSERT INTO notes (title, body, updated) VALUES (?, ?, ?)',
+  ['Plan', 'Book the room', Date.now()],
+);
+const rows = await ctx.db.query('SELECT id, title FROM notes WHERE updated > :since', {
+  since: Date.now() - 86_400_000,
+});
+```
+
+- `query(sql, params?)` runs one statement and returns its rows, each an
+  object keyed by column name.
+- `exec(sql, params?)` runs one statement with its parameters and returns
+  `{ changes, lastInsertRowid }`. Without parameters, it runs every statement
+  in the text, which suits a schema.
+- `batch([{ sql, params? }, …])` runs statements in one transaction: either
+  all of them change the database or none does. It returns
+  `{ changes, lastInsertRowid }` for each.
+
+Parameters are an array for `?` and `?1`, or an object for `:name`, `@name`
+and `$name`. Values are `null`, booleans (stored as 0 and 1), numbers,
+strings and bytes (`Uint8Array`). Integers above 2^53 lose precision in
+JavaScript, so store such numbers as text. The database has FTS5 full-text
+search and the JSON functions. It cannot attach another database.
+
+Views use `hearthscale/db/query`, `exec` and `batch` with the same
+arguments, on the same database. In a view, bytes are `{ "$bytes": "<base64>" }`.
+A request stops when its call ends.
+
+The database is the file `db.sqlite` in the app's data folder, so it
+survives uninstall with the rest of the folder.
+
 ## Store secrets
 
 Declare `secrets` for `ctx.secrets.get`, `set` and `delete`:
@@ -58,8 +104,8 @@ for service sign-ins and automatic token refresh.
 
 `ctx.assets.put(bytes, mediaType, name?)` returns an ID; `get(id)` retrieves it.
 `import(path, mediaType)` copies from a mount, and `ctx.fs.export(asset, path)`
-writes to a read-write mount. Import/export require `roots`; exporting inside
-a tool also requires `mutating`.
+writes to a read-write mount. Exporting to a mount other than `data` inside
+a tool requires `mutating`.
 
 Returned assets belong to the calling conversation and appear in its transcript.
 Save user-facing files in a folder the user granted.
@@ -67,10 +113,13 @@ Save user-facing files in a folder the user granted.
 ## Keep files in the app's data folder {#data}
 
 Every backend has a read-write `data` mount for indexes, caches and app files.
-`ctx.fs` requires `roots`; programs require `exec` and a mutating tool when
-called from one. Bundled servers see this folder as `/home`.
+Use `ctx.fs` with `{ root: 'data', path }`; it needs no `uses` entry, and its
+writes there need no mutating tool. Programs require `exec` and a mutating
+tool when called from one. Bundled servers see this folder as `/home`.
+Views reach the same folder; see [Files of the app](/docs/developers/views/context#app-files).
 
-Do not edit its `store.json`; use `ctx.store`. Invalid JSON breaks store calls.
+Do not edit its `store.json` or `db.sqlite`; use `ctx.store` and `ctx.db`.
+Invalid JSON breaks store calls.
 The folder survives uninstall until retained data is deleted.
 
 ## Work with files the user granted {#files-the-person-granted}

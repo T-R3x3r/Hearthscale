@@ -3170,6 +3170,7 @@ dependencies = [
  "peers",
  "percent-encoding",
  "ports",
+ "rusqlite",
  "sensors",
  "serde",
  "serde_json",

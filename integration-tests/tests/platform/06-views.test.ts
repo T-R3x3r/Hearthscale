@@ -10,7 +10,6 @@
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
@@ -225,15 +224,14 @@ test("an app's pictures are served before any token, and nothing outside them", 
   assert.equal(icon.status, 200);
   assert.equal(icon.headers.get('content-type'), 'image/svg+xml');
   assert.equal(icon.text, SVG);
-  const etag = icon.headers.get('etag');
-  assert.equal(
-    etag,
-    `"${createHash('sha256').update(SVG).digest('hex').slice(0, 32)}"`,
-    'the etag is the hash of the bytes',
-  );
-  const again = await bare('/apps/pages/ui/icon.svg', { 'if-none-match': etag! });
+  const modified = icon.headers.get('last-modified');
+  assert.ok(modified, 'the file says when it last changed');
+  const again = await bare('/apps/pages/ui/icon.svg', { 'if-modified-since': modified });
   assert.equal(again.status, 304);
   assert.equal(again.bytes.length, 0);
+  const part = await bare('/apps/pages/ui/icon.svg', { range: 'bytes=0-3' });
+  assert.equal(part.status, 206, 'a range of the file');
+  assert.equal(part.text, SVG.slice(0, 4));
 
   const behind = await bare('/apps/pages');
   assert.equal(behind.status, 401, "the app's record is behind the token");
@@ -747,7 +745,7 @@ module.exports = {
       roots: 'object',
     },
     create: { error: 'capability.denied: this tool is not declared mutating' },
-    write: { error: 'capability.denied: this tool is not declared mutating' },
+    write: { ok: null },
     ask: { error: 'capability.denied: the manifest declares no ask "confirm"' },
     leave: { error: '"../escape.txt" leaves the mount' },
     foreign: { error: '"folder-00000000" is not a mount of this app' },

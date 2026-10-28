@@ -1112,6 +1112,7 @@ export type Uses =
       | 'oauth'
       | 'surface'
       | 'store'
+      | 'db'
       | 'events'
       | 'models'
       | 'jobs'
@@ -1399,6 +1400,27 @@ export type CompletionDelta =
       error?: string;
     };
 export type CompletionStop = 'end_turn' | 'tool_calls' | 'length' | 'cancelled' | 'error';
+/**
+ * A statement's parameters: in order for `?` and `?N`, or by name for
+ * `:name`, `@name` and `$name`.
+ */
+export type DbParams =
+  | DbValue[]
+  | {
+      [k: string]: DbValue;
+    };
+/**
+ * One value of a statement or a row: null, a boolean (stored as 0 or 1),
+ * an integer, a real, text, or bytes.
+ */
+export type DbValue =
+  | null
+  | boolean
+  | number
+  | string
+  | {
+      $bytes: string;
+    };
 /**
  * Whether a relayed stream speaks TLS.
  */
@@ -2952,6 +2974,20 @@ export interface FetchAnswer {
   url: string;
 }
 /**
+ * One statement of a batch.
+ */
+export interface DbStatement {
+  sql: string;
+  params?: DbParams;
+}
+/**
+ * What a statement changed: the rows, and the row id it last inserted.
+ */
+export interface DbChange {
+  changes: number;
+  lastInsertRowid: number;
+}
+/**
  * What `net.connect` and `net.startTls` answer.
  */
 export interface Conn {
@@ -3876,9 +3912,15 @@ export interface HostedView {
   instance: string;
   /**
    * The address of the app's own package files under `assets/`, which
-   * its view fetches, streams and loads workers and worklets from.
+   * its view fetches, streams and loads worklets from; a worker starts
+   * from the bytes of its file as a `blob:` address.
    */
   assets: string;
+  /**
+   * The path of the app's data folder on the platform's machine, which
+   * its view reads with `hearthscale/fs/*`.
+   */
+  data: string;
   title: string;
   sizes: ViewSize[];
   policy: ViewPolicy;

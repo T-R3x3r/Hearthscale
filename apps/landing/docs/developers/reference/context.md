@@ -70,10 +70,20 @@ except development-linked apps.
 | -------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ctx.roots.list()`                                 | `roots` | The mounts as they are now.                                                                                                                            |
 | `ctx.roots.request(purpose, shape)`                | `roots` | Shows the folder card for a `folder` or a `file`. Returns the new mount, or `null` if the user refuses. See [Ask for a folder](#ask-for-a-folder).     |
-| `ctx.fs.read(path, { offset?, limit? })`           | `roots` | The text of a file inside a mount, `{ root, path }`: its first 256 KiB, from line `offset` (counted from 1), for `limit` lines. Refuses a binary file. |
-| `ctx.fs.list(path)`                                | `roots` | `{ dirs, files }` of a folder.                                                                                                                         |
-| `ctx.fs.write(path, text)`, `edit(path, old, new)` | `roots` | Writes a file, or replaces one occurrence of `old`, inside a read-write mount. `old` must occur exactly once.                                          |
-| `ctx.fs.export(asset, path)`                       | `roots` | Copies an asset that the app or one of its conversations holds to a path inside a read-write mount.                                                    |
+| `ctx.fs.read(path, { offset?, limit? })`           |         | The text of a file inside a mount, `{ root, path }`: its first 256 KiB, from line `offset` (counted from 1), for `limit` lines. Refuses a binary file. |
+| `ctx.fs.readBytes(path, range?)`                   |         | A file's bytes as a `Uint8Array`, or the bytes of `{ offset, length }`.                                                                                |
+| `ctx.fs.list(path)`                                |         | `{ dirs, files }` of a folder.                                                                                                                         |
+| `ctx.fs.stat(path)`                                |         | `{ kind, size, modified }`, `kind` being `file` or `folder`, or `null` if nothing is there.                                                            |
+| `ctx.fs.write(path, text)`, `edit(path, old, new)` |         | Writes a file, or replaces one occurrence of `old`, inside a read-write mount. `old` must occur exactly once.                                          |
+| `ctx.fs.writeBytes(path, bytes)`                   |         | Writes a file's bytes.                                                                                                                                 |
+| `ctx.fs.mkdir(path)`                               |         | Makes a folder and the folders above it.                                                                                                               |
+| `ctx.fs.rename(path, to)`                          |         | Moves a file or folder to the path `to` in the same mount.                                                                                             |
+| `ctx.fs.remove(path, { recursive? })`              |         | Removes a file, an empty folder, or with `recursive` a folder and its contents. A missing path is not an error.                                        |
+| `ctx.fs.export(asset, path)`                       |         | Copies an asset that the app or one of its conversations holds to a path inside a read-write mount.                                                    |
+
+`ctx.fs` reaches the app's data folder, the `data` mount, and the folders
+and files the user granted. Writes to `data` work from any tool; writes to
+another mount work only inside a tool declared `mutating`.
 
 ### Ask for a folder {#ask-for-a-folder}
 

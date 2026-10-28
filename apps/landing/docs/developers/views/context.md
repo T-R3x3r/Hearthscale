@@ -40,10 +40,29 @@ The files under your package's `assets/` folder, such as sounds, pictures, data 
 const assets = app.getHostContext()['hearthscale/assets'].url;
 const kick = await fetch(new URL('sounds/kick.wav', assets));
 await audioContext.audioWorklet.addModule(new URL('mixer.js', assets));
-const decoder = new Worker(new URL('decode.js', assets), { type: 'module' });
+const code = await (await fetch(new URL('decode.js', assets))).blob();
+const decoder = new Worker(URL.createObjectURL(code), { type: 'module' });
 ```
 
-The daemon streams each file from the disk and answers byte ranges, so an `<audio>` element seeks in a long file without loading it whole. A view reaches only its own app's assets, also while **Keep app views offline** is on.
+The daemon streams each file from the disk and answers byte ranges, so an `<audio>` element seeks in a long file without loading it whole. A worker must come from the view's own origin, so start it from the bytes of its file as a `blob:` address, as above, and bundle the worker into that one file. A view reaches only its own app's assets, also while **Keep app views offline** is on.
+
+## Read your app's data folder {#app-files}
+
+Your backend keeps files in its data folder, the `data` mount. A view reads
+the same folder: its path is in the host context's `hearthscale/data`, and
+the `hearthscale/fs/list`, `read` and `raw` requests take paths inside it,
+with no folder grant and no `roots` in `uses`:
+
+```javascript
+const data = app.getHostContext()['hearthscale/data'].path;
+const { files } = await call('hearthscale/fs/list', { path: `${data}/pictures` });
+const { data: bytes, mediaType } = await call('hearthscale/fs/raw', {
+  path: `${data}/pictures/${files[0]}`,
+});
+```
+
+A view reads only its own app's folder. To write there, call a tool of your
+backend: a write to the `data` mount needs no `mutating` tool.
 
 ## Use devices {#devices}
 

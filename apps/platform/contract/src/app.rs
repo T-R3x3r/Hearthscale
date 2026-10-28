@@ -946,6 +946,8 @@ pub enum Uses {
     Surface,
     #[serde(rename = "store")]
     Store,
+    #[serde(rename = "db")]
+    Db,
     #[serde(rename = "events")]
     Events,
     #[serde(rename = "models")]
@@ -1002,6 +1004,7 @@ impl Uses {
             Uses::Oauth => "oauth",
             Uses::Surface => "surface",
             Uses::Store => "store",
+            Uses::Db => "db",
             Uses::Events => "events",
             Uses::Models => "models",
             Uses::Jobs => "jobs",

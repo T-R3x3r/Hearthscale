@@ -34,6 +34,28 @@ const readers = new Map();
 
 const asBytes = (value) => (typeof value === 'string' ? encodeUtf8(value) : new Uint8Array(value));
 
+/** A value of `ctx.db` as it crosses: bytes as `{ $bytes }`. */
+const dbValue = (value) =>
+  value instanceof Uint8Array || value instanceof ArrayBuffer
+    ? { $bytes: toBase64(new Uint8Array(value)) }
+    : value;
+const dbParams = (params) =>
+  params === undefined || params === null
+    ? undefined
+    : Array.isArray(params)
+      ? params.map(dbValue)
+      : Object.fromEntries(Object.entries(params).map(([name, value]) => [name, dbValue(value)]));
+/** A row as it arrived, its bytes as a `Uint8Array`. */
+const dbRow = (row) =>
+  Object.fromEntries(
+    Object.entries(row).map(([name, value]) => [
+      name,
+      value !== null && typeof value === 'object' && '$bytes' in value
+        ? fromBase64(value.$bytes)
+        : value,
+    ]),
+  );
+
 /** A relayed connection as the app drives it. */
 function connectionOf(id, state) {
   const hooks = new Map();
@@ -312,12 +334,30 @@ function buildContext(params) {
       list: () => rpc('roots.list', {}),
       request: (purpose, shape) => rpc('roots.request', { purpose, shape }),
     };
-    ctx.fs = {
-      read: async (at, options) => (await rpc('fs.read', { ...at, ...(options ?? {}) })).text,
-      list: (at) => rpc('fs.list', at),
-      write: (at, text) => rpc('fs.write', { ...at, text }),
-      edit: (at, oldText, newText) => rpc('fs.edit', { ...at, old: oldText, new: newText }),
-      export: (asset, at) => rpc('fs.export', { ...at, asset }),
+  }
+  ctx.fs = {
+    read: async (at, options) => (await rpc('fs.read', { ...at, ...(options ?? {}) })).text,
+    readBytes: async (at, range) =>
+      fromBase64((await rpc('fs.readBytes', { ...at, ...(range && { range }) })).bytes),
+    list: (at) => rpc('fs.list', at),
+    stat: (at) => rpc('fs.stat', at),
+    write: (at, text) => rpc('fs.write', { ...at, text }),
+    writeBytes: (at, bytes) => rpc('fs.writeBytes', { ...at, bytes: toBase64(asBytes(bytes)) }),
+    edit: (at, oldText, newText) => rpc('fs.edit', { ...at, old: oldText, new: newText }),
+    mkdir: (at) => rpc('fs.mkdir', at),
+    rename: (at, to) => rpc('fs.rename', { ...at, to }),
+    remove: (at, options) => rpc('fs.remove', { ...at, ...(options ?? {}) }),
+    export: (asset, at) => rpc('fs.export', { ...at, asset }),
+  };
+  if (uses.has('db')) {
+    ctx.db = {
+      query: async (sql, params) =>
+        (await rpc('db.query', { sql, params: dbParams(params) })).map(dbRow),
+      exec: (sql, params) => rpc('db.exec', { sql, params: dbParams(params) }),
+      batch: (statements) =>
+        rpc('db.batch', {
+          statements: statements.map(({ sql, params }) => ({ sql, params: dbParams(params) })),
+        }),
     };
   }
   if (

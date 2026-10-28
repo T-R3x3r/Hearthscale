@@ -139,15 +139,28 @@ impl Views {
     }
 }
 
-/// The `uses` entry that opens a route to a view, by method and path; none
-/// for a route no view reaches.
-fn uses_of(method: &Method, path: &str) -> Option<Uses> {
+/// What opens a route to a view.
+enum Opens {
+    /// Every view: the route itself keeps the view to its own app.
+    Every,
+    /// A view whose app names this entry in `uses`.
+    Named(Uses),
+}
+
+/// What opens a route to a view, by method and path; none for a route no
+/// view reaches. The file reads are open to every view, as they reach
+/// only the app's own data folder and the folders and files the person
+/// gave it.
+fn opens(method: &Method, path: &str) -> Option<Opens> {
     let segments: Vec<&str> = path.strip_prefix('/')?.split('/').collect();
     if segments.iter().any(|s| s.is_empty()) {
         return None;
     }
     let method = method.as_str();
-    Some(match (method, segments.as_slice()) {
+    if let ("GET", ["fs", "list" | "read" | "raw"]) = (method, segments.as_slice()) {
+        return Some(Opens::Every);
+    }
+    Some(Opens::Named(match (method, segments.as_slice()) {
         ("GET" | "POST", ["sessions"]) => Uses::Sessions,
         ("PATCH" | "DELETE", ["sessions", _]) => Uses::Sessions,
         ("POST", ["sessions", _, "fork" | "events"]) => Uses::Sessions,
@@ -155,8 +168,8 @@ fn uses_of(method: &Method, path: &str) -> Option<Uses> {
         ("GET" | "POST", ["projects"]) => Uses::Sessions,
         ("PATCH" | "DELETE", ["projects", _]) => Uses::Sessions,
         ("GET" | "PUT" | "DELETE", ["apps", _, "store", _]) => Uses::Store,
+        ("POST", ["apps", _, "db", "query" | "exec" | "batch"]) => Uses::Db,
         ("GET", ["apps", _, "environment"]) => Uses::Roots,
-        ("GET", ["fs", "list" | "read" | "raw"]) => Uses::Roots,
         ("GET", ["vcs", "repo" | "refs" | "log" | "diff" | "file"]) => Uses::Roots,
         ("POST", ["models", "complete"]) => Uses::Models,
         ("POST", ["models", "jobs"]) => Uses::Jobs,
@@ -170,7 +183,7 @@ fn uses_of(method: &Method, path: &str) -> Option<Uses> {
         ("DELETE", ["apps", _, "rooms", _]) => Uses::Peers,
         ("POST", ["apps", _, "rooms", _, "messages"]) => Uses::Peers,
         _ => return None,
-    })
+    }))
 }
 
 /// Makes the caller of a call under `/view/<instance>` the view it names:
@@ -188,22 +201,24 @@ async fn view_caller(
         return refused(ErrorCode::NotFound, "this window hosts no such view");
     };
     let method = request.method().clone();
-    let Some(uses) = uses_of(&method, path) else {
+    let Some(opens) = opens(&method, path) else {
         return refused(
             ErrorCode::NotFound,
             format!("a view reaches no {method} {path}"),
         );
     };
-    let named = views
-        .catalogue
-        .manifest(&view.app)
-        .and_then(|m| m.uses)
-        .is_some_and(|all| all.contains(&uses));
-    if !named {
-        return refused(
-            ErrorCode::Refused,
-            format!("the app does not name \"{}\" in \"uses\"", uses.as_str()),
-        );
+    if let Opens::Named(uses) = opens {
+        let named = views
+            .catalogue
+            .manifest(&view.app)
+            .and_then(|m| m.uses)
+            .is_some_and(|all| all.contains(&uses));
+        if !named {
+            return refused(
+                ErrorCode::Refused,
+                format!("the app does not name \"{}\" in \"uses\"", uses.as_str()),
+            );
+        }
     }
     request
         .extensions_mut()
@@ -302,6 +317,9 @@ async fn mint(
     let Some(minted) = views.attachments.mint_view(&caller.attachment.id, hosting) else {
         return refused(ErrorCode::Unauthorized, "the attachment has ended");
     };
+    let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else {
+        return refused(ErrorCode::Invalid, "the request names no host");
+    };
     if let Err(e) = views.authority.append(
         caller.principal.clone(),
         AuthorityAct::TokenMinted {
@@ -314,13 +332,8 @@ async fn mint(
     (
         StatusCode::CREATED,
         Json(HostedView {
-            assets: format!(
-                "http://{}/apps/{app}/ui/assets/",
-                headers
-                    .get(header::HOST)
-                    .and_then(|h| h.to_str().ok())
-                    .unwrap_or_default()
-            ),
+            assets: format!("http://{host}/apps/{app}/ui/assets/"),
+            data: views.app_data_dir.join(app).to_string_lossy().into_owned(),
             instance: minted.instance,
             title: framed.title,
             sizes: framed.sizes,

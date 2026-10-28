@@ -26,6 +26,7 @@ use crate::catalogue::{
 };
 use crate::connectors::{AppServerInfo, AppSignIn, ConnectorInfo, ConnectorLogin, SecretSlot};
 use crate::consent::LevelState;
+use crate::db::{DbChange, DbParams, DbStatement};
 use crate::events::{AttachedHello, PlatformEvent, SettingsPatch, SurfaceResult};
 use crate::files::{
     FoundFiles, FsListing, FsRead, TerminalFrame, VcsCommit, VcsDiff, VcsDiffQuery, VcsFile,
@@ -324,6 +325,9 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<ModelEvent>,
     SchemaGenerator::subschema_for::<FetchParams>,
     SchemaGenerator::subschema_for::<FetchAnswer>,
+    SchemaGenerator::subschema_for::<DbParams>,
+    SchemaGenerator::subschema_for::<DbStatement>,
+    SchemaGenerator::subschema_for::<DbChange>,
     SchemaGenerator::subschema_for::<Conn>,
     SchemaGenerator::subschema_for::<NetEvent>,
     SchemaGenerator::subschema_for::<CompletionRequest>,

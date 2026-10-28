@@ -9,6 +9,7 @@
 mod backends;
 pub mod cells;
 pub mod channel;
+pub mod db;
 mod deadline;
 mod exec;
 pub mod hosts;

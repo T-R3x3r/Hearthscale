@@ -35,6 +35,8 @@
 import type {
   CompletionDelta,
   CompletionRequest,
+  DbChange,
+  DbParams,
   Entry,
   FsListing,
   FsRead,
@@ -126,13 +128,15 @@ export function policyCovers(source: string, target: string): boolean {
 
 /** The extensions a view calls as `hearthscale/<extension>/…`, each only
  *  when its app names it in `uses`: the app's own conversations and
- *  projects, its store, its backend's events, its folders, its models,
- *  its jobs, its terminals, opening a surface, and its rooms. Opening a
+ *  projects, its store, its database, its backend's events, its folders,
+ *  its models, its jobs, its terminals, opening a surface, and its
+ *  rooms. Opening a
  *  file is OpenAI's `openai/files/open`, which `files.open` in `uses`
  *  gates. */
 export const VIEW_EXTENSIONS = [
   'sessions',
   'store',
+  'db',
   'events',
   'roots',
   'models',
@@ -171,9 +175,11 @@ export interface ViewHostContext {
   /** The look the host wears, as one style sheet of `@layer` bodies. */
   'hearthscale/appearance': string;
   /** The address of the app's own package files under `assets/`, which the
-   *  view fetches, streams with byte ranges, and loads workers and
-   *  worklets from. */
+   *  view fetches, streams with byte ranges, and loads worklets from. */
   'hearthscale/assets': { url: string };
+  /** The path of the app's data folder, where its backend keeps files,
+   *  which the view reads with `hearthscale/fs/*`. */
+  'hearthscale/data': { path: string };
   /** The app's settings; absent for an app that declares none. */
   'hearthscale/settings'?: SettingValues;
   /** What the view's chips hold from its last `ui/update-model-context`;
@@ -728,6 +734,29 @@ export interface ViewExtensionMethods {
     result: Empty;
   };
   'hearthscale/store/delete': { uses: 'store'; params: { key: string }; result: Empty };
+  /** The rows one statement of the app's database answers, each an object
+   *  by column name; bytes are `{ $bytes: base64 }`. Parameters are an
+   *  array for `?` and `?N`, or an object for `:name`, `@name` and
+   *  `$name`. */
+  'hearthscale/db/query': {
+    uses: 'db';
+    params: { sql: string; params?: DbParams };
+    result: { rows: Record<string, unknown>[] };
+  };
+  /** Runs one statement with its parameters, or, with none, every
+   *  statement of the text. */
+  'hearthscale/db/exec': {
+    uses: 'db';
+    params: { sql: string; params?: DbParams };
+    result: DbChange;
+  };
+  /** Runs statements in one transaction: all of them change the database
+   *  or none does. */
+  'hearthscale/db/batch': {
+    uses: 'db';
+    params: { statements: { sql: string; params?: DbParams }[] };
+    result: { results: DbChange[] };
+  };
   'hearthscale/roots/list': { uses: 'roots'; params: Empty; result: { mounts: Mount[] } };
   /** Opens the system's picker right after the person's own click or key
    *  press; the pick becomes a grant and a mount. */
@@ -738,16 +767,18 @@ export interface ViewExtensionMethods {
   };
   /** A folder's folders and files by name, hidden ones left out. Every
    *  path of `hearthscale/fs/*` and `hearthscale/vcs/*` is absolute on the
-   *  platform's machine and lies inside a folder or file the person gave
-   *  the app; one outside, or in a folder that holds credentials, is
-   *  refused in words. Each reads and never writes. */
-  'hearthscale/fs/list': { uses: 'roots'; params: { path: string }; result: FsListing };
+   *  platform's machine and lies inside the app's own data folder
+   *  (`hearthscale/data`) or a folder or file the person gave the app; one
+   *  outside, or in a folder that holds credentials, is refused in words.
+   *  Each reads and never writes. `list`, `read` and `raw` need no entry
+   *  in `uses`: without `roots`, the data folder is all they reach. */
+  'hearthscale/fs/list': { uses: null; params: { path: string }; result: FsListing };
   /** A file's size, and its head as text unless it is binary. */
-  'hearthscale/fs/read': { uses: 'roots'; params: { path: string }; result: FsRead };
+  'hearthscale/fs/read': { uses: null; params: { path: string }; result: FsRead };
   /** A whole file of at most 64 MiB, in base64, with the media type of
    *  its extension. */
   'hearthscale/fs/raw': {
-    uses: 'roots';
+    uses: null;
     params: { path: string };
     result: { data: string; mediaType: string };
   };
@@ -856,7 +887,8 @@ export interface ViewExtensionMethods {
 
 export type ViewExtensionMethod = keyof ViewExtensionMethods;
 
-/** Each extension method with the `uses` entry that gates it. */
+/** Each extension method with the `uses` entry that gates it; null for
+ *  one every view reaches. */
 export const VIEW_EXTENSION_METHODS: {
   [M in ViewExtensionMethod]: ViewExtensionMethods[M]['uses'];
 } = {
@@ -874,11 +906,14 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/store/get': 'store',
   'hearthscale/store/set': 'store',
   'hearthscale/store/delete': 'store',
+  'hearthscale/db/query': 'db',
+  'hearthscale/db/exec': 'db',
+  'hearthscale/db/batch': 'db',
   'hearthscale/roots/list': 'roots',
   'hearthscale/roots/request': 'roots',
-  'hearthscale/fs/list': 'roots',
-  'hearthscale/fs/read': 'roots',
-  'hearthscale/fs/raw': 'roots',
+  'hearthscale/fs/list': null,
+  'hearthscale/fs/read': null,
+  'hearthscale/fs/raw': null,
   'hearthscale/fs/icon': 'roots',
   'hearthscale/vcs/repo': 'roots',
   'hearthscale/vcs/refs': 'roots',

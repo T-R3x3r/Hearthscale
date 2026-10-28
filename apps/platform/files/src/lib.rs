@@ -35,9 +35,12 @@ pub type MountsOf = dyn Fn(&str) -> Vec<PathBuf> + Send + Sync;
 pub struct Files {
     pub levels: Arc<LevelStore>,
     pub deny_read: Vec<PathBuf>,
-    /// The folders and files the person gave an app, which its views read
-    /// inside.
+    /// The folders and files the person gave an app, and its own data
+    /// folder, which its views read inside.
     pub mounts_of: Box<MountsOf>,
+    /// `app-data`: each app's data folder, which the deny-read set holds
+    /// and which the app's own views read all the same.
+    pub app_data_dir: PathBuf,
     pub store: Arc<SessionStore>,
     pub agents: Arc<dyn Agents>,
     pub roots: Roots,
@@ -144,7 +147,10 @@ impl Files {
         if self.outside_mounts(caller, &path, app) {
             return Err(Error::refused(ErrorCode::Refused, OUTSIDE_WORDS));
         }
-        refuse_denied(&path, self.denied_for(app))?;
+        let own = self.app_data_dir.join(app);
+        if !is_within_any(&path, std::slice::from_ref(&own)) {
+            refuse_denied(&path, self.denied_for(app))?;
+        }
         Ok((path, app.to_string()))
     }
 }

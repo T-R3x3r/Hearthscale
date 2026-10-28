@@ -64,13 +64,15 @@ export interface ViewResult {
 }
 
 /** A hosted view as the platform registered it: the instance the host
- *  names it by, the address of its app's assets, the placements its app
+ *  names it by, the address of its app's assets, the path of its app's
+ *  data folder, the placements its app
  *  declares for it, its title, what it may reach, its app's `uses`, its
  *  app's settings when the app declares any, and whether a `ui://` view's
  *  server asks for the host's border. */
 export interface ViewInstance {
   instance: string;
   assets: string;
+  data: string;
   sizes: ViewSize[];
   title: string;
   policy: ViewPolicy;
@@ -339,13 +341,15 @@ function dressed(html: string, a: ViewAppearance): string {
 }
 
 /** What the view follows besides the look: the address of its package's
- *  assets, whether it is a surface that fills a tab, where a result's view
+ *  assets, the path of its app's data folder, whether it is a surface that
+ *  fills a tab, where a result's view
  *  is drawn and whether it may move,
  *  the size of its frame once laid out, what its chips hold, its app's
  *  settings, the state it saved before it loaded, and the address a link
  *  opened it on. */
 interface ViewState {
   assets: string;
+  data: string;
   tab: boolean;
   mode: DisplayMode;
   movable: boolean;
@@ -402,6 +406,7 @@ function hostContext(
     ...(region && { locale: region.locale, timeZone: region.timeZone }),
     'hearthscale/appearance': appearanceSheet(a),
     'hearthscale/assets': { url: state.assets },
+    'hearthscale/data': { path: state.data },
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
     'hearthscale/widgetState': state.widgetState,
@@ -674,6 +679,7 @@ export function ViewFrame({
           frame,
           {
             assets: minted.assets,
+            data: minted.data,
             tab: rendered === null,
             mode: latest.current.mode,
             movable,
@@ -892,12 +898,15 @@ export function ViewFrame({
         const { _meta: meta, ...rest } = params;
         return latest.current.slots.web(request.method, rest, clicked(meta));
       }
-      // An extension answers a view whose app names its entry in `uses`;
-      // the proxy reports whether a click inside the view started it.
+      // An extension answers a view whose app names its entry in `uses`,
+      // where it has one; the proxy reports whether a click inside the
+      // view started it.
       if (Object.hasOwn(VIEW_EXTENSION_METHODS, request.method)) {
         const method = request.method as ViewExtensionMethod;
         const entry = VIEW_EXTENSION_METHODS[method];
-        if (!uses.includes(entry)) throw new Error(`the app does not name "${entry}" in "uses"`);
+        if (entry !== null && !uses.includes(entry)) {
+          throw new Error(`the app does not name "${entry}" in "uses"`);
+        }
         const { _meta: meta, ...rest } = params;
         if (needsClick(method, rest) && !clicked(meta)) {
           throw new Error(`${method} runs only on a click inside the view`);
@@ -1040,6 +1049,7 @@ export function ViewFrame({
     bridgeRef.current?.setHostContext(
       hostContext(source.appearance, source.region, frame, {
         assets: minted.assets,
+        data: minted.data,
         tab: rendered === null,
         mode,
         movable,
