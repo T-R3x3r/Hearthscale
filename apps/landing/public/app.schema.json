@@ -839,10 +839,10 @@
       ]
     },
     "TriggerDeclaration": {
-      "description": "An event that starts the app's backend.",
+      "description": "An event that starts the app's backend. The person's desktop client\nfires a hotkey, a tray item, a device in use, a program, a device and\na system event; the platform fires a time and a folder.",
       "oneOf": [
         {
-          "description": "A combination of keys pressed in any program.",
+          "description": "A combination of keys pressed in any program. `keys` are the keys\nit starts with, which the person may change; without them the\nhotkey has none until the person sets some. A `hold` hotkey fires\nwhen the keys go down and again when they come up.",
           "type": "object",
           "properties": {
             "name": {
@@ -851,7 +851,11 @@
             },
             "keys": {
               "type": "string",
-              "pattern": "^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$"
+              "pattern": "^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$",
+              "errorMessage": "must be keys such as Ctrl+Shift+Space"
+            },
+            "hold": {
+              "type": "boolean"
             },
             "kind": {
               "type": "string",
@@ -861,8 +865,7 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "name",
-            "keys"
+            "name"
           ]
         },
         {
@@ -908,7 +911,222 @@
             "kind",
             "name"
           ]
+        },
+        {
+          "description": "The alarms the backend sets with `ctx.alarms`.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "time"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ]
+        },
+        {
+          "description": "A change in a folder the backend watches with `ctx.triggers.watch`.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "folder"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ]
+        },
+        {
+          "description": "Another program starts or stops using a device.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/InUseDevice"
+              },
+              "minItems": 1
+            },
+            "kind": {
+              "type": "string",
+              "const": "device-in-use"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "devices"
+          ]
+        },
+        {
+          "description": "A program starts, ends or comes to the front: one of `programs`,\ncompared without case, or any program when none are named.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "programs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ProgramName"
+              },
+              "minItems": 1
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ProgramEvent"
+              },
+              "minItems": 1
+            },
+            "kind": {
+              "type": "string",
+              "const": "program"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "events"
+          ]
+        },
+        {
+          "description": "A USB or HID device connected or removed that one of the filters\nnames.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "filters": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/DeviceFilter"
+              },
+              "minItems": 1
+            },
+            "kind": {
+              "type": "string",
+              "const": "device"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "filters"
+          ]
+        },
+        {
+          "description": "An event of the computer. `idle` and `active` are measured against\n`idleSeconds` with no input.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SystemEvent"
+              },
+              "minItems": 1
+            },
+            "idleSeconds": {
+              "type": "integer",
+              "maximum": 86400,
+              "minimum": 1
+            },
+            "kind": {
+              "type": "string",
+              "const": "system"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "events"
+          ]
         }
+      ]
+    },
+    "InUseDevice": {
+      "description": "A device another program uses.",
+      "type": "string",
+      "enum": [
+        "microphone",
+        "camera"
+      ]
+    },
+    "ProgramName": {
+      "description": "The file name of a program a program trigger names.",
+      "type": "string",
+      "pattern": "^[^\\x00-\\x1f\\\\/:*?\"<>|,]{1,100}$",
+      "errorMessage": "must be a program's file name, such as zoom.exe"
+    },
+    "ProgramEvent": {
+      "description": "What a program does: it starts, it ends, or its window comes to the\nfront.",
+      "type": "string",
+      "enum": [
+        "start",
+        "end",
+        "front"
+      ]
+    },
+    "DeviceFilter": {
+      "description": "The devices a device trigger hears: a vendor's, or one product of it.",
+      "type": "object",
+      "properties": {
+        "vendorId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        },
+        "productId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "vendorId"
+      ]
+    },
+    "SystemEvent": {
+      "description": "An event of the computer: `idle`, no input for `idleSeconds`;\n`active`, input again after it; `power`, a move between mains power\nand the battery; `network`, going online or offline.",
+      "type": "string",
+      "enum": [
+        "idle",
+        "active",
+        "lock",
+        "unlock",
+        "sleep",
+        "wake",
+        "power",
+        "network"
       ]
     },
     "Uses": {

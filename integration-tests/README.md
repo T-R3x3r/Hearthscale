@@ -16,11 +16,14 @@ pnpm install
 pnpm build
 cd apps/platform
 cargo build --release
+cd ../helper
+cargo build --release
 ```
 
 The tests start `apps/platform/target/release/hearthp` as the daemon and as
 every CLI command, and a desktop client with no daemon on its data root
-starts that same program.
+starts that same program. The client starts its native helper from
+`apps/helper/target/release`.
 
 Set up the sandbox once, with its one elevated step:
 

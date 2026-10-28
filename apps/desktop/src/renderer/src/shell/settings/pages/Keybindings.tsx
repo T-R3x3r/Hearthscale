@@ -2,19 +2,17 @@
  * The shell's shortcuts, each rebindable in place: click the key, press a
  * combination, done. A clash blocks the save and offers one remedy inline.
  */
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   Button,
-  CloseGlyph,
-  IconButton,
   InfoRow,
+  KeyRecorder,
   Kbd,
   ListRow,
   SettingsCard,
   SettingsNote,
   SettingsSearch,
   SettingsSection,
-  Tip,
 } from '@hearthscale/ui';
 import { useShell } from '../../context.ts';
 import {
@@ -35,41 +33,13 @@ export function KeybindingsPage() {
   const { apps } = useShell().platform;
   const commands = useMemo(() => commandList(apps), [apps]);
   const [filter, setFilter] = useState('');
-  const [recording, setRecording] = useState<string | null>(null);
-  const [held, setHeld] = useState<string[]>([]);
   const [clash, setClash] = useState<{ id: string; combo: string; other: string } | null>(null);
 
-  // While a row records, every keydown belongs to it: modifiers alone
-  // update the pill, the first other key commits, Escape cancels.
-  useEffect(() => {
-    if (!recording) return;
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.code === 'Escape') {
-        setRecording(null);
-        setHeld([]);
-        return;
-      }
-      const combo = comboFromEvent(e);
-      if (!combo) {
-        setHeld(modifiersOf(e));
-        return;
-      }
-      const other = commands.find((c) => c.id !== recording && bindingOf(c.id) === combo);
-      if (other) setClash({ id: recording, combo, other: other.id });
-      else setBinding(recording, combo);
-      setRecording(null);
-      setHeld([]);
-    };
-    const onUp = (e: KeyboardEvent) => setHeld(modifiersOf(e));
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('keyup', onUp, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('keyup', onUp, true);
-    };
-  }, [recording, commands]);
+  const record = (id: string, combo: string) => {
+    const other = commands.find((c) => c.id !== id && bindingOf(c.id) === combo);
+    if (other) setClash({ id, combo, other: other.id });
+    else setBinding(id, combo);
+  };
 
   const q = filter.trim().toLowerCase();
   const rows = commands.filter((c) => {
@@ -98,7 +68,6 @@ export function KeybindingsPage() {
       <SettingsCard>
         {rows.map((c) => {
           const combo = bindingOf(c.id, overrides);
-          const isRecording = recording === c.id;
           const rowClash = clash?.id === c.id ? clash : null;
           return (
             <Fragment key={c.id}>
@@ -106,58 +75,25 @@ export function KeybindingsPage() {
                 id={`k-${c.id}`}
                 title={c.title}
                 value={
-                  <span className="hs-key-control">
-                    {c.id in overrides && !isRecording && (
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          resetBinding(c.id);
-                          setClash(null);
-                        }}
-                      >
-                        Reset
-                      </Button>
-                    )}
-                    {isRecording ? (
-                      <span className="hs-key-record">
-                        {held.length ? <Kbd>{displayCombo(held.join('+'))}</Kbd> : 'Press keys…'}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="hs-key-binding hs-tipwrap"
-                        data-set={combo ? 'true' : 'false'}
-                        onClick={() => {
-                          setClash(null);
-                          setRecording(c.id);
-                        }}
-                      >
-                        {combo ? <Kbd>{displayCombo(combo)}</Kbd> : 'Not set'}
-                        <Tip
-                          style={{ top: 'calc(var(--space) * 7)', right: 0 }}
-                          title="Press to change"
-                        />
-                      </button>
-                    )}
-                    {combo && !isRecording && (
-                      <span className="hs-key-remove hs-tipwrap">
-                        <IconButton
-                          size="sm"
-                          aria-label="Remove the shortcut"
-                          onClick={() => {
-                            setBinding(c.id, null);
-                            setClash(null);
-                          }}
-                        >
-                          <CloseGlyph size={12} />
-                        </IconButton>
-                        <Tip
-                          style={{ top: 'calc(var(--space) * 6.5)', right: 0 }}
-                          title="Remove the shortcut"
-                        />
-                      </span>
-                    )}
-                  </span>
+                  <KeyRecorder
+                    keys={combo ? displayCombo(combo) : null}
+                    read={(e) => ({
+                      combo: comboFromEvent(e),
+                      held: displayCombo(modifiersOf(e).join('+')),
+                    })}
+                    onRecord={(recorded) => record(c.id, recorded)}
+                    onStart={() => setClash(null)}
+                    {...(c.id in overrides && {
+                      onReset: () => {
+                        resetBinding(c.id);
+                        setClash(null);
+                      },
+                    })}
+                    onRemove={() => {
+                      setBinding(c.id, null);
+                      setClash(null);
+                    }}
+                  />
                 }
               />
               {rowClash && (

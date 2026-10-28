@@ -684,6 +684,13 @@ async fn boot(
         .clone();
     let notices = Arc::new(apps::notices::Notices::default());
     let emit = events.clone();
+    let triggers = Triggers::open(
+        data_root,
+        catalogue.clone(),
+        log.clone(),
+        Box::new(move |event| emit.emit(event)),
+    );
+    let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
         worker: worker.clone(),
         app_data_dir: data_root.join("app-data"),
@@ -716,19 +723,17 @@ async fn boot(
             accounts,
             peers: peers.clone(),
             notices: notices.clone(),
+            triggers: triggers.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
         },
     });
     started.hosts = Some(hosts.clone());
     sensors.set_backends(hosts.clone());
-    let triggers = Arc::new(Triggers::open(
-        data_root,
-        catalogue.clone(),
-        hosts.clone(),
-        log.as_ref(),
+    triggers.start(hosts.clone());
+    started.reactions = Some(react(
+        &events, &hosts, &catalogue, &store, &mcp, &index, &triggers,
     ));
-    started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp, &index));
     let ports = Ports {
         log: log.clone(),
         sessions: store.clone(),
@@ -1021,8 +1026,10 @@ fn react(
     store: &Arc<SessionStore>,
     mcp: &Arc<Mcp>,
     index: &Arc<Index>,
+    triggers: &Arc<Triggers>,
 ) -> Subscription {
     let index = index.clone();
+    let triggers = triggers.clone();
     let hosts = hosts.clone();
     let mcp = mcp.clone();
     let catalogue = catalogue.clone();
@@ -1030,6 +1037,8 @@ fn react(
     let enabled = Arc::new(Mutex::new(enabled_apps(&catalogue)));
     events.subscribe(move |event| match &**event {
         PlatformEvent::GrantChanged => {
+            let changed = triggers.clone();
+            tokio::spawn(async move { changed.grants_changed() });
             let hosts = hosts.clone();
             tokio::spawn(async move { hosts.grants_changed().await });
             let index = index.clone();
@@ -1065,6 +1074,8 @@ fn react(
             );
         }
         PlatformEvent::AppChanged { .. } => {
+            let changed = triggers.clone();
+            tokio::spawn(async move { changed.apps_changed() });
             let servers = mcp.clone();
             tokio::spawn(async move { servers.apps_changed().await });
             let index = index.clone();

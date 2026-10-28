@@ -150,11 +150,17 @@ function subscribe<A extends unknown[]>(channel: string, fn: (...args: A) => voi
 }
 
 const bridge = {
-  /** The apps' hotkeys and tray items, registered from the triggers the
-   *  page reads; answers the hotkeys another program holds. */
+  /** The apps' triggers this client hears, registered from the triggers
+   *  the page reads; answers the triggers it could not register, and
+   *  tells them again when the native helper's answer changes. */
   triggers: {
     set: (states: TriggerState[]): Promise<Unregistered[]> =>
       ipcRenderer.invoke('hs:triggers:set', states),
+    onUnregistered: (fn: (unregistered: Unregistered[]) => void): (() => void) =>
+      subscribe('hs:triggers:unregistered', fn),
+    /** Lets go of every hotkey while the person records keys, so the
+     *  keys reach the page, and registers them again after. */
+    suspend: (on: boolean): Promise<void> => ipcRenderer.invoke('hs:triggers:suspend', on),
   },
   /** The look the window wears, which the apps' notes over other programs
    *  wear too. */

@@ -540,7 +540,7 @@ impl Hosts {
                 .triggers
                 .iter()
                 .flatten()
-                .map(|t| t.name().to_string())
+                .map(|t| json!({ "name": t.name(), "kind": t.kind() }))
                 .collect::<Vec<_>>(),
         });
         let activation = tokio::time::timeout(

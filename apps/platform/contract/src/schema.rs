@@ -12,13 +12,16 @@ use serde_json::{Value, json};
 
 use crate::account::{AccountDirectory, AccountState};
 use crate::accounts::{AccountCredential, AccountListing, AppAccount};
-use crate::app::{AppRecord, Manifest, TriggerState};
+use crate::app::{
+    AlarmFire, AppRecord, DeviceFire, FolderFire, HotkeyFire, HotkeyKeys, InUseFire, Manifest,
+    ProgramFire, SystemFire, TriggerState,
+};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::backend::{
-    AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, IndexDocument, IndexHit, IndexPage,
-    ListenEvent, ModelListing, MountPath, OpenedSession, ProjectListing, SessionCreate,
-    SessionListing, SurfaceAnswer, ToolAnswer, TurnOutcome,
+    Alarm, AlarmRequest, AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, IndexDocument,
+    IndexHit, IndexPage, ListenEvent, ModelListing, MountPath, OpenedSession, ProjectListing,
+    SessionCreate, SessionListing, SurfaceAnswer, ToolAnswer, TurnOutcome,
 };
 use crate::catalogue::{
     AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketEntry,
@@ -415,6 +418,16 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<MentionResult>,
     SchemaGenerator::subschema_for::<SettingsPatch>,
     SchemaGenerator::subschema_for::<TriggerState>,
+    SchemaGenerator::subschema_for::<HotkeyKeys>,
+    SchemaGenerator::subschema_for::<HotkeyFire>,
+    SchemaGenerator::subschema_for::<InUseFire>,
+    SchemaGenerator::subschema_for::<ProgramFire>,
+    SchemaGenerator::subschema_for::<DeviceFire>,
+    SchemaGenerator::subschema_for::<SystemFire>,
+    SchemaGenerator::subschema_for::<AlarmFire>,
+    SchemaGenerator::subschema_for::<FolderFire>,
+    SchemaGenerator::subschema_for::<AlarmRequest>,
+    SchemaGenerator::subschema_for::<Alarm>,
     SchemaGenerator::subschema_for::<SensorsState>,
     SchemaGenerator::subschema_for::<SensorLogEntry>,
     SchemaGenerator::subschema_for::<ComputerReport>,

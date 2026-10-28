@@ -1,8 +1,12 @@
 /**
  * The window's part of the triggers: it reads the apps' triggers when it
- * attaches and when an app changes, has the main process register their
- * hotkeys and tray items, and keeps the list, with the hotkeys another
- * program holds, for each app's Settings page.
+ * attaches, when an app changes and when the person sets a hotkey's keys,
+ * has the main process register them, and keeps the list, with the
+ * triggers it could not register and why, which the main process also
+ * tells when the native helper's answer changes, for each app's Settings
+ * page. When the window leaves its platform, no trigger stays registered.
+ * A key press reads as the keys of a hotkey in Electron's accelerator
+ * words, for the page's key recorder.
  */
 import { useEffect, useState } from 'react';
 import type { PlatformEvent, TriggerState } from '@hearthscale/contract';
@@ -11,8 +15,12 @@ import type { PlatformState } from './platform.ts';
 
 export interface TriggersWindow {
   states: TriggerState[];
-  /** Why a hotkey is not registered, by `<app>/<name>`. */
+  /** Why a trigger is not registered, by `<app>/<name>`. */
   unregistered: Record<string, string>;
+}
+
+function byName(unregistered: { app: string; name: string; reason: string }[]) {
+  return Object.fromEntries(unregistered.map((u) => [`${u.app}/${u.name}`, u.reason]));
 }
 
 export function useTriggers({ platform }: { platform: PlatformState }): TriggersWindow {
@@ -20,28 +28,80 @@ export function useTriggers({ platform }: { platform: PlatformState }): Triggers
   const { subscribeTurn, daemon } = platform;
   const instance = daemon?.kind === 'running' ? daemon.instanceId : null;
 
+  useEffect(
+    () =>
+      window.hearthscale.triggers.onUnregistered((unregistered) =>
+        setHeld((held) => ({ ...held, unregistered: byName(unregistered) })),
+      ),
+    [],
+  );
+
   useEffect(() => {
     if (!instance) return;
     let current = true;
     const read = async () => {
       const states = await client.triggers.list();
+      if (!current) return;
       const unregistered = await window.hearthscale.triggers.set(states);
       if (!current) return;
-      setHeld({
-        states,
-        unregistered: Object.fromEntries(unregistered.map((u) => [`${u.app}/${u.name}`, u.reason])),
-      });
+      setHeld({ states, unregistered: byName(unregistered) });
     };
     const again = () => void read().catch(() => {});
     again();
     const off = subscribeTurn((event: PlatformEvent) => {
-      if (event.type === 'app.changed' || event.type === 'resync') again();
+      if (['app.changed', 'triggers.changed', 'resync'].includes(event.type)) again();
     });
     return () => {
       current = false;
       off();
+      void window.hearthscale.triggers.set([]);
     };
   }, [subscribeTurn, instance]);
 
   return held;
+}
+
+const MAC = window.hearthscale.platformName === 'darwin';
+
+/** The keys a hotkey may end with, by the code of the key pressed, in
+ *  Electron's accelerator words. */
+const NAMED_KEYS: Record<string, string> = {
+  Space: 'Space',
+  Tab: 'Tab',
+  Enter: 'Enter',
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  Insert: 'Insert',
+};
+
+function acceleratorKey(code: string): string | null {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
+  return NAMED_KEYS[code] ?? null;
+}
+
+/** A key press as the keys of a hotkey: the modifiers held and the key,
+ *  or null while only modifiers are down, with no modifier, or for a key
+ *  no hotkey ends with. */
+export function acceleratorOf(e: KeyboardEvent): { combo: string | null; held: string } {
+  const modifiers = [
+    e.ctrlKey && 'Control',
+    e.altKey && 'Alt',
+    e.shiftKey && 'Shift',
+    e.metaKey && (MAC ? 'Command' : 'Super'),
+  ].filter((word) => word !== false);
+  const key = acceleratorKey(e.code);
+  return {
+    combo: key && modifiers.length > 0 ? [...modifiers, key].join('+') : null,
+    held: modifiers.join('+'),
+  };
 }

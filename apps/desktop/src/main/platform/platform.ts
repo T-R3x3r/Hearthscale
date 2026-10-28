@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
+import type { SystemEvent } from '@hearthscale/contract';
 
 /** The argument the OS's start at sign-in carries, so the client knows
  *  such a start from one the person made. */
@@ -156,6 +157,9 @@ export interface Platform {
   markFromInternet(file: string): Promise<void>;
   /** Why a sense is not available here; null where it is. */
   senseReason(sense: Sense): string | null;
+  /** Why the client does not hear an event of the computer here; null
+   *  where it does. */
+  systemEventReason(event: SystemEvent): string | null;
   /** The text selected anywhere on the desktop, where the OS keeps it. */
   selection(): string;
   /** The person's locale for dates and numbers, with the first day of the

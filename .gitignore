@@ -46,11 +46,12 @@ target/
 # Electron build output
 apps/desktop/out/
 
-# The client's resources tree: the platform and the inference programs,
-# copied by tools/release/stage-resources.mjs. The committed part is the
-# icons, the colourways and the fonts.
+# The client's resources tree: the platform, the inference programs and
+# the native helper, copied by tools/release/stage-resources.mjs. The
+# committed part is the icons, the colourways and the fonts.
 apps/desktop/resources/hearthp
 apps/desktop/resources/inference
+apps/desktop/resources/helper
 
 electron.vite.config.*.mjs
 apps/landing/docs/last-updated.json

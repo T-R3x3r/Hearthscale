@@ -6,6 +6,8 @@ import {
   type EnvironmentKind,
   type Manifest,
   type MarketPackageEntry,
+  type ProgramEvent,
+  type SystemEvent,
   type Uses,
   type ViewPermission,
 } from '@hearthscale/contract';
@@ -82,6 +84,23 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   tool_search: 'Finds tools of other apps and connectors',
   tool_call: 'Calls tools of other apps and connectors',
   workspace_open: 'Opens apps beside the conversation',
+};
+
+const PROGRAM_EVENT_WORDS: Record<ProgramEvent, string> = {
+  start: 'starts',
+  end: 'ends',
+  front: 'comes to the front',
+};
+
+const SYSTEM_EVENT_WORDS: Record<SystemEvent, string> = {
+  idle: 'you leave the computer idle',
+  active: 'you come back to the computer',
+  lock: 'you lock the computer',
+  unlock: 'you unlock the computer',
+  sleep: 'the computer goes to sleep',
+  wake: 'the computer wakes',
+  power: 'the computer moves between mains and battery power',
+  network: 'the computer goes online or offline',
 };
 
 /** The titles of what the facts name by id; a listing names no kind of
@@ -249,11 +268,40 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   const asks = values('ask').map((kind) => titles.asks[kind] ?? kind);
   if (asks.length > 0) lines.push(`Asks you in its own ${noun('card', asks)}: ${quoted(asks)}`);
   const triggers = values('trigger');
-  for (const keys of values('hotkey', triggers)) {
-    lines.push(`Starts when you press ${keys} in any program`);
+  for (const fact of values('hotkey', triggers)) {
+    const [keys = '', hold] = fact.split(':');
+    const pressed = keys === '-' ? 'keys you set' : keys;
+    lines.push(
+      hold === 'hold'
+        ? `Starts when you hold down ${pressed} in any program, and hears when you let go`
+        : `Starts when you press ${pressed} in any program`,
+    );
   }
   for (const title of values('tray', triggers)) lines.push(`Adds "${title}" to the tray`);
   if (triggers.includes('inbound')) lines.push('Takes calls from programs on this computer');
+  if (triggers.includes('time')) lines.push('Starts at times it sets');
+  if (triggers.includes('folder')) lines.push('Starts when files change in folders it can reach');
+  for (const devices of values('device-in-use', triggers)) {
+    lines.push(
+      `Starts when another program starts or stops using your ${either(devices.split(','))}`,
+    );
+  }
+  for (const fact of values('program', triggers)) {
+    const [events = '', programs = ''] = fact.split(':');
+    const which = programs === '*' ? 'any program' : either(programs.split(','));
+    const what = events.split(',').map((e) => PROGRAM_EVENT_WORDS[e as ProgramEvent] ?? e);
+    lines.push(`Starts when ${which} ${either(what)}`);
+  }
+  for (const filters of values('device', triggers)) {
+    const devices = filters
+      .split(',')
+      .map((f) => (f.includes(':') ? f : `any device of vendor ${f}`));
+    lines.push(`Starts when you connect or remove ${either(devices)}`);
+  }
+  for (const events of values('system', triggers)) {
+    const what = events.split(',').map((e) => SYSTEM_EVENT_WORDS[e as SystemEvent] ?? e);
+    lines.push(`Starts when ${either(what)}`);
+  }
   return [...new Set(lines)];
 }
 
@@ -288,6 +336,13 @@ function listed(items: string[]): string {
   return items.length === 1
     ? items[0]!
     : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/** Choices as a sentence reads them: "a", "a or b", "a, b or c". */
+function either(items: string[]): string {
+  return items.length === 1
+    ? items[0]!
+    : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
 }
 
 /** Titles in quotation marks, as a sentence reads them. */

@@ -12,6 +12,7 @@ use apps::capabilities::Capabilities;
 use apps::catalogue::Catalogue;
 use apps::readers::Readers;
 use apps::settings::AppSettings;
+use apps::triggers::WatchPlace;
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::secrets::KeychainStore;
@@ -23,7 +24,7 @@ use contract::app::{Manifest, ModelKind, Placement, Schemed, SurfaceDeclaration,
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
 use contract::backend::{
-    AppListing, IndexDocument, ModelListing, NoticeAction, NoticeOpen, OpenedSession,
+    AlarmRequest, AppListing, IndexDocument, ModelListing, NoticeAction, NoticeOpen, OpenedSession,
     ProjectListing, SessionListing,
 };
 use contract::catalogue::Mount;
@@ -106,6 +107,8 @@ pub struct Deps {
     pub peers: Arc<Peers>,
     /// The notices the apps showed, whose buttons call them.
     pub notices: Arc<apps::notices::Notices>,
+    /// The triggers: the alarms and the folder watches a backend keeps.
+    pub triggers: Arc<apps::triggers::Triggers>,
     pub emit: Emit,
     /// The harness, once it started: it runs the turns a backend's
     /// sessions post.
@@ -900,6 +903,51 @@ impl Hosts {
                 needs(manifest, Uses::Index)?;
                 let place = in_mount(running, &params, false)?;
                 Ok(Value::Bool(deps.index.unwatch(app, &place)?))
+            }
+            "alarms.set" => {
+                let request: AlarmRequest = serde_json::from_value(params)
+                    .map_err(|e| format!("an alarm is {{ trigger, at?, every?, data? }}: {e}"))?;
+                serde_json::to_value(deps.triggers.alarm_set(app, request)?)
+                    .map_err(|e| e.to_string())
+            }
+            "alarms.clear" => Ok(Value::Bool(
+                deps.triggers.alarm_clear(app, str_of(&params, "id")?)?,
+            )),
+            "alarms.list" => {
+                serde_json::to_value(deps.triggers.alarm_list(app)).map_err(|e| e.to_string())
+            }
+            "triggers.watch" => {
+                let trigger = str_of(&params, "name")?;
+                let place = in_mount(running, &params, false)?;
+                let root = str_of(&params, "root")?;
+                let mount = running
+                    .mounts
+                    .iter()
+                    .find(|m| m.handle == root)
+                    .map(|m| m.path.clone())
+                    .ok_or_else(|| format!("\"{root}\" is not a mount of this app"))?;
+                deps.triggers.watch(
+                    app,
+                    trigger,
+                    WatchPlace {
+                        root: root.to_string(),
+                        mount,
+                        place,
+                    },
+                )?;
+                Ok(Value::Null)
+            }
+            "triggers.unwatch" => {
+                let trigger = str_of(&params, "name")?;
+                let place = match params.get("root") {
+                    Some(_) => Some(in_mount(running, &params, false)?),
+                    None => None,
+                };
+                Ok(Value::Bool(deps.triggers.unwatch(
+                    app,
+                    trigger,
+                    place.as_deref(),
+                )))
             }
             "handoff" => self.handoff(running, &params, call).await,
             "capture.start" => {

@@ -1,5 +1,5 @@
-// Copies the platform and the inference programs into
-// `apps/desktop/resources` — the tree the client reads at
+// Copies the platform, the inference programs and the client's native
+// helper into `apps/desktop/resources` — the tree the client reads at
 // `process.resourcesPath` once installed, and from the repository while a
 // development run has no `resources` of its own.
 //
@@ -96,6 +96,12 @@ function stagePlatform(into) {
 }
 
 stagePlatform(join(resources, 'hearthp'));
+const helper = join(resources, 'helper');
+mkdirSync(helper, { recursive: true });
+copyFileSync(
+  join(releaseOf('helper'), `hearthscale-helper${EXE}`),
+  join(helper, `hearthscale-helper${EXE}`),
+);
 const inference = join(resources, 'inference');
 mkdirSync(inference, { recursive: true });
 copyFileSync(join(releaseOf('inference'), `hearthd${EXE}`), join(inference, `hearthd${EXE}`));

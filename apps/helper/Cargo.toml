@@ -1,0 +1,45 @@
+# Own workspace so the repo's other Cargo workspaces do not pull this crate
+# in and this crate does not inherit their lockfiles.
+[workspace]
+
+[package]
+name = "hearthscale-helper"
+version = "0.0.1"
+edition = "2024"
+publish = false
+description = "The Hearthscale client's native helper: the system hooks of the apps' triggers"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+  "Wdk_System_SystemInformation",
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Devices_HumanInterfaceDevice",
+  "Win32_Devices_Properties",
+  "Win32_Devices_Usb",
+  "Win32_Foundation",
+  "Win32_Media_Audio",
+  "Win32_Media_MediaFoundation",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Variant",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+# The `implement` macro, which writes a COM object, names this crate.
+windows-core = "0.62.2"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

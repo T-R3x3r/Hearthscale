@@ -191,6 +191,11 @@ apps/
                each fenced process as a sandbox account; the platform's
                fence links it, and the platform's build places `srt-win.exe`
                beside `hearthp`.
+  helper/      The client's native helper `hearthscale-helper` — its own
+               Cargo workspace. The client starts it and talks to it over
+               stdio, one JSON object per line, for the system hooks of the
+               apps' triggers: held hotkeys, programs, devices in use and
+               devices connected.
   api/         Express — the cloud service: sign-in and the account, the
                device directory and link approval, the Marketplace's
                registry, scan, verified builds and catalogue, the enterprise
@@ -236,10 +241,10 @@ have already cost a day. A stale note is worse than none.
 
 ## Commands
 
-**Five workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
+**Six workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
 `apps/installer/ui` and `packages/*`. `apps/inference`, `apps/installer`,
-`apps/platform` and `apps/srt-win` are **separate Cargo workspaces** that no
-pnpm command touches.
+`apps/platform`, `apps/srt-win` and `apps/helper` are **separate Cargo
+workspaces** that no pnpm command touches.
 
 ```
 pnpm install
@@ -265,7 +270,11 @@ cd apps/inference && cargo check --workspace
 cd apps/installer && cargo check
 cd apps/platform && cargo build --release
 cd apps/srt-win && cargo check
+cd apps/helper && cargo build --release
 ```
+
+The dev client starts the helper from `apps/helper/target/release`, and its
+`dev` script builds it.
 
 The contract pipeline, from the Rust types to JSON Schema and TypeScript,
 writes `packages/contract/src/platform.ts`,
@@ -281,7 +290,8 @@ The integration tests run from their own folder, against those builds: see
 The inference daemon runs inside the Server shell, so a change to it needs
 a release build of `hearthscale-server` copied into
 `apps/desktop/resources/inference` before the dev desktop shows it
-(`tools/release/stage-resources.mjs`, which stages the platform too).
+(`tools/release/stage-resources.mjs`, which stages the platform and the
+helper too).
 
 The installer's window can be worked on without installing anything: its
 `preview` feature rehearses every step on a clock, and the window loads the

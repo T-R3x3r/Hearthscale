@@ -44,8 +44,10 @@ apps/        the manifest read and checked against the generated schema
              and the checks that are code, the consent facts, the
              catalogue of installed folders and dev-links with its folder
              watch and its lifecycle, the capability bus, settings,
-             projects, readers, the triggers with their holders and
-             inbound secrets in `triggers.json`, the Marketplace's
+             projects, readers, the triggers with their holders, the
+             person's keys and the inbound secrets in `triggers.json`,
+             their alarms in `alarms.json` and folder watches in
+             `folder-watches.json`, the Marketplace's
              client, the calls a window makes of the apps' tools, file
              opens and deep links, and their routes; what it reaches of
              the backends and of the MCP side are two traits the JS host

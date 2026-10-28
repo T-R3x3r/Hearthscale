@@ -152,9 +152,10 @@ See [Share tools](/docs/developers/apps/capabilities).
 
 ## Triggers (`triggers`) {#triggers}
 
-The events that start the app's backend: a hotkey in any program, a tray item,
-or a call from a program on this computer. Each is a line of the enable
-card. See [Triggers](/docs/developers/apps/triggers).
+The events that start the app's backend, each with a `name` and a `kind`:
+`hotkey`, `tray`, `time`, `folder`, `device-in-use`, `program`, `device`,
+`system` or `inbound`. Each is a line of the enable card. See
+[Triggers](/docs/developers/apps/triggers) for the fields of each kind.
 
 ## Platform APIs (`uses`) {#what-the-backend-and-the-views-call}
 

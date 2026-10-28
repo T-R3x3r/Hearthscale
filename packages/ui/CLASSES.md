@@ -507,10 +507,11 @@ the controls below a 470px card width without changing other settings layouts.
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
 - `.hs-connector-unattached` — the words on a connector's row while no app has it attached.
 - `.hs-skill-text` — a skill's own text on its settings page.
-- `.hs-key-control` — a shortcut's controls on the Keybindings page: `.hs-key-binding`,
-  the press that holds its key and starts the recorder (`data-set` is `false` for a
-  shortcut not set), `.hs-key-record`, the recorder, and `.hs-key-remove`, the remove
-  mark; `.hs-key-clash` is the line that names a key another shortcut holds.
+- `.hs-key-control` — a `KeyRecorder`'s controls, on the Keybindings page and an app's
+  hotkeys: `.hs-key-binding`, the press that holds its keys and starts the recorder
+  (`data-set` is `false` for keys not set), `.hs-key-record`, the recorder, and
+  `.hs-key-remove`, the remove mark; `.hs-key-clash` is the line that names a key another
+  shortcut holds.
 - `.hs-provider-title` — a provider's name behind its mark; `.hs-provider-offer` and
   `.hs-provider-offer-name`, a computer on the account the Providers page offers to add,
   and its name.

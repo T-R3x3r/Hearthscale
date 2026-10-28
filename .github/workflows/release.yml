@@ -161,6 +161,12 @@ jobs:
         working-directory: apps/platform
         run: cargo build --release
 
+      # The client's native helper, which the client starts from its
+      # resources.
+      - name: The native helper
+        working-directory: apps/helper
+        run: cargo build --release
+
       - run: pnpm --filter @hearthscale/desktop build
 
       # The documentation the client carries for its Help.
@@ -210,7 +216,8 @@ jobs:
         working-directory: apps/inference/shell
         run: cargo tauri build
 
-      # The client carries the platform and the Server bundle, so the staging
+      # The client carries the platform, the native helper and the Server
+      # bundle, so the staging
       # that copies them out of the Cargo target directory follows the builds
       # that write them.
       - name: Stage the client's resources
@@ -230,14 +237,14 @@ jobs:
               res="build-output/win-unpacked/resources"
               own=(tray.ico tray-sensing.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
                    ../bin/hearthscale.cmd ../bin/hearthd.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
-                   hearthp/esbuild.exe hearthp/srt-win.exe)
+                   hearthp/esbuild.exe hearthp/srt-win.exe helper/hearthscale-helper.exe)
               programs=()
               ;;
             Linux)
               res="build-output/linux-unpacked/resources"
               own=(tray.png tray@2x.png tray-sensing.png tray-sensing@2x.png)
               programs=(bin/hearthscale bin/hearthd hearthp/hearthp hearthp/hearthscale-jshost hearthp/esbuild
-                        inference/hearthd inference/hearthscale-server)
+                        inference/hearthd inference/hearthscale-server helper/hearthscale-helper)
               ;;
           esac
           for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts docs/manifest.json \

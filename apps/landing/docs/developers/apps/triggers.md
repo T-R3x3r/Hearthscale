@@ -1,18 +1,21 @@
 ---
-title: Start the app from a hotkey, the tray or a script
-description: Name the events that start your app's backend, a hotkey in any program, a tray item or a call from a program on this computer, and hand what they bring to an agent.
+title: Start the app from a hotkey, a time, a folder or an event
+description: Name the events that start your app's backend, a hotkey, a tray item, an alarm, a folder change, a program, a device or a call from a script, and hand what they bring to an agent.
 ---
 
 A trigger starts the app's backend when it is not running and calls the
-handler the backend registered for it. A package that declares triggers needs
-a `backend.js`: packing and the Marketplace refuse one without it. The enable
-card lists every trigger, such as **Starts when you press
-CommandOrControl+Shift+Space in any program**.
+handler the backend registered for it, with the data of the trigger's kind.
+A package that declares triggers needs a `backend.js`: packing and the
+Marketplace refuse one without it. The enable card lists every trigger, such
+as **Starts when you press CommandOrControl+Shift+Space in any program**.
 
 ```json title="app.json"
 "triggers": [
-  { "name": "dictate", "kind": "hotkey", "keys": "CommandOrControl+Shift+Space" },
+  { "name": "dictate", "kind": "hotkey", "keys": "CommandOrControl+Shift+Space", "hold": true },
   { "name": "record", "kind": "tray", "title": "Start recording" },
+  { "name": "reminder", "kind": "time" },
+  { "name": "inbox", "kind": "folder" },
+  { "name": "meeting", "kind": "device-in-use", "devices": ["microphone"] },
   { "name": "webhook", "kind": "inbound" }
 ]
 ```
@@ -20,38 +23,194 @@ CommandOrControl+Shift+Space in any program**.
 ```javascript
 module.exports = {
   activate(ctx) {
-    ctx.triggers.on('dictate', () => startDictation());
+    ctx.triggers.on('dictate', ({ phase }) =>
+      phase === 'pressed' ? startDictation() : stopDictation(),
+    );
     ctx.triggers.on('record', () => startRecording());
+    ctx.triggers.on('reminder', ({ alarm, data }) => remind(data));
+    ctx.triggers.on('inbox', ({ root, path, change }) => file(root, path, change));
+    ctx.triggers.on('meeting', ({ inUse }) => (inUse ? offerNotes() : null));
     ctx.triggers.on('webhook', (data) => handle(data));
   },
 };
 ```
 
+The handler's second argument is `{ kind }`. Each trigger has a `name` of its
+own in the manifest, of lowercase letters, digits and dashes.
+
 ## Kinds {#kinds}
 
-| `kind`    | Fields                                                                 | When it fires                                    |
-| --------- | ---------------------------------------------------------------------- | ------------------------------------------------ |
-| `hotkey`  | `keys`: a combination with at least one modifier, as Electron names it | The user presses the keys in any program.        |
-| `tray`    | `title`: the item's words, at most 60 characters                       | The user chooses the item in the tray's menu.    |
-| `inbound` |                                                                        | A program on this computer posts to its address. |
+| `kind`          | Fields                                                  | When it fires                                                                   | Data                                                              |
+| --------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `hotkey`        | `keys`, `hold`: both optional                           | The user presses the keys in any program.                                       | `{ phase: 'pressed' }`; with `hold`, also `'released'`            |
+| `tray`          | `title`: the item's words, at most 60 characters        | The user chooses the item in the tray's menu.                                   | `null`                                                            |
+| `time`          |                                                         | An alarm the backend set comes due. See [Alarms](#alarms).                      | `{ alarm, data? }`                                                |
+| `folder`        |                                                         | A file changes in a place the backend watches. See [Watch a folder](#folder).   | `{ root, path, change, many? }`                                   |
+| `device-in-use` | `devices`: `microphone`, `camera`                       | Another program starts or stops using the device.                               | `{ device, inUse }`                                               |
+| `program`       | `events`: `start`, `end`, `front`; `programs`: optional | A program starts, ends or comes to the front.                                   | `{ event, program }`                                              |
+| `device`        | `filters`: `{ vendorId, productId? }`                   | A USB or HID device that a filter names is connected or removed.                | `{ event: 'connected' \| 'removed', vendorId, productId, name? }` |
+| `system`        | `events`; `idleSeconds` with `idle` or `active`         | The computer goes idle, locks, sleeps, changes power or network.                | `{ event, power?, online? }`                                      |
+| `inbound`       |                                                         | A program on this computer posts to its address. See [Inbound calls](#inbound). | The JSON body, or `null`                                          |
 
-Each trigger has a `name` of its own in the manifest, of lowercase letters,
-digits and dashes. The tray's menu shows an item as the app's name and its
-`title`, such as **Notes: Start recording**. Hotkeys and tray items work while
-the Hearthscale desktop app runs.
+Hotkeys, tray items, devices in use, programs, devices and system events
+work while the Hearthscale desktop app runs on the user's computer, as far
+as [its system lets it](#systems). Alarms, folder changes and inbound calls
+need only the platform. The app's settings page lists each trigger and says
+when one is not active, and why.
 
-`keys` names modifiers such as `CommandOrControl`, `Control`, `Alt`, `Shift`
-and `Super`, then one key: a capital letter, a digit, `F1` to `F24`, `Space`, `Tab`,
-`Enter`, an arrow, `Home`, `End`, `PageUp`, `PageDown`, `Escape`,
-`Backspace`, `Delete`, `Insert` or `Plus`. A hotkey takes its keys from
-every program, so the manifest check refuses keys other programs need: a
-combination with no modifier but `Shift` or `AltGr`, which types text, and
-the keys that edit text or switch and close windows, such as `Control+C`,
-`Control+V`, `Control+Z`, `Control+A`, `Alt+Tab` and `Alt+F4`, with
-`Command` or `Super` as well as with `Control`. When two apps name the same
-keys, the app that held them first keeps them. `CommandOrControl+K` and
-`Control+K` are the same keys on Windows and Linux. The app's settings page
-says when its hotkey is not active, and why.
+### Hotkeys {#hotkeys}
+
+`keys` names the keys the hotkey starts with: modifiers such as
+`CommandOrControl`, `Control`, `Alt`, `Shift` and `Super`, then one key: a
+capital letter, a digit, `F1` to `F24`, `Space`, `Tab`, `Enter`, an arrow,
+`Home`, `End`, `PageUp`, `PageDown`, `Escape`, `Backspace`, `Delete`,
+`Insert` or `Plus`. The user can record other keys for the hotkey on the
+app's settings page, and reset them to yours. A hotkey without `keys` has
+none until the user sets some.
+
+A hotkey takes its keys from every program, so the manifest check and the
+settings page refuse keys other programs need: a combination with no
+modifier but `Shift` or `AltGr`, which types text, and the keys that edit
+text or switch and close windows, such as `Control+C`, `Control+V`,
+`Control+Z`, `Control+A`, `Alt+Tab` and `Alt+F4`, with `Command` or `Super`
+as well as with `Control`. When two hotkeys hold the same keys, the one that
+held them first keeps them. `CommandOrControl+K` and `Control+K` are the
+same keys on Windows and Linux.
+
+A hotkey with `"hold": true` fires `pressed` when the keys go down and
+`released` when they come up, for push-to-talk. Any other hotkey fires only
+`pressed`.
+
+### Programs, devices and the computer {#events}
+
+A `program` trigger names program file names in `programs`, such as
+`zoom.exe`, compared without case; without `programs` it hears every
+program. `front` fires when a window of the program comes to the front.
+
+A `device` trigger's filters name USB and HID ids as four lowercase hex
+digits, such as `{ "vendorId": "046d", "productId": "c52b" }`; a filter
+without `productId` names every device of the vendor.
+
+A `system` trigger hears these `events`: `idle` after `idleSeconds` with no
+input, and `active` when input comes back, both of which need
+`idleSeconds` (1 to 86400); `lock` and `unlock`; `sleep` and `wake`;
+`power`, with `power: 'ac' | 'battery'`; and `network`, with `online`.
+
+### What works on which system {#systems}
+
+| `kind`                      | Windows | macOS | Linux                                    |
+| --------------------------- | ------- | ----- | ---------------------------------------- |
+| `hotkey` without `hold`     | Yes     | Yes   | Yes                                      |
+| `hotkey` with `hold`        | Yes     | No    | No                                       |
+| `tray`                      | Yes     | Yes   | Yes                                      |
+| `device-in-use`             | Yes     | No    | No                                       |
+| `program`                   | Yes     | No    | No                                       |
+| `device`                    | Yes     | No    | No                                       |
+| `system`                    | Yes     | Yes   | Yes, but not `lock`, `unlock` or `power` |
+| `time`, `folder`, `inbound` | Yes     | Yes   | Yes                                      |
+
+Where a trigger does not work, the app's settings page shows it as not
+active, with the reason. A `system` trigger that names an event the system
+does not tell is not active at all.
+
+On Windows:
+
+- A held hotkey takes its keys from every program, as a hotkey without
+  `hold` does. Keys that another program already holds make it not active.
+- `start` and `end` are read once a second, so a program that runs for less
+  than a second can go unseen. One launch can start more than one process
+  of a program, and each fires `start`.
+- `front` fires when a window of another program than the last one comes
+  to the front.
+- Hearthscale's own programs, the desktop app, the platform and its
+  workers, the native helper and the Server, fire no `program` trigger,
+  and their use of the microphone or the camera fires no `device-in-use`
+  trigger. A command an app runs fires like any other program.
+- The microphone is in use while another program records from any
+  microphone. The camera is in use while another program streams from any
+  camera.
+- A `device` trigger hears USB devices, and HID devices that are not on
+  USB, such as Bluetooth keyboards. `name` is the product name the device
+  reports, when it reports one.
+- `idle`, `active`, `power` and `network` are read once a second.
+
+## Alarms {#alarms}
+
+With a `time` trigger, the backend sets alarms with `ctx.alarms`. The
+platform keeps them across restarts and fires each at its time, starting
+the backend when it is stopped. A time that passed while the computer slept
+or Hearthscale was stopped fires once, soon after the computer wakes or
+Hearthscale starts.
+
+```javascript
+const alarm = await ctx.alarms.set({
+  trigger: 'reminder',
+  at: new Date(Date.now() + 60 * 60 * 1000),
+  data: { note: 'Stand up' },
+});
+await ctx.alarms.set({ trigger: 'reminder', every: 30, data: { note: 'Drink water' } });
+const alarms = await ctx.alarms.list();
+await ctx.alarms.clear(alarm.id);
+```
+
+| Field     | Value                                                                                    |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `trigger` | A `time` trigger of the manifest.                                                        |
+| `at`      | The first time: a `Date`, or an ISO time with its offset. In the past, it fires at once. |
+| `every`   | Minutes, a whole number from 1 to 527040. The alarm repeats on a fixed schedule.         |
+| `data`    | Any JSON of at most 4 KiB, which the alarm fires with.                                   |
+
+An alarm needs `at`, `every` or both; with `every` alone it first fires
+`every` minutes from now. An alarm with `every` comes due at its first time
+plus whole multiples of `every` minutes: after a time missed while the
+computer slept or Hearthscale was stopped, it fires once and goes on at the
+next time of the same schedule. An alarm without `every` goes once it
+fired.
+`set` returns the alarm, `{ id, trigger, at, every?, data? }`, with `at` the
+next time it fires, in UTC; `list` returns the app's alarms, the soonest
+first; `clear` returns whether there was such an alarm. An app keeps at most
+1000 alarms. Its alarms go when the user disables or removes it. While the
+app cannot run, as while an update waits for the user's review, its alarms
+wait and fire once it can.
+
+## Watch a folder {#folder}
+
+With a `folder` trigger, the backend names the places it watches, a folder
+or a file inside one of its mounts: the app's `data` folder, or a folder or
+file the user granted.
+
+```javascript
+await ctx.triggers.watch('inbox', { root: 'data', path: 'incoming' });
+ctx.triggers.on('inbox', async ({ root, path, change }) => {
+  if (change !== 'removed') await importFile({ root, path });
+});
+// later
+await ctx.triggers.unwatch('inbox', { root: 'data', path: 'incoming' });
+```
+
+Changes are gathered until they stand still for 300 ms, or for at most
+3 seconds, and then each path that changed fires once. `path` is the path
+inside the mount, and `change` is `created` (made or moved in), `changed` or
+`removed` (removed or moved out); a file made and removed again fires
+nothing. When more than 100 paths changed in one gathering, as during a
+large copy, one change stands for them all: `{ root, path, change:
+'changed', many: true }`, with `path` the watched place; read the folder
+again to find what changed.
+
+A folder is watched with everything in it, but a watch follows no link or
+junction: a change that lies outside the watched place by its real path
+does not fire.
+
+The platform keeps a watch while the backend is stopped and across
+restarts, so a change starts the backend; asking again for a place already
+watched changes nothing. A watch ends when the backend calls `unwatch`, when
+the user takes back the folder, when the app is disabled or removed, or when
+a link or junction now leads the watched place out of its mount. While the
+app cannot run, as while an update waits for the user's review, changes do
+not fire. `unwatch` with no place ends every watch of the trigger. An app
+keeps at most 64 watches.
+
+Writes the backend makes to a watched place fire the trigger too.
 
 ## Inbound calls {#inbound}
 

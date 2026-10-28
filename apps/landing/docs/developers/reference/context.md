@@ -39,7 +39,7 @@ SHA-512), `atob`, `btoa` and `console`. The engine's own `Intl`, with the
 data of every locale, `Temporal` and `WebAssembly` are there too.
 
 A timer longer than 2,147,483,647 ms (about 24.8 days) fires at once, and a
-timer runs late when the computer slept. Use a trigger for a time far ahead.
+timer runs late when the computer slept. Use an [alarm](/docs/developers/apps/triggers#alarms) for a time far ahead.
 
 Node built-ins, additional file imports, `fetch`, `Buffer`, `process` and
 streams are unavailable. Use `ctx.net` and `Uint8Array`.
@@ -94,26 +94,28 @@ the file's name as its path.
 
 ## Assets, store, secrets and accounts {#assets-and-state}
 
-| Member                                                                               | Needs                      | What it does                                                                                                        |
-| ------------------------------------------------------------------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `ctx.assets.get(id, range?)`                                                         |                            | `{ bytes, mediaType }` of an asset that the app or one of its conversations holds, or a `{ offset, length }` slice. |
-| `ctx.assets.put(bytes, mediaType, name?)`                                            |                            | Stores bytes or text and returns the asset id.                                                                      |
-| `ctx.assets.import(path, mediaType)`                                                 | `roots`                    | Copies a file out of a mount into the store.                                                                        |
-| `ctx.assets.release(id)`                                                             |                            | Drops the app's reference to the asset.                                                                             |
-| `ctx.store.get(key)`, `set`, `delete`                                                | `store`                    | The app's JSON values, which its views share. `null` for a key never set.                                           |
-| `ctx.index.put(document)`, `remove(source)`                                          | `index`                    | The app's documents in the shared index. See [Search](/docs/developers/apps/search).                                |
-| `ctx.index.search(query, limit?)`                                                    | `index`                    | The passages that best answer the query, best first; ten unless you pass `limit`.                                   |
-| `ctx.index.watch(path)`, `unwatch(path)`                                             | `index`                    | Keeps the text files at or under a mount path in the index.                                                         |
-| `ctx.capture.start(source, options?)`, `stop(capture)`, `on('chunk' \| 'ended', fn)` | `capture.*`                | Sound or pictures of the user's computer. See [Capture](/docs/developers/apps/sensors).                             |
-| `ctx.desktop.context()`, `watch()`, `unwatch()`, `on('change' \| 'ended', fn)`       | `desktop.context`          | What other programs show.                                                                                           |
-| `ctx.desktop.type(text)`, `paste(text)`, `keys(keys)`                                | `desktop.actions`          | Types into the program in front.                                                                                    |
-| `ctx.overlay.show(note)`, `hide()`                                                   | `desktop.overlay`          | One note over other programs. See [Capture](/docs/developers/apps/sensors#overlay).                                 |
-| `ctx.triggers.on(name, fn)`                                                          | `triggers` in the manifest | Calls `fn` with the trigger's data. See [Triggers](/docs/developers/apps/triggers).                                 |
-| `ctx.handoff(request)`                                                               | `sessions`                 | One turn of an agent on what the app hands it. See [Hand off](/docs/developers/apps/triggers#handoff).              |
-| `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)`                          | `secrets`                  | The keychain. `null` for a name never set.                                                                          |
-| `ctx.accounts.list()`                                                                | `accounts` in the manifest | The user's accounts attached to the app. See [Use the user's accounts](/docs/developers/apps/accounts).             |
-| `ctx.accounts.add(provider)`                                                         | `accounts` in the manifest | Asks the user for an account of that kind, only inside a call a user's click started. The account, or `null`.       |
-| `ctx.accounts.credential(id)`                                                        | `accounts` in the manifest | `{ kind: 'oauth', accessToken }`, refreshed past half its lifetime, or `{ kind: 'fields', fields }`.                |
+| Member                                                                               | Needs                      | What it does                                                                                                                 |
+| ------------------------------------------------------------------------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.assets.get(id, range?)`                                                         |                            | `{ bytes, mediaType }` of an asset that the app or one of its conversations holds, or a `{ offset, length }` slice.          |
+| `ctx.assets.put(bytes, mediaType, name?)`                                            |                            | Stores bytes or text and returns the asset id.                                                                               |
+| `ctx.assets.import(path, mediaType)`                                                 | `roots`                    | Copies a file out of a mount into the store.                                                                                 |
+| `ctx.assets.release(id)`                                                             |                            | Drops the app's reference to the asset.                                                                                      |
+| `ctx.store.get(key)`, `set`, `delete`                                                | `store`                    | The app's JSON values, which its views share. `null` for a key never set.                                                    |
+| `ctx.index.put(document)`, `remove(source)`                                          | `index`                    | The app's documents in the shared index. See [Search](/docs/developers/apps/search).                                         |
+| `ctx.index.search(query, limit?)`                                                    | `index`                    | The passages that best answer the query, best first; ten unless you pass `limit`.                                            |
+| `ctx.index.watch(path)`, `unwatch(path)`                                             | `index`                    | Keeps the text files at or under a mount path in the index.                                                                  |
+| `ctx.capture.start(source, options?)`, `stop(capture)`, `on('chunk' \| 'ended', fn)` | `capture.*`                | Sound or pictures of the user's computer. See [Capture](/docs/developers/apps/sensors).                                      |
+| `ctx.desktop.context()`, `watch()`, `unwatch()`, `on('change' \| 'ended', fn)`       | `desktop.context`          | What other programs show.                                                                                                    |
+| `ctx.desktop.type(text)`, `paste(text)`, `keys(keys)`                                | `desktop.actions`          | Types into the program in front.                                                                                             |
+| `ctx.overlay.show(note)`, `hide()`                                                   | `desktop.overlay`          | One note over other programs. See [Capture](/docs/developers/apps/sensors#overlay).                                          |
+| `ctx.triggers.on(name, fn)`                                                          | `triggers` in the manifest | Calls `fn` with the trigger's data. See [Triggers](/docs/developers/apps/triggers).                                          |
+| `ctx.triggers.watch(name, { root, path? })`, `unwatch(name, at?)`                    | a `folder` trigger         | Fires the trigger when a file at or under a mount path changes. See [Watch a folder](/docs/developers/apps/triggers#folder). |
+| `ctx.alarms.set({ trigger, at?, every?, data? })`, `clear(id)`, `list()`             | a `time` trigger           | Alarms the platform keeps and fires, also while the backend is stopped. See [Alarms](/docs/developers/apps/triggers#alarms). |
+| `ctx.handoff(request)`                                                               | `sessions`                 | One turn of an agent on what the app hands it. See [Hand off](/docs/developers/apps/triggers#handoff).                       |
+| `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)`                          | `secrets`                  | The keychain. `null` for a name never set.                                                                                   |
+| `ctx.accounts.list()`                                                                | `accounts` in the manifest | The user's accounts attached to the app. See [Use the user's accounts](/docs/developers/apps/accounts).                      |
+| `ctx.accounts.add(provider)`                                                         | `accounts` in the manifest | Asks the user for an account of that kind, only inside a call a user's click started. The account, or `null`.                |
+| `ctx.accounts.credential(id)`                                                        | `accounts` in the manifest | `{ kind: 'oauth', accessToken }`, refreshed past half its lifetime, or `{ kind: 'fields', fields }`.                         |
 
 ## Network and programs
 

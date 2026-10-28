@@ -8,6 +8,9 @@
  */
 import type {
   AccountCredential,
+  Alarm,
+  AlarmFire,
+  AlarmRequest,
   AppAccount,
   AppAnswer,
   AppEvent,
@@ -26,14 +29,18 @@ import type {
   DbChange,
   DbParams,
   DesktopContext,
+  DeviceFire,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
+  FolderFire,
   HostSlot,
   HostSlotKind,
   HostSlotNotification,
+  HotkeyFire,
   IndexDocument,
   IndexHit,
+  InUseFire,
   Job,
   JobOutput,
   JobProgress,
@@ -51,6 +58,7 @@ import type {
   OpenedSession,
   Origin,
   PrincipalRef,
+  ProgramFire,
   ProjectListing,
   Region,
   Room,
@@ -69,6 +77,7 @@ import type {
   SurfaceAnswer,
   SurfaceOp,
   SurfaceResult,
+  SystemFire,
   TerminalFrame,
   TerminalSnapshot,
   TokenLogprob,
@@ -80,8 +89,14 @@ import type {
   WebPageState,
 } from '@hearthscale/contract';
 
+/** The kinds of trigger a manifest declares. */
+type TriggerKind = NonNullable<Manifest['triggers']>[number]['kind'];
+
 export type {
   AccountCredential,
+  Alarm,
+  AlarmFire,
+  AlarmRequest,
   AppAccount,
   AppAnswer,
   AppEvent,
@@ -98,16 +113,20 @@ export type {
   CompletionStop,
   Content,
   DesktopContext,
+  DeviceFire,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
+  FolderFire,
   HostSlot,
   HostSlotKind,
   HostSlotNotification,
+  HotkeyFire,
   IndexDocument,
   DbChange,
   DbParams,
   IndexHit,
+  InUseFire,
   Job,
   JobOutput,
   JobProgress,
@@ -125,6 +144,7 @@ export type {
   OpenedSession,
   Origin,
   PrincipalRef,
+  ProgramFire,
   ProjectListing,
   Region,
   Room,
@@ -143,6 +163,7 @@ export type {
   SurfaceAnswer,
   SurfaceOp,
   SurfaceResult,
+  SystemFire,
   TerminalFrame,
   TerminalSnapshot,
   TokenLogprob,
@@ -405,13 +426,34 @@ export interface AppContext {
    *  tool must be declared `mutating`. */
   handoff?(request: Handoff): Promise<{ session: string; text: string; stopReason: string }>;
   /** With `triggers` in the manifest: each trigger's handler, called
-   *  with the data it carries, the JSON body of an inbound call or null. A
-   *  trigger starts the backend when it is not up. */
+   *  with the data its kind carries: `HotkeyFire`, `InUseFire`,
+   *  `ProgramFire`, `DeviceFire`, `SystemFire`, `AlarmFire` or
+   *  `FolderFire`, the JSON body of an inbound call, or null for a tray
+   *  item. A trigger starts the backend when it is not up. With a folder
+   *  trigger, `watch` and `unwatch` name the places it hears. */
   triggers?: {
-    on(
-      name: string,
-      fn: (data: unknown, trigger: { kind: 'hotkey' | 'tray' | 'inbound' }) => void,
-    ): () => void;
+    on(name: string, fn: (data: unknown, trigger: { kind: TriggerKind }) => void): () => void;
+    /** Watches a place inside a mount, the `data` folder or a granted
+     *  folder or file, for a folder trigger. The platform keeps the watch
+     *  while the backend is stopped and across restarts, until the backend
+     *  unwatches it, the grant goes, or the app is disabled or removed. */
+    watch?(name: string, at: { root: string; path?: string }): Promise<void>;
+    /** Ends a folder trigger's watch of one place, or every watch of the
+     *  trigger when no place is named. Answers whether any ended. */
+    unwatch?(name: string, at?: { root: string; path?: string }): Promise<boolean>;
+  };
+  /** With a time trigger in the manifest: alarms the platform keeps and
+   *  fires at their time, starting the backend when it is stopped. A time
+   *  missed while the computer slept or the platform was stopped fires
+   *  once when it can. */
+  alarms?: {
+    /** Sets an alarm; `at` is a `Date` or an ISO time with its offset,
+     *  `every` repeats it that many minutes after each fire. */
+    set(alarm: Omit<AlarmRequest, 'at'> & { at?: string | Date }): Promise<Alarm>;
+    /** Answers whether there was such an alarm. */
+    clear(id: string): Promise<boolean>;
+    /** The app's alarms, the soonest first. */
+    list(): Promise<Alarm[]>;
   };
   capture?: {
     /** Starts capturing a source of the person's computer, which the

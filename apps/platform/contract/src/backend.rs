@@ -12,6 +12,35 @@ use crate::connectors::SchemedIcon;
 use crate::schema::JsNumber;
 use crate::session::{Content, Entry, StopReason, Structured, Usage};
 
+/// An alarm a backend sets with `ctx.alarms.set`: the time trigger it
+/// fires, the first time, a repeat in minutes counted from each fire, and
+/// the data it fires with. Without `at` the first fire is `every` minutes
+/// from now.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AlarmRequest {
+    pub trigger: String,
+    /// An ISO 8601 time with its offset, such as `Date.toISOString()`
+    /// writes.
+    pub at: Option<String>,
+    #[schemars(range(min = 1))]
+    pub every: Option<u32>,
+    pub data: Option<Value>,
+}
+
+/// An alarm as `ctx.alarms` lists it; `at` is the next time it fires, in
+/// UTC.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Alarm {
+    pub id: String,
+    pub trigger: String,
+    pub at: String,
+    pub every: Option<u32>,
+    pub data: Option<Value>,
+}
+
 /// A path inside a mount, as the backend names files: the mount's handle
 /// and the path under it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

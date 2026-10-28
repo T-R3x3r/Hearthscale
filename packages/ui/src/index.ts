@@ -185,6 +185,7 @@ export { SuggestionDrawer } from './chat/Dock.js';
 export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';
 export { textDraft } from './chat/editor.js';
 export { Kbd } from './Kbd.js';
+export { KeyRecorder } from './KeyRecorder.js';
 export { percentWords, sizeWords } from './chat/tool-words.js';
 export { TextInput, type TextInputProps } from './TextInput.js';
 export { Lightbox, type LightboxItem, type LightboxProps } from './Lightbox.js';

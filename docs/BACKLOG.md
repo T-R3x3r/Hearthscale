@@ -128,10 +128,11 @@ person's decision or on a step outside the repository.
   of it, not one window by its id.
 - **Clicks and drags.** Desktop actions type, paste and press keys for an
   app; clicks and drags are not built.
-- **Hold and release hotkeys and computer events.** A hotkey trigger fires
-  when its keys are pressed; triggers on holding and releasing them, and on
-  a focus change, a folder change, a program start or the microphone coming
-  into use, are not built.
+- **The native helper's triggers on macOS and Linux.** Held hotkeys,
+  programs, a device in use and devices connected or removed are heard on
+  Windows; on macOS and Linux the client's helper answers each as not built
+  there, and the settings page shows them not active. On Linux the client
+  also hears no lock, unlock or power source.
 - **A stable inbound address.** An inbound trigger's address holds the
   platform's port, which changes at each start, so a program on the
   computer reads the port from `hearthp.json` before each call; an address

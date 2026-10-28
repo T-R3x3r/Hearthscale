@@ -283,6 +283,21 @@ function buildContext(params) {
         }),
     };
   }
+  if (params.triggers.some((t) => t.kind === 'folder')) {
+    ctx.triggers.watch = (name, at) => rpc('triggers.watch', { ...at, name });
+    ctx.triggers.unwatch = (name, at) => rpc('triggers.unwatch', { ...(at ?? {}), name });
+  }
+  if (params.triggers.some((t) => t.kind === 'time')) {
+    ctx.alarms = {
+      set: (alarm) =>
+        rpc('alarms.set', {
+          ...alarm,
+          ...(alarm.at instanceof Date && { at: alarm.at.toISOString() }),
+        }),
+      clear: (id) => rpc('alarms.clear', { id }),
+      list: () => rpc('alarms.list', {}),
+    };
+  }
   if (uses.has('index')) {
     ctx.index = {
       put: async (document) => (await rpc('index.put', { document })).passages,

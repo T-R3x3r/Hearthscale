@@ -10,8 +10,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use contract::app::{
-    AgentDefinition, Lifetime, MANIFEST_API, Manifest, McpServerDeclaration, Placement,
-    SettingsItem, SurfaceDeclaration, ToolVisibility, TriggerDeclaration,
+    AgentDefinition, DeviceFilter, Lifetime, MANIFEST_API, Manifest, McpServerDeclaration,
+    Placement, SettingsItem, SurfaceDeclaration, SystemEvent, ToolVisibility, TriggerDeclaration,
 };
 use serde_json::{Map, Value};
 use url::Url;
@@ -322,24 +322,74 @@ const TAKEN_KEYS: [(&str, &str); 5] = [
     ("alt+primary", "delete"),
 ];
 
-/// The problems of the triggers: a name declared twice, and a hotkey that
-/// takes keys other programs need.
+/// The problems of the triggers: a name declared twice, a hotkey that
+/// takes keys other programs need, a value one trigger's list names
+/// twice, and a system trigger whose `idleSeconds` and its `idle` and
+/// `active` events do not come together.
 fn trigger_checks(m: &Manifest) -> Vec<String> {
     let triggers = m.triggers.as_deref().unwrap_or_default();
     let names: Vec<&str> = triggers.iter().map(TriggerDeclaration::name).collect();
     let mut problems = twice(&names, "\"triggers\"");
     for trigger in triggers {
-        if let TriggerDeclaration::Hotkey { name, keys } = trigger
-            && let Some(why) = hotkey_problem(keys)
-        {
-            problems.push(format!("trigger \"{name}\" names {keys}, {why}"));
+        let place = format!("trigger \"{}\"", trigger.name());
+        match trigger {
+            TriggerDeclaration::Hotkey {
+                keys: Some(keys), ..
+            } => {
+                if let Some(why) = hotkey_problem(keys) {
+                    problems.push(format!("{place} names {keys}, {why}"));
+                }
+            }
+            TriggerDeclaration::DeviceInUse { devices, .. } => {
+                let devices: Vec<&str> = devices.iter().map(|d| d.as_str()).collect();
+                problems.extend(twice(&devices, &place));
+            }
+            TriggerDeclaration::Program {
+                programs, events, ..
+            } => {
+                let events: Vec<&str> = events.iter().map(|e| e.as_str()).collect();
+                problems.extend(twice(&events, &place));
+                let programs: Vec<String> = programs
+                    .iter()
+                    .flatten()
+                    .map(|p| p.0.to_lowercase())
+                    .collect();
+                let programs: Vec<&str> = programs.iter().map(String::as_str).collect();
+                problems.extend(twice(&programs, &place));
+            }
+            TriggerDeclaration::Device { filters, .. } => {
+                let filters: Vec<String> = filters.iter().map(DeviceFilter::words).collect();
+                let filters: Vec<&str> = filters.iter().map(String::as_str).collect();
+                problems.extend(twice(&filters, &place));
+            }
+            TriggerDeclaration::System {
+                events,
+                idle_seconds,
+                ..
+            } => {
+                let words: Vec<&str> = events.iter().map(|e| e.as_str()).collect();
+                problems.extend(twice(&words, &place));
+                let idle = events
+                    .iter()
+                    .any(|e| matches!(e, SystemEvent::Idle | SystemEvent::Active));
+                match (idle, idle_seconds) {
+                    (true, None) => problems.push(format!(
+                        "{place} hears idle or active and names no \"idleSeconds\""
+                    )),
+                    (false, Some(_)) => problems.push(format!(
+                        "{place} names \"idleSeconds\" and hears neither idle nor active"
+                    )),
+                    _ => {}
+                }
+            }
+            _ => {}
         }
     }
     problems
 }
 
 /// Why a hotkey may not take its keys, if it may not.
-fn hotkey_problem(keys: &str) -> Option<&'static str> {
+pub(crate) fn hotkey_problem(keys: &str) -> Option<&'static str> {
     let mut words = hotkey_words(keys);
     let key = words.pop()?;
     let mut held: Vec<&str> = words

@@ -38,6 +38,7 @@ import type {
   DbChange,
   DbParams,
   DesktopContext,
+  DeviceFire,
   DictationOpened,
   Entry,
   FileOpen,
@@ -49,6 +50,9 @@ import type {
   HarnessView,
   Hello,
   HostedView,
+  HotkeyFire,
+  HotkeyKeys,
+  InUseFire,
   Job,
   JobRequest,
   LevelState,
@@ -72,6 +76,7 @@ import type {
   PlatformEvent,
   PrincipalRef,
   Priority,
+  ProgramFire,
   ProjectRecord,
   ProviderPatch,
   ProviderSummary,
@@ -99,6 +104,7 @@ import type {
   Structured,
   SurfaceAttachment,
   SurfaceResult,
+  SystemFire,
   SystemOpen,
   TelemetryState,
   TerminalFrame,
@@ -122,6 +128,9 @@ import { checkAnswer, httpTransport, sseFrames, type Transport } from './transpo
 
 /** How long a dropped stream waits before it dials again, at most. */
 const RECONNECT_MAX_MS = 30_000;
+
+/** The data a window fires a trigger with, of the trigger's kind. */
+type TriggerFireData = HotkeyFire | InUseFire | ProgramFire | DeviceFire | SystemFire;
 
 export interface SessionPatch {
   title?: string;
@@ -316,12 +325,16 @@ export interface Client {
     get(): Promise<LevelState>;
     set(app: string | undefined, level: PermissionLevel | null): Promise<LevelState>;
   };
-  /** The triggers of the enabled apps: the hotkeys and tray items a
-   *  window registers, and the inbound addresses. */
+  /** The triggers of the enabled apps: the ones a window registers,
+   *  with each hotkey's keys in force, and the inbound addresses. */
   triggers: {
     list(): Promise<TriggerState[]>;
-    /** A hotkey pressed or a tray item chosen. */
-    fire(app: string, name: string): Promise<void>;
+    /** A trigger the window registered, fired with the data of its kind;
+     *  a tray item carries none. */
+    fire(app: string, name: string, data?: TriggerFireData): Promise<void>;
+    /** Sets the keys of a hotkey, or with null goes back to its declared
+     *  keys. */
+    setKeys(app: string, name: string, keys: string | null): Promise<void>;
   };
   notices: {
     /** A press of a notice's button that calls its app. */
@@ -846,7 +859,9 @@ export function connect(
     },
     triggers: {
       list: () => call('GET', '/triggers'),
-      fire: (app, name) => act('POST', `/triggers/${app}/${name}`),
+      fire: (app, name, data) => act('POST', `/triggers/${app}/${name}`, data),
+      setKeys: (app, name, keys) =>
+        act('PUT', `/triggers/${app}/${name}/keys`, { keys } satisfies HotkeyKeys),
     },
     notices: {
       press: (notice, button) => act('POST', `/notices/${notice}/buttons/${button}`),

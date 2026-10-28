@@ -70,6 +70,7 @@ export const platform: Platform = {
         return null;
     }
   },
+  systemEventReason: () => null,
   selection: () => '',
   regionLocale() {
     const first = systemPreferences.getUserDefault('AppleFirstWeekday', 'dictionary') as

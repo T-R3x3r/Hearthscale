@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use contract::app::{
-    Manifest, ModelRequirement, Schemed, SurfaceDeclaration, ToolDeclaration, TriggerDeclaration,
+    DeviceFilter, Manifest, ModelRequirement, Schemed, SurfaceDeclaration, ToolDeclaration,
+    TriggerDeclaration,
 };
 use sha2::{Digest, Sha256};
 use toolkit::ids::hex;
@@ -355,11 +356,7 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
         facts.push(format!("ask:{}", ask.kind));
     }
     for trigger in manifest.triggers.iter().flatten() {
-        facts.push(match trigger {
-            TriggerDeclaration::Hotkey { keys, .. } => format!("trigger:hotkey:{keys}"),
-            TriggerDeclaration::Tray { title, .. } => format!("trigger:tray:{title}"),
-            TriggerDeclaration::Inbound { .. } => "trigger:inbound".to_string(),
-        });
+        facts.push(trigger_fact(trigger));
     }
     for permission in manifest.permissions.iter().flatten() {
         facts.push(format!("permission:{}", permission.as_str()));
@@ -407,6 +404,49 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
     }
     js::sort(&mut facts);
     facts
+}
+
+/// The consent fact of one trigger: its kind, and what it hears, each
+/// list comma-separated in the manifest's order.
+fn trigger_fact(trigger: &TriggerDeclaration) -> String {
+    let joined = |words: Vec<&str>| words.join(",");
+    match trigger {
+        TriggerDeclaration::Hotkey { keys, hold, .. } => format!(
+            "trigger:hotkey:{}{}",
+            keys.as_deref().unwrap_or("-"),
+            if *hold == Some(true) { ":hold" } else { "" }
+        ),
+        TriggerDeclaration::Tray { title, .. } => format!("trigger:tray:{title}"),
+        TriggerDeclaration::Inbound { .. } => "trigger:inbound".to_string(),
+        TriggerDeclaration::Time { .. } => "trigger:time".to_string(),
+        TriggerDeclaration::Folder { .. } => "trigger:folder".to_string(),
+        TriggerDeclaration::DeviceInUse { devices, .. } => format!(
+            "trigger:device-in-use:{}",
+            joined(devices.iter().map(|d| d.as_str()).collect())
+        ),
+        TriggerDeclaration::Program {
+            programs, events, ..
+        } => format!(
+            "trigger:program:{}:{}",
+            joined(events.iter().map(|e| e.as_str()).collect()),
+            match programs {
+                Some(programs) => joined(programs.iter().map(|p| p.0.as_str()).collect()),
+                None => "*".to_string(),
+            }
+        ),
+        TriggerDeclaration::Device { filters, .. } => format!(
+            "trigger:device:{}",
+            filters
+                .iter()
+                .map(DeviceFilter::words)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        TriggerDeclaration::System { events, .. } => format!(
+            "trigger:system:{}",
+            joined(events.iter().map(|e| e.as_str()).collect())
+        ),
+    }
 }
 
 /// The consent facts: the strings the store words for the person and the

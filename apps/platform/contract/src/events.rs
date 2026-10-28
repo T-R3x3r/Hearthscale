@@ -361,6 +361,10 @@ pub enum PlatformEvent {
     /// An app's settings changed; `values` holds every setting.
     #[serde(rename = "settings.changed")]
     SettingsChanged { app: String, values: SettingValues },
+    /// The person set or cleared the keys of a hotkey: the windows read
+    /// the triggers again.
+    #[serde(rename = "triggers.changed")]
+    TriggersChanged,
     /// An app opened or joined a room, or a member came to it or left it.
     #[serde(rename = "peers.changed")]
     PeersChanged { room: Room },

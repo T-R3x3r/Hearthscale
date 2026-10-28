@@ -9,7 +9,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { existsSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { freemem } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import {
   BrowserWindow,
   Menu,
@@ -81,7 +81,7 @@ import { platform } from './platform/index.ts';
 import { ServerApp } from './server-app.ts';
 import { Overlays } from './overlays.ts';
 import { ComputerSensors, type SensorsShown } from './sensors.ts';
-import { TriggerKeys } from './triggers.ts';
+import { Triggers } from './triggers.ts';
 import createShotEncoder from './shot-png.ts?nodeWorker';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
 import readExport from './conversation-export.ts?nodeWorker';
@@ -114,6 +114,20 @@ const PLATFORM = join(
     : join(import.meta.dirname, '..', '..', '..', 'platform', 'target', 'release'),
   platform.programFile('hearthp'),
 );
+/** The client's native helper, which a development run starts from the
+ *  release build of `apps/helper` where cargo wrote it. */
+const HELPER = join(
+  app.isPackaged
+    ? join(RESOURCES, 'helper')
+    : join(import.meta.dirname, '..', '..', '..', 'helper', 'target', 'release'),
+  platform.programFile('hearthscale-helper'),
+);
+/** Hearthscale's own programs, which no program trigger hears: this
+ *  client with its Electron processes, the helper, and the folders that
+ *  hold only Hearthscale's programs: the platform's with its workers and
+ *  the Server's. The helper adds the folder of the sandbox helper's
+ *  copies itself. */
+const OWN_PROGRAMS = [process.execPath, HELPER, dirname(PLATFORM), join(RESOURCES, 'inference')];
 /** The documentation this build carries: the Markdown twins, the
  *  manifest and the pictures of the site's build, which a development run
  *  reads where the site's build wrote them. */
@@ -1257,15 +1271,23 @@ async function start(): Promise<void> {
     tray.setToolTip(['Hearthscale', ...uses].join('\n'));
     tray.setContextMenu(trayMenu());
   };
-  const triggerKeys = new TriggerKeys(
+  const triggers = new Triggers(
     () => daemon.windowClient(),
     (items) => {
       trayItems = items;
       if (!quitting) tray.setContextMenu(trayMenu());
     },
+    HELPER,
+    OWN_PROGRAMS,
+    (unregistered) => {
+      if (!quitting && !win.isDestroyed()) {
+        win.webContents.send('hs:triggers:unregistered', unregistered);
+      }
+    },
   );
-  answer('hs:triggers:set', (_event, states: TriggerState[]) => triggerKeys.set(states));
-  halts.push(() => triggerKeys.stop());
+  answer('hs:triggers:set', (_event, states: TriggerState[]) => triggers.set(states));
+  answer('hs:triggers:suspend', (_event, on: unknown) => triggers.suspend(on === true));
+  halts.push(() => triggers.stop());
   // Linux gives no tray bounds, which Electron answers as an empty
   // rectangle.
   const overlays = new Overlays(() => {

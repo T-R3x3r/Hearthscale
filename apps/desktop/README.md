@@ -39,8 +39,10 @@ src/
                         and network, the apps' web pages, the usage
                         events, this computer's sensors and actions
                         (sensors.ts), the apps' notes over other programs
-                        (overlays.ts), the apps' hotkeys and tray items
-                        (triggers.ts); windows, IPC
+                        (overlays.ts), the apps' triggers (triggers.ts)
+                        and the native helper that holds the system's
+                        hooks for them (helper.ts, `apps/helper`);
+                        windows, IPC
     platform/           everything that differs per OS, one module per OS
                         behind one interface: the product's folder, the
                         programs' names, the caption, a child's process
@@ -100,8 +102,8 @@ sensors.ts       the window's part of the sensors: the computer's report,
                  red dot (`resources/tray-sensing.*`) while an app captures
                  or acts
 triggers.ts      the apps' triggers, handed to the main process to register
-                 and read again as the apps change, with the hotkeys
-                 another program holds for each app's settings page
+                 and read again as the apps change, with the triggers it
+                 could not register and why for each app's settings page
 panels.tsx       what opens in tabs and how it reaches the platform: the
                  person's browser and links, the surfaces apps place in a
                  tab, the web pages and the surface executor, views, and

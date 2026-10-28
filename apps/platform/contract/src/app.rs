@@ -13,7 +13,7 @@ use serde_with::skip_serializing_none;
 use crate::accounts::{AccountNeed, AccountProvider};
 use crate::backend::OAuthEndpoints;
 use crate::manifest::ChatIconRole;
-use crate::schema::JsNumber;
+use crate::schema::{JsNumber, True};
 use crate::sensors::Sensor;
 
 /// The major of the app manifest format.
@@ -889,18 +889,40 @@ pub struct AskDeclaration {
 /// A combination of keys as Electron's accelerators write it, with at
 /// least one modifier: `CommandOrControl+Shift+Space`. The manifest check
 /// refuses the combinations other programs need.
-const ACCELERATOR: &str = r"^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$";
+pub const ACCELERATOR: &str = r"^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$";
+pub const ACCELERATOR_WORDS: &str = "must be keys such as Ctrl+Shift+Space";
 
-/// An event that starts the app's backend.
+/// The file name of a program, with no folder: `zoom.exe`. It holds no
+/// comma or colon, which separate the values of a consent fact.
+pub const PROGRAM: &str = r#"^[^\x00-\x1f\\/:*?"<>|,]{1,100}$"#;
+const PROGRAM_WORDS: &str = "must be a program's file name, such as zoom.exe";
+
+/// A USB or HID id: four lowercase hex digits.
+const HEX_WORD: &str = r"^[0-9a-f]{4}$";
+const HEX_WORD_WORDS: &str = "must be four lowercase hex digits, such as 046d";
+
+/// An event that starts the app's backend. The person's desktop client
+/// fires a hotkey, a tray item, a device in use, a program, a device and
+/// a system event; the platform fires a time and a folder.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub enum TriggerDeclaration {
-    /// A combination of keys pressed in any program.
+    /// A combination of keys pressed in any program. `keys` are the keys
+    /// it starts with, which the person may change; without them the
+    /// hotkey has none until the person sets some. A `hold` hotkey fires
+    /// when the keys go down and again when they come up.
     Hotkey {
         #[schemars(regex(pattern = APP_ID))]
         name: String,
-        #[schemars(regex(pattern = ACCELERATOR))]
-        keys: String,
+        #[schemars(regex(pattern = ACCELERATOR), extend("errorMessage" = ACCELERATOR_WORDS))]
+        keys: Option<String>,
+        hold: Option<bool>,
     },
     /// An item of the tray's menu.
     Tray {
@@ -915,6 +937,147 @@ pub enum TriggerDeclaration {
         #[schemars(regex(pattern = APP_ID))]
         name: String,
     },
+    /// The alarms the backend sets with `ctx.alarms`.
+    Time {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+    },
+    /// A change in a folder the backend watches with `ctx.triggers.watch`.
+    Folder {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+    },
+    /// Another program starts or stops using a device.
+    DeviceInUse {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+        #[schemars(length(min = 1))]
+        devices: Vec<InUseDevice>,
+    },
+    /// A program starts, ends or comes to the front: one of `programs`,
+    /// compared without case, or any program when none are named.
+    Program {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+        #[schemars(length(min = 1))]
+        programs: Option<Vec<ProgramName>>,
+        #[schemars(length(min = 1))]
+        events: Vec<ProgramEvent>,
+    },
+    /// A USB or HID device connected or removed that one of the filters
+    /// names.
+    Device {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+        #[schemars(length(min = 1))]
+        filters: Vec<DeviceFilter>,
+    },
+    /// An event of the computer. `idle` and `active` are measured against
+    /// `idleSeconds` with no input.
+    System {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+        #[schemars(length(min = 1))]
+        events: Vec<SystemEvent>,
+        #[schemars(range(min = 1, max = 86400))]
+        idle_seconds: Option<u32>,
+    },
+}
+
+/// The file name of a program a program trigger names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ProgramName(
+    #[schemars(regex(pattern = PROGRAM), extend("errorMessage" = PROGRAM_WORDS))] pub String,
+);
+
+/// A device another program uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum InUseDevice {
+    Microphone,
+    Camera,
+}
+
+impl InUseDevice {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            InUseDevice::Microphone => "microphone",
+            InUseDevice::Camera => "camera",
+        }
+    }
+}
+
+/// What a program does: it starts, it ends, or its window comes to the
+/// front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ProgramEvent {
+    Start,
+    End,
+    Front,
+}
+
+impl ProgramEvent {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProgramEvent::Start => "start",
+            ProgramEvent::End => "end",
+            ProgramEvent::Front => "front",
+        }
+    }
+}
+
+/// The devices a device trigger hears: a vendor's, or one product of it.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeviceFilter {
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub vendor_id: String,
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub product_id: Option<String>,
+}
+
+impl DeviceFilter {
+    /// The filter as its consent fact names it: `<vendor>` or
+    /// `<vendor>:<product>`.
+    pub fn words(&self) -> String {
+        match &self.product_id {
+            Some(product) => format!("{}:{product}", self.vendor_id),
+            None => self.vendor_id.clone(),
+        }
+    }
+}
+
+/// An event of the computer: `idle`, no input for `idleSeconds`;
+/// `active`, input again after it; `power`, a move between mains power
+/// and the battery; `network`, going online or offline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SystemEvent {
+    Idle,
+    Active,
+    Lock,
+    Unlock,
+    Sleep,
+    Wake,
+    Power,
+    Network,
+}
+
+impl SystemEvent {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SystemEvent::Idle => "idle",
+            SystemEvent::Active => "active",
+            SystemEvent::Lock => "lock",
+            SystemEvent::Unlock => "unlock",
+            SystemEvent::Sleep => "sleep",
+            SystemEvent::Wake => "wake",
+            SystemEvent::Power => "power",
+            SystemEvent::Network => "network",
+        }
+    }
 }
 
 /// A trigger of an enabled app, as `GET /triggers` lists it.
@@ -927,11 +1090,22 @@ pub struct TriggerState {
     /// words.
     pub app_name: String,
     pub trigger: TriggerDeclaration,
+    /// For a hotkey: the keys in force, the person's or else the
+    /// declared ones; none when neither names any.
+    pub keys: Option<String>,
     /// For an inbound trigger: the path on this platform's address that a
     /// program on this computer posts to.
     pub path: Option<String>,
-    /// For a hotkey another app holds: that app.
+    /// For a hotkey whose keys another trigger holds: that trigger's app.
     pub taken_by: Option<String>,
+}
+
+/// The keys the person sets for a hotkey, `PUT
+/// /triggers/{app}/{name}/keys`; null goes back to the declared keys.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HotkeyKeys {
+    pub keys: Option<String>,
 }
 
 impl TriggerDeclaration {
@@ -939,9 +1113,136 @@ impl TriggerDeclaration {
         match self {
             TriggerDeclaration::Hotkey { name, .. }
             | TriggerDeclaration::Tray { name, .. }
-            | TriggerDeclaration::Inbound { name } => name,
+            | TriggerDeclaration::Inbound { name }
+            | TriggerDeclaration::Time { name }
+            | TriggerDeclaration::Folder { name }
+            | TriggerDeclaration::DeviceInUse { name, .. }
+            | TriggerDeclaration::Program { name, .. }
+            | TriggerDeclaration::Device { name, .. }
+            | TriggerDeclaration::System { name, .. } => name,
         }
     }
+
+    /// The kind as the manifest writes it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            TriggerDeclaration::Hotkey { .. } => "hotkey",
+            TriggerDeclaration::Tray { .. } => "tray",
+            TriggerDeclaration::Inbound { .. } => "inbound",
+            TriggerDeclaration::Time { .. } => "time",
+            TriggerDeclaration::Folder { .. } => "folder",
+            TriggerDeclaration::DeviceInUse { .. } => "device-in-use",
+            TriggerDeclaration::Program { .. } => "program",
+            TriggerDeclaration::Device { .. } => "device",
+            TriggerDeclaration::System { .. } => "system",
+        }
+    }
+}
+
+/// What a hotkey fires with. A `hold` hotkey fires `pressed` and
+/// `released`; any other only `pressed`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HotkeyFire {
+    pub phase: HotkeyPhase,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum HotkeyPhase {
+    Pressed,
+    Released,
+}
+
+/// What a device-in-use trigger fires with: one of its devices, and
+/// whether another program uses it now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InUseFire {
+    pub device: InUseDevice,
+    pub in_use: bool,
+}
+
+/// What a program trigger fires with: one of its events, and the
+/// program's file name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProgramFire {
+    pub event: ProgramEvent,
+    #[schemars(regex(pattern = PROGRAM))]
+    pub program: String,
+}
+
+/// What a device trigger fires with: the device's ids, which one of its
+/// filters names, and the name the device gives itself.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeviceFire {
+    pub event: DeviceEvent,
+    #[schemars(regex(pattern = HEX_WORD))]
+    pub vendor_id: String,
+    #[schemars(regex(pattern = HEX_WORD))]
+    pub product_id: String,
+    #[schemars(length(min = 1, max = 200))]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceEvent {
+    Connected,
+    Removed,
+}
+
+/// What a system trigger fires with: one of its events, the power source
+/// after a `power` event, and whether the computer is online after a
+/// `network` event.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SystemFire {
+    pub event: SystemEvent,
+    pub power: Option<PowerSource>,
+    pub online: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PowerSource {
+    Ac,
+    Battery,
+}
+
+/// What a time trigger fires with: the alarm that came due, and the data
+/// it was set with.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AlarmFire {
+    pub alarm: String,
+    pub data: Option<Value>,
+}
+
+/// What a folder trigger fires with: the mount, the path inside it that
+/// changed, and how. With `many`, the path is the watched place, which
+/// changed in more places than fire one by one.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FolderFire {
+    pub root: String,
+    pub path: String,
+    pub change: FolderChange,
+    pub many: Option<True>,
+}
+
+/// How a path changed: `created`, made or moved in; `changed`; or
+/// `removed`, removed or moved out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderChange {
+    Created,
+    Changed,
+    Removed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

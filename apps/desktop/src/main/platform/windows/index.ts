@@ -73,6 +73,7 @@ export const platform: Platform = {
       ? 'Hearing the sound the computer plays is not built for Windows yet.'
       : null;
   },
+  systemEventReason: () => null,
   selection: () => '',
   commandKey: 'ctrl',
   async opensAtLogin() {

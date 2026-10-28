@@ -882,6 +882,9 @@ export type PlatformEvent =
       type: 'settings.changed';
     }
   | {
+      type: 'triggers.changed';
+    }
+  | {
       room: Room;
       type: 'peers.changed';
     }
@@ -1092,12 +1095,15 @@ export type AccountKind = 'oauth' | 'fields';
  */
 export type AccountFieldKind = 'text' | 'secret' | 'host' | 'url';
 /**
- * An event that starts the app's backend.
+ * An event that starts the app's backend. The person's desktop client
+ * fires a hotkey, a tray item, a device in use, a program, a device and
+ * a system event; the platform fires a time and a folder.
  */
 export type TriggerDeclaration =
   | {
       name: string;
-      keys: string;
+      keys?: string;
+      hold?: boolean;
       kind: 'hotkey';
     }
   | {
@@ -1108,7 +1114,72 @@ export type TriggerDeclaration =
   | {
       name: string;
       kind: 'inbound';
+    }
+  | {
+      name: string;
+      kind: 'time';
+    }
+  | {
+      name: string;
+      kind: 'folder';
+    }
+  | {
+      name: string;
+      /**
+       * @minItems 1
+       */
+      devices: InUseDevice[];
+      kind: 'device-in-use';
+    }
+  | {
+      name: string;
+      /**
+       * @minItems 1
+       */
+      programs?: ProgramName[];
+      /**
+       * @minItems 1
+       */
+      events: ProgramEvent[];
+      kind: 'program';
+    }
+  | {
+      name: string;
+      /**
+       * @minItems 1
+       */
+      filters: DeviceFilter[];
+      kind: 'device';
+    }
+  | {
+      name: string;
+      /**
+       * @minItems 1
+       */
+      events: SystemEvent[];
+      idleSeconds?: number;
+      kind: 'system';
     };
+/**
+ * A device another program uses.
+ */
+export type InUseDevice = 'microphone' | 'camera';
+/**
+ * The file name of a program a program trigger names.
+ */
+export type ProgramName = string;
+/**
+ * What a program does: it starts, it ends, or its window comes to the
+ * front.
+ */
+export type ProgramEvent = 'start' | 'end' | 'front';
+/**
+ * An event of the computer: `idle`, no input for `idleSeconds`;
+ * `active`, input again after it; `power`, a move between mains power
+ * and the battery; `network`, going online or offline.
+ */
+export type SystemEvent =
+  'idle' | 'active' | 'lock' | 'unlock' | 'sleep' | 'wake' | 'power' | 'network';
 /**
  * The namespaces `uses` may name: the backend's channel namespaces, the
  * view extensions, and `files.open`. A backend and a view reach `store`,
@@ -1756,6 +1827,14 @@ export type NoticeAction =
       title: string;
       id: string;
     };
+export type HotkeyPhase = 'pressed' | 'released';
+export type DeviceEvent = 'connected' | 'removed';
+export type PowerSource = 'ac' | 'battery';
+/**
+ * How a path changed: `created`, made or moved in; `changed`; or
+ * `removed`, removed or moved out.
+ */
+export type FolderChange = 'created' | 'changed' | 'removed';
 /**
  * A sensor or an action an app may use, each one consent line and one
  * `uses` word.
@@ -2738,6 +2817,13 @@ export interface FormatDeclaration {
    * @minItems 1
    */
   extensions: string[];
+}
+/**
+ * The devices a device trigger hears: a vendor's, or one product of it.
+ */
+export interface DeviceFilter {
+  vendorId: string;
+  productId?: string;
 }
 export interface Onboarding {
   version: number;
@@ -4744,14 +4830,115 @@ export interface TriggerState {
   appName: string;
   trigger: TriggerDeclaration;
   /**
+   * For a hotkey: the keys in force, the person's or else the
+   * declared ones; none when neither names any.
+   */
+  keys?: string;
+  /**
    * For an inbound trigger: the path on this platform's address that a
    * program on this computer posts to.
    */
   path?: string;
   /**
-   * For a hotkey another app holds: that app.
+   * For a hotkey whose keys another trigger holds: that trigger's app.
    */
   takenBy?: string;
+}
+/**
+ * The keys the person sets for a hotkey, `PUT
+ * /triggers/{app}/{name}/keys`; null goes back to the declared keys.
+ */
+export interface HotkeyKeys {
+  keys: string | null;
+}
+/**
+ * What a hotkey fires with. A `hold` hotkey fires `pressed` and
+ * `released`; any other only `pressed`.
+ */
+export interface HotkeyFire {
+  phase: HotkeyPhase;
+}
+/**
+ * What a device-in-use trigger fires with: one of its devices, and
+ * whether another program uses it now.
+ */
+export interface InUseFire {
+  device: InUseDevice;
+  inUse: boolean;
+}
+/**
+ * What a program trigger fires with: one of its events, and the
+ * program's file name.
+ */
+export interface ProgramFire {
+  event: ProgramEvent;
+  program: string;
+}
+/**
+ * What a device trigger fires with: the device's ids, which one of its
+ * filters names, and the name the device gives itself.
+ */
+export interface DeviceFire {
+  event: DeviceEvent;
+  vendorId: string;
+  productId: string;
+  name?: string;
+}
+/**
+ * What a system trigger fires with: one of its events, the power source
+ * after a `power` event, and whether the computer is online after a
+ * `network` event.
+ */
+export interface SystemFire {
+  event: SystemEvent;
+  power?: PowerSource;
+  online?: boolean;
+}
+/**
+ * What a time trigger fires with: the alarm that came due, and the data
+ * it was set with.
+ */
+export interface AlarmFire {
+  alarm: string;
+  data?: unknown;
+}
+/**
+ * What a folder trigger fires with: the mount, the path inside it that
+ * changed, and how. With `many`, the path is the watched place, which
+ * changed in more places than fire one by one.
+ */
+export interface FolderFire {
+  root: string;
+  path: string;
+  change: FolderChange;
+  many?: true;
+}
+/**
+ * An alarm a backend sets with `ctx.alarms.set`: the time trigger it
+ * fires, the first time, a repeat in minutes counted from each fire, and
+ * the data it fires with. Without `at` the first fire is `every` minutes
+ * from now.
+ */
+export interface AlarmRequest {
+  trigger: string;
+  /**
+   * An ISO 8601 time with its offset, such as `Date.toISOString()`
+   * writes.
+   */
+  at?: string;
+  every?: number;
+  data?: unknown;
+}
+/**
+ * An alarm as `ctx.alarms` lists it; `at` is the next time it fires, in
+ * UTC.
+ */
+export interface Alarm {
+  id: string;
+  trigger: string;
+  at: string;
+  every?: number;
+  data?: unknown;
 }
 /**
  * `GET /sensors`.

@@ -6,7 +6,7 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter @hearthscale/app-ui build && cargo build --release --manifest-path ../platform/Cargo.toml && electron-vite dev",
+    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter @hearthscale/app-ui build && cargo build --release --manifest-path ../platform/Cargo.toml && cargo build --release --manifest-path ../helper/Cargo.toml && electron-vite dev",
     "build": "electron-vite build",
     "package": "node ../../tools/release/package.mjs",
     "start": "electron-vite preview",
@@ -79,6 +79,10 @@
       {
         "from": "resources/inference",
         "to": "inference"
+      },
+      {
+        "from": "resources/helper",
+        "to": "helper"
       },
       {
         "from": "../landing/dist/docs",

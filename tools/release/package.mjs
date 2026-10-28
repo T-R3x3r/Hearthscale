@@ -2,8 +2,9 @@
 // order that works: the design system, the app UI kit and the shell's
 // webview before the programs that embed them, the Server bundle's
 // catalogue before the shell's build, which refuses a resource that is
-// missing, the platform and the Server's Rust programs before the staging
-// that copies them out of their Cargo target directories, the site's build
+// missing, the platform's, the client's native helper's and the Server's
+// Rust programs before the staging that copies them out of their Cargo
+// target directories, the site's build
 // of the documentation the client carries, and electron-builder last, over
 // a `resources` tree that is already complete.
 //
@@ -25,6 +26,7 @@ run('pnpm', ['--filter', '@hearthscale/ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/app-ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/inference-ui', 'build']);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'platform'));
+run('cargo', ['build', '--release'], join(repo, 'apps', 'helper'));
 run('pnpm', ['--filter', '@hearthscale/desktop', 'build']);
 run('pnpm', ['--filter', '@hearthscale/landing', 'build']);
 run('node', ['scripts/stage.mjs', '--release'], join(repo, 'apps', 'inference'));

@@ -127,6 +127,15 @@ const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 const ACCELERATOR_PATTERN =
   /^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$/;
 
+/** The file name of a program, with no folder: `zoom.exe`. It holds no
+ *  comma or colon, which separate the values of a consent fact. */
+// eslint-disable-next-line no-control-regex
+const PROGRAM_PATTERN = /^[^\x00-\x1f\\/:*?"<>|,]{1,100}$/;
+
+/** A USB or HID id: four lowercase hex digits. */
+const HEX_WORD_PATTERN = /^[0-9a-f]{4}$/;
+const HEX_WORD = 'must be four lowercase hex digits, such as 046d';
+
 /** The namespaces `uses` may name: the backend's channel namespaces, the
  *  view extensions `VIEW_EXTENSIONS` lists, and `files.open`. A backend
  *  and a view reach `store`, `events`, `models`, `jobs` and `peers` alike,
@@ -658,7 +667,11 @@ const manifestSchema = exactly<Manifest>()(
           z.strictObject({
             kind: z.literal('hotkey'),
             name: z.string().regex(APP_ID_PATTERN),
-            keys: z.string().regex(ACCELERATOR_PATTERN, 'must be keys such as Ctrl+Shift+Space'),
+            keys: z
+              .string()
+              .regex(ACCELERATOR_PATTERN, 'must be keys such as Ctrl+Shift+Space')
+              .exactOptional(),
+            hold: z.boolean().exactOptional(),
           }),
           z.strictObject({
             kind: z.literal('tray'),
@@ -666,6 +679,48 @@ const manifestSchema = exactly<Manifest>()(
             title: z.string().min(1).max(60),
           }),
           z.strictObject({ kind: z.literal('inbound'), name: z.string().regex(APP_ID_PATTERN) }),
+          z.strictObject({ kind: z.literal('time'), name: z.string().regex(APP_ID_PATTERN) }),
+          z.strictObject({ kind: z.literal('folder'), name: z.string().regex(APP_ID_PATTERN) }),
+          z.strictObject({
+            kind: z.literal('device-in-use'),
+            name: z.string().regex(APP_ID_PATTERN),
+            devices: z.array(z.enum(['microphone', 'camera'])).min(1),
+          }),
+          z.strictObject({
+            kind: z.literal('program'),
+            name: z.string().regex(APP_ID_PATTERN),
+            programs: z
+              .array(
+                z
+                  .string()
+                  .regex(PROGRAM_PATTERN, "must be a program's file name, such as zoom.exe"),
+              )
+              .min(1)
+              .exactOptional(),
+            events: z.array(z.enum(['start', 'end', 'front'])).min(1),
+          }),
+          z.strictObject({
+            kind: z.literal('device'),
+            name: z.string().regex(APP_ID_PATTERN),
+            filters: z
+              .array(
+                z.strictObject({
+                  vendorId: z.string().regex(HEX_WORD_PATTERN, HEX_WORD),
+                  productId: z.string().regex(HEX_WORD_PATTERN, HEX_WORD).exactOptional(),
+                }),
+              )
+              .min(1),
+          }),
+          z.strictObject({
+            kind: z.literal('system'),
+            name: z.string().regex(APP_ID_PATTERN),
+            events: z
+              .array(
+                z.enum(['idle', 'active', 'lock', 'unlock', 'sleep', 'wake', 'power', 'network']),
+              )
+              .min(1),
+            idleSeconds: z.number().int().min(1).max(86400).exactOptional(),
+          }),
         ]),
       )
       .min(1)
@@ -819,8 +874,10 @@ const TAKEN_KEYS: [string, string][] = [
   ['alt+primary', 'delete'],
 ];
 
-/** The problems of the triggers: a name declared twice, and a hotkey
- *  that takes keys other programs need. */
+/** The problems of the triggers: a name declared twice, a hotkey that
+ *  takes keys other programs need, a value one trigger's list names
+ *  twice, and a system trigger whose `idleSeconds` and its `idle` and
+ *  `active` events do not come together. */
 function triggerChecks(m: Manifest): string[] {
   const triggers = m.triggers ?? [];
   const problems = twice(
@@ -828,11 +885,49 @@ function triggerChecks(m: Manifest): string[] {
     '"triggers"',
   );
   for (const trigger of triggers) {
-    if (trigger.kind !== 'hotkey') continue;
-    const why = hotkeyProblem(trigger.keys);
-    if (why) problems.push(`trigger "${trigger.name}" names ${trigger.keys}, ${why}`);
+    const place = `trigger "${trigger.name}"`;
+    switch (trigger.kind) {
+      case 'hotkey': {
+        const why = trigger.keys === undefined ? null : hotkeyProblem(trigger.keys);
+        if (why) problems.push(`${place} names ${trigger.keys}, ${why}`);
+        break;
+      }
+      case 'device-in-use':
+        problems.push(...twice(trigger.devices, place));
+        break;
+      case 'program':
+        problems.push(...twice(trigger.events, place));
+        problems.push(
+          ...twice(
+            (trigger.programs ?? []).map((p) => p.toLowerCase()),
+            place,
+          ),
+        );
+        break;
+      case 'device':
+        problems.push(...twice(trigger.filters.map(filterWords), place));
+        break;
+      case 'system': {
+        problems.push(...twice(trigger.events, place));
+        const idle = trigger.events.some((e) => e === 'idle' || e === 'active');
+        if (idle && trigger.idleSeconds === undefined) {
+          problems.push(`${place} hears idle or active and names no "idleSeconds"`);
+        } else if (!idle && trigger.idleSeconds !== undefined) {
+          problems.push(`${place} names "idleSeconds" and hears neither idle nor active`);
+        }
+        break;
+      }
+    }
   }
   return problems;
+}
+
+/** A device filter as its consent fact names it: `<vendor>` or
+ *  `<vendor>:<product>`. */
+function filterWords(filter: { vendorId: string; productId?: string }): string {
+  return filter.productId === undefined
+    ? filter.vendorId
+    : `${filter.vendorId}:${filter.productId}`;
 }
 
 /** Why a hotkey may not take its keys, if it may not. */
@@ -1567,15 +1662,7 @@ export function declaredFacts(manifest: Manifest): string[] {
     for (const extension of format.extensions) facts.push(`format:${extension}`);
   }
   for (const ask of manifest.asks ?? []) facts.push(`ask:${ask.kind}`);
-  for (const trigger of manifest.triggers ?? []) {
-    facts.push(
-      trigger.kind === 'hotkey'
-        ? `trigger:hotkey:${trigger.keys}`
-        : trigger.kind === 'tray'
-          ? `trigger:tray:${trigger.title}`
-          : 'trigger:inbound',
-    );
-  }
+  for (const trigger of manifest.triggers ?? []) facts.push(triggerFact(trigger));
   for (const permission of manifest.permissions ?? []) facts.push(`permission:${permission}`);
   for (const server of manifest.mcp ?? []) {
     if (!('url' in server)) continue;
@@ -1600,6 +1687,29 @@ export function declaredFacts(manifest: Manifest): string[] {
     }
   }
   return facts.sort();
+}
+
+/** The consent fact of one trigger: its kind, and what it hears, each
+ *  list comma-separated in the manifest's order. */
+function triggerFact(trigger: NonNullable<Manifest['triggers']>[number]): string {
+  switch (trigger.kind) {
+    case 'hotkey':
+      return `trigger:hotkey:${trigger.keys ?? '-'}${trigger.hold === true ? ':hold' : ''}`;
+    case 'tray':
+      return `trigger:tray:${trigger.title}`;
+    case 'inbound':
+    case 'time':
+    case 'folder':
+      return `trigger:${trigger.kind}`;
+    case 'device-in-use':
+      return `trigger:device-in-use:${trigger.devices.join(',')}`;
+    case 'program':
+      return `trigger:program:${trigger.events.join(',')}:${trigger.programs?.join(',') ?? '*'}`;
+    case 'device':
+      return `trigger:device:${trigger.filters.map(filterWords).join(',')}`;
+    case 'system':
+      return `trigger:system:${trigger.events.join(',')}`;
+  }
 }
 
 /** The consent fact of one declared tool: its name, and its flags where

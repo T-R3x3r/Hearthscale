@@ -73,6 +73,19 @@ export const platform: Platform = {
         return null;
     }
   },
+  // Electron's power monitor tells a lock and the power source on Windows
+  // and macOS alone.
+  systemEventReason(event) {
+    switch (event) {
+      case 'lock':
+      case 'unlock':
+        return 'Linux does not tell this client when the screen locks or unlocks.';
+      case 'power':
+        return 'Linux does not tell this client the power source.';
+      default:
+        return null;
+    }
+  },
   selection: () => clipboard.readText('selection'),
   // The locale of LC_TIME and LANG states the first day and the hour cycle.
   regionLocale: () => app.getSystemLocale(),
