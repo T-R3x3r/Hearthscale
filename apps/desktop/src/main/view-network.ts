@@ -122,10 +122,18 @@ function sourcesFor(policy: ViewPolicy, type: string): string[] {
   return policy.resourceDomains;
 }
 
-/** The policy header of a view's page. */
-function policyHeader(daemon: string, policy: ViewPolicy): string {
+/** The daemon's address of an app's own package files, which its views
+ *  fetch and load workers from. */
+function assetsOf(daemon: string, app: string): string {
+  return `${daemon}/apps/${app}/ui/assets/`;
+}
+
+/** The policy header of a view's page: it reaches the kit, its app's own
+ *  assets and the hosts its policy names. */
+function policyHeader(daemon: string, app: string, policy: ViewPolicy): string {
   const resources = policy.resourceDomains.join(' ');
   const listed = (sources: string[]) => (sources.length > 0 ? sources.join(' ') : "'none'");
+  const assets = assetsOf(daemon, app);
   return [
     "default-src 'none'",
     `script-src 'unsafe-inline' 'wasm-unsafe-eval' ${daemon} ${resources}`,
@@ -133,8 +141,8 @@ function policyHeader(daemon: string, policy: ViewPolicy): string {
     `img-src ${daemon} data: blob: ${resources}`,
     `font-src ${daemon} data: ${resources}`,
     `media-src ${daemon} data: blob: ${resources}`,
-    `connect-src ${listed(policy.connectDomains)}`,
-    'worker-src blob:',
+    `connect-src ${assets} ${policy.connectDomains.join(' ')}`,
+    `worker-src blob: ${assets}`,
     `frame-src ${listed(policy.frameDomains)}`,
     "form-action 'none'",
   ]
@@ -245,8 +253,8 @@ export class ViewNetwork {
     const reach = this.reach(named.app, named.view);
     const header =
       named.page === 'sandbox.html'
-        ? policyHeader(daemon, { ...reach, frameDomains: [originOf(named.app)] })
-        : policyHeader(daemon, reach);
+        ? policyHeader(daemon, named.app, { ...reach, frameDomains: [originOf(named.app)] })
+        : policyHeader(daemon, named.app, reach);
     return new Response(html, {
       headers: {
         'content-type': 'text/html',
@@ -257,8 +265,8 @@ export class ViewNetwork {
   }
 
   /** Whether a request may go: anything of a frame outside a view, and
-   *  from inside one the pages of its own app, the daemon's resources and
-   *  the declared hosts. A request of no frame goes as the window's own
+   *  from inside one the pages of its own app, the daemon's resources, its
+   *  app's own assets by any request and the declared hosts. A request of no frame goes as the window's own
    *  navigation, and over the network on to its headers, which name its
    *  origin. */
   private admits(details: OnBeforeRequestListenerDetails): boolean {
@@ -273,8 +281,12 @@ export class ViewNetwork {
     const url = new URL(details.url);
     if (url.protocol === `${SCHEME}:`) return viewOf(details.url)?.app === view.app;
     if (url.protocol === 'data:' || url.protocol === 'blob:') return true;
-    if (url.origin === this.daemonOrigin()) {
-      return FROM_DAEMON.has(details.resourceType) && OPEN_ROUTES.test(url.pathname);
+    const daemon = this.daemonOrigin();
+    if (url.origin === daemon) {
+      return (
+        (FROM_DAEMON.has(details.resourceType) && OPEN_ROUTES.test(url.pathname)) ||
+        url.href.startsWith(assetsOf(daemon, view.app))
+      );
     }
     const sources = sourcesFor(this.reach(view.app, view.view), details.resourceType);
     return sources.some((source) => policyCovers(source, url.origin));

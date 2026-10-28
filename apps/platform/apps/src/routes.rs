@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 use authority::http::{body_of, fault, refused};
 use authority::principals::{Caller, Refusal};
-use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
@@ -35,6 +35,7 @@ use sha2::{Digest, Sha256};
 use store::index::SpawnedBy;
 use store::sessions::SessionStore;
 use toolkit::ids::hex;
+use tower_http::services::ServeFile;
 
 use crate::backends::Backends;
 use crate::calls::AppCalls;
@@ -689,10 +690,9 @@ async fn system(State(apps): State<Shared>, body: Bytes) -> Response {
     answer(apps.opens.system(&body))
 }
 
-/// A file's bytes with its type and a tag of its content; a request that
-/// already holds the tag is answered 304. A file of the kit is checked
-/// again on every use.
-fn tagged(bytes: Vec<u8>, name: &str, asked: &HeaderMap, kit: bool) -> Response {
+/// A file of the kit with its type and a tag of its content, checked again
+/// on every use; a request that already holds the tag is answered 304.
+fn tagged(bytes: Vec<u8>, name: &str, asked: &HeaderMap) -> Response {
     let digest = hex(&Sha256::digest(&bytes));
     let etag = format!("\"{}\"", &digest[..32]);
     if asked
@@ -707,9 +707,7 @@ fn tagged(bytes: Vec<u8>, name: &str, asked: &HeaderMap, kit: bool) -> Response 
     if let Ok(kind) = HeaderValue::from_str(toolkit::kinds::media_type_of(name)) {
         headers.insert(header::CONTENT_TYPE, kind);
     }
-    if kit {
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    }
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     if let Ok(tag) = HeaderValue::from_str(&etag) {
         headers.insert(header::ETAG, tag);
     }
@@ -717,11 +715,13 @@ fn tagged(bytes: Vec<u8>, name: &str, asked: &HeaderMap, kit: bool) -> Response 
 }
 
 /// The fixed names an app's package serves: its icons and the files under
-/// `assets`.
+/// `assets`, streamed from the disk with byte ranges and the conditional
+/// requests a cache makes, so a large sound or picture plays and seeks
+/// without being read whole.
 async fn file(
     State(catalogue): State<Arc<Catalogue>>,
     Path((id, name)): Path<(String, String)>,
-    headers: HeaderMap,
+    request: Request,
 ) -> Response {
     let dir = crate::manifest::is_app_id(&id)
         .then(|| catalogue.dir_of(&id))
@@ -730,11 +730,14 @@ async fn file(
         return refused(ErrorCode::NotFound, "no such app");
     };
     let allowed = name == "icon.svg" || name == "icon.png" || name.starts_with("assets/");
-    let bytes = allowed.then(|| file_under(&dir, &name)).flatten();
-    let Some(bytes) = bytes else {
+    let path = allowed.then(|| path_under(&dir, &name)).flatten();
+    let Some(path) = path else {
         return refused(ErrorCode::NotFound, "no such file");
     };
-    tagged(bytes, &name, &headers, false)
+    match ServeFile::new(path).try_call(request).await {
+        Ok(served) => served.map(Body::new),
+        Err(e) => fault(e.to_string()),
+    }
 }
 
 /// The kit a view loads: the design system's sheets and fonts, and the
@@ -749,18 +752,21 @@ async fn kit_file(
     let Some(bytes) = bytes else {
         return refused(ErrorCode::NotFound, "no such file");
     };
-    tagged(bytes, &name, &headers, true)
+    tagged(bytes, &name, &headers)
 }
 
 /// A file under a folder, resolved and confined; none for one outside.
 pub fn file_under(root: &std::path::Path, name: &str) -> Option<Vec<u8>> {
+    std::fs::read(path_under(root, name)?).ok()
+}
+
+/// The path of a file under a folder, resolved and confined; none for one
+/// outside.
+fn path_under(root: &std::path::Path, name: &str) -> Option<PathBuf> {
     if name.contains("..") || name.contains('\0') {
         return None;
     }
     let base = dunce::canonicalize(root).ok()?;
     let target = dunce::canonicalize(base.join(name)).ok()?;
-    if !toolkit::paths::is_inside(&target, &base) {
-        return None;
-    }
-    std::fs::read(&target).ok()
+    toolkit::paths::is_inside(&target, &base).then_some(target)
 }

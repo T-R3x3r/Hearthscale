@@ -35,7 +35,7 @@ use authority::principals::{Caller, Refusal};
 use authority::tokens::{Attachments, Hosting, ViewInstance};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, OriginalUri, Path, Request, State};
-use axum::http::{Method, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post, put};
@@ -221,6 +221,7 @@ async fn view_caller(
 async fn mint(
     State(views): State<Shared>,
     Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> Response {
     let body = body_of(&body);
@@ -313,6 +314,13 @@ async fn mint(
     (
         StatusCode::CREATED,
         Json(HostedView {
+            assets: format!(
+                "http://{}/apps/{app}/ui/assets/",
+                headers
+                    .get(header::HOST)
+                    .and_then(|h| h.to_str().ok())
+                    .unwrap_or_default()
+            ),
             instance: minted.instance,
             title: framed.title,
             sizes: framed.sizes,

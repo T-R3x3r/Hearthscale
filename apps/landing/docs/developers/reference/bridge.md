@@ -53,6 +53,8 @@ time zone of the computer they use; pass both to `Intl` to show dates the
 way the person reads them. Additional host-context keys are:
 
 - `hearthscale/appearance`: theme stylesheet.
+- `hearthscale/assets`: `{ url }`, the address of the app's own files under
+  `assets/`.
 - `hearthscale/settings`: declared app settings.
 - `openai/modelContext`: remaining context chips.
 - `hearthscale/widgetState`: saved view state.

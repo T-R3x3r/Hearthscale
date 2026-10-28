@@ -32,6 +32,9 @@ pub struct ViewPolicy {
 #[serde(rename_all = "camelCase")]
 pub struct HostedView {
     pub instance: String,
+    /// The address of the app's own package files under `assets/`, which
+    /// its view fetches, streams and loads workers and worklets from.
+    pub assets: String,
     pub title: String,
     pub sizes: Vec<ViewSize>,
     pub policy: ViewPolicy,

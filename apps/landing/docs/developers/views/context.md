@@ -10,6 +10,7 @@ Views have no network or device access by default. Declare that access in your a
 If the app has no `environment.network`, a view reaches only Hearthscale:
 
 - The kit, the MCP Apps library and your app's pictures load from the daemon.
+- Your app's own files under `assets/` load by any request, `fetch` included. See [Read your package's files](#assets).
 - Images and media can also load from `data:` and `blob:` addresses, and fonts from `data:` addresses.
 - The view cannot make network connections or embed other pages.
 
@@ -30,6 +31,19 @@ A `ui://` view of an MCP server reaches only the hosts that its `_meta.ui.csp` n
 A view's policy allows WebAssembly and workers from `blob:` addresses, and never `eval` or `new Function`. A dedicated worker reaches the hosts its view reaches. A shared worker reaches the hosts any view of your app reaches, for requests that send an `Origin` header, which every `cors` request and WebSocket does; a `no-cors` request from a shared worker reaches nothing.
 
 The user can switch every view offline with **Keep app views offline** under **Settings → Permissions**. While it is on, no view reaches a declared host. The kit, the app's pictures, `data:` and `blob:` still load.
+
+## Read your package's files {#assets}
+
+The files under your package's `assets/` folder, such as sounds, pictures, data or a model's companion files, are at the address in the host context's `hearthscale/assets`:
+
+```javascript
+const assets = app.getHostContext()['hearthscale/assets'].url;
+const kick = await fetch(new URL('sounds/kick.wav', assets));
+await audioContext.audioWorklet.addModule(new URL('mixer.js', assets));
+const decoder = new Worker(new URL('decode.js', assets), { type: 'module' });
+```
+
+The daemon streams each file from the disk and answers byte ranges, so an `<audio>` element seeks in a long file without loading it whole. A view reaches only its own app's assets, also while **Keep app views offline** is on.
 
 ## Use devices {#devices}
 

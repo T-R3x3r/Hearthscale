@@ -170,6 +170,10 @@ export interface ViewAppearance {
 export interface ViewHostContext {
   /** The look the host wears, as one style sheet of `@layer` bodies. */
   'hearthscale/appearance': string;
+  /** The address of the app's own package files under `assets/`, which the
+   *  view fetches, streams with byte ranges, and loads workers and
+   *  worklets from. */
+  'hearthscale/assets': { url: string };
   /** The app's settings; absent for an app that declares none. */
   'hearthscale/settings'?: SettingValues;
   /** What the view's chips hold from its last `ui/update-model-context`;

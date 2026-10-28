@@ -3857,6 +3857,11 @@ export interface ViewPolicy {
  */
 export interface HostedView {
   instance: string;
+  /**
+   * The address of the app's own package files under `assets/`, which
+   * its view fetches, streams and loads workers and worklets from.
+   */
+  assets: string;
   title: string;
   sizes: ViewSize[];
   policy: ViewPolicy;

@@ -64,12 +64,13 @@ export interface ViewResult {
 }
 
 /** A hosted view as the platform registered it: the instance the host
- *  names it by, the placements its app declares for it, its title, what
- *  it may reach, its app's `uses`, its app's settings when the app
- *  declares any, and whether a `ui://` view's server asks for the host's
- *  border. */
+ *  names it by, the address of its app's assets, the placements its app
+ *  declares for it, its title, what it may reach, its app's `uses`, its
+ *  app's settings when the app declares any, and whether a `ui://` view's
+ *  server asks for the host's border. */
 export interface ViewInstance {
   instance: string;
+  assets: string;
   sizes: ViewSize[];
   title: string;
   policy: ViewPolicy;
@@ -337,12 +338,14 @@ function dressed(html: string, a: ViewAppearance): string {
     .replace(APPEARANCE_MARKER, () => `<style id="hs-appearance">${appearanceSheet(a)}</style>`);
 }
 
-/** What the view follows besides the look: whether it is a surface that
- *  fills a tab, where a result's view is drawn and whether it may move,
+/** What the view follows besides the look: the address of its package's
+ *  assets, whether it is a surface that fills a tab, where a result's view
+ *  is drawn and whether it may move,
  *  the size of its frame once laid out, what its chips hold, its app's
  *  settings, the state it saved before it loaded, and the address a link
  *  opened it on. */
 interface ViewState {
+  assets: string;
   tab: boolean;
   mode: DisplayMode;
   movable: boolean;
@@ -398,6 +401,7 @@ function hostContext(
     styles: { variables, css: { fonts: a.fontFaces } },
     ...(region && { locale: region.locale, timeZone: region.timeZone }),
     'hearthscale/appearance': appearanceSheet(a),
+    'hearthscale/assets': { url: state.assets },
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
     'hearthscale/widgetState': state.widgetState,
@@ -669,6 +673,7 @@ export function ViewFrame({
           latest.current.source.region,
           frame,
           {
+            assets: minted.assets,
             tab: rendered === null,
             mode: latest.current.mode,
             movable,
@@ -1034,6 +1039,7 @@ export function ViewFrame({
     if (!minted || !frame) return;
     bridgeRef.current?.setHostContext(
       hostContext(source.appearance, source.region, frame, {
+        assets: minted.assets,
         tab: rendered === null,
         mode,
         movable,
