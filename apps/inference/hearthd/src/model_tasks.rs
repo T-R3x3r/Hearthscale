@@ -78,6 +78,8 @@ pub fn supported(role: &str) -> Option<&'static str> {
         "image" => Some("text-to-image"),
         "speech" => Some("text-to-speech"),
         "music" => Some("text-to-audio"),
+        "separation" => Some("audio-to-audio"),
+        "upscale" => Some("image-to-image"),
         "transcription" => Some("automatic-speech-recognition"),
         "embedding" => Some("feature-extraction"),
         "rerank" => Some("text-ranking"),

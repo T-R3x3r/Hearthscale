@@ -95,14 +95,19 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
     if info.architecture == "clip" {
         bail!("This file is a multimodal projector. Choose its language model first and add this file as the projector");
     }
-    // NeMo's converter names a speech recognition GGUF's architecture `asr`,
-    // and its runtime reads the model from one file.
-    if info.architecture == "asr" {
+    // NeMo's converter names a speech recognition GGUF's architecture `asr`
+    // and a speaker diarization GGUF's `sortformer`, and its runtime reads
+    // the model from one file.
+    if let Some(role) = match info.architecture.as_str() {
+        "asr" => Some("transcription"),
+        "sortformer" => Some("diarization"),
+        _ => None,
+    } {
         anyhow::ensure!(
             info.split_count.unwrap_or(1) == 1,
-            "A speech recognition GGUF must be one file"
+            "A NeMo speech GGUF must be one file"
         );
-        return Ok(("nemo-speech", "transcription"));
+        return Ok(("nemo-speech", role));
     }
     if let Some(role @ ("draft-eagle3" | "draft-dflash" | "draft-dspark")) = info.draft_type {
         return Ok(("llama.cpp", role));
@@ -306,6 +311,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         max_context_length: info.context_length,
         params: Some(info.params),
         defaults: Default::default(),
+        spec: None,
         added_at: 0,
     };
     let sources = Sources { assets };

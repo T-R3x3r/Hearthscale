@@ -279,8 +279,8 @@ alone as `workspace.open`.
   jobs, the Hub tasks, the reports and the Server's half of the usage
   events (`telemetry.ts`) are mirrored where the Server uses them, in
   `load.rs`, `model_settings.rs`, `music.rs`, `plans.rs`, `engines.rs`
-  (`EngineSpec`), `render.rs`, `adapters.rs` (the job inputs' schemas),
-  `model_tasks.rs`, `reports.rs` and
+  (`EngineSpec`), `render.rs`, `adapters.rs` and `audiocpp.rs` (the job
+  inputs' schemas), `model_tasks.rs`, `reports.rs` and
   `telemetry.rs`. The platform speaks the same half from its own copy: the
   constants and the handshake in `apps/platform/models/src/hearthd.rs`, the
   render jobs in `models/src/jobs.rs`, the transcription streams in

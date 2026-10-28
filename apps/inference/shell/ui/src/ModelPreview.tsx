@@ -29,6 +29,9 @@ const RUNNING_WORDS: Record<RenderKind, string> = {
   music: 'Generating audio',
   speech: 'Generating speech',
   transcription: 'Transcribing audio',
+  separation: 'Separating stems',
+  upscale: 'Upscaling image',
+  diarization: 'Finding speakers',
 };
 
 /** A file from this computer as a data URL, read until `signal` aborts. */
@@ -70,7 +73,9 @@ export function ModelPreview({
   const [status, setStatus] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const [output, setOutput] = useState<string | null>(null);
+  const [stems, setStems] = useState<{ name: string; source: string }[]>([]);
   const [transcript, setTranscript] = useState<string | null>(null);
+  const [turns, setTurns] = useState<string | null>(null);
   const [reply, setReply] = useState<string | null>(null);
   const [reasoning, setReasoning] = useState('');
   const [embedding, setEmbedding] = useState<number[] | null>(null);
@@ -79,8 +84,11 @@ export function ModelPreview({
   );
   const controller = useRef<AbortController | null>(null);
   const job = useRef<string | null>(null);
-  const source = useRef<string | null>(null);
+  const sources = useRef<string[]>([]);
   const image = model.role === 'image';
+  const separates = model.role === 'separation';
+  const upscales = model.role === 'upscale';
+  const diarizes = model.role === 'diarization';
   const speech = model.role === 'speech';
   const music = model.role === 'music';
   const embeds = model.role === 'embedding';
@@ -88,6 +96,8 @@ export function ModelPreview({
   const chat = isTextRole(model.role) && !embeds && !reranks;
   const vision = chat && model.capabilities.vision;
   const textInput = chat || image || speech || music || embeds || reranks;
+  const takesLyrics = 'lyrics' in ((model.jobs.music?.input.properties ?? {}) as object);
+  const textArea = textInput && (!music || takesLyrics);
   const documentLines = documents
     .split('\n')
     .map((line) => line.trim())
@@ -102,7 +112,7 @@ export function ModelPreview({
     () => () => {
       controller.current?.abort();
       if (job.current) void post(`/control/renders/${job.current}/cancel`);
-      if (source.current) URL.revokeObjectURL(source.current);
+      for (const address of sources.current) URL.revokeObjectURL(address);
     },
     [],
   );
@@ -161,7 +171,9 @@ export function ModelPreview({
     setPending(true);
     setFailure(null);
     setOutput(null);
+    setStems([]);
     setTranscript(null);
+    setTurns(null);
     setReply(null);
     setReasoning('');
     setEmbedding(null);
@@ -179,12 +191,16 @@ export function ModelPreview({
                 ? 'Generating speech…'
                 : music
                   ? 'Generating music…'
-                  : 'Transcribing audio…',
+                  : separates
+                    ? 'Separating stems…'
+                    : upscales
+                      ? 'Upscaling image…'
+                      : diarizes
+                        ? 'Finding speakers…'
+                        : 'Transcribing audio…',
     );
-    if (source.current) {
-      URL.revokeObjectURL(source.current);
-      source.current = null;
-    }
+    for (const address of sources.current) URL.revokeObjectURL(address);
+    sources.current = [];
     const active = new AbortController();
     controller.current = active;
     try {
@@ -312,19 +328,26 @@ export function ModelPreview({
             ? 'music'
             : speech
               ? 'speech'
-              : 'transcription';
+              : separates
+                ? 'separation'
+                : upscales
+                  ? 'upscale'
+                  : diarizes
+                    ? 'diarization'
+                    : 'transcription';
         let jobInput: RenderRequest['input'];
         if (kind === 'image') jobInput = { prompt: input };
-        else if (kind === 'music') jobInput = { prompt: instructions, lyrics: input };
+        else if (kind === 'music')
+          jobInput = { prompt: instructions, ...(takesLyrics && input && { lyrics: input }) };
         else if (kind === 'speech') jobInput = { text: input };
         else {
-          if (!file) throw new Error('Choose a WAV audio file.');
+          if (!file) throw new Error(upscales ? 'Choose a picture.' : 'Choose a WAV audio file.');
           const data = await readDataUrl(file, active.signal);
-          const audio: RenderAsset = {
-            mediaType: 'audio/wav',
+          const asset: RenderAsset = {
+            mediaType: upscales ? file.type : 'audio/wav',
             data: data.slice(data.indexOf(',') + 1),
           };
-          jobInput = { audio };
+          jobInput = upscales ? { image: asset } : { audio: asset };
         }
         const request: RenderRequest = {
           kind,
@@ -350,23 +373,50 @@ export function ModelPreview({
             await call(`/control/renders/${job.current}`, { signal: active.signal }),
           );
           if (rendered.state === 'completed') {
-            const response = await call(`/control/renders/${job.current}/outputs/0`, {
-              signal: active.signal,
-            });
-            if (!response.ok) await readJson(response);
-            if (kind === 'transcription') setTranscript(await response.text());
-            else {
-              const address = URL.createObjectURL(await response.blob());
-              source.current = address;
+            const read = async (index: number) => {
+              const response = await call(`/control/renders/${job.current}/outputs/${index}`, {
+                signal: active.signal,
+              });
+              if (!response.ok) await readJson(response);
+              return response;
+            };
+            if (kind === 'diarization') {
+              const spoken = (rendered.data?.turns ?? []) as {
+                start: number;
+                end: number;
+                speaker: number;
+              }[];
+              setTurns(
+                spoken
+                  .map(
+                    (turn) =>
+                      `${turn.start.toFixed(1)}–${turn.end.toFixed(1)} s: speaker ${turn.speaker}`,
+                  )
+                  .join('\n'),
+              );
+            } else if (kind === 'transcription') setTranscript(await (await read(0)).text());
+            else if (kind === 'separation') {
+              const made: { name: string; source: string }[] = [];
+              for (const [index, written] of rendered.outputs.entries()) {
+                const address = URL.createObjectURL(await (await read(index)).blob());
+                sources.current.push(address);
+                made.push({ name: written.name.replace(/\.wav$/, ''), source: address });
+              }
+              setStems(made);
+            } else {
+              const address = URL.createObjectURL(await (await read(0)).blob());
+              sources.current.push(address);
               setOutput(address);
             }
             setProgress(1);
             setStatus(
-              kind === 'image'
+              kind === 'image' || kind === 'upscale'
                 ? 'Image ready.'
                 : kind === 'transcription'
                   ? 'Transcription ready.'
-                  : 'Audio ready.',
+                  : kind === 'diarization'
+                    ? 'Speakers ready.'
+                    : 'Audio ready.',
             );
             break;
           }
@@ -416,39 +466,47 @@ export function ModelPreview({
           />
         )}
         {textInput ? (
-          <SettingsTextArea
-            label={
-              music
-                ? 'Lyrics'
-                : speech
-                  ? 'Text to speak'
-                  : embeds
-                    ? 'Text to embed'
-                    : reranks
-                      ? 'Query'
-                      : 'Prompt'
-            }
-            hint={
-              music
-                ? 'Lyrics, passed as written. Put section tags such as [verse] or [chorus] on their own lines; the model card says how to ask for an instrumental piece.'
-                : hasUnsavedSettings
-                  ? 'Uses saved defaults. Save your changes in the settings tabs before trying them.'
-                  : 'Uses this model’s saved settings.'
-            }
-            value={input}
-            disabled={pending}
-            onChange={(event) => setInput(event.target.value)}
-          />
+          textArea && (
+            <SettingsTextArea
+              label={
+                music
+                  ? 'Lyrics'
+                  : speech
+                    ? 'Text to speak'
+                    : embeds
+                      ? 'Text to embed'
+                      : reranks
+                        ? 'Query'
+                        : 'Prompt'
+              }
+              hint={
+                music
+                  ? 'Lyrics, passed as written. Put section tags such as [verse] or [chorus] on their own lines; the model card says how to ask for an instrumental piece.'
+                  : hasUnsavedSettings
+                    ? 'Uses saved defaults. Save your changes in the settings tabs before trying them.'
+                    : 'Uses this model’s saved settings.'
+              }
+              value={input}
+              disabled={pending}
+              onChange={(event) => setInput(event.target.value)}
+            />
+          )
         ) : (
           <div className="hs-settings-textarea">
             <SettingsFileInput
-              label="Audio file"
+              label={upscales ? 'Picture' : 'Audio file'}
               hint={
-                hasUnsavedSettings
-                  ? 'Uses saved defaults. Save your changes in the settings tabs before trying them.'
-                  : 'Choose a WAV recording to transcribe with the saved settings.'
+                upscales
+                  ? 'Choose a PNG or JPEG picture to upscale.'
+                  : separates
+                    ? 'Choose a 44.1 kHz WAV recording to separate into stems.'
+                    : diarizes
+                      ? 'Choose a mono, 16-bit WAV recording to find its speakers.'
+                      : hasUnsavedSettings
+                        ? 'Uses saved defaults. Save your changes in the settings tabs before trying them.'
+                        : 'Choose a WAV recording to transcribe with the saved settings.'
               }
-              accept="audio/wav,.wav"
+              accept={upscales ? 'image/png,image/jpeg,.png,.jpg,.jpeg' : 'audio/wav,.wav'}
               disabled={pending}
               onChange={setFile}
             />
@@ -500,7 +558,13 @@ export function ModelPreview({
                           ? 'Generate speech'
                           : music
                             ? 'Generate music'
-                            : 'Transcribe'
+                            : separates
+                              ? 'Separate stems'
+                              : upscales
+                                ? 'Upscale image'
+                                : diarizes
+                                  ? 'Find speakers'
+                                  : 'Transcribe'
               }
             />
           )}
@@ -535,12 +599,24 @@ export function ModelPreview({
       )}
       {output && (
         <ModelMediaOutput
-          kind={image ? 'image' : 'audio'}
+          kind={image || upscales ? 'image' : 'audio'}
           source={output}
-          label={image ? input : music ? 'Generated music' : 'Generated speech'}
+          label={
+            image
+              ? input
+              : upscales
+                ? 'Upscaled image'
+                : music
+                  ? 'Generated music'
+                  : 'Generated speech'
+          }
         />
       )}
+      {stems.map((stem) => (
+        <ModelMediaOutput key={stem.name} kind="audio" source={stem.source} label={stem.name} />
+      ))}
       {transcript !== null && <SettingsTextArea label="Transcript" value={transcript} readOnly />}
+      {turns !== null && <SettingsTextArea label="Speaker turns" value={turns} readOnly />}
       {reasoning && <SettingsTextArea label="Reasoning" value={reasoning} readOnly />}
       {reply !== null && <SettingsTextArea label="Reply" value={reply} readOnly />}
       {embedding && (

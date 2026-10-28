@@ -126,8 +126,8 @@ pub struct Inputs<'a> {
     pub weights_mib: u64,
     /// Another model's weights in MiB, by id, where the library holds it.
     pub weights_of: &'a dyn Fn(&str) -> Option<u64>,
-    /// The graphics device an image or music job computes on; none runs it
-    /// on the CPU.
+    /// The graphics device a job of a kind that computes on one uses; none
+    /// runs it on the CPU.
     pub device: Option<&'a str>,
 }
 
@@ -189,7 +189,7 @@ pub fn plan(request: &Request, inputs: &Inputs, name: &str) -> Planned {
 
 fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
     let takes = takes(request, tiled, inputs);
-    let (devices, host_mib) = match inputs.device.filter(|_| on_device(request.kind)) {
+    let (devices, host_mib) = match inputs.device.filter(|_| request.kind.on_device()) {
         Some(device) => (
             BTreeMap::from([(device.to_owned(), takes.graphics_mib)]),
             takes.system_mib,
@@ -208,12 +208,6 @@ fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
         need,
         decision,
     }
-}
-
-/// An image or music job computes on a graphics device; speech and
-/// transcription on the CPU.
-fn on_device(kind: Kind) -> bool {
-    matches!(kind, Kind::Image | Kind::Music)
 }
 
 /// What the job takes, from its own model's jobs, else from the build's
@@ -297,7 +291,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     };
     let total = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.system_mib))
         .unwrap_or(inputs.weights_mib + inputs.build_mib);
-    if !on_device(request.kind) {
+    if !request.kind.on_device() {
         return Takes {
             graphics_mib: 0,
             system_mib: total,
@@ -312,11 +306,12 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     }
 }
 
-/// How a job's memory grows with the size of its request. An image's
-/// grows faster than its pixels, up to their square as attention over the
-/// picture grows. Audio, a clip and text grow with their length, and may
-/// grow faster at first and slower later: a runtime holds the longest
-/// stretch it works on at once beside all it has heard or written.
+/// How a job's memory grows with the size of its request. A generated
+/// image's grows faster than its pixels, up to their square as attention
+/// over the picture grows. A picture to enlarge grows with its pixels, and
+/// audio, a clip and text with their length, and may grow faster at first
+/// and slower later: a runtime holds the longest stretch it works on at
+/// once beside all it has heard or written.
 struct Growth {
     image: bool,
 }

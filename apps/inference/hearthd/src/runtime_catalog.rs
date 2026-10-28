@@ -125,6 +125,20 @@ pub async fn releases(
                 };
                 assets.push(companion);
             }
+            if engine == "audio.cpp" && backend.starts_with("cuda") {
+                let companion_name = asset.name.replacen("-bin-", "-cudart-", 1);
+                let Some(companion) = release
+                    .assets
+                    .iter()
+                    .find(|candidate| candidate.name == companion_name)
+                else {
+                    continue;
+                };
+                let Ok(companion) = verified_asset(companion, repo, &release.tag_name) else {
+                    continue;
+                };
+                assets.push(companion);
+            }
             if engine == "stable-diffusion.cpp" && backend == "cuda12" {
                 let Some(companion) = release
                     .assets
@@ -215,18 +229,19 @@ fn verified_asset(asset: &ReleaseAsset, repo: &str, tag: &str) -> Result<Asset> 
     })
 }
 
-/// The host and backend an asset is built for, read from its name in the
-/// family's release layout; a llama.cpp asset is `llama-<tag>-bin-<host>`
-/// whatever the tag, which is what lets a fork's release read the same.
 /// Whether a family's builds are GitHub releases in a layout `classify`
 /// reads.
 pub fn native(engine: &str) -> bool {
     matches!(
         engine,
-        "llama.cpp" | "stable-diffusion.cpp" | "whisper.cpp" | "sherpa-onnx"
+        "llama.cpp" | "stable-diffusion.cpp" | "whisper.cpp" | "sherpa-onnx" | "audio.cpp"
     )
 }
 
+/// The host and backend an asset is built for, read from its name in the
+/// family's release layout; a llama.cpp asset is `llama-<tag>-bin-<host>`
+/// and an audio.cpp asset `audio-<tag>-bin-<host>` whatever the tag, which
+/// is what lets a fork's release read the same.
 fn classify(engine: &str, tag: &str, name: &str) -> Option<(&'static str, &'static str, String)> {
     match engine {
         "llama.cpp" => {
@@ -297,6 +312,34 @@ fn classify(engine: &str, tag: &str, name: &str) -> Option<(&'static str, &'stat
             "whisper-bin-ubuntu-x64.tar.gz" => Some(("linux", "x64", "cpu".into())),
             _ => None,
         },
+        "audio.cpp" => {
+            let tail = name
+                .strip_prefix("audio-")?
+                .strip_prefix(tag)?
+                .strip_prefix("-bin-")?;
+            let (platform, tail) = if let Some(tail) = tail.strip_prefix("windows-") {
+                ("win32", tail.strip_suffix(".zip")?)
+            } else if let Some(tail) = tail.strip_prefix("ubuntu-") {
+                ("linux", tail.strip_suffix(".tar.gz")?)
+            } else {
+                (
+                    "darwin",
+                    tail.strip_prefix("macos-")?.strip_suffix(".tar.gz")?,
+                )
+            };
+            let (arch, backend) = tail.split_once('-')?;
+            let arch = match arch {
+                "x64" => "x64",
+                "arm64" => "arm64",
+                _ => return None,
+            };
+            if !matches!(backend, "cpu" | "vulkan" | "metal")
+                && !backend.strip_prefix("cuda").is_some_and(version)
+            {
+                return None;
+            }
+            Some((platform, arch, backend.into()))
+        }
         "sherpa-onnx" => {
             let tail = name.strip_prefix("sherpa-onnx-v")?;
             let (release, tail) = tail.split_once('-')?;

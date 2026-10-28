@@ -4,6 +4,7 @@
 pub mod adapters;
 pub mod atomic;
 pub mod audio;
+pub mod audiocpp;
 pub mod client;
 pub mod clock;
 pub mod contract;

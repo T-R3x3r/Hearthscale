@@ -1,6 +1,6 @@
 ---
 title: Images, audio and music
-description: Generate images, transcribe audio, and make speech or music through the local API.
+description: Generate and upscale images, transcribe audio, find its speakers, separate its stems, and make speech or music through the local API.
 ---
 
 ## Images {#images}
@@ -58,16 +58,21 @@ Download a music model in Explore and install the music runtime in **Runtime**. 
 An NVIDIA graphics card with bfloat16 support. Server uses its own worker to run the model. It doesn't run code from the model's repository on your computer.
 :::
 
+`/v1/audio/speech` makes music with a Diffusers model. An audio.cpp music model, such as Stable Audio 3 or ACE-Step, runs only as a [`music` job](#jobs).
+
 ## Follow a job's progress {#jobs}
 
 Every kind of request on this page can also run as a job that reports its progress. Send `kind`, `model`, `input` and `priority` to `POST /control/renders`. Each model in `GET /control/models` lists the jobs it runs in `jobs`, with the JSON Schema of each job's `input` for that model: what it takes, its limits, and the samplers and schedulers its engine offers. The Server checks `input` against it and refuses a misfit in words.
 
-| `kind`          | `input`                                                                                                                                                                                      |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, and a `mask`, as the model's engine allows. |
-| `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` (each section tag on its own line) and `seed`.                                                                      |
-| `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                              |
-| `transcription` | `audio` (a mono, 16-bit PCM WAV file) and `language`.                                                                                                                                        |
+| `kind`          | `input`                                                                                                                                                                                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, and a `mask`, as the model's engine allows.                                                                                                                                                      |
+| `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` and `seed`. An audio.cpp model also takes `steps`, `guidance`, a source `audio` where it edits audio, and the other options its GGUF names, such as `negativePrompt`. A model whose GGUF has a `tags` option, such as HeartMuLa, reads `prompt` as comma-separated tags. |
+| `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                                                                                                                                                                                   |
+| `transcription` | `audio` (a mono, 16-bit PCM WAV file) and `language`.                                                                                                                                                                                                                                                                                             |
+| `separation`    | `audio` (a 44.1 kHz PCM WAV file, mono or stereo) and `stems`, the names of the stems to keep, such as `["vocals"]`. Without `stems`, every stem the model writes is kept.                                                                                                                                                                        |
+| `upscale`       | `image` (a PNG or JPEG picture).                                                                                                                                                                                                                                                                                                                  |
+| `diarization`   | `audio` (a mono, 16-bit PCM WAV file).                                                                                                                                                                                                                                                                                                            |
 
 A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`, takes a file as `{ "mediaType": "image/png", "data": "<base64>" }`.
 
@@ -80,11 +85,23 @@ The response is a `jobId`. `GET /control/renders/{jobId}` returns the job's `sta
 - `queued`
 - `waiting`, with a `reason` explaining the wait
 - `running`, with `progress` from 0 to 1, the `phase` it is in where the engine names one, and `preview`, the number of preview pictures made so far
-- `completed`, with `outputs` (each with its `name`, `mediaType` and `bytes`) and `data` where the job gives more, such as an image job's `seeds` or a whisper.cpp transcription's timed `segments`
+- `completed`, with `outputs` (each with its `name`, `mediaType` and `bytes`) and `data` where the job gives more, such as an image job's `seeds`, a whisper.cpp transcription's timed `segments`, or a diarization's `turns`
 - `failed`, with `error`
 - `cancelled`
 
-A transcription with a sherpa-onnx model reports no progress before it ends, so its `progress` stays at 0 until it is done. `GET /control/renders/{jobId}/preview` returns the latest preview picture of a running job. Read each output of a completed job once from `GET /control/renders/{jobId}/outputs/{index}`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
+A transcription with a sherpa-onnx model, and a music, separation or diarization job, reports no progress before it ends, so its `progress` stays at 0 until it is done. `GET /control/renders/{jobId}/preview` returns the latest preview picture of a running job. Read each output of a completed job once from `GET /control/renders/{jobId}/outputs/{index}`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
+
+| `kind`          | Outputs                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| `image`         | `image-1.png` and on, with `data.seeds`                                                  |
+| `music`         | `music.wav`, or `music-1.wav` and on where the model writes more than one                |
+| `speech`        | `speech.wav`                                                                             |
+| `transcription` | `transcript.txt`, with `data.segments` where the model times them                        |
+| `separation`    | One WAV for each stem, named after it, such as `vocals.wav`                              |
+| `upscale`       | `image.png`, four times the width and height for an x4 model                             |
+| `diarization`   | No file. `data.turns` lists each `{ start, end, speaker }`: seconds, and speakers from 1 |
+
+A separation job that names a stem its model doesn't write fails, and its `error` names the stems the model writes. HTDemucs writes `bass`, `drums`, `other` and `vocals`.
 
 These routes show and cancel only the jobs of the computer that started them: another computer that uses this Server sees only its own. When you remove a computer's access, its jobs are cancelled.
 

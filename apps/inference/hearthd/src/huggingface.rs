@@ -244,6 +244,15 @@ pub async fn record(
             format!("{repo} publishes no file named {file}"),
         ));
     };
+    if file.ends_with(".gguf") && architecture(&metadata) == Some(crate::audiocpp::ARCHITECTURE) {
+        if selected_projector.is_some() || !companions.is_empty() {
+            return Err(fail(
+                "invalid_request",
+                "An audio.cpp model takes no companion files",
+            ));
+        }
+        return audiocpp_record(http, repo, metadata, &entries, named).await;
+    }
     let Some((engine, format, role)) = engine_of(file, repo, &metadata) else {
         return Err(fail(
             "engine_absent",
@@ -351,6 +360,7 @@ pub async fn record(
             reasoning: reasoning.then(|| "on".to_owned()),
         },
         defaults: Defaults::default(),
+        spec: None,
         added_at: 0,
     })
 }
@@ -504,21 +514,22 @@ fn engine_of(
     ) || metadata.hub.tags.iter().any(|tag| {
         tag == "stable-diffusion" || (tag == "diffusers" && metadata.hub.pipeline_tag.is_none())
     });
-    // NeMo's converter names a speech recognition GGUF's architecture `asr`.
-    let speech = metadata
-        .hub
-        .gguf
-        .as_ref()
-        .and_then(|gguf| gguf.architecture.as_deref())
-        == Some("asr");
+    // NeMo's converter names a speech recognition GGUF's architecture
+    // `asr`, and a speaker diarization GGUF's `sortformer`.
+    let architecture = architecture(metadata);
     let companion = COMPANION_ROLES.iter().any(|role| suits(role, &name))
         || ["lora", "mmproj"]
             .iter()
             .any(|prefix| name.starts_with(prefix));
     match path.rsplit('.').next()? {
+        // An audio.cpp GGUF's own header names its model.
+        "gguf" if architecture == Some(crate::audiocpp::ARCHITECTURE) => None,
         "gguf" if image && companion => None,
         "gguf" if image => Some(("stable-diffusion.cpp", "gguf", "image")),
-        "gguf" if speech => Some(("nemo-speech", "gguf", "transcription")),
+        "gguf" if architecture == Some("asr") => Some(("nemo-speech", "gguf", "transcription")),
+        "gguf" if architecture == Some("sortformer") => {
+            Some(("nemo-speech", "gguf", "diarization"))
+        }
         "gguf" => gguf_role(&name, &repo, &metadata.hub).map(|role| ("llama.cpp", "gguf", role)),
         "safetensors" | "ckpt" if image && !path.contains('/') && !companion => Some((
             "stable-diffusion.cpp",
@@ -545,6 +556,296 @@ fn engine_of(
         }
         _ => None,
     }
+}
+
+/// The architecture the repository's GGUF metadata states.
+fn architecture(metadata: &Repository) -> Option<&str> {
+    metadata
+        .hub
+        .gguf
+        .as_ref()
+        .and_then(|gguf| gguf.architecture.as_deref())
+}
+
+/// The folder a repository path lies in, empty at the root.
+fn folder_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+/// The spec an audio.cpp GGUF states, or for a component GGUF that
+/// carries none, the spec of the GGUF in its folder whose packages name
+/// it.
+async fn audiocpp_spec(
+    http: &reqwest::Client,
+    repo: &str,
+    revision: &str,
+    named: &Entry,
+    entries: &[Entry],
+) -> Result<crate::audiocpp::Carried> {
+    let header = gguf_prefix(http, repo, revision, named, crate::gguf::header).await?;
+    if header.architecture != crate::audiocpp::ARCHITECTURE {
+        return Err(fail(
+            "engine_absent",
+            format!("{} is not an audio.cpp model", name_of(&named.path)),
+        ));
+    }
+    if let Some(text) = header.spec {
+        return crate::audiocpp::carried(&text);
+    }
+    let folder = folder_of(&named.path);
+    for entry in entries.iter().filter(|entry| {
+        entry.path != named.path
+            && entry.path.ends_with(".gguf")
+            && folder_of(&entry.path) == folder
+    }) {
+        let Ok(header) = gguf_prefix(http, repo, revision, entry, crate::gguf::header).await else {
+            continue;
+        };
+        let Some(text) = header
+            .spec
+            .filter(|_| header.architecture == crate::audiocpp::ARCHITECTURE)
+        else {
+            continue;
+        };
+        let carried = crate::audiocpp::carried(&text)?;
+        if carried
+            .packages
+            .iter()
+            .any(|package| package.files.contains(&named.path))
+        {
+            return Ok(carried);
+        }
+    }
+    Err(fail(
+        "model_unknown",
+        format!(
+            "No GGUF beside {} carries its model spec",
+            name_of(&named.path)
+        ),
+    ))
+}
+
+/// The record of the audio.cpp model a repository GGUF belongs to: the
+/// one package of its spec that holds the file, with every file of the
+/// package, named after the file the package goes by.
+async fn audiocpp_record(
+    http: &reqwest::Client,
+    repo: &str,
+    metadata: Repository,
+    entries: &[Entry],
+    named: &Entry,
+) -> Result<ModelRecord> {
+    let (owner, repo_name) = repo
+        .split_once('/')
+        .context("Model repository must be <owner>/<repository>")?;
+    let carried = audiocpp_spec(http, repo, &metadata.sha, named, entries).await?;
+    let holding: Vec<usize> = carried
+        .packages
+        .iter()
+        .enumerate()
+        .filter(|(_, package)| package.files.contains(&named.path))
+        .map(|(index, _)| index)
+        .collect();
+    let index = match holding.as_slice() {
+        [] => {
+            return Err(fail(
+                "model_unknown",
+                format!(
+                    "{} is in none of the packages its model spec names",
+                    named.path
+                ),
+            ))
+        }
+        [one] => *one,
+        many => {
+            return Err(fail(
+                "invalid_request",
+                format!(
+                    "{} belongs to {} packages of this model; name the file of one of them: {}",
+                    name_of(&named.path),
+                    many.len(),
+                    many.iter()
+                        .map(|index| carried.canonical(*index))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            ))
+        }
+    };
+    let Some(role) = crate::audiocpp::role(&carried.spec.tasks) else {
+        return Err(fail(
+            "engine_absent",
+            format!(
+                "The Server runs no {} model",
+                carried.spec.tasks.join(" or ")
+            ),
+        ));
+    };
+    let package = &carried.packages[index];
+    let part = if package.files.len() == 1 {
+        "weights"
+    } else {
+        "component"
+    };
+    let mut files = Vec::with_capacity(package.files.len());
+    for path in &package.files {
+        let entry = entries
+            .iter()
+            .find(|entry| entry.path == *path)
+            .with_context(|| format!("model requires missing asset {path}"))?;
+        files.push(ModelFile {
+            source: None,
+            path: path.clone(),
+            part: part.to_owned(),
+            size_bytes: entry.size,
+            sha256: Some(asset_sha256(http, repo, &metadata.sha, entry).await?),
+            at: None,
+        });
+    }
+    if let Err(error) = crate::model_identity::resolve(
+        http,
+        repo,
+        Some((&metadata.hub.tags, &metadata.hub.card_data)),
+    )
+    .await
+    {
+        tracing::debug!("Resolving downloaded model publisher: {error:#}");
+    }
+    crate::model_identity::persist();
+    let canonical = carried.canonical(index);
+    Ok(ModelRecord {
+        id: model_id(repo, canonical, None)?,
+        name: carried
+            .name
+            .clone()
+            .unwrap_or_else(|| model_name(repo_name, canonical, "gguf")),
+        publisher: owner.to_string(),
+        role: role.to_owned(),
+        engine: crate::audiocpp::ENGINE.to_owned(),
+        format: "gguf".to_owned(),
+        quantization: package
+            .precision
+            .as_deref()
+            .map_or_else(|| quantization(canonical), str::to_ascii_uppercase),
+        files,
+        source: Source {
+            kind: "huggingface".to_string(),
+            repo: repo.to_string(),
+            revision: metadata.sha,
+        },
+        max_context_length: None,
+        params: None,
+        capabilities: Capabilities::default(),
+        defaults: Defaults::default(),
+        spec: Some(carried.spec),
+        added_at: 0,
+    })
+}
+
+/// The audio.cpp models of a repository, one candidate for each package
+/// of a spec its GGUFs carry whose files the repository holds and whose
+/// role an adapter runs. The headers are read a folder at a time, each
+/// round the GGUFs no spec read so far names.
+async fn audiocpp_candidates(
+    http: &reqwest::Client,
+    repo: &str,
+    revision: &str,
+    entries: &[Entry],
+) -> Result<Vec<Candidate>> {
+    use futures_util::stream;
+    let ggufs: Vec<&Entry> = entries
+        .iter()
+        .filter(|entry| entry.path.ends_with(".gguf"))
+        .collect();
+    let mut specs: Vec<crate::audiocpp::Carried> = Vec::new();
+    let mut read = std::collections::HashSet::new();
+    loop {
+        let mut folders = std::collections::HashSet::new();
+        let next: Vec<&Entry> = ggufs
+            .iter()
+            .copied()
+            .filter(|entry| {
+                !read.contains(&entry.path)
+                    && !specs.iter().any(|carried| {
+                        carried
+                            .packages
+                            .iter()
+                            .any(|package| package.files.contains(&entry.path))
+                    })
+            })
+            .filter(|entry| folders.insert(folder_of(&entry.path)))
+            .collect();
+        if next.is_empty() {
+            break;
+        }
+        let reads: Vec<_> = next
+            .iter()
+            .copied()
+            .map(|entry| gguf_prefix(http, repo, revision, entry, crate::gguf::header))
+            .collect();
+        let headers: Vec<Result<crate::gguf::Header>> =
+            stream::iter(reads).buffered(8).collect().await;
+        for (entry, header) in next.iter().zip(headers) {
+            read.insert(entry.path.clone());
+            let Ok(header) = header else { continue };
+            if header.architecture != crate::audiocpp::ARCHITECTURE {
+                continue;
+            }
+            if let Some(Ok(carried)) = header.spec.as_deref().map(crate::audiocpp::carried) {
+                specs.push(carried);
+            }
+        }
+    }
+    let mut candidates: Vec<Candidate> = Vec::new();
+    for carried in &specs {
+        let Some(role) = crate::audiocpp::role(&carried.spec.tasks) else {
+            continue;
+        };
+        for (index, package) in carried.packages.iter().enumerate() {
+            let Some(members) = package
+                .files
+                .iter()
+                .map(|path| entries.iter().find(|entry| entry.path == *path))
+                .collect::<Option<Vec<&Entry>>>()
+            else {
+                continue;
+            };
+            let canonical = carried.canonical(index);
+            if candidates
+                .iter()
+                .any(|candidate| candidate.path == canonical)
+            {
+                continue;
+            }
+            candidates.push(Candidate {
+                id: model_id(repo, canonical, None)?,
+                path: canonical.to_owned(),
+                quantization: package
+                    .precision
+                    .as_deref()
+                    .map_or_else(|| quantization(canonical), str::to_ascii_uppercase),
+                size_bytes: members.iter().map(|entry| entry.size).sum(),
+                engine: crate::audiocpp::ENGINE.to_owned(),
+                verifiable: members.iter().all(|entry| verifiable(entry)),
+                components: members
+                    .iter()
+                    .filter(|entry| entry.path != canonical)
+                    .map(|entry| Component {
+                        role: "component".to_owned(),
+                        label: role_label("component").to_owned(),
+                        path: entry.path.clone(),
+                    })
+                    .collect(),
+                requires: Vec::new(),
+                projector: false,
+                projector_options: Vec::new(),
+                role: role.to_owned(),
+                format: "gguf".to_owned(),
+                reason: None,
+            });
+        }
+    }
+    Ok(candidates)
 }
 
 fn gguf_role(name: &str, repo: &str, metadata: &SearchRow) -> Option<&'static str> {
@@ -689,7 +990,7 @@ async fn assets<'a>(
         });
     }
     let layout = if engine == "stable-diffusion.cpp" && named.path.ends_with(".gguf") {
-        Some(image_gguf_layout(http, repo, revision, named).await?)
+        Some(gguf_prefix(http, repo, revision, named, crate::gguf::image_layout).await?)
     } else {
         None
     };
@@ -780,12 +1081,15 @@ async fn modular_pipeline_assets<'a>(
     Ok(chosen)
 }
 
-async fn image_gguf_layout(
+/// What `read` finds in the start of a repository's GGUF, fetched in
+/// bounded byte ranges that grow while the part it reads runs past them.
+async fn gguf_prefix<T>(
     http: &reqwest::Client,
     repo: &str,
     revision: &str,
     entry: &Entry,
-) -> Result<crate::gguf::ImageLayout> {
+    read: fn(&[u8]) -> Result<T>,
+) -> Result<T> {
     anyhow::ensure!(entry.size >= 24, "GGUF file is too short");
     let path = entry
         .path
@@ -832,8 +1136,8 @@ async fn image_gguf_layout(
             prefix.extend_from_slice(&chunk);
         }
         anyhow::ensure!(prefix.len() == target, "Incomplete GGUF header response");
-        match crate::gguf::image_layout(&prefix) {
-            Ok(layout) => return Ok(layout),
+        match read(&prefix) {
+            Ok(found) => return Ok(found),
             Err(error)
                 if error.chain().any(|cause| {
                     cause
@@ -1210,7 +1514,10 @@ pub async fn search(
         "image" => vec!["pipeline_tag=text-to-image"],
         "transcription" => vec!["pipeline_tag=automatic-speech-recognition"],
         "speech" => vec!["pipeline_tag=text-to-speech"],
-        "music" => vec!["pipeline_tag=text-to-audio&filter=diffusers"],
+        "music" => vec![
+            "pipeline_tag=text-to-audio&filter=diffusers",
+            "pipeline_tag=text-to-audio&filter=gguf",
+        ],
         "embedding" => vec![
             "filter=gguf&pipeline_tag=feature-extraction",
             "filter=gguf&pipeline_tag=sentence-similarity",
@@ -1648,7 +1955,11 @@ pub async fn candidates(
     pipelines: Option<&[String]>,
 ) -> Result<Listing> {
     let (metadata, entries) = listing(http, repo).await?;
-    let mut candidates = Vec::new();
+    let mut candidates = if architecture(&metadata) == Some(crate::audiocpp::ARCHITECTURE) {
+        audiocpp_candidates(http, repo, &metadata.sha, &entries).await?
+    } else {
+        Vec::new()
+    };
     for entry in &entries {
         let Some((engine, format, role)) = engine_of(&entry.path, repo, &metadata) else {
             continue;

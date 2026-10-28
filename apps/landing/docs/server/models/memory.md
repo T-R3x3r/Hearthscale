@@ -4,8 +4,8 @@ description: Keep models loaded, view memory usage, and understand how the Serve
 ---
 
 Open **Loaded** to see models in memory, their context lengths and speeds.
-**Media jobs** shows running and waiting image, music, speech and transcription
-jobs. **Memory decisions** explains loads, waits and refusals.
+**Media jobs** shows running and waiting image, music, speech, transcription,
+separation, upscaling and diarization jobs. **Memory decisions** explains loads, waits and refusals.
 
 :::figure{caption="Loaded, with one model kept in memory."}
 ![The Loaded page with Qwen3 4B, Kept loaded, with its context, speed and memory line, a Keep loaded switch and an Unload button, then the Memory section and one memory decision.](/docs/images/server-loaded.jpg)
@@ -77,14 +77,15 @@ that still cannot fit are refused before starting; jobs that exceed their
 system-memory allowance are stopped, and later estimates account for that use.
 
 In [Model defaults](/docs/server/runtime/defaults), **Run media and language
-models** controls image and music jobs:
+models** controls image, music, separation and upscaling jobs:
 
 - **Automatic** runs them beside chat models when memory permits, unloading
   idle models or waiting for busy ones when necessary.
 - **One at a time** waits for chat requests to finish, then unloads all chat
   models, including kept models, before starting the job.
 
-Speech and transcription run on the processor in their own queue.
+Speech, transcription and diarization run on the processor in their own
+queue.
 
 ## Unload a model {#stop-a-model}
 

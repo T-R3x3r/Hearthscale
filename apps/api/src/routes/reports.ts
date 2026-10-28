@@ -50,7 +50,15 @@ const model = z.strictObject({
   jobs: z
     .array(
       z.strictObject({
-        kind: z.enum(['image', 'music', 'speech', 'transcription']),
+        kind: z.enum([
+          'image',
+          'music',
+          'speech',
+          'transcription',
+          'separation',
+          'upscale',
+          'diarization',
+        ]),
         ok: whole,
         failed: whole,
         seconds: measure.exactOptional(),

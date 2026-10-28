@@ -94,6 +94,10 @@ person's decision or on a step outside the repository.
   turn is written beside the log, with a sync, while the harness holds the
   guard of every conversation's turn; a lock for each conversation would
   let the others go on.
+- **Media jobs that commit more than they touch.** The memory broker counts
+  a job's committed memory, and audio.cpp and nemo-speech commit 5 to 10
+  times what they touch (HTDemucs about 2.4 GB beside 300 MB in use), so
+  their jobs are stopped or refused on a computer with little free RAM.
 
 ## The release
 
@@ -223,6 +227,11 @@ person's decision or on a step outside the repository.
   model's edge from.
 - **A LoRA adapter's scale, and more than one adapter.** A model loads with
   one adapter at its full weight.
+- **Separation at other sample rates.** A separation job takes a 44.1 kHz
+  WAV only, so the 16 kHz speech separators audio.cpp runs, such as
+  MossFormer2 and TF-GridNet, are refused.
+- **Longer recordings in one job.** The 25 MiB request limit allows about
+  2.5 minutes of 44.1 kHz stereo, shorter than most songs to separate.
 
 ## Client and design system
 

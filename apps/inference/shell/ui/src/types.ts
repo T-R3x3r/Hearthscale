@@ -292,6 +292,9 @@ export const roleLabel = (role: string): string =>
     music: 'Music generation',
     transcription: 'Transcription',
     speech: 'Speech synthesis',
+    separation: 'Stem separation',
+    upscale: 'Image upscaling',
+    diarization: 'Speaker diarization',
     embedding: 'Embeddings',
     rerank: 'Reranking',
     'draft-eagle3': 'EAGLE 3 draft',
@@ -347,6 +350,9 @@ export const RENDER_KIND_LABELS: Record<RenderKind, string> = {
   music: 'Music',
   speech: 'Speech',
   transcription: 'Transcription',
+  separation: 'Separation',
+  upscale: 'Upscale',
+  diarization: 'Diarization',
 };
 
 export function renderLabel(r: RenderState): string {

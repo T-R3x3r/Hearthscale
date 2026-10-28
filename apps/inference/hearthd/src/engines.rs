@@ -317,6 +317,7 @@ pub fn binary(spec: &EngineSpec) -> PathBuf {
         "stable-diffusion.cpp" => "sd-cli",
         "whisper.cpp" => "whisper-server",
         "sherpa-onnx" => "sherpa-onnx-offline-tts",
+        "audio.cpp" => "audiocpp_cli",
         other => other,
     };
     companion_binary(spec, stem)
@@ -1175,6 +1176,22 @@ fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) ->
         }
     }
     if spec.engine == "stable-diffusion.cpp" {
+        // `--auto-fit` takes one of the values its help names beside it,
+        // as `on|off`, where the help names them; else it is a flag.
+        let switch = help.lines().find_map(|line| {
+            let mut words = line.split_whitespace();
+            (words.next() == Some("--auto-fit"))
+                .then(|| words.next())
+                .flatten()
+        });
+        if let Some(choices) = switch.filter(|word| word.contains('|')) {
+            let choices: Vec<String> = choices.split('|').map(str::to_owned).collect();
+            if choices.iter().all(|value| {
+                !value.is_empty() && value.bytes().all(|ch| ch.is_ascii_alphanumeric())
+            }) {
+                values.insert("--auto-fit".to_owned(), choices);
+            }
+        }
         for option in ["--sampling-method", "--scheduler"] {
             let mut lines = help
                 .lines()
@@ -1391,8 +1408,13 @@ async fn install_staged(
     Ok(())
 }
 
+/// Where an archive entry lands. A `.` component names no folder, so an
+/// archive whose entries start `./` lands as one that names them bare.
 fn archive_target(path: &Path, dir: &Path, preserve_tree: bool) -> Result<PathBuf> {
-    let components: Vec<_> = path.components().collect();
+    let components: Vec<_> = path
+        .components()
+        .filter(|part| *part != std::path::Component::CurDir)
+        .collect();
     if components.is_empty()
         || components.iter().any(|part| match part {
             std::path::Component::Normal(name) => {

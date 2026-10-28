@@ -34,6 +34,9 @@ const JOB_WORDS: Record<ReportJobs['kind'], string> = {
   music: 'Music',
   speech: 'Speech',
   transcription: 'Transcriptions',
+  separation: 'Separated stems',
+  upscale: 'Upscaled pictures',
+  diarization: 'Speaker diarizations',
 };
 
 /** A count and its noun: "1 time", "3 times". */

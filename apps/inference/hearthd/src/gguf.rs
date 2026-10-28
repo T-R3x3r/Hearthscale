@@ -545,6 +545,52 @@ fn image_layout_reader(reader: &mut impl Read) -> Result<ImageLayout> {
     bail!("GGUF tensor layout is not a complete SD1/SD2/SDXL text-to-image checkpoint or supported separate Flux/SD3 model. Required components cannot be determined safely")
 }
 
+/// What a GGUF's metadata states ahead of its tensor directory: its
+/// architecture, and the audio.cpp model spec where it carries one, as
+/// JSON text.
+pub(crate) struct Header {
+    pub architecture: String,
+    pub spec: Option<String>,
+}
+
+/// Reads the metadata only as far as the architecture and, for an
+/// audio.cpp GGUF, its model spec.
+pub(crate) fn header(bytes: &[u8]) -> Result<Header> {
+    let r = &mut std::io::Cursor::new(bytes);
+    let mut magic = [0u8; 4];
+    r.read_exact(&mut magic)?;
+    if &magic != b"GGUF" {
+        bail!("The file is not GGUF");
+    }
+    let version = u32_of(r)?;
+    if version != 3 && version != 2 {
+        bail!("GGUF version {version} is not read");
+    }
+    u64_of(r)?;
+    let n_kv = u64_of(r)?;
+    let mut architecture = None;
+    let mut spec = None;
+    for _ in 0..n_kv {
+        let key = string_of(r)?;
+        let kind = u32_of(r)?;
+        match (key.as_str(), value_of(r, kind)?) {
+            ("general.architecture", Value::Str(value)) => architecture = Some(value),
+            ("audiocpp.model_spec.json", Value::Str(value)) => spec = Some(value),
+            _ => {}
+        }
+        let known = architecture
+            .as_deref()
+            .is_some_and(|value| value != crate::audiocpp::ARCHITECTURE || spec.is_some());
+        if known {
+            break;
+        }
+    }
+    Ok(Header {
+        architecture: architecture.unwrap_or_default(),
+        spec,
+    })
+}
+
 enum Value {
     Int(i64),
     Str(String),

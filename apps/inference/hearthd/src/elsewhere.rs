@@ -327,6 +327,7 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
         max_context_length: None,
         params: None,
         defaults: Default::default(),
+        spec: None,
         added_at: 0,
     })
 }

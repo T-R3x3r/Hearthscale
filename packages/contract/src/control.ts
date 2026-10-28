@@ -51,6 +51,9 @@ export type CatalogRole =
   | 'transcription'
   | 'speech'
   | 'music'
+  | 'separation'
+  | 'upscale'
+  | 'diarization'
   | 'embedding'
   | 'rerank'
   | 'draft-eagle3'
@@ -279,7 +282,8 @@ export interface RenderRequest {
 }
 
 /** The kinds of media job the Server's adapters run. */
-export type RenderKind = 'image' | 'music' | 'speech' | 'transcription';
+export type RenderKind =
+  'image' | 'music' | 'speech' | 'transcription' | 'separation' | 'upscale' | 'diarization';
 
 /** `POST /v1/audio/transcriptions/streams` opens a transcription stream
  *  on a transcription model; the answer names the stream. `pauses` says
@@ -334,8 +338,11 @@ export interface RenderOutput {
  *  so far; `GET /control/renders/:jobId/preview` answers the latest while
  *  it runs. Each of a completed job's `outputs` is read once from
  *  `GET /control/renders/:jobId/outputs/:index`: an image job's
- *  `image-<n>.png` with `data.seeds`, `music.wav`, `speech.wav`, and
- *  `transcript.txt` with `data.segments` where the runtime times them. */
+ *  `image-<n>.png` with `data.seeds`, `music.wav` (or `music-<n>.wav`
+ *  where a model writes more than one), `speech.wav`, `transcript.txt`
+ *  with `data.segments` where the runtime times them, a separation's
+ *  `<stem>.wav` for each stem, an upscale's `image.png`, and a
+ *  diarization's `data.turns` with no file. */
 export type RenderState =
   | { state: 'queued' }
   | { state: 'waiting'; reason: string }

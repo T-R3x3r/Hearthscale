@@ -1,9 +1,10 @@
-//! The job adapters: one per kind of media job, keyed by its word, the
-//! role of the models that run it. An adapter states the input a model
-//! takes as a JSON Schema, refined for that model from what the selected
-//! build of its runtime publishes, and queues a job of an input that fits
-//! it. Every object of a schema is closed, and a property of
-//! `"format": "asset"` arrives as an `Asset` in the same place.
+//! The job adapters: one per kind of media job and runtime family, keyed
+//! by the kind's word, the role of the models that run it. An adapter
+//! states the input a model takes as a JSON Schema, refined for that model
+//! from what the selected build of its runtime publishes or its own spec
+//! states, and queues a job of an input that fits it. Every object of a
+//! schema is closed, and a property of `"format": "asset"` arrives as an
+//! `Asset` in the same place.
 
 use std::collections::BTreeMap;
 
@@ -51,7 +52,7 @@ pub struct Adapter {
     queue: Queue,
 }
 
-pub const ADAPTERS: [Adapter; 4] = [
+pub const ADAPTERS: [Adapter; 8] = [
     Adapter {
         kind: Kind::Image,
         input: crate::sd::input,
@@ -61,6 +62,26 @@ pub const ADAPTERS: [Adapter; 4] = [
         kind: Kind::Music,
         input: crate::music::input,
         queue: crate::music::queue,
+    },
+    Adapter {
+        kind: Kind::Music,
+        input: crate::audiocpp::music_input,
+        queue: crate::audiocpp::music_queue,
+    },
+    Adapter {
+        kind: Kind::Separation,
+        input: crate::audiocpp::separation_input,
+        queue: crate::audiocpp::separation_queue,
+    },
+    Adapter {
+        kind: Kind::Upscale,
+        input: crate::sd::upscale_input,
+        queue: crate::sd::upscale_queue,
+    },
+    Adapter {
+        kind: Kind::Diarization,
+        input: crate::audio::diarization_input,
+        queue: crate::audio::diarization_queue,
     },
     Adapter {
         kind: Kind::Speech,
@@ -95,15 +116,17 @@ pub async fn submit(
     input: Value,
     priority: Priority,
 ) -> Result<String> {
-    let adapter = ADAPTERS
-        .iter()
-        .find(|adapter| adapter.kind.name() == kind)
-        .ok_or_else(|| invalid(format!("The Server runs no {kind} jobs")))?;
+    if !ADAPTERS.iter().any(|adapter| adapter.kind.name() == kind) {
+        return Err(invalid(format!("The Server runs no {kind} jobs")));
+    }
     let model = state
         .model(model_id)
         .ok_or_else(|| fail("model_unknown", format!("no model named {model_id}")))?;
     let published = Published::of(&state.engines.lock().unwrap(), &model.engine);
-    let schema = (adapter.input)(&model, &published)
+    let (adapter, schema) = ADAPTERS
+        .iter()
+        .filter(|adapter| adapter.kind.name() == kind)
+        .find_map(|adapter| Some((adapter, (adapter.input)(&model, &published)?)))
         .ok_or_else(|| invalid(format!("{} runs no {kind} jobs", state.label(&model))))?;
     check(&schema, &input, kind)?;
     (adapter.queue)(state, requester, model_id, input, priority).await

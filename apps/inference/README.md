@@ -35,9 +35,25 @@ one router child (`router.rs`) on a loopback port with a per-start key; a
 **resident** family (NeMo-Speech.cpp) runs one child per model, started on
 first need, held in the memory broker and stopped after the keep-alive
 (`resident.rs`); a **job** family (stable-diffusion.cpp, whisper.cpp,
-sherpa-onnx, the managed-Python Diffusers worker under `hearthd/runtimes/`)
-runs one process per request through `job.rs`. A family keeps only what it
-puts on the command line and reads from the output.
+sherpa-onnx, audio.cpp, the managed-Python Diffusers worker under
+`hearthd/runtimes/`) runs one process per request through `job.rs`. A
+family keeps only what it puts on the command line and reads from the
+output. NeMo-Speech.cpp's resident engine serves transcription only; a
+Sortformer diarization model runs one `nemo-speech diarize` per job on the
+CPU.
+
+An audio.cpp model is what the spec in its GGUF header says
+(`audiocpp.rs`): `general.architecture = audiocpp`, the family, the tasks
+(`music` makes a music model, `sep` a separation model), the typed request
+options the adapter's schema is built from, and the packages of files. A
+pull takes the one package that holds the named file, all its files, so
+MiniMax-Music3's component directory is one model; a component GGUF with
+no spec of its own takes the spec of the GGUF beside it that names it. The
+record keeps the spec, so a catalogue row carries it too. `audiocpp_cli`
+commits far more than it touches (HTDemucs about 2.4 GB of commit beside
+300 MB of working set, Stable Audio's host contexts more), and the job
+ceiling counts commit, so on a computer with little free memory these
+jobs are stopped or refused.
 
 A transcription stream (`streams.rs`) on a model that streams goes to its
 resident engine's realtime WebSocket, which says what it heard as words
@@ -142,7 +158,9 @@ plan for that size and larger takes at least that until a job of that
 size or larger runs to its end. The ledger holds
 the plan while the job runs, and the runtime may take all a new load could
 have of the device: stable-diffusion.cpp places its parts itself under
-`--auto-fit --max-vram` where the person set no placement of their own, so
+`--auto-fit --max-vram` where the person set no placement of their own,
+with `on` (and `off` otherwise) for a build whose help lists `on|off` for
+`--auto-fit`, so
 what a job holds follows what the card has free. The music worker holds
 PyTorch to that budget and, where the person chose no memory mode, gets
 `none`, `model` or `group` by what fits. In one-at-a-time mode a job waits

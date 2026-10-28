@@ -68,8 +68,9 @@ export function ModelSettingsPage({
   const generative = text && model.role !== 'embedding' && model.role !== 'rerank';
   const image = model.role === 'image';
   const music = model.role === 'music';
+  const audio = music || model.role === 'speech' || model.role === 'transcription';
   const [tab, setTab] = useState<Tab>(
-    auxiliary ? 'info' : text ? 'load' : image ? 'generation' : 'audio',
+    auxiliary ? 'info' : text ? 'load' : image ? 'generation' : audio ? 'audio' : 'try',
   );
   const [document, setDocument] = useState<ModelSettingsDocument | null>(null);
   const [settings, setSettings] = useState<ModelSettings | null>(null);
@@ -486,11 +487,16 @@ export function ModelSettingsPage({
             { value: 'try', label: 'Try model' },
             { value: 'info', label: 'Info' },
           ]
-        : [
-            { value: 'audio', label: music ? 'Music' : 'Audio' },
-            { value: 'try', label: 'Try model' },
-            { value: 'info', label: 'Info' },
-          ];
+        : audio
+          ? [
+              { value: 'audio', label: music ? 'Music' : 'Audio' },
+              { value: 'try', label: 'Try model' },
+              { value: 'info', label: 'Info' },
+            ]
+          : [
+              { value: 'try', label: 'Try model' },
+              { value: 'info', label: 'Info' },
+            ];
   const engine = engines.engines.find(
     (entry) => `${entry.name}@${entry.build}` === engines.selected[model.engine],
   );

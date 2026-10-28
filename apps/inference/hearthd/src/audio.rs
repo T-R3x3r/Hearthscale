@@ -1,7 +1,7 @@
-//! Transcription and speech synthesis as jobs on the render queue: the
-//! speech and transcription adapters' inputs, and one whisper.cpp or
-//! sherpa-onnx process per job, with the WAV in and out on disk in a
-//! folder that goes with the job. The OpenAI routes queue a job and answer
+//! Transcription, speech synthesis and diarization as jobs on the render
+//! queue: the speech, transcription and diarization adapters' inputs, and
+//! one whisper.cpp, sherpa-onnx or nemo-speech process per job, with the
+//! WAV in and out on disk in a folder that goes with the job. The OpenAI routes queue a job and answer
 //! its output once it ends; a music model answers the speech route too.
 
 use std::path::{Path, PathBuf};
@@ -41,6 +41,12 @@ const LOWEST_RATE: u32 = 8000;
 /// largest WAV at the lowest sample rate.
 pub fn longest_seconds() -> u64 {
     (MAX_AUDIO_BYTES as u64) / 2 / u64::from(LOWEST_RATE)
+}
+
+/// The longest recording a separation request may carry, in seconds: the
+/// largest mono 16-bit WAV at the rate separation reads.
+pub fn longest_separation_seconds() -> u64 {
+    (MAX_AUDIO_BYTES as u64) / 2 / u64::from(crate::audiocpp::SEPARATION_RATE)
 }
 
 pub fn router() -> Router<SharedState> {
@@ -270,6 +276,113 @@ pub async fn submit_transcription(
             config,
         },
         priority,
+    ))
+}
+
+/// The input of a diarization job on a model nemo-speech diarizes with.
+pub fn diarization_input(model: &ModelRecord, _: &Published) -> Option<Value> {
+    if model.role != "diarization" || model.engine != "nemo-speech" {
+        return None;
+    }
+    let mut properties = Map::new();
+    properties.insert(
+        "audio".into(),
+        asset("audio/wav", "A mono, 16-bit PCM WAV recording."),
+    );
+    Some(object(properties, &["audio"], Map::new()))
+}
+
+/// A diarization job's input, as the adapter's schema states it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DiarizationJob {
+    audio: Asset,
+}
+
+pub fn diarization_queue<'a>(
+    state: &'a SharedState,
+    requester: &'a str,
+    model: &'a str,
+    input: Value,
+    priority: Priority,
+) -> BoxFuture<'a, Result<String>> {
+    Box::pin(async move {
+        let job: DiarizationJob = typed(input)?;
+        let wav = job.audio.bytes()?;
+        let seconds = validate_wav(&wav).map_err(|e| invalid(e.to_string()))?;
+        let _plan = state.residency.lock().await;
+        let model = usable(state, model, "diarization")?;
+        let seconds = seconds.round() as u64;
+        state.renders.submit(Job::new(
+            requester,
+            model.id,
+            format!("{}:{:02} of audio", seconds / 60, seconds % 60),
+            Input::Diarization { wav, seconds },
+            priority,
+        ))
+    })
+}
+
+/// One stretch of a recording in which one speaker talks, from `start` to
+/// `end` in seconds from its start; speakers are numbered from 1.
+#[derive(Serialize, Deserialize)]
+pub struct Turn {
+    start: f64,
+    end: f64,
+    speaker: u32,
+}
+
+/// Runs a diarization job: one `nemo-speech diarize` of the recording on
+/// the CPU, its speaker turns the job's data, with the most memory it
+/// held.
+pub async fn diarize(
+    state: &SharedState,
+    id: &str,
+    model_id: &str,
+    wav: Vec<u8>,
+    ceiling_mib: u64,
+) -> Result<(Made, Peak)> {
+    let (model, spec) = runtime(state, model_id)?;
+    let dir = tempfile::Builder::new()
+        .prefix("hearthscale-diarization-")
+        .tempdir()?;
+    let input = dir.path().join("input.wav");
+    std::fs::write(&input, wav)?;
+    let written = dir.path().join("turns.json");
+    let mut command = audio_command(&engines::binary(&spec));
+    command
+        .arg("diarize")
+        .arg(&input)
+        .arg("--model")
+        .arg(required_asset(&model, "weights")?)
+        .args(["--format", "json", "--device", "cpu", "--output"])
+        .arg(&written);
+    let output = execute(state, id, &model.engine, command, ceiling_mib, |_| None).await?;
+    #[derive(Deserialize)]
+    struct Written {
+        segments: Vec<Turn>,
+    }
+    let text = std::fs::read_to_string(&written).map_err(|e| {
+        fail(
+            "engine_failed",
+            format!(
+                "nemo-speech wrote no speaker turns ({e}): {}",
+                crate::diagnostics::reason(&output.stderr)
+            ),
+        )
+    })?;
+    let turns: Written = serde_json::from_str(&text).map_err(|e| {
+        fail(
+            "engine_failed",
+            format!("nemo-speech wrote unreadable speaker turns: {e}"),
+        )
+    })?;
+    Ok((
+        Made {
+            outputs: Vec::new(),
+            data: Some(json!({ "turns": turns.segments })),
+        },
+        output.peak,
     ))
 }
 
@@ -763,14 +876,32 @@ fn required_asset(model: &ModelRecord, part: &str) -> Result<PathBuf> {
         .with_context(|| format!("{} requires a {part} asset", model.id))
 }
 
-/// Checks a mono, 16-bit PCM WAV file and answers its length in seconds.
-fn validate_wav(bytes: &[u8]) -> Result<f64> {
+/// What a WAV file's format chunk states, and the bytes of its audio.
+pub struct Wav {
+    pub format: u16,
+    pub channels: u16,
+    pub bits: u16,
+    pub rate: u32,
+    byte_rate: u32,
+    block_align: u16,
+    data: usize,
+}
+
+impl Wav {
+    /// The length of the audio.
+    pub fn seconds(&self) -> f64 {
+        self.data as f64 / f64::from(self.byte_rate)
+    }
+}
+
+/// Reads a RIFF WAVE file's one format chunk and one audio chunk.
+pub fn wav(bytes: &[u8]) -> Result<Wav> {
     anyhow::ensure!(
         bytes.len() >= 44 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE",
-        "upload a mono, 16-bit PCM WAV file"
+        "upload a WAV file"
     );
     let mut offset = 12;
-    let mut rate = None;
+    let mut format = None;
     let mut data = None;
     while offset + 8 <= bytes.len() {
         let size = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into()?) as usize;
@@ -778,39 +909,66 @@ fn validate_wav(bytes: &[u8]) -> Result<f64> {
         let end = start.checked_add(size).context("invalid WAV chunk size")?;
         anyhow::ensure!(end <= bytes.len(), "truncated WAV file");
         if &bytes[offset..offset + 4] == b"fmt " {
-            anyhow::ensure!(rate.is_none(), "WAV file has multiple format chunks");
+            anyhow::ensure!(format.is_none(), "WAV file has multiple format chunks");
             anyhow::ensure!(size >= 16, "invalid WAV format");
-            let format = u16::from_le_bytes(bytes[start..start + 2].try_into()?);
-            let channels = u16::from_le_bytes(bytes[start + 2..start + 4].try_into()?);
-            let bits = u16::from_le_bytes(bytes[start + 14..start + 16].try_into()?);
-            let sample_rate = u32::from_le_bytes(bytes[start + 4..start + 8].try_into()?);
-            let byte_rate = u32::from_le_bytes(bytes[start + 8..start + 12].try_into()?);
-            let block_align = u16::from_le_bytes(bytes[start + 12..start + 14].try_into()?);
+            let field = |at: usize| u16::from_le_bytes([bytes[start + at], bytes[start + at + 1]]);
+            let wide = |at: usize| {
+                u32::from_le_bytes([
+                    bytes[start + at],
+                    bytes[start + at + 1],
+                    bytes[start + at + 2],
+                    bytes[start + at + 3],
+                ])
+            };
+            let found = Wav {
+                format: field(0),
+                channels: field(2),
+                rate: wide(4),
+                byte_rate: wide(8),
+                block_align: field(12),
+                bits: field(14),
+                data: 0,
+            };
             anyhow::ensure!(
-                format == 1 && channels == 1 && bits == 16,
-                "upload a mono, 16-bit PCM WAV file"
-            );
-            anyhow::ensure!(
-                (LOWEST_RATE..=384000).contains(&sample_rate)
-                    && byte_rate == sample_rate * 2
-                    && block_align == 2,
+                found.channels > 0
+                    && found.block_align > 0
+                    && found.rate.checked_mul(u32::from(found.block_align))
+                        == Some(found.byte_rate),
                 "WAV file has an invalid sample rate or block alignment"
             );
-            rate = Some(byte_rate);
+            format = Some(found);
         }
         if &bytes[offset..offset + 4] == b"data" {
             anyhow::ensure!(
-                data.is_none() && size > 0 && size.is_multiple_of(2),
+                data.is_none() && size > 0,
                 "WAV file has an invalid audio data chunk"
             );
             data = Some(size);
         }
         offset = end + (size % 2);
     }
-    let (Some(rate), Some(data)) = (rate, data) else {
-        anyhow::bail!("WAV file has no PCM audio");
+    let (Some(format), Some(data)) = (format, data) else {
+        anyhow::bail!("WAV file has no audio");
     };
-    Ok(data as f64 / f64::from(rate))
+    anyhow::ensure!(
+        data.is_multiple_of(usize::from(format.block_align)),
+        "WAV file has an invalid audio data chunk"
+    );
+    Ok(Wav { data, ..format })
+}
+
+/// Checks a mono, 16-bit PCM WAV file and answers its length in seconds.
+fn validate_wav(bytes: &[u8]) -> Result<f64> {
+    let wav = wav(bytes)?;
+    anyhow::ensure!(
+        wav.format == 1 && wav.channels == 1 && wav.bits == 16,
+        "upload a mono, 16-bit PCM WAV file"
+    );
+    anyhow::ensure!(
+        (LOWEST_RATE..=384000).contains(&wav.rate) && wav.block_align == 2,
+        "WAV file has an invalid sample rate or block alignment"
+    );
+    Ok(wav.seconds())
 }
 
 fn audio_command(binary: &Path) -> Command {

@@ -165,7 +165,7 @@
     {
       "name": "stable-diffusion.cpp-win32-x64-vulkan",
       "engine": "stable-diffusion.cpp",
-      "build": "master-841-6b3edaa",
+      "build": "master-1024-77b72a2",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "win32",
       "cpu": {
@@ -176,14 +176,14 @@
         "framework": "Vulkan"
       },
       "formats": ["safetensors", "ckpt"],
-      "roles": ["image"],
+      "roles": ["image", "upscale"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-841-6b3edaa-win32-x64-vulkan",
+      "path": "stable-diffusion.cpp-master-1024-77b72a2-win32-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-841-6b3edaa/sd-master-6b3edaa-bin-win-vulkan-x64.zip",
-          "sha256": "b8640b12fd708a2d26a5e31d73861a50ede73f1b3d6132a4dbe037692b68c0f2",
-          "bytes": 38834787
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1024-77b72a2/sd-master-77b72a2-bin-win-vulkan-x64.zip",
+          "sha256": "854cd219814e90ffd0a804a19bda60cdc04a7f89a6c52aa7e3b959227b495072",
+          "bytes": 29747358
         }
       ],
       "shape": "job"
@@ -191,7 +191,7 @@
     {
       "name": "stable-diffusion.cpp-darwin-arm64-metal",
       "engine": "stable-diffusion.cpp",
-      "build": "master-841-6b3edaa",
+      "build": "master-1024-77b72a2",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "darwin",
       "cpu": {
@@ -202,14 +202,14 @@
         "framework": "Metal"
       },
       "formats": ["safetensors", "ckpt"],
-      "roles": ["image"],
+      "roles": ["image", "upscale"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-841-6b3edaa-darwin-arm64-metal",
+      "path": "stable-diffusion.cpp-master-1024-77b72a2-darwin-arm64-metal",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-841-6b3edaa/sd-master-6b3edaa-bin-Darwin-macOS-26.5.2-arm64.zip",
-          "sha256": "1c7d0ddc18752cd88c084e0a636444697a0caea96763dcebdc08089ecf57b72f",
-          "bytes": 49954861
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1024-77b72a2/sd-master-77b72a2-bin-Darwin-macOS-26.6.2-arm64.zip",
+          "sha256": "2bdbadad6592350158b08d43b2c52cde3146ab52bbe7bcd1cbcc0d3f23856512",
+          "bytes": 37585331
         }
       ],
       "shape": "job"
@@ -217,7 +217,7 @@
     {
       "name": "stable-diffusion.cpp-linux-x64-vulkan",
       "engine": "stable-diffusion.cpp",
-      "build": "master-841-6b3edaa",
+      "build": "master-1024-77b72a2",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "linux",
       "cpu": {
@@ -228,14 +228,14 @@
         "framework": "Vulkan"
       },
       "formats": ["safetensors", "ckpt"],
-      "roles": ["image"],
+      "roles": ["image", "upscale"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-841-6b3edaa-linux-x64-vulkan",
+      "path": "stable-diffusion.cpp-master-1024-77b72a2-linux-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-841-6b3edaa/sd-master-6b3edaa-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
-          "sha256": "abf07bb51605a647fd874d766d71ad2bbd21b01a26fafd2c30d63259c1e34f44",
-          "bytes": 46107791
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1024-77b72a2/sd-master-77b72a2-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
+          "sha256": "3833cb636e1ecef8a5445c8547e13d1771583158880fb20a70a602fdc4da0f2e",
+          "bytes": 37649874
         }
       ],
       "shape": "job"
@@ -436,7 +436,7 @@
         "framework": "Vulkan"
       },
       "formats": ["gguf"],
-      "roles": ["transcription"],
+      "roles": ["transcription", "diarization"],
       "default": true,
       "path": "nemo-speech-v0.2.0-win32-x64-vulkan",
       "assets": [
@@ -462,7 +462,7 @@
         "framework": "CUDA"
       },
       "formats": ["gguf"],
-      "roles": ["transcription"],
+      "roles": ["transcription", "diarization"],
       "default": false,
       "path": "nemo-speech-v0.2.0-win32-x64-cuda",
       "assets": [
@@ -488,7 +488,7 @@
         "framework": "Metal"
       },
       "formats": ["gguf"],
-      "roles": ["transcription"],
+      "roles": ["transcription", "diarization"],
       "default": true,
       "path": "nemo-speech-v0.2.0-darwin-arm64-metal",
       "assets": [
@@ -514,7 +514,7 @@
         "framework": "Vulkan"
       },
       "formats": ["gguf"],
-      "roles": ["transcription"],
+      "roles": ["transcription", "diarization"],
       "default": true,
       "path": "nemo-speech-v0.2.0-linux-x64-vulkan",
       "assets": [
@@ -540,7 +540,7 @@
         "framework": "CUDA"
       },
       "formats": ["gguf"],
-      "roles": ["transcription"],
+      "roles": ["transcription", "diarization"],
       "default": false,
       "path": "nemo-speech-v0.2.0-linux-x64-cuda",
       "assets": [
@@ -551,6 +551,168 @@
         }
       ],
       "shape": "resident"
+    },
+    {
+      "name": "audio.cpp-win32-x64-vulkan",
+      "engine": "audio.cpp",
+      "build": "v0.9.3",
+      "repo": "0xShug0/audio.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": ["gguf"],
+      "roles": ["music", "separation"],
+      "default": true,
+      "path": "audio.cpp-v0.9.3-win32-x64-vulkan",
+      "assets": [
+        {
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-windows-x64-vulkan.zip",
+          "sha256": "d1741e16154f99ef96382a36d5e89ccf12fd4fda6ec7dcdcdbd122d82f525c11",
+          "bytes": 82301824
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "audio.cpp-win32-x64-cuda12.4",
+      "engine": "audio.cpp",
+      "build": "v0.9.3",
+      "repo": "0xShug0/audio.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": ["gguf"],
+      "roles": ["music", "separation"],
+      "default": false,
+      "path": "audio.cpp-v0.9.3-win32-x64-cuda12.4",
+      "assets": [
+        {
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-windows-x64-cuda12.4.zip",
+          "sha256": "976b1fe4329407be45b272fc656d91006f081d22706f453f8879bc69dbb4a9b3",
+          "bytes": 465913709
+        },
+        {
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-cudart-windows-x64-cuda12.4.zip",
+          "sha256": "866a2bc12c4d887eb3b1b62f82f7a8fdd93391cb77ea02b63b0f360cfb3bb4d8",
+          "bytes": 607273675,
+          "libraries": ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll", "cufft64_11.dll"]
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "audio.cpp-win32-x64-cpu",
+      "engine": "audio.cpp",
+      "build": "v0.9.3",
+      "repo": "0xShug0/audio.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["gguf"],
+      "roles": ["music", "separation"],
+      "default": false,
+      "path": "audio.cpp-v0.9.3-win32-x64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-windows-x64-cpu.zip",
+          "sha256": "3ac66f46395b4e92e4f3bb68b200f0032310bd9922f12d97f10ccdadb02dee4b",
+          "bytes": 30547092
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "audio.cpp-darwin-arm64-metal",
+      "engine": "audio.cpp",
+      "build": "v0.9.3",
+      "repo": "0xShug0/audio.cpp",
+      "platform": "darwin",
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": "Apple",
+        "framework": "Metal"
+      },
+      "formats": ["gguf"],
+      "roles": ["music", "separation"],
+      "default": true,
+      "path": "audio.cpp-v0.9.3-darwin-arm64-metal",
+      "assets": [
+        {
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-macos-arm64-metal.tar.gz",
+          "sha256": "70a84c2b61ce5ef99547a12affab9b0d40daf08666baf7da4f940d5c7b722819",
+          "bytes": 34847832
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "audio.cpp-linux-x64-vulkan",
+      "engine": "audio.cpp",
+      "build": "v0.9.3",
+      "repo": "0xShug0/audio.cpp",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": ["gguf"],
+      "roles": ["music", "separation"],
+      "default": true,
+      "path": "audio.cpp-v0.9.3-linux-x64-vulkan",
+      "assets": [
+        {
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-ubuntu-x64-vulkan.tar.gz",
+          "sha256": "cc824c5446d3dc26f582f6abe94f699812893991503e758110c579d6fe0d93d8",
+          "bytes": 99054053
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "audio.cpp-linux-x64-cpu",
+      "engine": "audio.cpp",
+      "build": "v0.9.3",
+      "repo": "0xShug0/audio.cpp",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["gguf"],
+      "roles": ["music", "separation"],
+      "default": false,
+      "path": "audio.cpp-v0.9.3-linux-x64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-ubuntu-x64-cpu.tar.gz",
+          "sha256": "98d06ba2a5e522f06aec7397c926691c4698137e7649c2436f16f3232320d79b",
+          "bytes": 57691455
+        }
+      ],
+      "shape": "job"
     }
   ]
 }

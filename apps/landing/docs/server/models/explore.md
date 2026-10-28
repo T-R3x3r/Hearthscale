@@ -54,10 +54,14 @@ Server offers only files it can run. An original repository may hold weights in 
 | LoRA adapters            | GGUF LoRA adapters of a language model, whose file name says LoRA                    |
 | Image generation         | Complete diffusion checkpoints, or separate weights with their VAE and text encoders |
 | Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, or NeMo speech GGUF      |
+| Speaker diarization      | Sortformer GGUF for NeMo-Speech.cpp                                                  |
 | Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                  |
-| Music generation         | Diffusers text-to-audio pipelines that the music runtime lists                       |
+| Music generation         | audio.cpp music GGUF, or Diffusers text-to-audio pipelines the music runtime lists   |
+| Stem separation          | audio.cpp separation GGUF                                                            |
 
 A file extension alone is not enough. Server checks the repository's task, tags and files.
+
+An audio.cpp GGUF states its model in its own header: the tasks it runs, the options it takes, and every file of each package it comes in. Server downloads the whole package, so a model of several files, such as MiniMax-Music3, is one download. A file that belongs to more than one package of a model can't be downloaded on its own: choose the file that names one package.
 :::
 
 :::accordion{title="An image model needs extra files"}

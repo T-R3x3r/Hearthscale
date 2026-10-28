@@ -366,6 +366,14 @@ impl Residents {
     }
 }
 
+/// Whether a model runs on its family's resident engine, which serves
+/// transcription; a model of the family that runs another kind of job
+/// runs one process per job.
+pub fn serves(engines: &crate::engines::Engines, model: &ModelRecord) -> bool {
+    model.role == "transcription"
+        && engines.shape_of(&model.engine) == Some(crate::engines::Shape::Resident)
+}
+
 /// What a model's engine needs, in the order the broker is asked: its
 /// weights on the graphics device the build computes on, then everything
 /// in system memory. The build's own files take system memory either way.

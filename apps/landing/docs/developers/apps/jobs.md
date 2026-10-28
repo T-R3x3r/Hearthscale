@@ -1,10 +1,11 @@
 ---
 title: Run model jobs
-description: Make pictures, music, speech, transcriptions and embeddings from your app, on the model you pick or the one set for the kind, and follow, cancel or save the work.
+description: Make pictures, music, speech, transcriptions, stems, upscaled pictures, speaker turns and embeddings from your app, on the model you pick or the one set for the kind, and follow, cancel or save the work.
 ---
 
 Jobs run a model of a kind other than chat: they generate images, music,
-speech, transcripts, embeddings, or any other kind a runtime adds. Backends
+speech, transcripts, stems, upscaled pictures, speaker turns, embeddings,
+or any other kind a runtime adds. Backends
 use `ctx.jobs`; agents use the core `generate` tool, whose result shows the
 outputs to the user and gives the model the job's [`data`](#follow-it) as
 text.
@@ -32,7 +33,7 @@ A request has these fields:
 
 | Field   | Value                                                                                                                                                                 |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`  | Required. The kind word, such as `image`, `music`, `speech`, `transcription` or `embedding`.                                                                          |
+| `kind`  | Required. The kind word, such as `image`, `music`, `speech`, `transcription`, `separation`, `upscale`, `diarization` or `embedding`.                                  |
 | `input` | Required. The input the model takes for the kind, an object. See [what a model takes](#inputs).                                                                       |
 | `model` | A model the user can run now, by its card id, such as one [`ctx.models.list`](/docs/developers/apps/models#list) answers. Absent, the model set for the kind runs it. |
 | `save`  | `{ root, path }`: a folder of one of your app's writable mounts the outputs are written to. Absent, the outputs are assets.                                           |
@@ -59,16 +60,20 @@ model. The inputs of the first other kinds:
 | Kind            | Input                                                                                                                                                                                     | Outputs                                                       |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, and `mask`. | `image-1.png` and on; `data.seeds`, the seed of each picture. |
-| `music`         | `prompt`, and where the model reads them `seconds`, `lyrics` and `seed`.                                                                                                                  | `music.wav`.                                                  |
+| `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                       | `music.wav`, or `music-1.wav` and on for more than one.       |
 | `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                               | `speech.wav`.                                                 |
 | `transcription` | `audio`, and `language`.                                                                                                                                                                  | `transcript.txt`; `data.segments` where the model times them. |
+| `separation`    | `audio`, a 44.1 kHz recording, and `stems`, the names of the stems to keep; every stem without it.                                                                                        | One WAV per stem, such as `vocals.wav`.                       |
+| `upscale`       | `image`.                                                                                                                                                                                  | `image.png`.                                                  |
+| `diarization`   | `audio`.                                                                                                                                                                                  | No file; `data.turns`, each `{ start, end, speaker }`.        |
 | `embedding`     | `texts`.                                                                                                                                                                                  | `embeddings.json`, one vector per text, in order.             |
 
 A field of `"format": "asset"` takes the id of an asset your app holds, or
 a conversation of your app holds, such as a picture to change or a
 recording to transcribe. Its `contentMediaType`, such as `image/*`, names
 what it takes; an asset of another type is refused. A recording to
-transcribe is a mono, 16-bit PCM WAV of at most 25 MiB.
+transcribe or to diarize is a mono, 16-bit PCM WAV of at most 25 MiB; a
+recording to separate is a 44.1 kHz PCM WAV of at most 25 MiB.
 
 ## Follow a job {#follow-it}
 

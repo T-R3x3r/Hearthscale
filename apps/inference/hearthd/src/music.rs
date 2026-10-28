@@ -78,7 +78,7 @@ impl MusicConfig {
 }
 
 /// The longest clip a request may ask for, in seconds.
-const LONGEST_SECONDS: f64 = 300.0;
+pub(crate) const LONGEST_SECONDS: f64 = 300.0;
 
 /// A music request's size in seconds, and the request in the plan's words.
 /// A request that sets no length is planned as the longest one may ask
@@ -103,7 +103,7 @@ pub fn size(config: &MusicConfig) -> (u64, String) {
 }
 
 /// The longest description and lyrics, in bytes.
-const LONGEST_TEXT_BYTES: usize = 16000;
+pub(crate) const LONGEST_TEXT_BYTES: usize = 16000;
 
 /// The input of a music job on a model the Diffusers worker runs.
 pub fn input(model: &ModelRecord, _: &Published) -> Option<Value> {
@@ -200,8 +200,17 @@ pub async fn submit(
         let model = state
             .model(model_id)
             .ok_or_else(|| fail("model_unknown", format!("No model named {model_id}")))?;
-        if model.role != "music" || model.engine != "diffusers" {
-            return Err(fail("invalid_request", "This model has no music adapter"));
+        if model.role != "music" {
+            return Err(fail("invalid_request", "This model makes no music"));
+        }
+        if model.engine != "diffusers" {
+            return Err(fail(
+                "invalid_request",
+                format!(
+                    "{} makes music only as a music job, on POST /control/renders",
+                    state.label(&model)
+                ),
+            ));
         }
         if !crate::library::present(&model) {
             return Err(fail(

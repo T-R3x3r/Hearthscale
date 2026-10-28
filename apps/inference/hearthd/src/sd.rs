@@ -1,8 +1,8 @@
-//! The stable-diffusion.cpp family on the job shape: the image adapter's
-//! input, and the selected `sd-cli` run once per job — the model loads,
-//! draws its pictures one after another, exits — with its sampling
-//! progress read off its own output and its preview picture off its file
-//! as it runs.
+//! The stable-diffusion.cpp family on the job shape: the image and upscale
+//! adapters' inputs, and the selected `sd-cli` run once per job — the
+//! model loads, draws its pictures one after another or enlarges one,
+//! exits — with its progress read off its own output and its preview
+//! picture off its file as it runs.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -228,6 +228,118 @@ async fn submit(
     ))
 }
 
+/// The side of the picture to enlarge the catalogue plans an upscale for.
+pub const PLANNED_SIDE: u32 = 1024;
+
+/// The input of an upscale job on an ESRGAN model of the family, where the
+/// selected build enlarges pictures.
+pub fn upscale_input(model: &ModelRecord, published: &Published) -> Option<Value> {
+    if model.role != "upscale"
+        || model.engine != ENGINE
+        || !crate::load::supports(&published.options, "upscale-model")
+    {
+        return None;
+    }
+    let mut properties = Map::new();
+    properties.insert(
+        "image".into(),
+        asset("image/*", "A PNG or JPEG picture to enlarge."),
+    );
+    Some(object(properties, &["image"], Map::new()))
+}
+
+/// An upscale job's input, as the adapter's schema states it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpscaleJob {
+    image: Asset,
+}
+
+/// A picture to enlarge, with its size.
+pub struct Upscale {
+    picture: Picture,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub fn upscale_queue<'a>(
+    state: &'a SharedState,
+    requester: &'a str,
+    model_id: &'a str,
+    input: Value,
+    priority: Priority,
+) -> BoxFuture<'a, Result<String>> {
+    Box::pin(async move {
+        let job: UpscaleJob = typed(input)?;
+        let picture = Picture::of(&job.image)?;
+        let (width, height) = picture.size()?;
+        let _plan = state.residency.lock().await;
+        let model = state
+            .model(model_id)
+            .ok_or_else(|| fail("model_unknown", format!("no model named {model_id}")))?;
+        if !crate::library::present(&model) {
+            return Err(fail(
+                "model_unavailable",
+                format!("{model_id} is not downloaded"),
+            ));
+        }
+        state.engines.lock().unwrap().selected_binary(ENGINE)?;
+        state.renders.submit(Job::new(
+            requester,
+            model.id,
+            format!("a picture of {width} by {height}"),
+            Input::Upscale(Upscale {
+                picture,
+                width,
+                height,
+            }),
+            priority,
+        ))
+    })
+}
+
+/// Enlarges a picture with an ESRGAN model: one `sd-cli -M upscale`,
+/// whose progress over the picture's tiles is read off its bars. Answers
+/// `image.png` and the most memory the engine held. Blocks on the child;
+/// call it from a blocking task.
+pub fn upscale(
+    exe: &Path,
+    weights: &Path,
+    upscale: Upscale,
+    ceiling_mib: u64,
+    cancelled: impl Fn() -> bool,
+    mut on_progress: impl FnMut(f64) + Send,
+) -> Result<(Made, Peak)> {
+    let folder = tempfile::Builder::new()
+        .prefix("hearthscale-upscale-")
+        .tempdir()?;
+    let output = folder.path().join("image.png");
+    let mut command = std::process::Command::new(exe);
+    command
+        .current_dir(exe.parent().unwrap_or(Path::new(".")))
+        .args(["-M", "upscale", "--upscale-model"])
+        .arg(weights)
+        .arg("-i")
+        .arg(upscale.picture.write(folder.path(), "input")?)
+        .arg("-o")
+        .arg(&output);
+    let finished = crate::job::run(ENGINE, command, None, ceiling_mib, cancelled, |line| {
+        if let Some((done, total)) = bar(line).filter(|(_, total)| *total > 0) {
+            on_progress(f64::from(done.min(total)) / f64::from(total));
+        }
+    })?;
+    let png = std::fs::read(&output).map_err(|e| {
+        fail(
+            "engine_failed",
+            format!(
+                "stable-diffusion.cpp wrote no picture ({e}): {}",
+                crate::diagnostics::reason(&finished.stderr)
+            ),
+        )
+    })?;
+    Ok((Made::one("image.png", "image/png", png), finished.peak))
+}
+
 /// A picture a job reads, with the extension of its format.
 pub struct Picture {
     bytes: Vec<u8>,
@@ -257,6 +369,37 @@ impl Picture {
         std::fs::write(&path, &self.bytes)?;
         Ok(path)
     }
+
+    /// The picture's width and height, as its PNG header or its JPEG
+    /// frame header states them.
+    fn size(&self) -> Result<(u32, u32)> {
+        let bytes = &self.bytes;
+        let unreadable = || fail("invalid_request", "The picture's size cannot be read");
+        if self.extension == "png" {
+            if bytes.len() < 24 || &bytes[12..16] != b"IHDR" {
+                return Err(unreadable());
+            }
+            let side = |at: usize| {
+                u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+            };
+            return Ok((side(16), side(20)));
+        }
+        let mut at = 2;
+        while at + 9 <= bytes.len() {
+            if bytes[at] != 0xFF {
+                return Err(unreadable());
+            }
+            let marker = bytes[at + 1];
+            let length = usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+            // The start-of-frame markers, less the ones that are not frames.
+            if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+                let side = |at: usize| u32::from(u16::from_be_bytes([bytes[at], bytes[at + 1]]));
+                return Ok((side(at + 7), side(at + 5)));
+            }
+            at += 2 + length;
+        }
+        Err(unreadable())
+    }
 }
 
 /// The picture a job starts from: how far it moves from it, and the mask
@@ -275,10 +418,21 @@ pub struct RenderArgs {
     pub input: ImageInput,
     /// Whether the build draws a preview picture as it samples.
     pub preview: bool,
+    /// Whether the build's `--auto-fit` takes `on` or `off`; else it is a
+    /// flag that turns the automatic placement on.
+    pub fit_switch: bool,
     /// The graphics memory the memory broker gave the render, in MiB.
     pub budget_mib: Option<u64>,
     /// The most system memory the render's process may hold, in MiB.
     pub ceiling_mib: u64,
+}
+
+/// Whether a build's `--auto-fit` takes `on` or `off`, as its help lists
+/// them.
+pub fn fit_switch(values: &std::collections::BTreeMap<String, Vec<String>>) -> bool {
+    values
+        .get("--auto-fit")
+        .is_some_and(|choices| choices.iter().any(|value| value == "on"))
 }
 
 /// Whether a build writes a preview picture to a file as it samples.
@@ -343,17 +497,27 @@ pub fn generate(
     if !placements.is_empty() {
         command.arg("--backend").arg(placements.join(","));
     }
-    // With no placement of the person's own, the engine places each part
-    // inside the budget itself; its automatic placement overrides the
-    // person's, so it runs only without one.
-    if let Some(budget) = args
+    // With a budget and no placement of the person's own, the engine
+    // places each part inside the budget itself; otherwise its automatic
+    // placement is off, so the person's placement holds. A build whose
+    // `--auto-fit` is a flag places nothing itself without it.
+    match args
         .budget_mib
         .filter(|_| placements.is_empty() && !input.offload_to_cpu)
     {
-        command
-            .arg("--auto-fit")
-            .arg("--max-vram")
-            .arg(format!("{:.2}", budget as f64 / 1024.0));
+        Some(budget) => {
+            command.arg("--auto-fit");
+            if args.fit_switch {
+                command.arg("on");
+            }
+            command
+                .arg("--max-vram")
+                .arg(format!("{:.2}", budget as f64 / 1024.0));
+        }
+        None if args.fit_switch => {
+            command.args(["--auto-fit", "off"]);
+        }
+        None => {}
     }
     if let Some(init) = &input.init {
         command

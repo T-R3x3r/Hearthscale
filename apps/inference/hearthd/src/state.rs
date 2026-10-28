@@ -785,6 +785,11 @@ impl AppState {
                     .insert(field.to_owned(), model_settings::ENGLISH_ONLY.to_owned());
             }
         }
+        if model.engine == crate::audiocpp::ENGINE {
+            for (field, why) in crate::audiocpp::unread_settings(&model) {
+                unavailable_settings.insert(field.to_owned(), why.to_owned());
+            }
+        }
         if model.engine == "nemo-speech" {
             unavailable_settings.insert(
                 "audio.translate".to_owned(),
@@ -2384,8 +2389,9 @@ impl AppState {
 
     /// The plan of a job of a present media model, for the request the
     /// catalogue states it for: a picture of the size its settings ask, a
-    /// clip of the length they ask, else the longest text, audio or clip a
-    /// request may carry. A model on a resident engine is planned as its
+    /// clip of the length they ask, a picture to enlarge of the side
+    /// `sd::PLANNED_SIDE`, else the longest text, audio or clip a request
+    /// may carry. A model on a resident engine is planned as its
     /// engine, which takes the same memory for audio of any length. None
     /// where its family has no build selected.
     fn media_memory(
@@ -2398,7 +2404,7 @@ impl AppState {
         // The words stand beside the model's own name wherever they show.
         const SUBJECT: &str = "It";
         let kind = crate::render::Kind::of_role(&model.role)?;
-        if self.engines.lock().unwrap().shape_of(&model.engine) == Some(Shape::Resident) {
+        if crate::resident::serves(&self.engines.lock().unwrap(), model) {
             let (needs, _) = crate::resident::needs_of(self, model).ok()?;
             let limits = crate::memory::limits(settings, &snapshot.system);
             let (need, decision) = resident_decision(snapshot, &limits, holders, &needs, SUBJECT);
@@ -2431,8 +2437,16 @@ impl AppState {
                 crate::render::text_size(crate::audio::LONGEST_TEXT_BYTES as u64),
                 Some(false),
             ),
-            crate::render::Kind::Transcription => (
+            crate::render::Kind::Transcription | crate::render::Kind::Diarization => (
                 crate::render::audio_size(crate::audio::longest_seconds()),
+                Some(false),
+            ),
+            crate::render::Kind::Separation => (
+                crate::render::audio_size(crate::audio::longest_separation_seconds()),
+                Some(false),
+            ),
+            crate::render::Kind::Upscale => (
+                crate::render::image_size(crate::sd::PLANNED_SIDE, crate::sd::PLANNED_SIDE),
                 Some(false),
             ),
         };

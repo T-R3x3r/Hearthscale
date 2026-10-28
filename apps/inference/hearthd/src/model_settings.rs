@@ -307,6 +307,9 @@ impl ModelSettings {
                 "Music settings require a music model",
             ));
         }
+        if model.engine == crate::audiocpp::ENGINE {
+            crate::audiocpp::validate_settings(model, &self.music)?;
+        }
         if crate::library::is_draft(model) {
             if self != &Self::default() {
                 return Err(fail("invalid_config", "Auxiliary draft settings belong to the target model's speculative decoding controls"));
@@ -360,13 +363,13 @@ impl ModelSettings {
                     "Text settings require a text runtime",
                 ));
             }
-            if model.engine != "stable-diffusion.cpp" && !self.image.is_empty() {
+            if model.role != "image" && !self.image.is_empty() {
                 return Err(fail(
                     "invalid_config",
-                    "Image settings require an image runtime",
+                    "Image settings require an image model",
                 ));
             }
-            if model.engine == "stable-diffusion.cpp" {
+            if model.role == "image" {
                 self.image.validate_supported(options, values)?;
             }
             if !matches!(model.role.as_str(), "speech" | "transcription") && !self.audio.is_empty()

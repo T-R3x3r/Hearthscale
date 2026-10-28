@@ -85,6 +85,9 @@ pub struct ModelRecord {
     pub capabilities: Capabilities,
     #[serde(default)]
     pub defaults: Defaults,
+    /// What the model spec in an audio.cpp model's GGUF header states.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec: Option<crate::audiocpp::Spec>,
     #[serde(default)]
     pub added_at: u64,
 }

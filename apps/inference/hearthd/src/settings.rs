@@ -38,7 +38,8 @@ pub struct Settings {
     pub redact_logs: bool,
 }
 
-/// How image and music jobs share the computer with language models.
+/// How the jobs that compute on a graphics device share the computer with
+/// language models.
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RenderMode {

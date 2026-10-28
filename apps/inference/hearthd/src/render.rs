@@ -1,5 +1,6 @@
-//! Media jobs run on two lanes: images and music compute on a graphics
-//! device, speech and transcription on the CPU, one job at a time on each
+//! Media jobs run on two lanes: images, music, separation and upscaling
+//! compute on a graphics device, speech, transcription and diarization on
+//! the CPU, one job at a time on each
 //! lane, the interactive jobs a person waits on before the batch, each
 //! class in queue order. Before a job starts, the memory broker gives it a
 //! budget beside the loaded models, unloading idle ones or waiting for busy
@@ -27,6 +28,9 @@ pub enum Kind {
     Music,
     Speech,
     Transcription,
+    Separation,
+    Upscale,
+    Diarization,
 }
 
 impl Kind {
@@ -37,6 +41,9 @@ impl Kind {
             "music" => Some(Kind::Music),
             "speech" => Some(Kind::Speech),
             "transcription" => Some(Kind::Transcription),
+            "separation" => Some(Kind::Separation),
+            "upscale" => Some(Kind::Upscale),
+            "diarization" => Some(Kind::Diarization),
             _ => None,
         }
     }
@@ -48,13 +55,21 @@ impl Kind {
             Kind::Music => "music",
             Kind::Speech => "speech",
             Kind::Transcription => "transcription",
+            Kind::Separation => "separation",
+            Kind::Upscale => "upscale",
+            Kind::Diarization => "diarization",
         }
+    }
+
+    /// Whether a job of the kind computes on a graphics device.
+    pub fn on_device(self) -> bool {
+        self.lane() == Lane::Device
     }
 
     fn lane(self) -> Lane {
         match self {
-            Kind::Image | Kind::Music => Lane::Device,
-            Kind::Speech | Kind::Transcription => Lane::Cpu,
+            Kind::Image | Kind::Music | Kind::Separation | Kind::Upscale => Lane::Device,
+            Kind::Speech | Kind::Transcription | Kind::Diarization => Lane::Cpu,
         }
     }
 }
@@ -70,9 +85,9 @@ pub enum Priority {
 /// The worker a job runs on.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Lane {
-    /// Image and music jobs, which compute on a graphics device.
+    /// The jobs that compute on a graphics device.
     Device = 0,
-    /// Speech and transcription, which run on the CPU.
+    /// The jobs that run on the CPU.
     Cpu = 1,
 }
 
@@ -219,11 +234,14 @@ impl Job {
         Self {
             submitted: 0,
             requester: requester.to_owned(),
-            kind: match input {
+            kind: match &input {
                 Input::Image(_) => Kind::Image,
                 Input::Music { .. } => Kind::Music,
                 Input::Speech { .. } => Kind::Speech,
                 Input::Transcription { .. } => Kind::Transcription,
+                Input::AudioCpp(request) => request.kind,
+                Input::Upscale(_) => Kind::Upscale,
+                Input::Diarization { .. } => Kind::Diarization,
             },
             model,
             prompt,
@@ -255,6 +273,14 @@ pub enum Input {
         seconds: u64,
         config: crate::model_settings::AudioConfig,
     },
+    /// A music or separation job of the audio.cpp family.
+    AudioCpp(crate::audiocpp::Request),
+    Upscale(crate::sd::Upscale),
+    Diarization {
+        wav: Vec<u8>,
+        /// The length of the audio.
+        seconds: u64,
+    },
 }
 
 impl Input {
@@ -267,7 +293,11 @@ impl Input {
             Input::Image(image) => image_size(image.width, image.height),
             Input::Music { config, .. } => crate::music::size(config),
             Input::Speech { .. } => text_size(prompt.chars().count() as u64),
-            Input::Transcription { seconds, .. } => audio_size(*seconds),
+            Input::Transcription { seconds, .. } | Input::Diarization { seconds, .. } => {
+                audio_size(*seconds)
+            }
+            Input::AudioCpp(request) => request.size(),
+            Input::Upscale(upscale) => image_size(upscale.width, upscale.height),
         }
     }
 }
@@ -1033,10 +1063,7 @@ fn resident(state: &SharedState, id: &str) -> bool {
         .unwrap()
         .get(id)
         .and_then(|job| state.model(&job.model));
-    model.is_some_and(|model| {
-        state.engines.lock().unwrap().shape_of(&model.engine)
-            == Some(crate::engines::Shape::Resident)
-    })
+    model.is_some_and(|model| crate::resident::serves(&state.engines.lock().unwrap(), &model))
 }
 
 /// Runs a job on its model's resident engine, which holds its memory in
@@ -1115,7 +1142,46 @@ async fn run(
         Input::Transcription { wav, config, .. } => {
             crate::audio::transcribe(state, id, &model, wav, config, grant.ceiling_mib).await
         }
+        Input::AudioCpp(request) => crate::audiocpp::run(state, id, &model, request, grant).await,
+        Input::Upscale(upscale) => upscale_job(state, id, &model, upscale, grant).await,
+        Input::Diarization { wav, .. } => {
+            crate::audio::diarize(state, id, &model, wav, grant.ceiling_mib).await
+        }
     }
+}
+
+async fn upscale_job(
+    state: &SharedState,
+    id: &str,
+    model: &str,
+    upscale: crate::sd::Upscale,
+    grant: &crate::state::Grant,
+) -> anyhow::Result<(Made, crate::memory::probe::Peak)> {
+    let record = state
+        .model(model)
+        .ok_or_else(|| fail("model_unknown", format!("no model named {model}")))?;
+    let weights = crate::library::weights_path(&record)
+        .filter(|p| p.exists())
+        .ok_or_else(|| fail("model_unavailable", format!("{model} is not downloaded")))?;
+    let exe = state
+        .engines
+        .lock()
+        .unwrap()
+        .selected_binary(crate::sd::ENGINE)?;
+    let ceiling_mib = grant.ceiling_mib;
+    let state = state.clone();
+    let id = id.to_string();
+    tokio::task::spawn_blocking(move || {
+        crate::sd::upscale(
+            &exe,
+            &weights,
+            upscale,
+            ceiling_mib,
+            || state.renders.cancelled(&id),
+            |progress| state.renders.progress(&state, &id, progress),
+        )
+    })
+    .await?
 }
 
 async fn image(
@@ -1132,17 +1198,19 @@ async fn image(
     let weights = crate::library::weights_path(&record)
         .filter(|p| p.exists())
         .ok_or_else(|| fail("model_unavailable", format!("{model} is not downloaded")))?;
-    let (exe, preview) = {
+    let (exe, preview, fit_switch) = {
         let engines = state.engines.lock().unwrap();
         let options = engines.selected_options(crate::sd::ENGINE);
         (
             engines.selected_binary(crate::sd::ENGINE)?,
             crate::sd::previews(&options),
+            crate::sd::fit_switch(&engines.selected_values(crate::sd::ENGINE)),
         )
     };
     let args = crate::sd::RenderArgs {
         exe,
         preview,
+        fit_switch,
         weights,
         files: record
             .files
