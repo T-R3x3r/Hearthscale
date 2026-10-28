@@ -37,6 +37,15 @@ pub const LONGEST_TEXT_BYTES: usize = 16000;
 /// The lowest sample rate a WAV may have.
 const LOWEST_RATE: u32 = 8000;
 
+/// The most bytes a text field of a transcription form holds.
+const FIELD_BYTES: usize = 1024;
+
+/// The most bytes hint words take as whisper-cli's prompt. Whisper's text
+/// context holds 448 tokens, and whisper-cli conditions on at most half of
+/// it less one, keeping only the last tokens of a longer prompt; its
+/// tokenizer makes no more tokens of a text than the text has bytes.
+const WHISPER_PROMPT_BYTES: usize = 448 / 2 - 1;
+
 /// The longest audio a transcription request may carry, in seconds: the
 /// largest WAV at the lowest sample rate.
 pub fn longest_seconds() -> u64 {
@@ -187,7 +196,8 @@ pub async fn submit_speech(
 const TRANSCRIBERS: [&str; 3] = ["whisper.cpp", "sherpa-onnx", "nemo-speech"];
 
 /// The input of a transcription job. Weights that transcribe English only
-/// take no language.
+/// take no language, and a model whose engine takes no hints takes no
+/// words.
 pub fn transcription_input(model: &ModelRecord, _: &Published) -> Option<Value> {
     if model.role != "transcription" || !TRANSCRIBERS.contains(&model.engine.as_str()) {
         return None;
@@ -203,7 +213,76 @@ pub fn transcription_input(model: &ModelRecord, _: &Published) -> Option<Value> 
             json!({ "type": "string", "pattern": "^[A-Za-z-]{1,16}$", "description": "The code of the spoken language, such as en, or auto." }),
         );
     }
+    if let Some(bound) = words_bound(model) {
+        properties.insert("words".into(), words_schema(bound));
+    }
     Some(object(properties, &["audio"], Map::new()))
+}
+
+/// The most bytes a model's hint words take, with a comma and a space
+/// between them; none where its engine takes no hints. whisper.cpp takes
+/// them as its prompt, and nemo-speech as phrases to favour where the
+/// weights state a decoder that favours phrases.
+pub fn words_bound(model: &ModelRecord) -> Option<usize> {
+    match model.engine.as_str() {
+        "whisper.cpp" => Some(WHISPER_PROMPT_BYTES),
+        "nemo-speech" => library::asset_path(model, "weights")
+            .and_then(|weights| crate::gguf::inspect(&weights).ok())
+            .filter(|info| info.boosts)
+            .map(|_| FIELD_BYTES),
+        _ => None,
+    }
+}
+
+/// The schema of hint words within a bound. `n` words take at least
+/// `3n - 2` bytes, which bounds their count.
+fn words_schema(bound: usize) -> Value {
+    json!({
+        "type": "array",
+        "items": { "type": "string", "minLength": 1, "maxLength": bound, "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$" },
+        "minItems": 1,
+        "maxItems": bound.div_ceil(3),
+        "description": format!("Names and terms the recording holds, such as people, companies and jargon, as the transcript spells them. With a comma and a space between them, they take at most {bound} bytes."),
+    })
+}
+
+/// Whether nemo-speech reads a phrase as a class of words, such as `$NAME`.
+fn class_of_words(word: &str) -> bool {
+    word.strip_prefix('$').is_some_and(|rest| {
+        !rest.is_empty() && rest.chars().all(|c| c.is_ascii_uppercase() || c == '_')
+    })
+}
+
+/// Refuses hint words on a model whose engine takes none, a word that is
+/// blank or holds a control character, a word nemo-speech reads as a class
+/// of words, and words past the model's bound.
+pub fn check_words(state: &SharedState, model: &ModelRecord, words: &[String]) -> Result<()> {
+    let label = state.label(model);
+    let Some(bound) = words_bound(model) else {
+        return Err(invalid(format!("{label} takes no hint words")));
+    };
+    if words.is_empty() {
+        return Err(invalid("words must name at least one word"));
+    }
+    for word in words {
+        if word.trim().is_empty() || word.chars().any(char::is_control) {
+            return Err(invalid(format!(
+                "the hint word {word:?} is blank or holds a control character"
+            )));
+        }
+        if model.engine == "nemo-speech" && class_of_words(word) {
+            return Err(invalid(format!(
+                "{label} reads {word} as a class of words, not as a word to hear"
+            )));
+        }
+    }
+    let bytes = words.join(", ").len();
+    if bytes > bound {
+        return Err(invalid(format!(
+            "the hint words take {bytes} bytes with a comma and a space between them, and {label} takes at most {bound}"
+        )));
+    }
+    Ok(())
 }
 
 /// A transcription job's input, as the adapter's schema states it.
@@ -212,6 +291,7 @@ pub fn transcription_input(model: &ModelRecord, _: &Published) -> Option<Value> 
 struct TranscriptionJob {
     audio: Asset,
     language: Option<String>,
+    words: Option<Vec<String>>,
 }
 
 pub fn transcription_queue<'a>(
@@ -230,6 +310,7 @@ pub fn transcription_queue<'a>(
             priority,
             job.audio.bytes()?,
             job.language,
+            job.words,
         )
         .await
     })
@@ -248,7 +329,7 @@ pub fn transcriber(state: &SharedState, model_id: &str) -> Result<ModelRecord> {
 }
 
 /// Queues a transcription job under the model's saved settings, with the
-/// language the request names over them.
+/// language the request names over them, and the hint words it names.
 pub async fn submit_transcription(
     state: &SharedState,
     requester: &str,
@@ -256,10 +337,14 @@ pub async fn submit_transcription(
     priority: Priority,
     wav: Vec<u8>,
     language: Option<String>,
+    words: Option<Vec<String>>,
 ) -> Result<String> {
     let seconds = validate_wav(&wav).map_err(|e| invalid(e.to_string()))?;
     let _plan = state.residency.lock().await;
     let model = transcriber(state, model_id)?;
+    if let Some(words) = &words {
+        check_words(state, &model, words)?;
+    }
     let mut config = state.resolved_settings(&model).audio;
     if let Some(language) = language {
         config.language = Some(language);
@@ -274,6 +359,7 @@ pub async fn submit_transcription(
             wav,
             seconds,
             config,
+            words,
         },
         priority,
     ))
@@ -426,7 +512,7 @@ async fn transcription(
             audio = Some(bytes);
         } else {
             let value = field.text().await.map_err(|e| invalid(e.to_string()))?;
-            if value.len() > 1024 {
+            if value.len() > FIELD_BYTES {
                 return Err(invalid(format!("audio field {name} is too long")));
             }
             match name.as_str() {
@@ -450,6 +536,7 @@ async fn transcription(
         Priority::Interactive,
         audio.to_vec(),
         language,
+        None,
     )
     .await?;
     state.note_surface(principal, kind, &model_id);
@@ -644,13 +731,15 @@ fn whisper_segments(path: &Path) -> Result<Vec<Segment>> {
 /// Runs a transcription job and answers the transcript, with the most
 /// memory the runtime held. whisper.cpp reports the share of the audio it
 /// has passed and times its segments; sherpa-onnx reports nothing before
-/// it ends.
+/// it ends. Hint words reach whisper.cpp, the one job engine that takes
+/// them.
 pub async fn transcribe(
     state: &SharedState,
     id: &str,
     model_id: &str,
     wav: Vec<u8>,
     config: AudioConfig,
+    words: Option<Vec<String>>,
     ceiling_mib: u64,
 ) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
@@ -664,22 +753,51 @@ pub async fn transcribe(
     let progress: fn(&str) -> Option<f64>;
     match model.engine.as_str() {
         "whisper.cpp" => {
-            command = audio_command(&engines::companion_binary(&spec, "whisper-cli"));
-            command
-                .arg("-m")
-                .arg(required_asset(&model, "weights")?)
-                .arg("-f")
-                .arg(&input)
-                .args(["-otxt", "-oj", "-of"])
-                .arg(&output_path)
-                .args(["-ng", "-pp"]);
+            let mut arguments = vec![
+                "-m".to_owned(),
+                required_asset(&model, "weights")?.display().to_string(),
+            ];
+            arguments.extend(
+                [
+                    "-f",
+                    "input.wav",
+                    "-otxt",
+                    "-oj",
+                    "-of",
+                    "transcript",
+                    "-ng",
+                    "-pp",
+                ]
+                .map(str::to_owned),
+            );
             if let Some(threads) = config.threads {
-                command.args(["-t", &threads.to_string()]);
+                arguments.extend(["-t".to_owned(), threads.to_string()]);
             }
-            command.args(["-l", config.language.as_deref().unwrap_or("auto")]);
+            arguments.extend([
+                "-l".to_owned(),
+                config.language.clone().unwrap_or_else(|| "auto".into()),
+            ]);
             if config.translate == Some(true) {
-                command.arg("-tr");
+                arguments.push("-tr".into());
             }
+            if let Some(words) = words {
+                // Whisper reads its prompt as what was said before the
+                // recording: the words as a list with commas give their
+                // spelling with no sentence for the transcript to copy the
+                // style of, and the carried prompt goes before every
+                // 30-second window, not only the first.
+                arguments.extend([
+                    "--prompt".to_owned(),
+                    words.join(", "),
+                    "--carry-initial-prompt".to_owned(),
+                ]);
+            }
+            // whisper-cli reads its command line in the system's code page
+            // on Windows and its own strings as UTF-8, so its arguments go
+            // in a response file of UTF-8 lines, read from the job's folder.
+            std::fs::write(dir.path().join("arguments.txt"), arguments.join("\n"))?;
+            command = audio_command(&engines::companion_binary(&spec, "whisper-cli"));
+            command.current_dir(dir.path()).arg("@arguments.txt");
             progress = whisper_progress;
         }
         "sherpa-onnx" => {

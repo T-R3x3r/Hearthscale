@@ -34,7 +34,12 @@ import {
   type Session,
   type WebFrameMain,
 } from 'electron';
-import { APP_ID_PATTERN, policyCovers, type ViewPolicy } from '@hearthscale/contract';
+import {
+  APP_ID_PATTERN,
+  policyCovers,
+  type ViewPermission,
+  type ViewPolicy,
+} from '@hearthscale/contract';
 import type { AppStorage } from './app-storage.ts';
 import type { Daemon } from './daemon.ts';
 import { answer } from './window-channels.ts';
@@ -76,6 +81,14 @@ function hostOf(host: string): { app: string; proxy: boolean } | null {
   if (labels.at(-1) !== 'view' || (labels.length !== 2 && !proxy)) return null;
   const app = labels.at(-2)!;
   return APP_ID_PATTERN.test(app) ? { app, proxy } : null;
+}
+
+/** The app whose views run on an origin or at an address of it,
+ *  `hs-view://<app>.view`; null for a view's proxy and any other. */
+export function viewAppOf(origin: string): string | null {
+  if (!origin.startsWith(`${SCHEME}://`) || !URL.canParse(origin)) return null;
+  const host = hostOf(new URL(origin).hostname);
+  return host && !host.proxy ? host.app : null;
 }
 
 /** The app whose views' storage an address clears, or null for any other
@@ -153,6 +166,9 @@ function policyHeader(daemon: string, app: string, policy: ViewPolicy): string {
 export class ViewNetwork {
   /** The policy each view's proxy loaded with, by app and view. */
   private readonly policies = new Map<string, ViewPolicy>();
+  /** The device capabilities each app's views may use, as the policy its
+   *  last proxy loaded with names them. */
+  private readonly permissions = new Map<string, ViewPermission[]>();
   private offline: boolean;
   private readonly file: string;
 
@@ -197,6 +213,12 @@ export class ViewNetwork {
   private reach(app: string, view: string): ViewPolicy {
     const policy = this.policies.get(`${app}\n${view}`) ?? NOTHING;
     return this.offline ? { ...NOTHING, permissions: policy.permissions } : policy;
+  }
+
+  /** The device capabilities an app's views may use: the ones its
+   *  manifest declares; none before one of its views loaded. */
+  declared(app: string): readonly ViewPermission[] {
+    return this.permissions.get(app) ?? [];
   }
 
   /** What any view of an app reaches now: what a worker the app's views
@@ -245,6 +267,7 @@ export class ViewNetwork {
       const policy = await client.views.policy(named.app, named.view).catch(() => null);
       if (!policy) return new Response('no such view', { status: 404 });
       this.policies.set(key, policy);
+      this.permissions.set(named.app, policy.permissions);
     } else {
       if (!this.policies.has(key)) return new Response('no such view', { status: 404 });
       await this.options.storage.remember(named.app);

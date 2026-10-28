@@ -35,8 +35,9 @@ nsis/                   the Windows installer script and the macOS
 scripts/after-pack.mjs  the packaging pass that signs a macOS build
 src/
   main/                 Electron main process: the daemon supervisor, the
-                        Server supervisor, the updater, the views' origins
-                        and network, the apps' web pages, the usage
+                        Server supervisor, the updater, the views' origins,
+                        network and device permissions (permissions.ts),
+                        the apps' web pages, the usage
                         events, this computer's sensors and actions
                         (sensors.ts), the apps' notes over other programs
                         (overlays.ts), the apps' triggers (triggers.ts)
@@ -96,8 +97,9 @@ docs/            the documentation in a tab, read from the copy the client
                  to
 market/          the Marketplace in a tab
 sensors.ts       the window's part of the sensors: the computer's report,
-                 the requests the platform sends it, the microphone and the
-                 sound the computer plays, and what runs now for the
+                 the requests the platform sends it, the microphone, the
+                 camera, the sound the computer plays and the pictures of a
+                 window (captures.ts), and what runs now for the
                  rail's rung, Settings and the tray, whose mark carries a
                  red dot (`resources/tray-sensing.*`) while an app captures
                  or acts

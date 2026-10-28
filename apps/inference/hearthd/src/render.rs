@@ -272,6 +272,8 @@ pub enum Input {
         /// The length of the audio.
         seconds: u64,
         config: crate::model_settings::AudioConfig,
+        /// Names and terms the audio holds, for the engine to favour.
+        words: Option<Vec<String>>,
     },
     /// A music or separation job of the audio.cpp family.
     AudioCpp(crate::audiocpp::Request),
@@ -1079,8 +1081,20 @@ async fn on_engine(state: &SharedState, id: &str) {
     };
     let work = async {
         match taken {
-            Some((model, Input::Transcription { wav, config, .. })) => {
-                crate::resident::transcribe(state, &model, wav, config.language.as_deref()).await
+            Some((
+                model,
+                Input::Transcription {
+                    wav, config, words, ..
+                },
+            )) => {
+                crate::resident::transcribe(
+                    state,
+                    &model,
+                    wav,
+                    config.language.as_deref(),
+                    words.as_deref(),
+                )
+                .await
             }
             Some((model, _)) => Err(fail(
                 "engine_absent",
@@ -1139,8 +1153,10 @@ async fn run(
         Input::Speech { config } => {
             crate::audio::speak(state, id, &model, prompt, config, grant.ceiling_mib).await
         }
-        Input::Transcription { wav, config, .. } => {
-            crate::audio::transcribe(state, id, &model, wav, config, grant.ceiling_mib).await
+        Input::Transcription {
+            wav, config, words, ..
+        } => {
+            crate::audio::transcribe(state, id, &model, wav, config, words, grant.ceiling_mib).await
         }
         Input::AudioCpp(request) => crate::audiocpp::run(state, id, &model, request, grant).await,
         Input::Upscale(upscale) => upscale_job(state, id, &model, upscale, grant).await,

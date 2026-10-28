@@ -42,22 +42,12 @@ import {
 import type { Daemon } from './daemon.ts';
 import { readSettings, writeSettings } from './setting-file.ts';
 import type { AdBlocking } from './ad-blocking.ts';
+import { asked } from './permissions.ts';
 
 const PARTITION = /^persist:web-([a-z0-9][a-z0-9-]*)$/;
 
 /** The schemes a page reaches the network by, with their own ports. */
 const PORTS: Record<string, number> = { 'http:': 80, 'https:': 443, 'ws:': 80, 'wss:': 443 };
-
-/** What a page asks Chromium for, as the manifest names it. */
-function asked(permission: string, media: readonly string[]): ViewPermission[] | null {
-  if (permission === 'geolocation') return ['geolocation'];
-  if (permission === 'clipboard-sanitized-write') return ['clipboard-write'];
-  if (permission !== 'media') return null;
-  const wanted = media.flatMap((m) =>
-    m === 'video' ? ['camera' as const] : m === 'audio' ? ['microphone' as const] : [],
-  );
-  return wanted.length === media.length && wanted.length > 0 ? wanted : null;
-}
 
 /** The user agent a desktop Chrome of the same version sends: Electron's
  *  own without the app's name and Electron's version, and with the version

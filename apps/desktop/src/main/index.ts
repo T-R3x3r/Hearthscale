@@ -26,6 +26,7 @@ import {
   shell,
   webContents,
   type MenuItemConstructorOptions,
+  type Streams,
   type WebContents,
 } from 'electron';
 import {
@@ -47,6 +48,7 @@ import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
 import { registerFormPictures } from './form-pictures.ts';
 import { isViewProxy, ViewNetwork } from './view-network.ts';
+import { holdPermissions } from './permissions.ts';
 import { AppStorage } from './app-storage.ts';
 import { registerViews } from './views.ts';
 import { WebCredentials, contactOf } from './web-credentials.ts';
@@ -80,7 +82,8 @@ import { LoginStart } from './login-start.ts';
 import { platform } from './platform/index.ts';
 import { ServerApp } from './server-app.ts';
 import { Overlays } from './overlays.ts';
-import { ComputerSensors, type SensorsShown } from './sensors.ts';
+import { ComputerSensors, type DisplayChoice, type SensorsShown } from './sensors.ts';
+import { Helper } from './helper.ts';
 import { Triggers } from './triggers.ts';
 import createShotEncoder from './shot-png.ts?nodeWorker';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
@@ -430,6 +433,7 @@ async function start(): Promise<void> {
     storage: appStorage,
   });
   viewNetwork.serve(session.defaultSession);
+  holdPermissions(session.defaultSession, win.webContents, (app) => viewNetwork.declared(app));
   registerFiles(win, daemon);
   registerFormPictures();
   registerViews(win, daemon);
@@ -1271,14 +1275,15 @@ async function start(): Promise<void> {
     tray.setToolTip(['Hearthscale', ...uses].join('\n'));
     tray.setContextMenu(trayMenu());
   };
+  const helper = new Helper(HELPER, OWN_PROGRAMS);
+  halts.push(() => helper.stop());
   const triggers = new Triggers(
     () => daemon.windowClient(),
     (items) => {
       trayItems = items;
       if (!quitting) tray.setContextMenu(trayMenu());
     },
-    HELPER,
-    OWN_PROGRAMS,
+    helper,
     (unregistered) => {
       if (!quitting && !win.isDestroyed()) {
         win.webContents.send('hs:triggers:unregistered', unregistered);
@@ -1296,8 +1301,26 @@ async function start(): Promise<void> {
   });
   hear('hs:overlay:appearance', (_event, appearance: ViewAppearance) => overlays.wear(appearance));
   hear('hs:overlay:cover', (_event, covered: unknown) => overlays.cover(covered === true));
-  const sensors = new ComputerSensors(platform, () => daemon.windowClient(), overlays);
+  const sensors = new ComputerSensors(
+    platform,
+    () => daemon.windowClient(),
+    overlays,
+    helper,
+    win.webContents,
+  );
+  // Electron refuses a request answered with null, which its types leave
+  // out.
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) =>
+    (callback as (streams: Streams | null) => void)(sensors.displayFor(request)),
+  );
   answer('hs:sensors:report', () => sensors.report());
+  answer('hs:sensors:display', (_event, choice: DisplayChoice) => sensors.expectDisplay(choice));
+  // A page that is out of sight runs its timers once a second at most, and
+  // the pictures of a window or the camera follow the interval an app
+  // names.
+  hear('hs:sensors:pictures', (_event, running: unknown) => {
+    if (!quitting) win.webContents.setBackgroundThrottling(running !== true);
+  });
   answer('hs:region-locale', () => platform.regionLocale());
   answer('hs:sensors:perform', (_event, request: SensorRequest) => sensors.perform(request));
   hear('hs:sensors:shown', (_event, shown: SensorsShown) => {

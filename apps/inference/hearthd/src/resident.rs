@@ -586,12 +586,24 @@ async fn spawn(
     bail!("nemo-speech did not answer within {} s", START.as_secs())
 }
 
-/// The words of a whole mono 16-bit WAV, from the model's engine.
+/// How strongly the engine favours hint words: the score nemo-speech's
+/// guide uses for an RNNT model, whose typical scores are 2 to 3 and which
+/// the engine caps at 5.
+const BOOST: f64 = 3.0;
+
+/// The engine's `speech_contexts` of hint words: one context of them all.
+pub fn speech_contexts(words: &[String]) -> serde_json::Value {
+    serde_json::json!([{ "phrases": words, "boost": BOOST }])
+}
+
+/// The words of a whole mono 16-bit WAV, from the model's engine, which
+/// favours the hint words where the request names them.
 pub async fn transcribe(
     state: &SharedState,
     model: &ModelRecord,
     wav: Vec<u8>,
     language: Option<&str>,
+    words: Option<&[String]>,
 ) -> Result<String> {
     let engine = state.residents.hold(state, model).await?;
     let mut form = reqwest::multipart::Form::new().part(
@@ -602,6 +614,9 @@ pub async fn transcribe(
     );
     if let Some(language) = language.filter(|language| *language != "auto") {
         form = form.text("language", language.to_owned());
+    }
+    if let Some(words) = words {
+        form = form.text("speech_contexts", speech_contexts(words).to_string());
     }
     let answer = state
         .http

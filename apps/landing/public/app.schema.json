@@ -1156,7 +1156,10 @@
             "index",
             "capture.microphone",
             "capture.system-sound",
+            "capture.program-sound",
             "capture.screen",
+            "capture.window",
+            "capture.camera",
             "desktop.context",
             "desktop.actions",
             "desktop.overlay"

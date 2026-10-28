@@ -1,13 +1,7 @@
 /**
- * Sound as the platform takes it: 16 kHz mono 16-bit PCM, captured from a
- * sound device in parts, with each part's loudness.
+ * Sound inputs of the window page, captured at `RATE` in parts.
  */
-
-/** The rate sound is recorded and sent at. */
-export const RATE = 16_000;
-
-/** Sound louder than this, in dBFS, holds a voice. */
-export const VOICE_DBFS = -45;
+import { RATE } from '../../../shared/sound.ts';
 
 /** Opens a sound input in mono: the microphone, or the device the
  *  constraints name. */
@@ -25,14 +19,6 @@ export function pcm16(samples: Float32Array): Int16Array<ArrayBuffer> {
   const pcm = new Int16Array(samples.length);
   for (const [i, s] of samples.entries()) pcm[i] = Math.round(Math.max(-1, Math.min(1, s)) * 32767);
   return pcm;
-}
-
-/** The loudness of samples, in dBFS. */
-export function loudness(samples: Float32Array): number {
-  let sum = 0;
-  for (const s of samples) sum += s * s;
-  const rms = Math.sqrt(sum / Math.max(1, samples.length));
-  return rms > 0 ? Math.max(-100, 20 * Math.log10(rms)) : -100;
 }
 
 /** The capture worklet: it hands the sound on in parts of the length its

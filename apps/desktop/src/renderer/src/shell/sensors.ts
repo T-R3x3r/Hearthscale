@@ -1,122 +1,27 @@
 /**
  * The window's part of the sensors: it reports this computer when it
  * attaches, when it comes to the front and when a device comes or goes;
- * runs each request the platform sends it, the microphone and the sound
- * the computer plays here and the rest in the main process; and keeps
- * what runs now, which the rail's indicator and Settings read. It tells
- * the main process what runs, for the tray, and the stop of all sensors,
- * which ends what the main process runs; and whether the window shows a
+ * runs each request the platform sends it, the microphone, the camera,
+ * the sound the computer plays and the pictures of a window here
+ * (`captures.ts`) and the rest in the main process; and keeps what runs
+ * now, which the rail's indicator and Settings read. It tells the main
+ * process what runs, for the tray, and the stop of all sensors, which
+ * ends what the main process runs; and whether the window shows a
  * request, during which the apps' notes stay out of sight.
  */
 import { useEffect, useState } from 'react';
-import { ClientError } from '@hearthscale/client';
-import type { Ability, PlatformEvent, SensorRequest, SensorsState } from '@hearthscale/contract';
+import type { PlatformEvent, SensorRequest, SensorsState } from '@hearthscale/contract';
 import { client } from '../platform.ts';
+import { capturesInPage, devicesOf, listsInPage, openCapture, refined } from './captures.ts';
 import type { PlatformState } from './platform.ts';
 import { currentRegion } from './region.ts';
 import { remoteMessage } from './remote-error.ts';
 import { sensingWords } from './words.ts';
-import { capture, loudness, openInput, pcm16, RATE, VOICE_DBFS } from './sound.ts';
-
-/** About half a second of sound at `RATE`. */
-const PART = 8_000;
-/** A stretch of 20 ms louder than `VOICE_DBFS` counts as a voice. */
-const VOICE_STRETCH = 320;
-
-/** How PulseAudio and PipeWire name the device that carries the sound the
- *  computer plays. */
-const MONITOR = /^Monitor of /;
 
 export interface SensorsWindow {
   /** What runs now, the switch and the computers; null before the first
    *  reading. */
   state: SensorsState | null;
-}
-
-function voiced(samples: Float32Array): boolean {
-  for (let at = 0; at < samples.length; at += VOICE_STRETCH) {
-    if (loudness(samples.subarray(at, at + VOICE_STRETCH)) > VOICE_DBFS) return true;
-  }
-  return false;
-}
-
-/** 16-bit little-endian PCM in base64. */
-function pcmOf(samples: Float32Array): string {
-  const bytes = new Uint8Array(pcm16(samples).buffer);
-  let text = '';
-  for (let at = 0; at < bytes.length; at += 0x8000) {
-    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  }
-  return btoa(text);
-}
-
-/** Opens the microphone or the device that carries the sound the
- *  computer plays, sends its parts, and answers how to stop it. */
-async function openSound(request: SensorRequest): Promise<() => void> {
-  const id = String(request.args.capture);
-  let deviceId: string | undefined;
-  if (request.args.source === 'capture.system-sound') {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const monitor = devices.find((d) => d.kind === 'audioinput' && MONITOR.test(d.label));
-    if (!monitor) throw new Error('No device carries the sound this computer plays.');
-    deviceId = monitor.deviceId;
-  }
-  const stream = await openInput({
-    ...(deviceId && { deviceId: { exact: deviceId } }),
-    echoCancellation: false,
-    noiseSuppression: false,
-    autoGainControl: false,
-  });
-  let seq = 0;
-  let ended = false;
-  let stopCapture = () => {};
-  const end = (reason?: string) => {
-    if (ended) return;
-    ended = true;
-    stopCapture();
-    if (reason) void client.sensors.chunk(id, { kind: 'ended', reason }).catch(() => {});
-  };
-  const send = (part: Float32Array) => {
-    void client.sensors
-      .chunk(id, {
-        kind: 'audio',
-        seq,
-        pcm: pcmOf(part),
-        rate: RATE,
-        level: loudness(part),
-        voice: voiced(part),
-      })
-      .catch((e: unknown) => {
-        if (e instanceof ClientError && e.status === 404) end();
-      });
-    seq += 1;
-  };
-  stopCapture = await capture(stream, PART, send);
-  for (const track of stream.getTracks()) {
-    track.addEventListener('ended', () => end('The device stopped.'));
-  }
-  return () => end();
-}
-
-/** What the page finds of the sound devices, over the main process's
- *  report. */
-async function refined(abilities: Ability[]): Promise<Ability[]> {
-  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-  const inputs = devices.filter((d) => d.kind === 'audioinput');
-  return abilities.map((one) => {
-    if (!one.available) return one;
-    if (one.sensor === 'capture.microphone' && !inputs.some((d) => !MONITOR.test(d.label))) {
-      return { sensor: one.sensor, available: false, reason: 'This computer has no microphone.' };
-    }
-    if (one.sensor === 'capture.system-sound' && !inputs.some((d) => MONITOR.test(d.label))) {
-      return {
-        sensor: one.sensor,
-        available: false,
-        reason: 'No device carries the sound this computer plays.',
-      };
-    }
-    return one;
-  });
 }
 
 export function useSensors({ platform }: { platform: PlatformState }): SensorsWindow {
@@ -138,7 +43,7 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
 
   useEffect(() => {
     if (!instance) return;
-    const sounds = new Map<string, () => void>();
+    const captures = new Map<string, () => void>();
     const refresh = () => void client.sensors.get().then(setState, () => {});
     const report = async () => {
       const base = await window.hearthscale.sensors.report();
@@ -151,17 +56,15 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
     const perform = async (request: SensorRequest): Promise<unknown> => {
       const capture = String(request.args.capture);
       const source = request.args.source;
-      if (
-        request.op === 'capture.start' &&
-        (source === 'capture.microphone' || source === 'capture.system-sound')
-      ) {
-        sounds.set(capture, await openSound(request));
+      if (request.op === 'capture.devices' && listsInPage(source)) return devicesOf(source);
+      if (request.op === 'capture.start' && capturesInPage(source)) {
+        captures.set(capture, await openCapture(request));
         return null;
       }
-      const sound = sounds.get(capture);
-      if (request.op === 'capture.stop' && sound) {
-        sound();
-        sounds.delete(capture);
+      const stop = captures.get(capture);
+      if (request.op === 'capture.stop' && stop) {
+        stop();
+        captures.delete(capture);
         return null;
       }
       return window.hearthscale.sensors.perform(request);
@@ -190,7 +93,7 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
       off();
       window.removeEventListener('focus', again);
       navigator.mediaDevices.removeEventListener('devicechange', again);
-      for (const stop of sounds.values()) stop();
+      for (const stop of captures.values()) stop();
     };
   }, [subscribeTurn, instance]);
 

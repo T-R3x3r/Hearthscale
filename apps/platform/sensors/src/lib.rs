@@ -4,9 +4,12 @@
 //! watch of the desktop and each read and action it takes is a use: the
 //! uses that run show in every window, where an app cannot hide them,
 //! every use is in the log the person reads, and the one switch ends them
-//! all and refuses new ones until it is off again.
+//! all and refuses new ones until it is off again. A sound capture with
+//! `keep` is recorded whole here and becomes one of the app's assets when
+//! it ends.
 
 mod log;
+mod recording;
 mod routes;
 
 use std::collections::HashMap;
@@ -18,12 +21,14 @@ use std::time::Duration;
 use authority::tokens::Attachments;
 use contract::events::PlatformEvent;
 use contract::sensors::{
-    CaptureChunk, Computer, ComputerReport, DesktopContext, Region, Sensor, SensorAct, SensorOp,
-    SensorRequest, SensorUse, SensorsState,
+    CaptureChunk, CaptureDevice, Computer, ComputerReport, DesktopContext, Region, Sensor,
+    SensorAct, SensorOp, SensorRequest, SensorUse, SensorsState,
 };
 use ports::{Log, LogLevel};
+use recording::{Recorded, Recording};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use store::assets::AssetStore;
 use store::clock::now_iso;
 use tokio::sync::oneshot;
 use toolkit::files::atomic_write;
@@ -79,6 +84,8 @@ struct Held {
     pending: HashMap<String, (String, oneshot::Sender<Answer>)>,
     /// Each app's note by the window that shows it.
     notes: Vec<(String, String)>,
+    /// The recordings of the captures with `keep`, by capture.
+    recordings: HashMap<String, Recording>,
 }
 
 /// `sensors.json`: the one switch.
@@ -89,6 +96,8 @@ struct Switch {
 
 pub struct Sensors {
     file: PathBuf,
+    recordings: PathBuf,
+    assets: Arc<AssetStore>,
     log: log::UseLog,
     attachments: Arc<Attachments>,
     emit: Emit,
@@ -119,6 +128,7 @@ impl Sensors {
     pub fn open(
         data_root: &Path,
         attachments: Arc<Attachments>,
+        assets: Arc<AssetStore>,
         emit: Emit,
         daemon_log: &dyn Log,
     ) -> Arc<Sensors> {
@@ -137,8 +147,12 @@ impl Sensors {
             );
             Switch { stopped: true }
         });
+        let recordings = data_root.join("recordings");
+        recording::clear(&recordings);
         Arc::new_cyclic(|me| Sensors {
             file,
+            recordings,
+            assets,
             log: log::UseLog::open(data_root.join("sensors.jsonl")),
             attachments,
             emit,
@@ -369,21 +383,45 @@ impl Sensors {
         }
     }
 
-    /// Starts a capture of a sensor for an app; answers its id.
+    /// Starts a capture of a sensor for an app; answers its id. With
+    /// `keep`, a sound capture is recorded whole.
     pub async fn capture(
         &self,
         app: &str,
         sensor: Sensor,
         mut args: Map<String, Value>,
     ) -> Result<String, String> {
-        if !matches!(
-            sensor,
-            Sensor::Microphone | Sensor::SystemSound | Sensor::Screen
-        ) {
+        if !sensor.is_captured() {
             return Err(format!("{} is not captured", sensor.as_str()));
+        }
+        let keep = match args.remove("keep") {
+            None => false,
+            Some(Value::Bool(keep)) => keep,
+            Some(_) => return Err("\"keep\" is true or false".into()),
+        };
+        if keep && !sensor.is_sound() {
+            return Err(format!(
+                "{} keeps no recording: only sound is kept",
+                sensor.as_str()
+            ));
         }
         let attachment = self.served(app, sensor, true)?;
         let id = self.begin(app, sensor, Kind::Capture, &attachment)?;
+        if keep {
+            match Recording::start(&self.recordings, &id, app) {
+                Ok(recording) => {
+                    self.held().recordings.insert(id.clone(), recording);
+                }
+                Err(e) => {
+                    self.take(|u| u.id == id);
+                    let words = format!("the recording could not be started: {e}");
+                    self.log
+                        .record(app, sensor, SensorAct::Refused, Some(words.clone()));
+                    self.release([app.to_string()]);
+                    return Err(words);
+                }
+            }
+        }
         args.insert("capture".into(), json!(id));
         args.insert("source".into(), json!(sensor.as_str()));
         let started = self
@@ -413,17 +451,19 @@ impl Sensors {
                 words
             }
         };
+        self.discard(&id);
         self.log
             .record(app, sensor, SensorAct::Refused, Some(words.clone()));
         self.release([app.to_string()]);
         Err(words)
     }
 
-    /// Stops an app's capture; answers whether it ran.
-    pub async fn stop_capture(&self, app: &str, capture: &str) -> bool {
+    /// Stops an app's capture; answers whether it ran, or for a capture
+    /// with `keep` the id of the recording's asset.
+    pub async fn stop_capture(&self, app: &str, capture: &str) -> Result<Value, String> {
         let taken = self.take(|u| u.id == capture && u.app == app && u.kind == Kind::Capture);
         let Some(stopped) = taken.into_iter().next() else {
-            return false;
+            return Ok(Value::Bool(false));
         };
         let args = Map::from_iter([("capture".to_string(), json!(capture))]);
         let _ = self
@@ -431,8 +471,87 @@ impl Sensors {
             .await;
         self.log
             .record(app, stopped.sensor, SensorAct::Stopped, None);
+        let kept = self.kept(capture).await;
         self.release([app.to_string()]);
-        true
+        match kept {
+            None => Ok(Value::Bool(true)),
+            Some(Ok(asset)) => Ok(Value::String(asset)),
+            Some(Err(words)) => Err(format!("the capture stopped; {words}")),
+        }
+    }
+
+    /// The devices a source can capture from, on the computer that serves
+    /// it.
+    pub async fn devices(&self, app: &str, sensor: Sensor) -> Result<Vec<CaptureDevice>, String> {
+        if !sensor.is_captured() {
+            return Err(format!("{} is not captured", sensor.as_str()));
+        }
+        let attachment = self.served(app, sensor, true)?;
+        let id = self.begin(app, sensor, Kind::Act, &attachment)?;
+        let args = Map::from_iter([("source".to_string(), json!(sensor.as_str()))]);
+        let listed = self
+            .ask(&attachment, app, SensorOp::CaptureDevices, args)
+            .await
+            .and_then(|devices| {
+                serde_json::from_value::<Vec<CaptureDevice>>(devices)
+                    .map_err(|_| "the window's list of devices does not read".to_string())
+            });
+        match &listed {
+            Ok(devices) => self.log.record(
+                app,
+                sensor,
+                SensorAct::Read,
+                Some(format!("listed {} devices", devices.len())),
+            ),
+            Err(words) => self
+                .log
+                .record(app, sensor, SensorAct::Refused, Some(words.clone())),
+        }
+        self.fade(id);
+        listed
+    }
+
+    /// The asset a capture's recording becomes as the capture ends: none
+    /// for a capture without `keep`, else its id or why it was not kept.
+    async fn kept(&self, capture: &str) -> Option<Result<String, String>> {
+        let recording = self.held().recordings.remove(capture)?;
+        let assets = self.assets.clone();
+        let capture = capture.to_string();
+        let kept = tokio::task::spawn_blocking(move || recording.keep(&assets, &capture))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        Some(kept.map_err(|words| format!("the recording was not kept: {words}")))
+    }
+
+    /// Drops a capture's recording, if it has one.
+    fn discard(&self, capture: &str) {
+        if let Some(recording) = self.held().recordings.remove(capture) {
+            recording.discard();
+        }
+    }
+
+    /// Tells an app its capture ended, with the asset its recording
+    /// became where it has one.
+    async fn tell_ended(&self, app: &str, capture: &str, reason: &str) {
+        let data = match self.kept(capture).await {
+            None => json!({ "capture": capture, "reason": reason }),
+            Some(Ok(asset)) => json!({ "capture": capture, "reason": reason, "asset": asset }),
+            Some(Err(words)) => {
+                json!({ "capture": capture, "reason": format!("{reason}; {words}") })
+            }
+        };
+        self.tell(app, "capture.ended", data);
+    }
+
+    /// Tells an app, on a task of its own, that its capture ended.
+    fn ended_later(&self, app: &str, capture: &str, reason: &str) {
+        let Some(sensors) = self.me.upgrade() else {
+            return;
+        };
+        let (app, capture, reason) = (app.to_string(), capture.to_string(), reason.to_string());
+        tokio::spawn(async move {
+            sensors.tell_ended(&app, &capture, &reason).await;
+        });
     }
 
     /// What other programs show now.
@@ -648,7 +767,8 @@ impl Sensors {
 
     /// Ends uses: with `tell` each backend hears the reason, and with
     /// `windows` each capture stops on its window and each window that no
-    /// app watches any more stops reporting.
+    /// app watches any more stops reporting. Without `tell`, a capture's
+    /// recording is dropped.
     fn wind_down(&self, ended: Vec<Use>, reason: &str, tell: bool, windows: bool) {
         for one in &ended {
             self.log.record(
@@ -657,18 +777,13 @@ impl Sensors {
                 SensorAct::Stopped,
                 Some(reason.into()),
             );
-            if tell {
-                match one.kind {
-                    Kind::Capture => self.tell(
-                        &one.app,
-                        "capture.ended",
-                        json!({ "capture": one.id, "reason": reason }),
-                    ),
-                    Kind::Watch => {
-                        self.tell(&one.app, "desktop.ended", json!({ "reason": reason }))
-                    }
-                    Kind::Act => {}
+            match (tell, one.kind) {
+                (false, _) => self.discard(&one.id),
+                (true, Kind::Capture) => self.ended_later(&one.app, &one.id, reason),
+                (true, Kind::Watch) => {
+                    self.tell(&one.app, "desktop.ended", json!({ "reason": reason }))
                 }
+                (true, Kind::Act) => {}
             }
             let Some(sensors) = self.me.upgrade().filter(|_| windows) else {
                 continue;
@@ -778,6 +893,17 @@ impl Sensors {
         if running.attachment != attachment {
             return Err("the capture runs on another window".into());
         }
+        let full = match &chunk {
+            CaptureChunk::Audio { pcm, rate, .. } => self.record(capture, pcm, *rate)?,
+            _ => false,
+        };
+        let chunk = if full {
+            CaptureChunk::Ended {
+                reason: "the recording holds the most sound a WAV file can hold".into(),
+            }
+        } else {
+            chunk
+        };
         match chunk {
             CaptureChunk::Ended { reason } => {
                 self.take(|u| u.id == capture);
@@ -787,11 +913,18 @@ impl Sensors {
                     SensorAct::Stopped,
                     Some(reason.clone()),
                 );
-                self.tell(
-                    &running.app,
-                    "capture.ended",
-                    json!({ "capture": capture, "reason": reason }),
-                );
+                if full {
+                    let args = Map::from_iter([("capture".to_string(), json!(capture))]);
+                    if let Some(sensors) = self.me.upgrade() {
+                        let (attachment, app) = (running.attachment.clone(), running.app.clone());
+                        tokio::spawn(async move {
+                            let _ = sensors
+                                .ask(&attachment, &app, SensorOp::CaptureStop, args)
+                                .await;
+                        });
+                    }
+                }
+                self.ended_later(&running.app, capture, &reason);
                 self.release([running.app]);
             }
             part => {
@@ -803,6 +936,22 @@ impl Sensors {
             }
         }
         Ok(())
+    }
+
+    /// Adds a sound part to the capture's recording, where it has one;
+    /// answers whether the recording is full and the part not in it.
+    fn record(&self, capture: &str, pcm: &str, rate: u32) -> Result<bool, String> {
+        let mut held = self.held();
+        let Some(recording) = held.recordings.get_mut(capture) else {
+            return Ok(false);
+        };
+        if rate != recording::RATE {
+            return Err(format!(
+                "a kept capture's sound comes at {} Hz",
+                recording::RATE
+            ));
+        }
+        Ok(matches!(recording.add(pcm)?, Recorded::Full))
     }
 
     /// A change of what other programs show, for the apps that watch it

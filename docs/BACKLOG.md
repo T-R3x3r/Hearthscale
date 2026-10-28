@@ -115,17 +115,17 @@ person's decision or on a step outside the repository.
 
 ## Foundations for new app capabilities
 
-- **Sensors on Windows and macOS.** The sound the computer plays, the
-  program in front, the selected text and typing report as not built on
-  Windows and macOS, each with that reason; each needs its system's API,
-  and typing on Windows a system-input helper, which needs Windows code
-  signing. On Linux they need X11.
+- **Sensors on Windows and macOS.** The program in front, the selected
+  text and typing report as not built on Windows and macOS, and the sound
+  the computer plays and the sound of one program on macOS, each with that
+  reason; each needs its system's API (on macOS a Core Audio tap, macOS
+  14.2 and later), and typing on Windows a system-input helper, which needs
+  Windows code signing. On Linux they need X11, and the sound of one
+  program is not built there.
 - **The focused field and the caret.** Desktop context reads the program
   and window in front, the selection, the clipboard and the pointer, but no
   focused field, its text or its caret, which need each system's
   accessibility API; a note at the caret waits on it.
-- **Capture of one window.** Capture takes the primary screen or a region
-  of it, not one window by its id.
 - **Clicks and drags.** Desktop actions type, paste and press keys for an
   app; clicks and drags are not built.
 - **The native helper's triggers on macOS and Linux.** Held hotkeys,

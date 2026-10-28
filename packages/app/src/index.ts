@@ -18,6 +18,7 @@ import type {
   AppNotice,
   AppQuestion,
   CallContext,
+  CaptureDevice,
   CardState,
   ChatContentPart,
   ChatMessage,
@@ -104,6 +105,7 @@ export type {
   AppNotice,
   AppQuestion,
   CallContext,
+  CaptureDevice,
   CardState,
   ChatContentPart,
   ChatMessage,
@@ -237,9 +239,13 @@ export interface OverlayNote {
   hideAfter?: number;
 }
 
+/** What `ctx.capture` captures. */
+export type CaptureSource =
+  'microphone' | 'system-sound' | 'program-sound' | 'screen' | 'window' | 'camera';
+
 /** A part of a capture: sound as 16-bit little-endian mono PCM with its
  *  loudness in dBFS and whether it holds a voice, or one picture of the
- *  screen. */
+ *  screen, a window or the camera. */
 export type CapturedPart =
   | {
       capture: string;
@@ -456,26 +462,42 @@ export interface AppContext {
     list(): Promise<Alarm[]>;
   };
   capture?: {
+    /** The devices of a source the manifest's `uses` names: microphones,
+     *  cameras, screens, the windows of other programs, or the programs
+     *  that play sound. The ids hold while the person's window runs. */
+    devices(source: CaptureSource): Promise<CaptureDevice[]>;
     /** Starts capturing a source of the person's computer, which the
      *  manifest's `uses` names as `capture.<source>`, and answers the
      *  capture's id. Sound comes as 16 kHz mono 16-bit PCM in parts of
-     *  about half a second; the screen as a JPEG picture every `interval`
-     *  ms (1000 unless named, at least 250), cut to `region` when named.
-     *  Rejects with the reason when the person stopped all sensors or the
-     *  computer cannot serve the source. A capture keeps the backend up. */
+     *  about half a second; the screen, a window and the camera as a JPEG
+     *  picture every `interval` ms (1000 unless named, at least 250), the
+     *  screen cut to `region` when named. `device` names a device of
+     *  `devices`; a window and a program need one. `echo` takes the
+     *  computer's own sound out of the microphone. `keep` records a sound
+     *  capture whole, as one WAV asset of the app when it ends. Rejects
+     *  with the reason when the person stopped all sensors or the computer
+     *  cannot serve the source. A capture keeps the backend up. */
     start(
-      source: 'microphone' | 'system-sound' | 'screen',
+      source: CaptureSource,
       options?: {
+        device?: string;
         interval?: number;
         region?: { x: number; y: number; width: number; height: number };
+        echo?: boolean;
+        keep?: boolean;
       },
     ): Promise<string>;
-    /** Answers whether the capture ran. */
-    stop(capture: string): Promise<boolean>;
+    /** Answers whether the capture ran; for a capture with `keep`, the id
+     *  of the recording's asset. */
+    stop(capture: string): Promise<boolean | string>;
     on(event: 'chunk', fn: (part: CapturedPart) => void): () => void;
-    /** A capture the app did not stop ended: the person stopped all
-     *  sensors, or the window that captured closed. */
-    on(event: 'ended', fn: (ended: { capture: string; reason: string }) => void): () => void;
+    /** A capture the app did not stop ended: its device stopped, the
+     *  person stopped all sensors, or the window that captured closed.
+     *  `asset` is the recording of a capture with `keep`. */
+    on(
+      event: 'ended',
+      fn: (ended: { capture: string; reason: string; asset?: string }) => void,
+    ): () => void;
   };
   /** Other programs on the person's computer: what they show, with
    *  `desktop.context`, and typing into the one in front, with
@@ -600,8 +622,9 @@ export interface AppContext {
     /** Opens a stream on the transcription card `model` names, or else on
      *  the app's transcription model, which runs on a Hearthscale Server:
      *  the sound written in goes out as text while it is spoken. Rejects
-     *  when the model is not on a Server. */
-    listen(options?: { language?: string; model?: string }): Promise<Listening>;
+     *  when the model is not on a Server. `words` are hint words, such as
+     *  names, for a model whose engine takes them. */
+    listen(options?: { language?: string; model?: string; words?: string[] }): Promise<Listening>;
   };
   /** With `sessions.create`: the projects of an app this one may start
    *  conversations in. */

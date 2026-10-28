@@ -1305,8 +1305,14 @@ pub enum Uses {
     CaptureMicrophone,
     #[serde(rename = "capture.system-sound")]
     CaptureSystemSound,
+    #[serde(rename = "capture.program-sound")]
+    CaptureProgramSound,
     #[serde(rename = "capture.screen")]
     CaptureScreen,
+    #[serde(rename = "capture.window")]
+    CaptureWindow,
+    #[serde(rename = "capture.camera")]
+    CaptureCamera,
     #[serde(rename = "desktop.context")]
     DesktopContext,
     #[serde(rename = "desktop.actions")]
@@ -1351,7 +1357,10 @@ impl Uses {
             Uses::Index => "index",
             Uses::CaptureMicrophone => "capture.microphone",
             Uses::CaptureSystemSound => "capture.system-sound",
+            Uses::CaptureProgramSound => "capture.program-sound",
             Uses::CaptureScreen => "capture.screen",
+            Uses::CaptureWindow => "capture.window",
+            Uses::CaptureCamera => "capture.camera",
             Uses::DesktopContext => "desktop.context",
             Uses::DesktopActions => "desktop.actions",
             Uses::DesktopOverlay => "desktop.overlay",
@@ -1363,7 +1372,10 @@ impl Uses {
         match sensor {
             Sensor::Microphone => Uses::CaptureMicrophone,
             Sensor::SystemSound => Uses::CaptureSystemSound,
+            Sensor::ProgramSound => Uses::CaptureProgramSound,
             Sensor::Screen => Uses::CaptureScreen,
+            Sensor::Window => Uses::CaptureWindow,
+            Sensor::Camera => Uses::CaptureCamera,
             Sensor::Context => Uses::DesktopContext,
             Sensor::Actions => Uses::DesktopActions,
             Sensor::Overlay => Uses::DesktopOverlay,

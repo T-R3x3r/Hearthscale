@@ -191,12 +191,14 @@ impl Models {
     /// Opens a stream on the Server of the transcription card the caller
     /// names or else the app's; none where the card's provider is not a
     /// Hearthscale Server. `pauses` says whether a pause in the sound ends
-    /// a segment.
+    /// a segment, and `words` names terms the sound holds for the model to
+    /// favour.
     pub(crate) async fn open_stream(
         &self,
         app: &str,
         model: Option<&str>,
         language: Option<String>,
+        words: Option<Vec<String>>,
         pauses: bool,
     ) -> Result<Option<Opened>, String> {
         let card = self.registry.card_named(Some(app), TRANSCRIPTION, model)?;
@@ -208,7 +210,10 @@ impl Models {
             return Ok(None);
         }
         let model = crate::registry::model_of(&card);
-        let body = json!({ "model": model, "language": language, "pauses": pauses });
+        let mut body = json!({ "model": model, "language": language, "pauses": pauses });
+        if let Some(words) = words {
+            body["words"] = json!(words);
+        }
         let opened = send(
             &endpoint,
             Call::post("/v1/audio/transcriptions/streams", Some(&body)),
@@ -237,15 +242,16 @@ impl Models {
 
     /// Opens a transcription stream on the Server of the transcription
     /// card the backend names or else the app's, whose segments end at
-    /// pauses; answers its id.
+    /// pauses, with the hint words the backend names; answers its id.
     pub async fn listen(
         &self,
         app: &str,
         model: Option<&str>,
         language: Option<String>,
+        words: Option<Vec<String>>,
         tell: Tell,
     ) -> Result<String, String> {
-        let Some(opened) = self.open_stream(app, model, language, true).await? else {
+        let Some(opened) = self.open_stream(app, model, language, words, true).await? else {
             let card = self.registry.card_named(Some(app), TRANSCRIPTION, model)?;
             return Err(format!(
                 "{} transcribes only whole recordings; streaming runs on a Hearthscale Server",

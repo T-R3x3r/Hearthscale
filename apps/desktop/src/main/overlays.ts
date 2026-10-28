@@ -12,14 +12,11 @@ import { join } from 'node:path';
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent, type Rectangle } from 'electron';
 import type { ViewAppearance } from '@hearthscale/contract';
 import type { ShownNote } from '../preload/overlay.ts';
+import { TIMER_MOST_MS } from '../shared/capture.ts';
 
 /** The note window's width, in CSS pixels, and its gap to the pointer. */
 const WIDTH = 360;
 const POINTER_GAP = 12;
-
-/** The longest wait a timer holds, in milliseconds; a longer one fires at
- *  once. */
-export const TIMER_MOST_MS = 2 ** 31 - 1;
 
 type Place = 'cursor' | 'top' | 'bottom' | 'tray';
 

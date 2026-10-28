@@ -20,7 +20,7 @@ import type {
   TriggerDeclaration,
   TriggerState,
 } from '@hearthscale/contract';
-import { Helper, type HelperFire, type HelperWatch, type Refused } from './helper.ts';
+import type { Helper, HelperFire, HelperWatch, Refused } from './helper.ts';
 import { platform } from './platform/index.ts';
 
 /** A trigger that could not be registered, and why. */
@@ -63,21 +63,16 @@ export class Triggers {
   private suspended = false;
   /** The registrations, one after the other. */
   private registering: Promise<Unregistered[]> = Promise.resolve([]);
-  private readonly helper: Helper;
   private readonly system: SystemTriggers;
 
   constructor(
     private readonly client: () => Client | null,
     private readonly trayItems: (items: MenuItemConstructorOptions[]) => void,
-    /** The helper's program. */
-    helper: string,
-    /** Hearthscale's own programs and the folders that hold only them,
-     *  which no program trigger hears. */
-    own: string[],
+    private readonly helper: Helper,
     /** Hears the triggers not registered once the helper's answer changes. */
     changed: (unregistered: Unregistered[]) => void,
   ) {
-    this.helper = new Helper(helper, own, {
+    helper.hearWatches({
       fired: (watch, data) => this.heard(watch, data),
       ended: () => this.letGo(() => true),
       changed: (refused) => {
@@ -108,7 +103,6 @@ export class Triggers {
     for (const keys of this.shortcuts) globalShortcut.unregister(keys);
     this.shortcuts = [];
     this.system.stop();
-    this.helper.stop();
   }
 
   private register(): Promise<Unregistered[]> {

@@ -15,9 +15,19 @@ Send a multipart form with `model` and `file` to `POST /v1/audio/transcriptions`
 
 A NeMo-Speech.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start, which takes under a second. The first time a computer runs the model on its graphics card, the first answer takes about 15 seconds longer while the engine prepares the card.
 
+### Names and terms to expect {#transcription-words}
+
+Names of people and companies, and jargon, are hard to hear. Send them as `words`, a list of strings, and the model writes them as you spell them. A [transcription job](#jobs) takes `words` in its `input`, and a [stream](#transcription-streams) takes it when it opens.
+
+- A whisper.cpp model reads the words as its prompt, before each 30 seconds of audio. With a comma and a space between them, the words take at most 223 bytes, because Whisper reads at most 223 tokens of a prompt.
+- A NeMo-Speech.cpp model favours the words if its GGUF has an RNNT head (`asr.head_type`) and holds its SentencePiece tokenizer (`asr.tokenizer.spm_model`). With a comma and a space between them, the words take at most 1024 bytes. A word of a dollar sign and capital letters only, such as `$NAME`, is refused, because the engine reads it as a class of words.
+- Other models take no words.
+
+A word must not be blank or hold a control character. The `words` field of a model's transcription schema states its limits, and a model that takes no words has no `words` field. The Server refuses words that a model does not take or that pass its limit, and names the model.
+
 ### Transcribe sound as it comes {#transcription-streams}
 
-1. Send `model`, `pauses` and an optional `language` to `POST /v1/audio/transcriptions/streams`. With `pauses: true`, a pause ends a segment; with `false`, one segment runs until the stream ends. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
+1. Send `model`, `pauses`, and an optional `language` and [`words`](#transcription-words) to `POST /v1/audio/transcriptions/streams`. With `pauses: true`, a pause ends a segment; with `false`, one segment runs until the stream ends. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
 2. Read `GET /v1/audio/transcriptions/streams/{id}/events` as server-sent events.
 3. Send the sound to `POST /v1/audio/transcriptions/streams/{id}/audio` as `{ "pcm": "…" }`: 16 kHz mono 16-bit little-endian PCM in base64, at most 10 seconds in one request.
 4. Send `POST /v1/audio/transcriptions/streams/{id}/end` when the sound ends. `DELETE /v1/audio/transcriptions/streams/{id}` drops the stream at once.
@@ -69,7 +79,7 @@ Every kind of request on this page can also run as a job that reports its progre
 | `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, and a `mask`, as the model's engine allows.                                                                                                                                                      |
 | `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` and `seed`. An audio.cpp model also takes `steps`, `guidance`, a source `audio` where it edits audio, and the other options its GGUF names, such as `negativePrompt`. A model whose GGUF has a `tags` option, such as HeartMuLa, reads `prompt` as comma-separated tags. |
 | `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                                                                                                                                                                                   |
-| `transcription` | `audio` (a mono, 16-bit PCM WAV file) and `language`.                                                                                                                                                                                                                                                                                             |
+| `transcription` | `audio` (a mono, 16-bit PCM WAV file), `language`, and [`words`](#transcription-words) where the model takes them.                                                                                                                                                                                                                                |
 | `separation`    | `audio` (a 44.1 kHz PCM WAV file, mono or stereo) and `stems`, the names of the stems to keep, such as `["vocals"]`. Without `stems`, every stem the model writes is kept.                                                                                                                                                                        |
 | `upscale`       | `image` (a PNG or JPEG picture).                                                                                                                                                                                                                                                                                                                  |
 | `diarization`   | `audio` (a mono, 16-bit PCM WAV file).                                                                                                                                                                                                                                                                                                            |

@@ -1,9 +1,11 @@
 //! The Hearthscale client's native helper: the hooks of the system that the
-//! apps' triggers need and that the client's Node event loop cannot hold.
-//! The client starts it and talks to it over its standard streams, one
-//! JSON object per line; it ends when its stdin closes.
+//! apps' triggers need and that the client's Node event loop cannot hold,
+//! and the sound of one program. The client starts it and talks to it
+//! over its standard streams, one JSON object per line; it ends, and every
+//! capture with it, when its stdin closes.
 
-// Other systems read only the name of each watch, which they refuse.
+// Other systems read only the name of each watch, which they refuse, and
+// send no sound.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod protocol;
 
@@ -41,8 +43,28 @@ fn answer(line: &str) -> Value {
     };
     let id = value.get("id").cloned().unwrap_or(Value::Null);
     match serde_json::from_value(value) {
-        Ok(Request::Watch { id, own, watches }) => {
-            json!({ "id": id, "refused": system::watch(&own, watches) })
+        Ok(Request::Own { id, own }) => {
+            system::own(&own);
+            json!({ "id": id, "ok": true })
+        }
+        Ok(Request::Watch { id, watches }) => {
+            json!({ "id": id, "refused": system::watch(watches) })
+        }
+        Ok(Request::SoundPrograms { id }) => match system::sound::programs() {
+            Ok(programs) => json!({ "id": id, "programs": programs }),
+            Err(why) => json!({ "id": id, "error": why }),
+        },
+        Ok(Request::SoundStart {
+            id,
+            capture,
+            process,
+        }) => match system::sound::start(capture, process) {
+            Ok(()) => json!({ "id": id, "ok": true }),
+            Err(why) => json!({ "id": id, "error": why }),
+        },
+        Ok(Request::SoundStop { id, capture }) => {
+            system::sound::stop(&capture);
+            json!({ "id": id, "ok": true })
         }
         Err(e) => json!({ "id": id, "error": format!("the request does not fit: {e}") }),
     }

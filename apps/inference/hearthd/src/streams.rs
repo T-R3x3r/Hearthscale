@@ -11,8 +11,10 @@
 //! end. Any other model has the sound cut by the Server: a 20 ms stretch
 //! louder than -45 dBFS opens a segment with the 200 ms before it, and
 //! where the stream has pauses, 600 ms of quiet or 20 s of length close it;
-//! each closed segment runs as one interactive transcription. A stream
-//! nobody feeds or reads for a minute is dropped.
+//! each closed segment runs as one interactive transcription. The hint
+//! words a stream opens with go to the live engine's session, or to each
+//! segment's transcription. A stream nobody feeds or reads for a minute
+//! is dropped.
 
 use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
@@ -149,6 +151,7 @@ struct Stream {
     model: String,
     language: Option<String>,
     pauses: bool,
+    words: Option<Vec<String>>,
     hearing: Hearing,
     told: Arc<Told>,
     touched: Mutex<Instant>,
@@ -255,6 +258,7 @@ async fn transcribe(state: &SharedState, stream: &Stream, samples: &[i16]) -> Re
         Priority::Interactive,
         wav_of(samples),
         stream.language.clone(),
+        stream.words.clone(),
     )
     .await?;
     let bytes = crate::render::output(state, id).await?;
@@ -385,23 +389,34 @@ struct EngineError {
     message: String,
 }
 
-/// Hears a live stream's sound on its model's engine and tells what the
-/// engine heard, then `done`; a failure is told as an error of the open
-/// segment.
+/// The `session.update` a live stream's engine is sent first: the sound's
+/// rate, the quiet that ends a segment, the language and the hint words.
+fn session(language: Option<&str>, pauses: bool, words: Option<&[String]>) -> serde_json::Value {
+    let mut session = json!({
+        "sample_rate": RATE,
+        "endpointing_ms": if pauses { PAUSE_MS } else { WHOLE_MS },
+    });
+    if let Some(language) = language {
+        session["language"] = json!(language);
+    }
+    if let Some(words) = words {
+        session["speech_contexts"] = crate::resident::speech_contexts(words);
+    }
+    json!({ "type": "session.update", "session": session })
+}
+
+/// Hears a live stream's sound on its model's engine, after its session
+/// update, and tells what the engine heard, then `done`; a failure is told
+/// as an error of the open segment.
 async fn bridge(
     state: SharedState,
     model: ModelRecord,
-    language: Option<String>,
-    pauses: bool,
+    update: serde_json::Value,
     mut sound: mpsc::UnboundedReceiver<Sound>,
     told: Arc<Told>,
 ) {
     let mut heard = Heard::default();
-    if let Err(e) = live(
-        &state, &model, language, pauses, &mut sound, &told, &mut heard,
-    )
-    .await
-    {
+    if let Err(e) = live(&state, &model, update, &mut sound, &told, &mut heard).await {
         told.push(TranscriptionStreamEvent::Error {
             index: heard.index,
             message: format!("{e:#}"),
@@ -413,8 +428,7 @@ async fn bridge(
 async fn live(
     state: &SharedState,
     model: &ModelRecord,
-    language: Option<String>,
-    pauses: bool,
+    update: serde_json::Value,
     sound: &mut mpsc::UnboundedReceiver<Sound>,
     told: &Told,
     heard: &mut Heard,
@@ -424,14 +438,6 @@ async fn live(
         .await
         .context("the speech engine's realtime socket did not open")?;
     let (mut to, mut from) = socket.split();
-    let mut session = json!({
-        "sample_rate": RATE,
-        "endpointing_ms": if pauses { PAUSE_MS } else { WHOLE_MS },
-    });
-    if let Some(language) = language {
-        session["language"] = json!(language);
-    }
-    let update = json!({ "type": "session.update", "session": session });
     to.send(Message::text(update.to_string())).await?;
     let mut samples: u64 = 0;
     let mut ending = false;
@@ -522,6 +528,11 @@ async fn open(
         Ok(model) => model,
         Err(e) => return refuse(e),
     };
+    if let Some(words) = &request.words {
+        if let Err(e) = crate::audio::check_words(&state, &model, words) {
+            return refuse(e);
+        }
+    }
     let live = match streams(&state, &model).await {
         Ok(live) => live,
         Err(e) => return refuse(e),
@@ -536,8 +547,11 @@ async fn open(
         let bridge = tokio::spawn(bridge(
             state.clone(),
             model.clone(),
-            language.clone(),
-            request.pauses,
+            session(
+                language.as_deref(),
+                request.pauses,
+                request.words.as_deref(),
+            ),
             heard,
             told.clone(),
         ));
@@ -557,6 +571,7 @@ async fn open(
             model: model.id,
             language,
             pauses: request.pauses,
+            words: request.words,
             hearing,
             told,
             touched: Mutex::new(Instant::now()),

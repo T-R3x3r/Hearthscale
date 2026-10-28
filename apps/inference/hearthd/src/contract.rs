@@ -19,13 +19,16 @@ pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 /// `POST /v1/audio/transcriptions/streams` opens a transcription stream on
 /// a transcription model; the answer names the stream. `pauses` says
 /// whether a pause in the sound ends a segment; else one segment runs
-/// until the stream ends.
+/// until the stream ends. `words` names terms the sound holds, such as
+/// names, for an engine that takes hints; a model whose engine takes none
+/// refuses them.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TranscriptionStreamOpen {
     pub model: String,
     pub language: Option<String>,
     pub pauses: bool,
+    pub words: Option<Vec<String>>,
 }
 
 /// `live` says whether the open segment's words come while they are

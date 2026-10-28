@@ -288,11 +288,14 @@ export type RenderKind =
 /** `POST /v1/audio/transcriptions/streams` opens a transcription stream
  *  on a transcription model; the answer names the stream. `pauses` says
  *  whether a pause in the sound ends a segment; else one segment runs
- *  until the stream ends. */
+ *  until the stream ends. `words` names terms the sound holds, such as
+ *  names, for an engine that takes hints; a model whose engine takes none
+ *  refuses them. */
 export interface TranscriptionStreamOpen {
   model: string;
   language?: string;
   pauses: boolean;
+  words?: string[];
 }
 
 /** `live` says whether the open segment's words come while they are

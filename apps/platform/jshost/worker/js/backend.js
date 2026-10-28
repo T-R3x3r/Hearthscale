@@ -232,8 +232,9 @@ function buildContext(params) {
   if (uses.has('events')) {
     ctx.events = { emit: (event) => rpc('events.emit', event) };
   }
-  if (['capture.microphone', 'capture.system-sound', 'capture.screen'].some((u) => uses.has(u))) {
+  if ([...uses].some((u) => u.startsWith('capture.'))) {
     ctx.capture = {
+      devices: (source) => rpc('capture.devices', { source }),
       start: async (source, options) =>
         (await rpc('capture.start', { ...(options ?? {}), source })).capture,
       stop: (capture) => rpc('capture.stop', { capture }),

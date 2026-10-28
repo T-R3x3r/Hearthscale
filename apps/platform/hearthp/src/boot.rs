@@ -677,6 +677,7 @@ async fn boot(
             Sensors::open(
                 data_root,
                 attachments.clone(),
+                assets.clone(),
                 Arc::new(move |event| emit.emit(event)),
                 log.as_ref(),
             )

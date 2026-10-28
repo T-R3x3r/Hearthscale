@@ -128,13 +128,13 @@ pub async fn submit(
         .filter(|adapter| adapter.kind.name() == kind)
         .find_map(|adapter| Some((adapter, (adapter.input)(&model, &published)?)))
         .ok_or_else(|| invalid(format!("{} runs no {kind} jobs", state.label(&model))))?;
-    check(&schema, &input, kind)?;
+    check(&schema, &input, kind, &state.label(&model))?;
     (adapter.queue)(state, requester, model_id, input, priority).await
 }
 
-/// Refuses an input that does not fit its schema, naming up to five of
-/// its problems.
-fn check(schema: &Value, input: &Value, kind: &str) -> Result<()> {
+/// Refuses an input that does not fit the schema of the model `label`
+/// names, naming up to five of its problems.
+fn check(schema: &Value, input: &Value, kind: &str, label: &str) -> Result<()> {
     let validator = jsonschema::draft7::new(&wire(schema))
         .map_err(|e| anyhow::anyhow!("the {kind} input schema does not compile: {e}"))?;
     let problems: Vec<String> = validator
@@ -149,7 +149,7 @@ fn check(schema: &Value, input: &Value, kind: &str) -> Result<()> {
         return Ok(());
     }
     Err(invalid(format!(
-        "The {kind} job's input does not fit the model: {}",
+        "The {kind} job's input does not fit {label}: {}",
         problems.join("; ")
     )))
 }

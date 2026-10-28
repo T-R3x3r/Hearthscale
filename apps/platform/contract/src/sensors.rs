@@ -20,8 +20,16 @@ pub enum Sensor {
     Microphone,
     #[serde(rename = "capture.system-sound")]
     SystemSound,
+    /// The sound one program plays, by its process.
+    #[serde(rename = "capture.program-sound")]
+    ProgramSound,
     #[serde(rename = "capture.screen")]
     Screen,
+    /// One window of another program.
+    #[serde(rename = "capture.window")]
+    Window,
+    #[serde(rename = "capture.camera")]
+    Camera,
     #[serde(rename = "desktop.context")]
     Context,
     #[serde(rename = "desktop.actions")]
@@ -35,6 +43,35 @@ impl Sensor {
     pub fn as_str(self) -> &'static str {
         Uses::of_sensor(self).as_str()
     }
+
+    /// Whether a capture of the sensor is sound, which comes as audio
+    /// parts; the other captures come as pictures.
+    pub fn is_sound(self) -> bool {
+        matches!(
+            self,
+            Sensor::Microphone | Sensor::SystemSound | Sensor::ProgramSound
+        )
+    }
+
+    /// Whether the sensor is captured.
+    pub fn is_captured(self) -> bool {
+        self.is_sound() || matches!(self, Sensor::Screen | Sensor::Window | Sensor::Camera)
+    }
+}
+
+/// A device a capture can take, as `ctx.capture.devices` lists it: a
+/// microphone or a camera by the window page's id, a screen by its
+/// display, a window by its capture source, and a program by its process.
+/// The ids hold while the computer's window runs.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CaptureDevice {
+    pub id: String,
+    /// The device's name, a window's title, or a program's file name.
+    pub name: String,
+    /// The file name of the program a window belongs to, where it is
+    /// known.
+    pub program: Option<String>,
 }
 
 /// Whether a computer can serve a sensor, and why not.
@@ -126,6 +163,10 @@ pub enum SensorOp {
     CaptureStart,
     #[serde(rename = "capture.stop")]
     CaptureStop,
+    /// Lists the devices of the source `source`, answered as
+    /// [`CaptureDevice`]s.
+    #[serde(rename = "capture.devices")]
+    CaptureDevices,
     #[serde(rename = "context.read")]
     ContextRead,
     #[serde(rename = "context.watch")]
@@ -192,7 +233,7 @@ pub enum CaptureChunk {
         level: JsNumber,
         voice: bool,
     },
-    /// One picture of the screen, in base64.
+    /// One picture of the screen, a window or the camera, in base64.
     Frame {
         seq: u64,
         image: String,

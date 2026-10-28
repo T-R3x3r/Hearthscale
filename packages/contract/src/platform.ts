@@ -930,6 +930,7 @@ export type SensorOp =
       | 'keys'
       | 'overlay.hide'
     )
+  | 'capture.devices'
   | 'copy'
   | 'overlay.show'
   | 'front'
@@ -1209,7 +1210,10 @@ export type Uses =
       | 'index'
       | 'capture.microphone'
       | 'capture.system-sound'
+      | 'capture.program-sound'
       | 'capture.screen'
+      | 'capture.window'
+      | 'capture.camera'
       | 'desktop.context'
       | 'desktop.actions'
       | 'desktop.overlay'
@@ -1840,12 +1844,17 @@ export type FolderChange = 'created' | 'changed' | 'removed';
  * `uses` word.
  */
 export type Sensor =
-  | 'capture.microphone'
-  | 'capture.system-sound'
-  | 'capture.screen'
-  | 'desktop.context'
-  | 'desktop.actions'
-  | 'desktop.overlay';
+  | (
+      | 'capture.microphone'
+      | 'capture.system-sound'
+      | 'capture.screen'
+      | 'capture.camera'
+      | 'desktop.context'
+      | 'desktop.actions'
+      | 'desktop.overlay'
+    )
+  | 'capture.program-sound'
+  | 'capture.window';
 /**
  * What an entry of the log of use records.
  */
@@ -5022,6 +5031,24 @@ export interface Region {
 export interface SensorAnswer {
   value?: unknown;
   error?: string;
+}
+/**
+ * A device a capture can take, as `ctx.capture.devices` lists it: a
+ * microphone or a camera by the window page's id, a screen by its
+ * display, a window by its capture source, and a program by its process.
+ * The ids hold while the computer's window runs.
+ */
+export interface CaptureDevice {
+  id: string;
+  /**
+   * The device's name, a window's title, or a program's file name.
+   */
+  name: string;
+  /**
+   * The file name of the program a window belongs to, where it is
+   * known.
+   */
+  program?: string;
 }
 /**
  * What other programs show, as far as the computer can read it.

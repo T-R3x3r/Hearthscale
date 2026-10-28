@@ -7,8 +7,9 @@ import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { LOGIN_ARG, unbuiltDesktop, type Platform } from '../platform.ts';
 import { folderIcon } from './folder-icon.ts';
 import { regionLocale } from './region.ts';
+import { windowProcess } from './window-process.ts';
 
-const UNBUILT = unbuiltDesktop('Windows');
+const DESKTOP = { ...unbuiltDesktop('Windows'), windowProcess };
 
 /** The alternate data stream Windows reads as a file's Mark of the Web:
  *  zone 3 is the internet. */
@@ -68,11 +69,7 @@ export const platform: Platform = {
   async markFromInternet(file) {
     await writeFile(`${file}:Zone.Identifier`, INTERNET_ZONE);
   },
-  senseReason(sense) {
-    return sense === 'system-sound'
-      ? 'Hearing the sound the computer plays is not built for Windows yet.'
-      : null;
-  },
+  senseReason: () => null,
   systemEventReason: () => null,
   selection: () => '',
   commandKey: 'ctrl',
@@ -90,6 +87,6 @@ export const platform: Platform = {
     return process.argv.includes(LOGIN_ARG);
   },
   desktop() {
-    return UNBUILT;
+    return DESKTOP;
   },
 };

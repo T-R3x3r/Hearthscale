@@ -88,7 +88,10 @@ export function engineWords(e: unknown): string {
 export const SENSOR_TITLES: Record<Sensor, string> = {
   'capture.microphone': 'Microphone',
   'capture.system-sound': 'Sound the computer plays',
+  'capture.program-sound': 'Sound of other apps',
   'capture.screen': 'Screen',
+  'capture.window': 'Windows of other apps',
+  'capture.camera': 'Camera',
   'desktop.context': 'What other programs show',
   'desktop.actions': 'Typing into other apps',
   'desktop.overlay': 'Notes over other apps',
@@ -98,7 +101,10 @@ export const SENSOR_TITLES: Record<Sensor, string> = {
 export const SENSOR_USES: Record<Sensor, string> = {
   'capture.microphone': 'hears your microphone',
   'capture.system-sound': 'hears the sound your computer plays',
+  'capture.program-sound': 'hears the sound of another app',
   'capture.screen': 'sees your screen',
+  'capture.window': 'sees a window of another app',
+  'capture.camera': 'sees through your camera',
   'desktop.context': 'reads what other programs show',
   'desktop.actions': 'types into another app',
   'desktop.overlay': 'shows a note over your other apps',

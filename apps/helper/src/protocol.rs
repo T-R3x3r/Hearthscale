@@ -9,24 +9,52 @@ use std::sync::OnceLock;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
-use serde::Deserialize;
+use base64::prelude::{BASE64_STANDARD, Engine};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// The protocol the helper speaks, which its first line names; a client
 /// that speaks another refuses the helper.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "request", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Request {
-    /// The watches in place of the last request's. `own` names
     /// Hearthscale's own programs by their paths, and the folders that
-    /// hold only them; no watch reports their windows and processes.
-    Watch {
+    /// hold only them, in place of the last request's: no watch reports
+    /// their windows and processes, and their sound is not captured.
+    Own {
         id: u64,
         own: Vec<String>,
+    },
+    /// The watches in place of the last request's.
+    Watch {
+        id: u64,
         watches: Vec<Watch>,
     },
+    /// The programs that hold an audio session.
+    SoundPrograms {
+        id: u64,
+    },
+    /// Captures the sound of a process and of the processes it started,
+    /// as `capture`.
+    SoundStart {
+        id: u64,
+        capture: String,
+        process: u32,
+    },
+    SoundStop {
+        id: u64,
+        capture: String,
+    },
+}
+
+/// A program whose sound can be captured.
+#[derive(Debug, Serialize)]
+pub struct SoundProgram {
+    pub process: u32,
+    /// The file name of the process's image.
+    pub program: String,
 }
 
 /// What one trigger asks the helper to hear; `watch` names it in the
@@ -140,4 +168,14 @@ pub fn send(line: Value) {
 /// A trigger's event, with the data its kind fires with.
 pub fn fire(watch: &str, data: Value) {
     send(json!({ "event": "fired", "watch": watch, "data": data }));
+}
+
+/// A part of a capture's sound: 16 kHz mono 16-bit little-endian PCM.
+pub fn sound(capture: &str, pcm: &[u8]) {
+    send(json!({ "event": "sound", "capture": capture, "pcm": BASE64_STANDARD.encode(pcm) }));
+}
+
+/// A capture that ended without a stop, and why.
+pub fn sound_ended(capture: &str, reason: &str) {
+    send(json!({ "event": "sound-ended", "capture": capture, "reason": reason }));
 }

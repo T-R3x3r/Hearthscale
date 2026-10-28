@@ -10,7 +10,8 @@
  */
 import type { Dictation, DictationListener } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import { capture, loudness, openInput, pcm16, RATE, release, VOICE_DBFS } from './sound.ts';
+import { loudness, RATE, VOICE_DBFS } from '../../../shared/sound.ts';
+import { capture, openInput, pcm16, release } from './sound.ts';
 
 /** 100 ms of sound at `RATE`. */
 const PART = RATE / 10;

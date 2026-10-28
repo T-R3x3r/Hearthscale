@@ -411,6 +411,11 @@ export function x11Desktop(): Desktop {
       const pid = named === null ? null : pidOf(x, named);
       return pid === null ? null : { pid, path: pathOf(pid) };
     },
+    windowProcess(window) {
+      const named = client(x, window);
+      const pid = named === null ? null : pidOf(x, named);
+      return pid === null ? null : { pid, path: pathOf(pid) };
+    },
     async type(text, front, signal) {
       const keys = new Keys(x);
       try {

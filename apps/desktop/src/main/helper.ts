@@ -2,15 +2,19 @@
  * The client's native helper (`apps/helper`), which holds the system's
  * hooks that this process's event loop cannot: held hotkeys, programs
  * that start, end and come to the front, a device another program uses,
- * and devices connected and removed. This process starts it and talks to
- * it over its standard streams, one JSON object per line: a `watch`
- * request names everything it hears, in place of the last request's, and
- * is answered with the watches it refused and why; each event fires one
- * watch with the data of its trigger's kind. The first line names the
- * protocol, and a helper of another protocol is refused. A helper that
+ * devices connected and removed, and the sound of one program. This
+ * process starts it and talks to it over its standard streams, one JSON
+ * object per line. The first line names the protocol, and a helper of
+ * another protocol is refused; the first request names Hearthscale's own
+ * programs, which no watch, list or capture of the helper reaches. A
+ * `watch` request names everything the triggers hear, in place of the
+ * last request's, and is answered with the watches it refused and why;
+ * each `fired` event fires one watch with the data of its trigger's kind.
+ * A program's sound comes as `sound` events of its capture until the
+ * capture stops, or until `sound-ended` says why it ended. A helper that
  * ends is started again after a wait that grows while it keeps ending,
- * and hears the last request again. `src/protocol.rs` of the helper
- * mirrors these shapes by hand.
+ * and hears the last watches again; the sound it captured ends with it.
+ * `src/protocol.rs` of the helper mirrors these shapes by hand.
  */
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -26,7 +30,7 @@ import type {
 } from '@hearthscale/contract';
 
 /** The protocol this client speaks. */
-const PROTOCOL = 1;
+const PROTOCOL = 2;
 
 /** How long a started helper has to name its protocol. */
 const HELLO_MS = 10_000;
@@ -52,11 +56,41 @@ export type HelperFire = HotkeyFire | ProgramFire | InUseFire | DeviceFire;
 /** Why a watch is refused, by its name. */
 export type Refused = Record<string, string>;
 
+/** A program that plays sound, by its process. */
+export interface SoundProgram {
+  process: number;
+  program: string;
+}
+
+/** What the triggers hear of the helper. */
+export interface WatchEars {
+  /** A watch fired, with the data of its trigger's kind. */
+  fired(watch: string, data: HelperFire): void;
+  /** The helper ended, and with it every key it held. */
+  ended(): void;
+  /** The refused watches changed without a request: the helper ended,
+   *  or one started again and answered the last request. */
+  changed(refused: Refused): void;
+}
+
+/** What the captures of a program's sound hear of the helper. */
+export interface SoundEars {
+  /** A part of a capture: 16 kHz mono 16-bit little-endian PCM in
+   *  base64. */
+  sound(capture: string, pcm: string): void;
+  /** A capture ended without its stop, with the reason. */
+  ended(capture: string, reason: string): void;
+}
+
+type Answer =
+  { refused: Refused } | { programs: SoundProgram[] } | { ok: true } | { error: string };
+
 type HelperLine =
   | { event: 'hello'; protocol: number }
   | { event: 'fired'; watch: string; data: HelperFire }
-  | { id: number; refused: Refused }
-  | { id: number | null; error: string };
+  | { event: 'sound'; capture: string; pcm: string }
+  | { event: 'sound-ended'; capture: string; reason: string }
+  | ({ id: number | null } & Answer);
 
 function refuseAll(watches: HelperWatch[], reason: string): Refused {
   return Object.fromEntries(watches.map((w) => [w.watch, reason]));
@@ -69,32 +103,32 @@ export class Helper {
   /** Settles once the helper started last names its protocol or ends. */
   private started: Promise<void> = Promise.resolve();
   private watches: HelperWatch[] = [];
+  /** The captures of a program's sound that run. */
+  private readonly sounds = new Set<string>();
   private nextId = 1;
-  private readonly pending = new Map<
-    number,
-    { watches: HelperWatch[]; answer: (refused: Refused) => void }
-  >();
+  private readonly pending = new Map<number, (answer: Answer) => void>();
   private wait = RESTART_MS;
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
+  private watchEars: WatchEars | null = null;
+  private soundEars: SoundEars | null = null;
 
   constructor(
     /** The helper's program. */
     private readonly program: string,
     /** Hearthscale's own programs and the folders that hold only them,
-     *  whose windows and processes the helper leaves out. */
+     *  whose windows, processes and sound the helper leaves out. */
     private readonly own: string[],
-    private readonly heard: {
-      /** A watch fired, with the data of its trigger's kind. */
-      fired(watch: string, data: HelperFire): void;
-      /** The helper ended, and with it every key it held. */
-      ended(): void;
-      /** The refused watches changed without a request: the helper ended,
-       *  or one started again and answered the last request. */
-      changed(refused: Refused): void;
-    },
   ) {
     this.start(false);
+  }
+
+  hearWatches(ears: WatchEars): void {
+    this.watchEars = ears;
+  }
+
+  hearSound(ears: SoundEars): void {
+    this.soundEars = ears;
   }
 
   /** Hears the watches in place of the last ones; answers the refused. */
@@ -102,7 +136,28 @@ export class Helper {
     this.watches = watches;
     await this.started;
     if (this.down !== null) return refuseAll(watches, this.down);
-    return this.request(watches);
+    return this.watched(watches);
+  }
+
+  /** The programs that play sound, or did, Hearthscale's own left out. */
+  async programs(): Promise<SoundProgram[]> {
+    const answer = await this.ask({ request: 'sound-programs' });
+    if ('error' in answer) throw new Error(answer.error);
+    if (!('programs' in answer)) throw new Error('The helper did not list the programs.');
+    return answer.programs;
+  }
+
+  /** Starts capturing the sound of a process, as the capture `capture`;
+   *  answers once it runs. */
+  async startSound(capture: string, process: number): Promise<void> {
+    const answer = await this.ask({ request: 'sound-start', capture, process });
+    if ('error' in answer) throw new Error(answer.error);
+    this.sounds.add(capture);
+  }
+
+  async stopSound(capture: string): Promise<void> {
+    if (!this.sounds.delete(capture)) return;
+    await this.ask({ request: 'sound-stop', capture });
   }
 
   stop(): void {
@@ -111,13 +166,21 @@ export class Helper {
     this.child?.kill();
   }
 
-  private request(watches: HelperWatch[]): Promise<Refused> {
+  private async watched(watches: HelperWatch[]): Promise<Refused> {
+    const answer = await this.ask({ request: 'watch', watches });
+    if ('refused' in answer) return answer.refused;
+    return refuseAll(watches, 'error' in answer ? answer.error : 'The helper did not answer.');
+  }
+
+  /** One request to the helper that runs, answered by its line. */
+  private async ask(request: Record<string, unknown>): Promise<Answer> {
+    await this.started;
     const child = this.child;
-    if (!child) return Promise.resolve(refuseAll(watches, 'The helper is not running.'));
+    if (this.down !== null || !child) return { error: this.down ?? 'The helper is not running.' };
     const id = this.nextId++;
     return new Promise((answer) => {
-      this.pending.set(id, { watches, answer });
-      child.stdin.write(`${JSON.stringify({ id, request: 'watch', own: this.own, watches })}\n`);
+      this.pending.set(id, answer);
+      child.stdin.write(`${JSON.stringify({ id, ...request })}\n`);
     });
   }
 
@@ -147,28 +210,42 @@ export class Helper {
         console.error(`helper: a line that is not JSON: ${text}`);
         return;
       }
-      if ('event' in line) {
-        if (line.event === 'fired') {
-          this.heard.fired(line.watch, line.data);
-          return;
-        }
-        clearTimeout(hello);
-        if (line.protocol !== PROTOCOL) {
-          fatal = `The helper speaks protocol ${line.protocol}; this client speaks protocol ${PROTOCOL}.`;
-          child.kill();
-          return;
-        }
-        this.down = null;
-        named();
-        if (again && this.watches.length > 0) {
-          void this.request(this.watches).then((refused) => this.heard.changed(refused));
-        }
+      if (!('event' in line)) {
+        if ('error' in line) console.error(`helper: ${line.error}`);
+        if (line.id === null) return;
+        this.pending.get(line.id)?.(line);
+        this.pending.delete(line.id);
         return;
       }
-      const asked = line.id === null ? undefined : this.pending.get(line.id);
-      if (line.id !== null) this.pending.delete(line.id);
-      if ('error' in line) console.error(`helper: ${line.error}`);
-      asked?.answer('refused' in line ? line.refused : refuseAll(asked.watches, line.error));
+      switch (line.event) {
+        case 'fired':
+          this.watchEars?.fired(line.watch, line.data);
+          return;
+        case 'sound':
+          if (this.sounds.has(line.capture)) this.soundEars?.sound(line.capture, line.pcm);
+          return;
+        case 'sound-ended':
+          if (this.sounds.delete(line.capture)) this.soundEars?.ended(line.capture, line.reason);
+          return;
+        case 'hello':
+          break;
+      }
+      clearTimeout(hello);
+      if (line.protocol !== PROTOCOL) {
+        fatal = `The helper speaks protocol ${line.protocol}; this client speaks protocol ${PROTOCOL}.`;
+        child.kill();
+        return;
+      }
+      this.down = null;
+      // The helper reads its lines in order, so every request after this
+      // one sees Hearthscale's own programs.
+      child.stdin.write(
+        `${JSON.stringify({ id: this.nextId++, request: 'own', own: this.own })}\n`,
+      );
+      named();
+      if (again && this.watches.length > 0) {
+        void this.watched(this.watches).then((refused) => this.watchEars?.changed(refused));
+      }
     });
     let ended = false;
     const end = (why: string) => {
@@ -179,12 +256,14 @@ export class Helper {
       const reason = fatal ?? why;
       this.down = reason;
       named();
-      for (const { watches, answer } of this.pending.values()) answer(refuseAll(watches, reason));
+      for (const answer of this.pending.values()) answer({ error: reason });
       this.pending.clear();
+      for (const capture of this.sounds) this.soundEars?.ended(capture, reason);
+      this.sounds.clear();
       if (this.stopped) return;
       console.error(`helper: ${reason}`);
-      this.heard.ended();
-      if (this.watches.length > 0) this.heard.changed(refuseAll(this.watches, reason));
+      this.watchEars?.ended();
+      if (this.watches.length > 0) this.watchEars?.changed(refuseAll(this.watches, reason));
       if (fatal !== null) return;
       if (Date.now() - since > STEADY_MS) this.wait = RESTART_MS;
       const wait = this.wait;

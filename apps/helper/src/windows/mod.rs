@@ -2,15 +2,17 @@
 //! thread with a message loop (`ui`); program starts and ends are read
 //! from the process list each second (`programs`); a device in use from
 //! the audio sessions and the camera's sensor reports (`in_use`); devices
-//! connected and removed from the configuration manager (`devices`). No
-//! watch hears Hearthscale's own programs, which the request names by
-//! their paths.
+//! connected and removed from the configuration manager (`devices`). The
+//! sound of one program comes from the system's process loopback
+//! (`sound`). No watch hears Hearthscale's own programs, and no capture
+//! takes their sound; the `own` request names them by their paths.
 
 mod devices;
 mod front;
 mod in_use;
 mod keys;
 mod programs;
+pub mod sound;
 mod ui;
 
 use std::collections::BTreeMap;
@@ -61,15 +63,20 @@ impl ProgramWatch {
     }
 }
 
-/// Applies the watches in place of the last ones; answers the refused,
-/// each with its reason.
-pub fn watch(own: &[String], watches: Vec<Watch>) -> BTreeMap<String, String> {
+/// Names Hearthscale's own programs, and the folder of the sandbox
+/// helper's copies, in place of the last ones.
+pub fn own(own: &[String]) {
     *OWN.write().expect("the own programs are never poisoned") = own
         .iter()
         .cloned()
         .chain(sandbox_helpers())
         .map(|path| device_path(path.trim_end_matches('\\')).to_lowercase())
         .collect();
+}
+
+/// Applies the watches in place of the last ones; answers the refused,
+/// each with its reason.
+pub fn watch(watches: Vec<Watch>) -> BTreeMap<String, String> {
     let (mut hotkeys, mut programs, mut in_use, mut devices) = (vec![], vec![], vec![], vec![]);
     for watch in watches {
         match watch {

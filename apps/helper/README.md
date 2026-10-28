@@ -2,7 +2,8 @@
 
 The system hooks the apps' triggers need, which the desktop client's Node
 event loop cannot hold: a hook needs a thread of its own with a message
-loop. The client's main process (`apps/desktop/src/main/helper.ts`) starts
+loop. It also captures the sound of one program for the apps' captures.
+The client's main process (`apps/desktop/src/main/helper.ts`) starts
 the helper, from `target/release` in a development run and from the
 client's `resources/helper` once installed, and starts it again when it
 ends. The helper ends when its stdin closes. The platform and a paired
@@ -16,26 +17,47 @@ a client of another protocol refuses it; `src/protocol.rs` and the client's
 on both sides.
 
 ```
-helper  {"event":"hello","protocol":1}
-client  {"id":1,"request":"watch","own":["<a program or a folder of Hearthscale>"],"watches":[
+helper  {"event":"hello","protocol":2}
+client  {"id":1,"request":"own","own":["<a program or a folder of Hearthscale>"]}
+helper  {"id":1,"ok":true}
+client  {"id":2,"request":"watch","watches":[
           {"kind":"hotkey","watch":"<app>/<trigger>","keys":"Control+Alt+Shift+F9"},
           {"kind":"program","watch":"…","events":["start","end","front"],"programs":["zoom.exe"]},
           {"kind":"device-in-use","watch":"…","devices":["microphone","camera"]},
           {"kind":"device","watch":"…","filters":[{"vendorId":"046d","productId":"c52b"}]}]}
-helper  {"id":1,"refused":{"<watch>":"<reason>"}}
+helper  {"id":2,"refused":{"<watch>":"<reason>"}}
 helper  {"event":"fired","watch":"<watch>","data":{"phase":"pressed"}}
-helper  {"id":2,"error":"<why the request does not fit>"}
+client  {"id":3,"request":"sound-programs"}
+helper  {"id":3,"programs":[{"process":1234,"program":"zoom.exe"}]}
+client  {"id":4,"request":"sound-start","capture":"<capture>","process":1234}
+helper  {"id":4,"ok":true}
+helper  {"event":"sound","capture":"<capture>","pcm":"<base64>"}
+helper  {"event":"sound-ended","capture":"<capture>","reason":"The program ended."}
+client  {"id":5,"request":"sound-stop","capture":"<capture>"}
+helper  {"id":5,"ok":true}
+helper  {"id":6,"error":"<why the request does not fit, or why it cannot be done>"}
 ```
 
+`own` names Hearthscale's programs by their paths: the client, the helper,
+and the folders of the platform and its workers and of the Server; the
+helper adds the folder of the sandbox helper's copies, which it asks
+Windows for as `apps/srt-win` does. The client sends it first, after each
+start of the helper. No event names their windows or processes, and no
+capture takes their sound; a command an app runs is not among them.
+
 A `watch` request replaces every watch of the last one. `data` is the body
-the client posts to the platform's fire route for that trigger. `own`
-names Hearthscale's programs by their paths: the client, the helper, and
-the folders of the platform and its workers and of the Server; the helper
-adds the folder of the sandbox helper's copies, which it asks Windows for
-as `apps/srt-win` does. No event names their windows or processes; a
-command an app runs is not among them. A held hotkey that goes while down
-fires nothing here: the client fires its `released`, and so when the
-helper ends.
+the client posts to the platform's fire route for that trigger. A held
+hotkey that goes while down fires nothing here: the client fires its
+`released`, and so when the helper ends.
+
+`sound-programs` names the processes that hold an audio session, one entry
+each, by program and then process. `sound-start` answers `ok` once the
+capture runs, and an error in words otherwise. Each `sound` part is half a
+second: 8000 samples of 16 kHz mono 16-bit little-endian PCM, at the pace
+of the clock also while the program plays nothing; the samples after the
+last whole part are not sent. `sound-ended` comes when the program ends or
+the capture fails, never after a `sound-stop`, and no part follows the
+answer to a `sound-stop`. Every capture stops when the helper ends.
 
 ## Windows
 
@@ -57,8 +79,16 @@ helper ends.
 - **Devices**: the configuration manager's notices of USB device and HID
   interfaces, with the ids from the interface's path, once per device by
   its container.
+- **The sound of one program**: the processes of the audio sessions of
+  every active render device, and the system's process loopback
+  (Windows 10 version 2004 and later), which hears a process and the
+  processes it started, converted by the audio engine to 16 kHz mono.
+  Each capture has a thread of its own. The packets' positions on the
+  performance counter place them on a timeline: silence fills a gap, and
+  while no packet comes, silence fills it up to 200 ms behind the clock.
 
-macOS and Linux answer each watch with the reason it is not built there.
+macOS and Linux answer each watch, and each start of a program's sound,
+with the reason it is not built there.
 
 ## Traps
 
@@ -80,3 +110,20 @@ macOS and Linux answer each watch with the reason it is not built there.
   paths are written in that form too.
 - **Modern Notepad is two processes**: `notepad.exe` with a file path starts
   a second `Notepad.exe`, so one launch fires `start` twice.
+- **The process loopback client is not a device's client.** `GetMixFormat`
+  and `GetDevicePeriod` answer "not implemented", and its device position
+  stays 0; it takes 16 kHz mono PCM as asked. Its buffer is one 10 ms
+  period whatever `Initialize` asks, and about three packets wait at most,
+  so a thread that polls loses most of the sound: the thread takes each
+  packet at its event.
+- **The loopback client drops sound when the program starts or stops a
+  stream**: 30 to 50 ms go missing with no discontinuity flag. Only the
+  packets' performance counter positions show the gap. While the program
+  plays nothing, packets still come, with samples near zero (-97 dBFS)
+  that are not marked silent.
+- **A `PROPVARIANT` frees its blob when it drops**: `PropVariantClear`
+  would free the activation parameters on the stack, so the value is
+  never dropped.
+- **A process that ended keeps its id** while another program holds a
+  handle to it, and `NtQuerySystemInformation` still names its image
+  file. A start waits on the process's handle to tell.

@@ -32,6 +32,9 @@ pub struct GgufInfo {
     /// A speech model's encoder keeps a cache from one stretch of sound to
     /// the next, so the model transcribes sound as it comes.
     pub streams: bool,
+    /// A speech model's decoder favours the phrases a request names: an
+    /// RNNT head, with the SentencePiece model it reads phrases with.
+    pub boosts: bool,
     pub draft_type: Option<&'static str>,
     pub draft_max_tokens: Option<u32>,
     pub mtp_sidecar: bool,
@@ -204,6 +207,8 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
     let mut draft_block_size = None;
     let mut sample_from_anchor = None;
     let mut streams = false;
+    let mut rnnt = false;
+    let mut phrase_tokenizer = false;
     for _ in 0..n_kv {
         let key = string_of(r)?;
         let kind = u32_of(r)?;
@@ -286,6 +291,14 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
             if let Value::Int(value) = value {
                 streams = value != 0;
             }
+        } else if key == "asr.head_type" {
+            if let Value::Str(value) = value {
+                rnnt = value == "rnnt";
+            }
+        } else if key == "asr.tokenizer.spm_model" {
+            if let Value::Str(value) = value {
+                phrase_tokenizer = !value.is_empty();
+            }
         } else if key.ends_with(".pooling_type") {
             pooling_type = match value {
                 Value::Int(n) => Some(u32::try_from(n).context("invalid GGUF pooling type")?),
@@ -350,6 +363,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         expert_count,
         pooling_type,
         streams,
+        boosts: rnnt && phrase_tokenizer,
         draft_type: None,
         draft_max_tokens: None,
         mtp_sidecar: false,

@@ -252,7 +252,10 @@ into it, at most 10 seconds per `write`, such as the parts of a
 [microphone capture](/docs/developers/apps/sensors#sound):
 
 ```javascript
-const listening = await ctx.models.listen({ language: 'en' });
+const listening = await ctx.models.listen({
+  language: 'en',
+  words: ['Kowalczyk', 'Hearthscale'],
+});
 listening.on('partial', ({ text }) => showDraft(text));
 listening.on('segment', ({ text, start, end }) => keep(text, start, end));
 ctx.capture.on('chunk', (part) => {
@@ -270,6 +273,13 @@ spoken; other models send each segment once it ends. A segment that fails
 sends `error` with its `index` and the reason. A stream that fails sends
 `error` with the reason, then `done`. `close()` drops the stream at
 once. The streams of an app close when its backend stops.
+
+`words` lists names and terms the speech holds, such as people, companies
+and jargon, so the model writes them as you spell them. Only some models
+take words, each within its own limit: see
+[names and terms to expect](/docs/server/api/media#transcription-words).
+`listen()` fails with the reason if the model takes no words or the words
+pass its limit.
 
 ## List the models for a conversation {#models-for-a-conversation}
 

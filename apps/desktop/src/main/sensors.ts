@@ -1,27 +1,44 @@
 /**
  * This computer's sensors and actions as the main process serves them for
- * the platform: the computer's report, the pictures of the screen, what
- * other programs show, typing into them, and the apps' notes over them.
- * The microphone and the sound the computer plays are the window page's,
- * which can open them. A picture or a change the platform no longer takes
- * ends what sent it, and typing stops at the stop of all sensors, at the
- * platform's cancel of its request and once another window is in front.
- * No action reaches a window of Hearthscale's own, where the person
- * answers the apps' requests.
+ * the platform: the computer's report, the pictures of each screen, the
+ * sound of one program through the native helper, the lists of screens,
+ * windows and programs, what other programs show, typing into them, and
+ * the apps' notes over them. The microphone, the camera, the sound the
+ * computer plays and the pictures of a window are the window page's,
+ * which can open them; for the last two the page names its choice here
+ * first, and the session's display media handler gives the page that
+ * choice alone. A picture, a part of sound or a change the platform no
+ * longer takes ends what sent it, and typing stops at the stop of all
+ * sensors, at the platform's cancel of its request and once another
+ * window is in front. No action or capture reaches a window of
+ * Hearthscale's own, where the person answers the apps' requests.
  */
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { basename } from 'node:path';
-import { clipboard, desktopCapturer, screen } from 'electron';
+import {
+  clipboard,
+  desktopCapturer,
+  screen,
+  webContents,
+  type DesktopCapturerSource,
+  type DisplayMediaRequestHandlerHandlerRequest,
+  type Streams,
+  type WebContents,
+} from 'electron';
 import { ClientError, type Client } from '@hearthscale/client';
 import type {
   Ability,
+  CaptureDevice,
   ComputerReport,
   DesktopContext,
   Sensor,
   SensorRequest,
 } from '@hearthscale/contract';
-import { TIMER_MOST_MS, type Overlays } from './overlays.ts';
+import { deviceOf, intervalOf, JPEG_QUALITY, sourceOf } from '../shared/capture.ts';
+import { loudness, RATE, voiced } from '../shared/sound.ts';
+import type { Helper } from './helper.ts';
+import type { Overlays } from './overlays.ts';
 import {
   KEY_NAMES,
   MODIFIER_NAMES,
@@ -32,11 +49,6 @@ import {
 
 /** How often a watch reads the desktop again. */
 const WATCH_MS = 500;
-/** The pause between two pictures of the screen unless the app names
- *  one, and the shortest it may name. */
-const FRAME_MS = 1000;
-const FRAME_LEAST_MS = 250;
-const JPEG_QUALITY = 80;
 /** The most characters of a selection or the clipboard a reading carries. */
 const TEXT_MOST = 32_768;
 /** How long a paste leaves the text on the clipboard before it puts back
@@ -92,14 +104,19 @@ function regionOf(value: unknown): Region | null {
   return { x: x as number, y: y as number, width: width as number, height: height as number };
 }
 
-/** The pause between two pictures an app names, no shorter than the
- *  shortest it may name. */
-function intervalOf(value: unknown): number {
-  if (value === undefined) return FRAME_MS;
-  if (typeof value !== 'number' || !(value <= TIMER_MOST_MS)) {
-    throw new Error(`"interval" is a number of milliseconds, at most ${TIMER_MOST_MS}`);
-  }
-  return Math.max(FRAME_LEAST_MS, value);
+/** 16-bit little-endian PCM in base64 as samples. */
+function samplesOf(pcm: string): Float32Array {
+  const bytes = Buffer.from(pcm, 'base64');
+  const samples = new Float32Array(bytes.length >> 1);
+  for (let at = 0; at < samples.length; at += 1) samples[at] = bytes.readInt16LE(at * 2) / 32768;
+  return samples;
+}
+
+/** The native id of a window by the id of its capture source,
+ *  `window:<id>:0`; null for another source. */
+function nativeWindow(source: string): number | null {
+  const id = /^window:(\d+):/.exec(source)?.[1];
+  return id === undefined ? null : Number(id);
 }
 
 /** What the window page tells of the sensors: whether the person stopped
@@ -109,21 +126,44 @@ export interface SensorsShown {
   uses: string[];
 }
 
+/** What the window page captures next through the display media
+ *  handler: a window's pictures, or the sound the computer plays. */
+export type DisplayChoice = { window: string } | { sound: true };
+
 export class ComputerSensors {
   private readonly frames = new Map<string, { stop: boolean }>();
+  /** The captures of a program's sound, each with the count of its
+   *  parts. */
+  private readonly programs = new Map<string, { seq: number }>();
   /** The typing that runs, by the platform's request. */
   private readonly typing = new Map<string, AbortController>();
   private watching: ReturnType<typeof setInterval> | null = null;
+  /** What the page's next display media request gets. */
+  private display: Streams | null = null;
 
   constructor(
     private readonly platform: Platform,
     private readonly client: () => Client | null,
     private readonly overlays: Overlays,
-  ) {}
+    private readonly helper: Helper,
+    /** The shell's own page, which alone captures through the display
+     *  media handler. */
+    private readonly shell: WebContents,
+  ) {
+    helper.hearSound({
+      sound: (capture, pcm) => this.programSound(capture, pcm),
+      ended: (capture, reason) => {
+        if (!this.programs.delete(capture)) return;
+        void this.client()
+          ?.sensors.chunk(capture, { kind: 'ended', reason })
+          .catch(() => {});
+      },
+    });
+  }
 
-  /** What this computer can serve; the window page tells the microphone
-   *  and the sound the computer plays by the devices it finds, and adds
-   *  the region it reads. */
+  /** What this computer can serve; the window page tells the microphone,
+   *  the camera and the sound the computer plays by the devices it finds,
+   *  and adds the region it reads. */
   report(): Omit<ComputerReport, 'region'> {
     const reason = (sense: Sense) => this.platform.senseReason(sense);
     const desktop = this.platform.desktop();
@@ -133,7 +173,10 @@ export class ComputerSensors {
       abilities: [
         ability('capture.microphone', reason('microphone')),
         ability('capture.system-sound', reason('system-sound')),
+        ability('capture.program-sound', reason('program-sound')),
         ability('capture.screen', reason('screen')),
+        ability('capture.window', reason('window')),
+        ability('capture.camera', reason('camera')),
         // The clipboard and the pointer are read everywhere; the reason
         // names what is not.
         {
@@ -151,11 +194,18 @@ export class ComputerSensors {
   async perform(request: SensorRequest): Promise<unknown> {
     const { args } = request;
     switch (request.op) {
-      case 'capture.start':
-        return this.startFrames(String(args.capture), args);
+      case 'capture.devices':
+        return this.devices(sourceOf(args));
+      case 'capture.start': {
+        const capture = String(args.capture);
+        if (sourceOf(args) === 'capture.program-sound') return this.startProgram(capture, args);
+        return this.startFrames(capture, args);
+      }
       case 'capture.stop': {
-        const run = this.frames.get(String(args.capture));
+        const capture = String(args.capture);
+        const run = this.frames.get(capture);
         if (run) run.stop = true;
+        if (this.programs.delete(capture)) await this.helper.stopSound(capture);
         return null;
       }
       case 'context.read':
@@ -221,6 +271,8 @@ export class ComputerSensors {
    *  every note. */
   stopAll(): void {
     for (const run of this.frames.values()) run.stop = true;
+    for (const capture of this.programs.keys()) void this.helper.stopSound(capture);
+    this.programs.clear();
     for (const typing of this.typing.values()) {
       typing.abort(new Error('The person stopped all sensors and actions.'));
     }
@@ -245,25 +297,165 @@ export class ComputerSensors {
   /** Whether the window in front is the client's own, as its windows and
    *  notes are, or the Server app's. */
   private ownInFront(): boolean {
-    const front = this.platform.desktop().frontProcess();
-    if (front === null) return false;
-    if (front.pid === process.pid) return true;
-    return front.path !== null && basename(front.path) === basename(this.platform.serverProgram);
+    return this.isOwn(this.platform.desktop().frontProcess());
   }
 
-  /** A picture of the primary screen, cut to a region when one is named. */
-  private async frame(region: Region | null) {
-    const display = screen.getPrimaryDisplay();
+  /** Whether a process is the client's own, which shows its windows and
+   *  notes, or the Server app's. */
+  private isOwn(shown: { pid: number; path: string | null } | null): boolean {
+    if (shown === null) return false;
+    if (shown.pid === process.pid) return true;
+    return shown.path !== null && basename(shown.path) === basename(this.platform.serverProgram);
+  }
+
+  /** The window page's next display media request gets the choice: a
+   *  window of another program, or the sound the computer plays with the
+   *  primary screen, which the page lets go. */
+  async expectDisplay(choice: DisplayChoice): Promise<void> {
+    if ('sound' in choice) {
+      this.display = { video: await this.screenSource(undefined), audio: 'loopback' };
+      return;
+    }
+    const sources = await desktopCapturer.getSources({
+      types: ['window'],
+      thumbnailSize: { width: 0, height: 0 },
+    });
+    const source = sources.find((s) => s.id === choice.window);
+    if (!source) throw new Error('No window has this id now; devices lists the windows.');
+    const native = nativeWindow(source.id);
+    if (native !== null && this.isOwn(this.platform.desktop().windowProcess(native))) {
+      throw new Error('A window of Hearthscale is not captured.');
+    }
+    this.display = { video: source };
+  }
+
+  /** What the session's display media handler gives a request: the
+   *  choice the shell's own page named last, once; null, a refusal, for
+   *  every other request. */
+  displayFor(request: DisplayMediaRequestHandlerHandlerRequest): Streams | null {
+    const display = this.display;
+    this.display = null;
+    const frame = request.frame;
+    const shell =
+      frame !== null && frame.parent === null && webContents.fromFrame(frame) === this.shell;
+    return shell ? display : null;
+  }
+
+  /** The devices of a source the main process serves. */
+  private async devices(source: Sensor): Promise<CaptureDevice[]> {
+    switch (source) {
+      case 'capture.screen': {
+        const sources = await desktopCapturer.getSources({
+          types: ['screen'],
+          thumbnailSize: { width: 0, height: 0 },
+        });
+        return screen.getAllDisplays().flatMap((display) => {
+          const shown = sources.find((s) => s.display_id === String(display.id));
+          return shown ? [{ id: String(display.id), name: display.label || shown.name }] : [];
+        });
+      }
+      case 'capture.window': {
+        const sources = await desktopCapturer.getSources({
+          types: ['window'],
+          thumbnailSize: { width: 0, height: 0 },
+        });
+        return sources.flatMap((source) => {
+          const native = nativeWindow(source.id);
+          const shown = native === null ? null : this.platform.desktop().windowProcess(native);
+          if (this.isOwn(shown)) return [];
+          const program = shown?.path ? basename(shown.path) : null;
+          return [{ id: source.id, name: source.name, ...(program && { program }) }];
+        });
+      }
+      case 'capture.program-sound':
+        return (await this.helper.programs()).map((p) => ({
+          id: String(p.process),
+          name: p.program,
+        }));
+      default:
+        throw new Error(`The window page lists the devices of ${source}.`);
+    }
+  }
+
+  /** The capture source of a screen by its display's id, or of the
+   *  primary screen. */
+  private async screenSource(device: string | undefined): Promise<DesktopCapturerSource> {
+    const display =
+      device === undefined
+        ? screen.getPrimaryDisplay()
+        : screen.getAllDisplays().find((d) => String(d.id) === device);
+    if (!display) throw new Error('No screen has this id; devices lists the screens.');
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: 0, height: 0 },
+    });
+    const source = sources.find((s) => s.display_id === String(display.id));
+    if (!source) throw new Error('The screen could not be captured.');
+    return source;
+  }
+
+  /** A picture of a screen, the primary one unless `device` names its
+   *  display, cut to a region when one is named. */
+  private async frame(device: string | undefined, region: Region | null) {
+    const display =
+      device === undefined
+        ? screen.getPrimaryDisplay()
+        : screen.getAllDisplays().find((d) => String(d.id) === device);
+    if (!display) throw new Error('No screen has this id; devices lists the screens.');
     const size = {
       width: Math.round(display.size.width * display.scaleFactor),
       height: Math.round(display.size.height * display.scaleFactor),
     };
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
-    const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+    const source =
+      sources.find((s) => s.display_id === String(display.id)) ??
+      (device === undefined ? sources[0] : undefined);
     if (!source || source.thumbnail.isEmpty()) throw new Error('the screen could not be captured');
     const image = region ? source.thumbnail.crop(region) : source.thumbnail;
     const { width, height } = image.getSize();
     return { image: image.toJPEG(JPEG_QUALITY).toString('base64'), width, height };
+  }
+
+  /** Starts capturing the sound of the program `device` names by its
+   *  process; answers once the helper captures it. */
+  private async startProgram(capture: string, args: Record<string, unknown>): Promise<null> {
+    const device = deviceOf(args);
+    if (device === undefined || !/^\d+$/.test(device)) {
+      throw new Error('"device" names a program by its process, as devices lists it.');
+    }
+    this.programs.set(capture, { seq: 0 });
+    try {
+      await this.helper.startSound(capture, Number(device));
+    } catch (e) {
+      this.programs.delete(capture);
+      throw e;
+    }
+    return null;
+  }
+
+  /** Sends a part of a program's sound, with its loudness; a capture the
+   *  platform no longer takes stops. */
+  private programSound(capture: string, pcm: string): void {
+    const run = this.programs.get(capture);
+    const client = this.client();
+    if (!run || !client) return;
+    const samples = samplesOf(pcm);
+    const seq = run.seq;
+    run.seq += 1;
+    void client.sensors
+      .chunk(capture, {
+        kind: 'audio',
+        seq,
+        pcm,
+        rate: RATE,
+        level: loudness(samples),
+        voice: voiced(samples),
+      })
+      .catch((e: unknown) => {
+        if (e instanceof ClientError && e.status === 404 && this.programs.delete(capture)) {
+          void this.helper.stopSound(capture);
+        }
+      });
   }
 
   /** Takes the first picture before it answers, so a capture that cannot
@@ -271,7 +463,8 @@ export class ComputerSensors {
   private async startFrames(capture: string, args: Record<string, unknown>): Promise<null> {
     const interval = intervalOf(args.interval);
     const region = regionOf(args.region);
-    let next = await this.frame(region);
+    const device = deviceOf(args);
+    let next = await this.frame(device, region);
     const run = { stop: false };
     this.frames.set(capture, run);
     void (async () => {
@@ -289,7 +482,7 @@ export class ComputerSensors {
           });
           seq += 1;
           await sleep(Math.max(0, interval - (Date.now() - started)));
-          if (!run.stop) next = await this.frame(region);
+          if (!run.stop) next = await this.frame(device, region);
         } catch (e) {
           if (!(e instanceof ClientError && e.status === 404)) {
             const reason = e instanceof Error ? e.message : String(e);

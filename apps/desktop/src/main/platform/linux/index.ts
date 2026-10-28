@@ -63,9 +63,12 @@ export const platform: Platform = {
   },
   async markFromInternet() {},
   senseReason(sense) {
+    if (sense === 'program-sound')
+      return 'Hearing the sound of one program is not built for Linux yet.';
     if (!onWayland()) return null;
     switch (sense) {
       case 'screen':
+      case 'window':
         return 'Wayland lets a program see the screen only through a picker the person answers each time.';
       case 'overlay':
         return 'Wayland does not let a program place a window over the others.';

@@ -21,7 +21,7 @@ const RELEASES: Record<string, string> = {
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** Whether Privacy & Security keeps a device from the client. */
-function denied(device: 'microphone' | 'screen'): boolean {
+function denied(device: 'microphone' | 'camera' | 'screen'): boolean {
   const status = systemPreferences.getMediaAccessStatus(device);
   return status === 'denied' || status === 'restricted';
 }
@@ -61,11 +61,18 @@ export const platform: Platform = {
           ? 'macOS Privacy & Security settings do not let Hearthscale use the microphone.'
           : null;
       case 'screen':
+      case 'window':
         return denied('screen')
           ? 'macOS Privacy & Security settings do not let Hearthscale record the screen.'
           : null;
+      case 'camera':
+        return denied('camera')
+          ? 'macOS Privacy & Security settings do not let Hearthscale use the camera.'
+          : null;
       case 'system-sound':
-        return 'Hearing the sound the computer plays is not built for macOS yet.';
+        return 'Hearing the sound the computer plays is not built for macOS yet: it needs a Core Audio tap, which macOS 14.2 and later give.';
+      case 'program-sound':
+        return 'Hearing the sound of one program is not built for macOS yet.';
       case 'overlay':
         return null;
     }

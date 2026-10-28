@@ -9,7 +9,7 @@
 //! storage error, never grounds for a sweep.
 
 use std::fs::{self, File};
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
@@ -177,24 +177,7 @@ impl AssetStore {
     ) -> Result<Asset> {
         self.with_db(|db| {
             let id = id_of(data);
-            let known = asset(db, &id)?.is_some();
-            let size = data.len() as u64;
-            let free = free_bytes(&self.dir).saturating_sub(STORAGE_FLOOR_BYTES);
-            if !known && size > free {
-                return Err(Error::Message(format!(
-                    "the disk has room for {} MB more",
-                    free / 1024 / 1024
-                )));
-            }
-            let share = total_bytes(db)?.saturating_add(free) / OWNER_SHARE;
-            let counted = if known && held(db, &id, owner)? { 0 } else { size };
-            if owner_bytes(db, owner)? + counted > share {
-                return Err(Error::Message(format!(
-                    "the {}'s assets would take more than {} MB, a quarter of the room the disk leaves them",
-                    owner.kind.as_str(),
-                    share / 1024 / 1024
-                )));
-            }
+            let known = self.admit(db, &id, data.len() as u64, owner)?;
             if !known {
                 let partial = self.dir.join(".partial").join(random_hex(8));
                 let mut file = File::create(&partial)?;
@@ -204,20 +187,76 @@ impl AssetStore {
                 fs::create_dir_all(self.dir.join(&id[..2]))?;
                 fs::rename(&partial, self.path(&id))?;
             }
-            let tx = db.transaction()?;
-            if !known {
-                tx.execute(
-                    "INSERT INTO assets (id, bytes, media_type) VALUES (?, ?, ?)",
-                    params![id, size as i64, media_type],
-                )?;
-            }
-            tx.execute(
-                "INSERT OR REPLACE INTO asset_refs (asset_id, owner_kind, owner_id, name) VALUES (?, ?, ?, ?)",
-                params![id, owner.kind.as_str(), owner.id, name],
-            )?;
-            tx.commit()?;
-            asset(db, &id)?.ok_or_else(|| Error::Message(format!("asset {id} was not kept")))
+            refer(db, &id, data.len() as u64, media_type, owner, name, known)
         })
+    }
+
+    /// Publishes the bytes of a file on the store's volume for an owner,
+    /// as [`AssetStore::publish`] does, and moves the file into the store;
+    /// the file is gone after, also when the publication is refused.
+    pub fn publish_file(
+        &self,
+        file: &Path,
+        media_type: &str,
+        owner: &AssetOwner,
+        name: Option<&str>,
+    ) -> Result<Asset> {
+        let published = self.with_db(|db| {
+            let mut hash = Sha256::new();
+            let mut read = File::open(file)?;
+            let mut buffer = vec![0u8; 1 << 16];
+            let mut size = 0u64;
+            loop {
+                let n = read.read(&mut buffer)?;
+                if n == 0 {
+                    break;
+                }
+                hash.update(&buffer[..n]);
+                size += n as u64;
+            }
+            drop(read);
+            let id = hex(&hash.finalize());
+            let known = self.admit(db, &id, size, owner)?;
+            if !known {
+                fs::OpenOptions::new().write(true).open(file)?.sync_all()?;
+                fs::create_dir_all(self.dir.join(&id[..2]))?;
+                fs::rename(file, self.path(&id))?;
+            }
+            refer(db, &id, size, media_type, owner, name, known)
+        });
+        if file.exists() {
+            let _ = fs::remove_file(file);
+        }
+        published
+    }
+
+    /// Whether bytes of `size` with this id may be published for an owner:
+    /// refused when the volume would fall under its floor or the owner
+    /// would hold more than its share; answers whether the store holds
+    /// them already.
+    fn admit(&self, db: &Connection, id: &str, size: u64, owner: &AssetOwner) -> Result<bool> {
+        let known = asset(db, id)?.is_some();
+        let free = free_bytes(&self.dir).saturating_sub(STORAGE_FLOOR_BYTES);
+        if !known && size > free {
+            return Err(Error::Message(format!(
+                "the disk has room for {} MB more",
+                free / 1024 / 1024
+            )));
+        }
+        let share = total_bytes(db)?.saturating_add(free) / OWNER_SHARE;
+        let counted = if known && held(db, id, owner)? {
+            0
+        } else {
+            size
+        };
+        if owner_bytes(db, owner)? + counted > share {
+            return Err(Error::Message(format!(
+                "the {}'s assets would take more than {} MB, a quarter of the room the disk leaves them",
+                owner.kind.as_str(),
+                share / 1024 / 1024
+            )));
+        }
+        Ok(known)
     }
 
     /// Drops one owner's reference; the bytes go when none is left.
@@ -285,6 +324,32 @@ impl AssetStore {
     pub fn close(&self) {
         *self.lock() = None;
     }
+}
+
+/// Commits an asset whose bytes are in place, unless the store `known`
+/// holds it, and the owner's reference to it, in one transaction.
+fn refer(
+    db: &mut Connection,
+    id: &str,
+    size: u64,
+    media_type: &str,
+    owner: &AssetOwner,
+    name: Option<&str>,
+    known: bool,
+) -> Result<Asset> {
+    let tx = db.transaction()?;
+    if !known {
+        tx.execute(
+            "INSERT INTO assets (id, bytes, media_type) VALUES (?, ?, ?)",
+            params![id, size as i64, media_type],
+        )?;
+    }
+    tx.execute(
+        "INSERT OR REPLACE INTO asset_refs (asset_id, owner_kind, owner_id, name) VALUES (?, ?, ?, ?)",
+        params![id, owner.kind.as_str(), owner.id, name],
+    )?;
+    tx.commit()?;
+    asset(db, id)?.ok_or_else(|| Error::Message(format!("asset {id} was not kept")))
 }
 
 fn remove_if_present(path: &Path) -> Result<()> {

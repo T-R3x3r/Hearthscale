@@ -28,6 +28,10 @@ export interface Desktop {
   type(text: string, front: string | null, signal: AbortSignal): Promise<void>;
   /** Presses one combination of keys. */
   press(combination: Combination): Promise<void>;
+  /** The process that shows a window, by the native id its capture
+   *  source names (`window:<id>:0`), and the path of its program, as far
+   *  as known; null where the window names no process. */
+  windowProcess(window: number): { pid: number; path: string | null } | null;
 }
 
 /** A BCP 47 locale with the first day of the week and the hour cycle the
@@ -53,6 +57,7 @@ export function unreachableDesktop(reasons: {
     frontProcess: () => null,
     type: () => Promise.reject(new Error(reasons.typing)),
     press: () => Promise.reject(new Error(reasons.typing)),
+    windowProcess: () => null,
   };
 }
 
@@ -110,7 +115,8 @@ export interface Combination {
 }
 
 /** A sense of the computer whose reach the OS decides. */
-export type Sense = 'microphone' | 'system-sound' | 'screen' | 'overlay';
+export type Sense =
+  'microphone' | 'system-sound' | 'program-sound' | 'screen' | 'window' | 'camera' | 'overlay';
 
 /** How the window's caption buttons are drawn: by the page over the
  *  system's overlay, which keeps the pointer (`page`); by the overlay in

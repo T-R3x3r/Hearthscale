@@ -27,7 +27,7 @@ import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateChannel, UpdateState } from '../main/updates.ts';
 import type { CredentialOffer } from '../main/web-credentials.ts';
-import type { SensorsShown } from '../main/sensors.ts';
+import type { DisplayChoice, SensorsShown } from '../main/sensors.ts';
 import type { Unregistered } from '../main/triggers.ts';
 import type { WebDownloadNote } from '../main/web-surfaces.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
@@ -170,11 +170,19 @@ const bridge = {
    *  the apps' notes over other programs stay out of sight. */
   coverOverlays: (covered: boolean): void => ipcRenderer.send('hs:overlay:cover', covered),
   /** This computer's sensors and actions, which the main process serves
-   *  but for the microphone and the sound the computer plays. */
+   *  but for the microphone, the camera, the sound the computer plays and
+   *  the pictures of a window. */
   sensors: {
     report: (): Promise<Omit<ComputerReport, 'region'>> => ipcRenderer.invoke('hs:sensors:report'),
     perform: (request: SensorRequest): Promise<unknown> =>
       ipcRenderer.invoke('hs:sensors:perform', request),
+    /** What the page's next `getDisplayMedia` captures: a window, or the
+     *  sound the computer plays. */
+    expectDisplay: (choice: DisplayChoice): Promise<void> =>
+      ipcRenderer.invoke('hs:sensors:display', choice),
+    /** Whether the page captures pictures, whose interval holds also while
+     *  the window is out of sight. */
+    pictures: (running: boolean): void => ipcRenderer.send('hs:sensors:pictures', running),
     /** What runs now, which the tray shows, and whether the person
      *  stopped all sensors, which ends every capture, watch, typing and
      *  note the main process runs. */

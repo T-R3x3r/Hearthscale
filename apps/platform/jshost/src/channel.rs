@@ -302,6 +302,22 @@ fn net_events(isolate: Isolate) -> fence::relay::Emit {
     })
 }
 
+/// The sensor a capture's `source` names.
+fn captured(source: &str) -> Result<Sensor, String> {
+    match source {
+        "microphone" => Ok(Sensor::Microphone),
+        "system-sound" => Ok(Sensor::SystemSound),
+        "program-sound" => Ok(Sensor::ProgramSound),
+        "screen" => Ok(Sensor::Screen),
+        "window" => Ok(Sensor::Window),
+        "camera" => Ok(Sensor::Camera),
+        _ => Err(
+            "\"source\" is microphone, system-sound, program-sound, screen, window or camera"
+                .into(),
+        ),
+    }
+}
+
 fn app_owner(app: &str) -> AssetOwner {
     AssetOwner {
         kind: AssetOwnerKind::App,
@@ -951,15 +967,7 @@ impl Hosts {
             }
             "handoff" => self.handoff(running, &params, call).await,
             "capture.start" => {
-                let source = str_of(&params, "source")?;
-                let sensor = match source {
-                    "microphone" => Sensor::Microphone,
-                    "system-sound" => Sensor::SystemSound,
-                    "screen" => Sensor::Screen,
-                    _ => {
-                        return Err("\"source\" is microphone, system-sound or screen".into());
-                    }
-                };
+                let sensor = captured(str_of(&params, "source")?)?;
                 needs(manifest, Uses::of_sensor(sensor))?;
                 let mut args = params.as_object().cloned().unwrap_or_default();
                 args.remove("source");
@@ -970,11 +978,21 @@ impl Hosts {
                     .map_err(|words| denied(&words))?;
                 Ok(json!({ "capture": capture }))
             }
-            "capture.stop" => Ok(Value::Bool(
+            "capture.devices" => {
+                let sensor = captured(str_of(&params, "source")?)?;
+                needs(manifest, Uses::of_sensor(sensor))?;
+                let devices = deps
+                    .sensors
+                    .devices(app, sensor)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                serde_json::to_value(devices).map_err(|e| e.to_string())
+            }
+            "capture.stop" => {
                 deps.sensors
                     .stop_capture(app, str_of(&params, "capture")?)
-                    .await,
-            )),
+                    .await
+            }
             "desktop.context" => {
                 needs(manifest, Uses::DesktopContext)?;
                 deps.sensors
@@ -1088,7 +1106,17 @@ impl Hosts {
                     }
                 });
                 let model = maybe_str(&params, "model")?;
-                let stream = deps.models.listen(app, model, language, tell).await?;
+                let words = match params.get("words") {
+                    None => None,
+                    Some(words) => Some(
+                        serde_json::from_value::<Vec<String>>(words.clone())
+                            .map_err(|_| "\"words\" is a list of strings".to_string())?,
+                    ),
+                };
+                let stream = deps
+                    .models
+                    .listen(app, model, language, words, tell)
+                    .await?;
                 Ok(json!({ "stream": stream }))
             }
             "models.listen.audio" => {
