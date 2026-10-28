@@ -816,6 +816,7 @@ impl Harness {
                 repeatable: None,
                 context: None,
                 model: None,
+                options: None,
             };
             let completed = match self.complete_text(&summariser, &request, signal).await {
                 Ok(completed) => completed,

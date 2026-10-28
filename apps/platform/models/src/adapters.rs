@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use contract::app::ModelKind;
-use contract::models::{CHAT, CardState, EMBEDDING, ModelCard, ProviderKind};
+use contract::models::{CHAT, CardState, CompletionOption, EMBEDDING, ModelCard, ProviderKind};
 use contract::session::ModelLocation;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -308,6 +308,20 @@ async fn catalogue_refusal(res: Answer, record: &RecordFacts<'_>) -> ModelError 
     refusal
 }
 
+/// The completion options a chat card of a kind of provider takes: what a
+/// Server hands its llama.cpp engine; and what the OpenAI-compatible chat
+/// route of Ollama, of LM Studio and of OpenAI's API documents.
+pub(crate) fn options_of(kind: ProviderKind) -> Vec<CompletionOption> {
+    use CompletionOption::{Grammar, Logprobs, MinP, Seed, Stop, TopK, TopLogprobs};
+    match kind {
+        ProviderKind::Hearthd => vec![Logprobs, TopLogprobs, TopK, MinP, Grammar, Stop, Seed],
+        ProviderKind::Ollama | ProviderKind::OpenaiCompatible => {
+            vec![Logprobs, TopLogprobs, Stop, Seed]
+        }
+        ProviderKind::Lmstudio => vec![TopK, Stop, Seed],
+    }
+}
+
 fn card(
     record: &RecordFacts<'_>,
     location: ModelLocation,
@@ -329,6 +343,7 @@ fn card(
         reasoning: None,
         jobs: (kind == EMBEDDING)
             .then(|| IndexMap::from([(EMBEDDING.to_string(), crate::jobs::embedding_spec())])),
+        options: (kind == CHAT).then(|| options_of(record.kind)),
         location,
         state: CardState::Ready,
         identity: None,

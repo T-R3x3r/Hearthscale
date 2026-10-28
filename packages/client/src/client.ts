@@ -23,6 +23,7 @@ import type {
   AuthorityEntry,
   CapabilityEntry,
   CaptureChunk,
+  CardState,
   CompactResult,
   CompletionDelta,
   CompletionRequest,
@@ -392,10 +393,16 @@ export interface Client {
   };
   models: {
     list(): Promise<ModelsAnswer>;
-    /** The usable cards of a kind and a Hugging Face task an app may run
-     *  a request on, and the app's choice of the kind, or of each kind; a
-     *  view's own app whatever it names. */
-    cards(options: { app: string; kind?: ModelKind; task?: string }): Promise<ModelList>;
+    /** The cards of a kind, a Hugging Face task and a state an app may run
+     *  a request on or install, the usable ones unless another state is
+     *  named, and the app's choice of the kind, or of each kind; a view's
+     *  own app whatever it names. */
+    cards(options: {
+      app: string;
+      kind?: ModelKind;
+      task?: string;
+      state?: CardState;
+    }): Promise<ModelList>;
     /** This device's library as its Server holds it, every row in every state. */
     device(): Promise<ModelCatalog>;
     /** This device's Server's usage data: its Share usage data switch, its

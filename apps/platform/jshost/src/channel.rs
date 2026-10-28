@@ -28,7 +28,7 @@ use contract::backend::{
 };
 use contract::connectors::SchemedIcon;
 use contract::events::{NoticeButton, PlatformEvent};
-use contract::models::{CompletionDelta, CompletionStop, Priority};
+use contract::models::{CardState, CompletionDelta, CompletionStop, Priority};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
 use contract::sensors::{Sensor, SensorOp};
@@ -1081,11 +1081,18 @@ impl Hosts {
                     None => None,
                 };
                 let task = maybe_str(&params, "task")?;
-                let list = deps
-                    .models
-                    .list(app, kind.as_ref().map(ModelKind::as_str), task)?;
+                let state = match maybe_str(&params, "state")? {
+                    None => CardState::Ready,
+                    Some(state) => models::state_of(state).ok_or(
+                        "\"state\" is ready, absent, downloading or unavailable".to_string(),
+                    )?,
+                };
+                let list =
+                    deps.models
+                        .list(app, kind.as_ref().map(ModelKind::as_str), task, state)?;
                 serde_json::to_value(list).map_err(|e| e.to_string())
             }
+            "models.install" => self.models_install(running, &params, call).await,
             "jobs.submit" => {
                 needs(manifest, Uses::Jobs)?;
                 let kind = kind_of(&params)?;
@@ -1868,7 +1875,8 @@ impl Hosts {
     /// One completion on the usable chat card the request names, else on
     /// the app's chosen chat card or the chat role, its frames sent to the
     /// backend as `models.delta` events, and the tokens it spent charged
-    /// to the calling body.
+    /// to the calling body. Options the card does not take refuse the
+    /// request before it is sent.
     async fn models_complete(
         &self,
         running: &Running,
@@ -1891,6 +1899,9 @@ impl Hosts {
         let card = deps
             .models
             .chat_card_for(&running.app, maybe_str(params, "model")?)?;
+        if let Some(words) = models::options_refusal(&card, &request) {
+            return Err(words);
+        }
         let cancel = CancellationToken::new();
         running.streams_of().insert(stream.clone(), cancel.clone());
         let (out, mut frames) = mpsc::channel::<CompletionDelta>(64);
@@ -2181,6 +2192,63 @@ impl Hosts {
         }
         running.set_reach(self.reach_of(app));
         Ok(Value::Bool(true))
+    }
+
+    /// A model the backend asks to install, on a card at every level, as a
+    /// host is: only inside a call a person's press started. The card names
+    /// the model and what it takes on disk, as its Server planned the
+    /// install for the app; this computer's Server installs it on the
+    /// person's yes, and a Server on another computer once the person there
+    /// approves too. A model of an app the catalogue listed names the
+    /// listed archive to that Server. The answer is whether the person
+    /// allowed it.
+    async fn models_install(
+        &self,
+        running: &Running,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        let app = running.app.as_str();
+        needs(&running.manifest, Uses::Models)?;
+        if !call.is_some_and(|c| c.flags.pressed) {
+            return Err(denied(
+                "a model is installed only inside a call a person's press started",
+            ));
+        }
+        let card = str_of(params, "card")?;
+        let deps = &self.options.deps;
+        let artifact = deps
+            .catalogue
+            .record(app)
+            .filter(|record| !record.dev)
+            .and_then(|record| {
+                deps.capabilities
+                    .market
+                    .archive_of(app, &record.manifest.version)
+            });
+        let ask = |shown: models::InstallCard| AppCard {
+            kind: AskKind::Core(CoreAskKind::ModelInstall),
+            facts: AskFacts {
+                model: Some(shown.model),
+                size_bytes: Some(shown.size_bytes),
+                server: shown.server,
+                ..AskFacts::default()
+            },
+            options: vec![AskOption {
+                id: "install".into(),
+                label: "Install".into(),
+                pick: None,
+                grant: None,
+            }],
+            deadline: None,
+        };
+        let allowed = deps
+            .models
+            .install(app, card, artifact, |shown| async move {
+                self.ask_for(app, call, ask(shown), None).await.allow
+            })
+            .await?;
+        Ok(Value::Bool(allowed))
     }
 
     /// The card offers the pick; what the person picks becomes a grant,

@@ -78,6 +78,20 @@ pub enum CardState {
     Unavailable,
 }
 
+/// One option of a completion beyond its sampling, as `CompletionOptions`
+/// names it, which a chat card takes where its provider reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CompletionOption {
+    Logprobs,
+    TopLogprobs,
+    TopK,
+    MinP,
+    Grammar,
+    Stop,
+    Seed,
+}
+
 /// One job kind a card runs: the input it takes, a JSON Schema object, as
 /// the inference contract's `JobSpec` states it. A property of
 /// `"format": "asset"`, alone or as the items of an array, takes the id of
@@ -115,6 +129,9 @@ pub struct ModelCard {
     /// The job kinds the card runs, by kind word, each with the input it
     /// takes.
     pub jobs: Option<IndexMap<String, JobSpec>>,
+    /// The completion options a chat card's provider reads; a completion
+    /// that names another is refused before it is sent.
+    pub options: Option<Vec<CompletionOption>>,
     pub location: ModelLocation,
     pub state: CardState,
     /// The model's publisher as a Server resolves it; cards of other
@@ -267,10 +284,11 @@ pub struct ModelsAnswer {
 #[serde(transparent)]
 pub struct Recommended(pub IndexMap<String, Option<String>>);
 
-/// The cards an app's backend or view may run a request on, as
-/// `ctx.models.list` and `hearthscale/models/list` answer them: every
-/// usable card of the kind and the task asked, in catalogue order, and
-/// the app's choice of each kind, by kind word.
+/// The cards an app's backend or view may run a request on or install, as
+/// `ctx.models.list` and `hearthscale/models/list` answer them: every card
+/// of the kind, the task and the state asked, in catalogue order, the
+/// usable ones where no state is asked, and the app's choice of each
+/// kind, by kind word.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ModelList {
     pub cards: Vec<ModelCard>,
@@ -404,7 +422,26 @@ pub enum CompletionStop {
     Error,
 }
 
-/// One frame of a streamed completion.
+/// One token of an answer: its text, its log probability, and the
+/// likeliest tokens the model weighed in its place, as many as the
+/// request's `topLogprobs` asks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TokenLogprob {
+    pub token: String,
+    pub logprob: JsNumber,
+    pub top: Vec<TokenAlternative>,
+}
+
+/// A token the model weighed in another's place, with its log
+/// probability.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TokenAlternative {
+    pub token: String,
+    pub logprob: JsNumber,
+}
+
+/// One frame of a streamed completion. A text frame of a request that
+/// asks for `logprobs` carries the tokens its text is made of.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged, rename_all_fields = "camelCase")]
@@ -412,6 +449,7 @@ pub enum CompletionDelta {
     Text {
         text: String,
         reasoning: Option<bool>,
+        logprobs: Option<Vec<TokenLogprob>>,
     },
     Done {
         done: True,

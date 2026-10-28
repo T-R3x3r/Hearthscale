@@ -5,7 +5,12 @@ description: Make pictures, music, speech, transcriptions and embeddings from yo
 
 Jobs run a model of a kind other than chat: they generate images, music,
 speech, transcripts, embeddings, or any other kind a runtime adds. Backends
-use `ctx.jobs`; agents use the core `generate` tool.
+use `ctx.jobs`; agents use the core `generate` tool, whose result shows the
+outputs to the user and gives the model the job's [`data`](#follow-it) as
+text.
+
+A model that is not on the user's computer yet can be installed first: see
+[Ask the user to install a model](/docs/developers/apps/models#install).
 
 ## Submit a job {#submit-one}
 

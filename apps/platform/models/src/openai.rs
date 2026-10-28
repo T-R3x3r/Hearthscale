@@ -1,6 +1,7 @@
 //! One streamed chat completion over an OpenAI-shaped endpoint, which is
 //! what this device's Server, Ollama, LM Studio and a key-backed endpoint
-//! all answer on. Text deltas pass through as they arrive; tool-call
+//! all answer on. Text deltas pass through as they arrive, with the log
+//! probabilities of their tokens where the request asks; tool-call
 //! fragments accumulate and emerge complete on the final frame, so a
 //! consumer never sees a partial call; the runtime's own token counts
 //! arrive on the frame that closes the reply.
@@ -14,8 +15,8 @@ use std::time::{Duration, Instant};
 
 use authority::secrets::KeychainStore;
 use base64::Engine as _;
-use contract::models::{CompletionDelta, CompletionStop, Priority};
-use contract::schema::True;
+use contract::models::{CompletionDelta, CompletionStop, Priority, TokenAlternative, TokenLogprob};
+use contract::schema::{JsNumber, True};
 use contract::session::{ToolCall, Usage};
 use http_body_util::BodyExt;
 use hyper::Method;
@@ -633,10 +634,22 @@ fn wire_message(message: &Value) -> Value {
     Value::Object(out)
 }
 
+/// Each completion option by its name on the request and on the wire.
+const OPTION_FIELDS: [(&str, &str); 7] = [
+    ("logprobs", "logprobs"),
+    ("topLogprobs", "top_logprobs"),
+    ("topK", "top_k"),
+    ("minP", "min_p"),
+    ("grammar", "grammar"),
+    ("stop", "stop"),
+    ("seed", "seed"),
+];
+
 /// The body of `/chat/completions` for a checked completion request whose
 /// image parts already carry their URLs. A repeatable request takes a
-/// fixed seed, and on a Hearthscale Server no prompt cache, since an engine
-/// that reads part of a prompt from its cache may compute other numbers.
+/// fixed seed, the request's own where it names one, and on a Hearthscale
+/// Server no prompt cache, since an engine that reads part of a prompt from
+/// its cache may compute other numbers.
 fn to_wire(request: &Value, model: &str, hearthd: bool, priority: Priority) -> Value {
     let mut out = Map::new();
     out.insert("model".into(), json!(model));
@@ -652,6 +665,10 @@ fn to_wire(request: &Value, model: &str, hearthd: bool, priority: Priority) -> V
         if hearthd {
             out.insert("cache_prompt".into(), json!(false));
         }
+    }
+    let options = request.get("options");
+    for (field, wire) in OPTION_FIELDS {
+        carry(&mut out, wire, options.and_then(|o| o.get(field)));
     }
     let messages: Vec<Value> = request
         .get("messages")
@@ -714,6 +731,41 @@ fn reasoning_text(delta: &Value) -> Option<String> {
         .replace("<think>", "")
         .replace("</think>", "");
     (!text.is_empty()).then_some(text)
+}
+
+/// The tokens a choice's `logprobs` states, each with the alternatives it
+/// lists; none where it states none.
+fn token_logprobs(stated: &Value) -> Option<Vec<TokenLogprob>> {
+    let one = |token: &Value| {
+        Some((
+            token.get("token")?.as_str()?.to_string(),
+            JsNumber(token.get("logprob")?.as_f64()?),
+        ))
+    };
+    let tokens: Vec<TokenLogprob> = stated
+        .get("content")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|token| {
+            let (text, logprob) = one(token)?;
+            let top = token
+                .get("top_logprobs")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|other| {
+                    let (token, logprob) = one(other)?;
+                    Some(TokenAlternative { token, logprob })
+                })
+                .collect();
+            Some(TokenLogprob {
+                token: text,
+                logprob,
+                top,
+            })
+        })
+        .collect();
+    (!tokens.is_empty()).then_some(tokens)
 }
 
 fn finish_reason(wire: &str) -> CompletionStop {
@@ -846,23 +898,28 @@ pub async fn stream_chat(
                     call.arguments.push_str(args);
                 }
             }
+            let mut tokens = choice
+                .and_then(|c| c.get("logprobs"))
+                .and_then(token_logprobs);
+            let content = delta
+                .and_then(|d| d.get("content"))
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty());
             if let Some(text) = delta.and_then(reasoning_text) {
                 let _ = out
                     .send(CompletionDelta::Text {
                         text,
                         reasoning: Some(true),
+                        logprobs: content.is_none().then(|| tokens.take()).flatten(),
                     })
                     .await;
             }
-            if let Some(text) = delta
-                .and_then(|d| d.get("content"))
-                .and_then(Value::as_str)
-                .filter(|t| !t.is_empty())
-            {
+            if content.is_some() || tokens.is_some() {
                 let _ = out
                     .send(CompletionDelta::Text {
-                        text: text.to_string(),
+                        text: content.unwrap_or_default().to_string(),
                         reasoning: None,
+                        logprobs: tokens,
                     })
                     .await;
             }

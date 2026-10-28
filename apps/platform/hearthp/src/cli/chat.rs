@@ -116,7 +116,9 @@ pub async fn chat(target: Target, text: String) -> Outcome {
                                 ended = Some(Ok(ExitCode::SUCCESS));
                                 break;
                             }
-                            CompletionDelta::Text { text, reasoning } => {
+                            CompletionDelta::Text {
+                                text, reasoning, ..
+                            } => {
                                 if loading {
                                     loading = false;
                                     write("\n");

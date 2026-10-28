@@ -4,7 +4,9 @@
 
 use contract::app::AgentDefinition;
 use contract::harness::CompletionRequest;
-use contract::models::{CHAT, CompletionDelta, EffectiveModel, JobStatus, ModelCard, Priority};
+use contract::models::{
+    CHAT, CardState, CompletionDelta, EffectiveModel, JobStatus, ModelCard, Priority,
+};
 use ports::models::{
     Card, Described, Finished, Frame, Generated, Generation, JobCard, Made, ModelFailure, NoCard,
     PromptProgress, VisionTarget,
@@ -121,7 +123,9 @@ impl ports::models::Models for Models {
         let mut completing = std::pin::pin!(completing);
         let mut finished = None;
         let mut take = |delta: CompletionDelta, frame: &mut (dyn FnMut(Frame) + Send)| match delta {
-            CompletionDelta::Text { text, reasoning } => frame(Frame::Text {
+            CompletionDelta::Text {
+                text, reasoning, ..
+            } => frame(Frame::Text {
                 text,
                 reasoning: reasoning == Some(true),
             }),
@@ -172,7 +176,7 @@ impl ports::models::Models for Models {
     }
 
     fn job_cards(&self, app: &str) -> Vec<JobCard> {
-        let Ok(list) = self.list(app, None, None) else {
+        let Ok(list) = self.list(app, None, None, CardState::Ready) else {
             return Vec::new();
         };
         list.cards
@@ -230,6 +234,7 @@ impl ports::models::Models for Models {
                 .error
                 .unwrap_or_else(|| format!("the {kind} job was {status}")));
         }
+        let data = ended.data;
         let made = ended
             .outputs
             .unwrap_or_default()
@@ -249,6 +254,6 @@ impl ports::models::Models for Models {
                 })
             })
             .collect();
-        Ok(Generated { label, made })
+        Ok(Generated { label, made, data })
     }
 }

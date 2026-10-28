@@ -1,6 +1,8 @@
 //! `generate`: one job of a kind other than chat, on the card the call
 //! names or else the card the calling app runs that kind on, waited for,
-//! with every output as an asset the chat renders. Its definition names
+//! with every output as an asset the chat renders and what the job states
+//! beside them, such as seeds or a transcript's segments, as text for the
+//! model, fenced because a runtime wrote it. Its definition names
 //! the kinds and the input each takes on the cards the app can use; the
 //! job refuses a kind, a card or an input that does not fit, in words.
 //! Generation writes only into the session's own assets, so it is a silent
@@ -70,6 +72,14 @@ impl Body for Generate {
             if let Some(said) = &made.text {
                 words.push_str(&format!("\nThe text of {name}:\n{}", fenced(name, said)));
             }
+        }
+        if let Some(data) = &generated.data {
+            let stated = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
+            words.push_str(&format!(
+                "\nWhat the job states beside {}:\n{}",
+                if one { "it" } else { "them" },
+                fenced("the job's data", &stated)
+            ));
         }
         let mut content = text(words);
         content.extend(generated.made.into_iter().map(|m| Content::Asset {

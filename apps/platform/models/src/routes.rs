@@ -1,9 +1,10 @@
 //! The model routes: the merged catalogue with its roles and app cards,
 //! this device's library and its Server's usage data, the role per kind and
-//! the card per app and kind, the cards an app may run a request on, a
-//! download, the provider records and their four writes, the Servers
-//! nearby, the installs asked of paired Servers, one streaming completion
-//! answered as server-sent events, the jobs, and a window's dictations.
+//! the card per app and kind, the cards an app may run a request on or
+//! install, a download, the provider records and their four writes, the
+//! Servers nearby, the installs asked of paired Servers, one streaming
+//! completion answered as server-sent events, the jobs, and a window's
+//! dictations.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -19,7 +20,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Json};
 use contract::app::ModelKind;
-use contract::models::{CHAT, CompletionDelta, CompletionStop, Priority};
+use contract::harness::CompletionOptions;
+use contract::models::{CHAT, CardState, CompletionDelta, CompletionStop, ModelCard, Priority};
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
@@ -30,7 +32,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::openai::{Call, send, truthy};
-use crate::registry::{Error, is_role, model_of};
+use crate::registry::{Error, is_role, listed, model_of};
 use crate::{JobOrder, JobRefusal, Models};
 use net::http::Answer;
 
@@ -170,9 +172,10 @@ async fn list(State(models): State<Shared>) -> Response {
     Json(models.registry.models(&models.apps.enabled())).into_response()
 }
 
-/// The usable cards of the kind and the task the query names that the
-/// caller's app may run a request on, and the app's choice of each kind:
-/// a view's own app, else the app the query names.
+/// The cards of the kind, the task and the state the query names, usable
+/// ones where it names no state, that the caller's app may run a request
+/// on or install, and the app's choice of each kind: a view's own app,
+/// else the app the query names.
 async fn cards(
     State(models): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -189,7 +192,19 @@ async fn cards(
     if kind.is_some_and(|kind| ModelKind::parse(kind).is_none()) {
         return refused(ErrorCode::Invalid, "kind is a kind word");
     }
-    match models.list(app, kind, query.get("task").map(String::as_str)) {
+    let state = match query.get("state") {
+        None => CardState::Ready,
+        Some(state) => match crate::state_of(state) {
+            Some(state) => state,
+            None => {
+                return refused(
+                    ErrorCode::Invalid,
+                    "state is ready, absent, downloading or unavailable",
+                );
+            }
+        },
+    };
+    match models.list(app, kind, query.get("task").map(String::as_str), state) {
         Ok(list) => Json(list).into_response(),
         Err(words) => refused(ErrorCode::NotFound, words),
     }
@@ -344,7 +359,74 @@ pub fn completion_of(body: &Value) -> Result<Value, String> {
             request.insert(field.into(), body[field].clone());
         }
     }
+    if let Some(options) = body.get("options").filter(|o| !o.is_null()) {
+        let options = options_of(options)?;
+        if options.grammar.is_some() && request.contains_key("format") {
+            return Err("a request names a format or a grammar, not both".into());
+        }
+        request.insert(
+            "options".into(),
+            serde_json::to_value(options).map_err(|e| e.to_string())?,
+        );
+    }
     Ok(Value::Object(request))
+}
+
+/// A request's completion options, checked; or the refusal in words.
+fn options_of(options: &Value) -> Result<CompletionOptions, String> {
+    let options: CompletionOptions =
+        serde_json::from_value(options.clone()).map_err(|e| format!("options: {e}"))?;
+    if options.top_logprobs.is_some_and(|n| n > 20) {
+        return Err("options.topLogprobs is 0 to 20".into());
+    }
+    if options.top_logprobs.is_some() && options.logprobs != Some(true) {
+        return Err("options.topLogprobs comes with options.logprobs".into());
+    }
+    if options.min_p.is_some_and(|p| !(0.0..=1.0).contains(&p.0)) {
+        return Err("options.minP is 0 to 1".into());
+    }
+    if options.grammar.as_deref().is_some_and(str::is_empty) {
+        return Err("options.grammar is a GBNF grammar".into());
+    }
+    if options
+        .stop
+        .as_ref()
+        .is_some_and(|stop| stop.is_empty() || stop.iter().any(String::is_empty))
+    {
+        return Err("options.stop names at least one text, none of them empty".into());
+    }
+    Ok(options)
+}
+
+/// Why a card does not run a checked request, in words: the options it
+/// names that the card's provider does not read; none when it reads them
+/// all.
+pub fn options_refusal(card: &ModelCard, request: &Value) -> Option<String> {
+    let named = request.get("options")?.as_object()?;
+    let takes: Vec<String> = card
+        .options
+        .iter()
+        .flatten()
+        .filter_map(|option| Some(serde_json::to_value(option).ok()?.as_str()?.to_string()))
+        .collect();
+    let refused: Vec<String> = named
+        .keys()
+        .filter(|k| !takes.contains(k))
+        .cloned()
+        .collect();
+    if refused.is_empty() {
+        return None;
+    }
+    let takes = if takes.is_empty() {
+        "none of them".to_string()
+    } else {
+        listed(&takes, "and")
+    };
+    Some(format!(
+        "{} does not take {}; of the completion options it takes {takes}",
+        card.label,
+        listed(&refused, "or"),
+    ))
 }
 
 /// The assets the image parts of a checked completion request name.
@@ -406,6 +488,9 @@ async fn complete(
         Ok(card) => card,
         Err(words) => return refused(ErrorCode::Unavailable, words),
     };
+    if let Some(words) = options_refusal(&card, &request) {
+        return refused(ErrorCode::Invalid, words);
+    }
     let (tx, rx) = mpsc::channel::<CompletionDelta>(64);
     let cancel = CancellationToken::new();
     let hung_up = cancel.clone().drop_guard();

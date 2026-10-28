@@ -58,6 +58,9 @@ const EMBEDDING_INPUT = {
   additionalProperties: false,
 };
 const EMBEDDING_JOBS = { embedding: { input: EMBEDDING_INPUT } };
+/** The completion options the chat cards of Ollama and of an
+ *  OpenAI-compatible endpoint take. */
+const OPENAI_OPTIONS = ['logprobs', 'topLogprobs', 'stop', 'seed'];
 
 /** Whether this computer holds an Ollama install, where the daemon looks. */
 function ollamaInstalled(): boolean {
@@ -253,6 +256,7 @@ describe('providers', () => {
         kind: 'chat',
         tools: true,
         params: 7_600_000_000,
+        options: OPENAI_OPTIONS,
       },
       {
         ...head,
@@ -331,6 +335,7 @@ describe('providers', () => {
       contextTokens: 8192,
       tools: true,
       vision: false,
+      options: OPENAI_OPTIONS,
     };
     assert.deepEqual(await cardsOf(daemon, 'local-fake'), [
       { ...head, id: 'local-fake/model-a', label: 'model-a' },
@@ -615,6 +620,7 @@ describe('providers', () => {
         contextTokens: 2048,
         tools: false,
         vision: false,
+        options: OPENAI_OPTIONS,
       },
     ]);
     assert.deepEqual(

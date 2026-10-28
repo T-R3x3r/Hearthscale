@@ -19,8 +19,8 @@ use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
     AppCards, AppEffective, AppEffectiveModel, CHAT, CardState, CompletionDelta, Effective,
     EffectiveModel, ModelCard, ModelEvent, ModelList, ModelSource, ModelsAnswer, PairedInstall,
-    Priority, ProviderKind, ProviderStatus, ProviderSummary, Recommended, RemoteServer, Roles,
-    UTILITY,
+    PlanState, Priority, ProviderKind, ProviderStatus, ProviderSummary, Recommended, RemoteServer,
+    Roles, UTILITY,
 };
 use contract::session::{ModelLocation, Usage};
 use futures_util::future::join_all;
@@ -33,15 +33,16 @@ use tokio_util::sync::CancellationToken;
 use toolkit::fence::{FENCE_RULES, fenced};
 use toolkit::files::atomic_write;
 
-use crate::EnabledApp;
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
 use crate::hearthd::{
     EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
-    Residency, cards_of, cramped, endpoint_id_of, hello, plans, recommended, vision_rows,
+    PreparedPlan, Residency, cards_of, cramped, endpoint_id_of, hello, plans, recommended,
+    vision_rows,
 };
 use crate::openai::{
     Call, Endpoint, Hold, Key, ModelError, Progress, data_url, send, stream_chat, truthy,
 };
+use crate::{AppCatalogue, EnabledApp};
 use net::dial::{Dial, dial, endpoint_id_from};
 use net::http::{Answer, Http};
 
@@ -64,6 +65,60 @@ impl Failed {
             Failed::Model(e) => e.message,
         }
     }
+}
+
+/// What the card of a model install shows: the model by the name its
+/// Server shows it under, what it takes on that Server's disk once
+/// installed, and the Server on another computer that installs it, by its
+/// name; none for this computer's own.
+#[derive(Clone)]
+pub struct InstallCard {
+    pub model: String,
+    pub size_bytes: u64,
+    pub server: Option<String>,
+}
+
+/// A model install a Server planned for an app: the Server, by its
+/// endpoint and its name, the plan's digest, what its card shows, and
+/// whether the plan waits for the person's yes.
+pub struct InstallPlan {
+    endpoint: Endpoint,
+    local: bool,
+    server: String,
+    digest: String,
+    card: InstallCard,
+    prepared: bool,
+}
+
+impl InstallPlan {
+    /// Whether the plan waits for the person's yes; one the Server holds
+    /// as asked, under way or done does not.
+    pub fn prepared(&self) -> bool {
+        self.prepared
+    }
+
+    pub fn card(&self) -> InstallCard {
+        self.card.clone()
+    }
+}
+
+/// One request of a Server's plan routes, its answer read as JSON, null
+/// for none; a refusal or a Server that does not answer, in words.
+async fn on_plans(endpoint: &Endpoint, call: Call<'_>, server: &str) -> Result<Value, String> {
+    let answer = send(endpoint, call)
+        .await
+        .map_err(|e| format!("{server} did not answer: {}", e.message))?;
+    let ok = answer.ok();
+    let bytes = answer.bytes(None).await?;
+    let read: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    if ok {
+        return Ok(read);
+    }
+    let words = read
+        .pointer("/error/message")
+        .and_then(Value::as_str)
+        .unwrap_or("it did not take the plan");
+    Err(format!("{server} refused: {words}"))
 }
 
 /// The reason a Server closes a dial from a peer it holds no grant for,
@@ -89,6 +144,9 @@ pub struct RegistryOptions {
     /// Where `provider:<id>` keys and the iroh secret live; never the file.
     pub secrets: Arc<KeychainStore>,
     pub assets: Arc<AssetStore>,
+    /// The enabled apps, whose manifests name the tasks of the cards they
+    /// need.
+    pub apps: Arc<dyn AppCatalogue>,
     pub emit: Emit,
 }
 
@@ -461,34 +519,60 @@ fn ended(reason: &str) -> String {
     }
 }
 
+/// Words as a sentence lists them: "a", "a and b", "a, b and c", with the
+/// conjunction given.
+pub(crate) fn listed(words: &[String], conjunction: &str) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} {conjunction} {last}", rest.join(", ")),
+    }
+}
+
+/// The Hugging Face tasks an app's manifest needs of its card of a kind.
+fn tasks_of(app: &EnabledApp, kind: &str) -> Vec<String> {
+    app.models
+        .iter()
+        .find(|(named, _)| named.as_str() == kind)
+        .and_then(|(_, need)| need.tasks.clone())
+        .unwrap_or_default()
+}
+
 /// What a request of a kind needs of its card: the kind, tools where an
-/// agent takes them, and the models its author recommends.
+/// agent takes them, the Hugging Face tasks its app's manifest names for
+/// the kind, and the models the agent's author recommends.
 struct Need {
     kind: String,
     tools: bool,
+    tasks: Vec<String>,
     recommend: Vec<String>,
 }
 
 impl Need {
-    fn of(kind: &str, agent: Option<&AgentDefinition>) -> Need {
+    fn of(kind: &str, agent: Option<&AgentDefinition>, tasks: &[String]) -> Need {
         match agent {
             Some(agent) => Need {
                 kind: agent.model.kind.as_str().to_string(),
                 tools: agent.model.tools.unwrap_or(false),
+                tasks: tasks.to_vec(),
                 recommend: agent.model.recommend.clone().unwrap_or_default(),
             },
             None => Need {
                 kind: kind.to_string(),
                 tools: false,
+                tasks: tasks.to_vec(),
                 recommend: Vec::new(),
             },
         }
     }
 
-    /// Whether a card meets the need: its kind, and tools where the need
-    /// takes them.
+    /// Whether a card meets the need: its kind, tools where the need takes
+    /// them, and every task the need names among the card's.
     fn met_by(&self, card: &ModelCard) -> bool {
-        card.kind.as_str() == self.kind && (!self.tools || card.tools == Some(true))
+        let does = |task: &String| card.tasks.iter().flatten().any(|t| t == task);
+        card.kind.as_str() == self.kind
+            && (!self.tools || card.tools == Some(true))
+            && self.tasks.iter().all(does)
     }
 
     fn words(&self) -> String {
@@ -497,20 +581,25 @@ impl Need {
         } else {
             "a"
         };
-        let noun = format!("{article} {} model", self.kind);
+        let mut words = format!("{article} {} model", self.kind);
         if self.tools {
-            format!("{noun} that takes tool definitions")
-        } else {
-            noun
+            words.push_str(" that takes tool definitions");
         }
+        if !self.tasks.is_empty() {
+            let comma = if self.tools { "," } else { "" };
+            words.push_str(&format!("{comma} for {}", listed(&self.tasks, "and")));
+        }
+        words
     }
 }
 
-/// Where a choice is made: the session's own model, the app it runs for,
-/// and the agent whose need it meets.
+/// Where a choice is made: the session's own model, the app it runs for
+/// with the tasks its manifest needs of the kind, and the agent whose need
+/// it meets.
 #[derive(Default, Clone, Copy)]
 struct Context<'a> {
     app: Option<&'a str>,
+    tasks: &'a [String],
     agent: Option<&'a AgentDefinition>,
     session: Option<&'a str>,
 }
@@ -628,7 +717,7 @@ impl Inner {
         );
         for app in enabled {
             kinds.extend(app.agent.iter().map(|a| a.model.kind.as_str().to_string()));
-            kinds.extend(app.kinds.iter().map(|kind| kind.as_str().to_string()));
+            kinds.extend(app.models.keys().map(|kind| kind.as_str().to_string()));
         }
         kinds.into_iter().collect()
     }
@@ -642,7 +731,7 @@ impl Inner {
         let Some(kind) = kind else {
             return self.utility(self.choose(Some(CHAT), context));
         };
-        let need = Need::of(kind, context.agent);
+        let need = Need::of(kind, context.agent, context.tasks);
         let chosen = |id: &str, what: &str, remedy: &str, source: ModelSource| -> Choice {
             let name = self.name_of(id);
             match self.usable(id) {
@@ -846,16 +935,18 @@ impl Inner {
     /// catalogue order.
     fn app_effective(
         &self,
-        app: &str,
+        app: &EnabledApp,
         kind: &str,
         agent: Option<&AgentDefinition>,
     ) -> AppEffectiveModel {
-        let need = Need::of(kind, agent);
+        let tasks = tasks_of(app, kind);
+        let need = Need::of(kind, agent, &tasks);
         AppEffectiveModel {
             effective: self.effective(
                 Some(kind),
                 Context {
-                    app: Some(app),
+                    app: Some(&app.id),
+                    tasks: &tasks,
                     agent,
                     session: None,
                 },
@@ -1187,7 +1278,7 @@ impl Registry {
                     .iter()
                     .map(|kind| {
                         let agent = app.agent.as_ref().filter(|a| a.model.kind == **kind);
-                        (kind.clone(), inner.app_effective(&app.id, kind, agent))
+                        (kind.clone(), inner.app_effective(app, kind, agent))
                     })
                     .collect();
                 (app.id.clone(), AppEffective(choices))
@@ -1211,7 +1302,7 @@ impl Registry {
                 kinds
                     .iter()
                     .map(|kind| {
-                        let card = inner.recommended(&Need::of(kind, None)).map(|c| c.id);
+                        let card = inner.recommended(&Need::of(kind, None, &[])).map(|c| c.id);
                         (kind.clone(), card)
                     })
                     .collect(),
@@ -1220,14 +1311,32 @@ impl Registry {
         }
     }
 
-    /// The usable cards of a kind and a task an app may run a request on,
-    /// in catalogue order, and the app's choice of the kind asked, or else
-    /// of each kind the catalogue's answer names, with its agent's need for
-    /// the agent's kind.
-    pub fn list(&self, app: &EnabledApp, kind: Option<&str>, task: Option<&str>) -> ModelList {
+    /// The cards of a kind, a task and a state an app may run a request on
+    /// or install, in catalogue order: the usable ones for `ready`, else
+    /// the ones in that state of every provider that answers. With them,
+    /// the app's choice of the kind asked, or else of each kind the
+    /// catalogue's answer names, with its agent's need for the agent's
+    /// kind and its manifest's for each kind.
+    pub fn list(
+        &self,
+        app: &EnabledApp,
+        kind: Option<&str>,
+        task: Option<&str>,
+        state: CardState,
+    ) -> ModelList {
         let inner = self.lock();
-        let cards = inner
-            .offered(kind)
+        let cards = match state {
+            CardState::Ready => inner.offered(kind),
+            _ => inner
+                .states
+                .values()
+                .filter(|s| s.status == ProviderStatus::Ready)
+                .flat_map(|s| s.cards.iter())
+                .filter(|card| card.state == state && kind.is_none_or(|kind| card.kind == *kind))
+                .cloned()
+                .collect(),
+        };
+        let cards = cards
             .into_iter()
             .filter(|card| task.is_none_or(|task| card.tasks.iter().flatten().any(|t| t == task)))
             .collect();
@@ -1239,8 +1348,10 @@ impl Registry {
             .into_iter()
             .map(|kind| {
                 let agent = app.agent.as_ref().filter(|a| a.model.kind == *kind);
+                let tasks = tasks_of(app, &kind);
                 let context = Context {
                     app: Some(&app.id),
+                    tasks: &tasks,
                     agent,
                     session: None,
                 };
@@ -1289,6 +1400,20 @@ impl Registry {
         }
     }
 
+    /// The Hugging Face tasks an enabled app's manifest needs of its card
+    /// of a kind; none for no app.
+    fn tasks(&self, app: Option<&str>, kind: &str) -> Vec<String> {
+        let Some(app) = app else {
+            return Vec::new();
+        };
+        let enabled = self.options.apps.enabled();
+        enabled
+            .iter()
+            .find(|a| a.id == app)
+            .map(|a| tasks_of(a, kind))
+            .unwrap_or_default()
+    }
+
     /// The card a kind runs on for an app and its agent, as the wire
     /// states it.
     pub fn effective_for(
@@ -1297,8 +1422,10 @@ impl Registry {
         app: &str,
         agent: Option<&AgentDefinition>,
     ) -> EffectiveModel {
+        let tasks = self.tasks(Some(app), kind);
         let context = Context {
             app: Some(app),
+            tasks: &tasks,
             agent,
             ..Context::default()
         };
@@ -1322,8 +1449,10 @@ impl Registry {
     /// The card an app's own request of a kind runs on, or the card of the
     /// kind's role for no app at all.
     pub fn card_for(&self, app: Option<&str>, kind: &str) -> Result<ModelCard, String> {
+        let tasks = self.tasks(app, kind);
         let context = Context {
             app,
+            tasks: &tasks,
             ..Context::default()
         };
         self.lock()
@@ -1339,8 +1468,10 @@ impl Registry {
         agent: &AgentDefinition,
         session_model: Option<&str>,
     ) -> EffectiveModel {
+        let tasks = self.tasks(Some(app), CHAT);
         let context = Context {
             app: Some(app),
+            tasks: &tasks,
             agent: Some(agent),
             session: session_model,
         };
@@ -1382,12 +1513,14 @@ impl Registry {
         if !starting {
             return false;
         }
+        let tasks = self.tasks(Some(app), CHAT);
         let context = Context {
             app: Some(app),
+            tasks: &tasks,
             agent: Some(agent),
             session: session_model,
         };
-        let need = Need::of(CHAT, Some(agent));
+        let need = Need::of(CHAT, Some(agent), &tasks);
         self.lock()
             .named(&need, &context)
             .is_none_or(|card| provider_of(card) == LOCAL_ENGINE_ID)
@@ -1401,8 +1534,10 @@ impl Registry {
         agent: &AgentDefinition,
         session_model: Option<&str>,
     ) -> Result<ModelCard, String> {
+        let tasks = self.tasks(Some(app), CHAT);
         let context = Context {
             app: Some(app),
+            tasks: &tasks,
             agent: Some(agent),
             session: session_model,
         };
@@ -1932,6 +2067,7 @@ impl Registry {
             CompletionDelta::Text {
                 text: words,
                 reasoning,
+                ..
             } => {
                 if reasoning != Some(true) {
                     text.push_str(&words);
@@ -2102,6 +2238,103 @@ impl Registry {
         )
         .await
         .map(Ok)
+    }
+
+    /// Plans the install of a card's model for an app on the Hearthscale
+    /// Server that lists it, this computer's own or a paired one, in the
+    /// slot of the card's kind. A card of another provider, one that is
+    /// there or on its way, a Server that is not reached and one that
+    /// refuses the plan are refused in words.
+    pub async fn prepare_install(
+        &self,
+        app: &str,
+        card: &str,
+        artifact: Option<String>,
+    ) -> Result<InstallPlan, String> {
+        let (found, endpoint, server) = {
+            let inner = self.lock();
+            let found = inner
+                .card(card)
+                .cloned()
+                .ok_or_else(|| format!("no model \"{card}\" in the catalogue"))?;
+            let server = inner.label(&found.provider);
+            let state = inner
+                .states
+                .get(&found.provider)
+                .filter(|s| s.record.kind == ProviderKind::Hearthd)
+                .ok_or_else(|| {
+                    format!(
+                        "{} is served by {server}, which installs its models itself",
+                        found.label
+                    )
+                })?;
+            match found.state {
+                CardState::Ready => return Err(format!("{} is already on {server}", found.label)),
+                CardState::Downloading => {
+                    return Err(format!("{} is already on its way to {server}", found.label));
+                }
+                CardState::Absent | CardState::Unavailable => {}
+            }
+            let endpoint = state
+                .endpoint
+                .clone()
+                .filter(|_| state.status == ProviderStatus::Ready)
+                .ok_or_else(|| {
+                    state
+                        .message
+                        .clone()
+                        .unwrap_or_else(|| format!("{server} is not reached now"))
+                })?;
+            (found, endpoint, server)
+        };
+        let mut owner = json!({ "kind": "app", "app": app, "slot": found.kind.as_str() });
+        if let Some(artifact) = artifact {
+            owner["artifact"] = json!(artifact);
+        }
+        let body = json!({ "owner": owner, "catalogue": model_of(&found) });
+        let answered = on_plans(
+            &endpoint,
+            Call::post("/control/plans/prepare", Some(&body)),
+            &server,
+        )
+        .await?;
+        let plan: PreparedPlan = serde_json::from_value(answered)
+            .map_err(|e| format!("{server} answered a plan that does not read: {e}"))?;
+        let local = found.provider == LOCAL_ENGINE_ID;
+        Ok(InstallPlan {
+            endpoint,
+            local,
+            digest: plan.digest,
+            prepared: plan.state == PlanState::Prepared,
+            card: InstallCard {
+                model: plan.label,
+                size_bytes: plan.cost.store_bytes,
+                server: (!local).then(|| server.clone()),
+            },
+            server,
+        })
+    }
+
+    /// Starts a planned install the person allowed: this computer's Server
+    /// approves it, since the person's yes is this computer's approval; a
+    /// paired Server holds it for the person there to approve.
+    pub async fn commit_install(&self, plan: &InstallPlan) -> Result<(), String> {
+        let path = if plan.local {
+            format!("/local/plans/{}/approve", plan.digest)
+        } else {
+            format!("/control/plans/{}/submit", plan.digest)
+        };
+        on_plans(&plan.endpoint, Call::post(&path, None), &plan.server)
+            .await
+            .map(|_| ())
+    }
+
+    /// Drops a planned install the person declined.
+    pub async fn discard_install(&self, plan: &InstallPlan) -> Result<(), String> {
+        let path = format!("/control/plans/{}", plan.digest);
+        on_plans(&plan.endpoint, Call::delete(&path), &plan.server)
+            .await
+            .map(|_| ())
     }
 
     /// The models this computer asked its paired Servers to install, each

@@ -839,12 +839,20 @@ impl ViewPermission {
     }
 }
 
+/// A Hugging Face task word, such as `text-to-image`; never `required`,
+/// the flag that stands beside the tasks in a need's consent fact.
+const TASK_WORD: &str = "^(?!required$)[a-z][a-z0-9-]*$";
+
 /// The kinds of model a package needs, each marked as required or not, in
 /// the order the manifest names them.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ModelNeed {
     pub required: bool,
+    /// The Hugging Face tasks the kind's card states, every one of them.
+    #[schemars(length(min = 1), inner(regex(pattern = TASK_WORD)))]
+    pub tasks: Option<Vec<String>>,
 }
 
 /// The schema of `models`: an object whose keys are kind words, each

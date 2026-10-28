@@ -12,6 +12,7 @@ import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
 import {
   extensionsFor,
   mediaTypeOf,
+  type CardState,
   type CompletionRequest,
   type DbParams,
   type PlatformEvent,
@@ -416,11 +417,13 @@ export function viewExtensions(
         case 'hearthscale/models/list': {
           const kind = maybeText(params, 'kind');
           const task = maybeText(params, 'task');
+          const state = maybeText(params, 'state');
           return {
             ...(await own.models.cards({
               app: view.app,
               ...(kind !== undefined && { kind }),
               ...(task !== undefined && { task }),
+              ...(state !== undefined && { state: state as CardState }),
             })),
           };
         }

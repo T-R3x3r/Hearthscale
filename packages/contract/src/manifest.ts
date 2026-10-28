@@ -114,6 +114,10 @@ const KIND_WORD_PATTERN = /^(?!utility$)[a-z][a-z0-9-]*$/;
 const KIND_WORDS =
   'must be a kind word: a lowercase letter, then lowercase letters, digits and dashes, and not utility';
 
+/** A Hugging Face task word, such as `text-to-image`; never `required`, the
+ *  flag that stands beside the tasks in a need's consent fact. */
+const TASK_WORD_PATTERN = /^(?!required$)[a-z][a-z0-9-]*$/;
+
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
 const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
@@ -609,7 +613,12 @@ const manifestSchema = exactly<Manifest>()(
     models: z
       .record(
         z.string().regex(KIND_WORD_PATTERN, KIND_WORDS),
-        z.strictObject({ required: z.boolean() }),
+        z.strictObject({
+          required: z.boolean(),
+          /** The Hugging Face tasks the kind's card states, every one of
+           *  them. */
+          tasks: z.array(z.string().regex(TASK_WORD_PATTERN)).min(1).exactOptional(),
+        }),
       )
       .exactOptional(),
     tools: z.array(toolSchema).exactOptional(),
@@ -1547,7 +1556,8 @@ export function declaredFacts(manifest: Manifest): string[] {
     facts.push(...agentFacts(`agent:${name}:`, block));
   }
   for (const [kind, need] of Object.entries(manifest.models ?? {})) {
-    facts.push(`models:${kind}${need.required ? ':required' : ''}`);
+    const flags = [...(need.required ? ['required'] : []), ...(need.tasks ?? [])];
+    facts.push(`models:${kind}${flags.length ? `:${flags.join(',')}` : ''}`);
   }
   for (const tool of manifest.tools ?? []) facts.push(toolFact(tool));
   for (const name of manifest.capabilities?.tools ?? []) facts.push(`capability:tool:${name}`);

@@ -525,7 +525,8 @@ export type CoreAskKind =
   | 'question'
   | 'elicitation'
   | 'net.host'
-  | 'account';
+  | 'account'
+  | 'model.install';
 /**
  * An app's own question kind, `app:<id>/<kind>`.
  */
@@ -1359,6 +1360,12 @@ export type McpServerDeclaration = RemoteMcpServer | BundledMcpServer;
 export type ViewPermission = 'camera' | 'microphone' | 'geolocation' | 'clipboard-write';
 export type ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible';
 export type ProviderStatus = ('ready' | 'unreachable' | 'unauthenticated' | 'error') | 'stopped';
+/**
+ * One option of a completion beyond its sampling, as `CompletionOptions`
+ * names it, which a chat card takes where its provider reads it.
+ */
+export type CompletionOption =
+  'logprobs' | 'topLogprobs' | 'topK' | 'minP' | 'grammar' | 'stop' | 'seed';
 export type CardState = ('ready' | 'absent' | 'unavailable') | 'downloading';
 /**
  * The card a request runs on, or the reason in words that none can.
@@ -1399,12 +1406,14 @@ export type AppEffectiveModel = {
     }
 );
 /**
- * One frame of a streamed completion.
+ * One frame of a streamed completion. A text frame of a request that
+ * asks for `logprobs` carries the tokens its text is made of.
  */
 export type CompletionDelta =
   | {
       text: string;
       reasoning?: boolean;
+      logprobs?: TokenLogprob[];
     }
   | {
       done: true;
@@ -2052,6 +2061,18 @@ export interface AskFacts {
    */
   computer?: string;
   endpointId?: string;
+  /**
+   * On a `model.install` card: the model, by the name its Server shows
+   * it under, and what it takes on that Server's disk once installed.
+   */
+  model?: string;
+  sizeBytes?: number;
+  /**
+   * On a `model.install` card: the Server on another computer that
+   * installs the model once the person there approves; none for this
+   * computer's own.
+   */
+  server?: string;
 }
 export interface ToolSummary {
   name: string;
@@ -2607,6 +2628,12 @@ export interface Budget {
  */
 export interface ModelNeed {
   required: boolean;
+  /**
+   * The Hugging Face tasks the kind's card states, every one of them.
+   *
+   * @minItems 1
+   */
+  tasks?: string[];
 }
 export interface ToolDeclaration {
   name: string;
@@ -2976,6 +3003,11 @@ export interface ModelCard {
      */
     [k: string]: JobSpec;
   };
+  /**
+   * The completion options a chat card's provider reads; a completion
+   * that names another is refused before it is sent.
+   */
+  options?: CompletionOption[];
   location: ModelLocation;
   state: CardState;
   /**
@@ -3062,6 +3094,24 @@ export interface NewDictation {
  */
 export interface DictationOpened {
   id: string;
+}
+/**
+ * One token of an answer: its text, its log probability, and the
+ * likeliest tokens the model weighed in its place, as many as the
+ * request's `topLogprobs` asks.
+ */
+export interface TokenLogprob {
+  token: string;
+  logprob: number;
+  top: TokenAlternative[];
+}
+/**
+ * A token the model weighed in another's place, with its log
+ * probability.
+ */
+export interface TokenAlternative {
+  token: string;
+  logprob: number;
 }
 /**
  * What `net.fetch` takes.
@@ -3171,6 +3221,11 @@ export interface CompletionRequest {
    * card the app runs chat on. A turn's model call names none.
    */
   model?: string;
+  /**
+   * What an app's own completion asks of the runtime beyond its
+   * sampling. A turn's model call names none.
+   */
+  options?: CompletionOptions;
 }
 /**
  * One message of a request, in the OpenAI v1 roles.
@@ -3202,6 +3257,47 @@ export interface CompletionFormat {
   schema: {
     [k: string]: unknown;
   };
+}
+/**
+ * What a completion asks of the runtime beyond its sampling. Each option
+ * runs only on a card whose `options` names it.
+ */
+export interface CompletionOptions {
+  /**
+   * The log probability of each token of the answer, on the text
+   * frames.
+   */
+  logprobs?: boolean;
+  /**
+   * How many of the likeliest other tokens each token names, with
+   * `logprobs`.
+   */
+  topLogprobs?: number;
+  /**
+   * Samples among this many likeliest tokens only; 0 turns it off.
+   */
+  topK?: number;
+  /**
+   * Leaves out every token less likely than this share of the likeliest
+   * one.
+   */
+  minP?: number;
+  /**
+   * A GBNF grammar the answer follows; a request with `format` names
+   * none.
+   */
+  grammar?: string;
+  /**
+   * Texts that end the answer where it would write them.
+   *
+   * @minItems 1
+   */
+  stop?: string[];
+  /**
+   * The sampler's seed: the same request with the same seed gives the
+   * same answer as far as the runtime allows.
+   */
+  seed?: number;
 }
 /**
  * One entry of the catalogue, seen from the calling app: a tool another
@@ -4368,10 +4464,11 @@ export interface MountPath {
   path: string;
 }
 /**
- * The cards an app's backend or view may run a request on, as
- * `ctx.models.list` and `hearthscale/models/list` answer them: every
- * usable card of the kind and the task asked, in catalogue order, and
- * the app's choice of each kind, by kind word.
+ * The cards an app's backend or view may run a request on or install, as
+ * `ctx.models.list` and `hearthscale/models/list` answer them: every card
+ * of the kind, the task and the state asked, in catalogue order, the
+ * usable ones where no state is asked, and the app's choice of each
+ * kind, by kind word.
  */
 export interface ModelList {
   cards: ModelCard[];

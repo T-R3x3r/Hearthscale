@@ -711,6 +711,22 @@ impl Market {
         Ok(())
     }
 
+    /// The SHA-256 of the archive the catalogue lists for an app this
+    /// machine took from it, at the version given; none for an app placed
+    /// by hand, or a version the catalogue lists no more.
+    pub fn archive_of(&self, id: &str, version: &str) -> Option<String> {
+        let cache = self.cache();
+        if !cache.installed.iter().any(|i| i == id) {
+            return None;
+        }
+        cache.entries.iter().find_map(|e| match e {
+            MarketEntry::Package(p) if p.artifact.id == id && p.artifact.version == version => {
+                Some(p.artifact.sha256.clone())
+            }
+            _ => None,
+        })
+    }
+
     /// Forgets an id this machine took from the catalogue; the last one to
     /// go ends the periodic fetch.
     pub fn drop_installed(&self, id: &str) -> Result<(), String> {

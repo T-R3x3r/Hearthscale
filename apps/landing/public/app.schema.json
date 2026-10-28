@@ -501,6 +501,15 @@
       "properties": {
         "required": {
           "type": "boolean"
+        },
+        "tasks": {
+          "description": "The Hugging Face tasks the kind's card states, every one of them.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?!required$)[a-z][a-z0-9-]*$"
+          },
+          "minItems": 1
         }
       },
       "additionalProperties": false,

@@ -176,8 +176,12 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   lines.push(...inOrder(CORE_TOOL_WORDS, ofAgents('tool').map(coreName)));
 
   for (const model of values('models')) {
-    const [kind = '', required] = model.split(':');
-    lines.push(`${required ? 'Needs' : 'Uses'} ${article(kind)} ${kind} model`);
+    const [kind = '', flags = ''] = model.split(':');
+    const need = flags.split(',').filter(Boolean);
+    const tasks = need.filter((flag) => flag !== 'required');
+    lines.push(
+      `${need.includes('required') ? 'Needs' : 'Uses'} ${article(kind)} ${kind} model${tasks.length ? ` for ${listed(tasks)}` : ''}`,
+    );
   }
   lines.push(...inOrder(USES_WORDS, values('uses')));
   const providerName = (id: string) =>

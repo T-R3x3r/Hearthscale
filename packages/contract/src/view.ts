@@ -33,6 +33,7 @@
  * `annotations.audience` says.
  */
 import type {
+  CardState,
   CompletionDelta,
   CompletionRequest,
   DbChange,
@@ -821,12 +822,12 @@ export interface ViewExtensionMethods {
     result: Empty;
   };
   'hearthscale/models/cancel': { uses: 'models'; params: { stream: string }; result: Empty };
-  /** The usable cards of a kind and a Hugging Face task the app may name
-   *  as `model`, each with what it takes, and the app's choice of the
-   *  kind, or of each kind. */
+  /** The cards of a kind, a Hugging Face task and a state, the usable ones
+   *  the app may name as `model` unless another state is named, each with
+   *  what it takes, and the app's choice of the kind, or of each kind. */
   'hearthscale/models/list': {
     uses: 'models';
-    params: { kind?: ModelKind; task?: string };
+    params: { kind?: ModelKind; task?: string; state?: CardState };
     result: ModelList;
   };
   /** One job on the card `model` names, or else on the card the app runs

@@ -50,6 +50,9 @@ pub enum CoreAskKind {
     /// form of a new one.
     #[serde(rename = "account")]
     Account,
+    /// A model a backend asks a Hearthscale Server to install for it.
+    #[serde(rename = "model.install")]
+    ModelInstall,
 }
 
 /// An app's own question kind, `app:<id>/<kind>`.
@@ -180,6 +183,14 @@ pub struct AskFacts {
     /// name and its endpoint id.
     pub computer: Option<String>,
     pub endpoint_id: Option<String>,
+    /// On a `model.install` card: the model, by the name its Server shows
+    /// it under, and what it takes on that Server's disk once installed.
+    pub model: Option<String>,
+    pub size_bytes: Option<u64>,
+    /// On a `model.install` card: the Server on another computer that
+    /// installs the model once the person there approves; none for this
+    /// computer's own.
+    pub server: Option<String>,
 }
 
 #[skip_serializing_none]

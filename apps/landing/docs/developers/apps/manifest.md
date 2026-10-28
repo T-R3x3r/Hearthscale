@@ -99,14 +99,17 @@ letter or digit. Each agent accepts:
 Declare models used outside agent conversations, for example:
 
 ```json
-"models": { "image": { "required": true } }
+"models": { "image": { "required": true, "tasks": ["text-to-image"] } }
 ```
 
 Each key is a kind word, such as `chat`, `image`, `music`, `speech`,
 `transcription`, `embedding`, `rerank`, or any kind a runtime adds: a
 lowercase letter, then lowercase letters, digits and dashes.
 Each requires a `required` boolean and gets a settings row. Required models
-appear on the enable card and listing. See [Run models](/docs/developers/apps/models).
+appear on the enable card and listing. `tasks`, one or more Hugging Face
+task words, such as `text-to-image`, names what the kind's model must do:
+only a model whose card states every one of them suits the app. See
+[Run models](/docs/developers/apps/models#declare-the-kinds-the-app-runs).
 
 ## Tools the backend implements (`tools`) {#tools}
 

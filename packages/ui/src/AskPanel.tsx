@@ -16,6 +16,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import type { Ask, AskAnswer, AskFacts, AskOption } from '@hearthscale/contract';
 import { Button } from './Button.js';
 import { Card } from './Card.js';
+import { sizeWords } from './chat/tool-words.js';
 import { shortKey } from './EndpointId.js';
 import { AskForm } from './form/AskForm.js';
 import {
@@ -231,6 +232,8 @@ export function askTitle(ask: Ask, appName: string): string {
       return facts.certificate
         ? `Trust the certificate of ${facts.hosts?.[0] ?? 'a server'}?`
         : `Let ${appName} reach ${facts.hosts?.[0] ?? 'a server'}?`;
+    case 'model.install':
+      return `Install ${facts.model ?? 'a model'} for ${appName}?`;
     case 'terminal':
       return 'Use your own shell?';
     case 'sandbox.violation':
@@ -293,6 +296,18 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         <>
           {appName} wants to reach <Data>{facts.hosts?.[0] ?? ''}</Data> for this:{' '}
           {sentence(facts.purpose ?? '')}
+        </>
+      );
+    case 'model.install':
+      return facts.server ? (
+        <>
+          {appName} wants {facts.model} on {facts.server}, where it takes{' '}
+          {sizeWords(facts.sizeBytes ?? 0)}. It installs once the person there approves it.
+        </>
+      ) : (
+        <>
+          {appName} wants {facts.model} on this computer, where it takes{' '}
+          {sizeWords(facts.sizeBytes ?? 0)}.
         </>
       );
     case 'terminal':

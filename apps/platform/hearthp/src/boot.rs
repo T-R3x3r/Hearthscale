@@ -117,11 +117,7 @@ impl AppCatalogue for CatalogueApps {
             .filter(|record| record.state == AppState::Enabled)
             .map(|record| EnabledApp {
                 id: record.id,
-                kinds: record
-                    .manifest
-                    .models
-                    .map(|models| models.into_keys().collect())
-                    .unwrap_or_default(),
+                models: record.manifest.models.unwrap_or_default(),
                 agent: record.manifest.agent,
             })
             .collect()

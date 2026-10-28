@@ -13,7 +13,7 @@ use serde_with::skip_serializing_none;
 
 use crate::app::{JsonSchemaObject, Reasoning, Sampling, ToolVisibility};
 use crate::manifest::ChatIconRole;
-use crate::schema::True;
+use crate::schema::{JsNumber, True};
 use crate::session::{SessionRoot, ToolCall};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -76,6 +76,37 @@ pub struct CompletionFormat {
     pub schema: Map<String, Value>,
 }
 
+/// What a completion asks of the runtime beyond its sampling. Each option
+/// runs only on a card whose `options` names it.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompletionOptions {
+    /// The log probability of each token of the answer, on the text
+    /// frames.
+    pub logprobs: Option<bool>,
+    /// How many of the likeliest other tokens each token names, with
+    /// `logprobs`.
+    #[schemars(range(min = 0, max = 20))]
+    pub top_logprobs: Option<u32>,
+    /// Samples among this many likeliest tokens only; 0 turns it off.
+    pub top_k: Option<u32>,
+    /// Leaves out every token less likely than this share of the likeliest
+    /// one.
+    #[schemars(range(min = 0, max = 1))]
+    pub min_p: Option<JsNumber>,
+    /// A GBNF grammar the answer follows; a request with `format` names
+    /// none.
+    #[schemars(length(min = 1))]
+    pub grammar: Option<String>,
+    /// Texts that end the answer where it would write them.
+    #[schemars(length(min = 1), inner(length(min = 1)))]
+    pub stop: Option<Vec<String>>,
+    /// The sampler's seed: the same request with the same seed gives the
+    /// same answer as far as the runtime allows.
+    pub seed: Option<u32>,
+}
+
 /// The body of `POST /models/complete` and of one model call of a turn.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -100,6 +131,9 @@ pub struct CompletionRequest {
     /// A usable chat card an app's own completion runs on; absent, the
     /// card the app runs chat on. A turn's model call names none.
     pub model: Option<String>,
+    /// What an app's own completion asks of the runtime beyond its
+    /// sampling. A turn's model call names none.
+    pub options: Option<CompletionOptions>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

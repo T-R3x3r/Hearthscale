@@ -315,8 +315,17 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
         }
     }
     for (kind, need) in manifest.models.iter().flatten() {
-        let required = if need.required { ":required" } else { "" };
-        facts.push(format!("models:{}{required}", kind.as_str()));
+        let flags: Vec<&str> = need
+            .required
+            .then_some("required")
+            .into_iter()
+            .chain(need.tasks.iter().flatten().map(String::as_str))
+            .collect();
+        if flags.is_empty() {
+            facts.push(format!("models:{}", kind.as_str()));
+        } else {
+            facts.push(format!("models:{}:{}", kind.as_str(), flags.join(",")));
+        }
     }
     for tool in manifest.tools.iter().flatten() {
         facts.push(tool_fact(tool));

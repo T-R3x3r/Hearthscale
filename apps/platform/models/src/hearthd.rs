@@ -18,7 +18,7 @@ use authority::secrets::KeychainStore;
 use contract::app::ModelKind;
 use contract::models::{
     CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, JobSpec, MemoryPlan,
-    ModelCard, ModelIdentity, PlanState, RERANK, TRANSCRIPTION,
+    ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, TRANSCRIPTION,
 };
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
@@ -28,7 +28,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use crate::adapters::REACH_DEADLINE;
+use crate::adapters::{REACH_DEADLINE, options_of};
 use crate::openai::{Call, Endpoint, ModelError, SseFrames, body_json, send};
 use net::http::{Answer, transport_words};
 
@@ -191,6 +191,7 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
         cards.push(ModelCard {
             id: format!("{provider}/{}", row.id),
             jobs: jobs_of(row, &kind),
+            options: (kind == *CHAT).then(|| options_of(ProviderKind::Hearthd)),
             kind,
             provider: provider.to_string(),
             label: row.label.clone(),
@@ -320,6 +321,24 @@ pub struct Plan {
 #[derive(Deserialize)]
 pub struct PlanModel {
     pub id: String,
+}
+
+/// A plan as `POST /control/plans/prepare` answers it, as far as the
+/// platform reads it: its digest, the name the Server shows the model
+/// under, what it costs and where it stands.
+#[derive(Deserialize)]
+pub struct PreparedPlan {
+    pub digest: String,
+    pub label: String,
+    pub cost: PlanCost,
+    pub state: PlanState,
+}
+
+/// What a plan leaves on its Server's disk once complete.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanCost {
+    pub store_bytes: u64,
 }
 
 /// The plans this computer asked a Server for; none while it does not

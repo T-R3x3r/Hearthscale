@@ -1,6 +1,6 @@
 ---
 title: Run models
-description: Get completions from your app's chat model or one you name, list the models you can run, run image, music, speech, transcription and embedding jobs, and list the other enabled apps.
+description: Get completions from your app's chat model or one you name, list the models you can run, ask the user to install one, run image, music, speech, transcription and embedding jobs, and list the other enabled apps.
 ---
 
 Declare model requirements, not a specific model. `agent.model` covers
@@ -12,7 +12,7 @@ conversations; `models` covers direct backend requests.
 "models": {
   "chat": { "required": false },
   "embedding": { "required": true },
-  "image": { "required": false }
+  "image": { "required": false, "tasks": ["text-to-image"] }
 }
 ```
 
@@ -22,6 +22,13 @@ such as `embedding`, `image`, `music`, `speech`, `transcription`, or any
 kind a runtime adds. The shared index searches with the app's `embedding`
 and `rerank` models; see [Search text](/docs/developers/apps/search).
 `required: true` adds a model requirement to the enable card and listing.
+
+`tasks` names the Hugging Face tasks your app needs of the kind's model,
+such as `text-to-image` or `image-to-image`. A model suits the app only
+when its card states every one of them, so the pickers offer only those,
+and a model the user picked that states fewer is refused with the reason.
+A model whose provider states no tasks never suits a need that names
+some. The tasks show on the enable card and the listing with the kind.
 Declare the APIs you call:
 
 ```json title="app.json"
@@ -82,7 +89,7 @@ the user's default chat model or the recommended chat model. It ignores
 conversation selections and agent requirements, so it can differ from
 `effective('chat')`.
 
-Deltas contain `{ text, reasoning? }`. The final delta is
+Deltas contain `{ text, reasoning?, logprobs? }`. The final delta is
 `{ done: true, stop, usage?, toolCalls?, error? }`; `stop` is `end_turn`,
 `tool_calls`, `length`, `cancelled` or `error`. Failures arrive in that delta,
 not as rejected promises.
@@ -109,6 +116,39 @@ a calling turn's budget only when the tool function returns successfully.
 | `format`     | `{ name?, schema }`: asks for JSON that matches the schema. A runtime that cannot do this refuses with its own error.                                                                                                                                                                                                                                                                                                                                                                                  |
 | `context`    | The minimum context length your request needs, in tokens. A Hearthscale Server loads the model with at least this much, or refuses the request with an error before it runs. Other providers use the context they have.                                                                                                                                                                                                                                                                                |
 | `model`      | A chat model the user can run now, by its card id. Absent, the app's chat model runs it.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `options`    | What you ask of the runtime beyond `sampling`. See [completion options](#options).                                                                                                                                                                                                                                                                                                                                                                                                                     |
+
+### Completion options {#options}
+
+```javascript
+for await (const delta of ctx.models.complete({
+  messages: [{ role: 'user', content: 'Yes or no: is the sea salty?' }],
+  options: { logprobs: true, topLogprobs: 3, stop: ['\n'] },
+})) {
+  for (const token of delta.logprobs ?? []) console.log(token.token, token.logprob, token.top);
+}
+```
+
+| Option        | Value                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `logprobs`    | `true` puts the tokens of each text delta in its `logprobs`: `{ token, logprob, top }` for each token.                |
+| `topLogprobs` | 0 to 20, with `logprobs`: how many of the likeliest other tokens `top` lists for each token, as `{ token, logprob }`. |
+| `topK`        | Samples among this many likeliest tokens only; 0 turns it off.                                                        |
+| `minP`        | 0 to 1: leaves out every token less likely than this share of the likeliest one.                                      |
+| `grammar`     | A GBNF grammar the answer follows. A request with `format` names no grammar.                                          |
+| `stop`        | Texts that end the answer where it would write them.                                                                  |
+| `seed`        | The sampler's seed: the same request with the same seed gives the same answer, as far as the runtime allows.          |
+
+Each card states the options its provider reads in `options`. A request
+that names another is refused with the reason before it is sent: a
+backend gets that reason in the last delta, and a view's call rejects.
+
+| Provider                      | Options                                                                       |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| A Hearthscale Server          | `logprobs`, `topLogprobs`, `topK`, `minP`, `grammar`, `stop` and `seed`.      |
+| Ollama                        | `logprobs`, `topLogprobs`, `stop` and `seed`.                                 |
+| LM Studio                     | `topK`, `stop` and `seed`.                                                    |
+| An OpenAI-compatible endpoint | `logprobs`, `topLogprobs`, `stop` and `seed`, as OpenAI's API documents them. |
 
 ## List the models you can run {#list}
 
@@ -118,12 +158,16 @@ for (const card of cards) console.log(card.id, card.label, card.jobs?.image?.inp
 if (chosen.image?.card === null) console.log(chosen.image.reason);
 ```
 
-`ctx.models.list({ kind?, task? })` answers the models the user can run
-now, of the kind and the Hugging Face task you name, in the order of the
+`ctx.models.list({ kind?, task?, state? })` answers the models the user can
+run now, of the kind and the Hugging Face task you name, in the order of the
 user's catalogue, and `chosen`: the model your app runs each kind on when a
 request names none, as `effective` answers it, by kind. With `kind`,
 `chosen` holds that kind; without it, every kind there is a model of or an
-app needs. Each card has these fields:
+app needs. With `state`, it answers the models in that state instead:
+`absent` for the models a Hearthscale Server lists and does not hold yet,
+which you can [ask to install](#install), `downloading` for the ones on
+their way, and `unavailable` for the ones that cannot run on their
+computer now. Each card has these fields:
 
 | Field                          | Value                                                                                                                               |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -135,7 +179,34 @@ app needs. Each card has these fields:
 | `tasks`                        | Its Hugging Face task words, such as `text-to-image`, where its provider states them.                                               |
 | `vision`, `tools`, `reasoning` | Whether it reads pictures, takes tool definitions, and reasons before it answers.                                                   |
 | `jobs`                         | The job kinds it runs, each `{ input }`, the JSON Schema of the input. See [what a model takes](/docs/developers/apps/jobs#inputs). |
+| `options`                      | The [completion options](#options) a chat model takes.                                                                              |
+| `state`                        | `ready`, `absent`, `downloading` or `unavailable`.                                                                                  |
 | `memory`                       | What loading it takes now, where a Hearthscale Server plans it.                                                                     |
+
+## Ask the user to install a model {#install}
+
+```javascript
+const { cards } = await ctx.models.list({ kind: 'image', state: 'absent' });
+const allowed = await ctx.models.install(cards[0].id);
+```
+
+`ctx.models.install(card)` asks the user to install a model that a
+Hearthscale Server lists and does not hold yet, by its card id, from the
+tool a click in your view calls. Hearthscale shows a card at every
+permission level that names the model and what it takes on disk, because
+only the user decides what goes on their computer. It asks only inside a
+call that a user's click started; at other times the call is refused.
+
+`install` answers `true` when the user allowed it, and `false` when they
+declined. On this computer's Server the download starts at once. A Server
+on another computer installs the model once the person there approves it
+too: its window shows the request with your app's id and the model's kind,
+and until then the card stays `absent`. Follow the install with `list`:
+the card moves to `downloading`, then to `ready`, and your app can then run
+it. A model of another provider, one that is there or on its way, or a
+Server that does not answer or refuses the install, rejects with the
+reason. A model your app already asked for and the Server already took
+answers `true` without a card.
 
 ## Run a job
 
@@ -165,7 +236,9 @@ The submitting app also holds their assets until `ctx.assets.release`.
 
 Agents can use the core `generate` tool without a `models` block or `uses`
 entry. Its definition names the kinds and the input of each model the
-agent's app can run now, and a call may name the model.
+agent's app can run now, and a call may name the model. Its result gives
+the model the job's `data`, such as the seeds of its pictures or the
+segments of a transcript, as text beside the outputs.
 
 A job made in a conversation runs on the Server before the jobs apps make on
 their own.

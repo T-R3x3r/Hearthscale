@@ -15,9 +15,11 @@ import type {
   AppNotice,
   AppQuestion,
   CallContext,
+  CardState,
   ChatContentPart,
   ChatMessage,
   CompletionDelta,
+  CompletionOptions,
   CompletionRequest,
   CompletionStop,
   Content,
@@ -69,6 +71,7 @@ import type {
   SurfaceResult,
   TerminalFrame,
   TerminalSnapshot,
+  TokenLogprob,
   ToolAnswer,
   ToolCall,
   ToolDefinition,
@@ -86,9 +89,11 @@ export type {
   AppNotice,
   AppQuestion,
   CallContext,
+  CardState,
   ChatContentPart,
   ChatMessage,
   CompletionDelta,
+  CompletionOptions,
   CompletionRequest,
   CompletionStop,
   Content,
@@ -140,6 +145,7 @@ export type {
   SurfaceResult,
   TerminalFrame,
   TerminalSnapshot,
+  TokenLogprob,
   ToolAnswer,
   ToolCall,
   ToolDefinition,
@@ -527,13 +533,21 @@ export interface AppContext {
   models?: {
     /** One streaming completion on the usable chat card `model` names, or
      *  else on the card this app runs chat on, or the chat role; `format`
-     *  asks for JSON against a schema. A call inside a tool body counts
-     *  against the budget of the turn that made the call. */
+     *  asks for JSON against a schema, and `options` what the card's
+     *  `options` names. A call inside a tool body counts against the
+     *  budget of the turn that made the call. */
     complete(request: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionDelta>;
-    /** The usable cards of a kind and a Hugging Face task this app may
-     *  name as `model`, each with its abilities and the input of each job
-     *  kind it runs, and this app's choice of the kind, or of each kind. */
-    list(options?: { kind?: ModelKind; task?: string }): Promise<ModelList>;
+    /** The cards of a kind, a Hugging Face task and a state, the usable
+     *  ones this app may name as `model` unless another state is named,
+     *  each with its abilities and the input of each job kind it runs, and
+     *  this app's choice of the kind, or of each kind. */
+    list(options?: { kind?: ModelKind; task?: string; state?: CardState }): Promise<ModelList>;
+    /** Asks the person to install a card's model on its Hearthscale
+     *  Server, on a card at every level that names the model and its
+     *  size, only inside a call a person's press started. Answers whether
+     *  the person allowed it; a Server on another computer installs it
+     *  once the person there approves too. */
+    install(card: string): Promise<boolean>;
     /** The chat cards an app's sessions may run on: this app's, or
      *  another app's under the `sessions.create` grant. */
     for(app?: string): Promise<ModelListing[]>;

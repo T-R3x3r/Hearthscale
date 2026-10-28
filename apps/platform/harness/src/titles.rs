@@ -191,6 +191,7 @@ impl Harness {
             repeatable: None,
             context: None,
             model: None,
+            options: None,
         };
         let signal = CancellationToken::new();
         let deadline = signal.clone();

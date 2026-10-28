@@ -2376,6 +2376,7 @@ impl Harness {
                     repeatable: None,
                     context: asked_context(&card, &held),
                     model: None,
+                    options: None,
                 };
                 let request_leaf_seq = path.last().map_or(0, |e| e.seq);
 

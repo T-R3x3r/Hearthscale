@@ -209,18 +209,21 @@ Hidden entries start with `.` or have the Windows hidden attribute.
 
 ## Models (`models`) {#models}
 
-| Method                        | Params                | Result                         |
-| ----------------------------- | --------------------- | ------------------------------ |
-| `hearthscale/models/complete` | `{ stream, request }` | `{}` once the stream has ended |
-| `hearthscale/models/cancel`   | `{ stream }`          | `{}`                           |
-| `hearthscale/models/list`     | `{ kind?, task? }`    | `{ cards, chosen }`            |
+| Method                        | Params                     | Result                         |
+| ----------------------------- | -------------------------- | ------------------------------ |
+| `hearthscale/models/complete` | `{ stream, request }`      | `{}` once the stream has ended |
+| `hearthscale/models/cancel`   | `{ stream }`               | `{}`                           |
+| `hearthscale/models/list`     | `{ kind?, task?, state? }` | `{ cards, chosen }`            |
 
 Use a unique `stream` per active completion. Requests match
-`ctx.models.complete`, `model` included; deltas arrive through
-`hearthscale/models/delta` (`{ stream, delta }`). Reusing an active stream
-fails. `hearthscale/models/list` answers as
+`ctx.models.complete`, `model` and `options` included; deltas arrive through
+`hearthscale/models/delta` (`{ stream, delta }`), with `logprobs` when the
+request asks for them. Reusing an active stream fails, and options the model
+does not take reject the call. `hearthscale/models/list` answers as
 [`ctx.models.list`](/docs/developers/apps/models#list) does, for the view's
-own app. `models` also enables MCP `sampling/createMessage`.
+own app. A view has no install method: a click in it calls a tool of its
+backend, which [asks the user to install](/docs/developers/apps/models#install).
+`models` also enables MCP `sampling/createMessage`.
 
 ## Jobs (`jobs`) {#jobs}
 

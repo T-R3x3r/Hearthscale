@@ -16,10 +16,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use authority::secrets::KeychainStore;
-use contract::app::{AgentDefinition, ModelKind};
+use contract::app::{AgentDefinition, ModelKind, ModelNeed};
 use contract::models::{
-    CHAT, CompletionDelta, EMBEDDING, EffectiveModel, Job, ModelCard, ModelList, Priority, RERANK,
+    CHAT, CardState, CompletionDelta, EMBEDDING, EffectiveModel, Job, ModelCard, ModelList,
+    Priority, RERANK,
 };
+use indexmap::IndexMap;
 use ports::{CancellationToken, Log};
 use serde_json::Value;
 use store::assets::AssetStore;
@@ -31,7 +33,8 @@ pub use jobs::{JobOrder, Saved};
 pub use listen::Tell;
 pub use openai::SseFrames;
 pub use registry::Emit;
-pub use routes::{completion_of, pictures_of, routes};
+pub use registry::InstallCard;
+pub use routes::{completion_of, options_refusal, pictures_of, routes};
 
 use crate::jobs::Jobs;
 use crate::registry::{Registry, RegistryOptions};
@@ -64,11 +67,12 @@ impl JobRefusal {
 }
 
 /// An enabled app as the registry reads it: the agent a session of it
-/// runs, and the kinds of model its manifest names.
+/// runs, and the kinds of model its manifest names with what it needs of
+/// each.
 pub struct EnabledApp {
     pub id: String,
     pub agent: Option<AgentDefinition>,
-    pub kinds: Vec<ModelKind>,
+    pub models: IndexMap<ModelKind, ModelNeed>,
 }
 
 /// What the registry reads of the apps: which are enabled, the agent a
@@ -76,6 +80,11 @@ pub struct EnabledApp {
 pub trait AppCatalogue: Send + Sync {
     /// Every enabled app, in id order.
     fn enabled(&self) -> Vec<EnabledApp>;
+}
+
+/// The state a word names, as a card states it; none for another word.
+pub fn state_of(word: &str) -> Option<CardState> {
+    serde_json::from_value(Value::String(word.to_string())).ok()
 }
 
 pub struct ModelsOptions {
@@ -116,6 +125,7 @@ impl Models {
             inference_root: options.inference_root,
             secrets: options.secrets,
             assets: options.assets.clone(),
+            apps: options.apps.clone(),
             emit: options.emit.clone(),
         })
         .await?;
@@ -190,18 +200,57 @@ impl Models {
         self.registry.card_named(Some(app), CHAT, model)
     }
 
-    /// The usable cards of a kind and a task an enabled app may run a
-    /// request on, and the app's choice of the kind, or of each kind; the
-    /// refusal in words for an app that is not enabled.
+    /// The cards of a kind, a task and a state an enabled app may run a
+    /// request on or install, the usable ones for `ready`, and the app's
+    /// choice of the kind, or of each kind; the refusal in words for an
+    /// app that is not enabled.
     pub fn list(
         &self,
         app: &str,
         kind: Option<&str>,
         task: Option<&str>,
+        state: CardState,
     ) -> Result<ModelList, String> {
         let enabled = self.apps.enabled().into_iter().find(|a| a.id == app);
         let app = enabled.ok_or_else(|| format!("no enabled app \"{app}\""))?;
-        Ok(self.registry.list(&app, kind, task))
+        Ok(self.registry.list(&app, kind, task, state))
+    }
+
+    /// Installs a card's model on its Hearthscale Server for an app, in the
+    /// slot of the card's kind, once `ask` answers that the person allowed
+    /// it: the Server plans the install first, without writing a byte, and
+    /// `ask` shows what the plan names. This computer's Server starts it at
+    /// once, since the person's yes is this computer's approval; a Server
+    /// on another computer installs it once the person there approves. A
+    /// plan the Server already holds as asked, under way or done answers
+    /// that it is allowed without asking again. Answers whether the person
+    /// allowed it; a card that cannot be installed, or a Server that
+    /// refuses, is refused in words.
+    pub async fn install<Asked>(
+        &self,
+        app: &str,
+        card: &str,
+        artifact: Option<String>,
+        ask: impl FnOnce(InstallCard) -> Asked,
+    ) -> Result<bool, String>
+    where
+        Asked: std::future::Future<Output = bool>,
+    {
+        let plan = self.registry.prepare_install(app, card, artifact).await?;
+        if !plan.prepared() {
+            return Ok(true);
+        }
+        let allowed = ask(plan.card()).await;
+        if allowed {
+            self.registry.commit_install(&plan).await?;
+        } else if let Err(words) = self.registry.discard_install(&plan).await {
+            self.log.write(
+                "models",
+                ports::LogLevel::Warn,
+                &format!("a declined install of {card} stays planned until it expires: {words}"),
+            );
+        }
+        Ok(allowed)
     }
 
     /// One streamed completion of a request in the wire's shape on a card:

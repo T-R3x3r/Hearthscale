@@ -297,6 +297,7 @@ function buildContext(params) {
     ctx.models = {
       complete: (request, signal) => completion(request, signal),
       list: (options) => rpc('models.list', options ?? {}),
+      install: (card) => rpc('models.install', { card }),
       for: (app) => rpc('models.for', app ? { app } : {}),
       effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
       listen: async (options) => {

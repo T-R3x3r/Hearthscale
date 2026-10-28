@@ -122,11 +122,14 @@ pub struct Made {
     pub text: Option<String>,
 }
 
-/// What a job made, and the name of the model that made it.
+/// What a job made, what it states beside its outputs, such as the seeds
+/// of its pictures or the times of a transcript's segments, and the name
+/// of the model that made it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Generated {
     pub label: String,
     pub made: Vec<Made>,
+    pub data: Option<Map<String, Value>>,
 }
 
 #[async_trait]

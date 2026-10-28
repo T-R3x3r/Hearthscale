@@ -146,6 +146,7 @@ impl Reviewer {
             repeatable: Some(True),
             context: None,
             model: None,
+            options: None,
         };
         let reply = match self.once(&card, &request, signal).await {
             Ok(reply) => reply,
