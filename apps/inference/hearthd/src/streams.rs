@@ -143,6 +143,9 @@ enum Hearing {
 }
 
 struct Stream {
+    /// Who opened the stream, as the channel names it; its transcription
+    /// jobs are that requester's.
+    requester: String,
     model: String,
     language: Option<String>,
     pauses: bool,
@@ -247,6 +250,7 @@ fn wav_of(samples: &[i16]) -> Vec<u8> {
 async fn transcribe(state: &SharedState, stream: &Stream, samples: &[i16]) -> Result<String> {
     let id = crate::audio::submit_transcription(
         state,
+        &stream.requester,
         &stream.model,
         Priority::Interactive,
         wav_of(samples),
@@ -507,6 +511,7 @@ async fn streams(state: &SharedState, model: &ModelRecord) -> Result<bool> {
 
 async fn open(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<crate::server::Peer>>,
     Json(request): Json<TranscriptionStreamOpen>,
 ) -> Response {
     let usable = {
@@ -548,6 +553,7 @@ async fn open(
     state.streams.held().insert(
         id.clone(),
         Arc::new(Stream {
+            requester: crate::server::principal_of(&peer).0.to_owned(),
             model: model.id,
             language,
             pauses: request.pauses,

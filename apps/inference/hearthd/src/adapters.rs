@@ -40,8 +40,10 @@ impl Published {
 /// model runs no job of that kind.
 type Input = fn(&ModelRecord, &Published) -> Option<Value>;
 
-/// Queues a job of an input that fits the model's schema.
-type Queue = for<'a> fn(&'a SharedState, &'a str, Value, Priority) -> BoxFuture<'a, Result<String>>;
+/// Queues a job of an input that fits the model's schema, for the
+/// requester the channel names.
+type Queue =
+    for<'a> fn(&'a SharedState, &'a str, &'a str, Value, Priority) -> BoxFuture<'a, Result<String>>;
 
 pub struct Adapter {
     kind: Kind,
@@ -83,10 +85,11 @@ pub fn jobs(model: &ModelRecord, published: &Published) -> BTreeMap<String, JobS
         .collect()
 }
 
-/// Queues a job of a kind on a model, once its input fits the schema the
-/// model lists for that kind, and answers the job's id.
+/// Queues a job of a kind on a model for a requester, once its input fits
+/// the schema the model lists for that kind, and answers the job's id.
 pub async fn submit(
     state: &SharedState,
+    requester: &str,
     kind: &str,
     model_id: &str,
     input: Value,
@@ -103,7 +106,7 @@ pub async fn submit(
     let schema = (adapter.input)(&model, &published)
         .ok_or_else(|| invalid(format!("{} runs no {kind} jobs", state.label(&model))))?;
     check(&schema, &input, kind)?;
-    (adapter.queue)(state, model_id, input, priority).await
+    (adapter.queue)(state, requester, model_id, input, priority).await
 }
 
 /// Refuses an input that does not fit its schema, naming up to five of

@@ -110,6 +110,8 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/plans/{digest}/cancel", post(local_plans_cancel))
         .route("/local/plans/{digest}/deny", post(local_plans_deny))
         .route("/local/plans/{digest}", delete(local_plans_discard))
+        .route("/local/renders", get(local_renders))
+        .route("/local/renders/{job_id}/cancel", post(local_render_cancel))
         .route("/local/models/load", post(local_models_load))
         .route("/local/models/installed", get(local_models_installed))
         .route("/local/models/unload", post(local_models_unload))
@@ -262,15 +264,17 @@ fn sse_of<T: serde::Serialize + Clone + Send + 'static>(
         .into_response()
 }
 
-/// The contract stream. A plan's frame reaches the requester that made
-/// the plan and nobody else, so a peer learns nothing of another's work.
+/// The contract stream. A plan's frame and a render job's reach the
+/// requester that made the plan or asked for the job and nobody else, so
+/// a peer learns nothing of another's work.
 async fn control_events(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
 ) -> Response {
     let principal = principal_of(&peer).0.to_owned();
     sse_of(state.events.control.subscribe(), move |event| match event {
-        ControlEvent::PlanChanged { requester, .. } => *requester == principal,
+        ControlEvent::PlanChanged { requester, .. }
+        | ControlEvent::RenderProgress { requester, .. } => *requester == principal,
         _ => true,
     })
 }
@@ -967,14 +971,24 @@ struct ImageRequest {
 /// the request's fields, with no model named the first downloaded image
 /// model's. The render runs from the queue, `/control/renders/:jobId`
 /// carries its state and `/control/renders/:jobId/outputs/0` its image.
-async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>) -> Response {
-    match image_job(&state, req).await {
+async fn images(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    Json(req): Json<ImageRequest>,
+) -> Response {
+    match image_job(&state, principal_of(&peer).0, req).await {
         Ok(job_id) => Json(json!({ "jobId": job_id })).into_response(),
         Err(e) => refuse(e),
     }
 }
 
-async fn image_job(state: &SharedState, req: ImageRequest) -> anyhow::Result<String> {
+/// An image job of an images request. A negative seed draws a new one, in
+/// the place of the seed the model's settings save.
+async fn image_job(
+    state: &SharedState,
+    requester: &str,
+    req: ImageRequest,
+) -> anyhow::Result<String> {
     let model = match req.model {
         Some(id) => id,
         None => {
@@ -999,7 +1013,18 @@ async fn image_job(state: &SharedState, req: ImageRequest) -> anyhow::Result<Str
     for (field, value) in [
         ("negativePrompt", req.negative_prompt.map(|v| json!(v))),
         ("steps", req.steps.map(|v| json!(v))),
-        ("seed", req.seed.filter(|seed| *seed >= 0).map(|v| json!(v))),
+        (
+            "seed",
+            req.seed
+                .map(|seed| {
+                    if seed < 0 {
+                        crate::sd::drawn_seed()
+                    } else {
+                        seed
+                    }
+                })
+                .map(|v| json!(v)),
+        ),
         ("guidance", req.cfg_scale.map(|v| json!(v))),
         ("sampler", req.sampler.map(|v| json!(v))),
         ("scheduler", req.scheduler.map(|v| json!(v))),
@@ -1010,6 +1035,7 @@ async fn image_job(state: &SharedState, req: ImageRequest) -> anyhow::Result<Str
     }
     crate::adapters::submit(
         state,
+        requester,
         "image",
         &model,
         serde_json::Value::Object(input),
@@ -1036,8 +1062,10 @@ async fn render_submit(
             ))
         }
     };
+    let (principal, kind) = principal_of(&peer);
     let submitted = crate::adapters::submit(
         &state,
+        principal,
         &request.kind,
         &request.model,
         request.input,
@@ -1046,7 +1074,6 @@ async fn render_submit(
     .await;
     match submitted {
         Ok(job_id) => {
-            let (principal, kind) = principal_of(&peer);
             state.note_surface(principal, kind, &request.model);
             Json(json!({ "jobId": job_id })).into_response()
         }
@@ -1054,23 +1081,42 @@ async fn render_submit(
     }
 }
 
-/// Every render that has not ended.
-async fn render_list(State(state): State<SharedState>) -> Response {
-    Json(state.renders.active()).into_response()
+/// The caller's renders that have not ended.
+async fn render_list(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+) -> Response {
+    Json(state.renders.active(Some(principal_of(&peer).0))).into_response()
+}
+
+/// Every render that has not ended, whoever asked for it, for the
+/// Server's own window.
+async fn local_renders(State(state): State<SharedState>) -> Response {
+    Json(state.renders.active(None)).into_response()
+}
+
+/// The refusal of a render the caller did not ask for, or that is not
+/// held.
+fn no_render(job_id: &str) -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        fail("invalid_request", format!("no render {job_id}")),
+    )
 }
 
 /// A render job's state.
 async fn render_status(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path(job_id): axum::extract::Path<String>,
 ) -> Response {
     let jobs = state.renders.jobs.lock().unwrap();
-    match jobs.get(&job_id) {
+    match jobs
+        .get(&job_id)
+        .filter(|job| job.requester == principal_of(&peer).0)
+    {
         Some(job) => Json(&job.state).into_response(),
-        None => error(
-            StatusCode::NOT_FOUND,
-            fail("invalid_request", format!("no render {job_id}")),
-        ),
+        None => no_render(&job_id),
     }
 }
 
@@ -1078,14 +1124,15 @@ async fn render_status(
 /// type.
 async fn render_output(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path((job_id, index)): axum::extract::Path<(String, usize)>,
 ) -> Response {
     let mut jobs = state.renders.jobs.lock().unwrap();
-    let Some(job) = jobs.get_mut(&job_id) else {
-        return error(
-            StatusCode::NOT_FOUND,
-            fail("invalid_request", format!("no render {job_id}")),
-        );
+    let Some(job) = jobs
+        .get_mut(&job_id)
+        .filter(|job| job.requester == principal_of(&peer).0)
+    else {
+        return no_render(&job_id);
     };
     let media_type = match &job.state {
         crate::render::JobState::Completed { outputs, .. } => match outputs.get(index) {
@@ -1150,14 +1197,15 @@ async fn render_output(
 /// The latest preview picture of a running render job, as its media type.
 async fn render_preview(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path(job_id): axum::extract::Path<String>,
 ) -> Response {
     let jobs = state.renders.jobs.lock().unwrap();
-    let Some(job) = jobs.get(&job_id) else {
-        return error(
-            StatusCode::NOT_FOUND,
-            fail("invalid_request", format!("no render {job_id}")),
-        );
+    let Some(job) = jobs
+        .get(&job_id)
+        .filter(|job| job.requester == principal_of(&peer).0)
+    else {
+        return no_render(&job_id);
     };
     match &job.preview {
         Some((media_type, bytes)) => (
@@ -1178,16 +1226,37 @@ async fn render_preview(
     }
 }
 
+/// Cancels a render job the caller asked for.
 async fn render_cancel(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    axum::extract::Path(job_id): axum::extract::Path<String>,
+) -> Response {
+    let asked = state
+        .renders
+        .jobs
+        .lock()
+        .unwrap()
+        .get(&job_id)
+        .is_some_and(|job| job.requester == principal_of(&peer).0);
+    if !asked {
+        return no_render(&job_id);
+    }
+    cancelled(&state, &job_id)
+}
+
+/// Cancels any render job, for the Server's own window.
+async fn local_render_cancel(
     State(state): State<SharedState>,
     axum::extract::Path(job_id): axum::extract::Path<String>,
 ) -> Response {
-    match state.renders.cancel(&job_id) {
+    cancelled(&state, &job_id)
+}
+
+fn cancelled(state: &SharedState, job_id: &str) -> Response {
+    match state.renders.cancel(job_id) {
         Some(cancelled) => Json(json!({ "cancelled": cancelled })).into_response(),
-        None => error(
-            StatusCode::NOT_FOUND,
-            fail("invalid_request", format!("no render {job_id}")),
-        ),
+        None => no_render(job_id),
     }
 }
 
@@ -1927,7 +1996,7 @@ async fn local_settings_patch(
             }
         }
     }
-    if previous.render_mode != merged.render_mode && !state.renders.active().is_empty() {
+    if previous.render_mode != merged.render_mode && !state.renders.active(None).is_empty() {
         return error(
             StatusCode::CONFLICT,
             fail(

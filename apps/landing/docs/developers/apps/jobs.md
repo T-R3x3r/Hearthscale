@@ -37,10 +37,11 @@ A request has these fields:
 | `model` | A model the user can run now, by its card id, such as one [`ctx.models.list`](/docs/developers/apps/models#list) answers. Absent, the model set for the kind runs it. |
 | `save`  | `{ root, path }`: a folder of one of your app's writable mounts the outputs are written to. Absent, the outputs are assets.                                           |
 
-`submit` returns `{ id, kind, model, status: 'queued', submittedAt }`, or
-rejects with the reason in words: no model of the kind can run, the model
-you named is of another kind or cannot run now, or the input does not match
-what the model takes. See [model selection](/docs/developers/apps/models#effective).
+`submit` returns the [job's record](#follow-it) with `status: 'queued'`,
+or rejects with the reason in words: no model of the kind can run, the
+model you named is of another kind or cannot run now, the input does not
+match what the model takes, or `save` does not name a folder your app may
+write. See [model selection](/docs/developers/apps/models#effective).
 
 ## What a model takes {#inputs}
 
@@ -80,20 +81,28 @@ const stop = ctx.jobs.on('progress', (job) => {
 ```
 
 Subscribe to progress, then read `get(id)` to catch jobs that already finished.
-`cancel(id)` stops queued or running jobs.
+`cancel(id)` stops queued or running jobs. A job whose outputs are being
+kept when the cancel arrives completes with them.
 
-| Field        | Value                                                                                                                                                                                   |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`      | The model that runs it, by card id.                                                                                                                                                     |
-| `status`     | `queued`, `running`, `completed`, `failed` or `cancelled`.                                                                                                                              |
-| `progress`   | While it runs: `fraction`, the share done; `phase`, the step it is on in the runtime's words; and `preview`, the asset of the latest picture of the work, where the runtime makes them. |
-| `waiting`    | Why a running job has not started on its machine, such as busy models holding the memory it needs.                                                                                      |
-| `outputs`    | What it made: `{ name, mediaType, asset }` for each output, or `{ name, mediaType, path }` for one written to `save`.                                                                   |
-| `data`       | What the job states beside its outputs, such as `seeds` or `segments`.                                                                                                                  |
-| `error`      | Why it failed.                                                                                                                                                                          |
-| `finishedAt` | When it ended.                                                                                                                                                                          |
-| `session`    | The conversation it belongs to, if a tool's function submitted it.                                                                                                                      |
-| `callId`     | The tool call that submitted it, if a tool's function submitted it.                                                                                                                     |
+A job's record has these fields:
+
+| Field         | Value                                                                                                                                                                                   |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | The job's id.                                                                                                                                                                           |
+| `kind`        | The kind word it runs.                                                                                                                                                                  |
+| `app`         | The app that submitted it.                                                                                                                                                              |
+| `session`     | The conversation it belongs to, if a tool's function submitted it.                                                                                                                      |
+| `callId`      | The tool call that submitted it, if a tool's function submitted it.                                                                                                                     |
+| `model`       | The model that runs it, by card id.                                                                                                                                                     |
+| `priority`    | `interactive` for a job the user waits on, submitted inside a tool call of the user's turn or from a view; `batch` for one your backend submits on its own. Interactive jobs run first. |
+| `status`      | `queued`, `running`, `completed`, `failed` or `cancelled`.                                                                                                                              |
+| `submittedAt` | When it was submitted.                                                                                                                                                                  |
+| `waiting`     | Why a running job has not started on its machine, such as busy models holding the memory it needs.                                                                                      |
+| `progress`    | While it runs: `fraction`, the share done; `phase`, the step it is on in the runtime's words; and `preview`, the asset of the latest picture of the work, where the runtime makes them. |
+| `outputs`     | What it made: `{ name, mediaType, asset }` for each output, or `{ name, mediaType, path }` for one written to `save`.                                                                   |
+| `data`        | What the job states beside its outputs, such as `seeds` or `segments`.                                                                                                                  |
+| `error`       | Why it failed.                                                                                                                                                                          |
+| `finishedAt`  | When it ended.                                                                                                                                                                          |
 
 A preview asset lasts until the next preview or the end of the job: show
 it while the job runs, and the outputs once it ends.
@@ -126,6 +135,7 @@ holds the assets until released. Jobs outside tool calls belong to the app.
 
 With `save`, each output is written into the folder under its name, and
 replaces a file of that name; the folder is made if it does not exist.
+`path` names a folder: a file there, or a mount of one file, is refused.
 The output then carries `path`, its path inside the mount, instead of
 `asset`:
 
@@ -140,7 +150,10 @@ const job = await ctx.jobs.submit({
 
 `save` follows the rule of [`ctx.fs.write`](/docs/developers/apps/files):
 your app's `data` mount takes it from any call, and another writable mount
-only inside a tool declared `mutating`.
+only inside a tool declared `mutating`. The folder is checked when the job
+is submitted and again when its outputs are written: if the user took the
+folder back, or a link in it now leads outside the mount, the job fails.
+A job that fails keeps none of its outputs.
 
 ## Run jobs from a view
 

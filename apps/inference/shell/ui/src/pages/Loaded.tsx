@@ -234,7 +234,7 @@ export function LoadedPage({
                     <SettingsButton
                       disabled={pending !== null}
                       onClick={() =>
-                        void run(render.jobId, `/control/renders/${render.jobId}/cancel`)
+                        void run(render.jobId, `/local/renders/${render.jobId}/cancel`)
                       }
                     >
                       Cancel

@@ -361,11 +361,15 @@ pub enum ControlEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         waiting: Option<String>,
     },
+    /// A render job moved. The frame reaches only the requester that
+    /// asked for the job.
     #[serde(rename = "render/progress", rename_all = "camelCase")]
     RenderProgress {
         job_id: String,
         #[serde(flatten)]
         state: crate::render::JobState,
+        #[serde(skip)]
+        requester: String,
     },
     #[serde(rename = "engine/state")]
     EngineState { engines: Vec<EngineState> },

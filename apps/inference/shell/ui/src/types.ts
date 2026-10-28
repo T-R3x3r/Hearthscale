@@ -72,7 +72,7 @@ export interface EngineSet {
   forks: Record<string, string[]>;
 }
 
-/** A media job that has not ended, as `GET /control/renders` lists it.
+/** A media job that has not ended, as `GET /local/renders` lists it.
  *  `prompt` is the prompt, the text to speak, or the length of the audio
  *  to transcribe. `memory` is the plan the memory broker weighed once the
  *  job reached the head of its lane. */

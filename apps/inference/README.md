@@ -263,7 +263,11 @@ an adapter of `adapters.rs`: the JSON Schema of its input on each model,
 which `/control/models` lists in the model's `jobs` and a submit is
 checked against, and the job it queues; on each lane
 the interactive jobs, which the OpenAI routes and a request that says so
-make, run before the batch. `streams.rs` serves the transcription streams
+make, run before the batch. A media job, like a plan, is its requester's:
+`/control/renders` and the `render/progress` frame show a job only to the
+peer, or to loopback, that asked for it, a revoked peer's jobs are
+cancelled, and `/local/renders` lists and cancels every job for the
+Server's window. `streams.rs` serves the transcription streams
 under `/v1/audio/transcriptions/streams`: on a model that does not stream,
 it cuts the sound it takes at pauses and runs each segment as an
 interactive job. The local

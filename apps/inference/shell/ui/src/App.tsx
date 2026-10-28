@@ -184,7 +184,7 @@ export function App() {
         get<SurfaceRow[]>('/local/surfaces'),
         get<Account>('/local/account'),
         get<EngineSet>('/local/engines'),
-        get<RenderRow[]>('/control/renders'),
+        get<RenderRow[]>('/local/renders'),
         get<DaemonSettings>('/local/settings'),
         get<LibraryFiles>('/local/models/installed'),
         get<{ plans: InstallPlan[] }>('/local/plans'),

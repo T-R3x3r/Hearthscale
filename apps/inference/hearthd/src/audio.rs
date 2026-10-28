@@ -124,13 +124,17 @@ struct SpeechJob {
 
 pub fn speech_queue<'a>(
     state: &'a SharedState,
+    requester: &'a str,
     model: &'a str,
     input: Value,
     priority: Priority,
 ) -> BoxFuture<'a, Result<String>> {
     Box::pin(async move {
         let job: SpeechJob = typed(input)?;
-        submit_speech(state, model, priority, job.text, job.voice, job.speed).await
+        submit_speech(
+            state, requester, model, priority, job.text, job.voice, job.speed,
+        )
+        .await
     })
 }
 
@@ -138,6 +142,7 @@ pub fn speech_queue<'a>(
 /// and the speed the request names over them.
 pub async fn submit_speech(
     state: &SharedState,
+    requester: &str,
     model_id: &str,
     priority: Priority,
     text: String,
@@ -163,9 +168,13 @@ pub async fn submit_speech(
         config.speed = Some(speed);
     }
     config.validate()?;
-    state
-        .renders
-        .submit(Job::new(model.id, text, Input::Speech { config }, priority))
+    state.renders.submit(Job::new(
+        requester,
+        model.id,
+        text,
+        Input::Speech { config },
+        priority,
+    ))
 }
 
 /// The runtimes a transcription model runs on.
@@ -201,13 +210,22 @@ struct TranscriptionJob {
 
 pub fn transcription_queue<'a>(
     state: &'a SharedState,
+    requester: &'a str,
     model: &'a str,
     input: Value,
     priority: Priority,
 ) -> BoxFuture<'a, Result<String>> {
     Box::pin(async move {
         let job: TranscriptionJob = typed(input)?;
-        submit_transcription(state, model, priority, job.audio.bytes()?, job.language).await
+        submit_transcription(
+            state,
+            requester,
+            model,
+            priority,
+            job.audio.bytes()?,
+            job.language,
+        )
+        .await
     })
 }
 
@@ -227,6 +245,7 @@ pub fn transcriber(state: &SharedState, model_id: &str) -> Result<ModelRecord> {
 /// language the request names over them.
 pub async fn submit_transcription(
     state: &SharedState,
+    requester: &str,
     model_id: &str,
     priority: Priority,
     wav: Vec<u8>,
@@ -242,6 +261,7 @@ pub async fn submit_transcription(
     config.validate()?;
     let seconds = seconds.round() as u64;
     state.renders.submit(Job::new(
+        requester,
         model.id,
         format!("{}:{:02} of audio", seconds / 60, seconds % 60),
         Input::Transcription {
@@ -309,15 +329,16 @@ async fn transcription(
     }
     let audio = audio.ok_or_else(|| invalid("a WAV file is required"))?;
     let model_id = model_id.ok_or_else(|| invalid("model is required"))?;
+    let (principal, kind) = principal_of(&peer);
     let id = submit_transcription(
         state,
+        principal,
         &model_id,
         Priority::Interactive,
         audio.to_vec(),
         language,
     )
     .await?;
-    let (principal, kind) = principal_of(&peer);
     state.note_surface(principal, kind, &model_id);
     String::from_utf8(crate::render::output(state, id).await?)
         .context("the transcript is not UTF-8 text")
@@ -385,6 +406,7 @@ async fn synthesize(
         }
         crate::music::submit(
             state,
+            principal,
             &request.model,
             Priority::Interactive,
             request.input,
@@ -419,6 +441,7 @@ async fn synthesize(
             .transpose()?;
         submit_speech(
             state,
+            principal,
             &request.model,
             Priority::Interactive,
             request.input,

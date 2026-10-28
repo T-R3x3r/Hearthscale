@@ -142,6 +142,7 @@ struct MusicJob {
 
 pub fn queue<'a>(
     state: &'a SharedState,
+    requester: &'a str,
     model: &'a str,
     input: Value,
     priority: Priority,
@@ -150,6 +151,7 @@ pub fn queue<'a>(
         let job: MusicJob = typed(input)?;
         submit(
             state,
+            requester,
             model,
             priority,
             job.lyrics.unwrap_or_default(),
@@ -166,6 +168,7 @@ pub fn queue<'a>(
 
 pub async fn submit(
     state: &SharedState,
+    requester: &str,
     model_id: &str,
     priority: Priority,
     lyrics: String,
@@ -214,6 +217,7 @@ pub async fn submit(
         let config = state.resolved_settings(&model).music.with(&config);
         config.validate()?;
         state.renders.submit(Job::new(
+            requester,
             model.id,
             instructions,
             Input::Music { lyrics, config },

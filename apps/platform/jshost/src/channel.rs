@@ -6,7 +6,7 @@
 //! assets are ids the app holds, and the relay carries every byte out.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use apps::capabilities::Capabilities;
 use apps::catalogue::Catalogue;
@@ -26,6 +26,7 @@ use contract::backend::{
     AppListing, IndexDocument, ModelListing, NoticeAction, NoticeOpen, OpenedSession,
     ProjectListing, SessionListing,
 };
+use contract::catalogue::Mount;
 use contract::connectors::SchemedIcon;
 use contract::events::{NoticeButton, PlatformEvent};
 use contract::models::{CardState, CompletionDelta, CompletionStop, Priority};
@@ -377,13 +378,19 @@ fn signal_of(running: &Running, call: Option<&RunningCall>) -> CancellationToken
     call.map_or_else(|| running.ended_token(), |call| call.signal.clone())
 }
 
-/// The absolute path a mount handle and a path name, confined. A mount of
-/// one file holds that file, named by its base name, "." or "".
+/// The absolute path a mount handle and a path name, confined to the
+/// backend's mounts.
 fn in_mount(running: &Running, params: &Value, write: bool) -> Result<PathBuf, String> {
+    in_mounts(&running.mounts, params, write)
+}
+
+/// The absolute path a mount handle and a path name, confined to one of
+/// these mounts. A mount of one file holds that file, named by its base
+/// name, "." or "".
+fn in_mounts(mounts: &[Mount], params: &Value, write: bool) -> Result<PathBuf, String> {
     let root = str_of(params, "root")?;
     let path = params.get("path").and_then(Value::as_str).unwrap_or("");
-    let mount = running
-        .mounts
+    let mount = mounts
         .iter()
         .find(|m| m.handle == root)
         .ok_or_else(|| format!("\"{root}\" is not a mount of this app"))?;
@@ -406,6 +413,34 @@ fn in_mount(running: &Running, params: &Value, write: bool) -> Result<PathBuf, S
         return Err(format!("\"{path}\" leaves the mount"));
     }
     Ok(target)
+}
+
+/// The folder a job's `save` names, inside one of these mounts that the
+/// app may write. A file there is refused: the outputs go into a folder.
+fn save_folder(mounts: &[Mount], save: &Value) -> Result<PathBuf, String> {
+    let folder = in_mounts(mounts, save, true)?;
+    if std::fs::metadata(&folder).is_ok_and(|m| !m.is_dir()) {
+        let path = str_of(save, "path")?;
+        let named = if path.is_empty() {
+            str_of(save, "root")?
+        } else {
+            path
+        };
+        return Err(format!("\"{named}\" is a file, and save names a folder"));
+    }
+    Ok(folder)
+}
+
+/// The folder a job's `save` names as the app's mounts stand when the job
+/// writes its outputs, made where it is missing and checked again once
+/// made: a grant that went, or a link put in the folder's place while the
+/// job ran, refuses the write.
+fn saved_folder(hosts: &Weak<Hosts>, app: &str, save: &Value) -> Result<PathBuf, String> {
+    let hosts = hosts.upgrade().ok_or("the platform is stopping")?;
+    let mounts = hosts.mounts_of(app);
+    let folder = save_folder(&mounts, save)?;
+    std::fs::create_dir_all(&folder).map_err(|e| node_words(&e, "mkdir", &folder))?;
+    save_folder(&mounts, save)
 }
 
 impl Hosts {
@@ -1103,13 +1138,14 @@ impl Hosts {
                     None | Some(Value::Null) => None,
                     Some(save) => {
                         writes(call, save)?;
+                        let path = str_of(save, "path")?.to_string();
+                        save_folder(&running.mounts, save)?;
+                        let hosts = Arc::downgrade(&self.this());
+                        let app = app.to_string();
+                        let save = save.clone();
                         Some(models::Saved {
-                            folder: in_mount(running, save, true)?,
-                            path: save
-                                .get("path")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string(),
+                            folder: Box::new(move || saved_folder(&hosts, &app, &save)),
+                            path,
                         })
                     }
                 };

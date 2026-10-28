@@ -197,6 +197,10 @@ export function serviceOf(address: string | undefined): string {
   return (address && URL.parse(address)?.host) || 'a service';
 }
 
+/** Whether an install request names the model and the room it takes. */
+const installable = (facts: AskFacts): facts is AskFacts & { model: string; sizeBytes: number } =>
+  facts.model !== undefined && facts.sizeBytes !== undefined;
+
 /** The page an app's sign-in card sends the person to. */
 const signInPage = (facts: AskFacts) =>
   facts.userCode ? facts.verificationUri : facts.authorizationEndpoint;
@@ -233,7 +237,8 @@ export function askTitle(ask: Ask, appName: string): string {
         ? `Trust the certificate of ${facts.hosts?.[0] ?? 'a server'}?`
         : `Let ${appName} reach ${facts.hosts?.[0] ?? 'a server'}?`;
     case 'model.install':
-      return `Install ${facts.model ?? 'a model'} for ${appName}?`;
+      if (facts.model) return `Install ${facts.model} for ${appName}?`;
+      break;
     case 'terminal':
       return 'Use your own shell?';
     case 'sandbox.violation':
@@ -299,15 +304,16 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         </>
       );
     case 'model.install':
+      if (!installable(facts)) return null;
       return facts.server ? (
         <>
           {appName} wants {facts.model} on {facts.server}, where it takes{' '}
-          {sizeWords(facts.sizeBytes ?? 0)}. It installs once the person there approves it.
+          {sizeWords(facts.sizeBytes)}. It installs once the person there approves it.
         </>
       ) : (
         <>
           {appName} wants {facts.model} on this computer, where it takes{' '}
-          {sizeWords(facts.sizeBytes ?? 0)}.
+          {sizeWords(facts.sizeBytes)}.
         </>
       );
     case 'terminal':
@@ -453,9 +459,13 @@ export function AskPanel({
     () => (asking ? readForm(facts.schema, network) : null),
     [asking, facts.schema, network],
   );
-  /** A request the card offers no way to allow: a form it cannot draw, or
-   *  a pairing that does not name the computer and its endpoint id. */
-  const unreadable = asking ? !form : ask.kind === 'pair' && !(facts.computer && facts.endpointId);
+  /** A request the card offers no way to allow: a form it cannot draw, a
+   *  pairing that does not name the computer and its endpoint id, or an
+   *  install that does not name the model and the room it takes. */
+  const unreadable = asking
+    ? !form
+    : (ask.kind === 'pair' && !(facts.computer && facts.endpointId)) ||
+      (ask.kind === 'model.install' && !installable(facts));
   const [values, setValues] = useState<FormValues>(() => (form ? initialValues(form) : {}));
   const [checked, setChecked] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);

@@ -125,17 +125,27 @@ struct ImageJob {
 
 pub fn queue<'a>(
     state: &'a SharedState,
+    requester: &'a str,
     model: &'a str,
     input: Value,
     priority: Priority,
 ) -> BoxFuture<'a, Result<String>> {
-    Box::pin(async move { submit(state, model, priority, typed(input)?).await })
+    Box::pin(async move { submit(state, requester, model, priority, typed(input)?).await })
+}
+
+/// A seed the Server draws. It has 31 bits, so the seed of every picture
+/// of a job that starts from it stays within the schema's range.
+pub fn drawn_seed() -> i64 {
+    i64::from(rand::random::<u32>() >> 1)
 }
 
 /// Queues an image job under the model's saved settings, with what the
-/// job states over them.
+/// job states over them. The engine draws each picture of a job with the
+/// seed after the one before, so a job whose last seed would pass the
+/// schema's range is refused.
 async fn submit(
     state: &SharedState,
+    requester: &str,
     model_id: &str,
     priority: Priority,
     job: ImageJob,
@@ -179,13 +189,23 @@ async fn submit(
         None => None,
     };
     let (width, height) = config.size();
-    // A seed the Server draws has 31 bits, so the seed of every picture of
-    // the job stays within the schema's range.
     let seed = config
         .seed
         .filter(|seed| *seed >= 0)
-        .unwrap_or_else(|| i64::from(rand::random::<u32>() >> 1));
+        .unwrap_or_else(drawn_seed);
+    let count = job.count.unwrap_or(1);
+    let last = seed + i64::from(count) - 1;
+    if last > i64::from(u32::MAX) {
+        return Err(fail(
+            "invalid_request",
+            format!(
+                "The seed {seed} leaves no room for {count} pictures: each takes the next seed, and a seed is at most {}",
+                u32::MAX
+            ),
+        ));
+    }
     state.renders.submit(Job::new(
+        requester,
         model.id,
         job.prompt,
         Input::Image(ImageInput {
@@ -194,7 +214,7 @@ async fn submit(
             height,
             steps: config.steps.unwrap_or(20),
             seed,
-            count: job.count.unwrap_or(1),
+            count,
             init,
             cfg_scale: config.cfg_scale,
             sampler: config.sampler,
@@ -372,10 +392,8 @@ pub fn generate(
             "-s",
             &input.seed.to_string(),
         ]);
-    let sampled = sampled(input.steps, input.init.as_ref().map(|init| init.strength));
     let count = input.count;
-    let mut picture = 0;
-    let mut last = 0;
+    let mut sampling = Sampling::default();
     let mut seen = None;
     let finished = crate::job::run(
         ENGINE,
@@ -384,14 +402,8 @@ pub fn generate(
         args.ceiling_mib,
         cancelled,
         move |line| {
-            if let Some((done, total)) =
-                bar(line).filter(|(_, total)| *total == sampled && *total > 0)
-            {
-                // Each picture of a job draws its own bar from the start.
-                if done < last {
-                    picture = (picture + 1).min(count - 1);
-                }
-                last = done;
+            if let Some((picture, done, total)) = sampling.read(line) {
+                let picture = picture.min(count - 1);
                 on_progress(
                     (f64::from(picture) + f64::from(done) / f64::from(total)) / f64::from(count),
                 );
@@ -425,6 +437,7 @@ pub fn generate(
             })
         })
         .collect::<Result<Vec<_>>>()?;
+    // The engine draws the picture at index n with the job's seed plus n.
     let seeds: Vec<i64> = (0..i64::from(count)).map(|n| input.seed + n).collect();
     Ok((
         Made {
@@ -435,26 +448,46 @@ pub fn generate(
     ))
 }
 
-/// The steps the engine's sampling bar counts: every step from noise; from
-/// a picture, the share of them its strength names, one fewer where that
-/// is every step.
-fn sampled(steps: u32, strength: Option<f64>) -> u32 {
-    let Some(strength) = strength else {
-        return steps;
-    };
-    let share = (f64::from(steps) * strength) as u32;
-    if share == steps {
-        steps - 1
-    } else {
-        share
+/// Where the engine's sampling stands, read off its output. The engine
+/// names each picture's sampling as it starts, `generating image: 2/4 -
+/// seed 43`, and as it ends, `sampling completed, taking 3.10s`; the bar
+/// in iterations between the two is that picture's sampling, whatever
+/// number of steps it counts. The tiled encode of a picture the job starts
+/// from and the tiled decode of its pictures draw bars in iterations too,
+/// outside the sampling.
+#[derive(Default)]
+struct Sampling {
+    /// The pictures whose sampling has started.
+    started: u32,
+    /// Whether a picture's sampling runs now.
+    running: bool,
+}
+
+impl Sampling {
+    /// The picture a line's bar samples, counted from 0, with the steps
+    /// done and the steps in all, where the line is a bar of the sampling.
+    fn read(&mut self, line: &str) -> Option<(u32, u32, u32)> {
+        if line.contains("generating image:") {
+            self.started += 1;
+            self.running = true;
+            return None;
+        }
+        if line.contains("sampling completed") {
+            self.running = false;
+            return None;
+        }
+        if !self.running {
+            return None;
+        }
+        let (done, total) = bar(line).filter(|(_, total)| *total > 0)?;
+        Some((self.started - 1, done.min(total), total))
     }
 }
 
 /// The steps done and the steps in all of an iteration bar. Bar lines look
 /// like `|=====>    | 6/20 - 4.9it/s`, separated by carriage returns while
-/// a bar is redrawn. Loading draws bars of its own in MB/s, and tiling in
-/// iterations over its tiles; only the bar in iterations whose total is
-/// the sampling's steps is the sampling.
+/// a bar is redrawn. Loading draws bars of its own in MB/s, which are not
+/// iteration bars.
 fn bar(line: &str) -> Option<(u32, u32)> {
     let rest = line.rsplit('|').next()?.trim();
     if !rest.contains("it/s") && !rest.contains("s/it") {

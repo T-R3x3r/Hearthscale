@@ -71,10 +71,11 @@ pub(crate) fn embedding_spec() -> JobSpec {
     }
 }
 
-/// A folder of one of the app's writable mounts: where its files go on
-/// this computer, and the path inside the mount the outputs name.
+/// A folder of one of the app's writable mounts: the check that answers
+/// where its files go on this computer, run when the outputs are written,
+/// and the path inside the mount the outputs name.
 pub struct Saved {
-    pub folder: PathBuf,
+    pub folder: Box<dyn Fn() -> Result<PathBuf, String> + Send>,
     pub path: String,
 }
 
@@ -477,12 +478,14 @@ impl Jobs {
         }) else {
             return;
         };
-        let outcome = match self.produce(&job, input, &card, &cancel).await {
-            Ok(made) => self.keep(&job, made),
-            Err(words) => Err(words),
+        let made = match self.produce(&job, input, &card, &cancel).await {
+            _ if cancel.is_cancelled() => return self.end(id, JobStatus::Cancelled, None, None),
+            Ok(made) => made,
+            Err(words) => return self.end(id, JobStatus::Failed, None, Some(words)),
         };
-        match outcome {
-            _ if cancel.is_cancelled() => self.end(id, JobStatus::Cancelled, None, None),
+        // Once its outputs are being kept, a job completes with them: a
+        // cancel that comes now is too late.
+        match self.keep(&job, made) {
             Ok(kept) => self.end(id, JobStatus::Completed, Some(kept), None),
             Err(words) => self.end(id, JobStatus::Failed, None, Some(words)),
         }
@@ -562,56 +565,131 @@ impl Jobs {
     }
 
     /// Keeps each output: as a file in the folder the request names, or as
-    /// an asset of the job's owners.
+    /// an asset of the job's owners. Outputs that cannot all be kept keep
+    /// none: the files written before the failure are removed, and the
+    /// references published before it let go.
     fn keep(&self, job: &Job, made: Made) -> Result<Kept, String> {
         let saved = self
             .lock()
             .get_mut(&job.id)
             .and_then(|held| held.save.take());
-        let owners = self.owners(job);
-        let mut outputs = Vec::with_capacity(made.outputs.len());
-        for (name, media_type, bytes) in made.outputs {
-            let kept = match &saved {
-                Some(saved) => {
-                    let file = file_name(&name)?;
-                    std::fs::create_dir_all(&saved.folder).map_err(|e| e.to_string())?;
-                    let target = saved.folder.join(file);
-                    atomic_write(&target, &bytes)
-                        .map_err(|e| format!("{}: {e}", target.display()))?;
-                    let base = saved.path.trim_end_matches('/');
-                    let path = if base.is_empty() {
-                        file.to_string()
-                    } else {
-                        format!("{base}/{file}")
-                    };
-                    JobOutput {
-                        name,
-                        media_type,
-                        asset: None,
-                        path: Some(path),
-                    }
-                }
-                None => {
-                    let asset = store::assets::id_of(&bytes);
-                    for owner in &owners {
-                        self.assets
-                            .publish(&bytes, &media_type, owner, Some(&name))
-                            .map_err(|e| e.to_string())?;
-                    }
-                    JobOutput {
-                        name,
-                        media_type,
-                        asset: Some(asset),
-                        path: None,
-                    }
-                }
-            };
-            outputs.push(kept);
-        }
+        let outputs = match saved {
+            Some(saved) => self.write(&saved, made.outputs)?,
+            None => self.publish_all(job, made.outputs)?,
+        };
         Ok(Kept {
             outputs,
             data: made.data,
         })
+    }
+
+    /// Writes each output into the folder the request names, as the
+    /// folder's check answers it now.
+    fn write(
+        &self,
+        saved: &Saved,
+        outputs: Vec<(String, String, Vec<u8>)>,
+    ) -> Result<Vec<JobOutput>, String> {
+        for (name, ..) in &outputs {
+            file_name(name)?;
+        }
+        let folder = (saved.folder)()?;
+        let base = saved.path.trim_end_matches('/');
+        let mut written: Vec<PathBuf> = Vec::with_capacity(outputs.len());
+        let mut kept = Vec::with_capacity(outputs.len());
+        for (name, media_type, bytes) in outputs {
+            let target = folder.join(&name);
+            if let Err(e) = atomic_write(&target, &bytes) {
+                for file in &written {
+                    if let Err(e) = std::fs::remove_file(file) {
+                        self.log.write(
+                            "models",
+                            LogLevel::Warn,
+                            &format!("{}: {e}", file.display()),
+                        );
+                    }
+                }
+                return Err(format!("{}: {e}", target.display()));
+            }
+            written.push(target);
+            let path = if base.is_empty() {
+                name.clone()
+            } else {
+                format!("{base}/{name}")
+            };
+            kept.push(JobOutput {
+                name,
+                media_type,
+                asset: None,
+                path: Some(path),
+            });
+        }
+        Ok(kept)
+    }
+
+    /// Publishes each output as an asset of the job's owners.
+    fn publish_all(
+        &self,
+        job: &Job,
+        outputs: Vec<(String, String, Vec<u8>)>,
+    ) -> Result<Vec<JobOutput>, String> {
+        let owners = self.owners(job);
+        let mut added: Vec<(String, Vec<AssetOwner>)> = Vec::with_capacity(outputs.len());
+        let mut kept = Vec::with_capacity(outputs.len());
+        for (name, media_type, bytes) in outputs {
+            let (asset, by) = match self.publish(&bytes, &media_type, &owners, &name) {
+                Ok(published) => published,
+                Err(words) => {
+                    for (asset, by) in &added {
+                        self.release(asset, by);
+                    }
+                    return Err(words);
+                }
+            };
+            added.push((asset.clone(), by));
+            kept.push(JobOutput {
+                name,
+                media_type,
+                asset: Some(asset),
+                path: None,
+            });
+        }
+        Ok(kept)
+    }
+
+    /// Publishes bytes for each owner that does not hold them yet, and
+    /// answers their asset with the owners whose reference it added; a
+    /// refusal lets go of those references before it answers.
+    fn publish(
+        &self,
+        bytes: &[u8],
+        media_type: &str,
+        owners: &[AssetOwner],
+        name: &str,
+    ) -> Result<(String, Vec<AssetOwner>), String> {
+        let id = store::assets::id_of(bytes);
+        let mut added = Vec::with_capacity(owners.len());
+        for owner in owners {
+            if matches!(self.assets.held(&id, owner), Ok(true)) {
+                continue;
+            }
+            if let Err(e) = self.assets.publish(bytes, media_type, owner, Some(name)) {
+                self.release(&id, &added);
+                return Err(e.to_string());
+            }
+            added.push(owner.clone());
+        }
+        Ok((id, added))
+    }
+
+    /// Lets go of the references to an asset that a job added.
+    fn release(&self, id: &str, owners: &[AssetOwner]) {
+        for owner in owners {
+            if let Err(e) = self.assets.release(id, owner) {
+                self.log
+                    .write("models", LogLevel::Warn, &format!("asset {id}: {e}"));
+            }
+        }
     }
 
     /// Shows a preview picture as an asset of the job's owners, in the
@@ -627,16 +705,7 @@ impl Jobs {
         if preview.asset.as_deref() == Some(id.as_str()) {
             return Ok(id);
         }
-        let added: Vec<AssetOwner> = self
-            .owners(job)
-            .into_iter()
-            .filter(|owner| !matches!(self.assets.held(&id, owner), Ok(true)))
-            .collect();
-        for owner in &added {
-            self.assets
-                .publish(bytes, media_type, owner, Some("preview"))
-                .map_err(|e| e.to_string())?;
-        }
+        let (id, added) = self.publish(bytes, media_type, &self.owners(job), "preview")?;
         self.hide(preview);
         *preview = Preview {
             asset: Some(id.clone()),
@@ -647,14 +716,8 @@ impl Jobs {
 
     /// Lets go of the references a preview added.
     fn hide(&self, preview: &mut Preview) {
-        let Some(id) = preview.asset.take() else {
-            return;
-        };
-        for owner in preview.added.drain(..) {
-            if let Err(e) = self.assets.release(&id, &owner) {
-                self.log
-                    .write("models", LogLevel::Warn, &format!("preview {id}: {e}"));
-            }
+        if let Some(id) = preview.asset.take() {
+            self.release(&id, &std::mem::take(&mut preview.added));
         }
     }
 
@@ -681,7 +744,7 @@ impl Jobs {
         let remote = accepted
             .get("jobId")
             .and_then(Value::as_str)
-            .unwrap_or("")
+            .ok_or("the Server accepted the job and named no id for it")?
             .to_string();
         let pair = (endpoint.provider.clone(), remote.clone());
         self.followed(|pairs| pairs.push(pair.clone()));
@@ -760,10 +823,12 @@ impl Jobs {
                     return Err(state
                         .get("error")
                         .and_then(Value::as_str)
-                        .unwrap_or("")
+                        .filter(|words| !words.is_empty())
+                        .unwrap_or("the job failed on the Server, which named no reason")
                         .to_string());
                 }
                 Some("cancelled") => return Err("the job was cancelled on the host".into()),
+                Some("queued") => {}
                 Some("waiting") => {
                     let reason = state
                         .get("reason")
@@ -810,7 +875,12 @@ impl Jobs {
                         true
                     });
                 }
-                _ => {}
+                Some(other) => {
+                    return Err(format!(
+                        "the Server named the job's state \"{other}\", which the platform does not know"
+                    ));
+                }
+                None => return Err("the Server named no state for the job".into()),
             }
             tokio::select! {
                 () = tokio::time::sleep(RENDER_POLL) => {}

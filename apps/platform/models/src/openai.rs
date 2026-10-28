@@ -803,6 +803,14 @@ pub async fn stream_chat(
 ) -> Result<(), ModelError> {
     let provider = endpoint.provider.as_str();
     let sent_tools = listed(request.get("tools")).is_some();
+    // A provider may state token probabilities the request did not ask
+    // for, such as a Server whose model settings turn them on; they reach
+    // only a request that asks.
+    let asked_logprobs = request
+        .get("options")
+        .and_then(|o| o.get("logprobs"))
+        .and_then(Value::as_bool)
+        == Some(true);
     let body = to_wire(request, model, endpoint.hearthd, priority);
     let mut idle = Idle::new(hold, model);
     let url = format!("{}/chat/completions", endpoint.openai);
@@ -899,6 +907,7 @@ pub async fn stream_chat(
                 }
             }
             let mut tokens = choice
+                .filter(|_| asked_logprobs)
                 .and_then(|c| c.get("logprobs"))
                 .and_then(token_logprobs);
             let content = delta

@@ -73,6 +73,8 @@ A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`
 
 Set `priority` to `"interactive"` for a job a person waits on and to `"batch"` for any other job. On each worker, interactive jobs run before batch jobs, each class in the order it came. The OpenAI-shaped routes run their jobs as interactive.
 
+An image job draws each picture with the seed after the one before, so `seed` plus `count`, less one, must be at most 4294967295. Its `data.seeds` lists the seed of each picture: send one as `seed` with no `count` to draw that picture again.
+
 The response is a `jobId`. `GET /control/renders/{jobId}` returns the job's `state`:
 
 - `queued`
@@ -84,6 +86,8 @@ The response is a `jobId`. `GET /control/renders/{jobId}` returns the job's `sta
 
 A transcription with a sherpa-onnx model reports no progress before it ends, so its `progress` stays at 0 until it is done. `GET /control/renders/{jobId}/preview` returns the latest preview picture of a running job. Read each output of a completed job once from `GET /control/renders/{jobId}/outputs/{index}`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
 
+These routes show and cancel only the jobs of the computer that started them: another computer that uses this Server sees only its own. When you remove a computer's access, its jobs are cancelled.
+
 ## Memory for media jobs {#memory}
 
-The Server plans each job's memory before it starts, using the model, the request size and measurements from earlier jobs. If a picture does not get the graphics memory it needs, the Server draws it in tiles. A job that does not fit ends as `failed` before it starts. Its `error` says what the job needs and what to do, in the same words as a [refused load](/docs/server/models/memory#plan). If a running job exceeds its memory allowance, the Server stops it. The job ends as `failed`, with an `error` explaining why. On `/v1/audio/transcriptions` and `/v1/audio/speech`, both cases return 409 `model_unavailable`. `GET /control/renders` lists jobs that have not ended. Once a job reaches the front of its queue, its plan appears in `memory`.
+The Server plans each job's memory before it starts, using the model, the request size and measurements from earlier jobs. If a picture does not get the graphics memory it needs, the Server draws it in tiles. A job that does not fit ends as `failed` before it starts. Its `error` says what the job needs and what to do, in the same words as a [refused load](/docs/server/models/memory#plan). If a running job exceeds its memory allowance, the Server stops it. The job ends as `failed`, with an `error` explaining why. On `/v1/audio/transcriptions` and `/v1/audio/speech`, both cases return 409 `model_unavailable`. `GET /control/renders` lists your jobs that have not ended. Once a job reaches the front of its queue, its plan appears in `memory`.

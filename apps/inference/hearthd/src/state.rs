@@ -879,7 +879,7 @@ impl AppState {
             .sum();
         let rendering = self
             .renders
-            .active()
+            .active(None)
             .iter()
             .any(|job| model_ids.contains(&job.model));
         let engines_busy = model_ids.iter().any(|id| self.residents.busy(id));
@@ -891,12 +891,13 @@ impl AppState {
 
     /// Ends a peer's live connection, so a grant revoked while it is
     /// connected takes effect now and not at its next dial. Its open plans
-    /// are cancelled with it; what is ready stays.
+    /// and its render jobs are cancelled with it; what is ready stays.
     pub fn drop_peer(self: &Arc<Self>, endpoint_id: &str) {
         if let Some(link) = self.peers.lock().unwrap().remove(endpoint_id) {
             link.conn.close(1u32.into(), b"revoked");
         }
         crate::plans::revoke_requester(self, endpoint_id);
+        self.renders.cancel_requester(endpoint_id);
     }
 
     /// Records that a surface asked this engine for a model. The principal
@@ -3623,7 +3624,7 @@ impl AppState {
                 ),
             ));
         }
-        if self.renders.active().iter().any(|job| job.model == id) {
+        if self.renders.active(None).iter().any(|job| job.model == id) {
             return Err(fail(
                 "no_capacity",
                 "Cancel this model's media jobs before deleting it",

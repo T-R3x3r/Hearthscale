@@ -182,6 +182,10 @@ pub struct RenderRow {
 pub struct Job {
     /// Submission order, for the dashboard's list.
     submitted: u64,
+    /// Who asked for the job, as the channel names it: a granted peer's
+    /// endpoint id, or `loopback`. The contract plane shows a job to its
+    /// requester alone.
+    pub requester: String,
     pub kind: Kind,
     pub model: String,
     /// The prompt of an image or music job, the text of a speech job, and
@@ -204,10 +208,17 @@ pub struct Job {
 }
 
 impl Job {
-    pub fn new(model: String, prompt: String, input: Input, priority: Priority) -> Self {
+    pub fn new(
+        requester: &str,
+        model: String,
+        prompt: String,
+        input: Input,
+        priority: Priority,
+    ) -> Self {
         let (units, about) = input.size(&prompt);
         Self {
             submitted: 0,
+            requester: requester.to_owned(),
             kind: match input {
                 Input::Image(_) => Kind::Image,
                 Input::Music { .. } => Kind::Music,
@@ -393,12 +404,14 @@ impl Renders {
         Some((id, state))
     }
 
-    /// Every job that has not ended, in submission order.
-    pub fn active(&self) -> Vec<RenderRow> {
+    /// Every job that has not ended, in submission order: the requester's
+    /// own where one is named.
+    pub fn active(&self, requester: Option<&str>) -> Vec<RenderRow> {
         let jobs = self.jobs.lock().unwrap();
         let mut rows: Vec<(u64, RenderRow)> = jobs
             .iter()
             .filter(|(_, j)| !j.state.ended())
+            .filter(|(_, j)| requester.is_none_or(|requester| j.requester == requester))
             .map(|(id, j)| {
                 (
                     j.submitted,
@@ -435,6 +448,21 @@ impl Renders {
             self.set(id, JobState::Cancelled);
         }
         Some(true)
+    }
+
+    /// Cancels every job a requester asked for that has not ended.
+    pub fn cancel_requester(&self, requester: &str) {
+        let ids: Vec<String> = self
+            .jobs
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, job)| job.requester == requester && !job.state.ended())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            self.cancel(&id);
+        }
     }
 
     pub fn progress(&self, state: &SharedState, id: &str, progress: f64) {
@@ -570,17 +598,18 @@ pub async fn output(state: &SharedState, id: String) -> anyhow::Result<Vec<u8>> 
 }
 
 fn announce(state: &SharedState, id: &str) {
-    let job_state = state
+    let job = state
         .renders
         .jobs
         .lock()
         .unwrap()
         .get(id)
-        .map(|j| j.state.clone());
-    if let Some(job_state) = job_state {
+        .map(|j| (j.requester.clone(), j.state.clone()));
+    if let Some((requester, job_state)) = job {
         state.events.control(ControlEvent::RenderProgress {
             job_id: id.to_string(),
             state: job_state,
+            requester,
         });
     }
 }
