@@ -147,8 +147,11 @@ fn program() -> Result<PathBuf, String> {
 }
 
 /// Bundles one entry and everything it imports into one ES module at
-/// `outfile`, for a neutral platform: a backend runs in an isolate with no
-/// Node built-ins, so one it imports fails the build.
+/// `outfile`, for the browser platform: a backend runs in an isolate with
+/// the web's globals and no Node built-ins, so a library's build for
+/// browsers is the one that runs there, and its `browser` field's map
+/// stands in for the built-ins it names. A built-in it still imports fails
+/// the build.
 pub async fn bundle(entry: &Path, outfile: &Path) -> Result<(), String> {
     let outfile = std::path::absolute(outfile).map_err(|e| e.to_string())?;
     let mut flags = Vec::new();
@@ -160,9 +163,8 @@ pub async fn bundle(entry: &Path, outfile: &Path) -> Result<(), String> {
         "--log-limit=0".to_string(),
         "--bundle".to_string(),
         format!("--outfile={}", outfile.display()),
-        "--platform=neutral".to_string(),
+        "--platform=browser".to_string(),
         "--format=esm".to_string(),
-        "--main-fields=module,main".to_string(),
     ]);
     let plugin = BuildPlugin {
         name: "hearthscale-app-types".into(),

@@ -19,7 +19,7 @@ The command links a build in your temp directory containing these files:
 
 A bundled MCP server is copied with its containing folder, such as `dist/`, or just its entry when it sits beside `app.json`. The nearest parent `package.json` is also copied; its `type` determines how `.js` entries load.
 
-The backend runs without Node built-ins. esbuild bundles plain JavaScript dependencies and replaces the type-only `@hearthscale/app` import with an empty module. Imports such as `node:fs` fail to build. Use [`ctx.exec.run`](/docs/developers/apps/environment#running-programs) to run programs.
+The backend runs without Node built-ins. esbuild bundles your dependencies for the browser platform, so it uses a library's browser build, and the library's `browser` field can replace a Node built-in it imports, as `debug` does for `tty` and `util`. It replaces the type-only `@hearthscale/app` import with an empty module. An import of a built-in that nothing replaces, such as `node:fs`, fails to build. Use [`ctx.exec.run`](/docs/developers/apps/environment#running-programs) to run programs.
 
 Build [views](/docs/developers/views#write-the-entry) and bundled MCP servers before linking: `dev` copies them without bundling.
 
