@@ -16,6 +16,7 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -50,6 +51,8 @@ use crate::proxy::ACCEPT_REST;
 const FETCH_BODY_MAX: usize = 32 * 1024 * 1024;
 /// How many redirects one fetch follows.
 const REDIRECTS_MAX: usize = 5;
+/// The longest time limit a fetch may name.
+const FETCH_TIME_MOST_MS: u64 = 600_000;
 /// Bytes queued for a host before reads pause.
 const QUEUE_MAX: usize = 4 * 1024 * 1024;
 
@@ -246,6 +249,27 @@ impl Relay {
         params: &FetchParams,
         secure: bool,
     ) -> Result<FetchAnswer, String> {
+        let Some(ms) = params.timeout_ms else {
+            return self.fetched(app, allow, params, secure).await;
+        };
+        if !(1..=FETCH_TIME_MOST_MS).contains(&ms) {
+            return Err(format!("timeoutMs is 1 to {FETCH_TIME_MOST_MS}"));
+        }
+        tokio::time::timeout(
+            Duration::from_millis(ms),
+            self.fetched(app, allow, params, secure),
+        )
+        .await
+        .map_err(|_| format!("{} did not answer within {ms} ms", params.url))?
+    }
+
+    async fn fetched(
+        &self,
+        app: &str,
+        allow: &[String],
+        params: &FetchParams,
+        secure: bool,
+    ) -> Result<FetchAnswer, String> {
         let mut url =
             Url::parse(&params.url).map_err(|_| format!("{} is not a URL", params.url))?;
         let mut method = params.method.as_deref().unwrap_or("GET").to_uppercase();
@@ -311,6 +335,7 @@ impl Relay {
                 status: answer.status,
                 headers: answer.headers,
                 body: STANDARD.encode(&answer.body),
+                url: url.into(),
             });
         }
     }

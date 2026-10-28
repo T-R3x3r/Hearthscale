@@ -1018,6 +1018,7 @@ impl AppLogins {
                                 .collect::<IndexMap<String, String>>()
                         }),
                         body: init.body.map(|b| STANDARD.encode(b.as_bytes())),
+                        timeout_ms: None,
                     };
                     let answer =
                         within_limit(&url, relay.fetch(&app, &hosts, &params, true)).await?;

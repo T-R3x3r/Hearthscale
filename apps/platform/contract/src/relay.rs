@@ -10,19 +10,25 @@ use serde_with::skip_serializing_none;
 /// What `net.fetch` takes.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct FetchParams {
     pub url: String,
     pub method: Option<String>,
     pub headers: Option<IndexMap<String, String>>,
     pub body: Option<String>,
+    /// The longest the request may take, its redirects included, in
+    /// milliseconds: 1 to 600000.
+    pub timeout_ms: Option<u64>,
 }
 
-/// What `net.fetch` answers.
+/// What `net.fetch` answers: `url` is the address that answered, after
+/// the redirects.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct FetchAnswer {
     pub status: u16,
     pub headers: IndexMap<String, String>,
     pub body: String,
+    pub url: String,
 }
 
 /// Whether a relayed stream speaks TLS.

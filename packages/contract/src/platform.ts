@@ -2913,9 +2913,15 @@ export interface FetchParams {
     [k: string]: string;
   };
   body?: string;
+  /**
+   * The longest the request may take, its redirects included, in
+   * milliseconds: 1 to 600000.
+   */
+  timeoutMs?: number;
 }
 /**
- * What `net.fetch` answers.
+ * What `net.fetch` answers: `url` is the address that answered, after
+ * the redirects.
  */
 export interface FetchAnswer {
   status: number;
@@ -2923,6 +2929,7 @@ export interface FetchAnswer {
     [k: string]: string;
   };
   body: string;
+  url: string;
 }
 /**
  * What `net.connect` and `net.startTls` answer.

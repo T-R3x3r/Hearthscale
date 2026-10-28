@@ -184,7 +184,7 @@ async function fetch(input, init) {
   return new Response(fromBase64(answer.body), {
     status: answer.status,
     headers: answer.headers,
-    url: request.url,
+    url: answer.url,
   });
 }
 
