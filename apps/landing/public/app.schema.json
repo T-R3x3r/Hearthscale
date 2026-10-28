@@ -766,33 +766,42 @@
     },
     "Uses": {
       "description": "The namespaces `uses` may name: the backend's channel namespaces, the\nview extensions, and `files.open`. A backend and a view reach `store`,\n`events`, `models`, `jobs` and `peers` alike, each only when its app\nnames it here. An agent's core tools need no namespace here.",
-      "type": "string",
-      "enum": [
-        "sessions",
-        "sessions.create",
-        "secrets",
-        "notifications",
-        "readers",
-        "roots",
-        "exec",
-        "catalogue",
-        "oauth",
-        "surface",
-        "store",
-        "events",
-        "models",
-        "jobs",
-        "terminals",
-        "files.open",
-        "surfaces.open",
-        "peers",
-        "index",
-        "capture.microphone",
-        "capture.system-sound",
-        "capture.screen",
-        "desktop.context",
-        "desktop.actions",
-        "desktop.overlay"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "sessions",
+            "sessions.create",
+            "secrets",
+            "notifications",
+            "readers",
+            "roots",
+            "exec",
+            "catalogue",
+            "oauth",
+            "surface",
+            "store",
+            "events",
+            "models",
+            "jobs",
+            "terminals",
+            "files.open",
+            "surfaces.open",
+            "peers",
+            "index",
+            "capture.microphone",
+            "capture.system-sound",
+            "capture.screen",
+            "desktop.context",
+            "desktop.actions",
+            "desktop.overlay"
+          ]
+        },
+        {
+          "description": "The backend may ask the person to let it reach a host they name.",
+          "type": "string",
+          "const": "net.ask"
+        }
       ]
     },
     "Onboarding": {

@@ -20,7 +20,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use authority::grants::GrantStore;
+use authority::grants::{GrantKey, GrantStore};
 use authority::log::AuthorityLog;
 use authority::principals::Refusal;
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -360,6 +360,25 @@ impl Asks {
         self.emit(PlatformEvent::GrantChanged);
         self.cover_by(&grant);
         Ok(true)
+    }
+
+    /// Mints a grant in place of the one of the same principal, right,
+    /// subject and session, which it ends first where it differs, as a
+    /// host's grant with another certificate does.
+    pub fn renew(&self, grant: Grant, by: PrincipalRef) -> Result<bool, authority::Error> {
+        let key = GrantKey {
+            principal: &grant.principal,
+            right: grant.right,
+            subject: &grant.subject,
+            session: grant.session.as_deref(),
+        };
+        if let Some(ended) = self.options.grants.revoke(&key)? {
+            self.options
+                .authority
+                .append(by.clone(), AuthorityAct::GrantRevoked { grant: ended })
+                .map_err(|e| authority::Error::Failed(e.to_string()))?;
+        }
+        self.mint(grant, by)
     }
 
     /// The path a pick answer names, checked: an absolute path to a folder

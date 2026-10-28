@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use contract::relay::FetchParams;
-use fence::relay::Relay;
+use fence::relay::{Reach as NetReach, Relay};
 use ports::{Log, LogLevel};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
@@ -38,7 +38,7 @@ pub struct ServerSpec {
     /// Whose relay owner the server's fetch runs as.
     pub app: String,
     /// The hosts its fetch may reach.
-    pub network: Vec<String>,
+    pub reach: NetReach,
     /// Seen as `/app`, read only.
     pub package: PathBuf,
     /// A path inside the package, `/` separators.
@@ -59,7 +59,7 @@ pub struct Servers {
 /// What one server's requests reach.
 struct Reach {
     app: String,
-    network: Vec<String>,
+    reach: NetReach,
     relay: Arc<Relay>,
     folders: Folders,
     modules: Modules,
@@ -72,7 +72,7 @@ impl Reach {
             let fetch: FetchParams = serde_json::from_value(params).map_err(|e| e.to_string())?;
             let answer = self
                 .relay
-                .fetch(&self.app, &self.network, &fetch, false)
+                .fetch(&self.app, &self.reach, &fetch, false)
                 .await?;
             return serde_json::to_value(answer).map_err(|e| e.to_string());
         }
@@ -112,7 +112,7 @@ impl Servers {
         let folders = Folders::new(&spec.package, &spec.readable, &spec.data)?;
         let reach = Arc::new(Reach {
             app: spec.app,
-            network: spec.network,
+            reach: spec.reach,
             relay: self.relay.clone(),
             folders,
             modules: Modules::default(),

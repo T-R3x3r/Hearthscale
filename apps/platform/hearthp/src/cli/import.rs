@@ -641,7 +641,7 @@ async fn read_server(
                     ServerSpec {
                         label: label.clone(),
                         app: spec.name.clone(),
-                        network: Vec::new(),
+                        reach: fence::relay::Reach::default(),
                         package: folder.to_path_buf(),
                         entry: entry.clone(),
                         readable: Vec::new(),

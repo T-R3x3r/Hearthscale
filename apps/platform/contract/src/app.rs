@@ -933,6 +933,9 @@ pub enum Uses {
     Readers,
     #[serde(rename = "roots")]
     Roots,
+    /// The backend may ask the person to let it reach a host they name.
+    #[serde(rename = "net.ask")]
+    NetAsk,
     #[serde(rename = "exec")]
     Exec,
     #[serde(rename = "catalogue")]
@@ -993,6 +996,7 @@ impl Uses {
             Uses::Notifications => "notifications",
             Uses::Readers => "readers",
             Uses::Roots => "roots",
+            Uses::NetAsk => "net.ask",
             Uses::Exec => "exec",
             Uses::Catalogue => "catalogue",
             Uses::Oauth => "oauth",

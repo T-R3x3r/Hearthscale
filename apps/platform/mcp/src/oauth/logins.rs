@@ -29,7 +29,7 @@ use contract::relay::FetchParams;
 use contract::session::{AskAnswer, AskFacts, AskKind, AskOption, CoreAskKind};
 use contract::surface::ErrorCode;
 use fence::hosts::{allows, bare, is_loopback_name};
-use fence::relay::Relay;
+use fence::relay::{Reach, Relay};
 use indexmap::IndexMap;
 use jshost::channel::AppCard;
 use jshost::logins::{LoginAsk, LoginCaller, Logins};
@@ -1001,12 +1001,15 @@ impl AppLogins {
     fn via(&self, app: &str, hosts: &[String]) -> OAuthFetch {
         let relay = self.options.relay.clone();
         let app = app.to_string();
-        let hosts = hosts.to_vec();
+        let reach = Reach {
+            hosts: hosts.to_vec(),
+            pins: Vec::new(),
+        };
         Arc::new(
             move |url: String, init: Request| -> BoxFuture<'static, Result<Answer, String>> {
                 let relay = relay.clone();
                 let app = app.clone();
-                let hosts = hosts.clone();
+                let reach = reach.clone();
                 Box::pin(async move {
                     let params = FetchParams {
                         url: url.clone(),
@@ -1021,7 +1024,7 @@ impl AppLogins {
                         timeout_ms: None,
                     };
                     let answer =
-                        within_limit(&url, relay.fetch(&app, &hosts, &params, true)).await?;
+                        within_limit(&url, relay.fetch(&app, &reach, &params, true)).await?;
                     let body = STANDARD.decode(answer.body.as_bytes()).unwrap_or_default();
                     Ok(Answer {
                         status: answer.status,

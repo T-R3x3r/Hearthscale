@@ -3,7 +3,9 @@
 //! added. A target is resolved before it is dialled and refused when it
 //! lands on a loopback, link-local or private address, unless the manifest
 //! names that host, which is its own consent fact, and always refused on
-//! a port of the platform's own on this computer. `fetch` is one request
+//! a port of the platform's own on this computer. A TLS peer is verified
+//! against the system's trust store, or else against a certificate the
+//! person accepted for that host. `fetch` is one request
 //! with the result whole; `connect` is a TCP or TLS stream, `start_tls` an
 //! upgrade of the same socket after the app's protocol exchange, and
 //! `listen` a port of this computer's loopback the manifest declares,
@@ -29,9 +31,12 @@ use hyper::{Method, Request};
 use hyper_util::rt::TokioIo;
 use indexmap::IndexMap;
 use ports::{Log, LogLevel};
-use rustls::ClientConfig;
-use rustls::pki_types::ServerName;
-use rustls_platform_verifier::BuilderVerifierExt;
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::CryptoProvider;
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
+use rustls_platform_verifier::Verifier;
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, oneshot};
@@ -55,6 +60,8 @@ const REDIRECTS_MAX: usize = 5;
 const FETCH_TIME_MOST_MS: u64 = 600_000;
 /// Bytes queued for a host before reads pause.
 const QUEUE_MAX: usize = 4 * 1024 * 1024;
+/// How long a look at a host's certificate waits for its handshake.
+const PRESENTED_WAIT: Duration = Duration::from_secs(10);
 
 /// Where a relayed stream's events go.
 pub type Emit = Arc<dyn Fn(NetEvent) + Send + Sync>;
@@ -104,26 +111,200 @@ fn connect_words(e: &io::Error, address: IpAddr, port: u16) -> String {
     }
 }
 
-/// The TLS settings every relayed stream verifies its peer with: the
-/// system's own trust store.
-fn tls() -> Result<TlsConnector, String> {
-    static CONFIG: OnceLock<Result<Arc<ClientConfig>, String>> = OnceLock::new();
-    CONFIG
-        .get_or_init(|| {
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()
-                .and_then(|b| b.with_platform_verifier())
-                .map(|b| Arc::new(b.with_no_client_auth()))
-                .map_err(|e| e.to_string())
-        })
-        .clone()
-        .map(TlsConnector::from)
+/// What an app may reach through the relay: the hosts of its allowlist,
+/// and the certificates the person accepted for some of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reach {
+    pub hosts: Vec<String>,
+    /// A host name and the SHA-256 of a certificate the relay trusts for
+    /// it, though no authority the system trusts signed it.
+    pub pins: Vec<(String, [u8; 32])>,
 }
 
-pub(crate) async fn tls_over(plain: TcpStream, host: &str) -> io::Result<TlsStream<TcpStream>> {
+impl Reach {
+    /// The certificates accepted for a host name.
+    fn pins_of(&self, host: &str) -> Vec<[u8; 32]> {
+        let host = bare(host).to_lowercase();
+        self.pins
+            .iter()
+            .filter(|(name, _)| *name == host)
+            .map(|(_, pin)| *pin)
+            .collect()
+    }
+}
+
+/// The certificate a host presented, by its SHA-256, and whether an
+/// authority the system trusts signed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Presented {
+    pub sha256: [u8; 32],
+    pub trusted: bool,
+}
+
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+fn system_verifier() -> Result<Verifier, String> {
+    Verifier::new(provider()).map_err(|e| e.to_string())
+}
+
+/// The system's verifier, which also takes a certificate whose SHA-256
+/// is one the person accepted for the host. The handshake's signature is
+/// still checked against the certificate's key.
+#[derive(Debug)]
+struct Pinned {
+    system: Verifier,
+    pins: Vec<[u8; 32]>,
+}
+
+impl ServerCertVerifier for Pinned {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        self.system
+            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+            .or_else(|refusal| {
+                let sha256: [u8; 32] = Sha256::digest(end_entity.as_ref()).into();
+                if self.pins.contains(&sha256) {
+                    Ok(ServerCertVerified::assertion())
+                } else {
+                    Err(refusal)
+                }
+            })
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.system.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.system.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.system.supported_verify_schemes()
+    }
+}
+
+/// The system's verifier, which notes the certificate it was shown and
+/// its verdict, and lets the handshake end either way, for a look at a
+/// host's certificate that sends nothing after it.
+#[derive(Debug)]
+struct Looking {
+    system: Verifier,
+    seen: Mutex<Option<Presented>>,
+}
+
+impl ServerCertVerifier for Looking {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        let trusted = self
+            .system
+            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+            .is_ok();
+        *locked(&self.seen) = Some(Presented {
+            sha256: Sha256::digest(end_entity.as_ref()).into(),
+            trusted,
+        });
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.system.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.system.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.system.supported_verify_schemes()
+    }
+}
+
+/// TLS settings that verify the peer with `verifier`.
+fn config_with(verifier: Arc<dyn ServerCertVerifier>) -> Result<Arc<ClientConfig>, String> {
+    ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map(|b| {
+            Arc::new(
+                b.dangerous()
+                    .with_custom_certificate_verifier(verifier)
+                    .with_no_client_auth(),
+            )
+        })
+        .map_err(|e| e.to_string())
+}
+
+/// The TLS settings a relayed stream verifies its peer with: the system's
+/// own trust store, and the certificates accepted for the host.
+fn tls(pins: &[[u8; 32]]) -> Result<TlsConnector, String> {
+    static SYSTEM: OnceLock<Result<Arc<ClientConfig>, String>> = OnceLock::new();
+    let config = if pins.is_empty() {
+        SYSTEM
+            .get_or_init(|| config_with(Arc::new(system_verifier()?)))
+            .clone()?
+    } else {
+        config_with(Arc::new(Pinned {
+            system: system_verifier()?,
+            pins: pins.to_vec(),
+        }))?
+    };
+    Ok(TlsConnector::from(config))
+}
+
+pub(crate) async fn tls_over(
+    plain: TcpStream,
+    host: &str,
+    pins: &[[u8; 32]],
+) -> io::Result<TlsStream<TcpStream>> {
     let name = ServerName::try_from(bare(host).to_string())
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-    tls().map_err(io::Error::other)?.connect(name, plain).await
+    tls(pins)
+        .map_err(io::Error::other)?
+        .connect(name, plain)
+        .await
+        .map_err(
+            |e| match e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()) {
+                Some(rustls::Error::InvalidCertificate(_)) => io::Error::other(format!(
+                    "{e}: no authority the system trusts signed the certificate of {host}, \
+                     and the person accepted no other for it"
+                )),
+                _ => e,
+            },
+        )
 }
 
 /// A stream, plain or under TLS.
@@ -131,14 +312,18 @@ type Stream = Either<TcpStream, Box<TlsStream<TcpStream>>>;
 
 /// The HTTP/1 sender of a socket connected to a URL's pinned address,
 /// under TLS for https, verified against the URL's host.
-pub(crate) async fn sender_on<B>(plain: TcpStream, url: &Url) -> Result<SendRequest<B>, String>
+pub(crate) async fn sender_on<B>(
+    plain: TcpStream,
+    url: &Url,
+    pins: &[[u8; 32]],
+) -> Result<SendRequest<B>, String>
 where
     B: hyper::body::Body + Send + 'static,
     B::Data: Send,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
     let io: Stream = if url.scheme() == "https" {
-        let secure = tls_over(plain, url.host_str().unwrap_or_default())
+        let secure = tls_over(plain, url.host_str().unwrap_or_default(), pins)
             .await
             .map_err(|e| e.to_string())?;
         Either::Right(Box::new(secure))
@@ -173,6 +358,8 @@ struct Handle {
     app: String,
     instance: String,
     host: String,
+    /// The certificates accepted for the host, which an upgrade trusts.
+    pins: Vec<[u8; 32]>,
     phase: Mutex<Phase>,
     writer: tokio::sync::Mutex<Option<WriteHalf<Stream>>>,
     reader: Mutex<Option<Reader>>,
@@ -245,19 +432,19 @@ impl Relay {
     pub async fn fetch(
         &self,
         app: &str,
-        allow: &[String],
+        reach: &Reach,
         params: &FetchParams,
         secure: bool,
     ) -> Result<FetchAnswer, String> {
         let Some(ms) = params.timeout_ms else {
-            return self.fetched(app, allow, params, secure).await;
+            return self.fetched(app, reach, params, secure).await;
         };
         if !(1..=FETCH_TIME_MOST_MS).contains(&ms) {
             return Err(format!("timeoutMs is 1 to {FETCH_TIME_MOST_MS}"));
         }
         tokio::time::timeout(
             Duration::from_millis(ms),
-            self.fetched(app, allow, params, secure),
+            self.fetched(app, reach, params, secure),
         )
         .await
         .map_err(|_| format!("{} did not answer within {ms} ms", params.url))?
@@ -266,10 +453,11 @@ impl Relay {
     async fn fetched(
         &self,
         app: &str,
-        allow: &[String],
+        reach: &Reach,
         params: &FetchParams,
         secure: bool,
     ) -> Result<FetchAnswer, String> {
+        let allow = reach.hosts.as_slice();
         let mut url =
             Url::parse(&params.url).map_err(|_| format!("{} is not a URL", params.url))?;
         let mut method = params.method.as_deref().unwrap_or("GET").to_uppercase();
@@ -291,7 +479,15 @@ impl Relay {
             let host = bare(url.host_str().unwrap_or_default()).to_string();
             Self::refusal(&host, port, allow)?;
             let address = self.resolve(&host, port, allow).await?;
-            let answer = request(&url, port, address, &method, &headers, body.as_deref()).await?;
+            let answer = request(
+                &url,
+                (port, address),
+                &reach.pins_of(&host),
+                &method,
+                &headers,
+                body.as_deref(),
+            )
+            .await?;
             let redirect = answer.headers.get("location").filter(|_| {
                 [301, 302, 303, 307, 308].contains(&answer.status) && hop < REDIRECTS_MAX
             });
@@ -346,10 +542,12 @@ impl Relay {
         &self,
         app: &str,
         instance: &str,
-        allow: &[String],
+        reach: &Reach,
         target: (&str, u16, bool),
         emit: Emit,
     ) -> Result<Conn, String> {
+        let allow = reach.hosts.as_slice();
+        let pins = reach.pins_of(target.0);
         let (target_host, port, secure) = target;
         let host = bare(target_host);
         Self::refusal(host, port, allow)?;
@@ -363,7 +561,7 @@ impl Relay {
             .map_err(|e| failed(connect_words(&e, address, port)))?;
         let local = plain.local_addr().map(|a| a.port()).unwrap_or_default();
         let (stream, state) = if secure {
-            let wrapped = tls_over(plain, target_host)
+            let wrapped = tls_over(plain, target_host, &pins)
                 .await
                 .map_err(|e| failed(e.to_string()))?;
             (Either::Right(Box::new(wrapped)), ConnState::Tls)
@@ -376,6 +574,7 @@ impl Relay {
             app: app.to_string(),
             instance: instance.to_string(),
             host: format!("{target_host}:{port}"),
+            pins,
             phase: Mutex::new(if secure { Phase::Tls } else { Phase::Plain }),
             writer: tokio::sync::Mutex::new(Some(write)),
             reader: Mutex::new(None),
@@ -396,6 +595,44 @@ impl Relay {
             ),
         );
         Ok(Conn { conn: id, state })
+    }
+
+    /// The certificate a host presents on a TLS handshake at a port, which
+    /// sends nothing after it, for a card that asks the person to accept
+    /// it. A port of the platform's own on this computer is refused.
+    pub async fn presented(&self, host: &str, port: u16) -> Result<Presented, String> {
+        let name = bare(host);
+        let address = *crate::hosts::lookup_host(name)
+            .await?
+            .first()
+            .ok_or_else(|| format!("{name} did not resolve"))?;
+        if platform_port(port, self.daemon_port) && on_this_computer(address) {
+            return Err(format!(
+                "{} is Hearthscale's own port, which no app reaches",
+                host_port(name, port)
+            ));
+        }
+        let looking = Arc::new(Looking {
+            system: system_verifier()?,
+            seen: Mutex::new(None),
+        });
+        let config = config_with(looking.clone())?;
+        let server = ServerName::try_from(name.to_string()).map_err(|e| e.to_string())?;
+        let shake = async {
+            let plain = TcpStream::connect(SocketAddr::new(address, port))
+                .await
+                .map_err(|e| connect_words(&e, address, port))?;
+            TlsConnector::from(config)
+                .connect(server, plain)
+                .await
+                .map_err(|e| e.to_string())
+        };
+        tokio::time::timeout(PRESENTED_WAIT, shake)
+            .await
+            .map_err(|_| format!("{} did not finish a TLS handshake", host_port(name, port)))??;
+        locked(&looking.seen)
+            .take()
+            .ok_or_else(|| format!("{} presented no certificate", host_port(name, port)))
     }
 
     /// Listens on a port of this computer's loopback that the manifest
@@ -443,6 +680,7 @@ impl Relay {
                     app: app_id.clone(),
                     instance: owner.clone(),
                     host: peer.to_string(),
+                    pins: Vec::new(),
                     phase: Mutex::new(Phase::Accepted),
                     writer: tokio::sync::Mutex::new(Some(write)),
                     reader: Mutex::new(None),
@@ -525,7 +763,7 @@ impl Relay {
             .to_string();
         let upgraded = match (read, write) {
             (Some(read), Some(write)) => match read.unsplit(write) {
-                Either::Left(plain) => tls_over(plain, &host).await,
+                Either::Left(plain) => tls_over(plain, &host, &handle.pins).await,
                 Either::Right(_) => Err(io::Error::other("the stream already speaks TLS")),
             },
             _ => Err(io::Error::other("the connection has ended")),
@@ -686,8 +924,8 @@ fn ended(handles: &Handles, handle: &Handle, log: &dyn Log) {
 /// One HTTP request at a pinned address, its answer whole.
 async fn request(
     url: &Url,
-    port: u16,
-    address: IpAddr,
+    (port, address): (u16, IpAddr),
+    pins: &[[u8; 32]],
     method: &str,
     headers: &IndexMap<String, String>,
     body: Option<&[u8]>,
@@ -695,7 +933,7 @@ async fn request(
     let plain = TcpStream::connect(SocketAddr::new(address, port))
         .await
         .map_err(|e| connect_words(&e, address, port))?;
-    let mut sender = sender_on(plain, url).await?;
+    let mut sender = sender_on(plain, url, pins).await?;
     let method = Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
     let mut request = Request::builder()
         .method(method)

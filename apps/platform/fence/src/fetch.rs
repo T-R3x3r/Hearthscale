@@ -73,7 +73,7 @@ async fn hop(url: &Url, address: IpAddr) -> Result<hyper::Response<Incoming>, St
         .header(HOST, &url[Position::BeforeHost..Position::AfterPort])
         .body(Empty::<Bytes>::new())
         .map_err(|e| e.to_string())?;
-    sender_on(plain, url)
+    sender_on(plain, url, &[])
         .await?
         .send_request(request)
         .await

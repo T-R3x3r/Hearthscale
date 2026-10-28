@@ -56,6 +56,7 @@ use toolkit::edit_match::{
     Edit, apply_edits, detect_line_ending, normalize_to_lf, restore_line_endings, strip_bom,
 };
 use toolkit::files::{atomic_write, node_words};
+use toolkit::ids::hex;
 use toolkit::js;
 use toolkit::paths::{in_one_file, is_inside, is_one_file, is_within, resolve, same_path};
 use url::Url;
@@ -480,7 +481,7 @@ impl Hosts {
                     serde_json::from_value(params).map_err(|e| e.to_string())?;
                 let answer = deps
                     .relay
-                    .fetch(app, &running.network, &fetch, false)
+                    .fetch(app, &running.reach(), &fetch, false)
                     .await?;
                 serde_json::to_value(answer).map_err(|e| e.to_string())
             }
@@ -498,7 +499,7 @@ impl Hosts {
                     .connect(
                         app,
                         &running.isolate.relay_owner(),
-                        &running.network,
+                        &running.reach(),
                         (host, port, tls),
                         net_events(running.isolate.clone()),
                     )
@@ -737,6 +738,7 @@ impl Hosts {
                 serde_json::to_value(self.mounts_of(app)).map_err(|e| e.to_string())
             }
             "roots.request" => self.roots_request(running, &params, call).await,
+            "net.ask" => self.net_ask(running, &params, call).await,
             "capabilities.search" => {
                 needs(manifest, Uses::Catalogue)?;
                 let queries: Vec<String> = params
@@ -1978,6 +1980,97 @@ impl Hosts {
         }
     }
 
+    /// A host the person named in the app, asked for on a card at every
+    /// level, as a folder is: only inside a call a person's press started.
+    /// With `tls`, the card shows the certificate the host presents when
+    /// no authority the system trusts signed it, and allowing the host
+    /// trusts that certificate for it. What the person allows is a lasting
+    /// grant that reaches the backend at once; the answer is whether they
+    /// allowed it.
+    async fn net_ask(
+        &self,
+        running: &Arc<Running>,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        let manifest = &running.manifest;
+        let app = running.app.as_str();
+        needs(manifest, Uses::NetAsk)?;
+        if !call.is_some_and(|c| c.flags.pressed) {
+            return Err(denied(
+                "a host is asked for only inside a call a person's press started",
+            ));
+        }
+        let (name, port) = named_host(str_of(params, "host")?)?;
+        let entry = port.map_or_else(|| name.clone(), |p| format!("{name}:{p}"));
+        let purpose = js::slice(str_of(params, "purpose")?, 0, 300);
+        let certificate = if params.get("tls").and_then(Value::as_bool) == Some(true) {
+            let presented = self
+                .options
+                .deps
+                .relay
+                .presented(&name, port.unwrap_or(443))
+                .await?;
+            (!presented.trusted).then(|| hex(&presented.sha256))
+        } else {
+            None
+        };
+        let principal = PrincipalRef::App { id: app.into() };
+        let held = self
+            .options
+            .deps
+            .grants
+            .for_principal(&principal, None)
+            .into_iter()
+            .any(|g| g.right == Right::NetHost && g.subject == entry && g.pin == certificate);
+        if held {
+            return Ok(Value::Bool(true));
+        }
+        let card = AppCard {
+            kind: AskKind::Core(CoreAskKind::NetHost),
+            facts: AskFacts {
+                purpose: Some(purpose),
+                hosts: Some(vec![entry.clone()]),
+                certificate: certificate.clone(),
+                ..AskFacts::default()
+            },
+            options: vec![AskOption {
+                id: "allow".into(),
+                label: "Allow".into(),
+                pick: None,
+                grant: None,
+            }],
+            deadline: None,
+        };
+        let resolution = self.ask_for(app, call, card, None).await;
+        if !resolution.allow {
+            return Ok(Value::Bool(false));
+        }
+        self.options
+            .deps
+            .asks
+            .renew(
+                Grant {
+                    principal: principal.clone(),
+                    right: Right::NetHost,
+                    subject: entry.clone(),
+                    label: match &certificate {
+                        Some(_) => format!(
+                            "{} may reach {entry} and trusts its certificate",
+                            manifest.name
+                        ),
+                        None => format!("{} may reach {entry}", manifest.name),
+                    },
+                    created_at: now_iso(),
+                    pin: certificate,
+                    session: None,
+                },
+                resolution.answered_by.unwrap_or(principal),
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(Value::Bool(true))
+    }
+
     /// The card offers the pick; what the person picks becomes a grant,
     /// and the grant a mount when the backend restarts after the call, or
     /// the answer of a request made outside any call. A request from a tool
@@ -2049,6 +2142,35 @@ impl Hosts {
             .find(|m| same_path(Path::new(&m.path), Path::new(&path)));
         serde_json::to_value(mount).map_err(|e| e.to_string())
     }
+}
+
+/// A host the person names, `name[:port]` in lowercase: a DNS name or an
+/// IPv4 address, no wildcard, the port 1 to 65535.
+fn named_host(text: &str) -> Result<(String, Option<u16>), String> {
+    let entry = text.trim().to_lowercase();
+    let (name, port) = match entry.rsplit_once(':') {
+        Some((name, port)) => (
+            name.to_string(),
+            Some(
+                port.parse::<u16>()
+                    .ok()
+                    .filter(|p| *p > 0)
+                    .ok_or_else(|| format!("{text} names no port 1 to 65535"))?,
+            ),
+        ),
+        None => (entry.clone(), None),
+    };
+    let label = |l: &str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    if name.len() > 253 || !name.split('.').all(label) {
+        return Err(format!("{text} is not a host name or an IPv4 address"));
+    }
+    Ok((name, port))
 }
 
 /// The cards of one backend request, raised where its call is.

@@ -45,6 +45,7 @@ use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
 use contract::schema::True;
 use fence::Fence;
+use fence::relay::Reach;
 use indexmap::IndexMap;
 use jshost::servers::{ServerSpec, Servers};
 use ports::tools::RemoteRun;
@@ -778,7 +779,10 @@ impl Connectors {
                     ServerSpec {
                         label: format!("connector:{id}"),
                         app: id.to_string(),
-                        network: config.endpoints.clone().unwrap_or_default(),
+                        reach: Reach {
+                            hosts: config.endpoints.clone().unwrap_or_default(),
+                            pins: Vec::new(),
+                        },
                         package: dir.clone(),
                         entry: entry.clone(),
                         readable: vec![tree],

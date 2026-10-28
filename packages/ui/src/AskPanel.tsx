@@ -89,6 +89,18 @@ function Data({ children }: { children: ReactNode }) {
   return <code className="hs-ask-data">{children}</code>;
 }
 
+/** An app's words as a sentence, ended with a full stop where they end
+ *  with no mark of their own. */
+function sentence(words: string): string {
+  return /[.!?]$/.test(words.trim()) ? words : `${words}.`;
+}
+
+/** A SHA-256 in hexadecimal as a server's settings show it: upper-case
+ *  pairs between colons. */
+function fingerprint(hex: string): string {
+  return (hex.toUpperCase().match(/../g) ?? []).join(':');
+}
+
 /** A tool call's arguments as an object, or null where they are none or
  *  do not parse as one. */
 function argumentsOf(text: string | undefined): Record<string, unknown> | null {
@@ -211,6 +223,8 @@ export function askTitle(ask: Ask, appName: string): string {
       return facts.purpose
         ? `Choose a ${facts.shape ?? 'folder'} for ${appName}?`
         : `Open a ${facts.shape ?? 'folder'} outside ${appName}’s reach?`;
+    case 'net.host':
+      return `Let ${appName} reach ${facts.hosts?.[0] ?? 'a server'}?`;
     case 'terminal':
       return 'Use your own shell?';
     case 'sandbox.violation':
@@ -253,6 +267,20 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         <>
           The {facts.shape ?? 'folder'} <Data>{facts.path ?? ''}</Data> is outside every folder{' '}
           {appName} reaches.
+        </>
+      );
+    case 'net.host':
+      return (
+        <>
+          {appName} wants to reach <Data>{facts.hosts?.[0] ?? ''}</Data> for this:{' '}
+          {sentence(facts.purpose ?? '')}
+          {facts.certificate && (
+            <>
+              {' '}
+              No authority your system trusts signed its certificate. Allow only if the server shows
+              this fingerprint: <Data>{fingerprint(facts.certificate)}</Data>
+            </>
+          )}
         </>
       );
     case 'terminal':

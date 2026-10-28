@@ -1012,7 +1012,7 @@ fn react(
     events.subscribe(move |event| match &**event {
         PlatformEvent::GrantChanged => {
             let hosts = hosts.clone();
-            tokio::spawn(async move { hosts.mounts_changed().await });
+            tokio::spawn(async move { hosts.grants_changed().await });
             let index = index.clone();
             tokio::spawn(async move { index.refresh() });
         }

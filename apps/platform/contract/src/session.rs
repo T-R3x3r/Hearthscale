@@ -43,6 +43,9 @@ pub enum CoreAskKind {
     /// nothing.
     #[serde(rename = "elicitation")]
     Elicitation,
+    /// A host a backend asks to reach, which the person named in the app.
+    #[serde(rename = "net.host")]
+    NetHost,
 }
 
 /// An app's own question kind, `app:<id>/<kind>`.
@@ -135,12 +138,18 @@ pub struct AskFacts {
     /// A fenced run tripped over these; `stderr` holds the lines that said
     /// so.
     pub paths: Option<Vec<String>>,
+    /// On a `net.host` card, the one host asked for.
     pub hosts: Option<Vec<String>>,
+    /// On a `net.host` card: the SHA-256 of the certificate the host
+    /// presented, which no authority the system trusts signed, in
+    /// hexadecimal; allowing the host trusts it.
+    pub certificate: Option<String>,
     pub stderr: Option<String>,
     /// The command still runs, and the fence holds its connection to the
     /// hosts until the answer.
     pub running: Option<True>,
-    /// What a backend wants a folder for, on a `root` card it raised.
+    /// What a backend wants a folder for, on a `root` card it raised, or
+    /// a host for, on a `net.host` card.
     pub purpose: Option<String>,
     /// On a `root` card: whether it is about a folder or one file.
     pub shape: Option<PathShape>,

@@ -52,6 +52,9 @@ pub struct RemoteCall<'a> {
     /// The path of the opened file the calling view shows, which a call of
     /// an app's MCP server carries as `_meta['openai/resource'].path`.
     pub opened_path: Option<String>,
+    /// Whether a person's act started the call's tree, with no agent on
+    /// its way.
+    pub pressed: bool,
 }
 
 /// What a remote body answered.

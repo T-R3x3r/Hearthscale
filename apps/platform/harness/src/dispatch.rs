@@ -1340,6 +1340,7 @@ impl Harness {
                         context: &run.context,
                         signal: invocation.signal.clone(),
                         opened_path: invocation.opened_path.clone(),
+                        pressed: invocation.pressed,
                     };
                     match self.ports.tools.call(remote, call, &run).await {
                         Ok(answer) => {

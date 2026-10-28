@@ -76,8 +76,38 @@ Use names or IPv4 addresses without schemes or paths. Local and private
 network hosts require explicit entries; wildcards do not grant them.
 
 `ctx.net` uses Hearthscale's relay. Calls inside tools require `outbound: true`.
-Without a declared or granted host and without a declared port, the namespace
-is absent. The relay always refuses the platform's own port.
+Without a declared or granted host, a declared port or `net.ask` in `uses`, the
+namespace is absent. The relay always refuses the platform's own port.
+
+## Reach a server the user names {#hosts-the-user-names}
+
+Some servers are known only to the user, such as a calendar server on a home
+NAS or a self-hosted service. Add `"net.ask"` to `uses`, let the user type the
+address in your view, and ask for it from the tool the view calls:
+
+```javascript
+const allowed = await ctx.net.ask({
+  host: 'nas.local:5232',
+  purpose: 'Your calendars on your NAS',
+  tls: true,
+});
+if (allowed) {
+  const answer = await ctx.net.fetch({ url: 'https://nas.local:5232/' });
+}
+```
+
+Hearthscale shows a card at every permission level, because only the user can
+name the server. It asks only inside a call that a user's click started; at
+other times the call is refused. When the user allows the host, the grant
+lasts, your backend reaches the host at once, private and local addresses
+included, and the next `ask` for the same host answers `true` without a card.
+The user can remove the grant in Settings.
+
+With `tls: true`, Hearthscale looks at the certificate the server presents on
+that port, 443 if you name none. If no authority the system trusts signed it,
+the card shows its SHA-256 fingerprint, and allowing the host trusts that
+certificate for it. When the server gets a new certificate, requests fail
+until you ask again and the user accepts the new one.
 
 ## Keep the backend running (`lifetime`) {#services}
 

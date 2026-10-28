@@ -139,6 +139,7 @@ const USES = [
   'notifications',
   'readers',
   'roots',
+  'net.ask',
   'exec',
   'catalogue',
   'oauth',

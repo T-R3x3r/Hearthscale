@@ -274,8 +274,8 @@ export interface AppContext {
     import(path: MountPath, mediaType: string): Promise<string>;
     release(id: string): Promise<void>;
   };
-  /** Present when `environment.network` names a host or
-   *  `environment.listen` a port. */
+  /** Present when `environment.network` names a host,
+   *  `environment.listen` a port, or `uses` names `net.ask`. */
   net?: {
     fetch(params: FetchParams): Promise<FetchAnswer>;
     connect(host: string, port: number, tls: boolean): Promise<Connection>;
@@ -284,6 +284,15 @@ export interface AppContext {
      *  its first bytes, so hooks set there hear them all. Present when
      *  the manifest declares a port. */
     listen?(port: number, onConnection: (connection: Connection) => void): Promise<Listener>;
+    /** Asks the person to let the backend reach a host they named in the
+     *  app, `name[:port]`, on a card at every level, only inside a call a
+     *  person's press started. With `tls`, the card shows the
+     *  certificate the host presents on that port (443 by default) when
+     *  no authority the system trusts signed it, and allowing the host
+     *  trusts that certificate. Answers whether the person allowed it;
+     *  the backend reaches the host from then on. Present when `uses`
+     *  names `net.ask`. */
+    ask?(request: { host: string; purpose: string; tls?: boolean }): Promise<boolean>;
   };
   exec?: {
     run(argv: string[], cwd: MountPath, options?: { wall?: number }): Promise<Run>;

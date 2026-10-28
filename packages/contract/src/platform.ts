@@ -519,7 +519,8 @@ export type CoreAskKind =
     )
   | 'pair'
   | 'question'
-  | 'elicitation';
+  | 'elicitation'
+  | 'net.host';
 /**
  * An app's own question kind, `app:<id>/<kind>`.
  */
@@ -1099,31 +1100,34 @@ export type TriggerDeclaration =
  * names it here. An agent's core tools need no namespace here.
  */
 export type Uses =
-  | 'sessions'
-  | 'sessions.create'
-  | 'secrets'
-  | 'notifications'
-  | 'readers'
-  | 'roots'
-  | 'exec'
-  | 'catalogue'
-  | 'oauth'
-  | 'surface'
-  | 'store'
-  | 'events'
-  | 'models'
-  | 'jobs'
-  | 'terminals'
-  | 'files.open'
-  | 'surfaces.open'
-  | 'peers'
-  | 'index'
-  | 'capture.microphone'
-  | 'capture.system-sound'
-  | 'capture.screen'
-  | 'desktop.context'
-  | 'desktop.actions'
-  | 'desktop.overlay';
+  | (
+      | 'sessions'
+      | 'sessions.create'
+      | 'secrets'
+      | 'notifications'
+      | 'readers'
+      | 'roots'
+      | 'exec'
+      | 'catalogue'
+      | 'oauth'
+      | 'surface'
+      | 'store'
+      | 'events'
+      | 'models'
+      | 'jobs'
+      | 'terminals'
+      | 'files.open'
+      | 'surfaces.open'
+      | 'peers'
+      | 'index'
+      | 'capture.microphone'
+      | 'capture.system-sound'
+      | 'capture.screen'
+      | 'desktop.context'
+      | 'desktop.actions'
+      | 'desktop.overlay'
+    )
+  | 'net.ask';
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own
@@ -1866,7 +1870,10 @@ export interface ReviewRecord {
 /**
  * One durable allowance. `fs.write` implies `fs.read`. A grant with
  * `session` belongs to that session and its helpers, and ends with it.
- * `pin` is the hash of a tool's name, description, schemas and flags.
+ * `pin` is, on a tool's grant, the hash of its name, description, schemas
+ * and flags; on a `net.host` grant, the SHA-256 of the server certificate
+ * the person accepted for the host, in hexadecimal, which the relay then
+ * trusts for it.
  */
 export interface Grant {
   principal: PrincipalRef;
@@ -1947,7 +1954,16 @@ export interface AskFacts {
    * so.
    */
   paths?: string[];
+  /**
+   * On a `net.host` card, the one host asked for.
+   */
   hosts?: string[];
+  /**
+   * On a `net.host` card: the SHA-256 of the certificate the host
+   * presented, which no authority the system trusts signed, in
+   * hexadecimal; allowing the host trusts it.
+   */
+  certificate?: string;
   stderr?: string;
   /**
    * The command still runs, and the fence holds its connection to the
@@ -1955,7 +1971,8 @@ export interface AskFacts {
    */
   running?: true;
   /**
-   * What a backend wants a folder for, on a `root` card it raised.
+   * What a backend wants a folder for, on a `root` card it raised, or
+   * a host for, on a `net.host` card.
    */
   purpose?: string;
   /**

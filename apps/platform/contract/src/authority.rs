@@ -60,7 +60,10 @@ pub enum Right {
 
 /// One durable allowance. `fs.write` implies `fs.read`. A grant with
 /// `session` belongs to that session and its helpers, and ends with it.
-/// `pin` is the hash of a tool's name, description, schemas and flags.
+/// `pin` is, on a tool's grant, the hash of its name, description, schemas
+/// and flags; on a `net.host` grant, the SHA-256 of the server certificate
+/// the person accepted for the host, in hexadecimal, which the relay then
+/// trusts for it.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

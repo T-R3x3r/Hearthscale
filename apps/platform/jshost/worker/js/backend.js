@@ -320,7 +320,11 @@ function buildContext(params) {
       export: (asset, at) => rpc('fs.export', { ...at, asset }),
     };
   }
-  if (params.environment.network.length > 0 || params.environment.listen.length > 0) {
+  if (
+    params.environment.network.length > 0 ||
+    params.environment.listen.length > 0 ||
+    uses.has('net.ask')
+  ) {
     ctx.net = {
       fetch: (request) => rpc('net.fetch', request),
       connect: async (host, port, tls) => {
@@ -328,6 +332,9 @@ function buildContext(params) {
         return connectionOf(answer.conn, answer.state);
       },
     };
+  }
+  if (uses.has('net.ask')) {
+    ctx.net.ask = (request) => rpc('net.ask', request);
   }
   if (params.environment.listen.length > 0) {
     ctx.net.listen = (port, onConnection) => listenerOf(port, onConnection);

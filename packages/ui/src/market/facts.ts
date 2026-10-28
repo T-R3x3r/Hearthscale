@@ -27,6 +27,7 @@ const USES_WORDS: Record<Uses, string> = {
   notifications: 'Sends notifications',
   readers: 'Reads file formats for other apps',
   roots: 'Asks for folders to work in',
+  'net.ask': 'Asks to reach servers you name, such as one in your home',
   exec: 'Runs programs in its sandbox',
   catalogue: 'Finds and uses other apps',
   oauth: 'Signs in to online services of its own, with your approval',

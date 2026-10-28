@@ -222,11 +222,7 @@ pub fn iroh_secret(store: &KeychainStore) -> std::result::Result<[u8; 32], Strin
 /// kept as hex under `name`.
 pub fn hex_key(store: &KeychainStore, name: &str) -> std::result::Result<[u8; 32], String> {
     let hex = minted(store, name).map_err(|e| e.to_string())?;
-    (0..hex.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(hex.get(at..at + 2).unwrap_or(""), 16))
-        .collect::<std::result::Result<Vec<u8>, _>>()
-        .ok()
+    toolkit::ids::from_hex(&hex)
         .and_then(|bytes| bytes.try_into().ok())
         .ok_or_else(|| format!("the keychain's {name} is not 32 bytes of hex"))
 }

@@ -33,6 +33,7 @@ use contract::connectors::{AppServerInfo, ConnectorState, SecretSlot};
 use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
 use fence::Fence;
+use fence::relay::Reach;
 use jshost::channel::AppCard;
 use jshost::logins::{LoginAsk, LoginCaller, Logins};
 use jshost::servers::{ServerSpec, Servers};
@@ -410,7 +411,7 @@ impl AppServers {
         let package = catalogue
             .dir_of(app)
             .ok_or_else(|| format!("{app} is not installed"))?;
-        let network = catalogue
+        let hosts = catalogue
             .manifest(app)
             .and_then(|m| m.environment)
             .and_then(|e| e.network)
@@ -423,7 +424,10 @@ impl AppServers {
             ServerSpec {
                 label: format!("app:{app}"),
                 app: app.to_string(),
-                network,
+                reach: Reach {
+                    hosts,
+                    pins: Vec::new(),
+                },
                 package,
                 entry: bundled.entry.clone(),
                 readable: Vec::new(),

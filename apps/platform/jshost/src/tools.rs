@@ -157,6 +157,7 @@ impl Tools for AppTools {
             flags: Flags {
                 mutating: declared.mutating,
                 outbound: declared.outbound,
+                pressed: call.pressed,
             },
             input: Value::Object(call.args),
             context: call.context.clone(),

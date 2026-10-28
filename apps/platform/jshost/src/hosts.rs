@@ -18,10 +18,12 @@ use contract::authority::Right;
 use contract::catalogue::{Mount, RunningHost};
 use contract::principal::{CallContext, PrincipalRef};
 use contract::session::{MountMode, Usage};
+use fence::relay::Reach;
 use ports::{CancellationToken, Log, LogLevel};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use toolkit::ids::from_hex;
 use toolkit::locked;
 
 use crate::channel::Deps;
@@ -46,6 +48,8 @@ const CRASH_SPELL: Duration = Duration::from_secs(600);
 pub struct Flags {
     pub mutating: bool,
     pub outbound: bool,
+    /// A person's act started the call's tree, with no agent on its way.
+    pub pressed: bool,
 }
 
 /// A call running in a backend: a tool body.
@@ -96,7 +100,9 @@ pub struct Running {
     pub since: String,
     pub manifest: Manifest,
     pub mounts: Vec<Mount>,
-    pub network: Vec<String>,
+    /// The hosts it reaches and the certificates accepted for them, which
+    /// a host the person adds widens in place.
+    reach: Mutex<Reach>,
     calls: Mutex<HashMap<String, Arc<RunningCall>>>,
     /// The completions in flight, by the stream id the backend chose.
     pub(crate) streams: Mutex<HashMap<String, CancellationToken>>,
@@ -120,6 +126,12 @@ pub struct Running {
 }
 
 impl Running {
+    /// The hosts the backend reaches now, and the certificates accepted
+    /// for them.
+    pub fn reach(&self) -> Reach {
+        locked(&self.reach).clone()
+    }
+
     /// The executor instance a call to the backend binds to: the worker's
     /// pid and when the backend started, as `GET /apps/:id/environment`
     /// names its host.
@@ -329,6 +341,32 @@ impl Hosts {
         mounts
     }
 
+    /// The hosts an app reaches now and the certificates the person
+    /// accepted for them.
+    pub fn reach_of(&self, app: &str) -> Reach {
+        let principal = PrincipalRef::App { id: app.into() };
+        let pins = self
+            .options
+            .deps
+            .grants
+            .for_principal(&principal, None)
+            .into_iter()
+            .filter(|g| g.right == Right::NetHost)
+            .filter_map(|g| {
+                let pin = <[u8; 32]>::try_from(from_hex(&g.pin?)?).ok()?;
+                let host = g
+                    .subject
+                    .rsplit_once(':')
+                    .map_or(g.subject.as_str(), |(h, _)| h);
+                Some((host.to_lowercase(), pin))
+            })
+            .collect();
+        Reach {
+            hosts: self.network_of(app),
+            pins,
+        }
+    }
+
     /// The hosts an app reaches now: the ones its manifest names and the
     /// ones the person granted it.
     pub fn network_of(&self, app: &str) -> Vec<String> {
@@ -415,14 +453,14 @@ impl Hosts {
             )
             .await?;
         let mounts = self.mounts_of(app);
-        let network = self.network_of(app);
+        let reach = self.reach_of(app);
         let running = Arc::new(Running {
             app: app.to_string(),
             isolate: isolate.clone(),
             since: store::clock::now_iso(),
             manifest: manifest.clone(),
             mounts: mounts.clone(),
-            network: network.clone(),
+            reach: Mutex::new(reach.clone()),
             calls: Mutex::new(HashMap::new()),
             streams: Mutex::new(HashMap::new()),
             capability_calls: Mutex::new(HashMap::new()),
@@ -480,7 +518,7 @@ impl Hosts {
             "api": manifest.api,
             "mounts": mounts,
             "environment": {
-                "network": network,
+                "network": reach.hosts,
                 "listen": manifest
                     .environment
                     .iter()
@@ -613,6 +651,7 @@ impl Hosts {
         let flags = Flags {
             mutating: false,
             outbound: false,
+            pressed: false,
         };
         let call = RunningCall::new(context, flags, signal, progress, TOOL_MS);
         let mut params = params;
@@ -856,15 +895,30 @@ impl Hosts {
         self.log(app, LogLevel::Info, &format!("host stopped: {reason}"));
     }
 
-    /// A grant changed: a backend whose mounts differ from the ones it was
-    /// activated with restarts, because its context holds them. A mount
+    /// A grant changed. A backend whose mounts differ from the ones it was
+    /// activated with restarts, because its context holds them: a mount
     /// that went or narrowed stops it at once, so the access ends with the
-    /// grant; mounts only added or widened wait for the calls in flight.
-    pub async fn mounts_changed(&self) {
+    /// grant, and mounts only added or widened wait for the calls in
+    /// flight. Hosts or certificates only added reach a running backend in
+    /// place; one that went stops it, ending its connections.
+    pub async fn grants_changed(&self) {
         let running: Vec<Arc<Running>> = locked(&self.running).values().cloned().collect();
         for one in running {
             let next = self.mounts_of(&one.app);
             if next == one.mounts {
+                let reach = self.reach_of(&one.app);
+                let held = one.reach();
+                if reach == held {
+                    continue;
+                }
+                let widened = held.hosts.iter().all(|h| reach.hosts.contains(h))
+                    && held.pins.iter().all(|p| reach.pins.contains(p));
+                if widened {
+                    *locked(&one.reach) = reach;
+                    continue;
+                }
+                self.stop(&one.app, "hosts.changed").await;
+                self.restart_service(&one.app, Duration::ZERO);
                 continue;
             }
             let added = one.mounts.iter().all(|m| {
