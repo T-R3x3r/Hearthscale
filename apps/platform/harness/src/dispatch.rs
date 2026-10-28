@@ -183,6 +183,9 @@ pub struct Invocation {
     pub signal: CancellationToken,
     /// The person's act that made the call.
     pub activation: Option<Activation>,
+    /// Whether a person's act started the call's tree and only apps' own
+    /// code, no agent, made each call on its way.
+    pub pressed: bool,
     /// The consent fact the person accepted on the app's enable card that
     /// covers this call, which then runs at every level. A call made
     /// inside it does not inherit it.
@@ -295,7 +298,8 @@ fn entry_refusal(entry: &CapabilityEntry, caller_name: &str) -> Option<String> {
     }
 }
 
-/// Whether a call may reach a tool as its source shows it. A call of the
+/// Whether a call may reach a tool as its source shows it. A call a
+/// person's act started reaches the tools shown to `person`. A call of the
 /// source's own screens reaches the tools shown to the app: one a view of
 /// the source made, or one a window makes as the source itself. Every
 /// other call reaches the tools shown to agents.
@@ -303,6 +307,9 @@ fn visible_to(entry: &CapabilityEntry, invocation: &Invocation) -> bool {
     let Some(visibility) = &entry.visibility else {
         return true;
     };
+    if invocation.pressed && visibility.contains(&ToolVisibility::Person) {
+        return true;
+    }
     let from_screens = invocation
         .chain
         .iter()
@@ -851,6 +858,7 @@ impl Harness {
             session: None,
             signal,
             activation: None,
+            pressed: false,
             given: None,
             opened_path: None,
             on_hold: None,
@@ -892,6 +900,7 @@ impl Harness {
             session: outer.session.clone(),
             signal: outer.signal.child_token(),
             activation: None,
+            pressed: outer.pressed,
             given: None,
             opened_path: None,
             on_hold: None,

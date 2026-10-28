@@ -541,6 +541,7 @@ impl Harness {
                 }),
                 signal: held_cell.controller.clone(),
                 activation: None,
+                pressed: false,
                 given: None,
                 opened_path: None,
                 on_hold: {

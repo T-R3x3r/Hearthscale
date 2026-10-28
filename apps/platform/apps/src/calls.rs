@@ -121,6 +121,7 @@ impl AppCalls {
         invocation.activation = Some(Activation {
             label: Some(label.to_string()),
         });
+        invocation.pressed = true;
         let accepted = self
             .catalogue
             .record(app)

@@ -122,6 +122,11 @@ unrelated private data from results and logs.
 - `["app"]`: views only; cannot be offered to other apps.
 - `["model"]`: agents only; unavailable to views, quick actions, settings
   buttons and `mentions`.
+- `["person"]`: only a call that a person's press or key started, in a view
+  of any app or in a window, through apps' own code and with no agent on
+  its way. Use it for a tool that sends, answers, pays or deletes for the
+  person. Offer it in `capabilities.tools` so another app's view can call it
+  through that app's backend; no agent sees it.
 
 Agents name tools in `agent.tools`; views use `tools/call`.
 View-only tools run on a user click at every level in a full-tab view.

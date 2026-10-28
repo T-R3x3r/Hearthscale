@@ -2651,6 +2651,7 @@ impl Harness {
             }),
             signal: signal.clone(),
             activation: None,
+            pressed: false,
             given: None,
             opened_path: None,
             on_hold: None,

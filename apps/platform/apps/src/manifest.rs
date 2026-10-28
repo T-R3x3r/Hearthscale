@@ -224,9 +224,9 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
     let view_only: HashSet<&str> = tools
         .iter()
         .filter(|t| {
-            t.visibility
-                .as_ref()
-                .is_some_and(|v| !v.contains(&ToolVisibility::Model))
+            t.visibility.as_ref().is_some_and(|v| {
+                !v.contains(&ToolVisibility::Model) && !v.contains(&ToolVisibility::Person)
+            })
         })
         .map(|t| t.name.as_str())
         .collect();
@@ -367,7 +367,7 @@ fn tool_named(m: &Manifest, own: &HashSet<&str>, place: &str, name: &str) -> Vec
     let tool = m.tools.iter().flatten().find(|t| t.name == name);
     if tool
         .and_then(|t| t.visibility.as_ref())
-        .is_some_and(|v| !v.contains(&ToolVisibility::App))
+        .is_some_and(|v| !v.contains(&ToolVisibility::App) && !v.contains(&ToolVisibility::Person))
     {
         return vec![format!(
             "{place} names \"{name}\", which only agents may call"

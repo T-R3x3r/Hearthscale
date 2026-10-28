@@ -355,9 +355,11 @@ const toolSchema = z.strictObject({
   view: z.string().min(1).exactOptional(),
   icon: z.enum(CHAT_ICON_NAMES).exactOptional(),
   /** Who may call the tool, as MCP Apps names them: `model`, the agents;
-   *  `app`, the app's own views. Absent, both. */
+   *  `app`, the app's own views; and `person`, a call a person's press or
+   *  key started, with no agent on its way. Absent, the agents and the
+   *  app's views. */
   visibility: z
-    .array(z.enum(['model', 'app']))
+    .array(z.enum(['model', 'app', 'person']))
     .min(1)
     .exactOptional(),
 });
@@ -691,7 +693,9 @@ function crossChecks(m: Manifest): string[] {
   }
   const viewOnly = new Set(
     (m.tools ?? []).flatMap((t) =>
-      t.visibility && !t.visibility.includes('model') ? [t.name] : [],
+      t.visibility && !t.visibility.includes('model') && !t.visibility.includes('person')
+        ? [t.name]
+        : [],
     ),
   );
   // An app with MCP servers may offer any name, since those servers list
@@ -805,7 +809,7 @@ function hotkeyProblem(keys: string): string | null {
  *  tools only when they run. */
 function toolNamed(m: Manifest, own: Set<string>, where: string, name: string): string[] {
   const tool = m.tools?.find((t) => t.name === name);
-  if (tool?.visibility && !tool.visibility.includes('app')) {
+  if (tool?.visibility && !tool.visibility.includes('app') && !tool.visibility.includes('person')) {
     return [`${where} names "${name}", which only agents may call`];
   }
   if (own.has(name) || m.mcp !== undefined) return [];

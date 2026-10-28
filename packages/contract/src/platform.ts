@@ -1068,9 +1068,12 @@ export type PackagePath = string;
 export type AgentRoot = 'home' | 'workspace' | 'memory';
 /**
  * Who may call a tool, as MCP Apps names them: `model`, the agents;
- * `app`, the app's own views.
+ * `app`, the app's own views; and `person`, a call that a person's press
+ * or key in any app's view or in a window started, through apps' own code
+ * with no agent deciding a call on its way, such as a tool that sends,
+ * answers, pays or deletes.
  */
-export type ToolVisibility = 'model' | 'app';
+export type ToolVisibility = 'model' | 'app' | 'person';
 /**
  * An event that starts the app's backend.
  */

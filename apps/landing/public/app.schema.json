@@ -623,11 +623,12 @@
       ]
     },
     "ToolVisibility": {
-      "description": "Who may call a tool, as MCP Apps names them: `model`, the agents;\n`app`, the app's own views.",
+      "description": "Who may call a tool, as MCP Apps names them: `model`, the agents;\n`app`, the app's own views; and `person`, a call that a person's press\nor key in any app's view or in a window started, through apps' own code\nwith no agent deciding a call on its way, such as a tool that sends,\nanswers, pays or deletes.",
       "type": "string",
       "enum": [
         "model",
-        "app"
+        "app",
+        "person"
       ]
     },
     "Capabilities": {

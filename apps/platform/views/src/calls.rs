@@ -122,6 +122,7 @@ pub(crate) async fn call(
             },
         ];
         invocation.given = given.filter(|g| activation.is_some() && accepted.contains(g));
+        invocation.pressed = activation.is_some();
         invocation.activation = activation;
         invocation.opened_path = opened_path;
         return answer(views.harness.call_named(&invocation, &full, input).await);
@@ -173,6 +174,7 @@ pub(crate) async fn call(
             authority_session: summary.authority_session,
         }),
         signal: CancellationToken::new(),
+        pressed: activation.is_some(),
         activation,
         given: None,
         opened_path,
