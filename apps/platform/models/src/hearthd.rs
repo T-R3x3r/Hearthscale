@@ -1,9 +1,10 @@
 //! The Server adapter: a `hearthd` reached over its inference contract,
 //! this device's own on loopback or a paired one over the iroh dialer's
 //! proxy. Its catalogue is read once at connect and then kept current by
-//! the engine's own event stream; each row of the catalogue becomes one
-//! card per kind with the publisher the Server resolved for it, and a
-//! `vision` row raises no card because it is the core's image describer.
+//! the engine's own event stream; each row of the catalogue that serves
+//! requests becomes one card with the publisher the Server resolved for
+//! it, and a `vision` row raises no card because it is the core's image
+//! describer.
 //! Every connect starts with the contract's handshake, which names the
 //! Server's id: a Server of another major serves nothing here and is not
 //! dialled again.
@@ -16,12 +17,13 @@ use std::time::Duration;
 use authority::secrets::KeychainStore;
 use contract::app::ModelKind;
 use contract::models::{
-    CardState, CatalogModelState, DownloadProgressBytes, MemoryPlan, ModelCard, ModelIdentity,
-    PlanState,
+    CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, JobSpec, MemoryPlan,
+    ModelCard, ModelIdentity, PlanState, RERANK, TRANSCRIPTION,
 };
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
 use http_body_util::BodyExt;
+use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -76,6 +78,9 @@ pub fn read_inference_token(inference_root: &Path) -> Result<String, String> {
 pub struct Capabilities {
     pub vision: bool,
     pub tools: bool,
+    pub reasoning: bool,
+    /// The model's Hugging Face task words.
+    pub tasks: Vec<String>,
 }
 
 /// One row of a Server's library, as far as the platform reads it.
@@ -87,9 +92,12 @@ pub struct CatalogModel {
     pub label: String,
     pub identity: ModelIdentity,
     pub role: String,
+    pub size_bytes: u64,
     pub params: Option<u64>,
     pub context_tokens: Option<u64>,
     pub capabilities: Capabilities,
+    /// The job kinds the model runs, each with the input it takes.
+    pub jobs: IndexMap<String, JobSpec>,
     pub state: CatalogModelState,
     /// On `unavailable`, what the model needs to run, in words.
     pub reason: Option<String>,
@@ -123,18 +131,35 @@ pub struct Residency {
     pub waiting: Option<String>,
 }
 
-/// The kind of card a catalogue role serves.
-fn card_kind(role: &str) -> Option<ModelKind> {
-    match role {
-        "chat" | "utility" => Some(ModelKind::Chat),
-        "image" => Some(ModelKind::Image),
-        "embedding" => Some(ModelKind::Embedding),
-        "rerank" => Some(ModelKind::Rerank),
-        "transcription" => Some(ModelKind::Transcription),
-        "speech" => Some(ModelKind::Speech),
-        "music" => Some(ModelKind::Music),
-        _ => None,
+/// The kind of card a catalogue row serves: chat for a chat or utility
+/// model; its role for an embedding, a rerank or a transcription model,
+/// which the platform runs itself, and for a model whose jobs name its
+/// role; none for any other row, such as a draft or an adapter that
+/// serves another model.
+fn card_kind(row: &CatalogModel) -> Option<ModelKind> {
+    let role = row.role.as_str();
+    let kind = match role {
+        "chat" | "utility" => CHAT,
+        EMBEDDING | RERANK | TRANSCRIPTION => role,
+        _ if row.jobs.contains_key(role) => role,
+        _ => return None,
+    };
+    ModelKind::parse(kind)
+}
+
+/// The job kinds a row runs, each with the input it takes: its own, with
+/// the platform's input for an embedding model.
+fn jobs_of(row: &CatalogModel, kind: &ModelKind) -> Option<IndexMap<String, JobSpec>> {
+    let mut jobs: IndexMap<String, JobSpec> = row
+        .jobs
+        .iter()
+        .filter(|(job, _)| job.as_str() != EMBEDDING && ModelKind::parse(job).is_some())
+        .map(|(job, spec)| (job.clone(), spec.clone()))
+        .collect();
+    if *kind == *EMBEDDING {
+        jobs.insert(EMBEDDING.into(), crate::jobs::embedding_spec());
     }
+    (!jobs.is_empty()).then_some(jobs)
 }
 
 /// Whether a row's model is on the machine and can run there.
@@ -160,18 +185,22 @@ pub fn vision_rows(catalog: &ModelCatalog) -> Vec<(String, String)> {
 pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog) -> Vec<ModelCard> {
     let mut cards = Vec::new();
     for row in &catalog.models {
-        let Some(kind) = card_kind(&row.role) else {
+        let Some(kind) = card_kind(row) else {
             continue;
         };
         cards.push(ModelCard {
             id: format!("{provider}/{}", row.id),
+            jobs: jobs_of(row, &kind),
             kind,
             provider: provider.to_string(),
             label: row.label.clone(),
             context_tokens: row.context_tokens,
             params: row.params,
+            size_bytes: Some(row.size_bytes),
+            tasks: Some(row.capabilities.tasks.clone()),
             vision: Some(row.capabilities.vision),
             tools: Some(row.capabilities.tools),
+            reasoning: Some(row.capabilities.reasoning),
             location,
             state: match row.state {
                 CatalogModelState::Absent => CardState::Absent,

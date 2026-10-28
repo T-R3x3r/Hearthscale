@@ -200,11 +200,13 @@ impl Tool {
 }
 
 /// The core tool set, in a fixed order, filtered to the names an agent
-/// lists in `agent.tools`.
+/// lists in `agent.tools`; `generate` describes the cards a job of the
+/// app can run on.
 pub fn core_tools(
     names: &[String],
     sandbox: &dyn ports::sandbox::Sandbox,
     agents: &indexmap::IndexMap<String, ports::contract::app::AgentDefinition>,
+    jobs: &[ports::models::JobCard],
 ) -> Vec<Tool> {
     let mut all = vec![
         read::read_tool(),
@@ -214,7 +216,7 @@ pub fn core_tools(
         grep::grep_tool(),
     ];
     all.extend(bash::bash_tools(sandbox));
-    all.push(generate::generate_tool());
+    all.push(generate::generate_tool(jobs));
     all.extend(crate::helpers::helper_tools(agents));
     all.push(ask::ask_tool());
     all.extend(bridge::bridge_tools());

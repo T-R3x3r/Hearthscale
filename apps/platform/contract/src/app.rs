@@ -268,31 +268,71 @@ pub struct Environment {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListenPort(#[schemars(range(min = 1024))] pub u16);
 
-/// The kinds a model card answers on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum ModelKind {
-    Chat,
-    Embedding,
-    Rerank,
-    Image,
-    Music,
-    Speech,
-    Transcription,
-}
+/// A kind word: a lowercase letter, then lowercase letters, digits and
+/// dashes; never `utility`, the word of a role.
+const KIND_WORD: &str = "^(?!utility$)[a-z][a-z0-9-]*$";
+const KIND_WORDS: &str = "must be a kind word: a lowercase letter, then lowercase letters, digits and dashes, and not utility";
+
+/// What a model card answers on, and what a job runs: a role word of the
+/// runtimes, such as `chat`, `embedding`, `image` or `transcription`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct ModelKind(String);
 
 impl ModelKind {
+    /// The kind a word names, or none for a word that is not a kind word.
+    pub fn parse(word: &str) -> Option<ModelKind> {
+        let mut chars = word.chars();
+        let first = chars.next().is_some_and(|c| c.is_ascii_lowercase());
+        let rest = chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        (first && rest && word != "utility").then(|| ModelKind(word.to_string()))
+    }
+
+    /// A kind the platform names itself, by one of its kind words, such
+    /// as `models::CHAT`.
+    pub fn named(word: &'static str) -> ModelKind {
+        ModelKind(word.to_string())
+    }
+
     /// The word the kind is written as.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ModelKind::Chat => "chat",
-            ModelKind::Embedding => "embedding",
-            ModelKind::Rerank => "rerank",
-            ModelKind::Image => "image",
-            ModelKind::Music => "music",
-            ModelKind::Speech => "speech",
-            ModelKind::Transcription => "transcription",
-        }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for ModelKind {
+    type Error = String;
+
+    fn try_from(word: String) -> Result<Self, Self::Error> {
+        ModelKind::parse(&word).ok_or_else(|| format!("\"{word}\" {KIND_WORDS}"))
+    }
+}
+
+impl From<ModelKind> for String {
+    fn from(kind: ModelKind) -> String {
+        kind.0
+    }
+}
+
+impl PartialEq<str> for ModelKind {
+    fn eq(&self, word: &str) -> bool {
+        self.0 == word
+    }
+}
+
+impl JsonSchema for ModelKind {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ModelKind".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "description": "What a model card answers on, and what a job runs: a role word of
+        the runtimes, such as chat, embedding, image or transcription.",
+            "type": "string",
+            "pattern": KIND_WORD,
+            "errorMessage": { "pattern": KIND_WORDS },
+        })
     }
 }
 
@@ -807,29 +847,14 @@ pub struct ModelNeed {
     pub required: bool,
 }
 
-/// The schema of `models`: an object that names each kind at most once, a
-/// record whose keys `propertyNames` lists.
+/// The schema of `models`: an object whose keys are kind words, each
+/// named at most once.
 fn models_schema(generator: &mut SchemaGenerator) -> Schema {
     let need = generator.subschema_for::<ModelNeed>();
-    let kinds = [
-        ModelKind::Chat,
-        ModelKind::Embedding,
-        ModelKind::Rerank,
-        ModelKind::Image,
-        ModelKind::Music,
-        ModelKind::Speech,
-        ModelKind::Transcription,
-    ];
-    let properties: Map<String, Value> = kinds
-        .iter()
-        .map(|kind| (kind.as_str().to_string(), need.clone().to_value()))
-        .collect();
-    let names: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
     json_schema!({
         "type": "object",
-        "properties": properties,
-        "propertyNames": { "enum": names },
-        "additionalProperties": false,
+        "additionalProperties": need,
+        "propertyNames": { "pattern": KIND_WORD, "errorMessage": KIND_WORDS },
     })
 }
 

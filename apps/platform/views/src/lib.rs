@@ -172,6 +172,7 @@ fn opens(method: &Method, path: &str) -> Option<Opens> {
         ("GET", ["apps", _, "environment"]) => Uses::Roots,
         ("GET", ["vcs", "repo" | "refs" | "log" | "diff" | "file"]) => Uses::Roots,
         ("POST", ["models", "complete"]) => Uses::Models,
+        ("GET", ["models", "cards"]) => Uses::Models,
         ("POST", ["models", "jobs"]) => Uses::Jobs,
         ("GET", ["models", "jobs", _]) => Uses::Jobs,
         ("POST", ["models", "jobs", _, "cancel"]) => Uses::Jobs,

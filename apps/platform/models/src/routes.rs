@@ -1,10 +1,11 @@
 //! The model routes: the merged catalogue with its roles and app cards,
 //! this device's library and its Server's usage data, the role per kind and
-//! the card per app and kind, a download, the provider records and their
-//! four writes, the Servers nearby, the installs asked of paired Servers,
-//! one streaming completion answered as server-sent events, the jobs, and
-//! a window's dictations.
+//! the card per app and kind, the cards an app may run a request on, a
+//! download, the provider records and their four writes, the Servers
+//! nearby, the installs asked of paired Servers, one streaming completion
+//! answered as server-sent events, the jobs, and a window's dictations.
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -12,13 +13,13 @@ use authority::http::{body_of, fault, refused};
 use authority::principals::Caller;
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Json};
 use contract::app::ModelKind;
-use contract::models::{CompletionDelta, CompletionStop, JobKind, Priority, model_kind};
+use contract::models::{CHAT, CompletionDelta, CompletionStop, Priority};
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
@@ -28,9 +29,9 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::Models;
 use crate::openai::{Call, send, truthy};
 use crate::registry::{Error, is_role, model_of};
+use crate::{JobOrder, JobRefusal, Models};
 use net::http::Answer;
 
 type Shared = Arc<Models>;
@@ -66,6 +67,7 @@ pub fn routes(models: Shared) -> Router {
         .route("/telemetry/installation", put(installation))
         .route("/roles/{kind}", put(set_role))
         .route("/apps/{app}/{kind}", put(set_app_card))
+        .route("/cards", get(cards))
         .route("/pull", post(pull))
         .route("/installs", get(installs))
         .route("/complete", post(complete))
@@ -168,6 +170,31 @@ async fn list(State(models): State<Shared>) -> Response {
     Json(models.registry.models(&models.apps.enabled())).into_response()
 }
 
+/// The usable cards of the kind and the task the query names that the
+/// caller's app may run a request on, and the app's choice of each kind:
+/// a view's own app, else the app the query names.
+async fn cards(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let app = match &caller.view {
+        Some(view) => Some(view.app.as_str()),
+        None => query.get("app").map(String::as_str),
+    };
+    let Some(app) = app.filter(|app| !app.is_empty()) else {
+        return refused(ErrorCode::Invalid, "app is required");
+    };
+    let kind = query.get("kind").map(String::as_str);
+    if kind.is_some_and(|kind| ModelKind::parse(kind).is_none()) {
+        return refused(ErrorCode::Invalid, "kind is a kind word");
+    }
+    match models.list(app, kind, query.get("task").map(String::as_str)) {
+        Ok(list) => Json(list).into_response(),
+        Err(words) => refused(ErrorCode::NotFound, words),
+    }
+}
+
 /// This device's library as the Server itself holds it: every row in every
 /// state, and the models it recommends for this computer.
 async fn device(State(models): State<Shared>, method: Method, uri: Uri) -> Response {
@@ -243,14 +270,14 @@ async fn set_app_card(
     Path((app, kind)): Path<(String, String)>,
     body: Bytes,
 ) -> Response {
-    let Some(model) = model_kind(&kind) else {
+    let Some(model) = ModelKind::parse(&kind) else {
         return refused(ErrorCode::Invalid, format!("no kind \"{kind}\""));
     };
     let body = body_of(&body);
     let Some(card) = card_of(&body) else {
         return refused(ErrorCode::Invalid, "card is an id or null");
     };
-    match models.registry.set_app_card(&app, model, card) {
+    match models.registry.set_app_card(&app, &model, card) {
         Ok(apps) => Json(apps).into_response(),
         Err(error) => unchanged(&models, &method, &uri, error),
     }
@@ -350,9 +377,9 @@ fn events_of(frames: impl futures_util::Stream<Item = Bytes> + Send + 'static) -
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
-/// One completion on the app's chosen chat card or the chat role; a
-/// surface may name the card outright, and a view completes on its own
-/// app's card only.
+/// One completion on the usable chat card the caller names, else on the
+/// app's chosen chat card or the chat role; a view completes for its own
+/// app only.
 async fn complete(
     State(models): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -371,19 +398,10 @@ async fn complete(
     {
         return refused(ErrorCode::NotFound, "no such asset");
     }
-    let named_card = body
-        .get("model")
-        .and_then(Value::as_str)
-        .filter(|_| caller.view.is_none());
-    let card = match named_card {
-        Some(model) => models
-            .registry
-            .usable_chat(model)
-            .map_err(|words| format!("{model} cannot run: {words}")),
-        None => models
-            .registry
-            .card_for(app_of(&caller, &body), ModelKind::Chat),
-    };
+    let model = body.get("model").and_then(Value::as_str);
+    let card = models
+        .registry
+        .card_named(app_of(&caller, &body), CHAT, model);
     let card = match card {
         Ok(card) => card,
         Err(words) => return refused(ErrorCode::Unavailable, words),
@@ -498,29 +516,27 @@ async fn submit(
     let Some(kind) = body
         .get("kind")
         .and_then(Value::as_str)
-        .and_then(JobKind::parse)
+        .and_then(ModelKind::parse)
     else {
-        return refused(
-            ErrorCode::Invalid,
-            "kind is one of embedding, image, music, speech, transcription",
-        );
+        return refused(ErrorCode::Invalid, "kind is a kind word");
     };
-    let input = body.get("input").filter(|i| i.is_object() || i.is_array());
-    let Some(input) = input else {
+    let Some(input) = body.get("input").and_then(Value::as_object) else {
         return refused(ErrorCode::Invalid, "input is an object");
     };
+    let model = match body.get("model") {
+        None => None,
+        Some(Value::String(model)) => Some(model.as_str()),
+        Some(_) => return refused(ErrorCode::Invalid, "model is a card id"),
+    };
+    if body.get("save").is_some() {
+        return refused(
+            ErrorCode::Invalid,
+            "save names a mount of an app's backend; this request keeps its outputs as assets",
+        );
+    }
     let Some(app) = app_of(&caller, &body) else {
         return refused(ErrorCode::Invalid, "app is required");
     };
-    // A view reads only what its app or the app's sessions hold.
-    let audio = (kind == JobKind::Transcription)
-        .then(|| input.get("audio").and_then(Value::as_str))
-        .flatten();
-    if caller.view.is_some()
-        && audio.is_some_and(|id| !store::assets::app_holds(&models.assets, &models.store, app, id))
-    {
-        return refused(ErrorCode::NotFound, "no such asset");
-    }
     let session = named(&body, "session");
     if let Some(session) = session {
         match models.store.summary(session) {
@@ -533,20 +549,21 @@ async fn submit(
             Err(e) => return failed(&models, &method, &uri, e.to_string()),
         }
     }
-    let card = match models.registry.card_for(Some(app), kind.model_kind()) {
-        Ok(card) => card,
-        Err(words) => return refused(ErrorCode::Unavailable, words),
-    };
-    let job = models.jobs.submit(
+    let order = JobOrder {
         kind,
-        input.clone(),
-        card,
+        input: input.clone(),
+        model,
+        save: None,
         app,
         session,
-        None,
-        priority_of(&caller, &body),
-    );
-    (StatusCode::ACCEPTED, Json(job)).into_response()
+        call: None,
+        priority: priority_of(&caller, &body),
+    };
+    match models.submit_job(order) {
+        Ok(job) => (StatusCode::ACCEPTED, Json(job)).into_response(),
+        Err(JobRefusal::Unavailable(words)) => refused(ErrorCode::Unavailable, words),
+        Err(JobRefusal::Invalid(words)) => refused(ErrorCode::Invalid, words),
+    }
 }
 
 /// Opens a dictation on the transcription card of the caller's app.

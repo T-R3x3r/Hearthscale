@@ -5,10 +5,12 @@
  * wire, the file), the words a row shows when its endpoint is down,
  * refuses the key, fails or lists nothing, update, check and remove with
  * what they do to roles and app cards; `GET /models` and its effective
- * choices; roles and app cards and their precedence in a real turn;
- * streamed completions on a named card, the app's card and the role, with
- * a failing provider and an abort; and jobs with their progress,
- * results, failures, cancels and refusals.
+ * choices of the kinds present; roles and app cards and their precedence
+ * in a real turn; the cards an app may run a request on; streamed
+ * completions on a named card, the app's card and the role, with a
+ * failing provider and an abort; and jobs on a named card or the app's,
+ * with their progress, outputs, failures, cancels and refusals, and a
+ * backend's job that writes its outputs into its data folder.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +19,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
-import { chatApp, withPage } from '../../lib/fixtures.ts';
+import { chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import { closedPort, FakeProvider } from '../../lib/providers.ts';
 import { keychainValue } from '../../lib/extensions.ts';
 import { refused } from '../../lib/sessions.ts';
@@ -29,14 +31,33 @@ import type {
   Job,
   ModelCard,
   ModelKind,
+  ModelList,
   PlatformEvent,
   ProviderSummary,
 } from '../../../packages/contract/src/index.ts';
 
-const KINDS = ['chat', 'embedding', 'rerank', 'image', 'music', 'speech', 'transcription'] as const;
+/** The kinds the answer names: the two the cards of these providers answer
+ *  on, then the one the "pictures" app needs. */
+const KINDS = ['chat', 'embedding', 'image'] as const;
 const NOTHING = (kind: string) =>
   `No ${kind} model is set, and the Server on this computer is not running. Start it in Settings, Providers.`;
 const ROLE_KINDS = [...KINDS, 'utility'] as const;
+/** The input every embedding card takes. */
+const EMBEDDING_INPUT = {
+  type: 'object',
+  properties: {
+    texts: {
+      type: 'array',
+      items: { type: 'string' },
+      minItems: 1,
+      maxItems: 256,
+      description: 'The texts to turn into vectors',
+    },
+  },
+  required: ['texts'],
+  additionalProperties: false,
+};
+const EMBEDDING_JOBS = { embedding: { input: EMBEDDING_INPUT } };
 
 /** Whether this computer holds an Ollama install, where the daemon looks. */
 function ollamaInstalled(): boolean {
@@ -182,6 +203,7 @@ before(async () => {
   const page = withPage(['models', 'jobs']);
   await chatApp(daemon, 'pick-app', {}, page.fields, page.files);
   await chatApp(daemon, 'job-app');
+  await chatApp(daemon, 'pictures', {}, { models: { image: { required: false } } });
 });
 
 after(async () => {
@@ -239,6 +261,7 @@ describe('providers', () => {
         kind: 'embedding',
         tools: false,
         params: 137_000_000,
+        jobs: EMBEDDING_JOBS,
       },
       {
         ...head,
@@ -246,6 +269,7 @@ describe('providers', () => {
         label: 'embed-b:latest',
         kind: 'embedding',
         tools: false,
+        jobs: EMBEDDING_JOBS,
       },
     ]);
     await daemon.client.providers.list();
@@ -693,7 +717,7 @@ describe('providers', () => {
 });
 
 describe('the catalogue, roles and app cards', () => {
-  test('GET /models answers every provider, card, role, app card, the effective choice and the recommended pick of each kind', async () => {
+  test('GET /models answers every provider, card, role, app card, the effective choice and the recommended pick of each kind present', async () => {
     await clearChoices(daemon);
     const models = await daemon.client.models.list();
     assert.deepEqual(Object.keys(models).sort(), [
@@ -713,17 +737,24 @@ describe('the catalogue, roles and app cards', () => {
     assert.ok(models.cards.every((c) => models.providers.some((p) => p.id === c.provider)));
     assert.deepEqual(models.roles, {});
     assert.deepEqual(models.apps, {});
-    assert.deepEqual(Object.keys(models.effective).sort(), [...ROLE_KINDS].sort());
+    assert.deepEqual(
+      Object.keys(models.effective),
+      [...ROLE_KINDS],
+      'chat, the kinds the cards answer on, the kinds apps need, then the utility role',
+    );
     assert.deepEqual(models.effective.chat, { card: 'ollama/qwen:7b', source: 'recommended' });
     assert.deepEqual(models.effective.utility, { card: 'ollama/qwen:7b', source: 'recommended' });
     assert.deepEqual(models.effective.embedding, {
       card: 'ollama/embed-a:latest',
       source: 'recommended',
     });
-    for (const kind of ['rerank', 'image', 'music', 'speech', 'transcription'] as const) {
-      assert.deepEqual(models.effective[kind], { card: null, reason: NOTHING(kind) });
-    }
-    assert.deepEqual(Object.keys(models.appEffective).sort(), ['job-app', 'pick-app']);
+    assert.deepEqual(models.effective.image, { card: null, reason: NOTHING('image') });
+    assert.deepEqual(models.recommended, {
+      chat: 'ollama/qwen:7b',
+      embedding: 'ollama/embed-a:latest',
+      image: null,
+    });
+    assert.deepEqual(Object.keys(models.appEffective).sort(), ['job-app', 'pick-app', 'pictures']);
     const pick = models.appEffective['pick-app']!;
     assert.deepEqual(Object.keys(pick).sort(), [...KINDS].sort());
     assert.deepEqual(pick.chat, {
@@ -736,11 +767,11 @@ describe('the catalogue, roles and app cards', () => {
       source: 'recommended',
       candidates: ['ollama/embed-a:latest', 'ollama/embed-b:latest'],
     });
-    assert.deepEqual(pick.image, {
-      card: null,
-      reason: NOTHING('image'),
-      candidates: [],
-    });
+    assert.deepEqual(pick.image, { card: null, reason: NOTHING('image'), candidates: [] });
+    assert.ok(
+      !Object.keys(models.effective).includes('music'),
+      'a kind no card answers on and no app needs is not named',
+    );
   });
 
   test('setRole writes each kind’s role, and refuses a card of another kind or one not in the catalogue', async () => {
@@ -784,10 +815,16 @@ describe('the catalogue, roles and app cards', () => {
       'no model "nope/x" in the catalogue',
     );
     await refused(
-      daemon.client.models.setRole('bogus' as ModelKind, 'local-fake/model-a'),
+      daemon.client.models.setRole('Bogus', 'local-fake/model-a'),
       400,
       'invalid',
-      'no role "bogus"',
+      'no role "Bogus"',
+    );
+    await refused(
+      daemon.client.models.setRole('separation', 'local-fake/model-a'),
+      400,
+      'invalid',
+      '"local-fake/model-a" answers as chat, and the separation role needs separation',
     );
     const bad = await daemon.raw('PUT', '/models/roles/chat', { card: 5 });
     assert.equal(bad.status, 400);
@@ -820,12 +857,12 @@ describe('the catalogue, roles and app cards', () => {
       source: 'app',
       candidates: ['ollama/qwen:7b', 'local-fake/model-a', 'local-fake/model-b'],
     });
-    assert.deepEqual(models.appEffective['job-app']!.chat.card, 'ollama/qwen:7b');
+    assert.deepEqual(models.appEffective['job-app']!.chat!.card, 'ollama/qwen:7b');
     assert.deepEqual((await providersFile(daemon)).apps, {
       'pick-app': { chat: 'local-fake/model-b' },
     });
     await refused(
-      daemon.client.models.setAppCard('pick-app', 'utility' as ModelKind, 'local-fake/model-a'),
+      daemon.client.models.setAppCard('pick-app', 'utility', 'local-fake/model-a'),
       400,
       'invalid',
       'no kind "utility"',
@@ -1038,7 +1075,7 @@ describe('completions', () => {
     }
   });
 
-  test('without a named card a completion runs on the app’s card, else on the chat role; a view completes on its own app’s card only', async () => {
+  test('without a named card a completion runs on the app’s card, else on the chat role; a view names a card, and completes for its own app only', async () => {
     await clearChoices(daemon);
     await daemon.client.models.setRole('chat', 'local-fake/model-a');
     await daemon.client.models.setAppCard('pick-app', 'chat', 'local-fake/model-b');
@@ -1054,9 +1091,23 @@ describe('completions', () => {
       messages: user('a view names a card'),
       model: 'local-fake/model-a',
     });
-    assert.equal(requestWith(local, 'a view names a card')?.model, 'model-b');
+    assert.equal(requestWith(local, 'a view names a card')?.model, 'model-a');
     await collect(viewClient, { messages: user('a view names an app'), app: 'job-app' });
     assert.equal(requestWith(local, 'a view names an app')?.model, 'model-b');
+    const misfit = await daemon.raw('POST', '/models/complete', {
+      messages: user('on an embedding card'),
+      model: 'ollama/embed-a:latest',
+    });
+    assert.deepEqual(
+      [misfit.status, misfit.body],
+      [
+        503,
+        {
+          error: 'unavailable',
+          message: 'ollama/embed-a:latest cannot run: it answers as embedding, not chat',
+        },
+      ],
+    );
     await clearChoices(daemon);
   });
 
@@ -1251,25 +1302,34 @@ describe('jobs', () => {
     const { id, submittedAt, ...queued } = submitted!.body as Job;
     assert.match(id, /^[0-9a-f]{16}$/);
     assert.ok(!Number.isNaN(Date.parse(submittedAt)));
-    const { finishedAt, result, ...rest } = done!;
+    const { finishedAt, outputs, ...rest } = done!;
     assert.deepEqual(rest, {
       id,
       kind: 'embedding',
       app: 'job-app',
-      card: 'ollama/embed-b:latest',
+      model: 'ollama/embed-b:latest',
       priority: 'interactive',
       status: 'completed',
       submittedAt,
     });
     assert.ok(Date.parse(finishedAt!) >= Date.parse(submittedAt));
-    assert.equal(result?.length, 1);
+    assert.equal(outputs?.length, 1);
+    const [output] = outputs!;
+    assert.deepEqual(
+      { ...output, asset: undefined },
+      {
+        name: 'embeddings.json',
+        mediaType: 'application/json',
+        asset: undefined,
+      },
+    );
     assert.deepEqual(moves(events, id), ['queued', 'running', 'completed']);
     assert.deepEqual(ollama.to('/v1/embeddings').at(-1)!.body, {
       model: 'embed-b:latest',
       input: ['first', 'second'],
     });
 
-    const asset = await daemon.raw('GET', `/assets/${result![0]}`);
+    const asset = await daemon.raw('GET', `/assets/${output!.asset}`);
     assert.equal(asset.status, 200);
     assert.equal(asset.text, '[[0.5,0.25],[1,0]]', 'the vectors in the order of the texts');
     assert.deepEqual(
@@ -1277,12 +1337,22 @@ describe('jobs', () => {
       {
         kind: 'embedding',
         app: 'job-app',
-        card: 'ollama/embed-b:latest',
+        model: 'ollama/embed-b:latest',
         priority: 'interactive',
         status: 'queued',
       },
       'the submit answers the job as submitted, queued',
     );
+
+    const named = await daemon.client.jobs.submit({
+      kind: 'embedding',
+      input: { texts: ['on the named card'] },
+      model: 'ollama/embed-a:latest',
+      app: 'job-app',
+    });
+    assert.equal(named.model, 'ollama/embed-a:latest', 'a named card beats the app’s card');
+    assert.equal((await ended(daemon, named.id)).status, 'completed');
+    assert.equal(ollama.to('/v1/embeddings').at(-1)!.body?.model, 'embed-a:latest');
   });
 
   test('without an app card the job runs on the role; a job for a conversation belongs to it', async () => {
@@ -1295,11 +1365,12 @@ describe('jobs', () => {
       session: session.id,
     });
     assert.equal(job.session, session.id);
-    assert.equal(job.card, 'ollama/embed-a:latest');
+    assert.equal(job.model, 'ollama/embed-a:latest');
     const done = await ended(daemon, job.id);
     assert.equal(done.status, 'completed');
     assert.equal(ollama.to('/v1/embeddings').at(-1)!.body?.model, 'embed-a:latest');
-    assert.equal((await daemon.raw('GET', `/assets/${done.result![0]}`)).text, '[[0,17]]');
+    const kept = done.outputs![0]!.asset!;
+    assert.equal((await daemon.raw('GET', `/assets/${kept}`)).text, '[[0,17]]');
     await refused(
       daemon.client.jobs.submit({
         kind: 'embedding',
@@ -1332,7 +1403,7 @@ describe('jobs', () => {
     ollama.onEmbed(null);
     assert.equal(done!.status, 'failed');
     assert.equal(done!.error, 'the embedding runner crashed');
-    assert.equal(done!.result, undefined);
+    assert.equal(done!.outputs, undefined);
     assert.ok(done!.finishedAt);
     assert.deepEqual(moves(events, done!.id), ['queued', 'running', 'failed']);
   });
@@ -1359,7 +1430,7 @@ describe('jobs', () => {
     assert.equal(cancelled!.id, done!.id);
     assert.equal(done!.status, 'cancelled');
     assert.equal(done!.error, undefined);
-    assert.equal(done!.result, undefined);
+    assert.equal(done!.outputs, undefined);
     assert.ok(done!.finishedAt);
     assert.deepEqual(moves(events, done!.id), ['queued', 'running', 'cancelled']);
     const sent = ollama.to('/v1/embeddings').at(-1)!;
@@ -1384,16 +1455,59 @@ describe('jobs', () => {
     );
   });
 
-  test('a job states its kind, its input and its app, and a kind no model runs is refused in words', async () => {
+  test('a job states its kind, its input and its app; a kind no model runs, a card that does not fit and an input its card does not take are refused in words', async () => {
     const cases: [Record<string, unknown>, number, string, string][] = [
       [
         { kind: 'chat', input: {}, app: 'job-app' },
         400,
         'invalid',
-        'kind is one of embedding, image, music, speech, transcription',
+        'a chat request is a completion, not a job',
       ],
+      [{ kind: 'Image!', input: {}, app: 'job-app' }, 400, 'invalid', 'kind is a kind word'],
       [{ kind: 'embedding', app: 'job-app' }, 400, 'invalid', 'input is an object'],
+      [{ kind: 'embedding', input: ['x'], app: 'job-app' }, 400, 'invalid', 'input is an object'],
       [{ kind: 'embedding', input: { texts: ['x'] } }, 400, 'invalid', 'app is required'],
+      [
+        { kind: 'embedding', input: { texts: ['x'] }, app: 'job-app', model: 5 },
+        400,
+        'invalid',
+        'model is a card id',
+      ],
+      [
+        {
+          kind: 'embedding',
+          input: { texts: ['x'] },
+          app: 'job-app',
+          save: { root: 'data', path: 'out' },
+        },
+        400,
+        'invalid',
+        "save names a mount of an app's backend; this request keeps its outputs as assets",
+      ],
+      [
+        { kind: 'embedding', input: { texts: [] }, app: 'job-app' },
+        400,
+        'invalid',
+        'the field "texts" of the input must NOT have fewer than 1 items',
+      ],
+      [
+        { kind: 'embedding', input: { texts: ['x'], size: 3 }, app: 'job-app' },
+        400,
+        'invalid',
+        'the input must NOT have additional properties (size)',
+      ],
+      [
+        { kind: 'embedding', input: { texts: ['x'] }, app: 'job-app', model: 'local-fake/model-a' },
+        503,
+        'unavailable',
+        'local-fake/model-a cannot run: it answers as chat, not embedding',
+      ],
+      [
+        { kind: 'embedding', input: { texts: ['x'] }, app: 'job-app', model: 'nope/x' },
+        503,
+        'unavailable',
+        'nope/x cannot run: no provider on this computer serves it',
+      ],
       [
         { kind: 'image', input: { prompt: 'a hearth' }, app: 'job-app' },
         503,
@@ -1418,6 +1532,12 @@ describe('jobs', () => {
         'unavailable',
         NOTHING('transcription'),
       ],
+      [
+        { kind: 'separation', input: {}, app: 'job-app' },
+        503,
+        'unavailable',
+        NOTHING('separation'),
+      ],
     ];
     for (const [body, status, error, message] of cases) {
       const answer = await daemon.raw('POST', '/models/jobs', body);
@@ -1428,7 +1548,7 @@ describe('jobs', () => {
     await refused(daemon.client.jobs.cancel('0000000000000000'), 404, 'not-found', 'no such job');
   });
 
-  test('a view submits jobs for its own app and reaches no other app’s job', async () => {
+  test('a view lists and submits for its own app and reaches no other app’s job', async () => {
     const theirs = await daemon.client.jobs.submit({
       kind: 'embedding',
       input: { texts: ['theirs'] },
@@ -1439,9 +1559,30 @@ describe('jobs', () => {
     const mine = await viewClient.jobs.submit({
       kind: 'embedding',
       input: { texts: ['mine'] },
+      model: 'ollama/embed-b:latest',
       app: 'job-app',
     });
     assert.equal(mine.app, 'pick-app', 'a view’s job is its own app’s, whatever it names');
+    assert.equal(mine.model, 'ollama/embed-b:latest', 'a view names the card its job runs on');
+    await daemon.client.models.setAppCard('pick-app', 'embedding', 'ollama/embed-b:latest');
+    const listed = await viewClient.models.cards({ app: 'job-app', kind: 'embedding' });
+    assert.deepEqual(
+      listed.cards.map((c) => c.id),
+      ['ollama/embed-a:latest', 'ollama/embed-b:latest'],
+    );
+    assert.deepEqual(
+      listed.chosen,
+      { embedding: { card: 'ollama/embed-b:latest', source: 'app' } },
+      'a view lists for its own app, whatever it names',
+    );
+    for (const [path, status, error, message] of [
+      ['/models/cards', 400, 'invalid', 'app is required'],
+      ['/models/cards?app=nobody', 404, 'not-found', 'no enabled app "nobody"'],
+      ['/models/cards?app=job-app&kind=Bad!', 400, 'invalid', 'kind is a kind word'],
+    ] as const) {
+      const answer = await daemon.raw('GET', path);
+      assert.deepEqual([answer.status, answer.body], [status, { error, message }], path);
+    }
     assert.equal((await ended(daemon, mine.id)).status, 'completed');
     assert.equal((await viewClient.jobs.get(mine.id)).id, mine.id);
     await refused(viewClient.jobs.get(theirs.id), 403, 'scope', 'a view reaches its own app only');
@@ -1452,6 +1593,157 @@ describe('jobs', () => {
       'a view reaches its own app only',
     );
     await clearChoices(daemon);
+  });
+});
+
+/** A backend that lists the cards it may name and runs one job, waited
+ *  for until it ends. */
+const MAKER = `'use strict';
+let ctx;
+const settled = async (job) => {
+  while (job.status === 'queued' || job.status === 'running') {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    job = await ctx.jobs.get(job.id);
+  }
+  return job;
+};
+const attempt = async (fn) => {
+  try {
+    return { ok: await fn() };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+module.exports = {
+  activate(context) {
+    ctx = context;
+  },
+  tools: {
+    cards: (params) => attempt(() => ctx.models.list(params)),
+    make: (params) => attempt(async () => settled(await ctx.jobs.submit(params.request))),
+  },
+};
+`;
+
+describe('a backend’s models and jobs', () => {
+  const open = { type: 'object', properties: {} };
+  const tool = (name: string) => ({
+    name,
+    title: name,
+    description: `The ${name} of the maker.`,
+    input: open,
+    mutating: false,
+    outbound: false,
+  });
+
+  before(async () => {
+    await linkApp(
+      daemon,
+      await writeApp(
+        daemon,
+        {
+          id: 'maker',
+          name: 'Maker',
+          version: '1.0.0',
+          description: 'A backend that runs jobs.',
+          environment: { kind: 'process' },
+          uses: ['models', 'jobs'],
+          tools: [tool('cards'), tool('make')],
+          capabilities: { tools: ['cards', 'make'] },
+        },
+        { 'backend.js': MAKER },
+      ),
+    );
+  });
+
+  const call = async (name: string, args: Record<string, unknown>) =>
+    (await daemon.client.capabilities.call('maker', `maker_${name}`, args)).structured as {
+      ok?: unknown;
+      error?: string;
+    };
+
+  test('a backend lists the usable cards of a kind and a task, with its choice of each kind', async () => {
+    await clearChoices(daemon);
+    await daemon.client.models.setAppCard('maker', 'embedding', 'ollama/embed-b:latest');
+    const listed = (await call('cards', { kind: 'embedding' })).ok as ModelList;
+    assert.deepEqual(
+      listed.cards.map((c) => [c.id, c.jobs]),
+      [
+        ['ollama/embed-a:latest', EMBEDDING_JOBS],
+        ['ollama/embed-b:latest', EMBEDDING_JOBS],
+      ],
+    );
+    assert.deepEqual(listed.chosen, {
+      embedding: { card: 'ollama/embed-b:latest', source: 'app' },
+    });
+    const all = (await call('cards', {})).ok as ModelList;
+    assert.ok(all.cards.length > 2);
+    assert.ok(
+      all.cards.every((c) => c.state === 'ready'),
+      'every card is one a request can run on',
+    );
+    assert.deepEqual(
+      all.cards.filter((c) => c.kind === 'embedding').map((c) => c.id),
+      ['ollama/embed-a:latest', 'ollama/embed-b:latest'],
+    );
+    assert.deepEqual(Object.keys(all.chosen), ['chat', 'embedding']);
+    assert.deepEqual((await call('cards', { task: 'text-generation' })).ok, {
+      cards: [],
+      chosen: all.chosen,
+    });
+    assert.deepEqual(await call('cards', { kind: 'Image!' }), { error: '"kind" is a kind word' });
+    await clearChoices(daemon);
+  });
+
+  test('a job a backend submits runs on the card it names and writes its outputs into a folder of its data mount', async () => {
+    const saved = (await call('make', {
+      request: {
+        kind: 'embedding',
+        input: { texts: ['saved'] },
+        model: 'ollama/embed-b:latest',
+        save: { root: 'data', path: 'out' },
+      },
+    })) as { ok: Job };
+    assert.equal(saved.ok.status, 'completed', JSON.stringify(saved));
+    assert.equal(saved.ok.model, 'ollama/embed-b:latest');
+    assert.deepEqual(saved.ok.outputs, [
+      { name: 'embeddings.json', mediaType: 'application/json', path: 'out/embeddings.json' },
+    ]);
+    const file = join(daemon.dataRoot, 'app-data', 'maker', 'out', 'embeddings.json');
+    assert.equal(await readFile(file, 'utf8'), '[[0,5]]');
+    const again = (await call('make', {
+      request: {
+        kind: 'embedding',
+        input: { texts: ['once again'] },
+        save: { root: 'data', path: 'out' },
+      },
+    })) as { ok: Job };
+    assert.equal(again.ok.status, 'completed');
+    assert.equal(await readFile(file, 'utf8'), '[[0,10]]', 'an output replaces the file before it');
+    assert.equal(again.ok.model, 'ollama/embed-a:latest');
+
+    const refusals: [Record<string, unknown>, string][] = [
+      [
+        { kind: 'embedding', input: { texts: ['x'] }, save: { root: 'elsewhere', path: 'out' } },
+        'capability.denied: this tool is not declared mutating',
+      ],
+      [
+        { kind: 'embedding', input: { texts: ['x'] }, save: { root: 'data', path: '../out' } },
+        '"../out" leaves the mount',
+      ],
+      [
+        { kind: 'embedding', input: { texts: ['x'] }, model: 'local-fake/model-a' },
+        'local-fake/model-a cannot run: it answers as chat, not embedding',
+      ],
+      [
+        { kind: 'embedding', input: { texts: 'x' } },
+        'the field "texts" of the input must be array',
+      ],
+      [{ kind: 'chat', input: {} }, 'a chat request is a completion, not a job'],
+    ];
+    for (const [request, error] of refusals) {
+      assert.deepEqual(await call('make', { request }), { error }, JSON.stringify(request));
+    }
   });
 });
 

@@ -28,7 +28,7 @@ use contract::backend::{
 };
 use contract::connectors::SchemedIcon;
 use contract::events::{NoticeButton, PlatformEvent};
-use contract::models::{CompletionDelta, CompletionStop, JobKind, Priority};
+use contract::models::{CompletionDelta, CompletionStop, Priority};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
 use contract::sensors::{Sensor, SensorOp};
@@ -123,6 +123,20 @@ fn str_of<'a>(params: &'a Value, name: &str) -> Result<&'a str, String> {
         .get(name)
         .and_then(Value::as_str)
         .ok_or_else(|| format!("\"{name}\" is a string"))
+}
+
+/// A string a request may name, or none where it names none.
+fn maybe_str<'a>(params: &'a Value, name: &str) -> Result<Option<&'a str>, String> {
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(format!("\"{name}\" is a string")),
+    }
+}
+
+/// The kind a request names, a kind word.
+fn kind_of(params: &Value) -> Result<ModelKind, String> {
+    ModelKind::parse(str_of(params, "kind")?).ok_or_else(|| "\"kind\" is a kind word".into())
 }
 
 /// The place inside a view a request names: a path that starts with `/`;
@@ -990,7 +1004,8 @@ impl Hosts {
                         hosts.event(app, "listen.event", event);
                     }
                 });
-                let stream = deps.models.listen(app, language, tell).await?;
+                let model = maybe_str(&params, "model")?;
+                let stream = deps.models.listen(app, model, language, tell).await?;
                 Ok(json!({ "stream": stream }))
             }
             "models.listen.audio" => {
@@ -1046,52 +1061,64 @@ impl Hosts {
                 needs(manifest, Uses::Models)?;
                 let target = self.creatable_in(manifest, app, params.get("app"))?;
                 let target = target.as_str();
-                let kind = str_of(&params, "kind")?;
-                let Some(kind) = contract::models::model_kind(kind) else {
-                    return Err(
-                        "\"kind\" is one of chat, embedding, rerank, image, music, speech, transcription"
-                            .into(),
-                    );
-                };
+                let kind = kind_of(&params)?;
                 let agent = deps
                     .catalogue
                     .record(target)
                     .and_then(|r| r.manifest.agent)
                     .filter(|a| a.model.kind == kind);
-                serde_json::to_value(deps.models.effective_for(kind, target, agent.as_ref()))
-                    .map_err(|e| e.to_string())
+                serde_json::to_value(deps.models.effective_for(
+                    kind.as_str(),
+                    target,
+                    agent.as_ref(),
+                ))
+                .map_err(|e| e.to_string())
+            }
+            "models.list" => {
+                needs(manifest, Uses::Models)?;
+                let kind = match maybe_str(&params, "kind")? {
+                    Some(_) => Some(kind_of(&params)?),
+                    None => None,
+                };
+                let task = maybe_str(&params, "task")?;
+                let list = deps
+                    .models
+                    .list(app, kind.as_ref().map(ModelKind::as_str), task)?;
+                serde_json::to_value(list).map_err(|e| e.to_string())
             }
             "jobs.submit" => {
                 needs(manifest, Uses::Jobs)?;
-                let kind = str_of(&params, "kind")?;
-                let Some(kind) = JobKind::parse(kind).filter(|_| kind != ModelKind::Chat.as_str())
-                else {
-                    return Err(
-                        "kind is one of embedding, image, music, speech, transcription".into(),
-                    );
+                let kind = kind_of(&params)?;
+                let Some(input) = params.get("input").and_then(Value::as_object) else {
+                    return Err("\"input\" is an object".into());
                 };
-                let Some(input) = params
-                    .get("input")
-                    .filter(|i| i.is_object() || i.is_array())
-                else {
-                    return Err("input is an object".into());
+                let save = match params.get("save") {
+                    None | Some(Value::Null) => None,
+                    Some(save) => {
+                        writes(call, save)?;
+                        Some(models::Saved {
+                            folder: in_mount(running, save, true)?,
+                            path: save
+                                .get("path")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                        })
+                    }
                 };
-                if kind == JobKind::Transcription
-                    && let Some(audio) = input.get("audio").and_then(Value::as_str)
-                    && !app_holds(deps, app, audio)
-                {
-                    return Err(format!("this app holds no asset {audio}"));
-                }
-                let session = call.and_then(|c| c.context.session.as_deref());
-                let call_id = call.and_then(|c| c.context.call.as_deref());
-                let job = deps.models.submit_job(
-                    kind,
-                    input.clone(),
-                    app,
-                    session,
-                    call_id,
-                    priority_of(call),
-                )?;
+                let job = deps
+                    .models
+                    .submit_job(models::JobOrder {
+                        kind,
+                        input: input.clone(),
+                        model: maybe_str(&params, "model")?,
+                        save,
+                        app,
+                        session: call.and_then(|c| c.context.session.as_deref()),
+                        call: call.and_then(|c| c.context.call.as_deref()),
+                        priority: priority_of(call),
+                    })
+                    .map_err(models::JobRefusal::words)?;
                 serde_json::to_value(job).map_err(|e| e.to_string())
             }
             "jobs.get" | "jobs.cancel" => {
@@ -1838,9 +1865,10 @@ impl Hosts {
         Ok(Value::Null)
     }
 
-    /// One completion on the app's chosen chat card or the chat role, its
-    /// frames sent to the backend as `models.delta` events, and the tokens
-    /// it spent charged to the calling body.
+    /// One completion on the usable chat card the request names, else on
+    /// the app's chosen chat card or the chat role, its frames sent to the
+    /// backend as `models.delta` events, and the tokens it spent charged
+    /// to the calling body.
     async fn models_complete(
         &self,
         running: &Running,
@@ -1860,7 +1888,9 @@ impl Hosts {
         if running.streams_of().contains_key(&stream) {
             return Err(format!("stream {stream} is already running"));
         }
-        let card = deps.models.chat_card_for(&running.app)?;
+        let card = deps
+            .models
+            .chat_card_for(&running.app, maybe_str(params, "model")?)?;
         let cancel = CancellationToken::new();
         running.streams_of().insert(stream.clone(), cancel.clone());
         let (out, mut frames) = mpsc::channel::<CompletionDelta>(64);

@@ -108,16 +108,11 @@ const GIVEN_CORE_TOOLS: Readonly<Record<string, string>> = {
   memory: 'naming "memory" in "roots"',
 };
 
-/** The kinds a model card answers on. */
-const MODEL_KINDS = [
-  'chat',
-  'embedding',
-  'rerank',
-  'image',
-  'music',
-  'speech',
-  'transcription',
-] as const;
+/** A kind word: a lowercase letter, then lowercase letters, digits and
+ *  dashes; never `utility`, the word of a role. */
+const KIND_WORD_PATTERN = /^(?!utility$)[a-z][a-z0-9-]*$/;
+const KIND_WORDS =
+  'must be a kind word: a lowercase letter, then lowercase letters, digits and dashes, and not utility';
 
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
@@ -306,7 +301,7 @@ function reachableUrl(value: string): boolean {
 const jsonSchema = z.record(z.string(), z.unknown());
 
 const modelSchema = z.strictObject({
-  kind: z.enum(MODEL_KINDS),
+  kind: z.string().regex(KIND_WORD_PATTERN, KIND_WORDS),
   tools: z.boolean().exactOptional(),
   vision: z.boolean().exactOptional(),
   /** Models the author knows the agent runs well on, as a catalogue spells
@@ -612,7 +607,10 @@ const manifestSchema = exactly<Manifest>()(
     agent: agentSchema.exactOptional(),
     agents: z.record(z.string().regex(AGENT_NAME_PATTERN), agentSchema).exactOptional(),
     models: z
-      .partialRecord(z.enum(MODEL_KINDS), z.strictObject({ required: z.boolean() }))
+      .record(
+        z.string().regex(KIND_WORD_PATTERN, KIND_WORDS),
+        z.strictObject({ required: z.boolean() }),
+      )
       .exactOptional(),
     tools: z.array(toolSchema).exactOptional(),
     capabilities: z

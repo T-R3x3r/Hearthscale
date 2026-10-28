@@ -84,66 +84,35 @@ pub const INFERENCE_TOKEN_ACCOUNT: &str = "inference-token";
 pub const INFERENCE_TOKEN_FILE: &str = "token";
 
 /// `POST /control/renders`: one media job, answered with its id at once.
-/// An interactive job, one a person waits on, runs before every batch job
-/// of its lane; every job names its priority.
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
-pub enum RenderRequest {
-    Image {
-        model: String,
-        input: ImageRender,
-        priority: Priority,
-    },
-    Music {
-        model: String,
-        input: MusicRender,
-        priority: Priority,
-    },
-    Speech {
-        model: String,
-        input: SpeechRender,
-        priority: Priority,
-    },
-    Transcription {
-        model: String,
-        input: TranscriptionRender,
-        priority: Priority,
-    },
-}
-
+/// `kind` names the adapter, `input` must fit the input schema the model
+/// lists for that kind in `jobs`, with each asset field as an `Asset`. An
+/// interactive job, one a person waits on, runs before every batch job of
+/// its lane; every job names its priority.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ImageRender {
-    pub prompt: String,
-    /// `WIDTHxHEIGHT`, such as `1024x1024`.
-    pub size: Option<String>,
+pub struct RenderRequest {
+    pub kind: String,
+    pub model: String,
+    pub input: serde_json::Value,
+    pub priority: Priority,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MusicRender {
-    /// The musical description.
-    pub prompt: String,
-    /// The length's upper bound, from 1 to 300.
-    pub seconds: Option<f64>,
-    /// The words to sing, each section tag on its own line.
-    pub lyrics: Option<String>,
+/// A job kind a model runs: the JSON Schema of its input. A property of
+/// `"format": "asset"` names a file by its asset id on the app's side,
+/// `contentMediaType` saying what it takes; it reaches the Server as an
+/// `Asset` in the same place.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct JobSpec {
+    pub input: serde_json::Value,
 }
 
+/// An asset field's value in a render request: the file's media type and
+/// its bytes in base64.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SpeechRender {
-    pub text: String,
-    /// A speaker number as text, such as `"0"`.
-    pub voice: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TranscriptionRender {
-    /// A mono, 16-bit PCM WAV file's bytes in base64.
-    pub audio: String,
-    pub language: Option<String>,
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Asset {
+    pub media_type: String,
+    pub data: String,
 }
 
 #[derive(Deserialize)]
@@ -331,6 +300,8 @@ pub struct CatalogModel {
     /// a job of it takes for the request the plan's words name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryPlan>,
+    /// The kinds of media job the model runs, by kind.
+    pub jobs: std::collections::BTreeMap<String, JobSpec>,
 }
 
 /// The plan of a load or a media job against the memory as it stands, in

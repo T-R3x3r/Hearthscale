@@ -35,6 +35,9 @@ hyper-util = { version = "0.1", features = ["tokio", "service", "server"] }
 # the arrow keys, a secret typed without echo.
 inquire = { version = "0.9", default-features = false, features = ["crossterm", "fuzzy"] }
 iroh = "1"
+# A media job's input is checked against its model's schema as the
+# platform checks it, on the same validator.
+jsonschema = { version = "0.58.3", default-features = false }
 iroh-mdns-address-lookup = "0.4"
 open = "5"
 rand = "0.9"

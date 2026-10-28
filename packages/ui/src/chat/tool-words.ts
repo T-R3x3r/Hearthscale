@@ -5,7 +5,7 @@
  * connector's tool takes its words and its mark from the label the log
  * recorded with the call; nothing here names an app's tools.
  */
-import type { ChatIconRole, JobKind } from '@hearthscale/contract';
+import type { ChatIconRole, ModelKind } from '@hearthscale/contract';
 import type { WorkEntry, WorkStatus } from './work.js';
 
 /** What words a call needs from outside its own record. */
@@ -96,18 +96,27 @@ interface Generated {
   role: ChatIconRole;
 }
 
-const GENERATED: Record<string, Generated> = {
+/** What a `generate` call of a kind with words of its own makes. */
+const GENERATED: Partial<Record<ModelKind, Generated>> = {
   image: { what: 'an image', many: 'images', role: 'image' },
   music: { what: 'music', many: 'pieces of music', role: 'music' },
   speech: { what: 'speech', many: 'speech files', role: 'speech' },
   transcription: { what: 'a transcription', many: 'transcriptions', role: 'transcript' },
   embedding: { what: 'embeddings', many: 'sets of embeddings', role: 'search' },
-} satisfies Record<JobKind, Generated>;
+};
 
-/** What a `generate` call makes, by its kind; an image for a kind the tool
- *  does not take. */
-const generatedOf = (args: Record<string, unknown>): Generated =>
-  GENERATED[text(args.kind)] ?? GENERATED.image!;
+/** What a `generate` call makes, by its kind: the words of the kind, or
+ *  for any other kind its word, as a result of that kind. */
+const generatedOf = (args: Record<string, unknown>): Generated => {
+  const kind = text(args.kind);
+  return (
+    GENERATED[kind] ?? {
+      what: `a ${kind || 'job'} result`,
+      many: `${kind || 'job'} results`,
+      role: 'hammer',
+    }
+  );
+};
 
 /** The handle of the root a session keeps its notes in. */
 const MEMORY_ROOT = 'memory';

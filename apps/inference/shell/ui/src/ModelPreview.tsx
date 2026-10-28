@@ -17,6 +17,7 @@ import {
 import type {
   CatalogModel,
   RenderAccepted,
+  RenderAsset,
   RenderKind,
   RenderRequest,
   RenderState,
@@ -126,8 +127,6 @@ export function ModelPreview({
         );
         setLogs(entries);
         setLogFailure(null);
-        const latest = [...entries].reverse().find((entry) => entry.fields.phase);
-        if (latest) setPhase(latest.fields.phase!);
       } catch (error) {
         if (live) setLogFailure(String(error));
       } finally {
@@ -314,29 +313,25 @@ export function ModelPreview({
             : speech
               ? 'speech'
               : 'transcription';
-        const priority = 'interactive';
-        let request: RenderRequest;
-        if (kind === 'image')
-          request = { kind, model: model.id, input: { prompt: input }, priority };
-        else if (kind === 'music')
-          request = {
-            kind,
-            model: model.id,
-            input: { prompt: instructions, lyrics: input },
-            priority,
-          };
-        else if (kind === 'speech')
-          request = { kind, model: model.id, input: { text: input }, priority };
+        let jobInput: RenderRequest['input'];
+        if (kind === 'image') jobInput = { prompt: input };
+        else if (kind === 'music') jobInput = { prompt: instructions, lyrics: input };
+        else if (kind === 'speech') jobInput = { text: input };
         else {
           if (!file) throw new Error('Choose a WAV audio file.');
           const data = await readDataUrl(file, active.signal);
-          request = {
-            kind,
-            model: model.id,
-            input: { audio: data.slice(data.indexOf(',') + 1) },
-            priority,
+          const audio: RenderAsset = {
+            mediaType: 'audio/wav',
+            data: data.slice(data.indexOf(',') + 1),
           };
+          jobInput = { audio };
         }
+        const request: RenderRequest = {
+          kind,
+          model: model.id,
+          input: jobInput,
+          priority: 'interactive',
+        };
         const started = await readJson<RenderAccepted>(
           await call('/control/renders', {
             method: 'POST',
@@ -354,8 +349,8 @@ export function ModelPreview({
           const rendered = await readJson<RenderState>(
             await call(`/control/renders/${job.current}`, { signal: active.signal }),
           );
-          if (rendered.state === 'done') {
-            const response = await call(`/control/renders/${job.current}/output`, {
+          if (rendered.state === 'completed') {
+            const response = await call(`/control/renders/${job.current}/outputs/0`, {
               signal: active.signal,
             });
             if (!response.ok) await readJson(response);
@@ -383,6 +378,7 @@ export function ModelPreview({
           setProgress(
             rendered.state === 'running' && rendered.progress > 0 ? rendered.progress : null,
           );
+          setPhase(rendered.state === 'running' ? (rendered.phase ?? null) : null);
           setStatus(
             rendered.state === 'running'
               ? rendered.progress === 0

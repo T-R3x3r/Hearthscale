@@ -38,7 +38,7 @@ use crate::harness::{
     SkillIndex,
 };
 use crate::models::{
-    CompletionDelta, DictationOpened, Job, JobInput, JobInputs, ModelEvent, ModelsAnswer,
+    CompletionDelta, DictationOpened, Job, JobRequest, ModelEvent, ModelList, ModelsAnswer,
     NewDictation, NewProvider, PairedInstall, ProviderPatch,
 };
 use crate::peers::Room;
@@ -387,8 +387,8 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<PickedFiles>,
     SchemaGenerator::subschema_for::<VcsDiffQuery>,
     SchemaGenerator::subschema_for::<VcsFileQuery>,
-    SchemaGenerator::subschema_for::<JobInputs>,
-    SchemaGenerator::subschema_for::<JobInput>,
+    SchemaGenerator::subschema_for::<JobRequest>,
+    SchemaGenerator::subschema_for::<ModelList>,
     SchemaGenerator::subschema_for::<NewProvider>,
     SchemaGenerator::subschema_for::<ProviderPatch>,
     SchemaGenerator::subschema_for::<SurfaceResult>,

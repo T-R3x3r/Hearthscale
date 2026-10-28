@@ -13,8 +13,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use contract::app::ModelKind;
-use contract::models::{CardState, ModelCard, ProviderKind};
+use contract::models::{CHAT, CardState, EMBEDDING, ModelCard, ProviderKind};
 use contract::session::ModelLocation;
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 use url::Url;
 
@@ -312,17 +313,22 @@ fn card(
     location: ModelLocation,
     model: &str,
     label: &str,
-    kind: ModelKind,
+    kind: &'static str,
 ) -> ModelCard {
     ModelCard {
         id: format!("{}/{model}", record.id),
-        kind,
+        kind: ModelKind::named(kind),
         provider: record.id.to_string(),
         label: label.to_string(),
         context_tokens: None,
         params: None,
+        size_bytes: None,
+        tasks: None,
         vision: None,
         tools: None,
+        reasoning: None,
+        jobs: (kind == EMBEDDING)
+            .then(|| IndexMap::from([(EMBEDDING.to_string(), crate::jobs::embedding_spec())])),
         location,
         state: CardState::Ready,
         identity: None,
@@ -346,7 +352,7 @@ fn openai_cards(record: &RecordFacts<'_>, location: ModelLocation, body: &Value)
             context_tokens: record.context_tokens.filter(|n| *n != 0),
             tools: Some(record.tools.unwrap_or(false)),
             vision: Some(record.vision.unwrap_or(false)),
-            ..card(record, location, id, id, ModelKind::Chat)
+            ..card(record, location, id, id, CHAT)
         })
         .collect()
 }
@@ -391,11 +397,7 @@ async fn ollama_cards(
             }
         };
         let has = |what: &str| capabilities.iter().any(|c| c == what);
-        let kind = if has("embedding") {
-            ModelKind::Embedding
-        } else {
-            ModelKind::Chat
-        };
+        let kind = if has("embedding") { EMBEDDING } else { CHAT };
         out.push(ModelCard {
             context_tokens: record.context_tokens.filter(|n| *n != 0),
             tools: Some(has("tools")),
@@ -457,8 +459,8 @@ fn lm_studio_cards(
             continue;
         };
         let kind = match row.get("type").and_then(Value::as_str) {
-            Some("llm") => ModelKind::Chat,
-            Some("embedding") => ModelKind::Embedding,
+            Some("llm") => CHAT,
+            Some("embedding") => EMBEDDING,
             _ => continue,
         };
         let loaded = row

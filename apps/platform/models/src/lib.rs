@@ -17,7 +17,9 @@ use std::sync::Arc;
 
 use authority::secrets::KeychainStore;
 use contract::app::{AgentDefinition, ModelKind};
-use contract::models::{CompletionDelta, EffectiveModel, Job, JobKind, ModelCard, Priority};
+use contract::models::{
+    CHAT, CompletionDelta, EMBEDDING, EffectiveModel, Job, ModelCard, ModelList, Priority, RERANK,
+};
 use ports::{CancellationToken, Log};
 use serde_json::Value;
 use store::assets::AssetStore;
@@ -25,6 +27,7 @@ use store::sessions::SessionStore;
 use tokio::sync::mpsc;
 
 pub use hearthd::{INFERENCE_FOLDER, LOOPBACK_PORT, read_inference_token};
+pub use jobs::{JobOrder, Saved};
 pub use listen::Tell;
 pub use openai::SseFrames;
 pub use registry::Emit;
@@ -45,11 +48,34 @@ pub const PROVIDER_PORTS: [(u16, &str); 3] = [
     (adapters::LM_STUDIO_PORT, "LM Studio"),
 ];
 
-/// What the registry reads of the apps: which are enabled and the agent
-/// a session of an app runs.
+/// Why a job was not submitted, in words: no card can run it, or the
+/// request is not one its card takes.
+pub enum JobRefusal {
+    Unavailable(String),
+    Invalid(String),
+}
+
+impl JobRefusal {
+    pub fn words(self) -> String {
+        match self {
+            JobRefusal::Unavailable(words) | JobRefusal::Invalid(words) => words,
+        }
+    }
+}
+
+/// An enabled app as the registry reads it: the agent a session of it
+/// runs, and the kinds of model its manifest names.
+pub struct EnabledApp {
+    pub id: String,
+    pub agent: Option<AgentDefinition>,
+    pub kinds: Vec<ModelKind>,
+}
+
+/// What the registry reads of the apps: which are enabled, the agent a
+/// session of an app runs and the kinds of model it needs.
 pub trait AppCatalogue: Send + Sync {
-    /// Every enabled app, in id order, with the agent it declares.
-    fn enabled(&self) -> Vec<(String, Option<AgentDefinition>)>;
+    /// Every enabled app, in id order.
+    fn enabled(&self) -> Vec<EnabledApp>;
 }
 
 pub struct ModelsOptions {
@@ -157,10 +183,25 @@ impl Models {
         self.registry.utility_card()
     }
 
-    /// The chat card an app's own completion runs on, or the reason in
+    /// The chat card an app's own completion runs on: the usable chat card
+    /// it names, or else the card the app runs chat on; or the reason in
     /// words there is none.
-    pub fn chat_card_for(&self, app: &str) -> Result<ModelCard, String> {
-        self.registry.card_for(Some(app), ModelKind::Chat)
+    pub fn chat_card_for(&self, app: &str, model: Option<&str>) -> Result<ModelCard, String> {
+        self.registry.card_named(Some(app), CHAT, model)
+    }
+
+    /// The usable cards of a kind and a task an enabled app may run a
+    /// request on, and the app's choice of the kind, or of each kind; the
+    /// refusal in words for an app that is not enabled.
+    pub fn list(
+        &self,
+        app: &str,
+        kind: Option<&str>,
+        task: Option<&str>,
+    ) -> Result<ModelList, String> {
+        let enabled = self.apps.enabled().into_iter().find(|a| a.id == app);
+        let app = enabled.ok_or_else(|| format!("no enabled app \"{app}\""))?;
+        Ok(self.registry.list(&app, kind, task))
     }
 
     /// One streamed completion of a request in the wire's shape on a card:
@@ -190,30 +231,32 @@ impl Models {
     /// states it.
     pub fn effective_for(
         &self,
-        kind: ModelKind,
+        kind: &str,
         app: &str,
         agent: Option<&AgentDefinition>,
     ) -> EffectiveModel {
         self.registry.effective_for(kind, app, agent)
     }
 
-    /// Submits one job of an app on the card its kind runs on, charged to
-    /// a session when it runs inside one, and shown on the row of the tool
-    /// call that submitted it; the reason in words when no card serves the
-    /// kind.
-    pub fn submit_job(
-        &self,
-        kind: JobKind,
-        input: Value,
-        app: &str,
-        session: Option<&str>,
-        call: Option<&str>,
-        priority: Priority,
-    ) -> Result<Job, String> {
-        let card = self.registry.card_for(Some(app), kind.model_kind())?;
-        Ok(self
-            .jobs
-            .submit(kind, input, card, app, session, call, priority))
+    /// Submits one job of an app on the card it names or else the card its
+    /// kind runs on, charged to a session when it runs inside one, and
+    /// shown on the row of the tool call that submitted it; the reason in
+    /// words when no card serves the kind or the card does not take the
+    /// input.
+    pub fn submit_job(&self, order: JobOrder<'_>) -> Result<Job, JobRefusal> {
+        if order.kind == *CHAT {
+            return Err(JobRefusal::Invalid(
+                "a chat request is a completion, not a job".into(),
+            ));
+        }
+        let card = self
+            .registry
+            .card_named(Some(order.app), order.kind.as_str(), order.model)
+            .map_err(JobRefusal::Unavailable)?;
+        self.jobs
+            .check(&card, &order.kind, &order.input, order.app)
+            .map_err(JobRefusal::Invalid)?;
+        Ok(self.jobs.submit(order, card))
     }
 
     /// The card the index runs a kind on for an app, with its endpoint: a
@@ -224,7 +267,7 @@ impl Models {
     fn index_card(
         &self,
         app: &str,
-        kind: ModelKind,
+        kind: &str,
     ) -> Result<Option<(ModelCard, openai::Endpoint)>, String> {
         let Ok(card) = self.registry.card_for(Some(app), kind) else {
             return Ok(None);
@@ -239,7 +282,7 @@ impl Models {
     /// The id of the embedding card the index runs on for the app; none
     /// while no card on a Hearthscale Server answers for it.
     pub fn embedding_card(&self, app: &str) -> Option<String> {
-        self.index_card(app, ModelKind::Embedding)
+        self.index_card(app, EMBEDDING)
             .ok()
             .flatten()
             .map(|(card, _)| card.id)
@@ -253,7 +296,7 @@ impl Models {
         texts: &[String],
         cancel: &CancellationToken,
     ) -> Result<Option<(String, Vec<Vec<f32>>)>, String> {
-        let Some((card, endpoint)) = self.index_card(app, ModelKind::Embedding)? else {
+        let Some((card, endpoint)) = self.index_card(app, EMBEDDING)? else {
             return Ok(None);
         };
         let model = registry::model_of(&card);
@@ -294,7 +337,7 @@ impl Models {
         documents: &[String],
         cancel: &CancellationToken,
     ) -> Result<Option<Vec<(usize, f64)>>, String> {
-        let Some((card, endpoint)) = self.index_card(app, ModelKind::Rerank)? else {
+        let Some((card, endpoint)) = self.index_card(app, RERANK)? else {
             return Ok(None);
         };
         let model = registry::model_of(&card);

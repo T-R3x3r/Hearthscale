@@ -3,33 +3,28 @@
 //! streamed completion's frames, the jobs, and the three events the
 //! registry and the jobs emit.
 
-use std::borrow::Cow;
-
 use indexmap::IndexMap;
-use schemars::{JsonSchema, Schema, SchemaGenerator};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
-use crate::app::ModelKind;
+use crate::app::{JsonSchemaObject, ModelKind};
+use crate::backend::MountPath;
 use crate::schema::{JsNumber, True};
 use crate::session::{ModelLocation, ToolCall, Usage};
 
-/// Every kind a model card answers on, in the order the wire lists them.
-pub const MODEL_KINDS: [ModelKind; 7] = [
-    ModelKind::Chat,
-    ModelKind::Embedding,
-    ModelKind::Rerank,
-    ModelKind::Image,
-    ModelKind::Music,
-    ModelKind::Speech,
-    ModelKind::Transcription,
-];
-
-/// The kind a word names.
-pub fn model_kind(word: &str) -> Option<ModelKind> {
-    MODEL_KINDS.into_iter().find(|kind| kind.as_str() == word)
-}
+/// The kind of a card a conversation's turn, a completion and the core's
+/// own work run on.
+pub const CHAT: &str = "chat";
+/// The kind of a card that turns texts into vectors, the one job the
+/// platform runs itself.
+pub const EMBEDDING: &str = "embedding";
+/// The kind of a card that orders documents for a query.
+pub const RERANK: &str = "rerank";
+/// The kind of a card that writes down speech, as a dictation and a
+/// stream hear it.
+pub const TRANSCRIPTION: &str = "transcription";
 
 /// The word of the role whose card the core's own work runs on, beside
 /// one role per kind.
@@ -83,6 +78,17 @@ pub enum CardState {
     Unavailable,
 }
 
+/// One job kind a card runs: the input it takes, a JSON Schema object, as
+/// the inference contract's `JobSpec` states it. A property of
+/// `"format": "asset"`, alone or as the items of an array, takes the id of
+/// an asset its app holds, whose media type fits the property's
+/// `contentMediaType`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline, extend("tsType" = "JobSpec"))]
+pub struct JobSpec {
+    pub input: JsonSchemaObject,
+}
+
 /// One model card: `<provider>/<model>`, what it answers on and the window
 /// one request gets, as its provider publishes them. A card with no window
 /// is listed and cannot run.
@@ -96,8 +102,19 @@ pub struct ModelCard {
     pub label: String,
     pub context_tokens: Option<u64>,
     pub params: Option<u64>,
+    /// The size of the model's files, where its provider states it.
+    pub size_bytes: Option<u64>,
+    /// The Hugging Face task words of the model, where its provider
+    /// states them.
+    pub tasks: Option<Vec<String>>,
     pub vision: Option<bool>,
     pub tools: Option<bool>,
+    /// Whether the model reasons before it answers, where its provider
+    /// states it.
+    pub reasoning: Option<bool>,
+    /// The job kinds the card runs, by kind word, each with the input it
+    /// takes.
+    pub jobs: Option<IndexMap<String, JobSpec>>,
     pub location: ModelLocation,
     pub state: CardState,
     /// The model's publisher as a Server resolves it; cards of other
@@ -199,81 +216,30 @@ pub struct AppEffectiveModel {
     pub candidates: Vec<String>,
 }
 
-/// An object whose keys are some of the given words, each holding a
-/// string.
-fn keyed_strings(name: &str, words: &[&str]) -> Schema {
-    let properties: Map<String, Value> = words
-        .iter()
-        .map(|word| (word.to_string(), json!({ "type": "string" })))
-        .collect();
-    let mut schema = Map::new();
-    schema.insert("title".into(), Value::String(name.into()));
-    schema.insert("type".into(), Value::String("object".into()));
-    schema.insert("properties".into(), Value::Object(properties));
-    schema.insert("additionalProperties".into(), Value::Bool(false));
-    Schema::from(schema)
-}
-
 /// The card each kind runs on and the utility card the core's own work
 /// (folds, titles, reviews) runs on, by role word, in the order they were
 /// set.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Roles(pub IndexMap<String, String>);
 
-impl JsonSchema for Roles {
-    fn schema_name() -> Cow<'static, str> {
-        "Roles".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let mut words: Vec<&str> = MODEL_KINDS.iter().map(|k| k.as_str()).collect();
-        words.push(UTILITY);
-        keyed_strings("Roles", &words)
-    }
-}
-
 /// The card one app runs each kind on, where a person chose one for it,
 /// by kind word, in the order they were set.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct AppCards(pub IndexMap<String, String>);
 
-impl JsonSchema for AppCards {
-    fn schema_name() -> Cow<'static, str> {
-        "AppCards".into()
-    }
+/// The card each kind and the utility role run on outside any app, by
+/// role word: `chat`, every kind a card answers on, a role names or an
+/// app needs, then `utility`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct Effective(pub IndexMap<String, EffectiveModel>);
 
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let words: Vec<&str> = MODEL_KINDS.iter().map(|k| k.as_str()).collect();
-        keyed_strings("AppCards", &words)
-    }
-}
-
-/// The card each kind and the utility role run on outside any app.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct Effective {
-    pub chat: EffectiveModel,
-    pub embedding: EffectiveModel,
-    pub rerank: EffectiveModel,
-    pub image: EffectiveModel,
-    pub music: EffectiveModel,
-    pub speech: EffectiveModel,
-    pub transcription: EffectiveModel,
-    pub utility: EffectiveModel,
-}
-
-/// One app's choice of each kind.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct AppEffective {
-    pub chat: AppEffectiveModel,
-    pub embedding: AppEffectiveModel,
-    pub rerank: AppEffectiveModel,
-    pub image: AppEffectiveModel,
-    pub music: AppEffectiveModel,
-    pub speech: AppEffectiveModel,
-    pub transcription: AppEffectiveModel,
-}
+/// One app's choice of each kind `Effective` names, by kind word.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct AppEffective(pub IndexMap<String, AppEffectiveModel>);
 
 /// `GET /models`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -292,19 +258,23 @@ pub struct ModelsAnswer {
     pub app_effective: IndexMap<String, AppEffective>,
 }
 
-/// The card each kind runs on while no role names one, whatever role is
-/// set: among the usable cards of the kind, the one a Server recommends
-/// for its computer, else the first whose computer holds it with room to
-/// spare for everything else; null where none is.
+/// The card each kind `Effective` names runs on while no role names one,
+/// whatever role is set, by kind word: among the usable cards of the kind,
+/// the one a Server recommends for its computer, else the first whose
+/// computer holds it with room to spare for everything else; null where
+/// none is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct Recommended(pub IndexMap<String, Option<String>>);
+
+/// The cards an app's backend or view may run a request on, as
+/// `ctx.models.list` and `hearthscale/models/list` answer them: every
+/// usable card of the kind and the task asked, in catalogue order, and
+/// the app's choice of each kind, by kind word.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct Recommended {
-    pub chat: Option<String>,
-    pub embedding: Option<String>,
-    pub rerank: Option<String>,
-    pub image: Option<String>,
-    pub music: Option<String>,
-    pub speech: Option<String>,
-    pub transcription: Option<String>,
+pub struct ModelList {
+    pub cards: Vec<ModelCard>,
+    pub chosen: IndexMap<String, EffectiveModel>,
 }
 
 /// The body of `POST /models/dictations`: the app whose transcription
@@ -344,41 +314,20 @@ impl Priority {
     }
 }
 
-/// The kinds a job runs on: every kind but chat.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum JobKind {
-    Embedding,
-    Image,
-    Music,
-    Speech,
-    Transcription,
-}
-
-impl JobKind {
-    pub const ALL: [JobKind; 5] = [
-        JobKind::Embedding,
-        JobKind::Image,
-        JobKind::Music,
-        JobKind::Speech,
-        JobKind::Transcription,
-    ];
-
-    pub fn model_kind(self) -> ModelKind {
-        match self {
-            JobKind::Embedding => ModelKind::Embedding,
-            JobKind::Image => ModelKind::Image,
-            JobKind::Music => ModelKind::Music,
-            JobKind::Speech => ModelKind::Speech,
-            JobKind::Transcription => ModelKind::Transcription,
-        }
-    }
-
-    pub fn parse(word: &str) -> Option<JobKind> {
-        JobKind::ALL
-            .into_iter()
-            .find(|kind| kind.model_kind().as_str() == word)
-    }
+/// One job an app asks for: the kind, the input the card's schema for
+/// the kind takes, the card it runs on where the caller names one, and the
+/// folder of one of the app's writable mounts its outputs are written to
+/// where it names one.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct JobRequest {
+    pub kind: ModelKind,
+    pub input: JsonSchemaObject,
+    /// A usable card of the kind; absent, the card the app runs the kind
+    /// on.
+    pub model: Option<String>,
+    pub save: Option<MountPath>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -391,26 +340,44 @@ pub enum JobStatus {
     Cancelled,
 }
 
+/// Where a running job stands: the share done, the step it is on in its
+/// runtime's words, and the asset of the latest picture of the work in
+/// progress, where its runtime makes them.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct JobProgress {
     pub fraction: Option<JsNumber>,
+    pub phase: Option<String>,
+    pub preview: Option<String>,
+}
+
+/// One output of a job, under the file name its runtime gave it: an asset
+/// owned by the session the job ran for or else by the app, or a file
+/// written into the folder the request names, at its path inside that
+/// mount.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobOutput {
+    pub name: String,
+    pub media_type: String,
+    pub asset: Option<String>,
+    pub path: Option<String>,
 }
 
 /// One job as `POST /models/jobs` answers it and `job.progress` frames it.
-/// The result is one asset per output: a picture, a WAV, a text or a JSON
-/// document, owned by the session the job ran for or else by the app.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     pub id: String,
-    pub kind: JobKind,
+    pub kind: ModelKind,
     pub app: String,
     pub session: Option<String>,
     /// The tool call that submitted it, for a job a tool started.
     pub call_id: Option<String>,
-    pub card: String,
+    /// The card it runs on.
+    pub model: String,
     pub priority: Priority,
     pub status: JobStatus,
     pub submitted_at: String,
@@ -418,7 +385,11 @@ pub struct Job {
     /// busy models holding the memory it needs.
     pub waiting: Option<String>,
     pub progress: Option<JobProgress>,
-    pub result: Option<Vec<String>>,
+    /// What a completed job made, in the order its runtime gave them.
+    pub outputs: Option<Vec<JobOutput>>,
+    /// What a completed job states beside its outputs, such as the seeds
+    /// of its pictures or the times of a transcript's segments.
+    pub data: Option<Map<String, Value>>,
     pub error: Option<String>,
     pub finished_at: Option<String>,
 }
@@ -569,61 +540,4 @@ pub struct NewProvider {
     /// Written to the keychain.
     pub key: Option<String>,
     pub remote: Option<RemoteServer>,
-}
-
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct ImageJobInput {
-    pub prompt: String,
-    pub size: Option<String>,
-}
-
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct MusicJobInput {
-    pub prompt: String,
-    pub seconds: f64,
-    pub lyrics: Option<String>,
-}
-
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct SpeechJobInput {
-    pub text: String,
-    pub voice: Option<String>,
-}
-
-/// `audio` is an asset.
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct TranscriptionJobInput {
-    pub audio: String,
-    pub language: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct EmbeddingJobInput {
-    pub texts: Vec<String>,
-}
-
-/// What one job of each kind takes, by kind. Audio and images cross as
-/// assets.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct JobInputs {
-    pub image: ImageJobInput,
-    pub music: MusicJobInput,
-    pub speech: SpeechJobInput,
-    pub transcription: TranscriptionJobInput,
-    pub embedding: EmbeddingJobInput,
-}
-
-/// What one job takes.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum JobInput {
-    Image(ImageJobInput),
-    Music(MusicJobInput),
-    Speech(SpeechJobInput),
-    Transcription(TranscriptionJobInput),
-    Embedding(EmbeddingJobInput),
 }

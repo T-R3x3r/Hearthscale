@@ -5,8 +5,8 @@
 //! budget beside the loaded models, unloading idle ones or waiting for busy
 //! ones; one-at-a-time mode instead closes admission, waits for active text
 //! requests and unloads every text model before an image or music job.
-//! Every job exposes progress and cancellation, and hands its output over
-//! once.
+//! Every job exposes progress and cancellation, the latest preview its
+//! engine drew while it runs, and hands each of its outputs over once.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,15 +30,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The content type of the job's output.
-    pub fn media_type(self) -> &'static str {
-        match self {
-            Kind::Image => "image/png",
-            Kind::Music | Kind::Speech => "audio/wav",
-            Kind::Transcription => "text/plain; charset=utf-8",
-        }
-    }
-
     /// The kind of job a model of this role runs, for a media role.
     pub fn of_role(role: &str) -> Option<Self> {
         match role {
@@ -95,10 +86,14 @@ pub enum JobState {
     Waiting {
         reason: String,
     },
-    Running {
-        progress: f64,
+    Running(Run),
+    Completed {
+        outputs: Vec<OutputRow>,
+        /// What the job states beside its files, such as a picture's seeds
+        /// or a transcript's timed segments.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        data: Option<serde_json::Value>,
     },
-    Done,
     Cancelled,
     Failed {
         error: String,
@@ -113,10 +108,60 @@ impl JobState {
     pub fn ended(&self) -> bool {
         matches!(
             self,
-            JobState::Done | JobState::Cancelled | JobState::Failed { .. }
+            JobState::Completed { .. } | JobState::Cancelled | JobState::Failed { .. }
         )
     }
 }
+
+/// A running job: the share done, 0 to 1, the step its engine names, and
+/// how many preview pictures it has drawn so far.
+#[derive(Clone, Default, Serialize)]
+pub struct Run {
+    pub progress: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<u32>,
+}
+
+/// One file a completed job made, as its state lists it; `bytes` is its
+/// size.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputRow {
+    pub name: String,
+    pub media_type: &'static str,
+    pub bytes: u64,
+}
+
+/// One file a job made.
+pub struct Output {
+    pub name: String,
+    pub media_type: &'static str,
+    pub bytes: Vec<u8>,
+}
+
+/// What a job made: its files, and what it states beside them.
+pub struct Made {
+    pub outputs: Vec<Output>,
+    pub data: Option<serde_json::Value>,
+}
+
+impl Made {
+    pub fn one(name: &str, media_type: &'static str, bytes: Vec<u8>) -> Self {
+        Self {
+            outputs: vec![Output {
+                name: name.to_owned(),
+                media_type,
+                bytes,
+            }],
+            data: None,
+        }
+    }
+}
+
+/// The media type of a transcript.
+pub const TEXT: &str = "text/plain; charset=utf-8";
 
 /// A job as the dashboard lists it.
 #[derive(Serialize)]
@@ -149,7 +194,10 @@ pub struct Job {
     /// Taken by the worker when the job starts.
     input: Option<Input>,
     pub state: JobState,
-    pub output: Option<Vec<u8>>,
+    /// The bytes of each output the state lists, each taken once.
+    pub outputs: Vec<Option<Vec<u8>>>,
+    /// The latest preview picture while the job runs, with its media type.
+    pub preview: Option<(&'static str, Vec<u8>)>,
     cancel: bool,
     memory: Option<crate::contract::MemoryPlan>,
     priority: Priority,
@@ -172,7 +220,8 @@ impl Job {
             about,
             input: Some(input),
             state: JobState::Queued,
-            output: None,
+            outputs: Vec::new(),
+            preview: None,
             cancel: false,
             memory: None,
             priority,
@@ -238,7 +287,12 @@ pub struct ImageInput {
     pub width: u32,
     pub height: u32,
     pub steps: u32,
+    /// The first picture's seed; each next picture's is one more.
     pub seed: i64,
+    /// How many pictures the job draws, one after another.
+    pub count: u32,
+    /// The picture the job starts from, where it starts from one.
+    pub init: Option<crate::sd::Init>,
     pub cfg_scale: Option<f64>,
     pub sampler: Option<String>,
     pub scheduler: Option<String>,
@@ -371,7 +425,7 @@ impl Renders {
             return Some(false);
         }
         job.cancel = true;
-        let running = matches!(job.state, JobState::Running { .. });
+        let running = matches!(job.state, JobState::Running(_));
         if !running {
             job.input = None;
         }
@@ -384,7 +438,44 @@ impl Renders {
     }
 
     pub fn progress(&self, state: &SharedState, id: &str, progress: f64) {
-        self.set(id, JobState::Running { progress });
+        self.running(state, id, |run| run.progress = progress);
+    }
+
+    /// Names the step a running job is at.
+    pub fn phase(&self, state: &SharedState, id: &str, phase: &str) {
+        self.running(state, id, |run| run.phase = Some(phase.to_owned()));
+    }
+
+    /// Keeps a running job's newest preview picture and counts it.
+    pub fn preview(&self, state: &SharedState, id: &str, media_type: &'static str, bytes: Vec<u8>) {
+        if let Some(job) = self.jobs.lock().unwrap().get_mut(id) {
+            if job.state.ended() {
+                return;
+            }
+            job.preview = Some((media_type, bytes));
+        }
+        self.running(state, id, |run| {
+            run.preview = Some(run.preview.map_or(1, |count| count + 1))
+        });
+    }
+
+    /// Changes a job's running state, starting it from nothing where the
+    /// job was not running yet, and announces it. An ended job keeps its
+    /// state.
+    fn running(&self, state: &SharedState, id: &str, change: impl FnOnce(&mut Run)) {
+        {
+            let mut jobs = self.jobs.lock().unwrap();
+            let Some(job) = jobs.get_mut(id) else { return };
+            if job.state.ended() {
+                return;
+            }
+            let mut run = match &job.state {
+                JobState::Running(run) => run.clone(),
+                _ => Run::default(),
+            };
+            change(&mut run);
+            job.state = JobState::Running(run);
+        }
         announce(state, id);
     }
 
@@ -399,7 +490,36 @@ impl Renders {
 
     fn set(&self, id: &str, state: JobState) {
         if let Some(job) = self.jobs.lock().unwrap().get_mut(id) {
+            if state.ended() {
+                job.preview = None;
+            }
             job.state = state;
+        }
+    }
+
+    /// Ends a job as completed with what it made: the state lists the outputs,
+    /// the job keeps their bytes.
+    fn complete(&self, id: &str, made: Made) {
+        if let Some(job) = self.jobs.lock().unwrap().get_mut(id) {
+            let rows = made
+                .outputs
+                .iter()
+                .map(|output| OutputRow {
+                    name: output.name.clone(),
+                    media_type: output.media_type,
+                    bytes: output.bytes.len() as u64,
+                })
+                .collect();
+            job.outputs = made
+                .outputs
+                .into_iter()
+                .map(|output| Some(output.bytes))
+                .collect();
+            job.preview = None;
+            job.state = JobState::Completed {
+                outputs: rows,
+                data: made.data,
+            };
         }
     }
 }
@@ -416,8 +536,8 @@ impl Drop for Pending {
     }
 }
 
-/// Waits for a queued job to end and answers its output, for a route that
-/// answers the output in its own response. A caller that goes away
+/// Waits for a queued job to end and answers its first output, for a route
+/// that answers that one file in its own response. A caller that goes away
 /// cancels the job.
 pub async fn output(state: &SharedState, id: String) -> anyhow::Result<Vec<u8>> {
     let pending = Pending {
@@ -431,10 +551,11 @@ pub async fn output(state: &SharedState, id: String) -> anyhow::Result<Vec<u8>> 
                 .get_mut(&pending.id)
                 .context("the media job disappeared")?;
             match &job.state {
-                JobState::Done => {
+                JobState::Completed { .. } => {
                     return job
-                        .output
-                        .take()
+                        .outputs
+                        .first_mut()
+                        .and_then(Option::take)
                         .context("the media job finished without output")
                 }
                 JobState::Failed { error, code } => return Err(fail(code, error.clone())),
@@ -563,16 +684,14 @@ pub async fn worker(state: SharedState, lane: Lane) {
         let seconds = started.elapsed().as_secs_f64();
         state.release_job(&id);
         let mut held = None;
-        let final_state = match outcome {
-            _ if state.renders.cancelled(&id) => JobState::Cancelled,
-            Ok((output, peak)) => {
-                if let Some(job) = state.renders.jobs.lock().unwrap().get_mut(&id) {
-                    job.output = Some(output);
-                }
+        // What the job made, or the state it ended in without it.
+        let ending: Result<Made, JobState> = match outcome {
+            _ if state.renders.cancelled(&id) => Err(JobState::Cancelled),
+            Ok((made, peak)) => {
                 held = Some((peak, true));
-                JobState::Done
+                Ok(made)
             }
-            Err(e) => match e.downcast_ref::<crate::job::Outgrew>() {
+            Err(e) => Err(match e.downcast_ref::<crate::job::Outgrew>() {
                 Some(outgrew) => {
                     held = Some((outgrew.peak, false));
                     JobState::Failed {
@@ -581,23 +700,30 @@ pub async fn worker(state: SharedState, lane: Lane) {
                     }
                 }
                 None => failed(&e),
-            },
+            }),
         };
-        if let JobState::Failed { code, .. } = &final_state {
+        if let Err(JobState::Failed { code, .. }) = &ending {
             crate::telemetry::runtime_failed(&state, &grant.build, code);
         }
-        if !matches!(final_state, JobState::Cancelled) {
+        if !matches!(ending, Err(JobState::Cancelled)) {
             record(&state, &id, &grant, seconds, held);
         }
-        match &final_state {
-            JobState::Done => tracing::info!(job_id = id, "Media worker finished"),
-            JobState::Cancelled => tracing::info!(job_id = id, "Media worker cancelled"),
-            JobState::Failed { error, .. } => {
-                tracing::error!(job_id = id, error, "Media worker failed")
+        match ending {
+            Ok(made) => {
+                tracing::info!(job_id = id, "Media worker finished");
+                state.renders.complete(&id, made);
             }
-            _ => unreachable!("the media worker must finish with a terminal state"),
+            Err(final_state) => {
+                match &final_state {
+                    JobState::Cancelled => tracing::info!(job_id = id, "Media worker cancelled"),
+                    JobState::Failed { error, .. } => {
+                        tracing::error!(job_id = id, error, "Media worker failed")
+                    }
+                    _ => unreachable!("the media worker must finish with a terminal state"),
+                }
+                state.renders.set(&id, final_state);
+            }
         }
-        state.renders.set(&id, final_state);
         if exclusive {
             *state.renders.gate.lock().unwrap() = (Gate::Open, None);
         }
@@ -920,17 +1046,13 @@ async fn on_engine(state: &SharedState, id: &str) {
         }
         () = cancel => Err(fail("cancelled", "the media job was cancelled")),
     };
-    let final_state = match outcome {
-        _ if state.renders.cancelled(id) => JobState::Cancelled,
-        Ok(text) => {
-            if let Some(job) = state.renders.jobs.lock().unwrap().get_mut(id) {
-                job.output = Some(text.into_bytes());
-            }
-            JobState::Done
-        }
-        Err(e) => failed(&e),
-    };
-    state.renders.set(id, final_state);
+    match outcome {
+        _ if state.renders.cancelled(id) => state.renders.set(id, JobState::Cancelled),
+        Ok(text) => state
+            .renders
+            .complete(id, crate::audio::transcript(&text, None)),
+        Err(e) => state.renders.set(id, failed(&e)),
+    }
     announce(state, id);
 }
 
@@ -938,7 +1060,7 @@ async fn run(
     state: &SharedState,
     id: &str,
     grant: &crate::state::Grant,
-) -> anyhow::Result<(Vec<u8>, crate::memory::probe::Peak)> {
+) -> anyhow::Result<(Made, crate::memory::probe::Peak)> {
     let (model, prompt, input) = {
         let mut jobs = state.renders.jobs.lock().unwrap();
         let job = jobs
@@ -974,20 +1096,24 @@ async fn image(
     prompt: String,
     input: ImageInput,
     grant: &crate::state::Grant,
-) -> anyhow::Result<(Vec<u8>, crate::memory::probe::Peak)> {
+) -> anyhow::Result<(Made, crate::memory::probe::Peak)> {
     let record = state
         .model(model)
         .ok_or_else(|| fail("model_unknown", format!("no model named {model}")))?;
     let weights = crate::library::weights_path(&record)
         .filter(|p| p.exists())
         .ok_or_else(|| fail("model_unavailable", format!("{model} is not downloaded")))?;
-    let exe = state
-        .engines
-        .lock()
-        .unwrap()
-        .selected_binary("stable-diffusion.cpp")?;
+    let (exe, preview) = {
+        let engines = state.engines.lock().unwrap();
+        let options = engines.selected_options(crate::sd::ENGINE);
+        (
+            engines.selected_binary(crate::sd::ENGINE)?,
+            crate::sd::previews(&options),
+        )
+    };
     let args = crate::sd::RenderArgs {
         exe,
+        preview,
         weights,
         files: record
             .files
@@ -1011,6 +1137,7 @@ async fn image(
             args,
             || state.renders.cancelled(&id),
             |progress| state.renders.progress(&state, &id, progress),
+            |png| state.renders.preview(&state, &id, "image/png", png),
         )
     })
     .await?

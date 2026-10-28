@@ -1888,8 +1888,13 @@ impl Harness {
         if memory_root.is_some() {
             tools.push(Arc::new(crate::tools::memory::memory_tool()));
         }
+        let jobs = if names.iter().any(|n| n == "generate") {
+            self.ports.models.job_cards(app)
+        } else {
+            Vec::new()
+        };
         tools.extend(
-            crate::tools::core_tools(&names, &*self.ports.sandbox, &agents)
+            crate::tools::core_tools(&names, &*self.ports.sandbox, &agents, &jobs)
                 .into_iter()
                 .map(Arc::new),
         );
@@ -1923,13 +1928,14 @@ impl Harness {
                 .map(Arc::new),
         );
         let roots_json = js::stringify(&serde_json::to_value(&roots).unwrap_or_default());
-        let tool_names = tools.iter().map(|t| t.name()).collect::<Vec<_>>().join(",");
+        let definitions: Vec<_> = tools.iter().map(|t| &t.definition).collect();
+        let tool_text = js::stringify(&serde_json::to_value(&definitions).unwrap_or_default());
         let roots_text = match unkept {
             Some(words) => format!("{}\n\n{words}", root_words(&roots)),
             None => root_words(&roots),
         };
         let roots_key = sha256(&format!(
-            "{roots_text}{roots_json}{tool_names}{project}{memory_key}{listing_key}"
+            "{roots_text}{roots_json}{tool_text}{project}{memory_key}{listing_key}"
         ));
         if let Some(held) = self.turns().prefixes.get(session)
             && held.revision == agent.revision
@@ -2369,6 +2375,7 @@ impl Harness {
                     reasoning: agent.agent.model.reasoning,
                     repeatable: None,
                     context: asked_context(&card, &held),
+                    model: None,
                 };
                 let request_leaf_seq = path.last().map_or(0, |e| e.seq);
 

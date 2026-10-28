@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use contract::events::{AttachedHello, PlatformEvent};
 use contract::models::{
-    CatalogModelState, CompletionDelta, EffectiveModel, ModelEvent, ModelsAnswer,
+    CHAT, CatalogModelState, CompletionDelta, EffectiveModel, ModelEvent, ModelsAnswer,
 };
 use http_body_util::BodyExt;
 use hyper::Method;
@@ -45,9 +45,10 @@ pub async fn chat(target: Target, text: String) -> Outcome {
     }
     with_daemon(&target, |client| async move {
         let models: ModelsAnswer = client.call(Method::GET, "/models", None).await?;
-        let card = match &models.effective.chat {
-            EffectiveModel::Refused { reason, .. } => return Err(reason.clone()),
-            EffectiveModel::Chosen { card, .. } => card.clone(),
+        let card = match models.effective.0.get(CHAT) {
+            Some(EffectiveModel::Refused { reason, .. }) => return Err(reason.clone()),
+            Some(EffectiveModel::Chosen { card, .. }) => card.clone(),
+            None => return Err("the daemon names no chat choice".into()),
         };
         let label = models
             .cards

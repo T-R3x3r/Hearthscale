@@ -64,7 +64,11 @@ pub fn router(state: SharedState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(MAX_REQUEST_BYTES)),
         )
         .route("/control/renders/{job_id}", get(render_status))
-        .route("/control/renders/{job_id}/output", get(render_output))
+        .route(
+            "/control/renders/{job_id}/outputs/{index}",
+            get(render_output),
+        )
+        .route("/control/renders/{job_id}/preview", get(render_preview))
         .route("/control/renders/{job_id}/cancel", post(render_cancel))
         .route("/control/plans", get(control_plans))
         .route("/control/plans/prepare", post(control_plans_prepare))
@@ -959,129 +963,71 @@ struct ImageRequest {
     scheduler: Option<String>,
 }
 
-/// OpenAI images shape, answered with a job id at once; the render runs
-/// from the queue, `/control/renders/:jobId` carries its state and
-/// `/control/renders/:jobId/output` its image.
+/// OpenAI images shape, answered with a job id at once: an image job of
+/// the request's fields, with no model named the first downloaded image
+/// model's. The render runs from the queue, `/control/renders/:jobId`
+/// carries its state and `/control/renders/:jobId/outputs/0` its image.
 async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>) -> Response {
-    let submitted = submit_image(
-        &state,
-        req.model.as_deref(),
-        crate::render::Priority::Interactive,
-        req.prompt,
-        req.size.as_deref(),
-        crate::model_settings::ImageConfig {
-            steps: req.steps,
-            seed: req.seed,
-            negative_prompt: req.negative_prompt,
-            cfg_scale: req.cfg_scale,
-            sampler: req.sampler,
-            scheduler: req.scheduler,
-            ..Default::default()
-        },
-    )
-    .await;
-    match submitted {
+    match image_job(&state, req).await {
         Ok(job_id) => Json(json!({ "jobId": job_id })).into_response(),
         Err(e) => refuse(e),
     }
 }
 
-/// Queues an image job under the model's saved settings, with the size
-/// and the settings the request names over them. With no model named, the
-/// first downloaded image model renders.
-async fn submit_image(
-    state: &SharedState,
-    model: Option<&str>,
-    priority: crate::render::Priority,
-    prompt: String,
-    size: Option<&str>,
-    overrides: crate::model_settings::ImageConfig,
-) -> anyhow::Result<String> {
-    let _plan = state.residency.lock().await;
-    let model = match model {
-        Some(id) => {
-            let model = state
-                .model(id)
-                .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
-            if model.engine != "stable-diffusion.cpp" {
-                return Err(fail(
-                    "invalid_request",
-                    format!("{id} does not provide image"),
-                ));
-            }
-            model
+async fn image_job(state: &SharedState, req: ImageRequest) -> anyhow::Result<String> {
+    let model = match req.model {
+        Some(id) => id,
+        None => {
+            state
+                .models()
+                .into_iter()
+                .find(|m| m.engine == crate::sd::ENGINE && crate::library::present(m))
+                .ok_or_else(|| fail("model_unknown", "no image model is downloaded"))?
+                .id
         }
-        None => state
-            .models()
-            .into_iter()
-            .find(|m| m.engine == "stable-diffusion.cpp" && crate::library::present(m))
-            .ok_or_else(|| fail("model_unknown", "no image model is downloaded"))?,
     };
-    if !crate::library::present(&model) {
-        return Err(fail(
-            "model_unavailable",
-            format!("{} is not downloaded", model.id),
-        ));
+    let mut input = serde_json::Map::new();
+    input.insert("prompt".into(), json!(req.prompt));
+    if let Some(size) = req.size {
+        let (width, height) = size
+            .split_once('x')
+            .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))
+            .ok_or_else(|| fail("invalid_config", "Image size must be WIDTHxHEIGHT"))?;
+        input.insert("width".into(), json!(width));
+        input.insert("height".into(), json!(height));
     }
-    state
-        .engines
-        .lock()
-        .unwrap()
-        .selected_binary("stable-diffusion.cpp")?;
-    let size = size
-        .map(|size| {
-            size.split_once('x')
-                .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))
-                .ok_or_else(|| fail("invalid_config", "Image size must be WIDTHxHEIGHT"))
-        })
-        .transpose()?;
-    let config = state
-        .resolved_settings(&model)
-        .image
-        .with(&crate::model_settings::ImageConfig {
-            width: size.map(|s| s.0),
-            height: size.map(|s| s.1),
-            ..overrides
-        });
-    {
-        let engines = state.engines.lock().unwrap();
-        config.validate_supported(
-            &engines.selected_options("stable-diffusion.cpp"),
-            &engines.selected_values("stable-diffusion.cpp"),
-        )?;
+    for (field, value) in [
+        ("negativePrompt", req.negative_prompt.map(|v| json!(v))),
+        ("steps", req.steps.map(|v| json!(v))),
+        ("seed", req.seed.filter(|seed| *seed >= 0).map(|v| json!(v))),
+        ("guidance", req.cfg_scale.map(|v| json!(v))),
+        ("sampler", req.sampler.map(|v| json!(v))),
+        ("scheduler", req.scheduler.map(|v| json!(v))),
+    ] {
+        if let Some(value) = value {
+            input.insert(field.into(), value);
+        }
     }
-    let (width, height) = config.size();
-    state.renders.submit(crate::render::Job::new(
-        model.id,
-        prompt,
-        crate::render::Input::Image(crate::render::ImageInput {
-            negative: config.negative_prompt.unwrap_or_default(),
-            width,
-            height,
-            steps: config.steps.unwrap_or(20),
-            seed: config.seed.unwrap_or(-1),
-            cfg_scale: config.cfg_scale,
-            sampler: config.sampler,
-            scheduler: config.scheduler,
-            offload_to_cpu: config.offload_to_cpu.unwrap_or(false),
-            clip_on_cpu: config.clip_on_cpu.unwrap_or(false),
-            vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
-            vae_tiling: config.vae_tiling.unwrap_or(false),
-        }),
-        priority,
-    ))
+    crate::adapters::submit(
+        state,
+        "image",
+        &model,
+        serde_json::Value::Object(input),
+        crate::render::Priority::Interactive,
+    )
+    .await
 }
 
 /// Queues one media job of any kind and answers its id at once. The job
 /// is followed on `/control/renders/:jobId` and the `render/progress`
-/// frame, and its output is read from `/control/renders/:jobId/output`.
+/// frame, and its outputs are read from
+/// `/control/renders/:jobId/outputs/:index`.
 async fn render_submit(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
     body: axum::body::Bytes,
 ) -> Response {
-    use crate::contract::RenderRequest;
-    let request = match serde_json::from_slice::<RenderRequest>(&body) {
+    let request = match serde_json::from_slice::<crate::contract::RenderRequest>(&body) {
         Ok(request) => request,
         Err(e) => {
             return refuse(fail(
@@ -1090,72 +1036,18 @@ async fn render_submit(
             ))
         }
     };
-    let submitted = match request {
-        RenderRequest::Image {
-            model,
-            input,
-            priority,
-        } => submit_image(
-            &state,
-            Some(&model),
-            priority,
-            input.prompt,
-            input.size.as_deref(),
-            Default::default(),
-        )
-        .await
-        .map(|id| (id, model)),
-        RenderRequest::Music {
-            model,
-            input,
-            priority,
-        } => crate::music::submit(
-            &state,
-            &model,
-            priority,
-            input.lyrics.unwrap_or_default(),
-            input.prompt,
-            crate::music::MusicConfig {
-                duration_seconds: input.seconds,
-                ..Default::default()
-            },
-        )
-        .await
-        .map(|id| (id, model)),
-        RenderRequest::Speech {
-            model,
-            input,
-            priority,
-        } => crate::audio::submit_speech(&state, &model, priority, input.text, input.voice, None)
-            .await
-            .map(|id| (id, model)),
-        RenderRequest::Transcription {
-            model,
-            input,
-            priority,
-        } => {
-            use base64::Engine;
-            match base64::engine::general_purpose::STANDARD.decode(input.audio) {
-                Ok(wav) => crate::audio::submit_transcription(
-                    &state,
-                    &model,
-                    priority,
-                    wav,
-                    input.language,
-                )
-                .await
-                .map(|id| (id, model)),
-                Err(e) => Err(fail(
-                    "invalid_request",
-                    format!("The audio is not valid base64: {e}"),
-                )),
-            }
-        }
-    };
+    let submitted = crate::adapters::submit(
+        &state,
+        &request.kind,
+        &request.model,
+        request.input,
+        request.priority,
+    )
+    .await;
     match submitted {
-        Ok((job_id, model)) => {
+        Ok(job_id) => {
             let (principal, kind) = principal_of(&peer);
-            state.note_surface(principal, kind, &model);
+            state.note_surface(principal, kind, &request.model);
             Json(json!({ "jobId": job_id })).into_response()
         }
         Err(e) => refuse(e),
@@ -1182,11 +1074,11 @@ async fn render_status(
     }
 }
 
-/// A done render job's output, handed over once, as the content type of
-/// its kind.
+/// One output of a completed render job, handed over once, as its media
+/// type.
 async fn render_output(
     State(state): State<SharedState>,
-    axum::extract::Path(job_id): axum::extract::Path<String>,
+    axum::extract::Path((job_id, index)): axum::extract::Path<(String, usize)>,
 ) -> Response {
     let mut jobs = state.renders.jobs.lock().unwrap();
     let Some(job) = jobs.get_mut(&job_id) else {
@@ -1195,23 +1087,51 @@ async fn render_output(
             fail("invalid_request", format!("no render {job_id}")),
         );
     };
-    let unfinished = match &job.state {
-        crate::render::JobState::Done => None,
-        crate::render::JobState::Failed { error, .. } => {
-            Some(format!("render {job_id} failed and has no output: {error}"))
+    let media_type = match &job.state {
+        crate::render::JobState::Completed { outputs, .. } => match outputs.get(index) {
+            Some(output) => output.media_type,
+            None => {
+                return error(
+                    StatusCode::NOT_FOUND,
+                    fail(
+                        "invalid_request",
+                        format!("render {job_id} has no output {index}"),
+                    ),
+                )
+            }
+        },
+        crate::render::JobState::Failed { error: reason, .. } => {
+            return error(
+                StatusCode::CONFLICT,
+                fail(
+                    "invalid_request",
+                    format!("render {job_id} failed and has no output: {reason}"),
+                ),
+            )
         }
         crate::render::JobState::Cancelled => {
-            Some(format!("render {job_id} was cancelled and has no output"))
+            return error(
+                StatusCode::CONFLICT,
+                fail(
+                    "invalid_request",
+                    format!("render {job_id} was cancelled and has no output"),
+                ),
+            )
         }
-        _ => Some(format!("render {job_id} is not done yet")),
+        _ => {
+            return error(
+                StatusCode::CONFLICT,
+                fail(
+                    "invalid_request",
+                    format!("render {job_id} has not completed yet"),
+                ),
+            )
+        }
     };
-    if let Some(message) = unfinished {
-        return error(StatusCode::CONFLICT, fail("invalid_request", message));
-    }
-    match job.output.take() {
+    match job.outputs.get_mut(index).and_then(Option::take) {
         Some(bytes) => (
             [
-                (axum::http::header::CONTENT_TYPE, job.kind.media_type()),
+                (axum::http::header::CONTENT_TYPE, media_type),
                 (axum::http::header::CACHE_CONTROL, "no-store"),
             ],
             bytes,
@@ -1221,7 +1141,38 @@ async fn render_output(
             StatusCode::GONE,
             fail(
                 "invalid_request",
-                format!("the output of render {job_id} was already read"),
+                format!("output {index} of render {job_id} was already read"),
+            ),
+        ),
+    }
+}
+
+/// The latest preview picture of a running render job, as its media type.
+async fn render_preview(
+    State(state): State<SharedState>,
+    axum::extract::Path(job_id): axum::extract::Path<String>,
+) -> Response {
+    let jobs = state.renders.jobs.lock().unwrap();
+    let Some(job) = jobs.get(&job_id) else {
+        return error(
+            StatusCode::NOT_FOUND,
+            fail("invalid_request", format!("no render {job_id}")),
+        );
+    };
+    match &job.preview {
+        Some((media_type, bytes)) => (
+            [
+                (axum::http::header::CONTENT_TYPE, *media_type),
+                (axum::http::header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes.clone(),
+        )
+            .into_response(),
+        None => error(
+            StatusCode::NOT_FOUND,
+            fail(
+                "invalid_request",
+                format!("render {job_id} has no preview now"),
             ),
         ),
     }

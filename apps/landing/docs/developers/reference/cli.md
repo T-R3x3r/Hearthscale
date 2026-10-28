@@ -157,6 +157,7 @@ engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 ```
 
 - An app that is not available shows the reason at the end of its line.
+- `doctor` prints one line for `chat`, for each kind a model answers on, a role names or an app needs, then `utility`.
 - A kind no role names reads `recommended` with the model's name: the model the Server recommends for this computer, or else the first one that can run it and leaves half of the computer's memory free. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
 - `doctor` lists its own attachment as `commands false`.
 
@@ -174,7 +175,7 @@ chat: recommended (Qwen3 4B)
 
 Each card line shows the card's name, its id, its state, its context window and what it can do. Give a card's id to set the role, and the command then prints only the role line.
 
-The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `recommended` with the chat model's name. An unknown kind fails with `no role "<kind>"; one of chat, embedding, rerank, image, music, speech, transcription, utility`.
+The `utility` role handles the daemon's own model requests and lists the available chat cards. Until you assign it a card, it reports `recommended` with the chat model's name. A kind no model answers on and no app needs reads `none, no model answers as <kind>`. A word that is not a kind word fails with `no role "<kind>"; a role is utility or a kind word, such as chat`.
 
 ## Set a permission level (`level`) {#level}
 

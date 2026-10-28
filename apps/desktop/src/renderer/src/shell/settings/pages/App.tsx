@@ -55,7 +55,7 @@ import {
   Toggle,
   ToggleRow,
   TrashGlyph,
-  MODEL_KIND_WORDS,
+  modelKindWords,
   percentWords,
   reviewLines,
   serviceOf,
@@ -697,7 +697,7 @@ function ModelSection({
             <InfoRow
               key={kind}
               id={`model-${kind}`}
-              title={MODEL_KIND_WORDS[kind]}
+              title={modelKindWords(kind)}
               {...(choice.card === null && { sub: choice.reason })}
               value={
                 <ModelPicker

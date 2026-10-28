@@ -76,41 +76,13 @@
     },
     "models": {
       "type": "object",
-      "properties": {
-        "chat": {
-          "$ref": "#/definitions/ModelNeed"
-        },
-        "embedding": {
-          "$ref": "#/definitions/ModelNeed"
-        },
-        "rerank": {
-          "$ref": "#/definitions/ModelNeed"
-        },
-        "image": {
-          "$ref": "#/definitions/ModelNeed"
-        },
-        "music": {
-          "$ref": "#/definitions/ModelNeed"
-        },
-        "speech": {
-          "$ref": "#/definitions/ModelNeed"
-        },
-        "transcription": {
-          "$ref": "#/definitions/ModelNeed"
-        }
+      "additionalProperties": {
+        "$ref": "#/definitions/ModelNeed"
       },
       "propertyNames": {
-        "enum": [
-          "chat",
-          "embedding",
-          "rerank",
-          "image",
-          "music",
-          "speech",
-          "transcription"
-        ]
-      },
-      "additionalProperties": false
+        "pattern": "^(?!utility$)[a-z][a-z0-9-]*$",
+        "errorMessage": "must be a kind word: a lowercase letter, then lowercase letters, digits and dashes, and not utility"
+      }
     },
     "tools": {
       "type": "array",
@@ -439,17 +411,12 @@
       ]
     },
     "ModelKind": {
-      "description": "The kinds a model card answers on.",
+      "description": "What a model card answers on, and what a job runs: a role word of\n        the runtimes, such as chat, embedding, image or transcription.",
       "type": "string",
-      "enum": [
-        "chat",
-        "embedding",
-        "rerank",
-        "image",
-        "music",
-        "speech",
-        "transcription"
-      ]
+      "pattern": "^(?!utility$)[a-z][a-z0-9-]*$",
+      "errorMessage": {
+        "pattern": "must be a kind word: a lowercase letter, then lowercase letters, digits and dashes, and not utility"
+      }
     },
     "Sampling": {
       "type": "object",

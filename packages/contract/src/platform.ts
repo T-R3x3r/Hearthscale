@@ -6,6 +6,7 @@
 import type {
   CatalogModelState,
   DownloadProgressBytes,
+  JobSpec,
   MemoryPlan,
   ModelIdentity,
   PlanState,
@@ -983,9 +984,10 @@ export type ModelEvent =
       type: 'model.residency';
     };
 /**
- * The kinds a job runs on: every kind but chat.
+ * What a model card answers on, and what a job runs: a role word of
+ *         the runtimes, such as chat, embedding, image or transcription.
  */
-export type JobKind = 'embedding' | 'image' | 'music' | 'speech' | 'transcription';
+export type ModelKind = string;
 /**
  * How soon a Hearthscale Server runs a completion or a job: `interactive`
  * for work a person waits on (a conversation's turn, a press or a key
@@ -1059,11 +1061,6 @@ export type NetworkEntry = string;
  */
 export type ListenPort = number;
 export type Lifetime = 'service';
-/**
- * The kinds a model card answers on.
- */
-export type ModelKind =
-  'chat' | 'embedding' | 'rerank' | 'image' | 'music' | 'speech' | 'transcription';
 export type Reasoning = 'none' | 'auto' | 'high';
 /**
  * A relative path inside the package, forward slashes, never leaving it.
@@ -1703,11 +1700,6 @@ export type WarmRequest =
  */
 export type VcsScope = 'working' | 'staged' | 'branch' | 'commit';
 /**
- * What one job takes.
- */
-export type JobInput =
-  ImageJobInput | MusicJobInput | SpeechJobInput | TranscriptionJobInput | EmbeddingJobInput;
-/**
  * The kinds of provider a person adds by hand.
  */
 export type NewProviderKind = 'openai-compatible' | 'hearthd';
@@ -2306,19 +2298,20 @@ export interface Room {
 }
 /**
  * One job as `POST /models/jobs` answers it and `job.progress` frames it.
- * The result is one asset per output: a picture, a WAV, a text or a JSON
- * document, owned by the session the job ran for or else by the app.
  */
 export interface Job {
   id: string;
-  kind: JobKind;
+  kind: ModelKind;
   app: string;
   session?: string;
   /**
    * The tool call that submitted it, for a job a tool started.
    */
   callId?: string;
-  card: string;
+  /**
+   * The card it runs on.
+   */
+  model: string;
   priority: Priority;
   status: JobStatus;
   submittedAt: string;
@@ -2328,12 +2321,41 @@ export interface Job {
    */
   waiting?: string;
   progress?: JobProgress;
-  result?: string[];
+  /**
+   * What a completed job made, in the order its runtime gave them.
+   */
+  outputs?: JobOutput[];
+  /**
+   * What a completed job states beside its outputs, such as the seeds
+   * of its pictures or the times of a transcript's segments.
+   */
+  data?: {
+    [k: string]: unknown;
+  };
   error?: string;
   finishedAt?: string;
 }
+/**
+ * Where a running job stands: the share done, the step it is on in its
+ * runtime's words, and the asset of the latest picture of the work in
+ * progress, where its runtime makes them.
+ */
 export interface JobProgress {
   fraction?: number;
+  phase?: string;
+  preview?: string;
+}
+/**
+ * One output of a job, under the file name its runtime gave it: an asset
+ * owned by the session the job ran for or else by the app, or a file
+ * written into the folder the request names, at its path inside that
+ * mount.
+ */
+export interface JobOutput {
+  name: string;
+  mediaType: string;
+  asset?: string;
+  path?: string;
 }
 /**
  * `GET /remote` and `PUT /remote`: whether paired computers may control
@@ -2455,13 +2477,7 @@ export interface Manifest {
     [k: string]: AgentDefinition;
   };
   models?: {
-    chat?: ModelNeed;
-    embedding?: ModelNeed;
-    rerank?: ModelNeed;
-    image?: ModelNeed;
-    music?: ModelNeed;
-    speech?: ModelNeed;
-    transcription?: ModelNeed;
+    [k: string]: ModelNeed;
   };
   tools?: ToolDeclaration[];
   capabilities?: Capabilities;
@@ -2930,8 +2946,36 @@ export interface ModelCard {
   label: string;
   contextTokens?: number;
   params?: number;
+  /**
+   * The size of the model's files, where its provider states it.
+   */
+  sizeBytes?: number;
+  /**
+   * The Hugging Face task words of the model, where its provider
+   * states them.
+   */
+  tasks?: string[];
   vision?: boolean;
   tools?: boolean;
+  /**
+   * Whether the model reasons before it answers, where its provider
+   * states it.
+   */
+  reasoning?: boolean;
+  /**
+   * The job kinds the card runs, by kind word, each with the input it
+   * takes.
+   */
+  jobs?: {
+    /**
+     * One job kind a card runs: the input it takes, a JSON Schema object, as
+     * the inference contract's `JobSpec` states it. A property of
+     * `"format": "asset"`, alone or as the items of an array, takes the id of
+     * an asset its app holds, whose media type fits the property's
+     * `contentMediaType`.
+     */
+    [k: string]: JobSpec;
+  };
   location: ModelLocation;
   state: CardState;
   /**
@@ -2950,64 +2994,44 @@ export interface ModelCard {
    */
   memory?: MemoryPlan;
 }
+/**
+ * The card each kind runs on and the utility card the core's own work
+ * (folds, titles, reviews) runs on, by role word, in the order they were
+ * set.
+ */
 export interface Roles {
-  chat?: string;
-  embedding?: string;
-  rerank?: string;
-  image?: string;
-  music?: string;
-  speech?: string;
-  transcription?: string;
-  utility?: string;
-}
-export interface AppCards {
-  chat?: string;
-  embedding?: string;
-  rerank?: string;
-  image?: string;
-  music?: string;
-  speech?: string;
-  transcription?: string;
+  [k: string]: string;
 }
 /**
- * The card each kind and the utility role run on outside any app.
+ * The card one app runs each kind on, where a person chose one for it,
+ * by kind word, in the order they were set.
+ */
+export interface AppCards {
+  [k: string]: string;
+}
+/**
+ * The card each kind and the utility role run on outside any app, by
+ * role word: `chat`, every kind a card answers on, a role names or an
+ * app needs, then `utility`.
  */
 export interface Effective {
-  chat: EffectiveModel;
-  embedding: EffectiveModel;
-  rerank: EffectiveModel;
-  image: EffectiveModel;
-  music: EffectiveModel;
-  speech: EffectiveModel;
-  transcription: EffectiveModel;
-  utility: EffectiveModel;
+  [k: string]: EffectiveModel;
 }
 /**
- * The card each kind runs on while no role names one, whatever role is
- * set: among the usable cards of the kind, the one a Server recommends
- * for its computer, else the first whose computer holds it with room to
- * spare for everything else; null where none is.
+ * The card each kind `Effective` names runs on while no role names one,
+ * whatever role is set, by kind word: among the usable cards of the kind,
+ * the one a Server recommends for its computer, else the first whose
+ * computer holds it with room to spare for everything else; null where
+ * none is.
  */
 export interface Recommended {
-  chat: string | null;
-  embedding: string | null;
-  rerank: string | null;
-  image: string | null;
-  music: string | null;
-  speech: string | null;
-  transcription: string | null;
+  [k: string]: string | null;
 }
 /**
- * One app's choice of each kind.
+ * One app's choice of each kind `Effective` names, by kind word.
  */
 export interface AppEffective {
-  chat: AppEffectiveModel;
-  embedding: AppEffectiveModel;
-  rerank: AppEffectiveModel;
-  image: AppEffectiveModel;
-  music: AppEffectiveModel;
-  speech: AppEffectiveModel;
-  transcription: AppEffectiveModel;
+  [k: string]: AppEffectiveModel;
 }
 /**
  * A model this computer asked a paired Server to install, as
@@ -3142,6 +3166,11 @@ export interface CompletionRequest {
    * they have.
    */
   context?: number;
+  /**
+   * A usable chat card an app's own completion runs on; absent, the
+   * card the app runs chat on. A turn's model call names none.
+   */
+  model?: string;
 }
 /**
  * One message of a request, in the OpenAI v1 roles.
@@ -4313,38 +4342,42 @@ export interface VcsFileQuery {
   path: string;
 }
 /**
- * What one job of each kind takes, by kind. Audio and images cross as
- * assets.
+ * One job an app asks for: the kind, the input the card's schema for
+ * the kind takes, the card it runs on where the caller names one, and the
+ * folder of one of the app's writable mounts its outputs are written to
+ * where it names one.
  */
-export interface JobInputs {
-  image: ImageJobInput;
-  music: MusicJobInput;
-  speech: SpeechJobInput;
-  transcription: TranscriptionJobInput;
-  embedding: EmbeddingJobInput;
-}
-export interface ImageJobInput {
-  prompt: string;
-  size?: string;
-}
-export interface MusicJobInput {
-  prompt: string;
-  seconds: number;
-  lyrics?: string;
-}
-export interface SpeechJobInput {
-  text: string;
-  voice?: string;
+export interface JobRequest {
+  kind: ModelKind;
+  input: {
+    [k: string]: unknown;
+  };
+  /**
+   * A usable card of the kind; absent, the card the app runs the kind
+   * on.
+   */
+  model?: string;
+  save?: MountPath;
 }
 /**
- * `audio` is an asset.
+ * A path inside a mount, as the backend names files: the mount's handle
+ * and the path under it.
  */
-export interface TranscriptionJobInput {
-  audio: string;
-  language?: string;
+export interface MountPath {
+  root: string;
+  path: string;
 }
-export interface EmbeddingJobInput {
-  texts: string[];
+/**
+ * The cards an app's backend or view may run a request on, as
+ * `ctx.models.list` and `hearthscale/models/list` answer them: every
+ * usable card of the kind and the task asked, in catalogue order, and
+ * the app's choice of each kind, by kind word.
+ */
+export interface ModelList {
+  cards: ModelCard[];
+  chosen: {
+    [k: string]: EffectiveModel;
+  };
 }
 /**
  * The body of `POST /models/providers`: an OpenAI-compatible endpoint, or
@@ -4401,14 +4434,6 @@ export interface ThemeManifest {
   description: string;
   author?: string;
   payment?: PaymentKind;
-}
-/**
- * A path inside a mount, as the backend names files: the mount's handle
- * and the path under it.
- */
-export interface MountPath {
-  root: string;
-  path: string;
 }
 /**
  * What a tool body answers: content for the model and the view that

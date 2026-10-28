@@ -1,8 +1,8 @@
-//! Transcription and speech synthesis as jobs on the render queue: one
-//! whisper.cpp or sherpa-onnx process per job, with the WAV in and out on
-//! disk in a folder that goes with the job. The OpenAI routes queue a job
-//! and answer its output once it ends; a music model answers the speech
-//! route too.
+//! Transcription and speech synthesis as jobs on the render queue: the
+//! speech and transcription adapters' inputs, and one whisper.cpp or
+//! sherpa-onnx process per job, with the WAV in and out on disk in a
+//! folder that goes with the job. The OpenAI routes queue a job and answer
+//! its output once it ends; a music model answers the speech route too.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,15 +14,18 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use serde::Deserialize;
-use serde_json::json;
+use futures_util::future::BoxFuture;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 
+use crate::adapters::{asset, object, typed, Published};
+use crate::contract::Asset;
 use crate::engines::{self, EngineSpec};
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::memory::probe::Peak;
 use crate::model_settings::AudioConfig;
-use crate::render::{Input, Job, Priority};
+use crate::render::{Input, Job, Made, Priority, TEXT};
 use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
 
@@ -72,6 +75,65 @@ fn usable(state: &SharedState, id: &str, role: &str) -> Result<ModelRecord> {
     Ok(model)
 }
 
+/// The input of a speech job on a model sherpa-onnx speaks with.
+pub fn speech_input(model: &ModelRecord, _: &Published) -> Option<Value> {
+    if model.role != "speech" || model.engine != "sherpa-onnx" {
+        return None;
+    }
+    let mut properties = Map::new();
+    properties.insert(
+        "text".into(),
+        json!({ "type": "string", "minLength": 1, "maxLength": LONGEST_TEXT_BYTES }),
+    );
+    properties.insert(
+        "voice".into(),
+        json!({
+            "type": "integer",
+            "minimum": 0,
+            "maximum": voices(model).map_or(i64::from(i32::MAX), |voices| voices - 1),
+            "description": "The number of the speaker.",
+        }),
+    );
+    properties.insert(
+        "speed".into(),
+        json!({ "type": "number", "minimum": 0.25, "maximum": 4, "description": "How fast the voice speaks, 1 being its own pace." }),
+    );
+    Some(object(properties, &["text"], Map::new()))
+}
+
+/// How many speakers a Kokoro model has: its voices file holds one style
+/// of 510 by 256 32-bit floats for each.
+fn voices(model: &ModelRecord) -> Option<i64> {
+    const STYLE_BYTES: u64 = 510 * 256 * 4;
+    let bytes = model
+        .files
+        .iter()
+        .find(|file| file.part == "voices")?
+        .size_bytes;
+    (bytes > 0 && bytes.is_multiple_of(STYLE_BYTES)).then_some((bytes / STYLE_BYTES) as i64)
+}
+
+/// A speech job's input, as the adapter's schema states it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpeechJob {
+    text: String,
+    voice: Option<u32>,
+    speed: Option<f32>,
+}
+
+pub fn speech_queue<'a>(
+    state: &'a SharedState,
+    model: &'a str,
+    input: Value,
+    priority: Priority,
+) -> BoxFuture<'a, Result<String>> {
+    Box::pin(async move {
+        let job: SpeechJob = typed(input)?;
+        submit_speech(state, model, priority, job.text, job.voice, job.speed).await
+    })
+}
+
 /// Queues a speech job under the model's saved settings, with the voice
 /// and the speed the request names over them.
 pub async fn submit_speech(
@@ -79,7 +141,7 @@ pub async fn submit_speech(
     model_id: &str,
     priority: Priority,
     text: String,
-    voice: Option<String>,
+    voice: Option<u32>,
     speed: Option<f32>,
 ) -> Result<String> {
     if text.trim().is_empty() || text.len() > LONGEST_TEXT_BYTES {
@@ -95,11 +157,7 @@ pub async fn submit_speech(
     }
     let mut config = state.resolved_settings(&model).audio;
     if let Some(voice) = voice {
-        config.speaker = Some(
-            voice
-                .parse()
-                .map_err(|_| invalid("voice must be a numeric speaker ID"))?,
-        );
+        config.speaker = Some(voice);
     }
     if let Some(speed) = speed {
         config.speed = Some(speed);
@@ -110,13 +168,53 @@ pub async fn submit_speech(
         .submit(Job::new(model.id, text, Input::Speech { config }, priority))
 }
 
+/// The runtimes a transcription model runs on.
+const TRANSCRIBERS: [&str; 3] = ["whisper.cpp", "sherpa-onnx", "nemo-speech"];
+
+/// The input of a transcription job. Weights that transcribe English only
+/// take no language.
+pub fn transcription_input(model: &ModelRecord, _: &Published) -> Option<Value> {
+    if model.role != "transcription" || !TRANSCRIBERS.contains(&model.engine.as_str()) {
+        return None;
+    }
+    let mut properties = Map::new();
+    properties.insert(
+        "audio".into(),
+        asset("audio/wav", "A mono, 16-bit PCM WAV recording."),
+    );
+    if !english_only(model) {
+        properties.insert(
+            "language".into(),
+            json!({ "type": "string", "pattern": "^[A-Za-z-]{1,16}$", "description": "The code of the spoken language, such as en, or auto." }),
+        );
+    }
+    Some(object(properties, &["audio"], Map::new()))
+}
+
+/// A transcription job's input, as the adapter's schema states it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TranscriptionJob {
+    audio: Asset,
+    language: Option<String>,
+}
+
+pub fn transcription_queue<'a>(
+    state: &'a SharedState,
+    model: &'a str,
+    input: Value,
+    priority: Priority,
+) -> BoxFuture<'a, Result<String>> {
+    Box::pin(async move {
+        let job: TranscriptionJob = typed(input)?;
+        submit_transcription(state, model, priority, job.audio.bytes()?, job.language).await
+    })
+}
+
 /// A model that transcribes and can run here.
 pub fn transcriber(state: &SharedState, model_id: &str) -> Result<ModelRecord> {
     let model = usable(state, model_id, "transcription")?;
-    if !matches!(
-        model.engine.as_str(),
-        "whisper.cpp" | "sherpa-onnx" | "nemo-speech"
-    ) {
+    if !TRANSCRIBERS.contains(&model.engine.as_str()) {
         return Err(fail(
             "engine_absent",
             format!("{} has no transcription adapter", model.engine),
@@ -311,12 +409,20 @@ async fn synthesize(
         {
             return Err(invalid("Music parameters require a music model"));
         }
+        let voice = request
+            .voice
+            .map(|voice| {
+                voice
+                    .parse()
+                    .map_err(|_| invalid("voice must be a numeric speaker ID"))
+            })
+            .transpose()?;
         submit_speech(
             state,
             &request.model,
             Priority::Interactive,
             request.input,
-            request.voice,
+            voice,
             request.speed,
         )
         .await?
@@ -341,9 +447,68 @@ fn runtime(state: &SharedState, id: &str) -> Result<(ModelRecord, EngineSpec)> {
     Ok((model, spec))
 }
 
-/// Runs a transcription job and answers the transcript as UTF-8 text, with
-/// the most memory the runtime held. whisper.cpp reports the share of the
-/// audio it has passed; sherpa-onnx reports nothing before it ends.
+/// One stretch of a transcript, from `start` to `end` in seconds from the
+/// start of the audio.
+#[derive(Serialize)]
+pub struct Segment {
+    start: f64,
+    end: f64,
+    text: String,
+}
+
+/// A transcript as a job's output, with its timed segments where the
+/// runtime gives them.
+pub fn transcript(text: &str, segments: Option<Vec<Segment>>) -> Made {
+    Made {
+        data: segments.map(|segments| json!({ "segments": segments })),
+        ..Made::one("transcript.txt", TEXT, text.as_bytes().to_vec())
+    }
+}
+
+/// The segments whisper-cli writes with `-oj`, each with its span in
+/// milliseconds.
+fn whisper_segments(path: &Path) -> Result<Vec<Segment>> {
+    #[derive(Deserialize)]
+    struct Written {
+        transcription: Vec<Timed>,
+    }
+    #[derive(Deserialize)]
+    struct Timed {
+        offsets: Span,
+        text: String,
+    }
+    #[derive(Deserialize)]
+    struct Span {
+        from: u64,
+        to: u64,
+    }
+    let bytes = std::fs::read(path).map_err(|e| {
+        fail(
+            "engine_failed",
+            format!("whisper.cpp wrote no segments: {e}"),
+        )
+    })?;
+    let written: Written = serde_json::from_str(&String::from_utf8_lossy(&bytes)).map_err(|e| {
+        fail(
+            "engine_failed",
+            format!("whisper.cpp wrote unreadable segments: {e}"),
+        )
+    })?;
+    Ok(written
+        .transcription
+        .into_iter()
+        .map(|timed| Segment {
+            start: timed.offsets.from as f64 / 1000.0,
+            end: timed.offsets.to as f64 / 1000.0,
+            text: timed.text.trim().to_owned(),
+        })
+        .collect())
+}
+
+/// Runs a transcription job and answers the transcript, with the most
+/// memory the runtime held. whisper.cpp reports the share of the audio it
+/// has passed and times its segments; sherpa-onnx reports nothing before
+/// it ends.
 pub async fn transcribe(
     state: &SharedState,
     id: &str,
@@ -351,7 +516,7 @@ pub async fn transcribe(
     wav: Vec<u8>,
     config: AudioConfig,
     ceiling_mib: u64,
-) -> Result<(Vec<u8>, Peak)> {
+) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
         .prefix("hearthscale-audio-")
@@ -369,7 +534,7 @@ pub async fn transcribe(
                 .arg(required_asset(&model, "weights")?)
                 .arg("-f")
                 .arg(&input)
-                .args(["-otxt", "-of"])
+                .args(["-otxt", "-oj", "-of"])
                 .arg(&output_path)
                 .args(["-ng", "-pp"]);
             if let Some(threads) = config.threads {
@@ -424,23 +589,24 @@ pub async fn transcribe(
     if model.engine == "whisper.cpp" {
         // whisper-cli exits 0 with no transcript when it refuses an
         // argument, and says why in one stderr line among its usage text.
-        return match std::fs::read_to_string(output_path.with_extension("txt")) {
-            Ok(text) => Ok((text.trim().as_bytes().to_vec(), output.peak)),
-            Err(_) => Err(fail(
+        let Ok(text) = std::fs::read_to_string(output_path.with_extension("txt")) else {
+            return Err(fail(
                 "engine_failed",
                 format!(
                     "whisper.cpp wrote no transcript: {}",
                     crate::diagnostics::reason(&output.stderr)
                 ),
-            )),
+            ));
         };
+        let segments = whisper_segments(&output_path.with_extension("json"))?;
+        return Ok((transcript(text.trim(), Some(segments)), output.peak));
     }
     let result: serde_json::Value = serde_json::from_str(output.stdout.trim())
         .context("transcription runtime did not return JSON")?;
     let text = result["text"]
         .as_str()
         .context("transcription runtime returned no text")?;
-    Ok((text.as_bytes().to_vec(), output.peak))
+    Ok((transcript(text, None), output.peak))
 }
 
 /// Runs a speech job and answers the WAV with the most memory the runtime
@@ -453,7 +619,7 @@ pub async fn speak(
     text: String,
     config: AudioConfig,
     ceiling_mib: u64,
-) -> Result<(Vec<u8>, Peak)> {
+) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
         .prefix("hearthscale-speech-")
@@ -540,7 +706,7 @@ pub async fn speak(
         wav.len() >= 44 && wav.starts_with(b"RIFF"),
         "speech runtime produced an invalid WAV"
     );
-    Ok((wav, output.peak))
+    Ok((Made::one("speech.wav", "audio/wav", wav), output.peak))
 }
 
 /// whisper-cli's `--print-progress` line on stderr: `…: progress =  35%`.

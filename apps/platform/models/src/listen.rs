@@ -1,7 +1,8 @@
 //! Transcription on an app's transcription card: a whole recording's
 //! words, which a dictation takes, and streams. For a stream an app's
-//! backend opens, the platform opens one on the Server that runs the app's
-//! transcription card, relays the app's sound to it, and tells the app's
+//! backend opens, the platform opens one on the Server that runs the
+//! transcription card the backend names or else the app's, relays the
+//! app's sound to it, and tells the app's
 //! backend each event the Server sends: `partial`, `segment`, `error` and
 //! `done`. A stream ends after `done`, when the app closes it, and when
 //! its backend stops.
@@ -9,8 +10,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use contract::app::ModelKind;
 use contract::backend::ListenEvent;
+use contract::models::TRANSCRIPTION;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -176,9 +177,7 @@ impl Models {
         wav: Vec<u8>,
         cancel: &CancellationToken,
     ) -> Result<String, String> {
-        let card = self
-            .registry
-            .card_for(Some(app), ModelKind::Transcription)?;
+        let card = self.registry.card_for(Some(app), TRANSCRIPTION)?;
         let endpoint = self
             .registry
             .endpoint_of(&card.provider)
@@ -189,18 +188,18 @@ impl Models {
             .map_err(|e| e.message)
     }
 
-    /// Opens a stream on the Server of the app's transcription card; none
-    /// where the card's provider is not a Hearthscale Server. `pauses`
-    /// says whether a pause in the sound ends a segment.
+    /// Opens a stream on the Server of the transcription card the caller
+    /// names or else the app's; none where the card's provider is not a
+    /// Hearthscale Server. `pauses` says whether a pause in the sound ends
+    /// a segment.
     pub(crate) async fn open_stream(
         &self,
         app: &str,
+        model: Option<&str>,
         language: Option<String>,
         pauses: bool,
     ) -> Result<Option<Opened>, String> {
-        let card = self
-            .registry
-            .card_for(Some(app), ModelKind::Transcription)?;
+        let card = self.registry.card_named(Some(app), TRANSCRIPTION, model)?;
         let endpoint = self
             .registry
             .endpoint_of(&card.provider)
@@ -236,18 +235,18 @@ impl Models {
         }))
     }
 
-    /// Opens a transcription stream on the Server of the app's
-    /// transcription card, whose segments end at pauses; answers its id.
+    /// Opens a transcription stream on the Server of the transcription
+    /// card the backend names or else the app's, whose segments end at
+    /// pauses; answers its id.
     pub async fn listen(
         &self,
         app: &str,
+        model: Option<&str>,
         language: Option<String>,
         tell: Tell,
     ) -> Result<String, String> {
-        let Some(opened) = self.open_stream(app, language, true).await? else {
-            let card = self
-                .registry
-                .card_for(Some(app), ModelKind::Transcription)?;
+        let Some(opened) = self.open_stream(app, model, language, true).await? else {
+            let card = self.registry.card_named(Some(app), TRANSCRIPTION, model)?;
             return Err(format!(
                 "{} transcribes only whole recordings; streaming runs on a Hearthscale Server",
                 card.label

@@ -1303,13 +1303,22 @@ impl AppState {
             settings.vision_model.clone(),
             settings.fit_min_context,
         );
-        let (engine_kinds, families, devices, runtimes_installing) = {
+        let (engine_kinds, families, devices, runtimes_installing, published) = {
             let engines = self.engines.lock().unwrap();
             let kinds: Vec<String> = engines
                 .rows
                 .iter()
                 .filter(|r| r.installed)
                 .map(|r| r.spec.engine.clone())
+                .collect();
+            let published: HashMap<String, crate::adapters::Published> = engines
+                .rows
+                .iter()
+                .map(|r| {
+                    let engine = r.spec.engine.clone();
+                    let published = crate::adapters::Published::of(&engines, &engine);
+                    (engine, published)
+                })
                 .collect();
             let families: HashMap<String, Option<crate::reads::Builds>> = engines
                 .server_kinds()
@@ -1324,6 +1333,7 @@ impl AppState {
                 families,
                 engines.devices.clone(),
                 engines.installing(),
+                published,
             )
         };
         let snapshot = crate::memory::probe::snapshot(&devices);
@@ -1532,6 +1542,10 @@ impl AppState {
                     })
                     .flatten(),
                     memory,
+                    jobs: crate::adapters::jobs(
+                        &m,
+                        published.get(&m.engine).unwrap_or(&Default::default()),
+                    ),
                 }
             })
             .collect();
@@ -2770,8 +2784,8 @@ impl AppState {
     pub fn admit(&self) -> Result<()> {
         if let Some((job, job_state)) = self.renders.holder() {
             let progress = match job_state {
-                crate::render::JobState::Running { progress } => {
-                    format!(" ({:.0}% done)", progress * 100.0)
+                crate::render::JobState::Running(run) => {
+                    format!(" ({:.0}% done)", run.progress * 100.0)
                 }
                 _ => " (waiting for running turns)".to_string(),
             };

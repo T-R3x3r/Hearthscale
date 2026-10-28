@@ -1,12 +1,16 @@
-//! Jobs: one request of a non-chat kind on a card, from submission to a
-//! result of assets. A picture, music, speech and a transcription run as
-//! Server render jobs, followed until they end, with the share done on the
-//! way, and cancelled on the host when the caller cancels; an embedding
-//! runs over its synchronous route, a job that completes in one step.
-//! Every move of a job is a `job.progress` frame; the result assets belong
-//! to the session the job ran for, or else to the app, and also to the app
-//! that submitted the job when the session is another app's. A render job
-//! runs on the Server at the job's priority. A render job a Server runs is
+//! Jobs: one request of a kind other than chat on a card, from submission
+//! to its outputs. An embedding runs over the provider's synchronous
+//! `/v1/embeddings`, a job that completes in one step, on the platform's
+//! own input; every other kind runs as a Server render job on the input
+//! the card's schema for the kind takes, followed until it ends, with the
+//! share done, the step it is on and its latest preview picture on the
+//! way, and cancelled on the host when the caller cancels. An input field
+//! of format `asset` names an asset the app holds, which the Server gets
+//! as its media type and bytes. Every move of a job is a `job.progress`
+//! frame. Each output is an asset of the session the job ran for, or else
+//! of the app, and also of the app that submitted the job when the session
+//! is another app's; or, where the request names a folder, a file written
+//! there. A render job runs on the Server at the job's priority, and is
 //! named in `renders.json` while it is followed, so the next start cancels
 //! one the daemon stopped following.
 
@@ -15,8 +19,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use base64::Engine as _;
+use contract::app::{JsonSchemaObject, ModelKind};
 use contract::asset::{AssetOwner, AssetOwnerKind};
-use contract::models::{Job, JobKind, JobProgress, JobStatus, ModelCard, ModelEvent, Priority};
+use contract::models::{
+    EMBEDDING, Job, JobOutput, JobProgress, JobSpec, JobStatus, ModelCard, ModelEvent, Priority,
+};
 use contract::schema::JsNumber;
 use indexmap::IndexMap;
 use ports::{Log, LogLevel};
@@ -28,9 +35,10 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use toolkit::files::atomic_write;
 use toolkit::ids::random_hex;
+use toolkit::schemas::schema_problem;
 
-use crate::openai::{Call, Endpoint, body_json, refusal_of, send, truthy};
-use crate::registry::{Emit, Registry};
+use crate::openai::{Call, Endpoint, body_json, refusal_of, send};
+use crate::registry::{Emit, Registry, model_of};
 
 /// How often a render job is asked where it stands.
 const RENDER_POLL: Duration = Duration::from_secs(1);
@@ -38,47 +46,84 @@ const RENDER_POLL: Duration = Duration::from_secs(1);
 /// How many ended jobs stay readable.
 const KEPT_JOBS: usize = 200;
 
-/// What one job produced: its bytes, their media type and the name the
-/// asset keeps.
-struct Output {
-    bytes: Vec<u8>,
-    media_type: &'static str,
-    name: &'static str,
+/// The most texts one embedding job takes.
+const EMBED_TEXTS: u64 = 256;
+
+/// The input an embedding job takes on any card: the texts, in the order
+/// their vectors come back.
+pub(crate) fn embedding_spec() -> JobSpec {
+    let input = json!({
+        "type": "object",
+        "properties": {
+            "texts": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1,
+                "maxItems": EMBED_TEXTS,
+                "description": "The texts to turn into vectors",
+            },
+        },
+        "required": ["texts"],
+        "additionalProperties": false,
+    });
+    JobSpec {
+        input: input.as_object().cloned().unwrap_or_default(),
+    }
 }
 
-/// The kinds a Server runs as render jobs.
-#[derive(Clone, Copy)]
-enum Render {
-    Image,
-    Music,
-    Speech,
-    Transcription,
+/// A folder of one of the app's writable mounts: where its files go on
+/// this computer, and the path inside the mount the outputs name.
+pub struct Saved {
+    pub folder: PathBuf,
+    pub path: String,
 }
 
-impl Render {
-    fn of(kind: JobKind) -> Option<Render> {
-        match kind {
-            JobKind::Embedding => None,
-            JobKind::Image => Some(Render::Image),
-            JobKind::Music => Some(Render::Music),
-            JobKind::Speech => Some(Render::Speech),
-            JobKind::Transcription => Some(Render::Transcription),
-        }
-    }
+/// One job as its caller asks for it: the kind, the input, the card it
+/// names, where its outputs go, the app it runs for and the session and
+/// the call it runs inside.
+pub struct JobOrder<'a> {
+    pub kind: ModelKind,
+    pub input: Map<String, Value>,
+    pub model: Option<&'a str>,
+    pub save: Option<Saved>,
+    pub app: &'a str,
+    pub session: Option<&'a str>,
+    pub call: Option<&'a str>,
+    pub priority: Priority,
+}
 
-    /// What the render answers, and the name its asset keeps.
-    fn output(self) -> (&'static str, &'static str) {
-        match self {
-            Render::Image => ("image/png", "image.png"),
-            Render::Music => ("audio/wav", "music.wav"),
-            Render::Speech => ("audio/wav", "speech.wav"),
-            Render::Transcription => ("text/plain", "transcript.txt"),
-        }
-    }
+/// What a job made: its outputs, each with its name, its media type and
+/// its bytes, and what it states beside them.
+struct Made {
+    outputs: Vec<(String, String, Vec<u8>)>,
+    data: Option<Map<String, Value>>,
+}
+
+/// What a completed job keeps: its outputs as assets or files, and what it
+/// states beside them.
+struct Kept {
+    outputs: Vec<JobOutput>,
+    data: Option<Map<String, Value>>,
+}
+
+/// What `each_asset` runs on an asset id and the media type its field
+/// takes, answering what goes in the id's place.
+type EachAsset<'a> = dyn FnMut(&str, Option<&str>) -> Result<Value, String> + 'a;
+
+/// The latest preview a job shows, and the owners whose reference to it
+/// the job added, which go when a newer preview or the job's end takes
+/// its place.
+#[derive(Default)]
+struct Preview {
+    asset: Option<String>,
+    added: Vec<AssetOwner>,
 }
 
 struct Held {
     job: Job,
+    input: Map<String, Value>,
+    card: ModelCard,
+    save: Option<Saved>,
     cancel: CancellationToken,
     /// Wakes every caller that waits for the job to end.
     ended: Arc<Notify>,
@@ -93,20 +138,6 @@ pub struct Jobs {
     /// The Server render jobs followed now, as `[provider, job]` pairs.
     renders: Mutex<PathBuf>,
     log: Arc<dyn Log>,
-}
-
-/// Copies a field that is present, as JSON keeps it.
-fn carry(out: &mut Map<String, Value>, key: &str, value: Option<&Value>) {
-    if let Some(value) = value {
-        out.insert(key.to_string(), value.clone());
-    }
-}
-
-/// Copies a field that holds a value JavaScript treats as true.
-fn carry_set(out: &mut Map<String, Value>, key: &str, value: Option<&Value>) {
-    if truthy(value) {
-        carry(out, key, value);
-    }
 }
 
 /// A JSON value with each whole number written without a fraction, as
@@ -124,6 +155,55 @@ fn js_whole(value: Value) -> Value {
         Value::Array(items) => Value::Array(items.into_iter().map(js_whole).collect()),
         other => other,
     }
+}
+
+/// Whether a media type is one a field takes: the same type, or any of a
+/// top-level type a `type/*` names.
+fn fits(wanted: &str, media_type: &str) -> bool {
+    let essence = media_type.split(';').next().unwrap_or("").trim();
+    match wanted.strip_suffix("/*") {
+        Some(top) => essence.split('/').next() == Some(top),
+        None => essence.eq_ignore_ascii_case(wanted),
+    }
+}
+
+/// Puts what `each` answers in the place of every asset id an input names
+/// in a field of format `asset`, alone or as the items of an array, at any
+/// depth of the schema's properties; `each` takes the id and the media
+/// type the field takes.
+fn each_asset(schema: &Value, value: &mut Value, each: &mut EachAsset<'_>) -> Result<(), String> {
+    if schema.get("format").and_then(Value::as_str) == Some("asset") {
+        if let Some(id) = value.as_str() {
+            let media = schema.get("contentMediaType").and_then(Value::as_str);
+            *value = each(id, media)?;
+        }
+        return Ok(());
+    }
+    if let (Some(properties), Some(fields)) = (
+        schema.get("properties").and_then(Value::as_object),
+        value.as_object_mut(),
+    ) {
+        for (name, field) in fields.iter_mut() {
+            if let Some(inner) = properties.get(name) {
+                each_asset(inner, field, each)?;
+            }
+        }
+    }
+    if let (Some(items), Some(values)) = (schema.get("items"), value.as_array_mut()) {
+        for item in values {
+            each_asset(items, item, each)?;
+        }
+    }
+    Ok(())
+}
+
+/// A name a Server gave an output, as a file name in a folder.
+fn file_name(name: &str) -> Result<&str, String> {
+    let plain =
+        !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0']);
+    plain
+        .then_some(name)
+        .ok_or_else(|| format!("the Server named an output \"{name}\", which is not a file name"))
 }
 
 impl Jobs {
@@ -226,33 +306,75 @@ impl Jobs {
         self.lock().get(id).map(|held| held.job.clone())
     }
 
-    /// Submits one job on a card, for the tool call `call` when a tool
-    /// submits it, and answers it queued; the work runs on.
-    #[allow(clippy::too_many_arguments)]
-    pub fn submit(
-        self: &Arc<Self>,
-        kind: JobKind,
-        input: Value,
-        card: ModelCard,
+    /// The schema of the input a card takes for a kind, or the refusal in
+    /// words for a card that runs no job of the kind.
+    fn schema_of<'a>(
+        card: &'a ModelCard,
+        kind: &ModelKind,
+    ) -> Result<&'a JsonSchemaObject, String> {
+        card.jobs
+            .as_ref()
+            .and_then(|jobs| jobs.get(kind.as_str()))
+            .map(|spec| &spec.input)
+            .ok_or_else(|| format!("{} runs no {} job", card.label, kind.as_str()))
+    }
+
+    /// Refuses in words an input the card's schema for the kind does not
+    /// take, and an asset field that names an asset the app does not hold
+    /// or one whose media type the field does not take.
+    pub fn check(
+        &self,
+        card: &ModelCard,
+        kind: &ModelKind,
+        input: &Map<String, Value>,
         app: &str,
-        session: Option<&str>,
-        call: Option<&str>,
-        priority: Priority,
-    ) -> Job {
+    ) -> Result<(), String> {
+        let schema = Self::schema_of(card, kind)?;
+        let mut value = Value::Object(input.clone());
+        if let Some(problem) = schema_problem(schema, &value, "the input") {
+            return Err(problem);
+        }
+        each_asset(
+            &Value::Object(schema.clone()),
+            &mut value,
+            &mut |id, wanted| {
+                if !store::assets::app_holds(&self.assets, &self.store, app, id) {
+                    return Err(format!("this app holds no asset {id}"));
+                }
+                let media_type = self
+                    .assets
+                    .get(id)
+                    .map_err(|e| e.to_string())?
+                    .ok_or_else(|| format!("no asset {id}"))?
+                    .media_type;
+                match wanted {
+                    Some(wanted) if !fits(wanted, &media_type) => Err(format!(
+                        "the asset {id} is {media_type}, and the field takes {wanted}"
+                    )),
+                    _ => Ok(Value::Null),
+                }
+            },
+        )
+    }
+
+    /// Submits one checked job on a card and answers it queued; the work
+    /// runs on.
+    pub fn submit(self: &Arc<Self>, order: JobOrder<'_>, card: ModelCard) -> Job {
         let id = random_hex(8);
         let job = Job {
             id: id.clone(),
-            kind,
-            app: app.to_string(),
-            session: session.map(String::from),
-            call_id: call.map(String::from),
-            card: card.id.clone(),
-            priority,
+            kind: order.kind,
+            app: order.app.to_string(),
+            session: order.session.map(String::from),
+            call_id: order.call.map(String::from),
+            model: card.id.clone(),
+            priority: order.priority,
             status: JobStatus::Queued,
             submitted_at: now_iso(),
             waiting: None,
             progress: None,
-            result: None,
+            outputs: None,
+            data: None,
             error: None,
             finished_at: None,
         };
@@ -262,6 +384,9 @@ impl Jobs {
                 id.clone(),
                 Held {
                     job: job.clone(),
+                    input: order.input,
+                    card,
+                    save: order.save,
                     cancel: CancellationToken::new(),
                     ended: Arc::new(Notify::new()),
                 },
@@ -277,7 +402,7 @@ impl Jobs {
         }
         self.moved(&id);
         let jobs = self.clone();
-        tokio::spawn(async move { jobs.run(&id, input, card).await });
+        tokio::spawn(async move { jobs.run(&id).await });
         job
     }
 
@@ -324,10 +449,13 @@ impl Jobs {
         (self.emit)(ModelEvent::JobProgress { job: Box::new(job) });
     }
 
-    fn end(&self, id: &str, status: JobStatus, result: Option<Vec<String>>, error: Option<String>) {
+    fn end(&self, id: &str, status: JobStatus, kept: Option<Kept>, error: Option<String>) {
         self.update(id, |job| {
             job.status = status;
-            job.result = result;
+            if let Some(kept) = kept {
+                job.outputs = Some(kept.outputs);
+                job.data = kept.data;
+            }
             job.error = error;
             job.finished_at = Some(now_iso());
             job.progress = None;
@@ -338,137 +466,208 @@ impl Jobs {
         }
     }
 
-    async fn run(&self, id: &str, input: Value, card: ModelCard) {
-        let Some((job, cancel)) = self
-            .lock()
-            .get(id)
-            .map(|held| (held.job.clone(), held.cancel.clone()))
-        else {
+    async fn run(&self, id: &str) {
+        let Some((job, input, card, cancel)) = self.lock().get_mut(id).map(|held| {
+            (
+                held.job.clone(),
+                std::mem::take(&mut held.input),
+                held.card.clone(),
+                held.cancel.clone(),
+            )
+        }) else {
             return;
         };
-        let outcome = self.produce(&job, &input, &card, &cancel).await;
+        let outcome = match self.produce(&job, input, &card, &cancel).await {
+            Ok(made) => self.keep(&job, made),
+            Err(words) => Err(words),
+        };
         match outcome {
             _ if cancel.is_cancelled() => self.end(id, JobStatus::Cancelled, None, None),
-            Ok(asset) => self.end(id, JobStatus::Completed, Some(vec![asset]), None),
+            Ok(kept) => self.end(id, JobStatus::Completed, Some(kept), None),
             Err(words) => self.end(id, JobStatus::Failed, None, Some(words)),
         }
     }
 
-    /// Runs the job and publishes its output; answers the asset's id.
+    /// Runs the job on its card's provider.
     async fn produce(
         &self,
         job: &Job,
-        input: &Value,
+        input: Map<String, Value>,
         card: &ModelCard,
         cancel: &CancellationToken,
-    ) -> Result<String, String> {
+    ) -> Result<Made, String> {
         let endpoint = self
             .registry
             .endpoint_of(&card.provider)
             .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
-        let model = card.id.get(card.provider.len() + 1..).unwrap_or("");
         self.update(&job.id, |job| {
             job.status = JobStatus::Running;
             true
         });
-        let output = match Render::of(job.kind) {
-            None => embed(&endpoint, model, input, cancel).await?,
-            Some(kind) => {
-                let request = self.request(kind, model, input, job.priority)?;
-                let (media_type, name) = kind.output();
-                Output {
-                    bytes: self.render(&job.id, &endpoint, &request, cancel).await?,
-                    media_type,
-                    name,
-                }
-            }
-        };
-        let owner = match &job.session {
-            Some(session) => AssetOwner {
-                kind: AssetOwnerKind::Session,
-                id: session.clone(),
-            },
-            None => AssetOwner {
-                kind: AssetOwnerKind::App,
-                id: job.app.clone(),
-            },
-        };
-        let also_app = job.session.as_ref().is_some_and(|session| {
-            let app = self.store.summary(session).ok().flatten().map(|s| s.app);
-            app.as_deref() != Some(job.app.as_str())
-        });
-        let publish = |to: &AssetOwner| {
-            self.assets
-                .publish(&output.bytes, output.media_type, to, Some(output.name))
-                .map_err(|e| e.to_string())
-        };
-        let asset = publish(&owner)?;
-        if also_app {
-            publish(&AssetOwner {
-                kind: AssetOwnerKind::App,
-                id: job.app.clone(),
-            })?;
+        if job.kind == *EMBEDDING {
+            let texts = input.get("texts").cloned().unwrap_or(Value::Null);
+            let vectors = vectors(&endpoint, model_of(card), &texts, cancel).await?;
+            return Ok(Made {
+                outputs: vec![(
+                    "embeddings.json".into(),
+                    "application/json".into(),
+                    serde_json::to_vec(&vectors).map_err(|e| e.to_string())?,
+                )],
+                data: None,
+            });
         }
-        Ok(asset.id)
+        let schema = Value::Object(Self::schema_of(card, &job.kind)?.clone());
+        let mut input = Value::Object(input);
+        each_asset(&schema, &mut input, &mut |id, _| {
+            let asset = self
+                .assets
+                .get(id)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| format!("no asset {id}"))?;
+            let bytes = std::fs::read(self.assets.path(id)).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "mediaType": asset.media_type,
+                "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+            }))
+        })?;
+        let request = json!({
+            "kind": job.kind,
+            "model": model_of(card),
+            "input": input,
+            "priority": job.priority.as_str(),
+        });
+        self.render(job, &endpoint, &request, cancel).await
     }
 
-    /// A render request of a kind; a transcription carries the bytes of its
-    /// WAV asset. A job made in a conversation is interactive, and goes
-    /// before the batch jobs apps make on their own.
-    fn request(
-        &self,
-        kind: Render,
-        model: &str,
-        input: &Value,
-        priority: Priority,
-    ) -> Result<Value, String> {
-        let mut stated = Map::new();
-        let word = match kind {
-            Render::Image => {
-                carry(&mut stated, "prompt", input.get("prompt"));
-                carry_set(&mut stated, "size", input.get("size"));
-                "image"
-            }
-            Render::Music => {
-                carry(&mut stated, "prompt", input.get("prompt"));
-                carry(&mut stated, "seconds", input.get("seconds"));
-                carry_set(&mut stated, "lyrics", input.get("lyrics"));
-                "music"
-            }
-            Render::Speech => {
-                carry(&mut stated, "text", input.get("text"));
-                carry_set(&mut stated, "voice", input.get("voice"));
-                "speech"
-            }
-            Render::Transcription => {
-                let audio = input
-                    .get("audio")
-                    .and_then(Value::as_str)
-                    .ok_or("a transcription names no audio asset")?;
-                if !matches!(self.assets.get(audio), Ok(Some(_))) {
-                    return Err(format!("no asset {audio}"));
-                }
-                let bytes = std::fs::read(self.assets.path(audio)).map_err(|e| e.to_string())?;
-                stated.insert(
-                    "audio".into(),
-                    json!(base64::engine::general_purpose::STANDARD.encode(bytes)),
-                );
-                carry_set(&mut stated, "language", input.get("language"));
-                "transcription"
-            }
+    /// The owners of what a job keeps as assets: the session it ran for,
+    /// or else its app, and also its app when the session is another app's.
+    fn owners(&self, job: &Job) -> Vec<AssetOwner> {
+        let app = AssetOwner {
+            kind: AssetOwnerKind::App,
+            id: job.app.clone(),
         };
-        Ok(json!({ "kind": word, "model": model, "input": stated, "priority": priority.as_str() }))
+        let Some(session) = &job.session else {
+            return vec![app];
+        };
+        let owner = AssetOwner {
+            kind: AssetOwnerKind::Session,
+            id: session.clone(),
+        };
+        let theirs = self.store.summary(session).ok().flatten().map(|s| s.app);
+        if theirs.as_deref() == Some(job.app.as_str()) {
+            vec![owner]
+        } else {
+            vec![owner, app]
+        }
     }
 
-    /// One media job: the Server answers a job at once and runs it from its
-    /// queue; the job is followed until it ends and its output read once.
+    /// Keeps each output: as a file in the folder the request names, or as
+    /// an asset of the job's owners.
+    fn keep(&self, job: &Job, made: Made) -> Result<Kept, String> {
+        let saved = self
+            .lock()
+            .get_mut(&job.id)
+            .and_then(|held| held.save.take());
+        let owners = self.owners(job);
+        let mut outputs = Vec::with_capacity(made.outputs.len());
+        for (name, media_type, bytes) in made.outputs {
+            let kept = match &saved {
+                Some(saved) => {
+                    let file = file_name(&name)?;
+                    std::fs::create_dir_all(&saved.folder).map_err(|e| e.to_string())?;
+                    let target = saved.folder.join(file);
+                    atomic_write(&target, &bytes)
+                        .map_err(|e| format!("{}: {e}", target.display()))?;
+                    let base = saved.path.trim_end_matches('/');
+                    let path = if base.is_empty() {
+                        file.to_string()
+                    } else {
+                        format!("{base}/{file}")
+                    };
+                    JobOutput {
+                        name,
+                        media_type,
+                        asset: None,
+                        path: Some(path),
+                    }
+                }
+                None => {
+                    let asset = store::assets::id_of(&bytes);
+                    for owner in &owners {
+                        self.assets
+                            .publish(&bytes, &media_type, owner, Some(&name))
+                            .map_err(|e| e.to_string())?;
+                    }
+                    JobOutput {
+                        name,
+                        media_type,
+                        asset: Some(asset),
+                        path: None,
+                    }
+                }
+            };
+            outputs.push(kept);
+        }
+        Ok(Kept {
+            outputs,
+            data: made.data,
+        })
+    }
+
+    /// Shows a preview picture as an asset of the job's owners, in the
+    /// place of the one before.
+    fn show(
+        &self,
+        job: &Job,
+        preview: &mut Preview,
+        bytes: &[u8],
+        media_type: &str,
+    ) -> Result<String, String> {
+        let id = store::assets::id_of(bytes);
+        if preview.asset.as_deref() == Some(id.as_str()) {
+            return Ok(id);
+        }
+        let added: Vec<AssetOwner> = self
+            .owners(job)
+            .into_iter()
+            .filter(|owner| !matches!(self.assets.held(&id, owner), Ok(true)))
+            .collect();
+        for owner in &added {
+            self.assets
+                .publish(bytes, media_type, owner, Some("preview"))
+                .map_err(|e| e.to_string())?;
+        }
+        self.hide(preview);
+        *preview = Preview {
+            asset: Some(id.clone()),
+            added,
+        };
+        Ok(id)
+    }
+
+    /// Lets go of the references a preview added.
+    fn hide(&self, preview: &mut Preview) {
+        let Some(id) = preview.asset.take() else {
+            return;
+        };
+        for owner in preview.added.drain(..) {
+            if let Err(e) = self.assets.release(&id, &owner) {
+                self.log
+                    .write("models", LogLevel::Warn, &format!("preview {id}: {e}"));
+            }
+        }
+    }
+
+    /// One render job: the Server answers a job at once and runs it from
+    /// its queue; the job is followed until it ends, its previews shown on
+    /// the way, and each of its outputs read once.
     async fn render(
         &self,
-        id: &str,
+        job: &Job,
         endpoint: &Endpoint,
         request: &Value,
         cancel: &CancellationToken,
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<Made, String> {
         let submitted = send(
             endpoint,
             Call::post("/control/renders", Some(request)).cancel(cancel),
@@ -479,32 +678,64 @@ impl Jobs {
             return Err(refusal_of(submitted, &endpoint.provider).await.message);
         }
         let accepted = body_json(submitted, Some(cancel)).await?;
-        let job = accepted
+        let remote = accepted
             .get("jobId")
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let pair = (endpoint.provider.clone(), job.clone());
+        let pair = (endpoint.provider.clone(), remote.clone());
         self.followed(|pairs| pairs.push(pair.clone()));
-        let followed = self.follow(id, endpoint, &job, cancel).await;
+        let mut preview = Preview::default();
+        let followed = self
+            .follow(job, endpoint, &remote, cancel, &mut preview)
+            .await;
+        self.hide(&mut preview);
         self.followed(|pairs| pairs.retain(|p| *p != pair));
         followed
     }
 
-    /// Follows a Server's render job until it ends, and reads its output
-    /// once.
+    /// The latest preview of a Server's render job, as an asset of the
+    /// job's owners.
+    async fn preview(
+        &self,
+        job: &Job,
+        endpoint: &Endpoint,
+        remote: &str,
+        cancel: &CancellationToken,
+        preview: &mut Preview,
+    ) -> Result<String, String> {
+        let path = format!("/control/renders/{remote}/preview");
+        let res = send(endpoint, Call::get(&path).cancel(cancel))
+            .await
+            .map_err(|e| e.message)?;
+        if !res.ok() {
+            return Err(refusal_of(res, &endpoint.provider).await.message);
+        }
+        let media_type = res
+            .content_type
+            .as_ref()
+            .and_then(|kind| kind.to_str().ok())
+            .map(String::from)
+            .ok_or("the Server named no media type for the preview")?;
+        let bytes = res.bytes(Some(cancel)).await?;
+        self.show(job, preview, &bytes, &media_type)
+    }
+
+    /// Follows a Server's render job until it ends, with its share, its
+    /// step and its previews, and reads each of its outputs once.
     async fn follow(
         &self,
-        id: &str,
+        job: &Job,
         endpoint: &Endpoint,
-        job: &str,
+        remote: &str,
         cancel: &CancellationToken,
-    ) -> Result<Vec<u8>, String> {
+        preview: &mut Preview,
+    ) -> Result<Made, String> {
         let ended = CancellationToken::new();
         let _ended = ended.clone().drop_guard();
         let host = endpoint.clone();
         let asked = cancel.clone();
-        let cancel_path = format!("/control/renders/{job}/cancel");
+        let cancel_path = format!("/control/renders/{remote}/cancel");
         tokio::spawn(async move {
             tokio::select! {
                 () = asked.cancelled() => {
@@ -513,8 +744,8 @@ impl Jobs {
                 () = ended.cancelled() => {}
             }
         });
-        let state_path = format!("/control/renders/{job}");
-        let output_path = format!("/control/renders/{job}/output");
+        let state_path = format!("/control/renders/{remote}");
+        let mut previews = 0;
         loop {
             let res = send(endpoint, Call::get(&state_path).cancel(cancel))
                 .await
@@ -524,15 +755,7 @@ impl Jobs {
             }
             let state = body_json(res, Some(cancel)).await?;
             match state.get("state").and_then(Value::as_str) {
-                Some("done") => {
-                    let output = send(endpoint, Call::get(&output_path).cancel(cancel))
-                        .await
-                        .map_err(|e| e.message)?;
-                    if !output.ok() {
-                        return Err(refusal_of(output, &endpoint.provider).await.message);
-                    }
-                    return Ok(output.bytes(Some(cancel)).await?.to_vec());
-                }
+                Some("completed") => return self.outputs(endpoint, remote, &state, cancel).await,
                 Some("failed") => {
                     return Err(state
                         .get("error")
@@ -546,23 +769,44 @@ impl Jobs {
                         .get("reason")
                         .and_then(Value::as_str)
                         .map(String::from);
-                    self.update(id, |job| {
+                    self.update(&job.id, |job| {
                         let moved = reason != job.waiting;
                         job.waiting = reason;
                         moved
                     });
                 }
                 Some("running") => {
-                    let fraction = state.get("progress").and_then(Value::as_f64);
-                    self.update(id, |job| {
-                        let before = job.progress.as_ref().and_then(|p| p.fraction).map(|f| f.0);
-                        if fraction == before {
+                    let made = state.get("preview").and_then(Value::as_u64).unwrap_or(0);
+                    let shown = if made > previews {
+                        previews = made;
+                        match self.preview(job, endpoint, remote, cancel, preview).await {
+                            Ok(asset) => Some(asset),
+                            Err(words) => {
+                                self.log.write(
+                                    "models",
+                                    LogLevel::Warn,
+                                    &format!(
+                                        "{}: a preview of job {}: {words}",
+                                        endpoint.provider, job.id
+                                    ),
+                                );
+                                None
+                            }
+                        }
+                    } else {
+                        None
+                    };
+                    let progress = JobProgress {
+                        fraction: state.get("progress").and_then(Value::as_f64).map(JsNumber),
+                        phase: state.get("phase").and_then(Value::as_str).map(String::from),
+                        preview: shown.or_else(|| preview.asset.clone()),
+                    };
+                    self.update(&job.id, |job| {
+                        if job.progress.as_ref() == Some(&progress) {
                             return false;
                         }
                         job.waiting = None;
-                        job.progress = Some(JobProgress {
-                            fraction: fraction.map(JsNumber),
-                        });
+                        job.progress = Some(progress);
                         true
                     });
                 }
@@ -574,23 +818,45 @@ impl Jobs {
             }
         }
     }
-}
 
-/// Embeddings answer as one JSON document of vectors, in the order of the
-/// texts.
-async fn embed(
-    endpoint: &Endpoint,
-    model: &str,
-    input: &Value,
-    cancel: &CancellationToken,
-) -> Result<Output, String> {
-    let texts = input.get("texts").cloned().unwrap_or(Value::Null);
-    let vectors = vectors(endpoint, model, &texts, cancel).await?;
-    Ok(Output {
-        bytes: serde_json::to_vec(&vectors).map_err(|e| e.to_string())?,
-        media_type: "application/json",
-        name: "embeddings.json",
-    })
+    /// Reads each output a completed render job lists, in its order, with
+    /// what the job states beside them.
+    async fn outputs(
+        &self,
+        endpoint: &Endpoint,
+        remote: &str,
+        state: &Value,
+        cancel: &CancellationToken,
+    ) -> Result<Made, String> {
+        let listed = state
+            .get("outputs")
+            .and_then(Value::as_array)
+            .ok_or("the Server's completed job lists no outputs")?;
+        let mut outputs = Vec::with_capacity(listed.len());
+        for (index, output) in listed.iter().enumerate() {
+            let name = output
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or("the Server named no output")?;
+            let media_type = output
+                .get("mediaType")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("the Server named no media type for {name}"))?;
+            let path = format!("/control/renders/{remote}/outputs/{index}");
+            let res = send(endpoint, Call::get(&path).cancel(cancel))
+                .await
+                .map_err(|e| e.message)?;
+            if !res.ok() {
+                return Err(refusal_of(res, &endpoint.provider).await.message);
+            }
+            let bytes = res.bytes(Some(cancel)).await?.to_vec();
+            outputs.push((name.to_string(), media_type.to_string(), bytes));
+        }
+        Ok(Made {
+            outputs,
+            data: state.get("data").and_then(Value::as_object).cloned(),
+        })
+    }
 }
 
 /// The vector of each text, in the order of the texts.

@@ -1,6 +1,6 @@
 ---
 title: Run models
-description: Get completions from your app's chat model, run image, music, speech, transcription and embedding jobs, and list the other enabled apps.
+description: Get completions from your app's chat model or one you name, list the models you can run, run image, music, speech, transcription and embedding jobs, and list the other enabled apps.
 ---
 
 Declare model requirements, not a specific model. `agent.model` covers
@@ -16,10 +16,13 @@ conversations; `models` covers direct backend requests.
 }
 ```
 
-Use `chat` for completions and `embedding`, `image`, `music`, `speech` or
-`transcription` for jobs. The shared index searches with the app's
-`embedding` and `rerank` models; see [Search text](/docs/developers/apps/search). `required: true` adds a model requirement to the
-enable card and listing. Declare the APIs you call:
+Each key is a kind word: a lowercase letter, then lowercase letters, digits
+and dashes. Use `chat` for completions and the kind of each job you run,
+such as `embedding`, `image`, `music`, `speech`, `transcription`, or any
+kind a runtime adds. The shared index searches with the app's `embedding`
+and `rerank` models; see [Search text](/docs/developers/apps/search).
+`required: true` adds a model requirement to the enable card and listing.
+Declare the APIs you call:
 
 ```json title="app.json"
 "uses": ["models", "jobs"]
@@ -43,6 +46,11 @@ Selection uses the first configured choice:
 Hearthscale ships a list of recommended models for each kind of computer;
 the Server reads its computer's memory and recommends from that list.
 Explicit choices are never replaced; unavailable models return an explanation.
+
+A completion, a job or a transcription stream can also name the model it
+runs on, by its card id in `model`: any model of its kind the user can run
+now, such as one [`list`](#list) answers. A model of another kind, or one
+that cannot run now, is refused with the reason.
 
 ```javascript
 const chosen = await ctx.models.effective('chat');
@@ -69,9 +77,10 @@ for await (const delta of ctx.models.complete({
 }
 ```
 
-`complete` uses the app's chat model, the user's default chat model or the
-recommended chat model. It ignores conversation selections and
-agent requirements, so it can differ from `effective('chat')`.
+`complete` uses the chat model `model` names, or else the app's chat model,
+the user's default chat model or the recommended chat model. It ignores
+conversation selections and agent requirements, so it can differ from
+`effective('chat')`.
 
 Deltas contain `{ text, reasoning? }`. The final delta is
 `{ done: true, stop, usage?, toolCalls?, error? }`; `stop` is `end_turn`,
@@ -99,11 +108,39 @@ a calling turn's budget only when the tool function returns successfully.
 | `repeatable` | `true` asks for the same answer to the same request, as far as the runtime allows: a fixed seed, and on a Hearthscale Server no reuse of an earlier request's prompt cache.                                                                                                                                                                                                                                                                                                                            |
 | `format`     | `{ name?, schema }`: asks for JSON that matches the schema. A runtime that cannot do this refuses with its own error.                                                                                                                                                                                                                                                                                                                                                                                  |
 | `context`    | The minimum context length your request needs, in tokens. A Hearthscale Server loads the model with at least this much, or refuses the request with an error before it runs. Other providers use the context they have.                                                                                                                                                                                                                                                                                |
+| `model`      | A chat model the user can run now, by its card id. Absent, the app's chat model runs it.                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+## List the models you can run {#list}
+
+```javascript
+const { cards, chosen } = await ctx.models.list({ kind: 'image' });
+for (const card of cards) console.log(card.id, card.label, card.jobs?.image?.input);
+if (chosen.image?.card === null) console.log(chosen.image.reason);
+```
+
+`ctx.models.list({ kind?, task? })` answers the models the user can run
+now, of the kind and the Hugging Face task you name, in the order of the
+user's catalogue, and `chosen`: the model your app runs each kind on when a
+request names none, as `effective` answers it, by kind. With `kind`,
+`chosen` holds that kind; without it, every kind there is a model of or an
+app needs. Each card has these fields:
+
+| Field                          | Value                                                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                           | `<provider>/<model>`: what `model` names.                                                                                           |
+| `kind`, `label`                | The kind it answers on, and the name the user sees.                                                                                 |
+| `provider`, `location`         | Who serves it, and whether that is this computer, the network or the cloud.                                                         |
+| `contextTokens`, `params`      | The window one request gets, and the parameter count, where its provider states them.                                               |
+| `sizeBytes`                    | The size of its files, where its provider states it.                                                                                |
+| `tasks`                        | Its Hugging Face task words, such as `text-to-image`, where its provider states them.                                               |
+| `vision`, `tools`, `reasoning` | Whether it reads pictures, takes tool definitions, and reasons before it answers.                                                   |
+| `jobs`                         | The job kinds it runs, each `{ input }`, the JSON Schema of the input. See [what a model takes](/docs/developers/apps/jobs#inputs). |
+| `memory`                       | What loading it takes now, where a Hearthscale Server plans it.                                                                     |
 
 ## Run a job
 
 ```javascript
-const job = await ctx.jobs.submit('embedding', { texts: ['Hello, Hearthscale'] });
+const job = await ctx.jobs.submit({ kind: 'embedding', input: { texts: ['Hello, Hearthscale'] } });
 const done = await new Promise((resolve) => {
   const settle = (now) => {
     if (now.id !== job.id || now.status === 'queued' || now.status === 'running') return;
@@ -114,34 +151,30 @@ const done = await new Promise((resolve) => {
   ctx.jobs.get(job.id).then(settle);
 });
 if (done.status !== 'completed') throw new Error(done.error ?? done.status);
-const { bytes } = await ctx.assets.get(done.result[0]);
+const { bytes } = await ctx.assets.get(done.outputs[0].asset);
 const vectors = JSON.parse(new TextDecoder().decode(bytes));
 ```
 
 A job can finish before `submit` returns. Subscribe, then read `get(id)` as
-shown to avoid missing completion. Results list generated assets. Use
-`cancel(id)` to stop a job; see [Model jobs](/docs/developers/apps/jobs).
+shown to avoid missing completion. `outputs` lists what the job made. Use
+`cancel(id)` to stop a job. What each kind takes, the outputs, and saving
+them to a folder are in [Model jobs](/docs/developers/apps/jobs).
 
 Jobs submitted in another app's conversation belong to that conversation.
 The submitting app also holds their assets until `ctx.assets.release`.
 
-| Kind            | Input                                                                          | Result                     |
-| --------------- | ------------------------------------------------------------------------------ | -------------------------- |
-| `image`         | `{ prompt, size? }`, such as `size: '1024x1024'`                               | One picture asset.         |
-| `music`         | `{ prompt, seconds, lyrics? }`, `seconds` from 1 to 300                        | One WAV asset.             |
-| `speech`        | `{ text, voice? }`                                                             | One WAV asset.             |
-| `transcription` | `{ audio, language? }`, `audio` a mono, 16-bit PCM WAV asset of at most 25 MiB | One text asset.            |
-| `embedding`     | `{ texts }`                                                                    | One JSON asset of vectors. |
-
-Agents can use the core `generate` tool without a `models` block or `uses` entry.
+Agents can use the core `generate` tool without a `models` block or `uses`
+entry. Its definition names the kinds and the input of each model the
+agent's app can run now, and a call may name the model.
 
 A job made in a conversation runs on the Server before the jobs apps make on
 their own.
 
 ## Transcribe as people speak {#listen}
 
-`ctx.models.listen()` opens a stream on the app's transcription model, which
-must run on a Hearthscale Server. Write 16 kHz mono 16-bit little-endian PCM
+`ctx.models.listen()` opens a stream on the app's transcription model, or
+on the transcription model `model` names, which must run on a Hearthscale
+Server. Write 16 kHz mono 16-bit little-endian PCM
 into it, at most 10 seconds per `write`, such as the parts of a
 [microphone capture](/docs/developers/apps/sensors#sound):
 

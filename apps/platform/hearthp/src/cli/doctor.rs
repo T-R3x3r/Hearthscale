@@ -21,7 +21,7 @@ use serde::de::DeserializeOwned;
 use super::Outcome;
 use super::attach::{Target, attach};
 use super::client::Client;
-use super::model::{choice_words, role_words, word};
+use super::model::{choice_words, word};
 use crate::paths::inference_data_root;
 
 /// How long each check that reaches another program may take: the daemon
@@ -177,7 +177,7 @@ async fn report(client: &Client, url: &str, root: &Path) -> Outcome {
             word(&provider.status)
         );
     }
-    for role in role_words() {
+    for role in models.effective.0.keys() {
         println!("{role}: {}", choice_words(&models, role));
     }
     println!("{}", engine_line().await);

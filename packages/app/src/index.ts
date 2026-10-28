@@ -33,12 +33,15 @@ import type {
   IndexDocument,
   IndexHit,
   Job,
-  JobInput,
-  JobInputs,
-  JobKind,
+  JobOutput,
+  JobProgress,
+  JobRequest,
+  JobSpec,
   ListenEvent,
   Manifest,
+  ModelCard,
   ModelKind,
+  ModelList,
   ModelListing,
   ModelSource,
   Mount,
@@ -101,12 +104,15 @@ export type {
   DbParams,
   IndexHit,
   Job,
-  JobInput,
-  JobInputs,
-  JobKind,
+  JobOutput,
+  JobProgress,
+  JobRequest,
+  JobSpec,
   ListenEvent,
   Manifest,
+  ModelCard,
   ModelKind,
+  ModelList,
   ModelListing,
   ModelSource,
   Mount,
@@ -519,11 +525,15 @@ export interface AppContext {
     on(event: 'changed', fn: (values: SettingValues) => void): () => void;
   };
   models?: {
-    /** One streaming completion on the card this app runs chat on, or
-     *  the chat role; `format` asks for JSON against a schema. A call
-     *  inside a tool body counts against the budget of the turn that
-     *  made the call. */
+    /** One streaming completion on the usable chat card `model` names, or
+     *  else on the card this app runs chat on, or the chat role; `format`
+     *  asks for JSON against a schema. A call inside a tool body counts
+     *  against the budget of the turn that made the call. */
     complete(request: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionDelta>;
+    /** The usable cards of a kind and a Hugging Face task this app may
+     *  name as `model`, each with its abilities and the input of each job
+     *  kind it runs, and this app's choice of the kind, or of each kind. */
+    list(options?: { kind?: ModelKind; task?: string }): Promise<ModelList>;
     /** The chat cards an app's sessions may run on: this app's, or
      *  another app's under the `sessions.create` grant. */
     for(app?: string): Promise<ModelListing[]>;
@@ -531,10 +541,11 @@ export interface AppContext {
      *  the reason none can: this app's, or another app's under the
      *  `sessions.create` grant. */
     effective(kind: ModelKind, app?: string): Promise<EffectiveModel>;
-    /** Opens a stream on the app's transcription model, which runs on a
-     *  Hearthscale Server: the sound written in goes out as text while it
-     *  is spoken. Rejects when the model is not on a Server. */
-    listen(options?: { language?: string }): Promise<Listening>;
+    /** Opens a stream on the transcription card `model` names, or else on
+     *  the app's transcription model, which runs on a Hearthscale Server:
+     *  the sound written in goes out as text while it is spoken. Rejects
+     *  when the model is not on a Server. */
+    listen(options?: { language?: string; model?: string }): Promise<Listening>;
   };
   /** With `sessions.create`: the projects of an app this one may start
    *  conversations in. */
@@ -565,8 +576,11 @@ export interface AppContext {
     ): () => void;
   };
   jobs?: {
-    /** One job on the card this app runs that kind on. */
-    submit(kind: JobKind, input: JobInput): Promise<Job>;
+    /** One job on the card `model` names, or else on the card this app
+     *  runs the kind on, with the input the card takes for the kind; its
+     *  outputs are written into the folder `save` names, or else kept as
+     *  assets. */
+    submit(request: JobRequest): Promise<Job>;
     get(id: string): Promise<Job>;
     cancel(id: string): Promise<Job>;
     on(event: 'progress', fn: (job: Job) => void): () => void;

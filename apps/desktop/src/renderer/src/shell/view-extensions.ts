@@ -14,8 +14,6 @@ import {
   mediaTypeOf,
   type CompletionRequest,
   type DbParams,
-  type JobInput,
-  type JobKind,
   type PlatformEvent,
   type Priority,
   type Session,
@@ -415,15 +413,29 @@ export function viewExtensions(
         case 'hearthscale/models/cancel':
           completions.get(text(params, 'stream'))?.abort();
           return {};
-        case 'hearthscale/jobs/submit':
+        case 'hearthscale/models/list': {
+          const kind = maybeText(params, 'kind');
+          const task = maybeText(params, 'task');
+          return {
+            ...(await own.models.cards({
+              app: view.app,
+              ...(kind !== undefined && { kind }),
+              ...(task !== undefined && { task }),
+            })),
+          };
+        }
+        case 'hearthscale/jobs/submit': {
+          const model = maybeText(params, 'model');
           return {
             job: await own.jobs.submit({
-              kind: params.kind as JobKind,
-              input: params.input as JobInput,
+              kind: text(params, 'kind'),
+              input: params.input as Record<string, unknown>,
+              ...(model !== undefined && { model }),
               app: view.app,
               priority: params.priority as Priority,
             }),
           };
+        }
         case 'hearthscale/jobs/get':
           return { job: await own.jobs.get(text(params, 'id')) };
         case 'hearthscale/jobs/cancel':

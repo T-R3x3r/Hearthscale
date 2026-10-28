@@ -44,7 +44,7 @@ use consent::ladder::{Ladder, LadderOptions};
 use consent::levels::{Levels, LevelsOptions};
 use consent::reviewer::Reviewer;
 use contract::PLATFORM_API;
-use contract::app::{AgentDefinition, AppState, Uses};
+use contract::app::{AppState, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{AuthorityAct, DetachReason, Right, TokenKind};
 use contract::events::PlatformEvent;
@@ -66,7 +66,7 @@ use jshost::tools::AppTools;
 use jshost::worker::{Worker, WorkerOptions};
 use mcp::accounts::{Accounts, AccountsOptions};
 use mcp::{AppLogins, AppLoginsOptions, MarketHooks, Mcp, McpOptions, PlatformTools};
-use models::{AppCatalogue, Models, ModelsOptions};
+use models::{AppCatalogue, EnabledApp, Models, ModelsOptions};
 use peers::Peers;
 use ports::sandbox::Owner;
 use ports::{Log, LogLevel, Ports};
@@ -110,12 +110,20 @@ const EXIT_MS: u64 = 1_000;
 struct CatalogueApps(Arc<Catalogue>);
 
 impl AppCatalogue for CatalogueApps {
-    fn enabled(&self) -> Vec<(String, Option<AgentDefinition>)> {
+    fn enabled(&self) -> Vec<EnabledApp> {
         self.0
             .records()
             .into_iter()
             .filter(|record| record.state == AppState::Enabled)
-            .map(|record| (record.id, record.manifest.agent))
+            .map(|record| EnabledApp {
+                id: record.id,
+                kinds: record
+                    .manifest
+                    .models
+                    .map(|models| models.into_keys().collect())
+                    .unwrap_or_default(),
+                agent: record.manifest.agent,
+            })
             .collect()
     }
 }

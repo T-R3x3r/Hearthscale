@@ -56,6 +56,11 @@ fn is_sha256(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// The id an asset of these bytes has: their SHA-256, in hex.
+pub fn id_of(data: &[u8]) -> String {
+    hex(&Sha256::digest(data))
+}
+
 /// Whether a folder name is one of the asset store's shards.
 pub fn is_shard(name: &str) -> bool {
     name.len() == 2 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -171,7 +176,7 @@ impl AssetStore {
         name: Option<&str>,
     ) -> Result<Asset> {
         self.with_db(|db| {
-            let id = hex(&Sha256::digest(data));
+            let id = id_of(data);
             let known = asset(db, &id)?.is_some();
             let size = data.len() as u64;
             let free = free_bytes(&self.dir).saturating_sub(STORAGE_FLOOR_BYTES);

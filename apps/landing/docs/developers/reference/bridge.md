@@ -207,27 +207,31 @@ Credential paths are refused below Bypass. These methods never write;
 `fs/icon` reads only the file's name.
 Hidden entries start with `.` or have the Windows hidden attribute.
 
-## Model completions (`models`) {#models}
+## Models (`models`) {#models}
 
 | Method                        | Params                | Result                         |
 | ----------------------------- | --------------------- | ------------------------------ |
 | `hearthscale/models/complete` | `{ stream, request }` | `{}` once the stream has ended |
 | `hearthscale/models/cancel`   | `{ stream }`          | `{}`                           |
+| `hearthscale/models/list`     | `{ kind?, task? }`    | `{ cards, chosen }`            |
 
 Use a unique `stream` per active completion. Requests match
-`ctx.models.complete`; deltas arrive through `hearthscale/models/delta`
-(`{ stream, delta }`). Reusing an active stream fails. `models` also enables
-MCP `sampling/createMessage`.
+`ctx.models.complete`, `model` included; deltas arrive through
+`hearthscale/models/delta` (`{ stream, delta }`). Reusing an active stream
+fails. `hearthscale/models/list` answers as
+[`ctx.models.list`](/docs/developers/apps/models#list) does, for the view's
+own app. `models` also enables MCP `sampling/createMessage`.
 
 ## Jobs (`jobs`) {#jobs}
 
-| Method                    | Params            | Result    |
-| ------------------------- | ----------------- | --------- |
-| `hearthscale/jobs/submit` | `{ kind, input }` | `{ job }` |
-| `hearthscale/jobs/get`    | `{ id }`          | `{ job }` |
-| `hearthscale/jobs/cancel` | `{ id }`          | `{ job }` |
+| Method                    | Params                    | Result    |
+| ------------------------- | ------------------------- | --------- |
+| `hearthscale/jobs/submit` | `{ kind, input, model? }` | `{ job }` |
+| `hearthscale/jobs/get`    | `{ id }`                  | `{ job }` |
+| `hearthscale/jobs/cancel` | `{ id }`                  | `{ job }` |
 
-Progress arrives as `hearthscale/jobs/progress` (`{ job }`).
+A view's job keeps its outputs as assets of the app; `save` is the
+backend's. Progress arrives as `hearthscale/jobs/progress` (`{ job }`).
 See [Jobs](/docs/developers/apps/jobs).
 
 ## Terminals (`terminals`) {#terminals}

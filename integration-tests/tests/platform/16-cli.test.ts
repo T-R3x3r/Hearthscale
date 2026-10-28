@@ -26,7 +26,6 @@ import { until } from '../../lib/sessions.ts';
 import {
   PLATFORM_API,
   type AuthorityEntry,
-  type ModelKind,
   type ModelsAnswer,
 } from '../../../packages/contract/src/index.ts';
 
@@ -36,17 +35,6 @@ const fflate = requireFrom('apps/desktop')('fflate') as {
 
 const USAGE =
   'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>';
-
-const KINDS: (ModelKind | 'utility')[] = [
-  'chat',
-  'embedding',
-  'rerank',
-  'image',
-  'music',
-  'speech',
-  'transcription',
-  'utility',
-];
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -100,8 +88,8 @@ async function commandAttachment(seq: number): Promise<{ id: string; acts: Autho
 }
 
 /** What a kind runs on, in the words the documentation gives. */
-function choiceWords(models: ModelsAnswer, kind: ModelKind | 'utility'): string {
-  const chosen = models.effective[kind];
+function choiceWords(models: ModelsAnswer, kind: string): string {
+  const chosen = models.effective[kind]!;
   if (chosen.card === null) return `none, ${chosen.reason}`;
   const label = models.cards.find((c) => c.id === chosen.card)?.label ?? chosen.card;
   return chosen.source === 'recommended' ? `recommended (${label})` : label;
@@ -182,7 +170,7 @@ test('doctor prints the daemon and what it holds, in the documented lines', asyn
         `provider ${p.id}: ${p.kind}, ${p.status}, ${models.cards.filter((c) => c.provider === p.id).length} cards` +
         (p.message ? `, ${p.message}` : ''),
     ),
-    ...KINDS.map((kind) => `${kind}: ${choiceWords(models, kind)}`),
+    ...Object.keys(models.effective).map((kind) => `${kind}: ${choiceWords(models, kind)}`),
   ];
   const out = lines(answer);
   assert.deepEqual(out.slice(0, -1), expected);
@@ -208,12 +196,13 @@ test('doctor, level, model role and chat on a daemon with no model and a synced 
   try {
     const run = (args: string[]) => runCli(args, { dataRoot: bare.dataRoot });
     const models = await bare.client.models.list();
-    assert.equal(models.effective.chat.card, null, 'no chat model on this daemon');
+    const chat = models.effective.chat;
+    assert.ok(chat?.card === null, 'no chat model on this daemon');
     const doctor = await run(['doctor']);
     assert.equal(doctor.code, 1, 'a synced data root is a problem');
     const out = lines(doctor);
     assert.equal(out.at(-1), `PROBLEM the data root ${bare.dataRoot} sits inside a synced folder`);
-    assert.ok(out.includes(`chat: none, ${models.effective.chat.reason}`));
+    assert.ok(out.includes(`chat: none, ${chat.reason}`));
     const levels = await bare.client.levels.get();
     assert.ok(levels.autoUnavailable, 'Auto needs a utility model');
     assert.deepEqual(await run(['level']), {
@@ -223,11 +212,16 @@ test('doctor, level, model role and chat on a daemon with no model and a synced 
     });
     assert.deepEqual(await run(['model', 'role', 'chat']), {
       code: 0,
-      stdout: `chat: none, ${models.effective.chat.reason}\n`,
+      stdout: `chat: none, ${chat.reason}\n`,
       stderr: '',
     });
-    const chat = await run(['chat', 'Hello?']);
-    assert.deepEqual(chat, { code: 1, stdout: '', stderr: `${models.effective.chat.reason}\n` });
+    assert.deepEqual(await run(['model', 'role', 'separation']), {
+      code: 0,
+      stdout: 'separation: none, no model answers as separation\n',
+      stderr: '',
+    });
+    const said = await run(['chat', 'Hello?']);
+    assert.deepEqual(said, { code: 1, stdout: '', stderr: `${chat.reason}\n` });
   } finally {
     await bare.stop();
     await rm(synced, { recursive: true, force: true });
@@ -344,11 +338,10 @@ test('model role shows what a kind runs on and sets a role', async () => {
   assert.equal((await daemon.client.models.list()).roles.chat, card, 'the role is unchanged');
 
   const seqBefore = lastSeq();
-  assert.deepEqual(await cli(['model', 'role', 'bogus']), {
+  assert.deepEqual(await cli(['model', 'role', 'Bogus']), {
     code: 1,
     stdout: '',
-    stderr:
-      'no role "bogus"; one of chat, embedding, rerank, image, music, speech, transcription, utility\n',
+    stderr: 'no role "Bogus"; a role is utility or a kind word, such as chat\n',
   });
   for (const args of [['model'], ['model', 'role'], ['model', 'kinds', 'chat']]) {
     assert.deepEqual(

@@ -5,9 +5,9 @@ description: Generate images, transcribe audio, and make speech or music through
 
 ## Images {#images}
 
-Send `model` and `prompt` to `POST /v1/images/generations`. With no `model`, the Server uses one of your downloaded image models, so name the model when you have more than one. You can add `size` (such as `1024x1024`), `negative_prompt`, `steps`, `seed`, `cfg_scale`, `sampler` and `scheduler`.
+Send `model` and `prompt` to `POST /v1/images/generations`. With no `model`, the Server uses one of your downloaded image models, so name the model when you have more than one. You can add `size` (such as `1024x1024`, each side a multiple of 64), `negative_prompt`, `steps`, `seed` (`-1` draws one), `cfg_scale`, `sampler` and `scheduler`.
 
-The response is a `jobId`, not the image. Poll `GET /control/renders/{jobId}` until its `state` is `done`, `failed` or `cancelled`. If it is `done`, read the PNG once from `GET /control/renders/{jobId}/output`. Failed and cancelled jobs have no output. The control routes are at `http://127.0.0.1:7283`, without `/v1`, and take the same token.
+The response is a `jobId`, not the image. Poll `GET /control/renders/{jobId}` until its `state` is `completed`, `failed` or `cancelled`, then read the picture once, as a [job's output](#jobs). The control routes are at `http://127.0.0.1:7283`, without `/v1`, and take the same token.
 
 ## Transcription {#transcription}
 
@@ -60,14 +60,16 @@ An NVIDIA graphics card with bfloat16 support. Server uses its own worker to run
 
 ## Follow a job's progress {#jobs}
 
-Every kind of request on this page can also run as a job that reports its progress. Send `kind`, `model`, `input` and `priority` to `POST /control/renders`:
+Every kind of request on this page can also run as a job that reports its progress. Send `kind`, `model`, `input` and `priority` to `POST /control/renders`. Each model in `GET /control/models` lists the jobs it runs in `jobs`, with the JSON Schema of each job's `input` for that model: what it takes, its limits, and the samplers and schedulers its engine offers. The Server checks `input` against it and refuses a misfit in words.
 
-| `kind`          | `input`                                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------------- |
-| `image`         | `prompt`, and `size` such as `1024x1024`.                                                                       |
-| `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300) and `lyrics` (each section tag on its own line). |
-| `speech`        | `text`, and `voice` (a speaker number as text).                                                                 |
-| `transcription` | `audio` (a mono, 16-bit PCM WAV file in base64) and `language`.                                                 |
+| `kind`          | `input`                                                                                                                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, and a `mask`, as the model's engine allows. |
+| `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` (each section tag on its own line) and `seed`.                                                                      |
+| `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                              |
+| `transcription` | `audio` (a mono, 16-bit PCM WAV file) and `language`.                                                                                                                                        |
+
+A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`, takes a file as `{ "mediaType": "image/png", "data": "<base64>" }`.
 
 Set `priority` to `"interactive"` for a job a person waits on and to `"batch"` for any other job. On each worker, interactive jobs run before batch jobs, each class in the order it came. The OpenAI-shaped routes run their jobs as interactive.
 
@@ -75,12 +77,12 @@ The response is a `jobId`. `GET /control/renders/{jobId}` returns the job's `sta
 
 - `queued`
 - `waiting`, with a `reason` explaining the wait
-- `running`, with `progress` from 0 to 1
-- `done`
+- `running`, with `progress` from 0 to 1, the `phase` it is in where the engine names one, and `preview`, the number of preview pictures made so far
+- `completed`, with `outputs` (each with its `name`, `mediaType` and `bytes`) and `data` where the job gives more, such as an image job's `seeds` or a whisper.cpp transcription's timed `segments`
 - `failed`, with `error`
 - `cancelled`
 
-A transcription with a sherpa-onnx model reports no progress before it ends, so its `progress` stays at 0 until it is done. Read a completed job's output once from `GET /control/renders/{jobId}/output`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
+A transcription with a sherpa-onnx model reports no progress before it ends, so its `progress` stays at 0 until it is done. `GET /control/renders/{jobId}/preview` returns the latest preview picture of a running job. Read each output of a completed job once from `GET /control/renders/{jobId}/outputs/{index}`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
 
 ## Memory for media jobs {#memory}
 

@@ -17,14 +17,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
-    AppCards, AppEffective, AppEffectiveModel, CardState, CompletionDelta, Effective,
-    EffectiveModel, MODEL_KINDS, ModelCard, ModelEvent, ModelSource, ModelsAnswer, PairedInstall,
+    AppCards, AppEffective, AppEffectiveModel, CHAT, CardState, CompletionDelta, Effective,
+    EffectiveModel, ModelCard, ModelEvent, ModelList, ModelSource, ModelsAnswer, PairedInstall,
     Priority, ProviderKind, ProviderStatus, ProviderSummary, Recommended, RemoteServer, Roles,
-    UTILITY, model_kind,
+    UTILITY,
 };
 use contract::session::{ModelLocation, Usage};
 use futures_util::future::join_all;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use iroh::SecretKey;
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
@@ -33,6 +33,7 @@ use tokio_util::sync::CancellationToken;
 use toolkit::fence::{FENCE_RULES, fenced};
 use toolkit::files::atomic_write;
 
+use crate::EnabledApp;
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
 use crate::hearthd::{
     EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
@@ -463,21 +464,21 @@ fn ended(reason: &str) -> String {
 /// What a request of a kind needs of its card: the kind, tools where an
 /// agent takes them, and the models its author recommends.
 struct Need {
-    kind: ModelKind,
+    kind: String,
     tools: bool,
     recommend: Vec<String>,
 }
 
 impl Need {
-    fn of(kind: ModelKind, agent: Option<&AgentDefinition>) -> Need {
+    fn of(kind: &str, agent: Option<&AgentDefinition>) -> Need {
         match agent {
             Some(agent) => Need {
-                kind: agent.model.kind,
+                kind: agent.model.kind.as_str().to_string(),
                 tools: agent.model.tools.unwrap_or(false),
                 recommend: agent.model.recommend.clone().unwrap_or_default(),
             },
             None => Need {
-                kind,
+                kind: kind.to_string(),
                 tools: false,
                 recommend: Vec::new(),
             },
@@ -487,16 +488,16 @@ impl Need {
     /// Whether a card meets the need: its kind, and tools where the need
     /// takes them.
     fn met_by(&self, card: &ModelCard) -> bool {
-        card.kind == self.kind && (!self.tools || card.tools == Some(true))
+        card.kind.as_str() == self.kind && (!self.tools || card.tools == Some(true))
     }
 
     fn words(&self) -> String {
-        let article = if self.kind == ModelKind::Chat {
-            "a"
-        } else {
+        let article = if self.kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
             "an"
+        } else {
+            "a"
         };
-        let noun = format!("{article} {} model", self.kind.as_str());
+        let noun = format!("{article} {} model", self.kind);
         if self.tools {
             format!("{noun} that takes tool definitions")
         } else {
@@ -579,30 +580,57 @@ impl Inner {
             }
             CardState::Ready => {}
         }
-        if card.kind == ModelKind::Chat && card.context_tokens.is_none() {
+        if card.kind == *CHAT && card.context_tokens.is_none() {
             return Err("it states no context window".into());
         }
         Ok(card.clone())
     }
 
-    /// A chat card an id names, with its window, or the reason in words.
-    fn usable_chat(&self, id: &str) -> Result<ModelCard, String> {
+    /// A card of a kind an id names, or the reason in words.
+    fn usable_of(&self, id: &str, kind: &str) -> Result<ModelCard, String> {
         let card = self.usable(id)?;
-        if card.kind != ModelKind::Chat {
-            return Err(format!("it answers as {}, not chat", card.kind.as_str()));
+        if card.kind != *kind {
+            return Err(format!("it answers as {}, not {kind}", card.kind.as_str()));
         }
         Ok(card)
     }
 
-    /// Every usable card of a kind, in catalogue order.
-    fn offered(&self, kind: ModelKind) -> Vec<ModelCard> {
+    /// Every usable card of a kind, or of every kind, in catalogue order.
+    fn offered(&self, kind: Option<&str>) -> Vec<ModelCard> {
         self.states
             .values()
             .filter(|state| state.status == ProviderStatus::Ready)
             .flat_map(|state| state.cards.iter())
-            .filter(|card| card.kind == kind && self.usable(&card.id).is_ok())
+            .filter(|card| kind.is_none_or(|kind| card.kind == *kind))
+            .filter(|card| self.usable(&card.id).is_ok())
             .cloned()
             .collect()
+    }
+
+    /// The kinds the catalogue's answer names, each once: chat, every kind
+    /// a card answers on, a role names, a person gave an app a card of, or
+    /// an enabled app's agent or manifest needs.
+    fn kinds(&self, enabled: &[EnabledApp]) -> Vec<String> {
+        let mut kinds: IndexSet<String> = IndexSet::from([CHAT.to_string()]);
+        kinds.extend(self.cards().map(|card| card.kind.as_str().to_string()));
+        kinds.extend(
+            self.file
+                .roles
+                .keys()
+                .filter(|role| *role != UTILITY)
+                .cloned(),
+        );
+        kinds.extend(
+            self.file
+                .apps
+                .values()
+                .flat_map(|cards| cards.keys().cloned()),
+        );
+        for app in enabled {
+            kinds.extend(app.agent.iter().map(|a| a.model.kind.as_str().to_string()));
+            kinds.extend(app.kinds.iter().map(|kind| kind.as_str().to_string()));
+        }
+        kinds.into_iter().collect()
     }
 
     /// The card a request of a kind runs on, and where the choice came
@@ -610,9 +638,9 @@ impl Inner {
     /// role of the kind, then the card of `recommended`. A card a person
     /// chose is never replaced: an unusable one refuses in words. A kind of
     /// none is the utility role.
-    fn choose(&self, kind: Option<ModelKind>, context: Context<'_>) -> Choice {
+    fn choose(&self, kind: Option<&str>, context: Context<'_>) -> Choice {
         let Some(kind) = kind else {
-            return self.utility(self.choose(Some(ModelKind::Chat), context));
+            return self.utility(self.choose(Some(CHAT), context));
         };
         let need = Need::of(kind, context.agent);
         let chosen = |id: &str, what: &str, remedy: &str, source: ModelSource| -> Choice {
@@ -639,7 +667,7 @@ impl Inner {
         let app_card = context
             .app
             .and_then(|app| self.file.apps.get(app))
-            .and_then(|cards| cards.get(need.kind.as_str()));
+            .and_then(|cards| cards.get(&need.kind));
         if let Some(app_card) = app_card {
             let whose = context
                 .agent
@@ -651,10 +679,10 @@ impl Inner {
                 ModelSource::App,
             );
         }
-        if let Some(role) = self.file.roles.get(need.kind.as_str()) {
+        if let Some(role) = self.file.roles.get(&need.kind) {
             return chosen(
                 role,
-                &format!("The {} model", need.kind.as_str()),
+                &format!("The {} model", need.kind),
                 "Pick another one in Settings.",
                 ModelSource::Role,
             );
@@ -674,10 +702,10 @@ impl Inner {
                 context
                     .app
                     .and_then(|app| self.file.apps.get(app))
-                    .and_then(|cards| cards.get(need.kind.as_str()))
+                    .and_then(|cards| cards.get(&need.kind))
                     .map(String::as_str)
             })
-            .or_else(|| self.file.roles.get(need.kind.as_str()).map(String::as_str))
+            .or_else(|| self.file.roles.get(&need.kind).map(String::as_str))
     }
 
     /// Why no card meets a need, in words, with what the person does about
@@ -688,7 +716,7 @@ impl Inner {
     fn unmet(&self, need: &Need, agent: Option<&AgentDefinition>) -> String {
         let subject = match agent {
             Some(agent) => format!("{} needs {}", agent.name, need.words()),
-            None => format!("No {} model is set", need.kind.as_str()),
+            None => format!("No {} model is set", need.kind),
         };
         let local = self.states.get(LOCAL_ENGINE_ID);
         if local.is_some_and(|state| state.status != ProviderStatus::Ready) {
@@ -744,7 +772,7 @@ impl Inner {
                 .position(|card| card.id.split_once('/').map(|(_, model)| model) == Some(name))
         });
         let at = authors
-            .or_else(|| self.servers_pick(&offered, need.kind.as_str()))
+            .or_else(|| self.servers_pick(&offered, &need.kind))
             .or_else(|| {
                 offered
                     .iter()
@@ -761,7 +789,7 @@ impl Inner {
 
     /// The usable cards that meet a need, in catalogue order.
     fn meeting(&self, need: &Need) -> Vec<ModelCard> {
-        self.offered(need.kind)
+        self.offered(Some(&need.kind))
             .into_iter()
             .filter(|card| need.met_by(card))
             .collect()
@@ -792,7 +820,7 @@ impl Inner {
     /// or the role's card and the reason in words it is not.
     fn utility_role(&self) -> Option<Result<ModelCard, (String, String)>> {
         let set = self.file.roles.get(UTILITY)?;
-        Some(self.usable_chat(set).map_err(|reason| {
+        Some(self.usable_of(set, CHAT).map_err(|reason| {
             let words = format!(
                 "The utility model, {}, is not available: {} Pick another one in Settings, Providers.",
                 self.name_of(set),
@@ -803,7 +831,7 @@ impl Inner {
     }
 
     /// The choice of `choose` as the wire states it.
-    fn effective(&self, kind: Option<ModelKind>, context: Context<'_>) -> EffectiveModel {
+    fn effective(&self, kind: Option<&str>, context: Context<'_>) -> EffectiveModel {
         match self.choose(kind, context) {
             Ok((card, source)) => EffectiveModel::Chosen {
                 card: card.id,
@@ -819,7 +847,7 @@ impl Inner {
     fn app_effective(
         &self,
         app: &str,
-        kind: ModelKind,
+        kind: &str,
         agent: Option<&AgentDefinition>,
     ) -> AppEffectiveModel {
         let need = Need::of(kind, agent);
@@ -841,15 +869,14 @@ impl Inner {
     }
 
     /// The refusal a card earns for a slot of a kind, or none.
-    fn fits(&self, card_id: &str, kind: ModelKind, slot: &str) -> Option<String> {
+    fn fits(&self, card_id: &str, kind: &str, slot: &str) -> Option<String> {
         let Some(card) = self.card(card_id) else {
             return Some(format!("no model \"{card_id}\" in the catalogue"));
         };
-        (card.kind != kind).then(|| {
+        (card.kind != *kind).then(|| {
             format!(
-                "\"{card_id}\" answers as {}, and {slot} needs {}",
+                "\"{card_id}\" answers as {}, and {slot} needs {kind}",
                 card.kind.as_str(),
-                kind.as_str()
             )
         })
     }
@@ -1150,58 +1177,78 @@ impl Registry {
     /// The merged catalogue, every provider, the roles, the app cards, the
     /// effective choice of each kind, and each enabled app's choices, with
     /// its own agent's need for the agent's kind.
-    pub fn models(&self, enabled: &[(String, Option<AgentDefinition>)]) -> ModelsAnswer {
+    pub fn models(&self, enabled: &[EnabledApp]) -> ModelsAnswer {
         let inner = self.lock();
-        let effective = |kind: Option<ModelKind>| inner.effective(kind, Context::default());
+        let kinds = inner.kinds(enabled);
         let app_effective = enabled
             .iter()
-            .map(|(app, agent)| {
-                let of = |kind: ModelKind| {
-                    let agent = agent.as_ref().filter(|a| a.model.kind == kind);
-                    inner.app_effective(app, kind, agent)
-                };
-                let choices = AppEffective {
-                    chat: of(ModelKind::Chat),
-                    embedding: of(ModelKind::Embedding),
-                    rerank: of(ModelKind::Rerank),
-                    image: of(ModelKind::Image),
-                    music: of(ModelKind::Music),
-                    speech: of(ModelKind::Speech),
-                    transcription: of(ModelKind::Transcription),
-                };
-                (app.clone(), choices)
+            .map(|app| {
+                let choices = kinds
+                    .iter()
+                    .map(|kind| {
+                        let agent = app.agent.as_ref().filter(|a| a.model.kind == **kind);
+                        (kind.clone(), inner.app_effective(&app.id, kind, agent))
+                    })
+                    .collect();
+                (app.id.clone(), AppEffective(choices))
             })
             .collect();
+        let mut effective: IndexMap<String, EffectiveModel> = kinds
+            .iter()
+            .map(|kind| {
+                let choice = inner.effective(Some(kind.as_str()), Context::default());
+                (kind.clone(), choice)
+            })
+            .collect();
+        effective.insert(UTILITY.into(), inner.effective(None, Context::default()));
         ModelsAnswer {
             providers: inner.states.values().map(State::wire).collect(),
             cards: inner.cards().cloned().collect(),
             roles: Roles(inner.file.roles.clone()),
             apps: inner.apps(),
-            effective: Effective {
-                chat: effective(Some(ModelKind::Chat)),
-                embedding: effective(Some(ModelKind::Embedding)),
-                rerank: effective(Some(ModelKind::Rerank)),
-                image: effective(Some(ModelKind::Image)),
-                music: effective(Some(ModelKind::Music)),
-                speech: effective(Some(ModelKind::Speech)),
-                transcription: effective(Some(ModelKind::Transcription)),
-                utility: effective(None),
-            },
-            recommended: {
-                let of =
-                    |kind: ModelKind| inner.recommended(&Need::of(kind, None)).map(|card| card.id);
-                Recommended {
-                    chat: of(ModelKind::Chat),
-                    embedding: of(ModelKind::Embedding),
-                    rerank: of(ModelKind::Rerank),
-                    image: of(ModelKind::Image),
-                    music: of(ModelKind::Music),
-                    speech: of(ModelKind::Speech),
-                    transcription: of(ModelKind::Transcription),
-                }
-            },
+            effective: Effective(effective),
+            recommended: Recommended(
+                kinds
+                    .iter()
+                    .map(|kind| {
+                        let card = inner.recommended(&Need::of(kind, None)).map(|c| c.id);
+                        (kind.clone(), card)
+                    })
+                    .collect(),
+            ),
             app_effective,
         }
+    }
+
+    /// The usable cards of a kind and a task an app may run a request on,
+    /// in catalogue order, and the app's choice of the kind asked, or else
+    /// of each kind the catalogue's answer names, with its agent's need for
+    /// the agent's kind.
+    pub fn list(&self, app: &EnabledApp, kind: Option<&str>, task: Option<&str>) -> ModelList {
+        let inner = self.lock();
+        let cards = inner
+            .offered(kind)
+            .into_iter()
+            .filter(|card| task.is_none_or(|task| card.tasks.iter().flatten().any(|t| t == task)))
+            .collect();
+        let kinds = match kind {
+            Some(kind) => vec![kind.to_string()],
+            None => inner.kinds(std::slice::from_ref(app)),
+        };
+        let chosen = kinds
+            .into_iter()
+            .map(|kind| {
+                let agent = app.agent.as_ref().filter(|a| a.model.kind == *kind);
+                let context = Context {
+                    app: Some(&app.id),
+                    agent,
+                    session: None,
+                };
+                let choice = inner.effective(Some(kind.as_str()), context);
+                (kind, choice)
+            })
+            .collect();
+        ModelList { cards, chosen }
     }
 
     /// Whether a provider has a record.
@@ -1224,16 +1271,29 @@ impl Registry {
             .ok_or_else(|| "this computer has no inference engine record".into())
     }
 
-    /// A chat card an id names, with its window, or the reason in words.
-    pub fn usable_chat(&self, id: &str) -> Result<ModelCard, String> {
-        self.lock().usable_chat(id)
+    /// The card a request of a kind runs on for an app: the usable card of
+    /// the kind the caller names, or else the card the app runs the kind
+    /// on; or the reason in words.
+    pub fn card_named(
+        &self,
+        app: Option<&str>,
+        kind: &str,
+        model: Option<&str>,
+    ) -> Result<ModelCard, String> {
+        match model {
+            Some(model) => self
+                .lock()
+                .usable_of(model, kind)
+                .map_err(|words| format!("{model} cannot run: {words}")),
+            None => self.card_for(app, kind),
+        }
     }
 
     /// The card a kind runs on for an app and its agent, as the wire
     /// states it.
     pub fn effective_for(
         &self,
-        kind: ModelKind,
+        kind: &str,
         app: &str,
         agent: Option<&AgentDefinition>,
     ) -> EffectiveModel {
@@ -1256,12 +1316,12 @@ impl Registry {
 
     /// Every usable chat card, in catalogue order.
     pub fn chat_cards(&self) -> Vec<ModelCard> {
-        self.lock().offered(ModelKind::Chat)
+        self.lock().offered(Some(CHAT))
     }
 
-    /// The card an app's own request of a kind runs on, or the chat card of
-    /// no app at all.
-    pub fn card_for(&self, app: Option<&str>, kind: ModelKind) -> Result<ModelCard, String> {
+    /// The card an app's own request of a kind runs on, or the card of the
+    /// kind's role for no app at all.
+    pub fn card_for(&self, app: Option<&str>, kind: &str) -> Result<ModelCard, String> {
         let context = Context {
             app,
             ..Context::default()
@@ -1284,7 +1344,13 @@ impl Registry {
             agent: Some(agent),
             session: session_model,
         };
-        self.lock().effective(Some(ModelKind::Chat), context)
+        self.lock().effective(Some(CHAT), context)
+    }
+
+    /// The name a card shows under, or its id when the catalogue lists it
+    /// no more.
+    pub fn name_of(&self, id: &str) -> String {
+        self.lock().name_of(id)
     }
 
     /// Whether the catalogue lists a card, in any state.
@@ -1321,7 +1387,7 @@ impl Registry {
             agent: Some(agent),
             session: session_model,
         };
-        let need = Need::of(ModelKind::Chat, Some(agent));
+        let need = Need::of(CHAT, Some(agent));
         self.lock()
             .named(&need, &context)
             .is_none_or(|card| provider_of(card) == LOCAL_ENGINE_ID)
@@ -1341,7 +1407,7 @@ impl Registry {
             session: session_model,
         };
         self.lock()
-            .choose(Some(ModelKind::Chat), context)
+            .choose(Some(CHAT), context)
             .map(|(card, _)| card)
     }
 
@@ -1380,7 +1446,7 @@ impl Registry {
             }
             return Ok(roles);
         };
-        let kind = model_kind(role).unwrap_or(ModelKind::Chat);
+        let kind = if role == UTILITY { CHAT } else { role };
         if let Some(refusal) = inner.fits(card, kind, &format!("the {role} role")) {
             return Err(refusal.into());
         }
@@ -1397,7 +1463,7 @@ impl Registry {
     pub fn set_app_card(
         &self,
         app: &str,
-        kind: ModelKind,
+        kind: &ModelKind,
         card: Option<&str>,
     ) -> Result<IndexMap<String, AppCards>, Error> {
         let mut inner = self.lock();
@@ -1417,7 +1483,11 @@ impl Registry {
             }
             return Ok(apps);
         };
-        if let Some(refusal) = inner.fits(card, kind, &format!("{app}'s {} card", kind.as_str())) {
+        if let Some(refusal) = inner.fits(
+            card,
+            kind.as_str(),
+            &format!("{app}'s {} card", kind.as_str()),
+        ) {
             return Err(refusal.into());
         }
         held.insert(kind.as_str().to_string(), card.to_string());
@@ -1438,11 +1508,8 @@ impl Registry {
             .get(app)
             .map(|cards| cards.keys().cloned().collect())
             .unwrap_or_default();
-        for kind in kinds {
-            let Ok(kind) = serde_json::from_value::<ModelKind>(Value::String(kind)) else {
-                continue;
-            };
-            self.set_app_card(app, kind, None)?;
+        for kind in kinds.iter().filter_map(|kind| ModelKind::parse(kind)) {
+            self.set_app_card(app, &kind, None)?;
         }
         Ok(())
     }
@@ -2440,7 +2507,7 @@ impl LinkEvents for Sink {
     }
 }
 
-/// Every kind a role may name: each model kind, and the utility role.
+/// Every word a role may be: a kind word, or the utility role.
 pub fn is_role(word: &str) -> bool {
-    word == UTILITY || MODEL_KINDS.iter().any(|kind| kind.as_str() == word)
+    word == UTILITY || ModelKind::parse(word).is_some()
 }

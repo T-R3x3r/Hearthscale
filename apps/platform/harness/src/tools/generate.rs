@@ -1,182 +1,41 @@
-//! `generate`: one job of a non-chat kind on the card the calling app
-//! runs that kind on, waited for, with every output as an asset the chat
-//! renders. Generation writes only into the session's own assets, so it
-//! is a silent read-class action.
+//! `generate`: one job of a kind other than chat, on the card the call
+//! names or else the card the calling app runs that kind on, waited for,
+//! with every output as an asset the chat renders. Its definition names
+//! the kinds and the input each takes on the cards the app can use; the
+//! job refuses a kind, a card or an input that does not fit, in words.
+//! Generation writes only into the session's own assets, so it is a silent
+//! read-class action.
 
 use ports::async_trait;
-use ports::contract::models::JobKind;
+use ports::contract::app::{JsonSchemaObject, ModelKind};
 use ports::contract::session::Content;
-use ports::models::Generation;
-use serde_json::{Map, Value, json};
-use toolkit::js;
+use ports::models::{Generation, JobCard};
+use serde_json::{Value, json};
 
 use crate::dispatch::ToolRun;
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, text};
 use toolkit::fence::fenced;
-
-/// The input schema of each kind, so a grammar-bound model and a refusal
-/// both give the right shape.
-fn input_schema(kind: JobKind) -> Value {
-    match kind {
-        JobKind::Image => json!({
-            "type": "object",
-            "properties": {
-                "prompt": { "type": "string", "description": "What the picture shows" },
-                "size": {
-                    "type": "string",
-                    "description": "Width by height in pixels, such as \"512x512\"",
-                },
-            },
-            "required": ["prompt"],
-        }),
-        JobKind::Music => json!({
-            "type": "object",
-            "properties": {
-                "prompt": { "type": "string", "description": "The style, mood and instruments" },
-                "seconds": {
-                    "type": "number",
-                    "description": "The length, from 1 to 300 (default 30)",
-                },
-                "lyrics": {
-                    "type": "string",
-                    "description": "The words to sing, each section tag such as [verse] or [chorus] on its own line; a model that needs lyrics says so",
-                },
-            },
-            "required": ["prompt"],
-        }),
-        JobKind::Speech => json!({
-            "type": "object",
-            "properties": {
-                "text": {
-                    "type": "string",
-                    "description": "The very words to speak: they are read aloud exactly as given, never described",
-                },
-                "voice": { "type": "string" },
-            },
-            "required": ["text"],
-        }),
-        JobKind::Transcription => json!({
-            "type": "object",
-            "properties": {
-                "audio": { "type": "string", "description": "The asset id of the recording" },
-                "language": { "type": "string" },
-            },
-            "required": ["audio"],
-        }),
-        JobKind::Embedding => json!({
-            "type": "object",
-            "properties": { "texts": { "type": "array", "items": { "type": "string" } } },
-            "required": ["texts"],
-        }),
-    }
-}
-
-fn word(kind: JobKind) -> &'static str {
-    kind.model_kind().as_str()
-}
-
-/// A text field of an input: the refusal when a required one is absent or
-/// empty, and when it is not text.
-fn field(
-    raw: &Map<String, Value>,
-    kind: JobKind,
-    name: &str,
-    required: bool,
-) -> Result<String, String> {
-    match raw.get(name) {
-        None | Some(Value::Null) => {}
-        Some(Value::String(s)) if s.is_empty() => {}
-        Some(Value::String(s)) => return Ok(s.clone()),
-        Some(_) => return Err(format!("\"{name}\" must be a string")),
-    }
-    if required {
-        Err(format!("\"{name}\" is required for {}", word(kind)))
-    } else {
-        Ok(String::new())
-    }
-}
-
-/// The length of a piece of music, as JavaScript's `Number` reads it.
-fn seconds_of(raw: &Map<String, Value>) -> f64 {
-    match raw.get("seconds") {
-        None | Some(Value::Null) => 30.0,
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js::number(s),
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(_) => f64::NAN,
-    }
-}
-
-/// The input of a kind with one required text field and one optional
-/// one; the optional one is read first and kept only when it is set.
-fn pair(
-    raw: &Map<String, Value>,
-    kind: JobKind,
-    required: &str,
-    optional: &str,
-) -> Result<Value, String> {
-    let extra = field(raw, kind, optional, false)?;
-    let mut input = Map::new();
-    input.insert(required.into(), json!(field(raw, kind, required, true)?));
-    if !extra.is_empty() {
-        input.insert(optional.into(), json!(extra));
-    }
-    Ok(Value::Object(input))
-}
-
-/// The fields each kind's input takes, checked before the job runs.
-fn input_of(kind: JobKind, raw: &Map<String, Value>) -> Result<Value, String> {
-    match kind {
-        JobKind::Image => pair(raw, kind, "prompt", "size"),
-        JobKind::Speech => pair(raw, kind, "text", "voice"),
-        JobKind::Transcription => pair(raw, kind, "audio", "language"),
-        JobKind::Music => {
-            let seconds = seconds_of(raw);
-            if !seconds.is_finite() || !(1.0..=300.0).contains(&seconds) {
-                return Err("\"seconds\" is a number from 1 to 300".into());
-            }
-            let lyrics = field(raw, kind, "lyrics", false)?;
-            let mut input = Map::new();
-            input.insert("prompt".into(), json!(field(raw, kind, "prompt", true)?));
-            let seconds = if seconds.fract() == 0.0 {
-                json!(seconds as i64)
-            } else {
-                json!(seconds)
-            };
-            input.insert("seconds".into(), seconds);
-            if !lyrics.is_empty() {
-                input.insert("lyrics".into(), json!(lyrics));
-            }
-            Ok(Value::Object(input))
-        }
-        JobKind::Embedding => {
-            let texts = raw.get("texts").and_then(Value::as_array);
-            let Some(texts) = texts.filter(|t| !t.is_empty() && t.iter().all(Value::is_string))
-            else {
-                return Err("\"texts\" is a list of strings".into());
-            };
-            Ok(json!({ "texts": texts }))
-        }
-    }
-}
 
 struct Generate;
 
 #[async_trait]
 impl Body for Generate {
     async fn run(&self, args: &Args, run: &ToolRun) -> Outcome {
-        let kinds: Vec<&str> = JobKind::ALL.into_iter().map(word).collect();
         let Some(kind) = args
             .get("kind")
             .and_then(Value::as_str)
-            .and_then(JobKind::parse)
+            .and_then(ModelKind::parse)
         else {
-            return Err(format!("\"kind\" is one of {}", kinds.join(", ")).into());
+            return Err("\"kind\" is a kind word, such as image".into());
         };
-        let Some(raw) = args.get("input").and_then(Value::as_object) else {
+        let Some(input) = args.get("input").and_then(Value::as_object) else {
             return Err("\"input\" is an object".into());
         };
-        let input = input_of(kind, raw)?;
+        let model = match args.get("model") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(model)) => Some(model.as_str()),
+            Some(_) => return Err("\"model\" is the id of a model".into()),
+        };
         let generated = run
             .harness()
             .ports
@@ -184,7 +43,8 @@ impl Body for Generate {
             .generate(
                 Generation {
                     kind,
-                    input,
+                    input: input.clone(),
+                    model,
                     app: &run.app,
                     session: run.context.session.as_deref(),
                     call: &run.call,
@@ -224,34 +84,84 @@ impl Body for Generate {
     }
 }
 
-pub fn generate_tool() -> Tool {
-    let kinds: Vec<&str> = JobKind::ALL.into_iter().map(word).collect();
-    let shapes: Vec<Value> = JobKind::ALL
+/// One input shape per kind and input among the cards, titled with the
+/// kind, naming the cards that take it and the one the kind runs on when
+/// a call names none.
+fn shapes(cards: &[JobCard]) -> Vec<Value> {
+    let mut groups: Vec<(&ModelKind, &JsonSchemaObject, Vec<&JobCard>)> = Vec::new();
+    for card in cards {
+        match groups
+            .iter_mut()
+            .find(|(kind, input, _)| **kind == card.kind && **input == card.input)
+        {
+            Some((_, _, held)) => held.push(card),
+            None => groups.push((&card.kind, &card.input, vec![card])),
+        }
+    }
+    groups
         .into_iter()
-        .map(|kind| {
-            let mut shape = Map::new();
-            shape.insert("title".into(), json!(word(kind)));
-            if let Value::Object(schema) = input_schema(kind) {
-                shape.extend(schema);
+        .map(|(kind, input, held)| {
+            let ids: Vec<&str> = held.iter().map(|card| card.id.as_str()).collect();
+            let mut words = format!("The input of {} on {}", kind.as_str(), ids.join(", "));
+            if let Some(chosen) = held.iter().find(|card| card.chosen) {
+                words.push_str(&format!(
+                    "; {} runs {} when no model is named",
+                    chosen.id,
+                    kind.as_str()
+                ));
             }
+            let mut shape = input.clone();
+            shape.insert("title".into(), json!(kind.as_str()));
+            shape.insert("description".into(), json!(words));
             Value::Object(shape)
         })
-        .collect();
+        .collect()
+}
+
+/// The tool, described for the cards a job of the calling app can run on.
+pub fn generate_tool(cards: &[JobCard]) -> Tool {
+    let mut kinds: Vec<&str> = Vec::new();
+    for card in cards {
+        if !kinds.contains(&card.kind.as_str()) {
+            kinds.push(card.kind.as_str());
+        }
+    }
+    let parameters = if cards.is_empty() {
+        json!({
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "description": "What to make, as a kind word such as image, music, speech or transcription. No model on this computer makes one now; a call says what the person can do about it.",
+                },
+                "input": { "type": "object", "description": "The input of the kind" },
+            },
+            "required": ["kind", "input"],
+        })
+    } else {
+        let ids: Vec<&str> = cards.iter().map(|card| card.id.as_str()).collect();
+        json!({
+            "type": "object",
+            "properties": {
+                "kind": { "type": "string", "enum": kinds, "description": "What to make." },
+                "model": {
+                    "type": "string",
+                    "enum": ids,
+                    "description": "The model to run on; absent, the one set for the kind.",
+                },
+                "input": {
+                    "description": "The input of the kind on the model, in the shape the kind's entry names. A field of format \"asset\" takes the id of an asset of this conversation.",
+                    "oneOf": shapes(cards),
+                },
+            },
+            "required": ["kind", "input"],
+        })
+    };
     Tool::core(
         definition(
             "generate",
-            "Generates an image, music, speech, a transcription or embeddings on this computer with the model set for that kind. The result is kept as a file the person sees in the chat.",
-            json!({
-                "type": "object",
-                "properties": {
-                    "kind": { "type": "string", "enum": kinds, "description": "What to generate." },
-                    "input": {
-                        "description": "The input of the kind, in the shape the kind names",
-                        "oneOf": shapes,
-                    },
-                },
-                "required": ["kind", "input"],
-            }),
+            "Makes an image, music, speech, a transcription or any other kind of output a model of this computer runs as a job, with the model set for that kind or the one named. The result is kept as a file the person sees in the chat.",
+            parameters,
         ),
         "Generate media",
         false,

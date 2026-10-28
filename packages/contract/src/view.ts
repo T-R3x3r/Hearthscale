@@ -41,9 +41,10 @@ import type {
   FsListing,
   FsRead,
   Job,
-  JobInput,
-  JobKind,
+  JobRequest,
   ModelContextState,
+  ModelKind,
+  ModelList,
   Mount,
   OpenedFile,
   Placement,
@@ -810,18 +811,29 @@ export interface ViewExtensionMethods {
   'hearthscale/vcs/diff': { uses: 'roots'; params: VcsDiffQuery; result: VcsDiff };
   /** One file whole, as the scope's new side holds it. */
   'hearthscale/vcs/file': { uses: 'roots'; params: VcsFileQuery; result: VcsFile };
-  /** One streaming completion on the app's chat card or the chat role;
-   *  the frames arrive as `hearthscale/models/delta` with `stream`, and
-   *  the call answers once the stream has ended. */
+  /** One streaming completion on the usable chat card the request's
+   *  `model` names, or else on the app's chat card or the chat role; the
+   *  frames arrive as `hearthscale/models/delta` with `stream`, and the
+   *  call answers once the stream has ended. */
   'hearthscale/models/complete': {
     uses: 'models';
     params: { stream: string; request: CompletionRequest };
     result: Empty;
   };
   'hearthscale/models/cancel': { uses: 'models'; params: { stream: string }; result: Empty };
+  /** The usable cards of a kind and a Hugging Face task the app may name
+   *  as `model`, each with what it takes, and the app's choice of the
+   *  kind, or of each kind. */
+  'hearthscale/models/list': {
+    uses: 'models';
+    params: { kind?: ModelKind; task?: string };
+    result: ModelList;
+  };
+  /** One job on the card `model` names, or else on the card the app runs
+   *  the kind on; its outputs are assets of the app. */
   'hearthscale/jobs/submit': {
     uses: 'jobs';
-    params: { kind: JobKind; input: JobInput };
+    params: Omit<JobRequest, 'save'>;
     result: { job: Job };
   };
   'hearthscale/jobs/get': { uses: 'jobs'; params: { id: string }; result: { job: Job } };
@@ -922,6 +934,7 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/vcs/file': 'roots',
   'hearthscale/models/complete': 'models',
   'hearthscale/models/cancel': 'models',
+  'hearthscale/models/list': 'models',
   'hearthscale/jobs/submit': 'jobs',
   'hearthscale/jobs/get': 'jobs',
   'hearthscale/jobs/cancel': 'jobs',

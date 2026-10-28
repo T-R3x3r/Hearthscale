@@ -4,47 +4,22 @@
 use std::process::ExitCode;
 
 use contract::app::ModelKind;
-use contract::models::{
-    EffectiveModel, MODEL_KINDS, ModelSource, ModelsAnswer, UTILITY, model_kind,
-};
+use contract::models::{CHAT, EffectiveModel, ModelSource, ModelsAnswer, UTILITY};
 use hyper::Method;
 use serde_json::json;
 
 use super::Outcome;
 use super::attach::{Target, with_daemon};
 
-/// Every role word, in the order the wire lists them: one per kind, then
-/// the utility role.
-pub fn role_words() -> Vec<&'static str> {
-    MODEL_KINDS
-        .iter()
-        .map(|kind| kind.as_str())
-        .chain([UTILITY])
-        .collect()
-}
-
-/// What a role runs on outside any app.
-fn effective<'a>(models: &'a ModelsAnswer, role: &str) -> &'a EffectiveModel {
-    let e = &models.effective;
-    match model_kind(role) {
-        Some(ModelKind::Chat) => &e.chat,
-        Some(ModelKind::Embedding) => &e.embedding,
-        Some(ModelKind::Rerank) => &e.rerank,
-        Some(ModelKind::Image) => &e.image,
-        Some(ModelKind::Music) => &e.music,
-        Some(ModelKind::Speech) => &e.speech,
-        Some(ModelKind::Transcription) => &e.transcription,
-        None => &e.utility,
-    }
-}
-
 /// What a role runs on outside any app, in words: "recommended (<label>)"
 /// for a card no one chose, the card's label for a role the person
-/// set, or the reason none can run.
+/// set, the reason none can run, or that no card answers as a kind the
+/// daemon names no choice of.
 pub fn choice_words(models: &ModelsAnswer, role: &str) -> String {
-    match effective(models, role) {
-        EffectiveModel::Refused { reason, .. } => format!("none, {reason}"),
-        EffectiveModel::Chosen { card, source } => {
+    match models.effective.0.get(role) {
+        None => format!("none, no model answers as {role}"),
+        Some(EffectiveModel::Refused { reason, .. }) => format!("none, {reason}"),
+        Some(EffectiveModel::Chosen { card, source }) => {
             let label = models
                 .cards
                 .iter()
@@ -69,9 +44,10 @@ pub fn word<T: serde::Serialize>(value: &T) -> String {
 }
 
 pub async fn role(target: Target, kind: String, card: Option<String>) -> Outcome {
-    let roles = role_words();
-    if !roles.contains(&kind.as_str()) {
-        return Err(format!("no role \"{kind}\"; one of {}", roles.join(", ")));
+    if kind != UTILITY && ModelKind::parse(&kind).is_none() {
+        return Err(format!(
+            "no role \"{kind}\"; a role is {UTILITY} or a kind word, such as {CHAT}"
+        ));
     }
     with_daemon(&target, |client| async move {
         if let Some(card) = &card {
@@ -88,8 +64,8 @@ pub async fn role(target: Target, kind: String, card: Option<String>) -> Outcome
         if card.is_some() {
             return Ok(ExitCode::SUCCESS);
         }
-        let wanted = model_kind(&kind).unwrap_or(ModelKind::Chat);
-        for row in models.cards.iter().filter(|c| c.kind == wanted) {
+        let wanted = if kind == UTILITY { CHAT } else { kind.as_str() };
+        for row in models.cards.iter().filter(|c| c.kind == *wanted) {
             let mut facts = vec![
                 word(&row.state),
                 match row.context_tokens {

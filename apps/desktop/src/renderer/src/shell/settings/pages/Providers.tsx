@@ -38,8 +38,8 @@ import {
   TextInput,
   ToggleRow,
   TrashGlyph,
-  MODEL_KIND_WORDS,
   brandOfHost,
+  modelKindWords,
   percentWords,
   sizeWords,
   whereWords,
@@ -78,17 +78,30 @@ function stateWords(row: CatalogModel): string {
   }
 }
 
-/** The roles in the order the page lists them, with what each is for. */
-const ROLES: { kind: ModelKind | 'utility'; help: string }[] = [
-  { kind: 'chat', help: 'What every app runs on unless its own settings name another model.' },
-  { kind: 'utility', help: 'What folds a long conversation, names it and reviews commands.' },
-  { kind: 'image', help: 'What draws a picture an app or an agent asks for.' },
-  { kind: 'speech', help: 'What reads text aloud.' },
-  { kind: 'transcription', help: 'What writes down speech.' },
-  { kind: 'music', help: 'What composes from a description.' },
-  { kind: 'embedding', help: 'What turns text into vectors for search.' },
-  { kind: 'rerank', help: 'What orders search results by how well they answer the query.' },
-];
+/** What the roles with words of their own are for. */
+const ROLE_HELP: Partial<Record<ModelKind, string>> = {
+  chat: 'What every app runs on unless its own settings name another model.',
+  utility: 'What folds a long conversation, names it and reviews commands.',
+  image: 'What draws a picture an app or an agent asks for.',
+  speech: 'What reads text aloud.',
+  transcription: 'What writes down speech.',
+  music: 'What composes from a description.',
+  embedding: 'What turns text into vectors for search.',
+  rerank: 'What orders search results by how well they answer the query.',
+};
+
+/** What a role is for: its own words, or what runs the jobs of its kind. */
+const roleHelp = (kind: ModelKind): string =>
+  ROLE_HELP[kind] ?? `What runs the ${kind} jobs apps and agents ask for.`;
+
+/** The roles in the order the page lists them: chat and utility, then
+ *  every other kind the platform names a choice of. */
+function rolesOf(models: ModelsAnswer | null): ModelKind[] {
+  const others = Object.keys(models?.effective ?? {}).filter(
+    (kind) => kind !== 'chat' && kind !== 'utility',
+  );
+  return ['chat', 'utility', ...others];
+}
 
 /** Services with an OpenAI-compatible interface, offered by name, each
  *  with the address it publishes for that interface. */
@@ -130,7 +143,7 @@ function value(provider: ProviderSummary, cards: ModelCard[]): string {
 /** What a runtime's model is for and can do, in words. */
 function cardWords(card: ModelCard): string {
   const facts = [
-    MODEL_KIND_WORDS[card.kind],
+    modelKindWords(card.kind),
     ...(card.contextTokens ? [`${card.contextTokens.toLocaleString()} tokens`] : []),
     ...(card.tools ? ['tools'] : []),
     ...(card.vision ? ['pictures'] : []),
@@ -374,8 +387,8 @@ export function ProvidersPage() {
   /** The name of the card a role runs on while it is unset: the
    *  recommended card of its kind, or the chat model for the utility
    *  role. */
-  const unsetLabel = (kind: ModelKind | 'utility') => {
-    const card = kind === 'utility' ? models?.effective.utility.card : models?.recommended[kind];
+  const unsetLabel = (kind: ModelKind) => {
+    const card = kind === 'utility' ? models?.effective.utility?.card : models?.recommended[kind];
     return card ? cards.find((c) => c.id === card)?.label : undefined;
   };
 
@@ -827,12 +840,12 @@ export function ProvidersPage() {
       <SettingsSection>Defaults</SettingsSection>
       <SettingsCard>
         <div data-row="roles">
-          {ROLES.map((role) => {
-            const wanted: ModelKind = role.kind === 'utility' ? 'chat' : role.kind;
+          {rolesOf(models).map((kind) => {
+            const wanted: ModelKind = kind === 'utility' ? 'chat' : kind;
             const options = cards.filter((c) => c.kind === wanted).map(cardOption);
             // A role may name a model its provider no longer lists: it shows
             // under the provider's own name for it, and cannot be picked.
-            const set = models?.roles[role.kind];
+            const set = models?.roles[kind];
             if (set && !options.some((o) => o.value === set)) {
               const provider = providers.find((p) => set.startsWith(`${p.id}/`));
               options.unshift({
@@ -842,9 +855,9 @@ export function ProvidersPage() {
                 disabled: true,
               });
             }
-            const label = unsetLabel(role.kind);
+            const label = unsetLabel(kind);
             const unset =
-              role.kind === 'utility'
+              kind === 'utility'
                 ? label
                   ? `The chat model (${label})`
                   : 'The chat model'
@@ -853,17 +866,17 @@ export function ProvidersPage() {
                   : 'Recommended';
             return (
               <InfoRow
-                key={role.kind}
-                id={`role-${role.kind}`}
-                title={MODEL_KIND_WORDS[role.kind]}
-                help={role.help}
+                key={kind}
+                id={`role-${kind}`}
+                title={modelKindWords(kind)}
+                help={roleHelp(kind)}
                 value={
                   <SettingsSelect
-                    value={models?.roles[role.kind] ?? ''}
+                    value={models?.roles[kind] ?? ''}
                     options={[{ value: '', label: unset }, ...options]}
                     onPick={(card) =>
                       act(async () => {
-                        await client.models.setRole(role.kind, card || null);
+                        await client.models.setRole(kind, card || null);
                         settingChanged({
                           setting: 'role_model',
                           value: card ? 'chosen' : 'recommended',

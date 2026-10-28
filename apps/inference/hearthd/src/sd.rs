@@ -1,37 +1,286 @@
-//! The stable-diffusion.cpp family on the job shape: the selected `sd-cli`
-//! run once per render — the model loads, renders, exits — with its
-//! sampling progress read off its own output as it runs.
+//! The stable-diffusion.cpp family on the job shape: the image adapter's
+//! input, and the selected `sd-cli` run once per job — the model loads,
+//! draws its pictures one after another, exits — with its sampling
+//! progress read off its own output and its preview picture off its file
+//! as it runs.
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use anyhow::{Context, Result};
+use futures_util::future::BoxFuture;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
 
+use crate::adapters::{asset, object, typed, Published};
+use crate::contract::Asset;
+use crate::fail::fail;
+use crate::library::ModelRecord;
 use crate::memory::probe::Peak;
+use crate::model_settings::ImageConfig;
+use crate::render::{ImageInput, Input, Job, Made, Output, Priority};
+use crate::state::SharedState;
+
+pub const ENGINE: &str = "stable-diffusion.cpp";
+
+/// The longest prompt and negative prompt, in characters, so that both
+/// fit one command line.
+const PROMPT_CHARS: u32 = 4096;
+
+/// The most pictures one job draws.
+const MOST_PICTURES: u32 = 4;
+
+/// How far a job moves from the picture it starts from, where it states
+/// no strength.
+const STRENGTH: f64 = 0.75;
+
+/// The input of an image job on a model of the family. The fields the
+/// selected build has no option for are left out.
+pub fn input(model: &ModelRecord, published: &Published) -> Option<Value> {
+    if model.role != "image" || model.engine != ENGINE {
+        return None;
+    }
+    let side = json!({ "type": "integer", "minimum": 64, "maximum": 8192, "multipleOf": 64 });
+    let mut properties = Map::new();
+    properties.insert(
+        "prompt".into(),
+        json!({ "type": "string", "minLength": 1, "maxLength": PROMPT_CHARS }),
+    );
+    properties.insert(
+        "negativePrompt".into(),
+        json!({ "type": "string", "maxLength": PROMPT_CHARS, "description": "What the picture must not show." }),
+    );
+    properties.insert("width".into(), side.clone());
+    properties.insert("height".into(), side);
+    properties.insert(
+        "steps".into(),
+        json!({ "type": "integer", "minimum": 1, "maximum": 1000 }),
+    );
+    properties.insert(
+        "seed".into(),
+        json!({ "type": "integer", "minimum": 0, "maximum": u32::MAX }),
+    );
+    properties.insert(
+        "guidance".into(),
+        json!({ "type": "number", "minimum": 0, "maximum": 100, "description": "How closely the picture follows the prompt." }),
+    );
+    for (field, option) in [
+        ("sampler", "--sampling-method"),
+        ("scheduler", "--scheduler"),
+    ] {
+        if let Some(choices) = published.values.get(option) {
+            properties.insert(field.into(), json!({ "type": "string", "enum": choices }));
+        }
+    }
+    let supports = |option| crate::load::supports(&published.options, option);
+    if supports("batch-count") {
+        properties.insert(
+            "count".into(),
+            json!({ "type": "integer", "minimum": 1, "maximum": MOST_PICTURES, "description": "How many pictures to draw, each with the next seed." }),
+        );
+    }
+    let mut needs = Map::new();
+    if supports("init-img") && supports("strength") {
+        properties.insert(
+            "image".into(),
+            asset("image/*", "A PNG or JPEG picture to start from."),
+        );
+        properties.insert(
+            "strength".into(),
+            json!({ "type": "number", "minimum": 0, "maximum": 1, "default": STRENGTH, "description": "How far the job moves from the picture, from 0 to 1." }),
+        );
+        needs.insert("strength".into(), json!(["image"]));
+        if supports("mask") {
+            properties.insert(
+                "mask".into(),
+                asset(
+                    "image/*",
+                    "A PNG or JPEG mask of the picture: its white part is drawn anew.",
+                ),
+            );
+            needs.insert("mask".into(), json!(["image"]));
+        }
+    }
+    Some(object(properties, &["prompt"], needs))
+}
+
+/// An image job's input, as the adapter's schema states it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ImageJob {
+    prompt: String,
+    negative_prompt: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    steps: Option<u32>,
+    seed: Option<u32>,
+    guidance: Option<f64>,
+    sampler: Option<String>,
+    scheduler: Option<String>,
+    count: Option<u32>,
+    image: Option<Asset>,
+    strength: Option<f64>,
+    mask: Option<Asset>,
+}
+
+pub fn queue<'a>(
+    state: &'a SharedState,
+    model: &'a str,
+    input: Value,
+    priority: Priority,
+) -> BoxFuture<'a, Result<String>> {
+    Box::pin(async move { submit(state, model, priority, typed(input)?).await })
+}
+
+/// Queues an image job under the model's saved settings, with what the
+/// job states over them.
+async fn submit(
+    state: &SharedState,
+    model_id: &str,
+    priority: Priority,
+    job: ImageJob,
+) -> Result<String> {
+    let _plan = state.residency.lock().await;
+    let model = state
+        .model(model_id)
+        .ok_or_else(|| fail("model_unknown", format!("no model named {model_id}")))?;
+    if !crate::library::present(&model) {
+        return Err(fail(
+            "model_unavailable",
+            format!("{model_id} is not downloaded"),
+        ));
+    }
+    let (options, values) = {
+        let engines = state.engines.lock().unwrap();
+        engines.selected_binary(ENGINE)?;
+        (
+            engines.selected_options(ENGINE),
+            engines.selected_values(ENGINE),
+        )
+    };
+    let config = state.resolved_settings(&model).image.with(&ImageConfig {
+        width: job.width,
+        height: job.height,
+        steps: job.steps,
+        cfg_scale: job.guidance,
+        seed: job.seed.map(i64::from),
+        negative_prompt: job.negative_prompt,
+        sampler: job.sampler,
+        scheduler: job.scheduler,
+        ..Default::default()
+    });
+    config.validate_supported(&options, &values)?;
+    let init = match &job.image {
+        Some(image) => Some(Init {
+            picture: Picture::of(image)?,
+            strength: job.strength.unwrap_or(STRENGTH),
+            mask: job.mask.as_ref().map(Picture::of).transpose()?,
+        }),
+        None => None,
+    };
+    let (width, height) = config.size();
+    // A seed the Server draws has 31 bits, so the seed of every picture of
+    // the job stays within the schema's range.
+    let seed = config
+        .seed
+        .filter(|seed| *seed >= 0)
+        .unwrap_or_else(|| i64::from(rand::random::<u32>() >> 1));
+    state.renders.submit(Job::new(
+        model.id,
+        job.prompt,
+        Input::Image(ImageInput {
+            negative: config.negative_prompt.unwrap_or_default(),
+            width,
+            height,
+            steps: config.steps.unwrap_or(20),
+            seed,
+            count: job.count.unwrap_or(1),
+            init,
+            cfg_scale: config.cfg_scale,
+            sampler: config.sampler,
+            scheduler: config.scheduler,
+            offload_to_cpu: config.offload_to_cpu.unwrap_or(false),
+            clip_on_cpu: config.clip_on_cpu.unwrap_or(false),
+            vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
+            vae_tiling: config.vae_tiling.unwrap_or(false),
+        }),
+        priority,
+    ))
+}
+
+/// A picture a job reads, with the extension of its format.
+pub struct Picture {
+    bytes: Vec<u8>,
+    extension: &'static str,
+}
+
+impl Picture {
+    fn of(asset: &Asset) -> Result<Self> {
+        let extension = match asset.media_type.as_str() {
+            "image/png" => "png",
+            "image/jpeg" => "jpg",
+            other => {
+                return Err(fail(
+                    "invalid_request",
+                    format!("stable-diffusion.cpp reads PNG and JPEG pictures, not {other}"),
+                ))
+            }
+        };
+        Ok(Self {
+            bytes: asset.bytes()?,
+            extension,
+        })
+    }
+
+    fn write(&self, folder: &Path, stem: &str) -> Result<PathBuf> {
+        let path = folder.join(format!("{stem}.{}", self.extension));
+        std::fs::write(&path, &self.bytes)?;
+        Ok(path)
+    }
+}
+
+/// The picture a job starts from: how far it moves from it, and the mask
+/// of the part it draws anew.
+pub struct Init {
+    pub picture: Picture,
+    pub strength: f64,
+    pub mask: Option<Picture>,
+}
 
 pub struct RenderArgs {
     pub exe: PathBuf,
     pub weights: PathBuf,
     pub files: Vec<(String, PathBuf)>,
     pub prompt: String,
-    pub input: crate::render::ImageInput,
+    pub input: ImageInput,
+    /// Whether the build draws a preview picture as it samples.
+    pub preview: bool,
     /// The graphics memory the memory broker gave the render, in MiB.
     pub budget_mib: Option<u64>,
     /// The most system memory the render's process may hold, in MiB.
     pub ceiling_mib: u64,
 }
 
-/// Renders one image and answers PNG bytes with the most memory the
-/// engine held. `on_progress` receives the sampling fraction as the engine
-/// prints it. Blocks on the child; call it from a blocking task.
+/// Whether a build writes a preview picture to a file as it samples.
+pub fn previews(options: &[String]) -> bool {
+    crate::load::supports(options, "preview") && crate::load::supports(options, "preview-path")
+}
+
+/// Draws a job's pictures and answers them as PNG files with their seeds,
+/// and the most memory the engine held. `on_progress` receives the share
+/// of the sampling done as the engine prints it, `on_preview` each new
+/// preview picture. Blocks on the child; call it from a blocking task.
 pub fn generate(
     args: RenderArgs,
     cancelled: impl Fn() -> bool,
     mut on_progress: impl FnMut(f64) + Send,
-) -> Result<(Vec<u8>, Peak)> {
-    let out = std::env::temp_dir().join(format!(
-        "hearthscale-render-{}.png",
-        hex::encode(rand::random::<[u8; 6]>())
-    ));
+    mut on_preview: impl FnMut(Vec<u8>) + Send,
+) -> Result<(Made, Peak)> {
+    let folder = tempfile::Builder::new()
+        .prefix("hearthscale-render-")
+        .tempdir()?;
+    let pictures = folder.path().join("pictures");
+    std::fs::create_dir(&pictures)?;
     let input = &args.input;
     let mut command = std::process::Command::new(&args.exe);
     let weight_arg = if args.files.iter().any(|(part, _)| part == "diffusion_model") {
@@ -86,17 +335,34 @@ pub fn generate(
             .arg("--max-vram")
             .arg(format!("{:.2}", budget as f64 / 1024.0));
     }
+    if let Some(init) = &input.init {
+        command
+            .arg("--init-img")
+            .arg(init.picture.write(folder.path(), "init")?)
+            .arg("--strength")
+            .arg(init.strength.to_string());
+        if let Some(mask) = &init.mask {
+            command
+                .arg("--mask")
+                .arg(mask.write(folder.path(), "mask")?);
+        }
+    }
+    if input.count > 1 {
+        command.arg("--batch-count").arg(input.count.to_string());
+    }
+    let preview = args.preview.then(|| folder.path().join("preview.png"));
+    if let Some(path) = &preview {
+        command
+            .args(["--preview", "proj", "--preview-path"])
+            .arg(path);
+    }
     command
         .current_dir(args.exe.parent().unwrap_or(Path::new(".")))
+        .arg(weight_arg)
+        .arg(&args.weights)
+        .args(["-p", &args.prompt, "-n", &input.negative, "-o"])
+        .arg(pictures.join("image.png"))
         .args([
-            weight_arg,
-            args.weights.to_str().unwrap_or(""),
-            "-p",
-            &args.prompt,
-            "-n",
-            &input.negative,
-            "-o",
-            out.to_str().unwrap_or(""),
             "-W",
             &input.width.to_string(),
             "-H",
@@ -106,38 +372,116 @@ pub fn generate(
             "-s",
             &input.seed.to_string(),
         ]);
-    // Progress lines look like `|=====>    | 6/20 - 4.9it/s`, separated by
-    // carriage returns while a bar is redrawn. Loading draws bars of its
-    // own in MB/s whose totals can equal the step count; only the bar in
-    // iterations counting the sampling steps is progress.
-    let steps = input.steps;
+    let sampled = sampled(input.steps, input.init.as_ref().map(|init| init.strength));
+    let count = input.count;
+    let mut picture = 0;
+    let mut last = 0;
+    let mut seen = None;
     let finished = crate::job::run(
-        "stable-diffusion.cpp",
+        ENGINE,
         command,
         None,
         args.ceiling_mib,
         cancelled,
         move |line| {
-            if let Some(fraction) = progress_of(line, steps) {
-                on_progress(fraction);
+            if let Some((done, total)) =
+                bar(line).filter(|(_, total)| *total == sampled && *total > 0)
+            {
+                // Each picture of a job draws its own bar from the start.
+                if done < last {
+                    picture = (picture + 1).min(count - 1);
+                }
+                last = done;
+                on_progress(
+                    (f64::from(picture) + f64::from(done) / f64::from(total)) / f64::from(count),
+                );
+            }
+            if let Some(png) = preview.as_deref().and_then(|path| fresh(path, &mut seen)) {
+                on_preview(png);
             }
         },
-    );
-    let png = finished.and_then(|output| {
-        let png = std::fs::read(&out).context("reading the rendered image")?;
-        Ok((png, output.peak))
-    });
-    let _ = std::fs::remove_file(&out);
-    png
+    )?;
+    let mut drawn: Vec<PathBuf> = std::fs::read_dir(&pictures)?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .collect();
+    drawn.sort();
+    if drawn.len() != count as usize {
+        return Err(fail(
+            "engine_failed",
+            format!(
+                "stable-diffusion.cpp drew {} of {count} pictures",
+                drawn.len()
+            ),
+        ));
+    }
+    let outputs = drawn
+        .iter()
+        .enumerate()
+        .map(|(n, path)| {
+            Ok(Output {
+                name: format!("image-{}.png", n + 1),
+                media_type: "image/png",
+                bytes: std::fs::read(path).context("reading a rendered picture")?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let seeds: Vec<i64> = (0..i64::from(count)).map(|n| input.seed + n).collect();
+    Ok((
+        Made {
+            outputs,
+            data: Some(json!({ "seeds": seeds })),
+        },
+        finished.peak,
+    ))
 }
 
-fn progress_of(line: &str, steps: u32) -> Option<f64> {
+/// The steps the engine's sampling bar counts: every step from noise; from
+/// a picture, the share of them its strength names, one fewer where that
+/// is every step.
+fn sampled(steps: u32, strength: Option<f64>) -> u32 {
+    let Some(strength) = strength else {
+        return steps;
+    };
+    let share = (f64::from(steps) * strength) as u32;
+    if share == steps {
+        steps - 1
+    } else {
+        share
+    }
+}
+
+/// The steps done and the steps in all of an iteration bar. Bar lines look
+/// like `|=====>    | 6/20 - 4.9it/s`, separated by carriage returns while
+/// a bar is redrawn. Loading draws bars of its own in MB/s, and tiling in
+/// iterations over its tiles; only the bar in iterations whose total is
+/// the sampling's steps is the sampling.
+fn bar(line: &str) -> Option<(u32, u32)> {
     let rest = line.rsplit('|').next()?.trim();
     if !rest.contains("it/s") && !rest.contains("s/it") {
         return None;
     }
     let (done, total) = rest.split_once('/')?;
-    let done: u32 = done.trim().parse().ok()?;
-    let total: u32 = total.split_whitespace().next()?.parse().ok()?;
-    (total == steps).then_some(done as f64 / total as f64)
+    let done = done.trim().parse().ok()?;
+    let total = total.split_whitespace().next()?.parse().ok()?;
+    Some((done, total))
+}
+
+/// The closing chunk of a PNG file, which only a whole file ends with.
+const IEND: [u8; 12] = [0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82];
+
+/// The preview picture, where the engine has written a whole new one
+/// since the one written at `seen`.
+fn fresh(path: &Path, seen: &mut Option<SystemTime>) -> Option<Vec<u8>> {
+    let written = std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()?;
+    if *seen == Some(written) {
+        return None;
+    }
+    let png = std::fs::read(path).ok()?;
+    if !png.ends_with(&IEND) {
+        return None;
+    }
+    *seen = Some(written);
+    Some(png)
 }

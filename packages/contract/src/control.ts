@@ -154,6 +154,23 @@ export interface CatalogModel {
    *  read, and not while it is resident; for a present media model, what a
    *  job of it takes for the request the plan's words name. */
   memory?: MemoryPlan;
+  /** The kinds of media job the model runs, by kind. */
+  jobs: Record<string, JobSpec>;
+}
+
+/** A job kind a model runs: the JSON Schema (draft-07) of its input, every
+ *  object of it closed. A property of `"format": "asset"` names a file by
+ *  its asset id on the app's side, `contentMediaType` saying what it
+ *  takes; it reaches the Server as a `RenderAsset` in the same place. */
+export interface JobSpec {
+  input: Record<string, unknown>;
+}
+
+/** An asset field's value in a render request: the file's media type and
+ *  its bytes in base64. */
+export interface RenderAsset {
+  mediaType: string;
+  data: string;
 }
 
 /** The plan of a load or a media job against the memory as it stands, in
@@ -249,21 +266,20 @@ export type ControlEvent =
   | { type: 'catalog/changed' }
   | { type: 'plan/changed'; digest: string };
 
-/** `POST /control/renders`: one media job, of any kind. A music `prompt`
- *  is the musical description, `seconds` the length's upper bound, 1 to
- *  300, and `lyrics` the words to sing, each section tag on its own line;
- *  a speech `voice` is a speaker number as text, such as `"0"`; a
- *  transcription's `audio` is a mono, 16-bit PCM WAV file's bytes in
- *  base64. An `interactive` job, one a person waits on, runs before every
- *  `batch` job of its lane; every job names its priority. */
-export type RenderRequest = (
-  | { kind: 'image'; model: string; input: { prompt: string; size?: string } }
-  | { kind: 'music'; model: string; input: { prompt: string; seconds?: number; lyrics?: string } }
-  | { kind: 'speech'; model: string; input: { text: string; voice?: string } }
-  | { kind: 'transcription'; model: string; input: { audio: string; language?: string } }
-) & { priority: 'interactive' | 'batch' };
+/** `POST /control/renders`: one media job. `kind` names the adapter, and
+ *  `input` must fit the schema the model lists for that kind in `jobs`,
+ *  each asset field a `RenderAsset`; the Server refuses a misfit in words.
+ *  An `interactive` job, one a person waits on, runs before every `batch`
+ *  job of its lane; every job names its priority. */
+export interface RenderRequest {
+  kind: string;
+  model: string;
+  input: Record<string, unknown>;
+  priority: 'interactive' | 'batch';
+}
 
-export type RenderKind = RenderRequest['kind'];
+/** The kinds of media job the Server's adapters run. */
+export type RenderKind = 'image' | 'music' | 'speech' | 'transcription';
 
 /** `POST /v1/audio/transcriptions/streams` opens a transcription stream
  *  on a transcription model; the answer names the stream. `pauses` says
@@ -303,18 +319,28 @@ export interface RenderAccepted {
   jobId: string;
 }
 
+/** One file a completed media job made; `bytes` is its size. */
+export interface RenderOutput {
+  name: string;
+  mediaType: string;
+  bytes: number;
+}
+
 /** A media job as `GET /control/renders/:jobId` and the progress frame
  *  state it: `waiting` is a job at the head of its lane held back for the
- *  `reason` it states, such as busy models holding the memory it needs;
- *  `progress` is the share done, 0 to 1. A done
- *  job's output is read once from `GET /control/renders/:jobId/output`: a
- *  PNG for an image, a WAV for music and speech, and the transcript as
- *  UTF-8 text. */
+ *  `reason` it states, such as busy models holding the memory it needs.
+ *  A running job's `progress` is the share done, 0 to 1, `phase` the step
+ *  its engine names, and `preview` how many preview pictures it has drawn
+ *  so far; `GET /control/renders/:jobId/preview` answers the latest while
+ *  it runs. Each of a completed job's `outputs` is read once from
+ *  `GET /control/renders/:jobId/outputs/:index`: an image job's
+ *  `image-<n>.png` with `data.seeds`, `music.wav`, `speech.wav`, and
+ *  `transcript.txt` with `data.segments` where the runtime times them. */
 export type RenderState =
   | { state: 'queued' }
   | { state: 'waiting'; reason: string }
-  | { state: 'running'; progress: number }
-  | { state: 'done' }
+  | { state: 'running'; progress: number; phase?: string; preview?: number }
+  | { state: 'completed'; outputs: RenderOutput[]; data?: Record<string, unknown> }
   | { state: 'cancelled' }
   | { state: 'failed'; error: string };
 

@@ -49,8 +49,7 @@ import type {
   Hello,
   HostedView,
   Job,
-  JobInput,
-  JobKind,
+  JobRequest,
   LevelState,
   LinkOpen,
   ListenEvent,
@@ -61,6 +60,7 @@ import type {
   ModelCatalog,
   ModelContextState,
   ModelKind,
+  ModelList,
   ModelsAnswer,
   NewDictation,
   NewProvider,
@@ -392,6 +392,10 @@ export interface Client {
   };
   models: {
     list(): Promise<ModelsAnswer>;
+    /** The usable cards of a kind and a Hugging Face task an app may run
+     *  a request on, and the app's choice of the kind, or of each kind; a
+     *  view's own app whatever it names. */
+    cards(options: { app: string; kind?: ModelKind; task?: string }): Promise<ModelList>;
     /** This device's library as its Server holds it, every row in every state. */
     device(): Promise<ModelCatalog>;
     /** This device's Server's usage data: its Share usage data switch, its
@@ -418,10 +422,10 @@ export interface Client {
      *  context that turn asks for; the load arrives on `model.residency`
      *  frames. */
     warm(request: WarmRequest): Promise<void>;
-    /** One completion: on the card named, else on the app's chat card,
-     *  else on the chat role. */
+    /** One completion: on the usable chat card named, else on the app's
+     *  chat card, else on the chat role. */
     complete(
-      request: CompletionRequest & { model?: string; app?: string; priority?: Priority },
+      request: CompletionRequest & { app?: string; priority?: Priority },
       signal: AbortSignal,
     ): AsyncIterable<CompletionDelta>;
   };
@@ -445,13 +449,12 @@ export interface Client {
     check(id: string): Promise<ProviderSummary>;
   };
   jobs: {
-    submit(body: {
-      kind: JobKind;
-      input: JobInput;
-      app: string;
-      session?: string;
-      priority?: Priority;
-    }): Promise<Job>;
+    /** One job of an app on the card it names, else on the card the app
+     *  runs the kind on; its outputs are assets, of the conversation it
+     *  runs for where it names one. */
+    submit(
+      body: Omit<JobRequest, 'save'> & { app: string; session?: string; priority?: Priority },
+    ): Promise<Job>;
     get(id: string): Promise<Job>;
     cancel(id: string): Promise<Job>;
   };
@@ -904,6 +907,7 @@ export function connect(
     },
     models: {
       list: () => call('GET', '/models'),
+      cards: (options) => call('GET', `/models/cards${query(options)}`),
       device: () => call('GET', '/models/device'),
       telemetry: () => call('GET', '/models/telemetry'),
       shareTelemetry: (on) => call('PUT', '/models/telemetry/sharing', { on }),

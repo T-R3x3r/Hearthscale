@@ -97,6 +97,9 @@ pub struct CompletionRequest {
     /// request in words before it runs. Other providers serve the window
     /// they have.
     pub context: Option<u64>,
+    /// A usable chat card an app's own completion runs on; absent, the
+    /// card the app runs chat on. A turn's model call names none.
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

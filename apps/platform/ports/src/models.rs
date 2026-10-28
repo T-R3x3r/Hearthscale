@@ -3,11 +3,11 @@
 //! one job of a kind other than chat.
 
 use async_trait::async_trait;
-use contract::app::AgentDefinition;
+use contract::app::{AgentDefinition, JsonSchemaObject, ModelKind};
 use contract::harness::CompletionRequest;
-use contract::models::{CompletionStop, JobKind};
+use contract::models::CompletionStop;
 use contract::session::{ModelLocation, ToolCall, Usage};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
 /// A card a request can run on: a model with a known window.
@@ -89,15 +89,27 @@ pub struct Described {
     pub usage: Option<Usage>,
 }
 
-/// One job a tool asks for: its kind and input, the app it runs for, and
-/// the session and the call it runs inside.
+/// One job a tool asks for: its kind and input, the card it names, the
+/// app it runs for, and the session and the call it runs inside.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Generation<'a> {
-    pub kind: JobKind,
-    pub input: Value,
+    pub kind: ModelKind,
+    pub input: Map<String, Value>,
+    pub model: Option<&'a str>,
     pub app: &'a str,
     pub session: Option<&'a str>,
     pub call: &'a str,
+}
+
+/// A usable card a job of an app may run on: its id, its kind, the input
+/// the kind takes on it, and whether the app runs the kind on it when a
+/// call names no card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobCard {
+    pub id: String,
+    pub kind: ModelKind,
+    pub input: JsonSchemaObject,
+    pub chosen: bool,
 }
 
 /// One asset a job made, with its words where it is text, such as a
@@ -168,9 +180,13 @@ pub trait Models: Send + Sync {
         signal: &CancellationToken,
         frame: &mut (dyn FnMut(Frame) + Send),
     ) -> Result<Finished, ModelFailure>;
-    /// One job on the card the app runs its kind on, chosen at the call,
-    /// waited for until it ends: what it made, or the reason in words it
-    /// made nothing. The signal cancels the job.
+    /// Every usable card of a kind other than chat that a job of the app
+    /// may run on, in catalogue order.
+    fn job_cards(&self, app: &str) -> Vec<JobCard>;
+    /// One job on the card the call names, or else the card the app runs
+    /// its kind on, chosen at the call, waited for until it ends: what it
+    /// made, or the reason in words it made nothing. The signal cancels
+    /// the job.
     async fn generate(
         &self,
         generation: Generation<'_>,

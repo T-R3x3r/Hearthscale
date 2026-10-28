@@ -1,13 +1,17 @@
 //! Music generation through the managed Diffusers runtime: the settings a
-//! request may carry, the job it becomes on the render queue, and the
-//! worker call that runs it.
+//! request may carry, the music adapter's input, the job it becomes on the
+//! render queue, and the worker call that runs it.
 
 use anyhow::{Context, Result};
+use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 
 use crate::{
+    adapters::{object, typed, Published},
     fail::fail,
-    render::{Input, Job, Priority},
+    library::ModelRecord,
+    render::{Input, Job, Made, Priority},
     state::SharedState,
 };
 
@@ -98,6 +102,68 @@ pub fn size(config: &MusicConfig) -> (u64, String) {
     }
 }
 
+/// The longest description and lyrics, in bytes.
+const LONGEST_TEXT_BYTES: usize = 16000;
+
+/// The input of a music job on a model the Diffusers worker runs.
+pub fn input(model: &ModelRecord, _: &Published) -> Option<Value> {
+    if model.role != "music" || model.engine != "diffusers" {
+        return None;
+    }
+    let mut properties = Map::new();
+    properties.insert(
+        "prompt".into(),
+        json!({ "type": "string", "minLength": 1, "maxLength": LONGEST_TEXT_BYTES, "description": "The music: its genre, tempo, instruments, mood and vocals." }),
+    );
+    properties.insert(
+        "seconds".into(),
+        json!({ "type": "number", "minimum": 1, "maximum": LONGEST_SECONDS, "description": "The longest the music may run, in seconds." }),
+    );
+    properties.insert(
+        "lyrics".into(),
+        json!({ "type": "string", "maxLength": LONGEST_TEXT_BYTES, "description": "The words to sing, each section tag such as [verse] on its own line." }),
+    );
+    properties.insert(
+        "seed".into(),
+        json!({ "type": "integer", "minimum": 0, "maximum": u32::MAX }),
+    );
+    Some(object(properties, &["prompt"], Map::new()))
+}
+
+/// A music job's input, as the adapter's schema states it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MusicJob {
+    prompt: String,
+    seconds: Option<f64>,
+    lyrics: Option<String>,
+    seed: Option<u32>,
+}
+
+pub fn queue<'a>(
+    state: &'a SharedState,
+    model: &'a str,
+    input: Value,
+    priority: Priority,
+) -> BoxFuture<'a, Result<String>> {
+    Box::pin(async move {
+        let job: MusicJob = typed(input)?;
+        submit(
+            state,
+            model,
+            priority,
+            job.lyrics.unwrap_or_default(),
+            job.prompt,
+            MusicConfig {
+                duration_seconds: job.seconds,
+                seed: job.seed,
+                ..Default::default()
+            },
+        )
+        .await
+    })
+}
+
 pub async fn submit(
     state: &SharedState,
     model_id: &str,
@@ -106,13 +172,13 @@ pub async fn submit(
     instructions: String,
     config: MusicConfig,
 ) -> Result<String> {
-    if instructions.trim().is_empty() || instructions.len() > 16000 {
+    if instructions.trim().is_empty() || instructions.len() > LONGEST_TEXT_BYTES {
         return Err(fail(
             "invalid_request",
             "Music instructions must contain 1–16000 bytes",
         ));
     }
-    if lyrics.len() > 16000 {
+    if lyrics.len() > LONGEST_TEXT_BYTES {
         return Err(fail("invalid_request", "Music lyrics exceed 16000 bytes"));
     }
     if lyrics.lines().any(|line| {
@@ -196,7 +262,7 @@ pub async fn generate(
     lyrics: String,
     mut config: MusicConfig,
     grant: &crate::state::Grant,
-) -> Result<(Vec<u8>, crate::memory::probe::Peak)> {
+) -> Result<(Made, crate::memory::probe::Peak)> {
     let budget_mib = grant.budget_mib();
     let ceiling_mib = grant.ceiling_mib;
     let record = state.model(model).context("Music model is missing")?;
@@ -223,15 +289,19 @@ pub async fn generate(
     let state = state.clone();
     let id = id.to_owned();
     let model = model.to_owned();
-    tokio::task::spawn_blocking(move || {
+    let (wav, peak) = tokio::task::spawn_blocking(move || {
         crate::managed_python::generate(
             &spec,
             request,
             ceiling_mib,
             || state.renders.cancelled(&id),
             |progress| state.renders.progress(&state, &id, progress),
-            |phase| tracing::info!(job_id = id, model, phase, "Music worker"),
+            |phase| {
+                tracing::info!(job_id = id, model, phase, "Music worker");
+                state.renders.phase(&state, &id, phase);
+            },
         )
     })
-    .await?
+    .await??;
+    Ok((Made::one("music.wav", "audio/wav", wav), peak))
 }

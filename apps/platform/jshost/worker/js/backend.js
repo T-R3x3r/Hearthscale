@@ -296,6 +296,7 @@ function buildContext(params) {
   if (uses.has('models')) {
     ctx.models = {
       complete: (request, signal) => completion(request, signal),
+      list: (options) => rpc('models.list', options ?? {}),
       for: (app) => rpc('models.for', app ? { app } : {}),
       effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
       listen: async (options) => {
@@ -323,7 +324,7 @@ function buildContext(params) {
   }
   if (uses.has('jobs')) {
     ctx.jobs = {
-      submit: (kind, input) => rpc('jobs.submit', { kind, input }),
+      submit: (request) => rpc('jobs.submit', request),
       get: (id) => rpc('jobs.get', { id }),
       cancel: (id) => rpc('jobs.cancel', { id }),
       on: (_event, fn) => onEvent('job.progress', (d) => fn(d.job)),

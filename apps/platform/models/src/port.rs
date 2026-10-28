@@ -4,16 +4,16 @@
 
 use contract::app::AgentDefinition;
 use contract::harness::CompletionRequest;
-use contract::models::{CompletionDelta, JobStatus, ModelCard, Priority};
+use contract::models::{CHAT, CompletionDelta, EffectiveModel, JobStatus, ModelCard, Priority};
 use ports::models::{
-    Card, Described, Finished, Frame, Generated, Generation, Made, ModelFailure, NoCard,
+    Card, Described, Finished, Frame, Generated, Generation, JobCard, Made, ModelFailure, NoCard,
     PromptProgress, VisionTarget,
 };
 use ports::{CancellationToken, async_trait};
 use tokio::sync::mpsc;
 
-use crate::Models;
 use crate::registry::Failed;
+use crate::{JobOrder, JobRefusal, Models};
 
 impl Models {
     /// A chosen chat card as a turn runs on it; a chat card is chosen only
@@ -171,25 +171,48 @@ impl ports::models::Models for Models {
         }
     }
 
+    fn job_cards(&self, app: &str) -> Vec<JobCard> {
+        let Ok(list) = self.list(app, None, None) else {
+            return Vec::new();
+        };
+        list.cards
+            .iter()
+            .filter(|card| card.kind != *CHAT)
+            .filter_map(|card| {
+                let spec = card.jobs.as_ref()?.get(card.kind.as_str())?;
+                let chosen = matches!(
+                    list.chosen.get(card.kind.as_str()),
+                    Some(EffectiveModel::Chosen { card: id, .. }) if *id == card.id
+                );
+                Some(JobCard {
+                    id: card.id.clone(),
+                    kind: card.kind.clone(),
+                    input: spec.input.clone(),
+                    chosen,
+                })
+            })
+            .collect()
+    }
+
     async fn generate(
         &self,
         generation: Generation<'_>,
         signal: &CancellationToken,
     ) -> Result<Generated, String> {
-        let kind = generation.kind;
-        let card = self
-            .registry
-            .card_for(Some(generation.app), kind.model_kind())?;
-        let label = card.label.clone();
-        let job = self.jobs.submit(
-            kind,
-            generation.input,
-            card,
-            generation.app,
-            generation.session,
-            Some(generation.call),
-            Priority::Interactive,
-        );
+        let kind = generation.kind.as_str().to_string();
+        let job = self
+            .submit_job(JobOrder {
+                kind: generation.kind,
+                input: generation.input,
+                model: generation.model,
+                save: None,
+                app: generation.app,
+                session: generation.session,
+                call: Some(generation.call),
+                priority: Priority::Interactive,
+            })
+            .map_err(JobRefusal::words)?;
+        let label = self.registry.name_of(&job.model);
         let ended = tokio::select! {
             ended = self.jobs.wait(&job.id) => ended,
             () = signal.cancelled() => {
@@ -197,36 +220,33 @@ impl ports::models::Models for Models {
                 self.jobs.wait(&job.id).await
             }
         }
-        .ok_or_else(|| format!("the {} job is gone", kind.model_kind().as_str()))?;
+        .ok_or_else(|| format!("the {kind} job is gone"))?;
         if ended.status != JobStatus::Completed {
             let status = serde_json::to_value(ended.status)
                 .ok()
                 .and_then(|v| v.as_str().map(String::from))
                 .unwrap_or_default();
-            return Err(ended.error.unwrap_or_else(|| {
-                format!("the {} job was {status}", kind.model_kind().as_str())
-            }));
+            return Err(ended
+                .error
+                .unwrap_or_else(|| format!("the {kind} job was {status}")));
         }
         let made = ended
-            .result
+            .outputs
             .unwrap_or_default()
             .into_iter()
-            .map(|asset| {
-                let stored = self.assets.get(&asset).ok().flatten();
-                let media_type = stored
-                    .as_ref()
-                    .map(|a| a.media_type.clone())
-                    .unwrap_or_else(|| "application/octet-stream".into());
-                let text = media_type
+            .filter_map(|output| {
+                let asset = output.asset?;
+                let text = output
+                    .media_type
                     .starts_with("text/")
                     .then(|| std::fs::read_to_string(self.assets.path(&asset)).ok())
                     .flatten();
-                Made {
-                    media_type,
-                    name: stored.and_then(|a| a.references.into_iter().find_map(|r| r.name)),
+                Some(Made {
+                    media_type: output.media_type,
+                    name: Some(output.name),
                     text,
                     asset,
-                }
+                })
             })
             .collect();
         Ok(Generated { label, made })

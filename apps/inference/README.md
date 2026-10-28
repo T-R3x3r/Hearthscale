@@ -258,7 +258,10 @@ contract major 5, ALPN
 `hearthscale/contract/5`. It carries chat, `/v1/embeddings`, `/v1/rerank`,
 and one queue of media jobs (`render.rs`) for images, music, speech and
 transcription, which `/control/renders` submits and follows and the
-OpenAI routes under `/v1/images` and `/v1/audio` also feed; on each lane
+OpenAI routes under `/v1/images` and `/v1/audio` also feed. A job kind is
+an adapter of `adapters.rs`: the JSON Schema of its input on each model,
+which `/control/models` lists in the model's `jobs` and a submit is
+checked against, and the job it queues; on each lane
 the interactive jobs, which the OpenAI routes and a request that says so
 make, run before the batch. `streams.rs` serves the transcription streams
 under `/v1/audio/transcriptions/streams`: on a model that does not stream,

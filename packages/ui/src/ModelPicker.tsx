@@ -50,17 +50,12 @@ export interface ModelPickerProps {
   onDownload?: (card: string) => void;
 }
 
-/** What every page calls each kind of model, and the utility role. */
-export const MODEL_KIND_WORDS: Record<ModelKind | 'utility', string> = {
-  chat: 'Chat model',
-  utility: 'Utility model',
-  embedding: 'Embedding model',
-  rerank: 'Rerank model',
-  image: 'Image model',
-  music: 'Music model',
-  speech: 'Speech model',
-  transcription: 'Transcription model',
-};
+/** What every page calls a kind of model, or the utility role: its word
+ *  with a capital and spaces for its dashes, then "model". */
+export function modelKindWords(kind: ModelKind): string {
+  const words = kind.replaceAll('-', ' ');
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)} model`;
+}
 
 /** Longer lists open with a search field above them. */
 const SEARCH_ABOVE = 12;
@@ -234,7 +229,7 @@ function Trigger({
       {!open && (
         <Tip
           style={{ top: 'calc(var(--space) * 8)', right: 0 }}
-          title={MODEL_KIND_WORDS[entry.kind]}
+          title={modelKindWords(entry.kind)}
           sub={current.card ? whereWords(current.card, provider) : current.reason}
         />
       )}
@@ -299,7 +294,7 @@ export function ModelPicker({
             >
               <CardMark card={k.current.card} size={20} />
               <span className="hs-picker-row-text">
-                <span className="hs-picker-row-name">{MODEL_KIND_WORDS[k.kind]}</span>
+                <span className="hs-picker-row-name">{modelKindWords(k.kind)}</span>
                 <span className="hs-picker-row-sub">
                   {k.current.card ? k.current.card.label : 'No model'}
                 </span>

@@ -323,4 +323,4 @@ export { UsageData, type UsageSender } from './UsageData.js';
 export { useEscape } from './escape.js';
 export { useNarrow } from './narrow.js';
 export { OverlayScroll, type OverlayScrollProps } from './OverlayScroll.js';
-export { MODEL_KIND_WORDS, whereWords } from './ModelPicker.js';
+export { modelKindWords, whereWords } from './ModelPicker.js';
