@@ -1,8 +1,10 @@
 /**
  * Builds what the package publishes, into `dist/`:
- * - `index.js`: the parts of the design system's `kit` entry and `Icon`,
- *   as one ES module, with React and Floating UI left to the app;
- * - `index.d.ts`: their types, in one file;
+ * - `index.js`: the parts of the design system's `kit` entry and `Icon`;
+ *   `markdown.js`, its Markdown view; `editor.js`, its rich text editor:
+ *   ES modules that share the code they have in common through chunks,
+ *   with React and every library the parts use left to the app's bundler;
+ * - `index.d.ts`, `markdown.d.ts` and `editor.d.ts`: their types;
  * - `ui.css` and `fonts/`: the design system's stylesheet, with its
  *   tokens and `hs-*` classes, and the faces it names;
  * - `remixicon/`: the Remix Icon font and its `ri-*` classes from the
@@ -28,15 +30,27 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(ROOT, 'dist');
 const DESIGN = dirname(fileURLToPath(import.meta.resolve('@hearthscale/ui/ui.css')));
 const REMIX = dirname(fileURLToPath(import.meta.resolve('remixicon/fonts/remixicon.css')));
-/** What the app brings itself, so two parts never carry two copies. */
-const EXTERNAL = ['react', 'react-dom', 'react/jsx-runtime', '@floating-ui/dom'];
+/** What the app's bundler brings, from the package's dependencies and
+ *  peers, so two parts never carry two copies. */
+const MANIFEST = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const EXTERNAL = [
+  ...Object.keys(MANIFEST.peerDependencies),
+  ...Object.keys(MANIFEST.dependencies),
+].flatMap((name) => [name, `${name}/*`]);
+const ENTRIES = {
+  index: join(ROOT, 'src/index.ts'),
+  markdown: join(ROOT, 'src/markdown.ts'),
+  editor: join(ROOT, 'src/editor.ts'),
+};
 
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(join(DIST, 'remixicon'), { recursive: true });
 
 await build({
-  entryPoints: [join(ROOT, 'src/index.ts')],
-  outfile: join(DIST, 'index.js'),
+  entryPoints: ENTRIES,
+  outdir: DIST,
+  chunkNames: 'chunks/[name]-[hash]',
+  splitting: true,
   bundle: true,
   format: 'esm',
   platform: 'browser',
@@ -57,11 +71,18 @@ await build({
 });
 
 const types = await rollup({
-  input: join(ROOT, 'src/index.ts'),
-  external: EXTERNAL,
+  input: ENTRIES,
+  external: (id) => EXTERNAL.some((name) => id === name || id.startsWith(`${name}/`)),
   plugins: [dts({ respectExternal: true, tsconfig: join(ROOT, 'tsconfig.json') })],
 });
-await types.write({ file: join(DIST, 'index.d.ts'), format: 'es' });
+await types.write({
+  dir: DIST,
+  format: 'es',
+  chunkFileNames: 'chunks/[name]-[hash].d.ts',
+  // The Markdown extension declares the editor's `getMarkdown()` on
+  // Tiptap's `Editor`, which only an import of its types brings in.
+  banner: (chunk) => (chunk.name === 'editor' ? "import type {} from '@tiptap/markdown';" : ''),
+});
 await types.close();
 
 cpSync(join(DESIGN, 'ui.css'), join(DIST, 'ui.css'));

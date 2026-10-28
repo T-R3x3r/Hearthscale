@@ -18,6 +18,7 @@
 @import './tabs/tabs.css' layer(hs.base);
 @import './workspace/workspace.css' layer(hs.base);
 @import './fan/fan.css' layer(hs.base);
+@import './kit.css' layer(hs.base);
 
 /* Tailwind declares `theme, base, components, utilities` first, so these four
  * follow them: our rules sit in `hs.base`, a theme's sheet in `hs.theme`, a
@@ -194,6 +195,52 @@
     --warn: #d29922;
     /* The ink on a fill of the bad colour. */
     --bad-ink: #fff;
+    /* The category palette: a colour for each thing a person sorts by
+       colour, such as a calendar or a label, at the colourways' own
+       lightness and strength. `-ink` is the text over its `-tint`, the soft
+       fill of an item of that colour, and `--swatch-fill-ink` the text over
+       a colour's whole fill. */
+    --swatch-tint-share: 22%;
+    --swatch-fill-ink: #fff;
+    --swatch-rose: #eb617e;
+    --swatch-rose-ink: #fe9aaa;
+    --swatch-rose-tint: color-mix(in srgb, var(--swatch-rose) var(--swatch-tint-share), transparent);
+    --swatch-ember: #eb693f;
+    --swatch-ember-ink: #fea082;
+    --swatch-ember-tint: color-mix(in srgb, var(--swatch-ember) var(--swatch-tint-share), transparent);
+    --swatch-amber: #ce8402;
+    --swatch-amber-ink: #faa836;
+    --swatch-amber-tint: color-mix(in srgb, var(--swatch-amber) var(--swatch-tint-share), transparent);
+    --swatch-sun: #b09505;
+    --swatch-sun-ink: #d9ba26;
+    --swatch-sun-tint: color-mix(in srgb, var(--swatch-sun) var(--swatch-tint-share), transparent);
+    --swatch-lime: #7fa707;
+    --swatch-lime-ink: #a5cc54;
+    --swatch-lime-tint: color-mix(in srgb, var(--swatch-lime) var(--swatch-tint-share), transparent);
+    --swatch-moss: #42b14d;
+    --swatch-moss-ink: #76d57b;
+    --swatch-moss-tint: color-mix(in srgb, var(--swatch-moss) var(--swatch-tint-share), transparent);
+    --swatch-jade: #08b08d;
+    --swatch-jade-ink: #0edbb0;
+    --swatch-jade-tint: color-mix(in srgb, var(--swatch-jade) var(--swatch-tint-share), transparent);
+    --swatch-sky: #06a6cd;
+    --swatch-sky-ink: #02d0ff;
+    --swatch-sky-tint: color-mix(in srgb, var(--swatch-sky) var(--swatch-tint-share), transparent);
+    --swatch-ocean: #4297fd;
+    --swatch-ocean-ink: #8ebffe;
+    --swatch-ocean-tint: color-mix(in srgb, var(--swatch-ocean) var(--swatch-tint-share), transparent);
+    --swatch-indigo: #8087fd;
+    --swatch-indigo-ink: #acb5ff;
+    --swatch-indigo-tint: color-mix(in srgb, var(--swatch-indigo) var(--swatch-tint-share), transparent);
+    --swatch-violet: #ab78ed;
+    --swatch-violet-ink: #cba8fe;
+    --swatch-violet-tint: color-mix(in srgb, var(--swatch-violet) var(--swatch-tint-share), transparent);
+    --swatch-plum: #d368c1;
+    --swatch-plum-ink: #f794e4;
+    --swatch-plum-tint: color-mix(in srgb, var(--swatch-plum) var(--swatch-tint-share), transparent);
+    --swatch-slate: #8c97a6;
+    --swatch-slate-ink: #b1bdcc;
+    --swatch-slate-tint: color-mix(in srgb, var(--swatch-slate) var(--swatch-tint-share), transparent);
     /* A patch's two tints and the stronger wash behind their line numbers,
        mixed from the two status colours, so a colourway that recolours those
        recolours a diff with them. */
@@ -717,6 +764,33 @@
     --bad: #c2452e;
     --ok: #2f9e44;
     --warn: #b7791f;
+    --swatch-tint-share: 14%;
+    --swatch-rose: #c64563;
+    --swatch-rose-ink: #891739;
+    --swatch-ember: #c74d23;
+    --swatch-ember-ink: #852802;
+    --swatch-amber: #a76a07;
+    --swatch-amber-ink: #6a4203;
+    --swatch-sun: #8e7806;
+    --swatch-sun-ink: #5a4b03;
+    --swatch-lime: #668700;
+    --swatch-lime-ink: #3f5500;
+    --swatch-moss: #229132;
+    --swatch-moss-ink: #015d15;
+    --swatch-jade: #058e72;
+    --swatch-jade-ink: #015a47;
+    --swatch-sky: #0986a6;
+    --swatch-sky-ink: #02556a;
+    --swatch-ocean: #2679d8;
+    --swatch-ocean-ink: #014a94;
+    --swatch-indigo: #656ad8;
+    --swatch-indigo-ink: #3d3d9a;
+    --swatch-violet: #8c5cc9;
+    --swatch-violet-ink: #5c308e;
+    --swatch-plum: #b14da1;
+    --swatch-plum-ink: #79226d;
+    --swatch-slate: #707a88;
+    --swatch-slate-ink: #434d5a;
     --bubu: #23262e;
     --bubut: #f6f7f9;
     /* A popup's fill has to cover what it floats over, not merely tint it.

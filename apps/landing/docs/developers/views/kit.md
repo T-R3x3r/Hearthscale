@@ -106,14 +106,16 @@ esbuild bundles the view without type-checking it. Install TypeScript and the Re
 | -------------- | ------------------------------------------------------------------------------------------ |
 | Actions        | `Button`, `IconButton`                                                                     |
 | Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                          |
-| Scrolling      | `OverlayScroll`                                                                            |
+| Scrolling      | `OverlayScroll`, `VirtualList`                                                             |
 | Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                    |
 | Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect` |
+| Pickers        | `DatePicker`, `DateGrid`, `TimePicker`, `SwatchPicker`, `Slider`                           |
 | Tabs           | `SettingsTabs`                                                                             |
-| Status         | `Chip`, `StatusWord`                                                                       |
+| Status         | `Chip`, `StatusWord`, `Meter`, `Kbd`, `PersonMark`                                         |
 | Text           | `PageTitle`, `Label`, `Mono`                                                               |
 | Menus and tips | `MenuSurface`, `MItem`, `MSub`, `MDivider`, `MSection`, `anchorFrom`, `useFloatingTips`    |
-| Dialogs        | `ShellConfirm`                                                                             |
+| Overlays       | `Popover`, `Toast`, `Lightbox`, `ShellConfirm`                                             |
+| Pictures       | `PictureCompare`                                                                           |
 | Icons          | `Icon`                                                                                     |
 
 Each component uses the same `hs-*` classes as its Hearthscale counterpart, so the same theme rules apply. `<Icon name="mail-line" size={16} />` draws the same icon as the class. Its `name` is typed: your editor completes every icon name, `side-wide` and `side-narrow` included, and refuses one that does not exist.
@@ -130,6 +132,72 @@ A `MenuSurface` without `keyboard` closes when the pointer leaves its safe area.
 - A row opens its submenu only when no other row in that menu has one open.
 
 A `MenuSurface` with `keyboard` takes keyboard focus. Use the arrow keys, Home and End to move between rows. It closes on Escape or Tab, when the window loses focus, or when the user clicks outside both the menu and its trigger.
+
+## Show dates and times {#dates}
+
+`DatePicker`, `DateGrid` and `TimePicker` take the user's locale from the host context. It sets the names, the order of the day and month, the first day of the week and the hour cycle:
+
+```tsx
+const locale = app.getHostContext()?.locale ?? navigator.language;
+
+<DatePicker label="Start date" locale={locale} value={day} onChange={setDay} />
+<TimePicker label="Start time" locale={locale} value={time} onChange={setTime} step={15} />
+```
+
+A day is a `YYYY-MM-DD` string and a time an `HH:MM` string on the 24-hour clock. Neither carries a time zone, so convert them in your own code. `DateGrid` is the month grid alone, for a sidebar. Give `min` and `max` to limit the days the user can pick.
+
+## Colour items by category {#category-colours}
+
+The kit has a palette of thirteen colours for things a user sorts by colour, such as calendars and labels: `rose`, `ember`, `amber`, `sun`, `lime`, `moss`, `jade`, `sky`, `ocean`, `indigo`, `violet`, `plum` and `slate`. Each colour has a light and a dark value, and `SWATCHES` lists them in order.
+
+Set `data-swatch` on an element to give it and its contents three custom properties: `--swatch` (the colour), `--swatch-tint` (a soft fill of it) and `--swatch-ink` (text on that fill). Use the classes for the common cases:
+
+```html
+<div class="hs-tinted" data-swatch="ocean">Design review</div>
+<div class="hs-tinted" data-swatch="ocean" data-selected="true">Design review</div>
+<span data-swatch="plum"><span class="hs-swatch-dot"></span>Dentist</span>
+```
+
+`hs-tinted` is a rounded block with the soft fill and the ink. With `data-selected` it is filled with the colour itself. `hs-swatch-dot` is the colour as a dot in a row of text. `SwatchPicker` lets the user pick a colour.
+
+## Show Markdown and rich text {#markdown-and-rich-text}
+
+The Markdown view and the rich text editor are separate entries of the package, because each brings large libraries:
+
+```tsx
+import { Markdown } from '@hearthscale/app-ui/markdown';
+import { RichTextEditor } from '@hearthscale/app-ui/editor';
+```
+
+`Markdown` draws GitHub-flavoured Markdown as Hearthscale's transcript does. A `mermaid` fence draws a diagram and a `vega-lite` fence a chart. Its `links` prop says what a link does:
+
+```tsx
+<Markdown links={{ open: (href) => app.openLink({ url: href }), file: () => null }}>
+  {text}
+</Markdown>
+```
+
+The diagram and chart libraries add several megabytes to your view's bundle.
+
+`RichTextEditor` is a page for the user to write on: headings, lists, task lists, quotes, code and links, built on [Tiptap](https://tiptap.dev). It reads and writes Markdown:
+
+```tsx
+<RichTextEditor
+  label="Notes"
+  placeholder="Write notes"
+  content={markdown}
+  onChange={(editor) => save(editor.getMarkdown())}
+  ref={editor}
+/>
+```
+
+`content` is read when the page opens. To change the page later, use the Tiptap editor you get through `ref`. Words a model wrote show in the muted ink: give them the `model` mark, or write them as `<span data-model>…</span>` in the Markdown. Text the user types never takes the mark. Pass your own Tiptap extensions in `extensions`.
+
+## Show a toast or a popover {#toasts-and-popovers}
+
+`Toast` shows a short line at the bottom of the view with at most one action, such as **Undo**. It closes after `duration` milliseconds, 6000 if you don't set it, and waits while the pointer or the focus is on it. Show one at a time.
+
+`Popover` opens a small panel beside an element, such as a form for one row. It takes the focus and keeps it inside, and it closes on Escape, on a click outside and when the window loses the focus. Mark the control that should take the focus first with `data-autofocus`.
 
 ## Preview a view outside Hearthscale {#previews-outside-hearthscale}
 

@@ -26,6 +26,14 @@
       "types": "./dist/kit.d.ts",
       "default": "./dist/kit.js"
     },
+    "./kit-markdown": {
+      "types": "./dist/kit-markdown.d.ts",
+      "default": "./dist/kit-markdown.js"
+    },
+    "./kit-editor": {
+      "types": "./dist/kit-editor.d.ts",
+      "default": "./dist/kit-editor.js"
+    },
     "./ui.css": "./dist/ui.css",
     "./view-host/*": "./dist/view-host/*"
   },
@@ -66,6 +74,9 @@
     "@paper-design/shaders-react": "0.0.80",
     "@tanstack/react-virtual": "3.14.14",
     "@tiptap/core": "^3.31.3",
+    "@tiptap/extension-list": "^3.31.3",
+    "@tiptap/extensions": "^3.31.3",
+    "@tiptap/markdown": "3.31.3",
     "@tiptap/pm": "^3.31.3",
     "@tiptap/react": "^3.31.3",
     "@tiptap/starter-kit": "^3.31.3",

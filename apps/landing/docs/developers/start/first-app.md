@@ -156,6 +156,8 @@ Hearthscale loads the module in a sandboxed frame and supplies the MCP Apps libr
 - `hearthscale/sessions/list` reads this app's conversations, allowed by `uses: ["sessions"]`.
 - The `hs-*` classes, Remix Icon and colour token follow the user's theme.
 
+This view uses the kit's classes directly. For a larger view, write it in React with the kit's components, such as buttons, dialogs, menus, pickers and lists, and bundle it. See [Use React components](/docs/developers/views/kit#draw-with-react).
+
 ## Link the app to the desktop {#link-it-to-the-desktop}
 
 From your app folder:

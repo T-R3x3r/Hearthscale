@@ -4,10 +4,11 @@ The types an app imports: its manifest, `app.json` (`Manifest`), what
 `backend.js` exports (`Backend`), what its
 tool bodies receive (`AppContext`, `ToolRun`), and the slots a view
 reserves for the shell's chat, composer, cards, live terminal and the
-tab's web page (`HostSlot`). The package carries no runtime: `hearthscale
-dev` and `hearthscale pack` bundle an import of `@hearthscale/app` as an
-empty module, so a backend ships nothing of the platform and imports only
-its types.
+tab's web page (`HostSlot`). The package carries no runtime for a
+backend: `hearthscale dev` and `hearthscale pack` bundle an import of
+`@hearthscale/app` as an empty module, so a backend ships nothing of the
+platform and imports only its types. `@hearthscale/app/view` is the one
+runtime part, which a view bundles.
 
 ```sh
 npm install --save-dev @hearthscale/app
@@ -30,12 +31,16 @@ as requests of its MCP Apps `App`, and hears the host's notifications
 `app.fallbackNotificationHandler`. `ViewHostContext` types the keys the host
 adds to the host context, and `ContentBlockMeta`, `ModelContextAnswer`,
 `MessageOptions`, `ResourceReadOptions`, `ResourceVersion` and
-`ResourcePath` the `_meta` of the standard messages. `ViewExtensionCall`
-types one call of an extension:
+`ResourcePath` the `_meta` of the standard messages. `extensionCall` of
+`@hearthscale/app/view` gives the typed call of the extensions
+(`ViewExtensionCall`):
 
-```js
-import { App, McpUiMessageResultSchema } from '@modelcontextprotocol/ext-apps';
-const call = (method, params) => app.request({ method, params }, McpUiMessageResultSchema);
+```ts
+import { App } from '@modelcontextprotocol/ext-apps';
+import { extensionCall } from '@hearthscale/app/view';
+
+const app = new App({ name: 'Inbox', version: '1.0.0' }, {});
+const call = extensionCall(app);
 const { sessions } = await call('hearthscale/sessions/list', {});
 ```
 

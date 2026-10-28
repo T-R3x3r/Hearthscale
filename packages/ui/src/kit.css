@@ -1,0 +1,465 @@
+/* The parts of the kit an app's view draws beside the shell's own: the
+   category colours, the slider, the popover, the toast, the date and time
+   pickers, the person mark, the long list, the picture compare and the
+   rich text editor. */
+
+/* An element of a category colour carries `data-swatch` with the colour's
+   name, which sets `--swatch` (the colour), `--swatch-tint` (its soft fill)
+   and `--swatch-ink` (text over that fill) for it and what it holds. */
+[data-swatch='rose'] {
+  --swatch: var(--swatch-rose);
+  --swatch-tint: var(--swatch-rose-tint);
+  --swatch-ink: var(--swatch-rose-ink);
+}
+[data-swatch='ember'] {
+  --swatch: var(--swatch-ember);
+  --swatch-tint: var(--swatch-ember-tint);
+  --swatch-ink: var(--swatch-ember-ink);
+}
+[data-swatch='amber'] {
+  --swatch: var(--swatch-amber);
+  --swatch-tint: var(--swatch-amber-tint);
+  --swatch-ink: var(--swatch-amber-ink);
+}
+[data-swatch='sun'] {
+  --swatch: var(--swatch-sun);
+  --swatch-tint: var(--swatch-sun-tint);
+  --swatch-ink: var(--swatch-sun-ink);
+}
+[data-swatch='lime'] {
+  --swatch: var(--swatch-lime);
+  --swatch-tint: var(--swatch-lime-tint);
+  --swatch-ink: var(--swatch-lime-ink);
+}
+[data-swatch='moss'] {
+  --swatch: var(--swatch-moss);
+  --swatch-tint: var(--swatch-moss-tint);
+  --swatch-ink: var(--swatch-moss-ink);
+}
+[data-swatch='jade'] {
+  --swatch: var(--swatch-jade);
+  --swatch-tint: var(--swatch-jade-tint);
+  --swatch-ink: var(--swatch-jade-ink);
+}
+[data-swatch='sky'] {
+  --swatch: var(--swatch-sky);
+  --swatch-tint: var(--swatch-sky-tint);
+  --swatch-ink: var(--swatch-sky-ink);
+}
+[data-swatch='ocean'] {
+  --swatch: var(--swatch-ocean);
+  --swatch-tint: var(--swatch-ocean-tint);
+  --swatch-ink: var(--swatch-ocean-ink);
+}
+[data-swatch='indigo'] {
+  --swatch: var(--swatch-indigo);
+  --swatch-tint: var(--swatch-indigo-tint);
+  --swatch-ink: var(--swatch-indigo-ink);
+}
+[data-swatch='violet'] {
+  --swatch: var(--swatch-violet);
+  --swatch-tint: var(--swatch-violet-tint);
+  --swatch-ink: var(--swatch-violet-ink);
+}
+[data-swatch='plum'] {
+  --swatch: var(--swatch-plum);
+  --swatch-tint: var(--swatch-plum-tint);
+  --swatch-ink: var(--swatch-plum-ink);
+}
+[data-swatch='slate'] {
+  --swatch: var(--swatch-slate);
+  --swatch-tint: var(--swatch-slate-tint);
+  --swatch-ink: var(--swatch-slate-ink);
+}
+
+/* An item of a category colour: a soft fill of the colour with its text
+   in the colour's ink; `data-selected` fills it with the colour itself. */
+.hs-tinted {
+  border-radius: var(--r-sm);
+  background: var(--swatch-tint);
+  color: var(--swatch-ink);
+}
+.hs-tinted[data-selected='true'] {
+  background: var(--swatch);
+  color: var(--swatch-fill-ink);
+}
+
+/* The colour of an item in a row of text. */
+.hs-swatch-dot {
+  flex: none;
+  width: calc(var(--space) * 2);
+  height: calc(var(--space) * 2);
+  border-radius: var(--r-round);
+  background: var(--swatch);
+}
+
+.hs-swatch-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 1.5);
+}
+.hs-swatch-choice {
+  width: calc(var(--space) * 5.5);
+  height: calc(var(--space) * 5.5);
+  padding: 0;
+  border: none;
+  border-radius: var(--r-round);
+  background: var(--swatch);
+  box-shadow: var(--shadow-swatch);
+  cursor: pointer;
+}
+.hs-swatch-choice[aria-checked='true'] {
+  box-shadow:
+    0 0 0 calc(var(--bw) * 2) var(--win),
+    0 0 0 calc(var(--bw) * 4) var(--swatch);
+}
+.hs-swatch-choice:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 calc(var(--bw) * 2) var(--win),
+    var(--focus);
+}
+
+.hs-slider {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.hs-slider > .hs-range {
+  flex: 1;
+  min-width: calc(var(--space) * 20);
+  width: auto;
+}
+.hs-slider > .hs-range:disabled {
+  opacity: var(--press-fade);
+}
+.hs-slider > .hs-range:disabled::-webkit-slider-thumb {
+  cursor: default;
+}
+.hs-slider-value {
+  flex: none;
+  min-width: calc(var(--space) * 9);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--mut);
+}
+
+.hs-popover {
+  position: absolute;
+  z-index: 40;
+  box-sizing: border-box;
+  padding: calc(var(--space) * 3);
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-card);
+  background: var(--plate-menu);
+  backdrop-filter: var(--blur-surface);
+  -webkit-backdrop-filter: var(--blur-surface);
+  box-shadow: var(--gloss-edge), var(--shadow-pop);
+  color: var(--text);
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  animation: hsPop var(--dur) var(--ease-out);
+}
+
+.hs-toast-place {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: calc(var(--space) * 4);
+  transform: translateX(-50%);
+  max-width: calc(100vw - var(--space) * 8);
+}
+.hs-toast {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+  padding: calc(var(--space) * 1.5) calc(var(--space) * 1.5) calc(var(--space) * 1.5)
+    calc(var(--space) * 3.5);
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-card);
+  background: var(--plate-menu);
+  backdrop-filter: var(--blur-surface);
+  -webkit-backdrop-filter: var(--blur-surface);
+  box-shadow: var(--gloss-edge), var(--shadow-pop);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  animation: hsToast var(--dur) var(--ease-out);
+}
+.hs-toast-text {
+  flex: 1;
+  min-width: 0;
+}
+@keyframes hsToast {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--space) * 2));
+  }
+}
+
+.hs-picker-field {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  min-width: calc(var(--space) * 30);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.hs-picker-field[data-empty='true'] {
+  color: var(--dim);
+}
+.hs-picker-field:disabled {
+  opacity: var(--press-fade);
+  cursor: default;
+}
+
+.hs-date-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  width: max-content;
+  font-size: var(--fs-sm);
+}
+.hs-date-grid-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space);
+}
+.hs-date-grid-month {
+  flex: 1;
+  padding-left: var(--space);
+  font-weight: var(--fw-semi);
+}
+.hs-date-grid-days {
+  display: grid;
+  grid-template-columns: repeat(7, calc(var(--space) * 8));
+  grid-auto-rows: calc(var(--space) * 8);
+}
+.hs-date-grid-row {
+  display: contents;
+}
+.hs-date-grid-weekday {
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-cap);
+  color: var(--dim);
+}
+.hs-date-grid-day {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-round);
+  background: none;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  cursor: pointer;
+}
+.hs-date-grid-day:hover {
+  background: var(--hov);
+}
+.hs-date-grid-day[data-outside='true'] {
+  color: var(--dim);
+}
+.hs-date-grid-day[data-today='true'] {
+  color: var(--accent);
+  font-weight: var(--fw-semi);
+}
+.hs-date-grid-day[aria-selected='true'] {
+  background: var(--selection);
+  color: var(--selection-ink);
+  font-weight: var(--fw-semi);
+}
+.hs-date-grid-day:disabled {
+  color: var(--dim);
+  opacity: var(--press-fade);
+  cursor: default;
+}
+.hs-date-grid-day:disabled:hover {
+  background: none;
+}
+.hs-date-grid-day:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.hs-person-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  width: calc(var(--space) * 6);
+  height: calc(var(--space) * 6);
+  border-radius: var(--r-round);
+  background: var(--swatch-tint);
+  color: var(--swatch-ink);
+  font-size: var(--fs-cap);
+  font-weight: var(--fw-semi);
+  line-height: 1;
+  user-select: none;
+}
+.hs-person-mark[data-size='sm'] {
+  width: calc(var(--space) * 5);
+  height: calc(var(--space) * 5);
+  font-size: var(--fs-mono-xs);
+}
+.hs-person-mark[data-size='lg'] {
+  width: calc(var(--space) * 10);
+  height: calc(var(--space) * 10);
+  font-size: var(--fs-body);
+}
+.hs-person-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hs-virtual-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hs-virtual-list-rows {
+  position: relative;
+  width: 100%;
+}
+.hs-virtual-list-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.hs-picture-compare {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  user-select: none;
+  touch-action: none;
+}
+.hs-picture-compare img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+.hs-picture-compare-after {
+  position: absolute;
+  inset: 0;
+}
+.hs-picture-compare-after img {
+  height: 100%;
+  object-fit: cover;
+}
+.hs-picture-compare-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--space) * 6);
+  margin-left: calc(var(--space) * -3);
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  outline: none;
+}
+.hs-picture-compare-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: calc(var(--bw) * 2);
+  margin-left: calc(var(--bw) * -1);
+  background: var(--picture-ink);
+  box-shadow: var(--shadow-thumb);
+}
+.hs-picture-compare-knob {
+  position: relative;
+  width: calc(var(--space) * 5);
+  height: calc(var(--space) * 5);
+  border-radius: var(--r-round);
+  background: var(--picture-ink);
+  box-shadow: var(--shadow-thumb);
+}
+.hs-picture-compare-handle:focus-visible .hs-picture-compare-knob {
+  box-shadow: var(--focus);
+}
+.hs-picture-compare-name {
+  position: absolute;
+  top: calc(var(--space) * 2);
+  padding: calc(var(--space) * 0.5) calc(var(--space) * 1.5);
+  border-radius: var(--r-pill);
+  background: var(--scrim);
+  color: var(--scrim-ink);
+  font-size: var(--fs-cap);
+  pointer-events: none;
+}
+.hs-picture-compare-name[data-side='before'] {
+  left: calc(var(--space) * 2);
+}
+.hs-picture-compare-name[data-side='after'] {
+  right: calc(var(--space) * 2);
+}
+
+/* The rich text editor's page, which also wears `.hs-md`, the transcript's
+   prose: the person's words in the text colour, the model's in the muted
+   one, and a task list's boxes at the start of their lines. */
+.hs-rich-text {
+  outline: none;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.hs-rich-text [data-model] {
+  color: var(--mut);
+}
+.hs-rich-text pre {
+  margin: calc(var(--space) * 2.5) 0;
+  padding: calc(var(--space) * 3);
+  border-radius: var(--r-card);
+  background: var(--card);
+  overflow-x: auto;
+}
+.hs-rich-text pre code {
+  padding: 0;
+  background: none;
+}
+.hs-rich-text ul[data-type='taskList'] {
+  padding-left: 0;
+  list-style: none;
+}
+.hs-rich-text ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--space) * 2);
+}
+.hs-rich-text ul[data-type='taskList'] > li > label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: calc(1em * var(--lh-body));
+}
+.hs-rich-text ul[data-type='taskList'] > li > label input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.hs-rich-text ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+.hs-rich-text li[data-checked='true'] > div {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.hs-rich-text .is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--dim);
+  pointer-events: none;
+}

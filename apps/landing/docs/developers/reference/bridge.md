@@ -22,7 +22,9 @@ extension fields that a narrower result schema would discard. Refusals reject
 with `McpError`; display its reason after the `MCP error <code>:` prefix.
 
 Types are in `@hearthscale/app`: `ViewHostMethods`, `ViewExtensionMethods`,
-`ViewExtensionCall`, `ViewExtensionNotification` and `ViewHostContext`.
+`ViewExtensionCall`, `ViewExtensionNotification` and `ViewHostContext`. In a
+view you bundle, `extensionCall(app)` from `@hearthscale/app/view` gives the
+same `call`, typed: each method's params in, its result out.
 **Click** below means a recent click or key press inside the view is required.
 
 ## Standard requests and host context {#what-the-host-offers}

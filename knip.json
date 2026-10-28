@@ -31,17 +31,31 @@
       "project": ["src/**/*.{ts,tsx}"]
     },
     "packages/ui": {
-      "entry": ["src/{index,shaders,server,docs,kit}.ts", "scripts/*.mjs"],
+      "entry": ["src/{index,shaders,server,docs,kit,kit-markdown,kit-editor}.ts", "scripts/*.mjs"],
       "project": ["src/**/*.{ts,tsx,css}", "scripts/*.mjs"],
       // Loaded through a `createRequire` the analysis cannot follow.
       "ignoreDependencies": ["simple-icons"]
     },
     "packages/app-ui": {
-      "entry": ["src/index.ts", "scripts/*.mjs"],
+      "entry": ["src/{index,markdown,editor}.ts", "scripts/*.mjs"],
       "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs"],
       // Imported by the parts of the design system that the build bundles
-      // into `dist/index.js`, which leaves it to the app.
-      "ignoreDependencies": ["@floating-ui/dom"]
+      // into `dist/`, which leaves them to the app.
+      "ignoreDependencies": [
+        "@floating-ui/dom",
+        "@tanstack/react-virtual",
+        "@tiptap/extension-list",
+        "@tiptap/extensions",
+        "@tiptap/react",
+        "@tiptap/starter-kit",
+        "dompurify",
+        "mermaid",
+        "react-markdown",
+        "remark-gfm",
+        "vega",
+        "vega-interpreter",
+        "vega-lite"
+      ]
     },
     "packages/contract": {
       "project": ["src/**/*.ts"]
@@ -50,7 +64,8 @@
       "project": ["src/**/*.ts"]
     },
     "packages/app": {
-      "project": ["src/**/*.ts"]
+      "entry": ["src/{index,call}.ts", "scripts/*.mjs"],
+      "project": ["src/**/*.ts", "scripts/*.mjs"]
     },
     "packages/db": {
       "entry": ["src/index.ts"],

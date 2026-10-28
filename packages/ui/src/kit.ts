@@ -2,7 +2,9 @@
  * The parts of the design system an app's view draws, published by
  * `@hearthscale/app-ui`. Each draws the `hs-*` classes of the stylesheet
  * the host loads into every view, and none needs `ThemeRoot`: a view's
- * document is the theme root.
+ * document is the theme root. The Markdown view and the rich text editor,
+ * which carry large libraries, are entries of their own: `kit-markdown`
+ * and `kit-editor`.
  */
 export {
   Button,
@@ -47,3 +49,25 @@ export {
 } from './ShellMenu.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
 export { OverlayScroll, type OverlayScrollProps } from './OverlayScroll.js';
+export { Kbd } from './Kbd.js';
+export { Meter, type MeterProps } from './Meter.js';
+export { Lightbox, type LightboxItem, type LightboxProps } from './Lightbox.js';
+export { Slider, type SliderProps } from './Slider.js';
+export { Popover, type PopoverPlacement, type PopoverProps } from './Popover.js';
+export { Toast, type ToastProps } from './Toast.js';
+export {
+  DateGrid,
+  DatePicker,
+  type DateGridProps,
+  type DatePickerProps,
+  type PlainDate,
+} from './DatePicker.js';
+export { TimePicker, type PlainTime, type TimePickerProps } from './TimePicker.js';
+export { SWATCHES, SwatchPicker, type Swatch, type SwatchPickerProps } from './SwatchPicker.js';
+export { PersonMark, type PersonMarkProps } from './PersonMark.js';
+export { VirtualList, type VirtualListHandle, type VirtualListProps } from './VirtualList.js';
+export {
+  PictureCompare,
+  type ComparedPicture,
+  type PictureCompareProps,
+} from './PictureCompare.js';

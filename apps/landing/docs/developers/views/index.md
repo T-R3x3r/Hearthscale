@@ -115,6 +115,11 @@ five seconds:
 Other requests, including `ui/message` with `send: false`, need no click.
 Browser activation cannot be faked by view code.
 
+So a view cannot refresh data from the network on its own. Let the backend
+fetch it, on a [trigger](/docs/developers/apps/triggers) or in a service
+backend, and keep it; the view reads what the backend kept with a read-only
+tool.
+
 ## Call a tool from a view {#tools}
 
 ```javascript
