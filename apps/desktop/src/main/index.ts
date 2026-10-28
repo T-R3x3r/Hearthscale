@@ -656,7 +656,7 @@ async function start(): Promise<void> {
         return;
       }
       if (typeof notice.notice === 'string') {
-        console.log(`notify: button ${index} pressed, calling the app`);
+        console.log(`notify: button ${index} of ${notice.notice} pressed, calling the app`);
         void daemon
           .windowClient()
           ?.notices.press(notice.notice, index)

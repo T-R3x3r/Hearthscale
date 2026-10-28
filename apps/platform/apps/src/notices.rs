@@ -50,14 +50,18 @@ impl Notices {
         notice
     }
 
-    /// The app and the id of a notice's button that calls the app.
+    /// The app and the id of a notice's button that calls the app. A notice
+    /// answers one press: the press takes it, so a second report of the
+    /// same press calls nothing.
     fn call(&self, notice: &str, index: usize) -> Option<(String, String)> {
-        let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
-        let kept = shown.iter().find(|s| s.notice == notice)?;
-        match kept.actions.get(index)? {
-            NoticeAction::Call { id, .. } => Some((kept.app.clone(), id.clone())),
-            NoticeAction::Link { .. } => None,
-        }
+        let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = shown.iter().position(|s| s.notice == notice)?;
+        let NoticeAction::Call { id, .. } = shown[at].actions.get(index)? else {
+            return None;
+        };
+        let id = id.clone();
+        let kept = shown.remove(at)?;
+        Some((kept.app, id))
     }
 }
 
