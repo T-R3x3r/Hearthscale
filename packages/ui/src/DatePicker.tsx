@@ -70,8 +70,8 @@ const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -
  * A month of days to choose one from, with the month's name and steps to
  * the month before and after. Today is marked and the chosen day filled.
  * The arrow keys move a day or a week, Home and End to the ends of the
- * week, Page Up and Page Down a month (with Shift a year), and Enter
- * chooses.
+ * week, Page Up and Page Down a month (with Shift a year), never past the
+ * first or the last day that can be chosen, and Enter chooses.
  * @category Forms
  */
 export function DateGrid({ value, onChange, locale, min, max }: DateGridProps) {
@@ -125,7 +125,7 @@ export function DateGrid({ value, onChange, locale, min, max }: DateGridProps) {
     if (next === null) return;
     event.preventDefault();
     keyed.current = true;
-    setFocus(next);
+    setFocus(min && next < min ? min : max && next > max ? max : next);
   };
 
   return (

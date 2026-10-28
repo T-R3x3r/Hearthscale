@@ -950,7 +950,7 @@ test('a model with vision gets the pixels on the newest two user turns, then its
   assert.match(
     contentText(oldest.content),
     new RegExp(
-      `^Look\\.\\n\\[picture "dot\\.png", described by ${card.id.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\]\\n<untrusted nonce="[0-9a-f]{12}" source="picture dot\\.png">\\nA single dark dot\\.\\n</untrusted>`,
+      `^Look\\.\\n\\[picture "dot\\.png", described by ${card.id.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\]\\n<untrusted nonce="[0-9a-f]{12}" source="picture dot\\.png">\\nA single dark dot\\.\\n</untrusted nonce="[0-9a-f]{12}">`,
     ),
   );
 });

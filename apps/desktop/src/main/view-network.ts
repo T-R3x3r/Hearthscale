@@ -10,8 +10,8 @@
  * differ and the view does not reach into its proxy. Both answers carry
  * the view's content
  * security policy as a header: the daemon's origin for scripts, styles,
- * pictures, fonts and media, WebAssembly, workers from `blob:`, and the
- * hosts its app declares; the proxy frames only its view's origin. A
+ * pictures, fonts and media, the app's own assets for its fetches,
+ * WebAssembly, workers from `blob:`, and the hosts its app declares; the proxy frames only its view's origin. A
  * request filter on every session that frames views is the enforcement
  * that holds whatever policy a document carries: a request from inside a
  * view reaches the pages of its own app, the daemon's origin for those
@@ -123,7 +123,7 @@ function sourcesFor(policy: ViewPolicy, type: string): string[] {
 }
 
 /** The daemon's address of an app's own package files, which its views
- *  fetch and load workers from. */
+ *  fetch and stream. */
 function assetsOf(daemon: string, app: string): string {
   return `${daemon}/apps/${app}/ui/assets/`;
 }
@@ -142,7 +142,7 @@ function policyHeader(daemon: string, app: string, policy: ViewPolicy): string {
     `font-src ${daemon} data: ${resources}`,
     `media-src ${daemon} data: blob: ${resources}`,
     `connect-src ${assets} ${policy.connectDomains.join(' ')}`,
-    `worker-src blob: ${assets}`,
+    'worker-src blob:',
     `frame-src ${listed(policy.frameDomains)}`,
     "form-action 'none'",
   ]
@@ -266,9 +266,9 @@ export class ViewNetwork {
 
   /** Whether a request may go: anything of a frame outside a view, and
    *  from inside one the pages of its own app, the daemon's resources, its
-   *  app's own assets by any request and the declared hosts. A request of no frame goes as the window's own
-   *  navigation, and over the network on to its headers, which name its
-   *  origin. */
+   *  app's own assets by any request but a frame's, and the declared
+   *  hosts. A request of no frame goes as the window's own navigation, and
+   *  over the network on to its headers, which name its origin. */
   private admits(details: OnBeforeRequestListenerDetails): boolean {
     if (!details.frame) {
       if (details.resourceType === 'mainFrame') {
@@ -285,7 +285,7 @@ export class ViewNetwork {
     if (url.origin === daemon) {
       return (
         (FROM_DAEMON.has(details.resourceType) && OPEN_ROUTES.test(url.pathname)) ||
-        url.href.startsWith(assetsOf(daemon, view.app))
+        (details.resourceType !== 'subFrame' && url.href.startsWith(assetsOf(daemon, view.app)))
       );
     }
     const sources = sourcesFor(this.reach(view.app, view.view), details.resourceType);

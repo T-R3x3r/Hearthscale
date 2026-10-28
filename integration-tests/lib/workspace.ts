@@ -113,10 +113,10 @@ export function lastUser(request: ChatRequest): string {
 export function fencedBlocks(text: string, source: string): string[] {
   const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(
-    `<untrusted nonce="[0-9a-f]{12}" source="${escaped}">\\n([\\s\\S]*?)\\n</untrusted>`,
+    `<untrusted nonce="([0-9a-f]{12})" source="${escaped}">\\n([\\s\\S]*?)\\n</untrusted nonce="\\1">`,
     'g',
   );
-  return [...text.matchAll(pattern)].map((m) => m[1]!);
+  return [...text.matchAll(pattern)].map((m) => m[2]!);
 }
 
 /** Each tool call a turn's replies proposed, in the model's order, with

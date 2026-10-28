@@ -434,7 +434,6 @@ fn shape(body: &Value) -> Option<String> {
     None
 }
 
-/// A reason as the end of a sentence.
 /// Puts what a fence means at the head of the system message, or adds a
 /// system message that says it where the request has none.
 fn explain_fences(messages: &mut Vec<Value>) {
@@ -452,6 +451,7 @@ fn explain_fences(messages: &mut Vec<Value>) {
     }
 }
 
+/// A reason as the end of a sentence.
 fn ended(reason: &str) -> String {
     if reason.ends_with(['.', '!', '?']) {
         reason.to_string()

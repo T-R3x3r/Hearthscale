@@ -103,11 +103,13 @@ lasts, your backend reaches the host at once, private and local addresses
 included, and the next `ask` for the same host answers `true` without a card.
 The user can remove the grant in Settings.
 
-With `tls: true`, Hearthscale looks at the certificate the server presents on
-that port, 443 if you name none. If no authority the system trusts signed it,
-the card shows its SHA-256 fingerprint, and allowing the host trusts that
-certificate for it. When the server gets a new certificate, requests fail
-until you ask again and the user accepts the new one.
+Hearthscale reaches the host only after the user allows it. With `tls: true`,
+it then looks at the certificate the server presents on that port, 443 if you
+name none. If no authority the system trusts signed it, a second card shows
+its SHA-256 fingerprint, and allowing it trusts that certificate for the host;
+if the user refuses it, `ask` answers `false`. When the server gets a new
+certificate, requests fail until you ask again and the user accepts the new
+one.
 
 ## Keep the backend running (`lifetime`) {#services}
 

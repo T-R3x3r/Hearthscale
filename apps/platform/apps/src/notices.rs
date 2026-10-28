@@ -19,7 +19,8 @@ use toolkit::ids::random_hex;
 
 use crate::backends::Backends;
 
-/// The notices kept; an older notice's buttons call nothing.
+/// The notices kept of each app; an older notice of that app has buttons
+/// that call nothing, and one app's notices never push out another's.
 const KEPT: usize = 64;
 
 #[derive(Default)]
@@ -39,8 +40,10 @@ impl Notices {
     pub fn keep(&self, app: &str, actions: Vec<NoticeAction>) -> String {
         let notice = random_hex(8);
         let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
-        if shown.len() == KEPT {
-            shown.pop_front();
+        if shown.iter().filter(|s| s.app == app).count() == KEPT
+            && let Some(oldest) = shown.iter().position(|s| s.app == app)
+        {
+            shown.remove(oldest);
         }
         shown.push_back(Shown {
             notice: notice.clone(),

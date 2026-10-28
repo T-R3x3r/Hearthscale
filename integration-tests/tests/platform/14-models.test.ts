@@ -1257,6 +1257,7 @@ describe('jobs', () => {
       kind: 'embedding',
       app: 'job-app',
       card: 'ollama/embed-b:latest',
+      priority: 'interactive',
       status: 'completed',
       submittedAt,
     });
@@ -1273,7 +1274,13 @@ describe('jobs', () => {
     assert.equal(asset.text, '[[0.5,0.25],[1,0]]', 'the vectors in the order of the texts');
     assert.deepEqual(
       queued,
-      { kind: 'embedding', app: 'job-app', card: 'ollama/embed-b:latest', status: 'queued' },
+      {
+        kind: 'embedding',
+        app: 'job-app',
+        card: 'ollama/embed-b:latest',
+        priority: 'interactive',
+        status: 'queued',
+      },
       'the submit answers the job as submitted, queued',
     );
   });

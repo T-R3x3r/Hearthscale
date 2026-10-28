@@ -208,7 +208,8 @@ async fn loopback_host(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-/// Every answer may be read by any origin; a preflight is answered here.
+/// Every answer, its headers included, such as a file's `Content-Range`,
+/// may be read by any origin; a preflight is answered here.
 async fn cors(request: Request, next: Next) -> Response {
     let any = HeaderValue::from_static("*");
     if request.method() == Method::OPTIONS {
@@ -226,9 +227,9 @@ async fn cors(request: Request, next: Next) -> Response {
         return response;
     }
     let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, any);
+    let headers = response.headers_mut();
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, any.clone());
+    headers.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, any);
     response
 }
 

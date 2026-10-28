@@ -121,7 +121,7 @@ let scans: Promise<unknown> = Promise.resolve();
 /** The worker of one scan. Built, the worker module is a file Node runs.
  *  As TypeScript source under tsx, whose loader a worker does not
  *  inherit, it is loaded through tsx's `tsImport`. */
-function startWorker(input: ScanInput, heapMb: number): Worker {
+function startWorker(input: ScanInput & { scratch: string }, heapMb: number): Worker {
   const options = { workerData: input, resourceLimits: { maxOldGenerationSizeMb: heapMb } };
   if (import.meta.url.endsWith('.js')) {
     return new Worker(new URL('./scan-worker.js', import.meta.url), options);
@@ -134,7 +134,16 @@ function startWorker(input: ScanInput, heapMb: number): Worker {
   });
 }
 
-function scanInWorker(input: ScanInput): Promise<ScanResult> {
+async function scanInWorker(input: ScanInput): Promise<ScanResult> {
+  const scratch = await mkdtemp(join(tmpdir(), 'hearthscale-scan-'));
+  try {
+    return await scanInWorkerAt({ ...input, scratch });
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+function scanInWorkerAt(input: ScanInput & { scratch: string }): Promise<ScanResult> {
   const heapMb = scanHeapMb();
   return new Promise((resolve, reject) => {
     const worker = startWorker(input, heapMb);
@@ -196,19 +205,10 @@ class Findings {
   }
 }
 
-export async function scanAsset(input: ScanInput): Promise<ScanResult> {
-  const scratch = await mkdtemp(join(tmpdir(), 'hearthscale-scan-'));
-  try {
-    return await scanIn(scratch, input);
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
-}
-
-/** The scan with the asset downloaded into `scratch`, hashed as it
- *  arrives and read one entry at a time, so a package of any allowed size
- *  costs little memory. */
-async function scanIn(scratch: string, input: ScanInput): Promise<ScanResult> {
+/** The scan with the asset downloaded into `scratch`, a folder the
+ *  caller makes and removes, hashed as it arrives and read one entry at a
+ *  time, so a package of any allowed size costs little memory. */
+export async function scanAsset(scratch: string, input: ScanInput): Promise<ScanResult> {
   const f = new Findings();
   const { repo, release, asset, folder } = input;
   const tag = release.tag_name;
@@ -267,11 +267,7 @@ async function scanIn(scratch: string, input: ScanInput): Promise<ScanResult> {
   const has = (name: string) => names.has(name);
   f.pass('archive', `${archive.names.length} files, ${received} bytes, sha256 ${sha256}`);
 
-  const text = (name: string) => {
-    const bytes = archive.texts.get(name);
-    if (!bytes) throw new Error(`the scan reads ${name} as text and keeps no bytes of it`);
-    return Buffer.from(bytes).toString('utf8');
-  };
+  const text = async (name: string) => Buffer.from(await archive.read(name)).toString('utf8');
   const common = {
     url: asset.browser_download_url,
     sha256,
@@ -294,7 +290,7 @@ async function scanIn(scratch: string, input: ScanInput): Promise<ScanResult> {
 
   // ---- A theme ----------------------------------------------------------
   if (!has('app.json') && has('manifest.json')) {
-    const manifest = readTheme(f, text('manifest.json'), tag);
+    const manifest = readTheme(f, await text('manifest.json'), tag);
     if (!manifest) return { findings: f.list, passed: false, named: null, entry: null };
     const named = { id: manifest.id, kind: 'theme' as const };
     f.pass('manifest', 'the package is a theme: it holds manifest.json and no app.json');
@@ -305,7 +301,16 @@ async function scanIn(scratch: string, input: ScanInput): Promise<ScanResult> {
         `a theme unpacks to at most ${THEME_LIMITS.bytes} bytes in at most ${THEME_LIMITS.entries} files`,
       );
     }
-    for (const problem of checkThemeFiles(archive.names, text)) {
+    const sheets = new Map<string, string>();
+    for (const name of archive.names.filter((n) => n.endsWith('.css'))) {
+      sheets.set(name, await text(name));
+    }
+    const sheet = (name: string) => {
+      const read = sheets.get(name);
+      if (read === undefined) throw new Error(`${name} is not a sheet of the package`);
+      return read;
+    };
+    for (const problem of checkThemeFiles(archive.names, sheet)) {
       const m = /^([^:]+):(?:(\d+):)? (.*)$/.exec(problem)!;
       f.error('theme', m[3]!, m[1]!, m[2] ? Number(m[2]) : undefined);
     }
@@ -347,7 +352,7 @@ async function scanIn(scratch: string, input: ScanInput): Promise<ScanResult> {
     f.error('manifest', 'no app.json and no manifest.json at the archive root');
     return { findings: f.list, passed: false, named: null, entry: null };
   }
-  const manifest = readApp(f, text('app.json'), tag);
+  const manifest = readApp(f, await text('app.json'), tag);
   if (!manifest) return { findings: f.list, passed: false, named: null, entry: null };
   const kind = manifestKind(manifest);
   const named = { id: manifest.id, kind };
@@ -360,29 +365,24 @@ async function scanIn(scratch: string, input: ScanInput): Promise<ScanResult> {
     }
   }
 
-  const held: PackageFiles = {
-    names: archive.names,
-    read: async (name) => {
-      const bytes = archive.texts.get(name);
-      if (!bytes) throw new Error(`the scan keeps no bytes of ${name}`);
-      return bytes;
-    },
-  };
+  const held: PackageFiles = { names: archive.names, read: archive.read };
   for (const problem of packageProblems(manifest, held)) f.error('manifest', problem);
   const network = manifest.environment?.network ?? [];
   // Every host the package's code names, against which each host it
   // declares is weighed.
   const mentioned: Address[] = [];
   const scanned = (addresses: Address[]) => mentioned.push(...addresses);
-  if (has('backend.js')) scanned(checkBackend(f, text('backend.js'), network));
+  if (has('backend.js')) scanned(checkBackend(f, await text('backend.js'), network));
   for (const view of packagedViews(manifest)) {
-    if (has(view)) scanned(checkView(f, text(view), view, network));
+    if (has(view)) scanned(checkView(f, await text(view), view, network));
   }
   for (const server of manifest.mcp ?? []) {
     if ('url' in server) {
       f.pass('network', `talks to the MCP server at ${server.url}, a consent fact of its own`);
     } else if (has(server.entry)) {
-      scanned(checkMcpServer(f, text(server.entry), server.entry, network, kind === 'connector'));
+      scanned(
+        checkMcpServer(f, await text(server.entry), server.entry, network, kind === 'connector'),
+      );
     }
   }
   for (const surface of manifest.surfaces ?? []) {

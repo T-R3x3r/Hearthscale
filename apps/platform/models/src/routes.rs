@@ -105,7 +105,6 @@ fn unchanged(models: &Models, method: &Method, uri: &Uri, error: Error) -> Respo
     }
 }
 
-/// A string field that is set.
 /// The priority of a caller's request: a view's as its host states it
 /// from a press or a key inside the view, and a person's own surface's
 /// always interactive.
@@ -116,6 +115,7 @@ fn priority_of(caller: &Caller, body: &Value) -> Priority {
     }
 }
 
+/// A string field that is set.
 fn named<'a>(body: &'a Value, field: &str) -> Option<&'a str> {
     body.get(field)
         .and_then(Value::as_str)

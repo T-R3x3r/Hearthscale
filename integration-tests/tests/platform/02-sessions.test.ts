@@ -996,7 +996,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     assert.equal(layer('person'), 'Always answer in British English.');
     assert.match(
       layer('project'),
-      /^<untrusted nonce="[0-9a-f]{12}" source="project instructions, written by the person or found in AGENTS\.md">\nRun the tests before you answer\.\n<\/untrusted>$/,
+      /^<untrusted nonce="[0-9a-f]{12}" source="project instructions, written by the person or found in AGENTS\.md">\nRun the tests before you answer\.\n<\/untrusted nonce="[0-9a-f]{12}">$/,
     );
     for (const l of h.layers) {
       assert.equal(l.tokens, tokensOf(l.text), `the cost of the ${l.name} layer`);

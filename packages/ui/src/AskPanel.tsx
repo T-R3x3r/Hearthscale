@@ -224,7 +224,9 @@ export function askTitle(ask: Ask, appName: string): string {
         ? `Choose a ${facts.shape ?? 'folder'} for ${appName}?`
         : `Open a ${facts.shape ?? 'folder'} outside ${appName}’s reach?`;
     case 'net.host':
-      return `Let ${appName} reach ${facts.hosts?.[0] ?? 'a server'}?`;
+      return facts.certificate
+        ? `Trust the certificate of ${facts.hosts?.[0] ?? 'a server'}?`
+        : `Let ${appName} reach ${facts.hosts?.[0] ?? 'a server'}?`;
     case 'terminal':
       return 'Use your own shell?';
     case 'sandbox.violation':
@@ -270,17 +272,17 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         </>
       );
     case 'net.host':
-      return (
+      return facts.certificate ? (
+        <>
+          No authority your system trusts signed the certificate of{' '}
+          <Data>{facts.hosts?.[0] ?? ''}</Data>, which {appName} reaches for this:{' '}
+          {sentence(facts.purpose ?? '')} Allow only if the server shows this fingerprint:{' '}
+          <Data>{fingerprint(facts.certificate)}</Data>
+        </>
+      ) : (
         <>
           {appName} wants to reach <Data>{facts.hosts?.[0] ?? ''}</Data> for this:{' '}
           {sentence(facts.purpose ?? '')}
-          {facts.certificate && (
-            <>
-              {' '}
-              No authority your system trusts signed its certificate. Allow only if the server shows
-              this fingerprint: <Data>{fingerprint(facts.certificate)}</Data>
-            </>
-          )}
         </>
       );
     case 'terminal':

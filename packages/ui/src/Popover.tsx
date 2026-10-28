@@ -36,6 +36,11 @@ export interface PopoverProps {
   children: ReactNode;
 }
 
+/** The controls Tab moves between: the focusable ones, less those taken
+ *  out of the order. */
+const tabbable = (panel: HTMLElement) =>
+  [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((control) => control.tabIndex >= 0);
+
 const FOCUSABLE =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
@@ -99,7 +104,7 @@ export function Popover({
     const floating = panel.current!;
     (
       floating.querySelector<HTMLElement>('[data-autofocus]') ??
-      floating.querySelector<HTMLElement>(FOCUSABLE) ??
+      tabbable(floating)[0] ??
       floating
     ).focus();
     return () => {
@@ -143,7 +148,7 @@ export function Popover({
           return;
         }
         if (event.key !== 'Tab') return;
-        const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
+        const controls = tabbable(event.currentTarget);
         if (controls.length === 0) {
           event.preventDefault();
           return;

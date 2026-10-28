@@ -184,20 +184,26 @@ impl Capabilities {
             }
             // A tool the app does not offer reaches its own views alone
             // through the catalogue: no other app's agent sees it or
-            // attaches to it.
+            // attaches to it. One only a person's press starts stays so
+            // for the app itself, and no other app is shown it.
             for tool in manifest.tools.iter().flatten() {
-                if offered.contains(&&tool.name)
-                    || tool
-                        .visibility
-                        .as_ref()
-                        .is_some_and(|v| !v.contains(&ToolVisibility::App))
-                {
+                if offered.contains(&&tool.name) {
                     continue;
                 }
-                out.push(CapabilityEntry {
-                    visibility: Some(vec![ToolVisibility::App]),
-                    ..entry_of(tool, true)
-                });
+                let shown = tool.visibility.as_ref();
+                if shown.is_none_or(|v| v.contains(&ToolVisibility::App)) {
+                    out.push(CapabilityEntry {
+                        visibility: Some(vec![ToolVisibility::App]),
+                        ..entry_of(tool, true)
+                    });
+                } else if record.id == caller
+                    && shown.is_some_and(|v| v.contains(&ToolVisibility::Person))
+                {
+                    out.push(CapabilityEntry {
+                        visibility: Some(vec![ToolVisibility::Person]),
+                        ..entry_of(tool, true)
+                    });
+                }
             }
             let shown = if enabled {
                 CapabilityState::Available

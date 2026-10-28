@@ -159,7 +159,7 @@ pub fn op_hs_random_fill(#[buffer] out: &mut [u8]) -> Result<(), JsErrorBox> {
     getrandom::fill(out).map_err(|e| JsErrorBox::generic(e.to_string()))
 }
 
-/// A URL's parts in the order `URL_PARTS` of the server prelude names
+/// A URL's parts in the order `URL_PARTS` of the web prelude names
 /// them.
 fn parts(url: &Url) -> Vec<String> {
     vec![

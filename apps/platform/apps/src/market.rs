@@ -631,7 +631,10 @@ impl Market {
                 ));
             }
             self.emit(id, InstallPhase::Unpacking, None);
-            unpack(id, &part, &unpacked)?;
+            let (name, from, to) = (id.to_string(), part.clone(), unpacked.clone());
+            tokio::task::spawn_blocking(move || unpack(&name, &from, &to))
+                .await
+                .map_err(|e| e.to_string())??;
             let checked = check(&unpacked)?;
             swap(&unpacked, target, &aside, stop_first).await?;
             Ok(checked)
