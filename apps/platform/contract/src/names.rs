@@ -1,8 +1,9 @@
 //! The names the platform and every client on its computer agree on
 //! outside the session API: the product's folder in the system's per-user
 //! data, the platform's and the shared folders in it, the variable that
-//! moves the platform's, the discovery file, and the keychain entry of the
-//! bootstrap token. `emit` writes them into the TypeScript of
+//! moves the platform's, the discovery file, the keychain entry of the
+//! bootstrap token, and the names of the account providers Hearthscale
+//! names itself. `emit` writes them into the TypeScript of
 //! `packages/contract`. The Server's folder and its inference token are
 //! named by the inference half of that package.
 
@@ -37,5 +38,9 @@ pub fn all() -> Value {
         "discoveryFile": DISCOVERY_FILE,
         "platformService": PLATFORM_SERVICE,
         "bootstrapAccount": BOOTSTRAP_ACCOUNT,
+        "accountProviders": crate::accounts::PROVIDERS
+            .iter()
+            .map(|p| (p.id.clone(), Value::String(p.name.clone())))
+            .collect::<serde_json::Map<_, _>>(),
     })
 }

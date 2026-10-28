@@ -3,6 +3,7 @@
 //! TypeScript types are generated from them.
 
 pub mod account;
+pub mod accounts;
 pub mod app;
 pub mod asset;
 pub mod authority;

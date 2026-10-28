@@ -64,6 +64,7 @@ use jshost::servers::Servers;
 use jshost::surface::Surface;
 use jshost::tools::AppTools;
 use jshost::worker::{Worker, WorkerOptions};
+use mcp::accounts::{Accounts, AccountsOptions};
 use mcp::{AppLogins, AppLoginsOptions, MarketHooks, Mcp, McpOptions, PlatformTools};
 use models::{AppCatalogue, Models, ModelsOptions};
 use peers::Peers;
@@ -545,6 +546,17 @@ async fn boot(
         log: log.clone(),
     });
     let emit = events.clone();
+    let accounts = Accounts::new(AccountsOptions {
+        file: data_root.join("accounts.json"),
+        secrets: secrets.clone(),
+        catalogue: catalogue.clone(),
+        asks: asks.clone(),
+        grants: grants.clone(),
+        logins: logins.clone(),
+        relay: relay.clone(),
+        emit: Arc::new(move |event| emit.emit(event)),
+    });
+    let emit = events.clone();
     let mcp = Mcp::new(McpOptions {
         data_root: data_root.to_path_buf(),
         catalogue: catalogue.clone(),
@@ -563,6 +575,7 @@ async fn boot(
         fence: fence.clone(),
         servers: Servers::new(worker.clone(), relay.clone(), log.clone()),
         logins,
+        accounts: accounts.clone(),
         emit: Arc::new(move |event| emit.emit(event)),
     })
     .map_err(BootError::Failed)?;
@@ -696,7 +709,7 @@ async fn boot(
             readers: readers.clone(),
             surface: surface.clone(),
             workspace: workspaces.clone(),
-            logins: mcp.logins.clone(),
+            accounts,
             peers: peers.clone(),
             notices: notices.clone(),
             emit: Arc::new(move |event| emit.emit(event)),

@@ -16,6 +16,7 @@ use contract::app::{
 use serde_json::{Map, Value};
 use url::Url;
 
+use contract::accounts::{AccountFieldKind, AccountKind, PROVIDERS};
 use contract::catalogue::ManifestKind;
 
 use crate::issues::schema_issues;
@@ -299,6 +300,7 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
     }
     problems.extend(network_checks(m));
     problems.extend(mcp_checks(m));
+    problems.extend(account_checks(m));
     let permissions: Vec<&str> = m.permissions.iter().flatten().map(|p| p.as_str()).collect();
     problems.extend(twice(&permissions, "\"permissions\""));
     problems.extend(trigger_checks(m));
@@ -730,6 +732,105 @@ fn mcp_checks(m: &Manifest) -> Vec<String> {
         })
         .collect();
     problems.extend(twice(&keys, "\"mcp\""));
+    problems
+}
+
+/// Whether an OAuth scope is empty or holds a space.
+fn bad_scope(scope: &str) -> bool {
+    scope.is_empty() || scope.contains(char::is_whitespace)
+}
+
+/// The problems of the accounts an app uses and of the kinds of account a
+/// package adds: a kind Hearthscale names taken again, an id outside the
+/// package's own, one that reaches every host, an OAuth kind without its
+/// sign-in, a filled-in kind with no field the person must fill that names
+/// the account.
+fn account_checks(m: &Manifest) -> Vec<String> {
+    let mut problems = Vec::new();
+    let needs = m.accounts.as_deref().unwrap_or_default();
+    for need in needs {
+        let at = format!("\"accounts\" entry {}", need.provider);
+        if need.purpose.trim().is_empty() {
+            problems.push(format!("{at} names an empty \"purpose\""));
+        }
+        if need.scopes.iter().flatten().any(|s| bad_scope(s)) {
+            problems.push(format!("{at} names a scope that is empty or holds a space"));
+        }
+    }
+    let used: Vec<&str> = needs.iter().map(|n| n.provider.as_str()).collect();
+    problems.extend(twice(&used, "\"accounts\""));
+    let providers = m.providers.as_deref().unwrap_or_default();
+    for provider in providers {
+        let at = format!("\"providers\" entry {}", provider.id);
+        if PROVIDERS.iter().any(|own| own.id == provider.id) {
+            problems.push(format!(
+                "{at} takes the id of a kind of account Hearthscale names"
+            ));
+        }
+        if provider.id != m.id && !provider.id.starts_with(&format!("{}-", m.id)) {
+            problems.push(format!(
+                "{at} is neither the package's id nor an id that starts with \"{}-\"",
+                m.id
+            ));
+        }
+        if provider.hosts.iter().any(|h| h.0 == "*") {
+            problems.push(format!(
+                "{at} names \"*\" in \"hosts\", which covers every host"
+            ));
+        }
+        match provider.kind {
+            AccountKind::Oauth => {
+                if provider.fields.is_some() {
+                    problems.push(format!("{at} signs in with OAuth and names \"fields\""));
+                }
+                let Some(oauth) = &provider.oauth else {
+                    problems.push(format!("{at} signs in with OAuth and names no \"oauth\""));
+                    continue;
+                };
+                if oauth.client_id.trim().is_empty() {
+                    problems.push(format!("{at} names an empty \"oauth.clientId\""));
+                }
+                for endpoint in [
+                    Some(&oauth.issuer),
+                    Some(&oauth.authorization),
+                    Some(&oauth.token),
+                    oauth.revocation.as_ref(),
+                    Some(&oauth.userinfo),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if !reachable_url(endpoint) {
+                        problems.push(format!(
+                            "{at} names {endpoint}, which is not an https: address, nor an http: address on this computer"
+                        ));
+                    }
+                }
+                if oauth.scopes.iter().any(|s| bad_scope(s)) {
+                    problems.push(format!("{at} names a scope that is empty or holds a space"));
+                }
+            }
+            AccountKind::Fields => {
+                if provider.oauth.is_some() {
+                    problems.push(format!("{at} is filled in and names \"oauth\""));
+                }
+                let fields = provider.fields.as_deref().unwrap_or_default();
+                let named = fields
+                    .iter()
+                    .find(|f| f.kind == AccountFieldKind::Text)
+                    .is_some_and(|f| f.optional != Some(true));
+                if !named {
+                    problems.push(format!(
+                        "{at} names no \"text\" field first that the person must fill, which names the account"
+                    ));
+                }
+                let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+                problems.extend(twice(&names, &format!("{at} \"fields\"")));
+            }
+        }
+    }
+    let ids: Vec<&str> = providers.iter().map(|p| p.id.as_str()).collect();
+    problems.extend(twice(&ids, "\"providers\""));
     problems
 }
 

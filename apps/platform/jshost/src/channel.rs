@@ -62,7 +62,7 @@ use toolkit::paths::{in_one_file, is_inside, is_one_file, is_within, resolve, sa
 use url::Url;
 
 use crate::hosts::{Hosts, Running, RunningCall};
-use crate::logins::{LoginAsk, LoginCaller, Logins};
+use crate::logins::LoginAsk;
 use crate::surface::{Surface, Unanswered};
 use crate::worker::Isolate;
 
@@ -99,8 +99,8 @@ pub struct Deps {
     /// The windows' workspaces, where an app's own surface comes to the
     /// front beside the conversation of a call.
     pub workspace: Arc<dyn ports::workspace::Workspace>,
-    /// The apps' sign-ins to services of their own.
-    pub logins: Arc<dyn Logins>,
+    /// The person's accounts, attached to apps.
+    pub accounts: Arc<dyn crate::accounts::Accounts>,
     /// The rooms the apps are in.
     pub peers: Arc<Peers>,
     /// The notices the apps showed, whose buttons call them.
@@ -255,6 +255,15 @@ fn writes(call: Option<&RunningCall>, params: &Value) -> Result<(), String> {
         return Ok(());
     }
     mutating(call)
+}
+
+/// Refuses a request about accounts from an app whose manifest uses none.
+fn accounts_used(manifest: &Manifest) -> Result<(), String> {
+    if manifest.accounts.as_ref().is_some_and(|a| !a.is_empty()) {
+        Ok(())
+    } else {
+        Err(denied("the manifest uses no accounts"))
+    }
 }
 
 fn outbound(call: Option<&RunningCall>) -> Result<(), String> {
@@ -617,59 +626,6 @@ impl Hosts {
                     .map_err(|e| e.to_string())?;
                 Ok(Value::Null)
             }
-            "oauth.login" => {
-                needs(manifest, Uses::Oauth)?;
-                outbound(call)?;
-                let caller = LoginCaller {
-                    app: app.to_string(),
-                    name: manifest.name.clone(),
-                    hosts: self.network_of(app),
-                };
-                let signal = match call {
-                    Some(call) => call.signal.clone(),
-                    None => {
-                        let ended = CancellationToken::new();
-                        let ending = ended.clone();
-                        let isolate = running.isolate.ended();
-                        tokio::spawn(async move {
-                            isolate.await;
-                            ending.cancel();
-                        });
-                        ended
-                    }
-                };
-                let ask = CallAsk {
-                    hosts: self,
-                    app,
-                    call,
-                };
-                let login = deps.logins.login(caller, &params, &ask, signal);
-                let signed = match call {
-                    Some(call) => call.deadline.hold(login).await,
-                    None => login.await,
-                }?;
-                Ok(Value::Bool(signed))
-            }
-            "oauth.token" => {
-                needs(manifest, Uses::Oauth)?;
-                let issuer = str_of(&params, "issuer")?;
-                let token = deps.logins.token(app, &self.network_of(app), issuer).await;
-                Ok(token.map_or(Value::Null, Value::String))
-            }
-            "oauth.logout" => {
-                needs(manifest, Uses::Oauth)?;
-                let issuer = str_of(&params, "issuer")?;
-                let caller = LoginCaller {
-                    app: app.to_string(),
-                    name: manifest.name.clone(),
-                    hosts: self.network_of(app),
-                };
-                let words = deps
-                    .logins
-                    .logout(&caller, issuer, PrincipalRef::App { id: app.into() })
-                    .await;
-                Ok(words.map_or(Value::Null, Value::String))
-            }
             "events.emit" => self.events_emit(running, &params),
             "notify" => {
                 needs(manifest, Uses::Notifications)?;
@@ -757,6 +713,40 @@ impl Hosts {
                 serde_json::to_value(self.mounts_of(app)).map_err(|e| e.to_string())
             }
             "roots.request" => self.roots_request(running, &params, call).await,
+            "accounts.list" => {
+                accounts_used(manifest)?;
+                serde_json::to_value(deps.accounts.attached(app)?).map_err(|e| e.to_string())
+            }
+            "accounts.add" => {
+                accounts_used(manifest)?;
+                let Some(pressed) = call.filter(|c| c.flags.pressed) else {
+                    return Err(denied(
+                        "an account is asked for only inside a call a person's press started",
+                    ));
+                };
+                let ask = CallAsk {
+                    hosts: self,
+                    app,
+                    call,
+                };
+                let added = deps.accounts.add(
+                    app,
+                    str_of(&params, "provider")?,
+                    &ask,
+                    pressed.signal.clone(),
+                );
+                let added = pressed.deadline.hold(added).await?;
+                running.set_reach(self.reach_of(app));
+                serde_json::to_value(added).map_err(|e| e.to_string())
+            }
+            "accounts.credential" => {
+                accounts_used(manifest)?;
+                let credential = deps
+                    .accounts
+                    .credential(app, str_of(&params, "id")?)
+                    .await?;
+                serde_json::to_value(credential).map_err(|e| e.to_string())
+            }
             "net.ask" => self.net_ask(running, &params, call).await,
             "capabilities.search" => {
                 needs(manifest, Uses::Catalogue)?;
@@ -1245,11 +1235,8 @@ impl Hosts {
             "fs.remove" => {
                 writes(call, &params)?;
                 let target = in_mount(running, &params, true)?;
-                if str_of(&params, "path")
-                    .unwrap_or_default()
-                    .trim_matches(['.', '/', '\\'])
-                    .is_empty()
-                {
+                let mount = json!({ "root": str_of(&params, "root")? });
+                if in_mount(running, &mount, true)? == target {
                     return Err("a mount itself is not removed".into());
                 }
                 let recursive = params.get("recursive").and_then(Value::as_bool) == Some(true);

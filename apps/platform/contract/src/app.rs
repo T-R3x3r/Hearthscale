@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
+use crate::accounts::{AccountNeed, AccountProvider};
 use crate::backend::OAuthEndpoints;
 use crate::manifest::ChatIconRole;
 use crate::schema::JsNumber;
@@ -108,6 +109,11 @@ pub struct Manifest {
     /// The questions the app's backend raises from inside a tool call, by
     /// kind, each with the title its card shows: a sign-in, a handoff.
     pub asks: Option<Vec<AskDeclaration>>,
+    /// The person's accounts the app uses, by provider: the person
+    /// attaches each, and the app reads its credential, never its sign-in.
+    pub accounts: Option<Vec<AccountNeed>>,
+    /// Kinds of account the package adds to the ones Hearthscale names.
+    pub providers: Option<Vec<AccountProvider>>,
     /// The file formats the app's backend turns into text for the read
     /// tool, each an id and the extensions it claims.
     pub formats: Option<Vec<FormatDeclaration>>,
@@ -737,8 +743,7 @@ pub struct RemoteMcpServer {
 
 /// The sign-in of a remote MCP server that publishes no OAuth metadata, as
 /// its service documents it: the public client the service issued, its
-/// endpoints as `ctx.oauth.login` names them, and the scopes a sign-in asks
-/// for. With a device endpoint the person types a code at the service;
+/// endpoints, and the scopes a sign-in asks for. With a device endpoint the person types a code at the service;
 /// without one the browser comes back to this computer, which needs the
 /// authorization endpoint.
 #[skip_serializing_none]
@@ -940,8 +945,6 @@ pub enum Uses {
     Exec,
     #[serde(rename = "catalogue")]
     Catalogue,
-    #[serde(rename = "oauth")]
-    Oauth,
     #[serde(rename = "surface")]
     Surface,
     #[serde(rename = "store")]
@@ -1001,7 +1004,6 @@ impl Uses {
             Uses::NetAsk => "net.ask",
             Uses::Exec => "exec",
             Uses::Catalogue => "catalogue",
-            Uses::Oauth => "oauth",
             Uses::Surface => "surface",
             Uses::Store => "store",
             Uses::Db => "db",

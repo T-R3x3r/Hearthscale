@@ -694,6 +694,17 @@ impl KeptGrants {
         self.secrets.set(account, &text).map_err(|e| e.to_string())
     }
 
+    /// Whether the account holds no grant that serves: none at all, or one
+    /// past its lifetime with no refresh token.
+    pub fn lapsed(&self, account: &str) -> bool {
+        self.get(account).is_none_or(|grant| {
+            grant.refresh_token.is_none()
+                && grant
+                    .expires_in_ms
+                    .is_some_and(|lifetime| now_ms() as f64 > grant.issued_at.0 + lifetime.0)
+        })
+    }
+
     pub fn forget(&self, account: &str) {
         let _ = self.secrets.delete(account);
     }

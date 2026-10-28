@@ -35,7 +35,7 @@ use contract::principal::PrincipalRef;
 use fence::Fence;
 use fence::relay::Reach;
 use jshost::channel::AppCard;
-use jshost::logins::{LoginAsk, LoginCaller, Logins};
+use jshost::logins::{LoginAsk, LoginCaller};
 use jshost::servers::{ServerSpec, Servers};
 use ports::policy::{OutsideCard, Resolution};
 use ports::tools::RemoteRun;
@@ -123,9 +123,9 @@ fn servers_in(tools: &[(LiveTool, String)]) -> Vec<String> {
 }
 
 /// A sign-in card of an app's server, raised outside any conversation.
-struct OutsideAsk {
-    asks: Arc<Asks>,
-    app: String,
+pub(crate) struct OutsideAsk {
+    pub(crate) asks: Arc<Asks>,
+    pub(crate) app: String,
 }
 
 impl LoginAsk for OutsideAsk {
@@ -347,7 +347,7 @@ impl AppServers {
                 Box::pin(async move {
                     let signed_in = signed_in?;
                     logins
-                        .token(&app, &signed_in.hosts, &signed_in.issuer)
+                        .access_token(&app, &signed_in.hosts, &signed_in.issuer)
                         .await
                 })
             }),
@@ -755,7 +755,7 @@ impl AppServers {
             let signed = self
                 .options
                 .logins
-                .login(caller, &params, &ask, CancellationToken::new())
+                .sign_in(caller, &params, &ask, CancellationToken::new())
                 .await?;
             if !signed {
                 every = false;

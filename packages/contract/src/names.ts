@@ -13,4 +13,11 @@ export const PLATFORM_NAMES = {
   discoveryFile: 'hearthp.json',
   platformService: 'hearthscale-platform',
   bootstrapAccount: 'bootstrap',
+  accountProviders: {
+    'mail-server': 'Mail server',
+    'calendar-server': 'Calendar server',
+    icloud: 'iCloud',
+    fastmail: 'Fastmail',
+    yahoo: 'Yahoo',
+  },
 } as const;

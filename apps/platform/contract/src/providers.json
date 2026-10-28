@@ -1,0 +1,66 @@
+[
+  {
+    "id": "mail-server",
+    "name": "Mail server",
+    "kind": "fields",
+    "fields": [
+      { "name": "address", "label": "Email address", "kind": "text" },
+      { "name": "password", "label": "Password", "kind": "secret" },
+      { "name": "imap", "label": "Incoming server (IMAP)", "kind": "host" },
+      { "name": "smtp", "label": "Outgoing server (SMTP)", "kind": "host" },
+      {
+        "name": "username",
+        "label": "User name, if not the address",
+        "kind": "text",
+        "optional": true
+      }
+    ],
+    "hosts": []
+  },
+  {
+    "id": "calendar-server",
+    "name": "Calendar server",
+    "kind": "fields",
+    "fields": [
+      { "name": "username", "label": "User name", "kind": "text" },
+      { "name": "password", "label": "Password", "kind": "secret" },
+      { "name": "url", "label": "Server address", "kind": "url" }
+    ],
+    "hosts": []
+  },
+  {
+    "id": "icloud",
+    "name": "iCloud",
+    "kind": "fields",
+    "fields": [
+      { "name": "address", "label": "Apple Account email", "kind": "text" },
+      { "name": "password", "label": "App-specific password", "kind": "secret" }
+    ],
+    "hosts": ["imap.mail.me.com:993", "smtp.mail.me.com:587", "*.icloud.com"]
+  },
+  {
+    "id": "fastmail",
+    "name": "Fastmail",
+    "kind": "fields",
+    "fields": [
+      { "name": "address", "label": "Email address", "kind": "text" },
+      { "name": "password", "label": "App password", "kind": "secret" }
+    ],
+    "hosts": [
+      "imap.fastmail.com:993",
+      "smtp.fastmail.com:465",
+      "caldav.fastmail.com",
+      "carddav.fastmail.com"
+    ]
+  },
+  {
+    "id": "yahoo",
+    "name": "Yahoo",
+    "kind": "fields",
+    "fields": [
+      { "name": "address", "label": "Email address", "kind": "text" },
+      { "name": "password", "label": "App password", "kind": "secret" }
+    ],
+    "hosts": ["imap.mail.yahoo.com:993", "smtp.mail.yahoo.com:465", "caldav.calendar.yahoo.com"]
+  }
+]

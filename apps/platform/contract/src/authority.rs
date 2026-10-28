@@ -56,6 +56,9 @@ pub enum Right {
     Terminal,
     #[serde(rename = "reader")]
     Reader,
+    /// An account of the person's attached to an app, by its id.
+    #[serde(rename = "account")]
+    Account,
 }
 
 /// One durable allowance. `fs.write` implies `fs.read`. A grant with

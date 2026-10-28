@@ -368,7 +368,7 @@ export function AppPage({
       {app.state === 'enabled' && manifest.mcp && (
         <ServersSection app={app} busy={busy} act={act} />
       )}
-      {(manifest.uses?.includes('oauth') || manifest.mcp?.some((server) => 'url' in server)) && (
+      {manifest.mcp?.some((server) => 'url' in server) && (
         <SignInSection app={app} busy={busy} act={act} />
       )}
       {manifest.mcp?.some((server) => 'entry' in server && server.env?.length) && (

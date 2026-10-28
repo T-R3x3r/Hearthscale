@@ -204,43 +204,87 @@
     --swatch-fill-ink: #fff;
     --swatch-rose: #eb617e;
     --swatch-rose-ink: #fe9aaa;
-    --swatch-rose-tint: color-mix(in srgb, var(--swatch-rose) var(--swatch-tint-share), transparent);
+    --swatch-rose-tint: color-mix(
+      in srgb,
+      var(--swatch-rose) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-ember: #eb693f;
     --swatch-ember-ink: #fea082;
-    --swatch-ember-tint: color-mix(in srgb, var(--swatch-ember) var(--swatch-tint-share), transparent);
+    --swatch-ember-tint: color-mix(
+      in srgb,
+      var(--swatch-ember) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-amber: #ce8402;
     --swatch-amber-ink: #faa836;
-    --swatch-amber-tint: color-mix(in srgb, var(--swatch-amber) var(--swatch-tint-share), transparent);
+    --swatch-amber-tint: color-mix(
+      in srgb,
+      var(--swatch-amber) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-sun: #b09505;
     --swatch-sun-ink: #d9ba26;
     --swatch-sun-tint: color-mix(in srgb, var(--swatch-sun) var(--swatch-tint-share), transparent);
     --swatch-lime: #7fa707;
     --swatch-lime-ink: #a5cc54;
-    --swatch-lime-tint: color-mix(in srgb, var(--swatch-lime) var(--swatch-tint-share), transparent);
+    --swatch-lime-tint: color-mix(
+      in srgb,
+      var(--swatch-lime) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-moss: #42b14d;
     --swatch-moss-ink: #76d57b;
-    --swatch-moss-tint: color-mix(in srgb, var(--swatch-moss) var(--swatch-tint-share), transparent);
+    --swatch-moss-tint: color-mix(
+      in srgb,
+      var(--swatch-moss) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-jade: #08b08d;
     --swatch-jade-ink: #0edbb0;
-    --swatch-jade-tint: color-mix(in srgb, var(--swatch-jade) var(--swatch-tint-share), transparent);
+    --swatch-jade-tint: color-mix(
+      in srgb,
+      var(--swatch-jade) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-sky: #06a6cd;
     --swatch-sky-ink: #02d0ff;
     --swatch-sky-tint: color-mix(in srgb, var(--swatch-sky) var(--swatch-tint-share), transparent);
     --swatch-ocean: #4297fd;
     --swatch-ocean-ink: #8ebffe;
-    --swatch-ocean-tint: color-mix(in srgb, var(--swatch-ocean) var(--swatch-tint-share), transparent);
+    --swatch-ocean-tint: color-mix(
+      in srgb,
+      var(--swatch-ocean) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-indigo: #8087fd;
     --swatch-indigo-ink: #acb5ff;
-    --swatch-indigo-tint: color-mix(in srgb, var(--swatch-indigo) var(--swatch-tint-share), transparent);
+    --swatch-indigo-tint: color-mix(
+      in srgb,
+      var(--swatch-indigo) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-violet: #ab78ed;
     --swatch-violet-ink: #cba8fe;
-    --swatch-violet-tint: color-mix(in srgb, var(--swatch-violet) var(--swatch-tint-share), transparent);
+    --swatch-violet-tint: color-mix(
+      in srgb,
+      var(--swatch-violet) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-plum: #d368c1;
     --swatch-plum-ink: #f794e4;
-    --swatch-plum-tint: color-mix(in srgb, var(--swatch-plum) var(--swatch-tint-share), transparent);
+    --swatch-plum-tint: color-mix(
+      in srgb,
+      var(--swatch-plum) var(--swatch-tint-share),
+      transparent
+    );
     --swatch-slate: #8c97a6;
     --swatch-slate-ink: #b1bdcc;
-    --swatch-slate-tint: color-mix(in srgb, var(--swatch-slate) var(--swatch-tint-share), transparent);
+    --swatch-slate-tint: color-mix(
+      in srgb,
+      var(--swatch-slate) var(--swatch-tint-share),
+      transparent
+    );
     /* A patch's two tints and the stronger wash behind their line numbers,
        mixed from the two status colours, so a colourway that recolours those
        recolours a diff with them. */

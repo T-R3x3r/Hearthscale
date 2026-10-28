@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
+  AccountListing,
   AppLeftover,
   AppRecord,
   ConnectorInfo,
@@ -273,6 +274,7 @@ export function useSettingsIndex(
 ): { hits: SettingsHit[]; names: PageNames } {
   const overrides = useKeybindingOverrides();
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [accounts, setAccounts] = useState<AccountListing[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [skills, setSkills] = useState<SkillRow[]>([]);
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
@@ -281,6 +283,10 @@ export function useSettingsIndex(
     void client.connectors
       .list()
       .then(setConnectors)
+      .catch(() => {});
+    void client.accounts
+      .list()
+      .then(setAccounts)
       .catch(() => {});
     void client.grants
       .list()
@@ -306,6 +312,7 @@ export function useSettingsIndex(
       if (
         event.type === 'grant.changed' ||
         event.type === 'connector.changed' ||
+        event.type === 'accounts.changed' ||
         event.type === 'app.changed' ||
         event.type === 'provider.changed'
       ) {
@@ -335,6 +342,7 @@ export function useSettingsIndex(
     const names: GrantNames = {
       app: (id) => apps.find((a) => a.id === id)?.manifest.name ?? id,
       connector: (id) => connectors.find((c) => c.config.id === id)?.config.name ?? id,
+      account: (id) => accounts.find((a) => a.id === id)?.name ?? id,
     };
     const hits: SettingsHit[] = [
       ...CORE_PAGES.map((p) => ({ id: 'page', page: p.id, title: p.name })),
@@ -376,6 +384,13 @@ export function useSettingsIndex(
           ? `Attached to ${c.bindings.map((b) => names.app(b.app)).join(', ')}`
           : 'Not attached to any app',
         keywords: 'connector mcp tools',
+      })),
+      ...accounts.map((a) => ({
+        id: `account-${a.id}`,
+        page: 'connectors',
+        title: a.name,
+        sub: a.providerName,
+        keywords: 'account sign in password',
       })),
       ...skills.map((s) => ({
         id: 'page',
@@ -453,7 +468,18 @@ export function useSettingsIndex(
         skills: skills.map((s) => ({ owner: s.app ?? 'user', name: s.name, title: s.title })),
       },
     };
-  }, [folders, apps, connectors, grants, skills, providers, leftovers, overrides, fileDefaults]);
+  }, [
+    folders,
+    apps,
+    connectors,
+    accounts,
+    grants,
+    skills,
+    providers,
+    leftovers,
+    overrides,
+    fileDefaults,
+  ]);
 }
 
 export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {

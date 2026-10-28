@@ -107,7 +107,7 @@ headers.
 
 A server that refuses for want of a sign-in shows **Not signed in** under
 **Servers** on the app's settings page, and **Sign in** signs the app in
-through its own [sign-ins](/docs/developers/apps/sign-in): the server's
+to the server: the server's
 discovery names the issuer and its endpoints, or the entry's `oauth` names
 them for a server that publishes none, as a
 [connector's](/docs/developers/extensions/connectors#sign-in-to-a-server-with-oauth)

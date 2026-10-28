@@ -151,9 +151,10 @@ mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              an app's own `mcp` servers, with their sign-ins and the review
              of their changed tools in `app-servers.json`; the OAuth of the
              http connectors, from their discovery or their package's own
-             endpoints, and of the apps' sign-ins (`ctx.oauth`); the
+             endpoints, and of the person's OAuth accounts; the accounts
+             (`accounts.json`), attached to apps by `account` grants; the
              catalogue entries of their tools, the calls of them, their
-             `ui://` views, the routes under /connectors, /apps/login and
+             `ui://` views, the routes under /connectors, /accounts, /apps/login and
              /apps/:id/servers, and a server read once, outside any
              connection, for `hearthscale import`
 account/     the account link and the routes under /account: the state

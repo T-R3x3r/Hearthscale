@@ -1,9 +1,10 @@
-//! An app's sign-ins to online services of its own. The backend names the
-//! issuer and its own client; the daemon runs the grant, keeps the tokens
-//! in the apps' keychain under `app:<id>/login/<issuer>`, refreshes them
-//! past half their lifetime, and hands the backend only the access token.
+//! The sign-ins the platform runs for an app: those of its own remote MCP
+//! servers, kept in the apps' keychain under `app:<id>/login/<issuer>`, and
+//! those of the person's OAuth accounts for it, kept under the key the
+//! accounts name. The daemon runs the grant, keeps the tokens, refreshes
+//! them past half their lifetime, and hands out only the access token.
 //! Every request goes through the app's relay, and every endpoint must be a
-//! host the app may reach. A card names the page the person signs in at
+//! host the sign-in may reach. A card names the page the person signs in at
 //! and the scopes before anything opens. With the loopback grant, the
 //! window that answers the card opens the listener and the browser, and
 //! the daemon redeems the code with the verifier that never leaves it; with
@@ -32,8 +33,7 @@ use fence::hosts::{allows, bare, is_loopback_name};
 use fence::relay::{Reach, Relay};
 use indexmap::IndexMap;
 use jshost::channel::AppCard;
-use jshost::logins::{LoginAsk, LoginCaller, Logins};
-use ports::async_trait;
+use jshost::logins::{LoginAsk, LoginCaller};
 use ports::{Log, LogLevel};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
@@ -63,7 +63,7 @@ const PROTOCOL_PARAMS: [&str; 8] = [
     "resource",
 ];
 
-/// What a backend's `oauth.login` asks for, checked field by field.
+/// What a sign-in asks for, checked field by field.
 #[derive(Debug, Clone)]
 struct OAuthLogin {
     issuer: String,
@@ -74,6 +74,8 @@ struct OAuthLogin {
     endpoints: Option<Endpoints>,
     device: bool,
     params: Vec<(String, String)>,
+    /// The keychain account the grant is kept under.
+    kept_as: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -125,7 +127,7 @@ pub struct AppLoginsOptions {
 pub struct AppLogins {
     options: AppLoginsOptions,
     pending: Mutex<HashMap<String, Pending>>,
-    /// One sign-in at a time per app and issuer.
+    /// One sign-in at a time per keychain account.
     running: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     grants: Arc<KeptGrants>,
     me: Weak<AppLogins>,
@@ -214,8 +216,8 @@ fn address(value: Option<&Value>, name: &str) -> Result<String, String> {
     Ok(text.to_string())
 }
 
-/// The request as the backend sent it, checked field by field.
-fn parse_login(raw: &Value) -> Result<OAuthLogin, String> {
+/// The request as its caller built it, checked field by field.
+fn parse_login(raw: &Value, kept_as: impl FnOnce(&str) -> String) -> Result<OAuthLogin, String> {
     let Some(p) = raw.as_object() else {
         return Err("params is an object".into());
     };
@@ -261,7 +263,10 @@ fn parse_login(raw: &Value) -> Result<OAuthLogin, String> {
                 Some(v) => Some(address(Some(v), "endpoints.device")?),
             },
             registration: None,
-            revocation: None,
+            revocation: match e.get("revocation") {
+                None => None,
+                Some(v) => Some(address(Some(v), "endpoints.revocation")?),
+            },
         }),
         Some(_) => return Err("\"endpoints\" is an object".into()),
     };
@@ -290,6 +295,7 @@ fn parse_login(raw: &Value) -> Result<OAuthLogin, String> {
         Some(_) => return Err("\"params\" maps names to strings".into()),
     };
     Ok(OAuthLogin {
+        kept_as: kept_as(&issuer),
         issuer,
         client_id,
         client_secret,
@@ -336,17 +342,45 @@ impl AppLogins {
     /// True once a token for the issuer covers the scopes: at once when one
     /// is held, else after the card and the grant. The signal ends the wait
     /// with false.
-    async fn sign_in(
+    pub async fn sign_in(
         &self,
         caller: LoginCaller,
         raw: &Value,
         ask: &dyn LoginAsk,
         signal: CancellationToken,
     ) -> Result<bool, String> {
-        let request = parse_login(raw)?;
-        let key = account(&caller.app, &request.issuer);
+        let request = parse_login(raw, |issuer| account(&caller.app, issuer))?;
+        self.sign_in_keyed(caller, request, ask, signal).await
+    }
+
+    /// A sign-in as `sign_in` makes it, its grant kept under `kept_as`, a
+    /// key no other sign-in waits on, rather than under the app and the
+    /// issuer: an OAuth account's sign-in for one app, which its caller
+    /// then keeps under the account.
+    pub async fn sign_in_as(
+        &self,
+        caller: LoginCaller,
+        raw: &Value,
+        kept_as: String,
+        ask: &dyn LoginAsk,
+        signal: CancellationToken,
+    ) -> Result<bool, String> {
+        let key = kept_as.clone();
+        let request = parse_login(raw, |_| kept_as)?;
+        let signed = self.sign_in_keyed(caller, request, ask, signal).await;
+        locked(&self.running).remove(&key);
+        signed
+    }
+
+    async fn sign_in_keyed(
+        &self,
+        caller: LoginCaller,
+        request: OAuthLogin,
+        ask: &dyn LoginAsk,
+        signal: CancellationToken,
+    ) -> Result<bool, String> {
         let one = locked(&self.running)
-            .entry(key)
+            .entry(request.kept_as.clone())
             .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
             .clone();
         let _held = tokio::select! {
@@ -361,16 +395,60 @@ impl AppLogins {
 
     /// The access token for the issuer, refreshed past half its lifetime;
     /// none when none is held or it expired beyond a refresh.
-    async fn access_token(&self, app: &str, hosts: &[String], issuer: &str) -> Option<String> {
+    pub async fn access_token(&self, app: &str, hosts: &[String], issuer: &str) -> Option<String> {
+        self.token_at(&account(app, issuer), app, hosts).await
+    }
+
+    /// The access token kept under a keychain account, refreshed through
+    /// the app's relay past half its lifetime; none when none is held or
+    /// it expired beyond a refresh.
+    pub async fn token_at(&self, key: &str, app: &str, hosts: &[String]) -> Option<String> {
         self.grants
-            .token(&account(app, issuer), self.via(app, hosts), self.noter(app))
+            .token(key, self.via(app, hosts), self.noter(app))
+            .await
+    }
+
+    /// Whether the keychain account holds no grant that serves.
+    pub fn lapsed(&self, key: &str) -> bool {
+        self.grants.lapsed(key)
+    }
+
+    /// Forgets the grant kept under a keychain account here alone; the
+    /// service keeps it.
+    pub fn drop_kept(&self, key: &str) {
+        self.grants.forget(key);
+    }
+
+    /// Keeps the grant held under one keychain account under another.
+    pub fn move_kept(&self, from: &str, to: &str) -> Result<(), String> {
+        let held = self
+            .grants
+            .get(from)
+            .ok_or_else(|| format!("no grant is kept under {from}"))?;
+        self.grants.keep(to, &held)?;
+        self.grants.forget(from);
+        Ok(())
+    }
+
+    /// Forgets the grant kept under a keychain account, revoked at its
+    /// service through the app's relay; the words when the service may
+    /// still hold the access.
+    pub async fn forget_at(
+        &self,
+        key: &str,
+        app: &str,
+        hosts: &[String],
+        service: &str,
+    ) -> Option<String> {
+        self.grants
+            .logout(key, &self.via(app, hosts), service)
             .await
     }
 
     /// Forgets the app's tokens for the issuer, revoked at the service where
     /// its metadata names a revocation endpoint; the answer is the words
     /// when the service may still hold the access.
-    async fn sign_out(
+    pub async fn sign_out(
         &self,
         caller: &LoginCaller,
         issuer: &str,
@@ -675,7 +753,7 @@ impl AppLogins {
     /// is still good. A second card for the scopes of the held sign-in
     /// cannot change the service's answer.
     async fn covered(&self, caller: &LoginCaller, request: &OAuthLogin) -> bool {
-        let Some(held) = self.grants.get(&account(&caller.app, &request.issuer)) else {
+        let Some(held) = self.grants.get(&request.kept_as) else {
             return false;
         };
         if request
@@ -695,7 +773,7 @@ impl AppLogins {
         {
             return false;
         }
-        self.access_token(&caller.app, &caller.hosts, &request.issuer)
+        self.token_at(&request.kept_as, &caller.app, &caller.hosts)
             .await
             .is_some()
     }
@@ -974,7 +1052,7 @@ impl AppLogins {
         extra.insert("scopes".into(), json!(granted_scopes(grant, &asked)));
         extra.insert("asked".into(), json!(asked));
         kept.extra = extra;
-        self.grants.keep(&account(app, &request.issuer), &kept)?;
+        self.grants.keep(&request.kept_as, &kept)?;
         self.append(
             by,
             AuthorityAct::AppLogin {
@@ -1033,26 +1111,5 @@ impl AppLogins {
                 })
             },
         )
-    }
-}
-
-#[async_trait]
-impl Logins for AppLogins {
-    async fn login(
-        &self,
-        caller: LoginCaller,
-        params: &Value,
-        ask: &dyn LoginAsk,
-        signal: CancellationToken,
-    ) -> Result<bool, String> {
-        self.sign_in(caller, params, ask, signal).await
-    }
-
-    async fn token(&self, app: &str, hosts: &[String], issuer: &str) -> Option<String> {
-        self.access_token(app, hosts, issuer).await
-    }
-
-    async fn logout(&self, caller: &LoginCaller, issuer: &str, by: PrincipalRef) -> Option<String> {
-        self.sign_out(caller, issuer, by).await
     }
 }

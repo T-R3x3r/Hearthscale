@@ -9,8 +9,9 @@
 //! is answered with the path the person picked, checked before the ask
 //! closes, and the caller receives the path. A question is answered with a
 //! choice or the person's own words, grants nothing, and stays out of the
-//! authority log. A form an MCP server asks for is answered with its
-//! values, which must fit the form's schema; it grants nothing either.
+//! authority log. A card with a form, an MCP server's or an account's, is
+//! answered with its values, which must fit the form's schema; it grants
+//! nothing either.
 //!
 //! A card outside every conversation, such as the link of a folder as an
 //! app, lives in memory only, so a restart drops it, and windows learn of
@@ -362,6 +363,20 @@ impl Asks {
         Ok(true)
     }
 
+    /// Ends a grant the person gave and logs it; answers whether one was
+    /// held.
+    pub fn revoke(&self, key: &GrantKey, by: PrincipalRef) -> Result<bool, authority::Error> {
+        let Some(ended) = self.options.grants.revoke(key)? else {
+            return Ok(false);
+        };
+        self.options
+            .authority
+            .append(by, AuthorityAct::GrantRevoked { grant: ended })
+            .map_err(|e| authority::Error::Failed(e.to_string()))?;
+        self.emit(PlatformEvent::GrantChanged);
+        Ok(true)
+    }
+
     /// Mints a grant in place of the one of the same principal, right,
     /// subject and session, which it ends first where it differs, as a
     /// host's grant with another certificate does.
@@ -463,7 +478,7 @@ impl Asks {
                 "a path answers a pick option only",
             )));
         }
-        let form = is_kind(&ask, CoreAskKind::Elicitation);
+        let form = ask.facts.schema.is_some();
         if answer.content.is_some() && !(form && answer.allow) {
             return Err(AnswerError::Refused(Refusal::new(
                 ErrorCode::Invalid,

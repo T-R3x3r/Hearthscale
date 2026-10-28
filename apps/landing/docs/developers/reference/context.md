@@ -92,28 +92,28 @@ otherwise. The backend restarts after active calls and folder requests finish;
 use the new mount on a later call. A single-file mount accepts `''`, `.` or
 the file's name as its path.
 
-## Assets, store, secrets and sign-in {#assets-and-state}
+## Assets, store, secrets and accounts {#assets-and-state}
 
-| Member                                                                               | Needs                      | What it does                                                                                                                 |
-| ------------------------------------------------------------------------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `ctx.assets.get(id, range?)`                                                         |                            | `{ bytes, mediaType }` of an asset that the app or one of its conversations holds, or a `{ offset, length }` slice.          |
-| `ctx.assets.put(bytes, mediaType, name?)`                                            |                            | Stores bytes or text and returns the asset id.                                                                               |
-| `ctx.assets.import(path, mediaType)`                                                 | `roots`                    | Copies a file out of a mount into the store.                                                                                 |
-| `ctx.assets.release(id)`                                                             |                            | Drops the app's reference to the asset.                                                                                      |
-| `ctx.store.get(key)`, `set`, `delete`                                                | `store`                    | The app's JSON values, which its views share. `null` for a key never set.                                                    |
-| `ctx.index.put(document)`, `remove(source)`                                          | `index`                    | The app's documents in the shared index. See [Search](/docs/developers/apps/search).                                         |
-| `ctx.index.search(query, limit?)`                                                    | `index`                    | The passages that best answer the query, best first; ten unless you pass `limit`.                                            |
-| `ctx.index.watch(path)`, `unwatch(path)`                                             | `index`                    | Keeps the text files at or under a mount path in the index.                                                                  |
-| `ctx.capture.start(source, options?)`, `stop(capture)`, `on('chunk' \| 'ended', fn)` | `capture.*`                | Sound or pictures of the user's computer. See [Capture](/docs/developers/apps/sensors).                                      |
-| `ctx.desktop.context()`, `watch()`, `unwatch()`, `on('change' \| 'ended', fn)`       | `desktop.context`          | What other programs show.                                                                                                    |
-| `ctx.desktop.type(text)`, `paste(text)`, `keys(keys)`                                | `desktop.actions`          | Types into the program in front.                                                                                             |
-| `ctx.overlay.show(note)`, `hide()`                                                   | `desktop.overlay`          | One note over other programs. See [Capture](/docs/developers/apps/sensors#overlay).                                          |
-| `ctx.triggers.on(name, fn)`                                                          | `triggers` in the manifest | Calls `fn` with the trigger's data. See [Triggers](/docs/developers/apps/triggers).                                          |
-| `ctx.handoff(request)`                                                               | `sessions`                 | One turn of an agent on what the app hands it. See [Hand off](/docs/developers/apps/triggers#handoff).                       |
-| `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)`                          | `secrets`                  | The keychain. `null` for a name never set.                                                                                   |
-| `ctx.oauth.login(request)`                                                           | `oauth`                    | Signs the user in to a service. Returns `true` once a token covers the scopes. See [Sign in](/docs/developers/apps/sign-in). |
-| `ctx.oauth.token(issuer)`                                                            | `oauth`                    | The access token, refreshed past half its lifetime. `null` when the app must sign in again.                                  |
-| `ctx.oauth.logout(issuer)`                                                           | `oauth`                    | Forgets the tokens, and revokes them where the issuer supports it. Returns a message when the service may still hold access. |
+| Member                                                                               | Needs                      | What it does                                                                                                        |
+| ------------------------------------------------------------------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `ctx.assets.get(id, range?)`                                                         |                            | `{ bytes, mediaType }` of an asset that the app or one of its conversations holds, or a `{ offset, length }` slice. |
+| `ctx.assets.put(bytes, mediaType, name?)`                                            |                            | Stores bytes or text and returns the asset id.                                                                      |
+| `ctx.assets.import(path, mediaType)`                                                 | `roots`                    | Copies a file out of a mount into the store.                                                                        |
+| `ctx.assets.release(id)`                                                             |                            | Drops the app's reference to the asset.                                                                             |
+| `ctx.store.get(key)`, `set`, `delete`                                                | `store`                    | The app's JSON values, which its views share. `null` for a key never set.                                           |
+| `ctx.index.put(document)`, `remove(source)`                                          | `index`                    | The app's documents in the shared index. See [Search](/docs/developers/apps/search).                                |
+| `ctx.index.search(query, limit?)`                                                    | `index`                    | The passages that best answer the query, best first; ten unless you pass `limit`.                                   |
+| `ctx.index.watch(path)`, `unwatch(path)`                                             | `index`                    | Keeps the text files at or under a mount path in the index.                                                         |
+| `ctx.capture.start(source, options?)`, `stop(capture)`, `on('chunk' \| 'ended', fn)` | `capture.*`                | Sound or pictures of the user's computer. See [Capture](/docs/developers/apps/sensors).                             |
+| `ctx.desktop.context()`, `watch()`, `unwatch()`, `on('change' \| 'ended', fn)`       | `desktop.context`          | What other programs show.                                                                                           |
+| `ctx.desktop.type(text)`, `paste(text)`, `keys(keys)`                                | `desktop.actions`          | Types into the program in front.                                                                                    |
+| `ctx.overlay.show(note)`, `hide()`                                                   | `desktop.overlay`          | One note over other programs. See [Capture](/docs/developers/apps/sensors#overlay).                                 |
+| `ctx.triggers.on(name, fn)`                                                          | `triggers` in the manifest | Calls `fn` with the trigger's data. See [Triggers](/docs/developers/apps/triggers).                                 |
+| `ctx.handoff(request)`                                                               | `sessions`                 | One turn of an agent on what the app hands it. See [Hand off](/docs/developers/apps/triggers#handoff).              |
+| `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)`                          | `secrets`                  | The keychain. `null` for a name never set.                                                                          |
+| `ctx.accounts.list()`                                                                | `accounts` in the manifest | The user's accounts attached to the app. See [Use the user's accounts](/docs/developers/apps/accounts).             |
+| `ctx.accounts.add(provider)`                                                         | `accounts` in the manifest | Asks the user for an account of that kind, only inside a call a user's click started. The account, or `null`.       |
+| `ctx.accounts.credential(id)`                                                        | `accounts` in the manifest | `{ kind: 'oauth', accessToken }`, refreshed past half its lifetime, or `{ kind: 'fields', fields }`.                |
 
 ## Network and programs
 
@@ -207,8 +207,7 @@ backend stops after one minute unless `lifetime` is `service`.
 origin, call chain, conversation and turn. For helpers, `authoritySession`
 names the root conversation where cards appear.
 
-- `net`, `peers.send`, `oauth.login` and surface commands except `show`
-  require `outbound`.
+- `net`, `peers.send` and surface commands except `show` require `outbound`.
 - File writes, edits and exports, `exec.run`, `sessions.create/send`,
   `handoff` and `desktop.type/paste/keys` require `mutating`.
 

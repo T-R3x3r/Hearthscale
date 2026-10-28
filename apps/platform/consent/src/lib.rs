@@ -40,7 +40,8 @@ pub struct Consent {
     pub log: Arc<dyn Log>,
 }
 
-/// The words of the rights a grant may hold.
+/// The words of the rights a surface may grant; an account is attached
+/// through its own route.
 const RIGHTS: &str =
     "fs.read, fs.write, net.host, connector, capability, sessions.create, terminal, reader";
 
@@ -173,7 +174,7 @@ async fn add_grant(
         .get("right")
         .filter(|r| r.is_string())
         .and_then(|r| serde_json::from_value::<Right>(r.clone()).ok());
-    let Some(right) = right else {
+    let Some(right) = right.filter(|r| *r != Right::Account) else {
         return invalid(format!("right is one of {RIGHTS}"));
     };
     let subject = match body.get("subject") {

@@ -1,8 +1,8 @@
 //! `hearthscale app login <app>`: the surface's half of an app's sign-in
-//! on a computer with no window. The app's `ctx.oauth.login`, or a remote
-//! MCP server of the app that waits for a sign-in, raises a sign-in card;
-//! this process waits for it and asks in the terminal, and a window that
-//! answers the card first ends the question. A loopback sign-in starts on
+//! on a computer with no window. A remote MCP server of the app that
+//! waits for a sign-in, or an OAuth account added to it, raises a sign-in
+//! card; this process waits for it and asks in the terminal, and a window
+//! that answers the card first ends the question. A loopback sign-in starts on
 //! a listener of this process, which opens the browser; the daemon holds
 //! the verifier and redeems what comes back. A device sign-in shows its
 //! code and the address to enter it at, and ends once the daemon holds

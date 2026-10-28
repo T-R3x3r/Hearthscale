@@ -314,11 +314,11 @@ async fn mint(
             input: input.as_ref().map(toolkit::js::stringify),
         }
     };
-    let Some(minted) = views.attachments.mint_view(&caller.attachment.id, hosting) else {
-        return refused(ErrorCode::Unauthorized, "the attachment has ended");
-    };
     let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else {
         return refused(ErrorCode::Invalid, "the request names no host");
+    };
+    let Some(minted) = views.attachments.mint_view(&caller.attachment.id, hosting) else {
+        return refused(ErrorCode::Unauthorized, "the attachment has ended");
     };
     if let Err(e) = views.authority.append(
         caller.principal.clone(),

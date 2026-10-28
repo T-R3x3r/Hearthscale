@@ -11,12 +11,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::account::{AccountDirectory, AccountState};
+use crate::accounts::{AccountCredential, AccountListing, AppAccount};
 use crate::app::{AppRecord, Manifest, TriggerState};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::backend::{
     AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, IndexDocument, IndexHit, IndexPage,
-    ListenEvent, ModelListing, MountPath, OAuthLogin, OpenedSession, ProjectListing, SessionCreate,
+    ListenEvent, ModelListing, MountPath, OpenedSession, ProjectListing, SessionCreate,
     SessionListing, SurfaceAnswer, ToolAnswer, TurnOutcome,
 };
 use crate::catalogue::{
@@ -328,6 +329,9 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<DbParams>,
     SchemaGenerator::subschema_for::<DbStatement>,
     SchemaGenerator::subschema_for::<DbChange>,
+    SchemaGenerator::subschema_for::<AccountListing>,
+    SchemaGenerator::subschema_for::<AppAccount>,
+    SchemaGenerator::subschema_for::<AccountCredential>,
     SchemaGenerator::subschema_for::<Conn>,
     SchemaGenerator::subschema_for::<NetEvent>,
     SchemaGenerator::subschema_for::<CompletionRequest>,
@@ -407,7 +411,6 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AppAnswer>,
     SchemaGenerator::subschema_for::<AppEvent>,
     SchemaGenerator::subschema_for::<AppNotice>,
-    SchemaGenerator::subschema_for::<OAuthLogin>,
     SchemaGenerator::subschema_for::<MentionSearch>,
     SchemaGenerator::subschema_for::<MentionResult>,
     SchemaGenerator::subschema_for::<SettingsPatch>,

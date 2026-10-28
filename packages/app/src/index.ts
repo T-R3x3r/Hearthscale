@@ -7,6 +7,8 @@
  * are handles inside mounts, and no callable crosses to the core.
  */
 import type {
+  AccountCredential,
+  AppAccount,
   AppAnswer,
   AppEvent,
   AppListing,
@@ -41,7 +43,6 @@ import type {
   ModelSource,
   Mount,
   MountPath,
-  OAuthLogin,
   OpenedSession,
   Origin,
   PrincipalRef,
@@ -74,6 +75,8 @@ import type {
 } from '@hearthscale/contract';
 
 export type {
+  AccountCredential,
+  AppAccount,
   AppAnswer,
   AppEvent,
   AppListing,
@@ -108,7 +111,6 @@ export type {
   ModelSource,
   Mount,
   MountPath,
-  OAuthLogin,
   OpenedSession,
   Origin,
   PrincipalRef,
@@ -360,23 +362,22 @@ export interface AppContext {
     set(name: string, value: string): Promise<void>;
     delete(name: string): Promise<void>;
   };
-  oauth?: {
-    /** True once a token for the issuer covers the scopes: at once when
-     *  one is held, else after the person's sign-in card and the grant;
-     *  false when the person or the service said no. Rejects with the
-     *  reason when the request, the manifest's `network` or the service
-     *  does not allow a sign-in. A sign-in replaces the scopes held, so
-     *  each call names every scope the app needs. */
-    login(request: OAuthLogin): Promise<boolean>;
-    /** The access token, refreshed when it is past half its lifetime;
-     *  null when the app must sign in again. A token the service revoked
-     *  early still comes back: after a 401, `logout` and `login` again. */
-    token(issuer: string): Promise<string | null>;
-    /** Forgets the tokens for the issuer, revoked at the service where
-     *  its metadata names a revocation endpoint. Null, or the words when
-     *  the service did not confirm the revocation and may still hold the
-     *  access. */
-    logout(issuer: string): Promise<string | null>;
+  /** The person's accounts of the kinds the manifest's `accounts` names,
+   *  which Hearthscale holds: the app reads the credential of one the
+   *  person attached to it, never its sign-in. Present when the manifest
+   *  names `accounts`. */
+  accounts?: {
+    /** The accounts the person attached to the app. */
+    list(): Promise<AppAccount[]>;
+    /** Asks the person for an account of a kind the manifest names, on a
+     *  card at every level, only inside a call a person's press started:
+     *  one they hold, a new one to fill in, or a sign-in. Answers the
+     *  account, attached to the app, or null when the person declines. */
+    add(provider: string): Promise<AppAccount | null>;
+    /** What the app reaches the account's servers with: an access token
+     *  Hearthscale refreshes, or the fields the person filled in, the
+     *  password among them. */
+    credential(id: string): Promise<AccountCredential>;
   };
   events?: {
     emit(event: AppEvent): Promise<void>;

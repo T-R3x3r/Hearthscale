@@ -372,8 +372,9 @@ impl Hosts {
         }
     }
 
-    /// The hosts an app reaches now: the ones its manifest names and the
-    /// ones the person granted it.
+    /// The hosts an app reaches now: the ones its manifest names, the ones
+    /// the person granted it, and the servers of the accounts attached to
+    /// it.
     pub fn network_of(&self, app: &str) -> Vec<String> {
         let deps = &self.options.deps;
         let mut hosts: Vec<String> = deps
@@ -393,6 +394,7 @@ impl Hosts {
                 .filter(|g| g.right == Right::NetHost)
                 .map(|g| g.subject),
         );
+        hosts.extend(deps.accounts.hosts_for(app));
         hosts
     }
 
@@ -532,6 +534,7 @@ impl Hosts {
                     .collect::<Vec<_>>(),
             },
             "uses": uses,
+            "accounts": manifest.accounts.as_ref().is_some_and(|a| !a.is_empty()),
             "tools": manifest.tools.iter().flatten().map(|t| t.name.clone()).collect::<Vec<_>>(),
             "triggers": manifest
                 .triggers

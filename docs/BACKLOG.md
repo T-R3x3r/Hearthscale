@@ -159,6 +159,14 @@ person's decision or on a step outside the repository.
 
 ## The app platform
 
+- **An account's server with its own certificate.** A mail or calendar
+  server an account names is reached only when an authority the system
+  trusts signed its certificate; the account card shows no fingerprint to
+  trust, as `ctx.net.ask` does, so a home server with its own certificate
+  is out of reach.
+- **An app's MCP server sign-ins as accounts.** The sign-in of an app's
+  own remote MCP server stays on the app's settings page, apart from the
+  person's accounts in Settings › Connectors.
 - **Streams in backends.** A backend has `Blob` but no `ReadableStream`,
   `WritableStream` or `TransformStream`, so a library that reads a stream,
   such as a mail parser given one, needs a polyfill bundled with the app.
@@ -305,6 +313,12 @@ person's decision or on a step outside the repository.
   an earlier version's folder aside and starts clean is not decided.
 
 ## Blocked on something outside the repository
+
+- **Google and Microsoft accounts.** The kinds of account Hearthscale names
+  hold no Google or Microsoft kind: each needs Hearthscale's own OAuth
+  client, registered by a person in Google Cloud and in Microsoft Entra,
+  with a loopback redirect, and Google's review of its mail and calendar
+  scopes.
 
 - **The Windows fence on Microsoft's MXC.** MXC's process container
   (Windows 11 with the August or September 2026 update) gives each

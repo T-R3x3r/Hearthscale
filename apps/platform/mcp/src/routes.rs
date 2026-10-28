@@ -6,12 +6,13 @@
 //! Beside them, an app's sign-ins: the window's half of a loopback grant,
 //! the services an app is signed in to, and the sign-out; and an app's own
 //! MCP servers: their states, their sign-in, the decision on their changed
-//! tools, and the secrets the bundled ones name.
+//! tools, and the secrets the bundled ones name. And the person's
+//! accounts: the list, the attach and the detach per app, the removal.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use authority::http::{body_of, refused};
+use authority::http::{body_of, fault, refused};
 use authority::principals::Caller;
 use axum::body::Bytes;
 use axum::extract::{Path as Param, State};
@@ -24,7 +25,7 @@ use contract::catalogue::ManifestKind;
 use contract::connectors::ConnectorConfig;
 use contract::surface::ErrorCode;
 use jshost::hosts::Hosts;
-use jshost::logins::{LoginCaller, Logins};
+use jshost::logins::LoginCaller;
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -82,11 +83,89 @@ pub fn routes(mcp: Arc<Mcp>, hosts: Arc<Hosts>) -> Router {
         .route("/apps/{id}/servers/review", post(app_servers_review))
         .route("/apps/{id}/logout", post(app_logout))
         .route("/apps/{id}/secrets", get(app_secrets).put(set_app_secrets))
+        .route("/accounts", get(accounts))
+        .route("/accounts/{id}", axum::routing::delete(remove_account))
+        .route("/accounts/{id}/attach", post(attach_account))
+        .route("/accounts/{id}/detach", post(detach_account))
         .with_state(Arc::new(Routes { mcp, hosts }))
 }
 
 fn unknown(mcp: &Mcp, id: &str) -> Option<Response> {
     (!mcp.connectors.has(id)).then(|| refused(ErrorCode::NotFound, format!("no connector {id}")))
+}
+
+async fn accounts(State(mcp): State<Shared>) -> Response {
+    match mcp.accounts.list() {
+        Ok(accounts) => Json(accounts).into_response(),
+        Err(e) => fault(e),
+    }
+}
+
+/// The installed app a body names.
+fn app_named(mcp: &Mcp, body: &Bytes) -> Option<String> {
+    body_of(body)
+        .get("app")
+        .and_then(Value::as_str)
+        .filter(|app| mcp.catalogue.record(app).is_some())
+        .map(str::to_string)
+}
+
+/// An answer that names what the service may still hold.
+fn unrevoked_answer(mut answer: Value, unrevoked: Option<String>) -> Response {
+    if let Some(words) = unrevoked {
+        answer["unrevoked"] = Value::String(words);
+    }
+    Json(answer).into_response()
+}
+
+/// Attaches an account to an app; an OAuth account answers once the
+/// person has signed in for the app on a card. The attach runs in a task of
+/// its own, so a caller that hangs up leaves it to finish.
+async fn attach_account(
+    State(mcp): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Param(id): Param<String>,
+    body: Bytes,
+) -> Response {
+    let Some(app) = app_named(&mcp, &body) else {
+        return refused(ErrorCode::Invalid, "app names an installed app");
+    };
+    let accounts = mcp.accounts.clone();
+    let attaching = tokio::spawn(async move {
+        accounts
+            .attach_from_window(&app, &id, caller.principal)
+            .await
+    });
+    match attaching.await.unwrap_or_else(|e| Err(e.to_string())) {
+        Ok(()) => Json(json!({ "attached": true })).into_response(),
+        Err(e) => refused(ErrorCode::Refused, e),
+    }
+}
+
+async fn detach_account(
+    State(mcp): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Param(id): Param<String>,
+    body: Bytes,
+) -> Response {
+    let Some(app) = app_named(&mcp, &body) else {
+        return refused(ErrorCode::Invalid, "app names an installed app");
+    };
+    match mcp.accounts.detach(&app, &id, caller.principal).await {
+        Ok(unrevoked) => unrevoked_answer(json!({ "attached": false }), unrevoked),
+        Err(e) => refused(ErrorCode::NotFound, e),
+    }
+}
+
+async fn remove_account(
+    State(mcp): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Param(id): Param<String>,
+) -> Response {
+    match mcp.accounts.remove(&id, caller.principal).await {
+        Ok(unrevoked) => unrevoked_answer(json!({ "removed": true }), unrevoked),
+        Err(e) => refused(ErrorCode::NotFound, e),
+    }
 }
 
 fn created(mcp: &Mcp, id: &str) -> Response {
@@ -570,7 +649,7 @@ async fn app_logout(
         name: record.manifest.name,
         hosts: mcp.hosts.network_of(&id),
     };
-    let unrevoked = mcp.logins.logout(&login, &issuer, caller.principal).await;
+    let unrevoked = mcp.logins.sign_out(&login, &issuer, caller.principal).await;
     let mut answer = json!({ "loggedOut": true });
     if let Some(words) = unrevoked {
         answer["unrevoked"] = Value::String(words);

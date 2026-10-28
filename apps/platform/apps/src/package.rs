@@ -373,6 +373,29 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
     if let Some(mentions) = &manifest.mentions {
         facts.push(format!("mentions:{}", mentions.tool));
     }
+    for need in manifest.accounts.iter().flatten() {
+        facts.push(format!("account:{}", need.provider));
+    }
+    for provider in manifest.providers.iter().flatten() {
+        let id = &provider.id;
+        facts.push(format!("provider:{id}"));
+        for host in &provider.hosts {
+            facts.push(format!("provider-host:{id}:{}", host.0));
+        }
+        if let Some(oauth) = &provider.oauth {
+            for endpoint in [
+                Some(&oauth.authorization),
+                Some(&oauth.token),
+                oauth.revocation.as_ref(),
+                Some(&oauth.userinfo),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                facts.push(format!("provider-sign-in:{id}:{endpoint}"));
+            }
+        }
+    }
     js::sort(&mut facts);
     facts
 }

@@ -196,7 +196,7 @@ export function useAsks({
       const answered = approvalAnswered(ask, answer, (app && levels.apps[app]) || levels.global);
       if (answered) record(answered);
     }
-    if (ask.kind === 'elicitation' && answer.allow) {
+    if (ask.facts.schema && answer.allow) {
       try {
         await client.asks.answer(ask.id, answer);
         drop();

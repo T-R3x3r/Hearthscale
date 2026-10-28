@@ -35,13 +35,20 @@ fn file_of(data: &Path) -> PathBuf {
     data.join("db.sqlite")
 }
 
+/// The files SQLite writes beside the database.
+const SIDE_FILES: [&str; 3] = ["-wal", "-shm", "-journal"];
+
 fn open(data: &Path, signal: &CancellationToken) -> Result<Connection, String> {
     std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
     let file = file_of(data);
-    if !is_within(&file, data) {
+    let sides = SIDE_FILES.map(|side| PathBuf::from(format!("{}{side}", file.display())));
+    if let Some(outside) = std::iter::once(&file)
+        .chain(&sides)
+        .find(|f| !is_within(f, data))
+    {
         return Err(format!(
             "{} leads outside the app's data folder",
-            file.display()
+            outside.display()
         ));
     }
     let db = Connection::open_with_flags(

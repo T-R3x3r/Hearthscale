@@ -60,8 +60,15 @@ async fn revoke(
     let principal = PrincipalRef::App {
         id: app.to_string(),
     };
-    // A right the contract does not name matches no grant.
+    // A right the contract does not name matches no grant; an account is
+    // taken off an app through its own route, which ends its sign-in.
     let removed = match serde_json::from_value::<Right>(Value::String(right.to_string())) {
+        Ok(Right::Account) => {
+            return Err(Error::refused(
+                ErrorCode::Invalid,
+                "an account is taken off an app through POST /accounts/:id/detach",
+            ));
+        }
         Ok(right) => platform
             .grants
             .revoke(&GrantKey {

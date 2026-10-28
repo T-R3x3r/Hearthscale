@@ -479,14 +479,17 @@ export type Authorisation = 'explicitly_no' | 'neutral' | 'explicitly_yes';
  * The rights a grant may hold; a closed list.
  */
 export type Right =
-  | 'fs.read'
-  | 'fs.write'
-  | 'net.host'
-  | 'connector'
-  | 'capability'
-  | 'sessions.create'
-  | 'terminal'
-  | 'reader';
+  | (
+      | 'fs.read'
+      | 'fs.write'
+      | 'net.host'
+      | 'connector'
+      | 'capability'
+      | 'sessions.create'
+      | 'terminal'
+      | 'reader'
+    )
+  | 'account';
 /**
  * How a program ended: at its end, with an error or a limit, stopped, or
  * lost with a daemon that did not stop cleanly.
@@ -520,7 +523,8 @@ export type CoreAskKind =
   | 'pair'
   | 'question'
   | 'elicitation'
-  | 'net.host';
+  | 'net.host'
+  | 'account';
 /**
  * An app's own question kind, `app:<id>/<kind>`.
  */
@@ -818,6 +822,9 @@ export type PlatformEvent =
       type: 'connector.changed';
     }
   | {
+      type: 'accounts.changed';
+    }
+  | {
       login: string;
       type: 'login.ended';
     }
@@ -1076,6 +1083,17 @@ export type AgentRoot = 'home' | 'workspace' | 'memory';
  */
 export type ToolVisibility = 'model' | 'app' | 'person';
 /**
+ * How an account proves itself: an OAuth sign-in, or fields the person
+ * fills in, a password or a key among them.
+ */
+export type AccountKind = 'oauth' | 'fields';
+/**
+ * What a field of an account holds: words, a secret the keychain keeps,
+ * a server as `host[:port]`, or an address whose host the account
+ * reaches.
+ */
+export type AccountFieldKind = 'text' | 'secret' | 'host' | 'url';
+/**
  * An event that starts the app's backend.
  */
 export type TriggerDeclaration =
@@ -1109,7 +1127,6 @@ export type Uses =
       | 'roots'
       | 'exec'
       | 'catalogue'
-      | 'oauth'
       | 'surface'
       | 'store'
       | 'db'
@@ -1422,6 +1439,21 @@ export type DbValue =
       $bytes: string;
     };
 /**
+ * What an app reads of an account attached to it: an access token the
+ * platform refreshes, or the fields, its secrets included.
+ */
+export type AccountCredential =
+  | {
+      accessToken: string;
+      kind: 'oauth';
+    }
+  | {
+      fields: {
+        [k: string]: string;
+      };
+      kind: 'fields';
+    };
+/**
  * Whether a relayed stream speaks TLS.
  */
 export type ConnState = 'plain' | 'tls';
@@ -1724,12 +1756,6 @@ export type NoticeAction =
       id: string;
     };
 /**
- * How a sign-in reaches the person: `loopback` opens their browser and
- * comes back to this computer; `device` shows a code to enter on any
- * device.
- */
-export type OAuthGrant = 'loopback' | 'device';
-/**
  * A sensor or an action an app may use, each one consent line and one
  * `uses` word.
  */
@@ -2006,8 +2032,9 @@ export interface AskFacts {
    */
   text?: string;
   /**
-   * On an elicitation card: the form, as the JSON Schema object the
-   * server sent.
+   * On a card with a form: the form, as a JSON Schema object. An
+   * elicitation card's is the one its server sent; an account card's
+   * names the account's fields, a secret one `writeOnly`.
    */
   schema?: {
     [k: string]: unknown;
@@ -2444,6 +2471,15 @@ export interface Manifest {
    */
   asks?: AskDeclaration[];
   /**
+   * The person's accounts the app uses, by provider: the person
+   * attaches each, and the app reads its credential, never its sign-in.
+   */
+  accounts?: AccountNeed[];
+  /**
+   * Kinds of account the package adds to the ones Hearthscale names.
+   */
+  providers?: AccountProvider[];
+  /**
    * The file formats the app's backend turns into text for the read
    * tool, each an id and the extensions it claims.
    */
@@ -2594,6 +2630,65 @@ export interface AskDeclaration {
   kind: string;
   title: string;
 }
+/**
+ * An account an app's manifest uses: the provider, the OAuth scopes the
+ * app asks for beyond the provider's own, and why, as the person reads
+ * it on the enable card and the account card.
+ */
+export interface AccountNeed {
+  provider: string;
+  scopes?: string[];
+  purpose: string;
+}
+/**
+ * A kind of account. `hosts` are the servers every account of it
+ * reaches; a `host` or `url` field adds its own.
+ */
+export interface AccountProvider {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  oauth?: ProviderOAuth;
+  fields?: AccountField[];
+  hosts: NetworkEntry[];
+}
+/**
+ * Where an OAuth account signs in: the issuer's endpoints, the client
+ * the service registered for Hearthscale, the scopes every sign-in asks
+ * for, the OpenID Connect `userinfo` address that names the account, and
+ * the service's own fields on the authorization address, such as
+ * `access_type`.
+ */
+export interface ProviderOAuth {
+  issuer: string;
+  authorization: string;
+  token: string;
+  revocation?: string;
+  userinfo: string;
+  clientId: string;
+  /**
+   * For a service that demands one even from a desktop client, where
+   * it is no secret.
+   */
+  clientSecret?: string;
+  scopes: string[];
+  params?: {
+    [k: string]: string;
+  };
+}
+/**
+ * One field of an account the person fills in. The first `text` field
+ * names the account.
+ */
+export interface AccountField {
+  name: string;
+  label: string;
+  kind: AccountFieldKind;
+  /**
+   * The person may leave it empty.
+   */
+  optional?: boolean;
+}
 export interface FormatDeclaration {
   id: string;
   /**
@@ -2677,8 +2772,7 @@ export interface RemoteMcpServer {
 /**
  * The sign-in of a remote MCP server that publishes no OAuth metadata, as
  * its service documents it: the public client the service issued, its
- * endpoints as `ctx.oauth.login` names them, and the scopes a sign-in asks
- * for. With a device endpoint the person types a code at the service;
+ * endpoints, and the scopes a sign-in asks for. With a device endpoint the person types a code at the service;
  * without one the browser comes back to this computer, which needs the
  * authorization endpoint.
  */
@@ -2986,6 +3080,33 @@ export interface DbStatement {
 export interface DbChange {
   changes: number;
   lastInsertRowid: number;
+}
+/**
+ * One account as a window lists it: the apps it is attached to, those
+ * of them whose sign-in ended and needs a new one, and the servers it
+ * reaches.
+ */
+export interface AccountListing {
+  id: string;
+  provider: string;
+  providerName: string;
+  name: string;
+  apps: string[];
+  lapsed: string[];
+  hosts: string[];
+}
+/**
+ * An account as an app it is attached to reads it: its kind, its name,
+ * the servers it reaches, and whether the app's sign-in of it ended and
+ * needs a new one. No other app's use of it shows.
+ */
+export interface AppAccount {
+  id: string;
+  provider: string;
+  providerName: string;
+  name: string;
+  hosts: string[];
+  lapsed: boolean;
 }
 /**
  * What `net.connect` and `net.startTls` answer.
@@ -4467,40 +4588,6 @@ export interface AppNotice {
    * At most two buttons, where the system draws them.
    */
   actions?: NoticeAction[];
-}
-/**
- * A sign-in to an online service of the app's own, with the app's own
- * client registered at that service.
- */
-export interface OAuthLogin {
-  /**
-   * The authorization server's identifier, an https address without a
-   * query or a fragment; its metadata names the endpoints unless
-   * `endpoints` does.
-   */
-  issuer: string;
-  /**
-   * Absent when the server registers clients itself (RFC 7591).
-   */
-  clientId?: string;
-  /**
-   * For a server that demands one even from a desktop client.
-   */
-  clientSecret?: string;
-  scopes?: string[];
-  /**
-   * The RFC 8707 resource the token is for.
-   */
-  resource?: string;
-  endpoints?: OAuthEndpoints;
-  grant?: OAuthGrant;
-  /**
-   * The server's own fields on the authorization address, such as
-   * `access_type`.
-   */
-  params?: {
-    [k: string]: string;
-  };
 }
 /**
  * The input of an app's mention tool: the words typed after `@`, empty

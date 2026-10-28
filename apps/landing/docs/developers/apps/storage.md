@@ -11,7 +11,7 @@ views; credentials stay in the system keychain.
 | Small app-wide values               | `ctx.store`                                | `store`                            |
 | Records you query and search        | `ctx.db`                                   | `db`                               |
 | Passwords, keys and tokens          | `ctx.secrets`                              | `secrets`                          |
-| Sign-ins to the user's accounts     | `ctx.oauth`                                | `oauth`                            |
+| The user's accounts                 | `ctx.accounts`                             | `accounts` in the manifest         |
 | Pictures, documents and other blobs | `ctx.assets`                               | `roots` to import or export a file |
 | Files the backend keeps for itself  | The app's data folder, the `data` mount    |                                    |
 | Files the user works with           | A mount the user granted, through `ctx.fs` | `roots`                            |
@@ -97,8 +97,9 @@ await ctx.secrets.set('API_KEY', key);
 
 Missing names return `null`. Secrets survive uninstall until the user deletes
 the app's **Left behind** data in Permissions. Never copy secrets into the
-manifest, store, events, results or logs. Use [OAuth](/docs/developers/apps/sign-in)
-for service sign-ins and automatic token refresh.
+manifest, store, events, results or logs. Use the user's
+[accounts](/docs/developers/apps/accounts) for their mail, calendars and other
+services; Hearthscale holds their passwords and sign-ins.
 
 ## Store pictures and documents as assets {#keep-blobs-as-assets}
 

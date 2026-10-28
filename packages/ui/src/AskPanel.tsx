@@ -223,6 +223,10 @@ export function askTitle(ask: Ask, appName: string): string {
       return facts.purpose
         ? `Choose a ${facts.shape ?? 'folder'} for ${appName}?`
         : `Open a ${facts.shape ?? 'folder'} outside ${appName}’s reach?`;
+    case 'account':
+      return facts.schema
+        ? `Add your ${facts.title ?? ''} account?`
+        : `Which ${facts.title ?? ''} account should ${appName} use?`;
     case 'net.host':
       return facts.certificate
         ? `Trust the certificate of ${facts.hosts?.[0] ?? 'a server'}?`
@@ -269,6 +273,12 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         <>
           The {facts.shape ?? 'folder'} <Data>{facts.path ?? ''}</Data> is outside every folder{' '}
           {appName} reaches.
+        </>
+      );
+    case 'account':
+      return (
+        <>
+          {appName} uses it for this: {sentence(facts.purpose ?? '')}
         </>
       );
     case 'net.host':
@@ -422,7 +432,7 @@ export function AskPanel({
 }: AskPanelProps) {
   const { facts } = ask;
   const question = ask.kind === 'question' || ask.kind.startsWith('app:');
-  const asking = ask.kind === 'elicitation';
+  const asking = facts.schema !== undefined;
   /** A form's fields; null for a form the card cannot draw. */
   const form = useMemo(
     () => (asking ? readForm(facts.schema, network) : null),

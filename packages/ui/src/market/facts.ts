@@ -1,4 +1,5 @@
 import {
+  PLATFORM_NAMES,
   declaredFacts,
   type AgentRoot,
   type CoreToolName,
@@ -30,7 +31,6 @@ const USES_WORDS: Record<Uses, string> = {
   'net.ask': 'Asks to reach servers you name, such as one in your home',
   exec: 'Runs programs in its sandbox',
   catalogue: 'Finds and uses other apps',
-  oauth: 'Signs in to online services of its own, with your approval',
   surface: 'Can browse as you',
   store: 'Keeps its own data on this computer',
   db: 'Keeps its own records on this computer',
@@ -84,10 +84,12 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   workspace_open: 'Opens apps beside the conversation',
 };
 
-/** The titles of what the facts name by id. */
+/** The titles of what the facts name by id; a listing names no kind of
+ *  account a package adds. */
 interface Titles {
   tools: Record<string, string>;
   asks: Record<string, string>;
+  providers?: Record<string, string>;
 }
 
 /**
@@ -123,6 +125,7 @@ function titlesOf(manifest: Manifest): Titles {
   return {
     tools: Object.fromEntries((manifest.tools ?? []).map((t) => [t.name, t.title])),
     asks: Object.fromEntries((manifest.asks ?? []).map((a) => [a.kind, a.title])),
+    providers: Object.fromEntries((manifest.providers ?? []).map((p) => [p.id, p.name])),
   };
 }
 
@@ -177,6 +180,24 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
     lines.push(`${required ? 'Needs' : 'Uses'} ${article(kind)} ${kind} model`);
   }
   lines.push(...inOrder(USES_WORDS, values('uses')));
+  const providerName = (id: string) =>
+    titles.providers?.[id] ?? (PLATFORM_NAMES.accountProviders as Record<string, string>)[id] ?? id;
+  for (const id of values('account')) {
+    lines.push(`Uses the ${providerName(id)} accounts you give it`);
+  }
+  for (const id of values('provider')) lines.push(`Adds ${providerName(id)} as a kind of account`);
+  /** A fact of a kind of account the package adds: its id, and what it names. */
+  const ofProvider = (kind: string) =>
+    values(kind).map((fact) => {
+      const cut = fact.indexOf(':');
+      return { name: providerName(fact.slice(0, cut)), what: fact.slice(cut + 1) };
+    });
+  for (const { name, what } of ofProvider('provider-host')) {
+    lines.push(`Its ${name} accounts reach ${what}`);
+  }
+  for (const { name, what } of ofProvider('provider-sign-in')) {
+    lines.push(`Its ${name} sign-ins reach ${what}`);
+  }
   for (const name of values('mentions')) {
     lines.push(`Runs its tool ${quoted([titles.tools[name] ?? name])} when you type @`);
   }

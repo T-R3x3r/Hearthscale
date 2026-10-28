@@ -128,6 +128,20 @@
         "$ref": "#/definitions/AskDeclaration"
       }
     },
+    "accounts": {
+      "description": "The person's accounts the app uses, by provider: the person\nattaches each, and the app reads its credential, never its sign-in.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AccountNeed"
+      }
+    },
+    "providers": {
+      "description": "Kinds of account the package adds to the ones Hearthscale names.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AccountProvider"
+      }
+    },
     "formats": {
       "description": "The file formats the app's backend turns into text for the read\ntool, each an id and the extensions it claims.",
       "type": "array",
@@ -669,6 +683,163 @@
         "title"
       ]
     },
+    "AccountNeed": {
+      "description": "An account an app's manifest uses: the provider, the OAuth scopes the\napp asks for beyond the provider's own, and why, as the person reads\nit on the enable card and the account card.",
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "purpose": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "purpose"
+      ]
+    },
+    "AccountProvider": {
+      "description": "A kind of account. `hosts` are the servers every account of it\nreaches; a `host` or `url` field adds its own.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/definitions/AccountKind"
+        },
+        "oauth": {
+          "$ref": "#/definitions/ProviderOAuth"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AccountField"
+          }
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NetworkEntry"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "hosts"
+      ]
+    },
+    "AccountKind": {
+      "description": "How an account proves itself: an OAuth sign-in, or fields the person\nfills in, a password or a key among them.",
+      "type": "string",
+      "enum": [
+        "oauth",
+        "fields"
+      ]
+    },
+    "ProviderOAuth": {
+      "description": "Where an OAuth account signs in: the issuer's endpoints, the client\nthe service registered for Hearthscale, the scopes every sign-in asks\nfor, the OpenID Connect `userinfo` address that names the account, and\nthe service's own fields on the authorization address, such as\n`access_type`.",
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "type": "string"
+        },
+        "authorization": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        },
+        "revocation": {
+          "type": "string"
+        },
+        "userinfo": {
+          "type": "string"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "description": "For a service that demands one even from a desktop client, where\nit is no secret.",
+          "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "issuer",
+        "authorization",
+        "token",
+        "userinfo",
+        "clientId",
+        "scopes"
+      ]
+    },
+    "AccountField": {
+      "description": "One field of an account the person fills in. The first `text` field\nnames the account.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9]*$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/definitions/AccountFieldKind"
+        },
+        "optional": {
+          "description": "The person may leave it empty.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "label",
+        "kind"
+      ]
+    },
+    "AccountFieldKind": {
+      "description": "What a field of an account holds: words, a secret the keychain keeps,\na server as `host[:port]`, or an address whose host the account\nreaches.",
+      "type": "string",
+      "enum": [
+        "text",
+        "secret",
+        "host",
+        "url"
+      ]
+    },
     "FormatDeclaration": {
       "type": "object",
       "properties": {
@@ -778,7 +949,6 @@
             "roots",
             "exec",
             "catalogue",
-            "oauth",
             "surface",
             "store",
             "db",
@@ -1387,7 +1557,7 @@
       ]
     },
     "RemoteOAuth": {
-      "description": "The sign-in of a remote MCP server that publishes no OAuth metadata, as\nits service documents it: the public client the service issued, its\nendpoints as `ctx.oauth.login` names them, and the scopes a sign-in asks\nfor. With a device endpoint the person types a code at the service;\nwithout one the browser comes back to this computer, which needs the\nauthorization endpoint.",
+      "description": "The sign-in of a remote MCP server that publishes no OAuth metadata, as\nits service documents it: the public client the service issued, its\nendpoints, and the scopes a sign-in asks for. With a device endpoint the person types a code at the service;\nwithout one the browser comes back to this computer, which needs the\nauthorization endpoint.",
       "type": "object",
       "properties": {
         "clientId": {

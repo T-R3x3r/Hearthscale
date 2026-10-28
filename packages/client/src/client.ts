@@ -5,6 +5,7 @@
  * desktop's main process calls with the bootstrap token.
  */
 import type {
+  AccountListing,
   AccountDirectory,
   AccountState,
   AppCallResult,
@@ -219,6 +220,19 @@ export interface Client {
     list(): Promise<ReaderClaim[]>;
     promote(app: string, extension: string): Promise<void>;
     demote(app: string, extension: string): Promise<void>;
+  };
+  accounts: {
+    list(): Promise<AccountListing[]>;
+    /** Attaches the account to an app; an OAuth account answers once the
+     *  person has signed in for the app on a card. */
+    attach(id: string, app: string): Promise<void>;
+    /** Takes the account off an app; the answer is the words when the
+     *  service did not confirm the revocation and may still hold the
+     *  access, or null. */
+    detach(id: string, app: string): Promise<string | null>;
+    /** Removes the account from every app and forgets it, as `detach`
+     *  answers. */
+    remove(id: string): Promise<string | null>;
   };
   connectors: {
     list(): Promise<ConnectorInfo[]>;
@@ -754,6 +768,15 @@ export function connect(
       list: () => call('GET', '/readers'),
       promote: (app, extension) => act('POST', '/readers/promote', { app, extension }),
       demote: (app, extension) => act('POST', '/readers/demote', { app, extension }),
+    },
+    accounts: {
+      list: () => call('GET', '/accounts'),
+      attach: (id, app) => act('POST', `/accounts/${id}/attach`, { app }),
+      detach: async (id, app) =>
+        (await call<{ unrevoked?: string }>('POST', `/accounts/${id}/detach`, { app })).unrevoked ??
+        null,
+      remove: async (id) =>
+        (await call<{ unrevoked?: string }>('DELETE', `/accounts/${id}`)).unrevoked ?? null,
     },
     connectors: {
       list: () => call('GET', '/connectors'),

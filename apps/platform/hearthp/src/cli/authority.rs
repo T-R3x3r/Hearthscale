@@ -29,6 +29,7 @@ pub fn card_words(kind: &AskKind) -> String {
         AskKind::Core(CoreAskKind::Pair) => "a pairing card".into(),
         AskKind::Core(CoreAskKind::SandboxViolation) => "a sandbox card".into(),
         AskKind::Core(CoreAskKind::NetHost) => "a host card".into(),
+        AskKind::Core(CoreAskKind::Account) => "an account card".into(),
         other => {
             let kind = word(other);
             format!("a card of {}", kind.strip_prefix("app:").unwrap_or(&kind))

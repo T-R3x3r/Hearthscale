@@ -46,6 +46,10 @@ pub enum CoreAskKind {
     /// A host a backend asks to reach, which the person named in the app.
     #[serde(rename = "net.host")]
     NetHost,
+    /// An account of the person's for an app: a pick of one held, or a
+    /// form of a new one.
+    #[serde(rename = "account")]
+    Account,
 }
 
 /// An app's own question kind, `app:<id>/<kind>`.
@@ -155,8 +159,9 @@ pub struct AskFacts {
     pub shape: Option<PathShape>,
     /// An app's own question, or an elicitation's message: the app's words.
     pub text: Option<String>,
-    /// On an elicitation card: the form, as the JSON Schema object the
-    /// server sent.
+    /// On a card with a form: the form, as a JSON Schema object. An
+    /// elicitation card's is the one its server sent; an account card's
+    /// names the account's fields, a secret one `writeOnly`.
     pub schema: Option<Map<String, Value>>,
     /// A connector card: the connector, and the tools waiting on a bulk
     /// card, or the sign-in's issuer, or the device code the person types

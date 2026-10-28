@@ -37,6 +37,7 @@ import { InstallConfirm } from '../../market/MarketView.tsx';
 import { plural, problemWords } from '../../words.ts';
 import { browserSignIn } from '../../sign-in.ts';
 import { settingChanged } from '../../telemetry.ts';
+import { AccountsSection } from '../AccountsSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { SecretsSection } from '../SecretsSection.tsx';
 import { ServerStateWord } from '../ServerState.tsx';
@@ -456,6 +457,8 @@ export function ConnectorsPage({
           );
         })}
       </SettingsCard>
+
+      <AccountsSection apps={apps} />
 
       <SettingsSection>Install a connector</SettingsSection>
       <SettingsCard>

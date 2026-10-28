@@ -1,9 +1,8 @@
 //! What an app's backend sends and reads through its `ctx`: the files of
 //! its mounts, the answer of a tool body, the conversations, apps,
 //! projects and models it lists, its questions, events and notices, and
-//! its sign-ins.
+//! the endpoints of a sign-in.
 
-use indexmap::IndexMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -257,38 +256,4 @@ pub struct OAuthEndpoints {
     pub authorization: Option<String>,
     pub token: String,
     pub device: Option<String>,
-}
-
-/// How a sign-in reaches the person: `loopback` opens their browser and
-/// comes back to this computer; `device` shows a code to enter on any
-/// device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum OAuthGrant {
-    Loopback,
-    Device,
-}
-
-/// A sign-in to an online service of the app's own, with the app's own
-/// client registered at that service.
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OAuthLogin {
-    /// The authorization server's identifier, an https address without a
-    /// query or a fragment; its metadata names the endpoints unless
-    /// `endpoints` does.
-    pub issuer: String,
-    /// Absent when the server registers clients itself (RFC 7591).
-    pub client_id: Option<String>,
-    /// For a server that demands one even from a desktop client.
-    pub client_secret: Option<String>,
-    pub scopes: Option<Vec<String>>,
-    /// The RFC 8707 resource the token is for.
-    pub resource: Option<String>,
-    pub endpoints: Option<OAuthEndpoints>,
-    pub grant: Option<OAuthGrant>,
-    /// The server's own fields on the authorization address, such as
-    /// `access_type`.
-    pub params: Option<IndexMap<String, String>>,
 }

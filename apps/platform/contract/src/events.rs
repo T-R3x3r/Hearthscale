@@ -300,6 +300,9 @@ pub enum PlatformEvent {
     /// A connector's state, tools or attachments moved.
     #[serde(rename = "connector.changed")]
     ConnectorChanged { connector: String },
+    /// An account came, went, or was attached to an app or taken off it.
+    #[serde(rename = "accounts.changed")]
+    AccountsChanged,
     /// A connector's sign-in that waited for the browser ended without
     /// it: its time ran out, or the connector signed out or went.
     #[serde(rename = "login.ended")]

@@ -160,7 +160,9 @@ function FieldControl({
         <>
           <TextInput
             aria-label={field.title}
-            variant={(field.format && INPUT_VARIANT[field.format]) ?? 'text'}
+            variant={
+              field.secret ? 'password' : ((field.format && INPUT_VARIANT[field.format]) ?? 'text')
+            }
             value={value as string}
             onChange={(e) => set(e.target.value)}
             onKeyDown={submitOnEnter}

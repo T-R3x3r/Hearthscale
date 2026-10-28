@@ -363,7 +363,8 @@ function buildContext(params) {
   if (
     params.environment.network.length > 0 ||
     params.environment.listen.length > 0 ||
-    uses.has('net.ask')
+    uses.has('net.ask') ||
+    params.accounts
   ) {
     ctx.net = {
       fetch: (request) => rpc('net.fetch', request),
@@ -375,6 +376,13 @@ function buildContext(params) {
   }
   if (uses.has('net.ask')) {
     ctx.net.ask = (request) => rpc('net.ask', request);
+  }
+  if (params.accounts) {
+    ctx.accounts = {
+      list: () => rpc('accounts.list', {}),
+      add: (provider) => rpc('accounts.add', { provider }),
+      credential: (id) => rpc('accounts.credential', { id }),
+    };
   }
   if (params.environment.listen.length > 0) {
     ctx.net.listen = (port, onConnection) => listenerOf(port, onConnection);
@@ -394,13 +402,7 @@ function buildContext(params) {
       delete: (name) => rpc('secrets.delete', { name }),
     };
   }
-  if (uses.has('oauth')) {
-    ctx.oauth = {
-      login: (request) => rpc('oauth.login', request),
-      token: (issuer) => rpc('oauth.token', { issuer }),
-      logout: (issuer) => rpc('oauth.logout', { issuer }),
-    };
-  }
+
   if (uses.has('notifications')) {
     ctx.notify = (notice) => rpc('notify', notice);
     ctx.notifications = {

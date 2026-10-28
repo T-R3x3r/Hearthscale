@@ -181,7 +181,7 @@ impl AssetStore {
                     free / 1024 / 1024
                 )));
             }
-            let share = (total_bytes(db)? + free) / OWNER_SHARE;
+            let share = total_bytes(db)?.saturating_add(free) / OWNER_SHARE;
             let counted = if known && held(db, &id, owner)? { 0 } else { size };
             if owner_bytes(db, owner)? + counted > share {
                 return Err(Error::Message(format!(

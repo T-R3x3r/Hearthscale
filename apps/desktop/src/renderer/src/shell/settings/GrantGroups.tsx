@@ -1,13 +1,19 @@
 /**
  * Durable grants grouped by the app that holds them, in words: Local
- * files, Websites, Connectors, Terminals, and Other for any right with no
- * home of its own, so no grant can vanish from the surface. Readers are
- * listed apart. Without `app` every holder is a card with a summary, its
+ * files, Websites, Connectors, Accounts, Terminals, and Other for any
+ * right with no home of its own, so no grant can vanish from the surface.
+ * Readers are listed apart. Without `app` every holder is a card with a summary, its
  * permission level and a collapse, under a filter; with it, one app's
  * lists render bare.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import type { AppRecord, ConnectorInfo, Grant, LevelState } from '@hearthscale/contract';
+import type {
+  AccountListing,
+  AppRecord,
+  ConnectorInfo,
+  Grant,
+  LevelState,
+} from '@hearthscale/contract';
 import {
   Button,
   ChevronDownGlyph,
@@ -17,6 +23,7 @@ import {
   GlobeGlyph,
   LevelBypassGlyph,
   ListRow,
+  PersonGlyph,
   PlugGlyph,
   PlusGlyph,
   SettingsActions,
@@ -38,12 +45,13 @@ import { LevelRow } from './LevelRow.tsx';
 
 const ROWS_SHOWN = 8;
 
-type Kind = 'local' | 'sites' | 'connectors' | 'terminals' | 'other';
+type Kind = 'local' | 'sites' | 'connectors' | 'accounts' | 'terminals' | 'other';
 
 const KINDS: { kind: Kind; caption: string }[] = [
   { kind: 'local', caption: 'Local files' },
   { kind: 'sites', caption: 'Websites' },
   { kind: 'connectors', caption: 'Connectors' },
+  { kind: 'accounts', caption: 'Accounts' },
   { kind: 'terminals', caption: 'Terminals' },
   { kind: 'other', caption: 'Other' },
 ];
@@ -57,6 +65,8 @@ function kindOf(grant: Grant): Kind {
       return 'sites';
     case 'connector':
       return 'connectors';
+    case 'account':
+      return 'accounts';
     case 'terminal':
       return 'terminals';
     default:
@@ -91,10 +101,11 @@ export function shortPath(path: string): string {
   return `${parts[0]}${sep}…${sep}${parts.slice(-2).join(sep)}`;
 }
 
-/** The names of apps and connectors, by id. */
+/** The names of apps, connectors and accounts, by id. */
 export interface GrantNames {
   app: (id: string) => string;
   connector: (id: string) => string;
+  account: (id: string) => string;
 }
 
 /** What a grant allows, in words: what it covers, whether that is machine
@@ -122,6 +133,8 @@ export function grantWords(
         machine: false,
         right: 'May use its tools',
       };
+    case 'account':
+      return { subject: names.account(grant.subject), machine: false, right: 'May use it' };
     case 'capability': {
       const [source = '', tool = grant.subject] = grant.subject.split('/');
       const owner = source.startsWith('connector:')
@@ -187,6 +200,8 @@ function markOf(grant: Grant): ReactNode {
       return <GlobeGlyph size={14} />;
     case 'connectors':
       return <PlugGlyph size={14} />;
+    case 'accounts':
+      return <PersonGlyph size={14} />;
     case 'other':
       return <ShieldGlyph size={14} />;
   }
@@ -209,7 +224,12 @@ function GrantRow({ grant, names }: { grant: Grant; names: GrantNames }) {
             variant="ghost"
             onClick={() => {
               setProblem(null);
-              void client.grants.revoke(grant).catch((e: unknown) => setProblem(problemWords(e)));
+              // An account's sign-in for the app ends with its grant.
+              const revoked =
+                grant.right === 'account'
+                  ? client.accounts.detach(grant.subject, holderOf(grant)).then(setProblem)
+                  : client.grants.revoke(grant);
+              void revoked.catch((e: unknown) => setProblem(problemWords(e)));
             }}
           >
             Revoke
@@ -242,6 +262,7 @@ export function GrantGroups({
 }) {
   const [grants, setGrants] = useState<Grant[]>([]);
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [accounts, setAccounts] = useState<AccountListing[]>([]);
   const [levels, setLevels] = useState<LevelState | null>(null);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -253,6 +274,10 @@ export function GrantGroups({
     void client.grants
       .list()
       .then(setGrants)
+      .catch(() => {});
+    void client.accounts
+      .list()
+      .then(setAccounts)
       .catch(() => {});
     void client.connectors
       .list()
@@ -266,7 +291,10 @@ export function GrantGroups({
     }
   }, [app]);
   useEffect(refresh, [refresh]);
-  usePlatformEvent(['grant.changed', 'level.changed', 'app.changed', 'connector.changed'], refresh);
+  usePlatformEvent(
+    ['grant.changed', 'level.changed', 'app.changed', 'connector.changed', 'accounts.changed'],
+    refresh,
+  );
   // A revealed grant keeps its card open after the flash that led to it.
   useEffect(() => {
     const grant = reveal ? grants.find((g) => grantRowId(g) === reveal) : undefined;
@@ -279,6 +307,7 @@ export function GrantGroups({
   const names: GrantNames = {
     app: (id) => apps.find((a) => a.id === id)?.manifest.name ?? id,
     connector: (id) => connectors.find((c) => c.config.id === id)?.config.name ?? id,
+    account: (id) => accounts.find((a) => a.id === id)?.name ?? id,
   };
   const q = filter.trim().toLowerCase();
   const listed = grants.filter((g) => g.right !== 'reader');

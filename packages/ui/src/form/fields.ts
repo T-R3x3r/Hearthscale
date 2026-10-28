@@ -1,8 +1,9 @@
 /**
- * The fields of a form an app's MCP server asks the person to fill, read
- * from the JSON Schema object of the request: MCP's form elicitation (a
- * flat object of strings, numbers, booleans, and single and multiple
- * choices, with titles and defaults) and OpenAI's additions to it (a
+ * The fields of a form a card asks the person to fill, read from its JSON
+ * Schema object: an app's MCP server's form elicitation (a flat object of
+ * strings, numbers, booleans, and single and multiple choices, with titles
+ * and defaults), the fields of a new account (a string written only is a
+ * secret, typed out of sight), and OpenAI's additions to it (a
  * pattern on a string, a description and a picture on a choice, values a
  * field suggests, and resources picked from the server's options or added
  * from the person's own files and folders). A form that holds any other
@@ -57,6 +58,7 @@ export type FormField = FieldBase &
         minLength?: number;
         maxLength?: number;
         pattern?: string;
+        secret: boolean;
         suggestions: FormChoice[];
         initial: string;
       }
@@ -116,6 +118,7 @@ const STRING_KEYS = new Set([
   'format',
   'pattern',
   'default',
+  'writeOnly',
   'x-openai-suggestions',
 ]);
 const FORMATS = new Set(['email', 'uri', 'date', 'date-time']);
@@ -308,6 +311,7 @@ function fieldOf(
         ...(minLength !== undefined && { minLength }),
         ...(maxLength !== undefined && { maxLength }),
         ...(pattern && { pattern }),
+        secret: schema.writeOnly === true,
         suggestions,
         initial: initial ?? '',
       };
@@ -426,7 +430,7 @@ export function fieldProblem(field: FormField, value: FormValue): string | null 
         return 'Not an email address';
       if (field.format === 'uri' && !URL.canParse(words)) return 'Not an address';
       if (field.pattern && !matches(field.pattern, words))
-        return 'Not in the form the app asks for';
+        return 'Not in the form this field takes';
       return null;
     }
     case 'number': {

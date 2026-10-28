@@ -23,6 +23,7 @@ import type {
   Schemed,
   ToolDeclaration,
 } from './platform.ts';
+import { PLATFORM_NAMES } from './names.ts';
 import { schemaError, schemaProblem } from './schemas.ts';
 
 /** Whether two types are the same type. */
@@ -142,7 +143,6 @@ const USES = [
   'net.ask',
   'exec',
   'catalogue',
-  'oauth',
   'surface',
   'store',
   'db',
@@ -524,6 +524,46 @@ const mcpServerSchema = z.union(
   { error: 'is { "url" } or { "entry", "env" }' },
 );
 
+/** An account the app uses: its kind, the OAuth scopes the app asks for
+ *  beyond the kind's own, and why, as the person reads it. */
+const accountNeedSchema = z.strictObject({
+  provider: z.string().regex(APP_ID_PATTERN),
+  scopes: z.array(z.string()).exactOptional(),
+  purpose: z.string(),
+});
+
+/** A kind of account a package adds: one that signs in with OAuth, or one
+ *  the person fills in, and the servers every account of it reaches. */
+const accountProviderSchema = z.strictObject({
+  id: z.string().regex(APP_ID_PATTERN),
+  name: z.string().min(1),
+  kind: z.enum(['oauth', 'fields']),
+  oauth: z
+    .strictObject({
+      issuer: z.string(),
+      authorization: z.string(),
+      token: z.string(),
+      revocation: z.string().exactOptional(),
+      userinfo: z.string(),
+      clientId: z.string(),
+      clientSecret: z.string().exactOptional(),
+      scopes: z.array(z.string()),
+      params: z.record(z.string(), z.string()).exactOptional(),
+    })
+    .exactOptional(),
+  fields: z
+    .array(
+      z.strictObject({
+        name: z.string().regex(/^[a-z][a-zA-Z0-9]*$/),
+        label: z.string().min(1),
+        kind: z.enum(['text', 'secret', 'host', 'url']),
+        optional: z.boolean().exactOptional(),
+      }),
+    )
+    .exactOptional(),
+  hosts: z.array(z.string().regex(NETWORK_ENTRY_PATTERN, 'is not a host[:port] or "*"')),
+});
+
 const onboardingCardSchema = z.strictObject({
   title: z.string().min(1),
   text: z.string().exactOptional(),
@@ -588,6 +628,11 @@ const manifestSchema = exactly<Manifest>()(
     asks: z
       .array(z.strictObject({ kind: z.string().regex(APP_ID_PATTERN), title: z.string().min(1) }))
       .exactOptional(),
+    /** The person's accounts the app uses, by kind: the person attaches
+     *  each, and the app reads its credential, never its sign-in. */
+    accounts: z.array(accountNeedSchema).exactOptional(),
+    /** Kinds of account the package adds to the ones Hearthscale names. */
+    providers: z.array(accountProviderSchema).exactOptional(),
     /** The file formats the app's backend turns into text for the read
      *  tool, each an id and the extensions it claims. */
     formats: z
@@ -747,6 +792,7 @@ function crossChecks(m: Manifest): string[] {
   problems.push(...surfaceChecks(m, own), ...settingsChecks(m, own));
   if (m.mentions) problems.push(...toolNamed(m, own, '"mentions.tool"', m.mentions.tool));
   problems.push(...networkChecks(m), ...mcpChecks(m), ...twice(m.permissions, '"permissions"'));
+  problems.push(...accountChecks(m));
   problems.push(...triggerChecks(m));
   return problems;
 }
@@ -1028,6 +1074,90 @@ function mcpChecks(m: Manifest): string[] {
   }
   const keys = (m.mcp ?? []).map((server) => ('url' in server ? server.url : server.entry));
   return [...problems, ...twice(keys, '"mcp"')];
+}
+
+/** Whether an OAuth scope is empty or holds a space. */
+const badScope = (scope: string) => !scope || /\s/.test(scope);
+
+/** The problems of the accounts an app uses and of the kinds of account a
+ *  package adds: a kind Hearthscale names taken again, an id outside the
+ *  package's own, one that reaches every host, an OAuth kind without its
+ *  sign-in, a filled-in kind with no field the person must fill that names
+ *  the account. */
+function accountChecks(m: Manifest): string[] {
+  const problems: string[] = [];
+  for (const need of m.accounts ?? []) {
+    const at = `"accounts" entry ${need.provider}`;
+    if (!need.purpose.trim()) problems.push(`${at} names an empty "purpose"`);
+    if ((need.scopes ?? []).some(badScope)) {
+      problems.push(`${at} names a scope that is empty or holds a space`);
+    }
+  }
+  problems.push(
+    ...twice(
+      m.accounts?.map((n) => n.provider),
+      '"accounts"',
+    ),
+  );
+  for (const provider of m.providers ?? []) {
+    const at = `"providers" entry ${provider.id}`;
+    if (Object.hasOwn(PLATFORM_NAMES.accountProviders, provider.id)) {
+      problems.push(`${at} takes the id of a kind of account Hearthscale names`);
+    }
+    if (provider.id !== m.id && !provider.id.startsWith(`${m.id}-`)) {
+      problems.push(`${at} is neither the package's id nor an id that starts with "${m.id}-"`);
+    }
+    if (provider.hosts.includes('*')) {
+      problems.push(`${at} names "*" in "hosts", which covers every host`);
+    }
+    if (provider.kind === 'oauth') {
+      if (provider.fields) problems.push(`${at} signs in with OAuth and names "fields"`);
+      const oauth = provider.oauth;
+      if (!oauth) {
+        problems.push(`${at} signs in with OAuth and names no "oauth"`);
+        continue;
+      }
+      if (!oauth.clientId.trim()) problems.push(`${at} names an empty "oauth.clientId"`);
+      for (const endpoint of [
+        oauth.issuer,
+        oauth.authorization,
+        oauth.token,
+        oauth.revocation,
+        oauth.userinfo,
+      ]) {
+        if (endpoint !== undefined && !reachableUrl(endpoint)) {
+          problems.push(
+            `${at} names ${endpoint}, which is not an https: address, nor an http: address on this computer`,
+          );
+        }
+      }
+      if (oauth.scopes.some(badScope)) {
+        problems.push(`${at} names a scope that is empty or holds a space`);
+      }
+      continue;
+    }
+    if (provider.oauth) problems.push(`${at} is filled in and names "oauth"`);
+    const fields = provider.fields ?? [];
+    const first = fields.find((f) => f.kind === 'text');
+    if (!first || first.optional) {
+      problems.push(
+        `${at} names no "text" field first that the person must fill, which names the account`,
+      );
+    }
+    problems.push(
+      ...twice(
+        fields.map((f) => f.name),
+        `${at} "fields"`,
+      ),
+    );
+  }
+  problems.push(
+    ...twice(
+      m.providers?.map((p) => p.id),
+      '"providers"',
+    ),
+  );
+  return problems;
 }
 
 /** Parses and validates a manifest object; throws with every problem it
@@ -1450,6 +1580,17 @@ export function declaredFacts(manifest: Manifest): string[] {
     }
   }
   if (manifest.mentions) facts.push(mentionsFact(manifest.mentions.tool));
+  for (const need of manifest.accounts ?? []) facts.push(`account:${need.provider}`);
+  for (const provider of manifest.providers ?? []) {
+    facts.push(`provider:${provider.id}`);
+    for (const host of provider.hosts) facts.push(`provider-host:${provider.id}:${host}`);
+    const oauth = provider.oauth;
+    if (oauth) {
+      for (const endpoint of [oauth.authorization, oauth.token, oauth.revocation, oauth.userinfo]) {
+        if (endpoint) facts.push(`provider-sign-in:${provider.id}:${endpoint}`);
+      }
+    }
+  }
   return facts.sort();
 }
 

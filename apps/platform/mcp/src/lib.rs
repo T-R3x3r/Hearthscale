@@ -5,6 +5,7 @@
 //! their tools, the calls of those tools, and the routes a surface reaches
 //! them through.
 
+pub mod accounts;
 mod app_servers;
 mod changed;
 mod connectors;
@@ -58,6 +59,8 @@ pub struct McpOptions {
     pub servers: Arc<Servers>,
     /// The apps' sign-ins, which their backends reach too.
     pub logins: Arc<AppLogins>,
+    /// The person's accounts, which the backends reach too.
+    pub accounts: Arc<accounts::Accounts>,
     pub emit: Emit,
 }
 
@@ -65,6 +68,7 @@ pub struct Mcp {
     connectors: Arc<Connectors>,
     servers: Arc<AppServers>,
     pub logins: Arc<AppLogins>,
+    pub accounts: Arc<accounts::Accounts>,
     catalogue: Arc<Catalogue>,
     market: Arc<OnceLock<MarketHooks>>,
 }
@@ -106,6 +110,7 @@ impl Mcp {
             connectors,
             servers,
             logins: options.logins,
+            accounts: options.accounts,
             catalogue: options.catalogue,
             market,
         }))

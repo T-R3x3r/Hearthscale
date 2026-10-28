@@ -179,7 +179,6 @@ Undeclared namespaces are unavailable to backends and views.
 | `files.open`           |                                                                                                                                                                        | `openai/files/open`.                                  |
 | `surfaces.open`        |                                                                                                                                                                        | `hearthscale/surfaces/open`.                          |
 | `secrets`              | `ctx.secrets`, in the system keychain.                                                                                                                                 |                                                       |
-| `oauth`                | `ctx.oauth`: sign-ins to the app's services.                                                                                                                           |                                                       |
 | `notifications`        | `ctx.notify`, `ctx.notifications`.                                                                                                                                     |                                                       |
 | `readers`              | `ctx.readers`: file formats for every app's `read` tool.                                                                                                               |                                                       |
 | `exec`                 | `ctx.exec`: programs in the sandbox.                                                                                                                                   |                                                       |
@@ -199,13 +198,15 @@ Core agent tools, `ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask`,
 | `mentions` | `{ tool }`: the tool that fills the composer's `@` list with the app's items. It must be a tool the app's views may call. See [Mentions](/docs/developers/apps/settings#mentions). |
 | `examples` | Sample prompts, like OpenAI's `defaultPrompt`, which `hearthscale import` carries over. The app's Marketplace page shows them under **Try asking**.                                |
 
-## Devices, questions and file formats {#devices-asks-and-formats}
+## Devices, questions, file formats and accounts {#devices-asks-and-formats}
 
-| Field         | Value                                                                                                                                                               |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `permissions` | The devices the app's views and web pages may use: `camera`, `microphone`, `geolocation`, `clipboard-write`. See [Devices](/docs/developers/views/context#devices). |
-| `asks`        | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the user. See [Asks at every level](/docs/developers/apps/permissions#asks-at-every-level).         |
-| `formats`     | `[{ id, extensions }]`: file formats the backend reads to text through `ctx.readers`, for the `read` tool.                                                          |
+| Field         | Value                                                                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `permissions` | The devices the app's views and web pages may use: `camera`, `microphone`, `geolocation`, `clipboard-write`. See [Devices](/docs/developers/views/context#devices).           |
+| `asks`        | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the user. See [Asks at every level](/docs/developers/apps/permissions#asks-at-every-level).                   |
+| `formats`     | `[{ id, extensions }]`: file formats the backend reads to text through `ctx.readers`, for the `read` tool.                                                                    |
+| `accounts`    | `[{ provider, scopes?, purpose }]`: the kinds of the user's accounts the backend reads through `ctx.accounts`. See [Use the user's accounts](/docs/developers/apps/accounts). |
+| `providers`   | Kinds of account the package adds, each with the package's id or an id that starts with it. See [Add a kind of account](/docs/developers/apps/accounts#providers).            |
 
 Users can share a reader with other apps under **File readers** in settings.
 Hearthscale handles PDF itself and ignores `.pdf` claims.
