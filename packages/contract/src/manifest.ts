@@ -1255,18 +1255,6 @@ export interface PackageFiles {
   read(name: string): Promise<Uint8Array>;
 }
 
-/** Package files over bytes already in memory, as an unzip answers them. */
-export function packageFilesOf(map: Record<string, Uint8Array>): PackageFiles {
-  return {
-    names: Object.keys(map),
-    read: async (name) => {
-      const bytes = map[name];
-      if (!bytes) throw new Error(`the package holds no ${name}`);
-      return bytes;
-    },
-  };
-}
-
 /** The problems between a manifest and the files beside it, which the
  *  packer, the scan and the installer all check: a backend half needs an
  *  environment, an environment needs a backend half or a view whose hosts

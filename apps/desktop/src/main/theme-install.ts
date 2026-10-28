@@ -16,6 +16,7 @@ import {
   assetAllowed,
   checkThemeFiles,
   parseThemeManifest,
+  THEME_LIMITS,
   type MarketThemeEntry,
 } from '@hearthscale/contract';
 import { MARKET_MARK } from '../shared/theme.ts';
@@ -64,7 +65,7 @@ export async function installTheme(themesDir: string, entry: ThemeInstall): Prom
     );
   }
   const bytes = await download(entry);
-  const files = unzipSync(bytes, { filter: archiveFilter() });
+  const files = unzipSync(bytes, { filter: archiveFilter(THEME_LIMITS) });
   for (const name of Object.keys(files)) if (name.endsWith('/')) delete files[name];
   const text = (name: string) => Buffer.from(files[name]!).toString('utf8');
 

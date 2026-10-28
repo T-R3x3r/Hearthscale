@@ -39,10 +39,12 @@ export function recommendsOf(entry: MarketEntry): string[] {
 
 // ---------- The archive ----------
 
-/** What one artifact may unpack to and how many entries it may hold. The
- *  installer and the scanner both read these from inside the unzip filter,
+/** What one artifact may unpack to and how many entries it may hold: an
+ *  app package, and a theme, which the client unpacks in memory. The
+ *  installers and the scanner read these from inside the unzip filter,
  *  because a matching hash says nothing about what the bytes expand to. */
-const ARCHIVE_LIMITS = { bytes: 64 * 1024 * 1024, entries: 2000 } as const;
+export const PACKAGE_LIMITS = { bytes: 2_000_000_000, entries: 20_000 } as const;
+export const THEME_LIMITS = { bytes: 64 * 1024 * 1024, entries: 2000 } as const;
 
 /** Whether an archive entry's name is other than one plain path inside the
  *  folder it is unpacked into: an empty, `.` or `..` step, an absolute
@@ -60,21 +62,19 @@ function strayPath(name: string): boolean {
  *  not a plain path inside the folder, so nothing past that point is
  *  unpacked. `size` is the entry's stored length, `originalSize` the length
  *  it declares unpacked, and `compression` 0 for a stored entry. */
-export function archiveFilter(): (file: {
-  name: string;
-  size: number;
-  originalSize: number;
-  compression: number;
-}) => boolean {
+export function archiveFilter(limits: {
+  bytes: number;
+  entries: number;
+}): (file: { name: string; size: number; originalSize: number; compression: number }) => boolean {
   const names = new Map<string, string>();
   let total = 0;
   return ({ name, size, originalSize, compression }) => {
     total += originalSize;
-    if (total > ARCHIVE_LIMITS.bytes) {
-      throw new Error(`the archive unpacks to more than ${ARCHIVE_LIMITS.bytes / 1024 / 1024} MB`);
+    if (total > limits.bytes) {
+      throw new Error(`the archive unpacks to more than ${limits.bytes} bytes`);
     }
-    if (names.size >= ARCHIVE_LIMITS.entries) {
-      throw new Error(`the archive holds more than ${ARCHIVE_LIMITS.entries} entries`);
+    if (names.size >= limits.entries) {
+      throw new Error(`the archive holds more than ${limits.entries} entries`);
     }
     if (compression === 0 && size !== originalSize) {
       throw new Error(

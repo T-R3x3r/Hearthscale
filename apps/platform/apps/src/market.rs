@@ -56,10 +56,13 @@ const REFRESH: Duration = Duration::from_secs(6 * 60 * 60);
 /// How long a swap or a removal waits before its one retry: on Windows a
 /// just-stopped backend's handles are released a moment after it is gone.
 pub(crate) const SWAP_RETRY: Duration = Duration::from_millis(500);
-/// What one artifact may unpack to and how many entries it may hold; a
-/// matching hash says nothing about what the bytes expand to.
-pub const ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
-pub const ARCHIVE_ENTRIES: usize = 2000;
+/// What one app package may unpack to and how many entries it may hold; a
+/// matching hash says nothing about what the bytes expand to. A theme,
+/// which the client unpacks in memory, may hold less.
+pub const ARCHIVE_BYTES: u64 = 2_000_000_000;
+pub const ARCHIVE_ENTRIES: usize = 20_000;
+pub const THEME_BYTES: u64 = 64 * 1024 * 1024;
+pub const THEME_ENTRIES: usize = 2000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -859,8 +862,7 @@ fn unpack(id: &str, part: &Path, unpacked: &Path) -> Result<(), String> {
         total += entry.size();
         if total > ARCHIVE_BYTES {
             return Err(format!(
-                "market.artifact: {id}: the archive unpacks to more than {} MB",
-                ARCHIVE_BYTES / 1024 / 1024
+                "market.artifact: {id}: the archive unpacks to more than {ARCHIVE_BYTES} bytes"
             ));
         }
         if names.len() >= ARCHIVE_ENTRIES {
@@ -911,12 +913,9 @@ fn unpack(id: &str, part: &Path, unpacked: &Path) -> Result<(), String> {
             fs::create_dir_all(parent).map_err(storage_error)?;
         }
         let declared = entry.size();
-        let mut bytes = Vec::new();
-        (&mut entry)
-            .take(declared + 1)
-            .read_to_end(&mut bytes)
+        let mut out = fs::File::create(&path).map_err(storage_error)?;
+        let read = std::io::copy(&mut (&mut entry).take(declared + 1), &mut out)
             .map_err(|e| format!("market.artifact: {id}: {e}"))?;
-        let read = bytes.len() as u64;
         if read > declared {
             return Err(format!(
                 "market.artifact: {id}: \"{name}\" unpacks to more than the {declared} bytes it declares"
@@ -927,7 +926,6 @@ fn unpack(id: &str, part: &Path, unpacked: &Path) -> Result<(), String> {
                 "market.artifact: {id}: \"{name}\" unpacks to {read} bytes and declares {declared}"
             ));
         }
-        fs::write(&path, bytes).map_err(storage_error)?;
     }
     Ok(())
 }

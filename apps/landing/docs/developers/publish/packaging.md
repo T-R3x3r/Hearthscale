@@ -125,8 +125,9 @@ README Markdown renders without HTML. Relative links and images resolve at the r
 
 Each zip must:
 
-- be at most 64 MiB, both packed and unpacked;
-- contain at most 2000 entries;
+- be at most 2 GB (2,000,000,000 bytes) for an app, both packed and
+  unpacked, and at most 64 MiB for a theme;
+- contain at most 20,000 entries for an app, and at most 2000 for a theme;
 - keep paths inside the archive, with case-insensitively unique names;
 - have `app.json` or `manifest.json` at its root.
 

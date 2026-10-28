@@ -11,12 +11,11 @@
 //! card.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use apps::market::{ARCHIVE_BYTES, ARCHIVE_ENTRIES};
+use apps::market::{ARCHIVE_BYTES, ARCHIVE_ENTRIES, THEME_BYTES, THEME_ENTRIES};
 use apps::{
-    PackageFiles, connector_server, consent_facts, folder_files, manifest_kind, package_problems,
+    connector_server, consent_facts, folder_files, manifest_kind, package_problems,
     parse_manifest_text,
 };
 use contract::app::{Manifest, McpServerDeclaration, Schemed, SurfaceDeclaration};
@@ -187,52 +186,49 @@ fn temp_dir() -> PathBuf {
         .map_or_else(std::env::temp_dir, PathBuf::from)
 }
 
-/// Writes a zip of named files at its root, each deflated at the highest
-/// level.
-fn write_zip(zip: &Path, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+/// Writes a zip of named files of a folder at its root, each read from
+/// the disk as it is written and deflated at the highest level.
+fn write_zip(zip: &Path, dir: &Path, names: &[String]) -> Result<(), String> {
     let file = fs::File::create(zip).map_err(io_words)?;
     let mut writer = ZipWriter::new(file);
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .compression_level(Some(9));
-    for (name, bytes) in files {
+    for name in names {
         writer
             .start_file(name.as_str(), options)
             .map_err(|e| e.to_string())?;
-        writer.write_all(bytes).map_err(io_words)?;
+        let mut read = fs::File::open(dir.join(name)).map_err(io_words)?;
+        std::io::copy(&mut read, &mut writer).map_err(io_words)?;
     }
     writer.finish().map_err(|e| e.to_string())?;
     Ok(())
 }
 
 /// What a Marketplace install refuses of an archive that holds these
-/// files: more bytes unpacked, or more entries, than it takes.
-fn limit_problems(files: &[(String, Vec<u8>)]) -> Vec<String> {
+/// files of a folder: more bytes unpacked, or more entries, than it takes.
+fn limit_problems(
+    dir: &Path,
+    names: &[String],
+    (most_bytes, most_entries): (u64, usize),
+) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
-    let bytes: u64 = files.iter().map(|(_, bytes)| bytes.len() as u64).sum();
-    if bytes > ARCHIVE_BYTES {
+    let mut bytes = 0;
+    for name in names {
+        bytes += fs::metadata(dir.join(name)).map_err(io_words)?.len();
+    }
+    if bytes > most_bytes {
         problems.push(format!(
-            "the package unpacks to {} bytes, more than the {} MB a Marketplace install takes",
-            bytes,
-            ARCHIVE_BYTES / 1024 / 1024
+            "the package unpacks to {bytes} bytes, more than the {most_bytes} a Marketplace install takes"
         ));
     }
-    if files.len() > ARCHIVE_ENTRIES {
+    if names.len() > most_entries {
         problems.push(format!(
-            "the package holds {} files, more than the {ARCHIVE_ENTRIES} a Marketplace install takes",
-            files.len()
+            "the package holds {} files, more than the {most_entries} a Marketplace install takes",
+            names.len()
         ));
     }
-    problems
-}
-
-/// The bytes of every file a package holds, by its path inside it.
-fn read_all(files: &PackageFiles) -> Result<Vec<(String, Vec<u8>)>, String> {
-    files
-        .names
-        .iter()
-        .map(|name| files.read(name).map(|bytes| (name.clone(), bytes)))
-        .collect()
+    Ok(problems)
 }
 
 /// The Node built-ins each bundled MCP server's entry imports, or requires
@@ -264,48 +260,51 @@ async fn server_problems(dir: &Path, manifest: &Manifest) -> Result<Vec<String>,
 
 async fn pack_app(source: &Path, out: &Path) -> Result<(PathBuf, String), String> {
     let built = build_folder(source, "pack");
-    let checked = async {
+    let packed = async {
         build_package(source, &built).await?;
         let text = fs::read_to_string(built.join("app.json")).map_err(io_words)?;
         let manifest = parse_manifest_text(&text)?;
         let files = folder_files(&built)?;
         let mut problems = package_problems(&manifest, &files);
         problems.extend(server_problems(&built, &manifest).await?);
-        let all = read_all(&files)?;
-        problems.extend(limit_problems(&all));
-        let facts = if problems.is_empty() {
-            consent_facts(&manifest, &files)?
-        } else {
-            Vec::new()
-        };
-        Ok::<_, String>((manifest, all, problems, facts))
+        problems.extend(limit_problems(
+            &built,
+            &files.names,
+            (ARCHIVE_BYTES, ARCHIVE_ENTRIES),
+        )?);
+        if !problems.is_empty() {
+            return Err(format!(
+                "{} does not pack:
+  {}",
+                source.display(),
+                problems.join(
+                    "
+  "
+                )
+            ));
+        }
+        if manifest_kind(&manifest) == ManifestKind::Connector {
+            connector_server(&manifest)?;
+        }
+        let facts = consent_facts(&manifest, &files)?;
+        let zip = out.join(format!("{}-{}.zip", manifest.id, manifest.version));
+        write_zip(&zip, &built, &files.names)?;
+        Ok::<_, String>((manifest.version, files.names.len(), zip, facts))
     }
     .await;
     let _ = fs::remove_dir_all(&built);
-    let (manifest, files, problems, facts) = checked?;
-    if !problems.is_empty() {
-        return Err(format!(
-            "{} does not pack:\n  {}",
-            source.display(),
-            problems.join("\n  ")
-        ));
-    }
-    if manifest_kind(&manifest) == ManifestKind::Connector {
-        connector_server(&manifest)?;
-    }
-    let zip = out.join(format!("{}-{}.zip", manifest.id, manifest.version));
-    write_zip(&zip, &files)?;
-    println!("packed {} files into {}", files.len(), zip.display());
-    println!("release tag: {}", manifest.version);
+    let (version, count, zip, facts) = packed?;
+    println!("packed {count} files into {}", zip.display());
+    println!("release tag: {version}");
     println!("facts the listing publishes:");
     for fact in &facts {
         println!("  {fact}");
     }
-    Ok((zip, manifest.version))
+    Ok((zip, version))
 }
 
-/// Every file under a folder, keyed by its path inside it.
-fn files_under(dir: &Path, prefix: &str, files: &mut Vec<(String, Vec<u8>)>) -> Result<(), String> {
+/// The path of every file under a folder inside it, under `prefix`.
+fn files_under(dir: &Path, prefix: &str, names: &mut Vec<String>) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(io_words)? {
         let entry = entry.map_err(io_words)?;
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -315,9 +314,9 @@ fn files_under(dir: &Path, prefix: &str, files: &mut Vec<(String, Vec<u8>)>) -> 
             format!("{prefix}/{name}")
         };
         if entry.path().is_dir() {
-            files_under(&entry.path(), &relative, files)?;
+            files_under(&entry.path(), &relative, names)?;
         } else {
-            files.push((relative, fs::read(entry.path()).map_err(io_words)?));
+            names.push(relative);
         }
     }
     Ok(())
@@ -329,37 +328,45 @@ fn files_under(dir: &Path, prefix: &str, files: &mut Vec<(String, Vec<u8>)>) -> 
 fn pack_theme(source: &Path, out: &Path) -> Result<(PathBuf, String), String> {
     let text = fs::read_to_string(source.join("manifest.json")).map_err(io_words)?;
     let manifest = parse_theme_manifest(&text)?;
-    let mut files = vec![("manifest.json".to_string(), text.into_bytes())];
+    let mut names = vec!["manifest.json".to_string()];
     let mut problems = Vec::new();
     for sheet in THEME_SHEETS {
         let Ok(css) = fs::read_to_string(source.join(sheet)) else {
             continue;
         };
         problems.extend(lint_theme_sheet(sheet, &css));
-        files.push((sheet.to_string(), css.into_bytes()));
+        names.push(sheet.to_string());
     }
     if !problems.is_empty() {
         return Err(format!(
-            "the theme does not pass the lint:\n  {}",
-            problems.join("\n  ")
+            "the theme does not pass the lint:
+  {}",
+            problems.join(
+                "
+  "
+            )
         ));
     }
     for folder in THEME_FOLDERS {
         if source.join(folder).is_dir() {
-            files_under(&source.join(folder), folder, &mut files)?;
+            files_under(&source.join(folder), folder, &mut names)?;
         }
     }
-    let problems = limit_problems(&files);
+    let problems = limit_problems(source, &names, (THEME_BYTES, THEME_ENTRIES))?;
     if !problems.is_empty() {
         return Err(format!(
-            "{} does not pack:\n  {}",
+            "{} does not pack:
+  {}",
             source.display(),
-            problems.join("\n  ")
+            problems.join(
+                "
+  "
+            )
         ));
     }
     let zip = out.join(format!("{}-{}.zip", manifest.id, manifest.version));
-    write_zip(&zip, &files)?;
-    println!("packed {} files into {}", files.len(), zip.display());
+    write_zip(&zip, source, &names)?;
+    println!("packed {} files into {}", names.len(), zip.display());
     println!("release tag: {}", manifest.version);
     Ok((zip, manifest.version))
 }

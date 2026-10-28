@@ -139,7 +139,9 @@ Respect these. Do not re-open them; do not invent the rest.
    platform gives a frame, a bridge (MCP Apps, with OpenAI's `openai/*` keys
    wherever OpenAI has one and `hearthscale/*` keys only where it has none,
    no alias, gated by `uses`) and the UI kit. This repository holds no UI of
-   a particular app.
+   a particular app. Models never run inside an app: an app names the models
+   it needs, and the Server installs and runs them. An app package is at
+   most 2 GB.
 8. **The frame** is a rail of app icons and one to four tiles. A tile's lane
    holds only controls of the tile itself, and the shell sets no rule about
    an app's sidebar.

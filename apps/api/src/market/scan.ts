@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { totalmem } from 'node:os';
+import { createWriteStream } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir, totalmem } from 'node:os';
+import { join } from 'node:path';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Worker } from 'node:worker_threads';
 import { parse } from 'acorn';
 import {
@@ -9,7 +14,7 @@ import {
   lineReader,
   manifestKind,
   networkCovers,
-  packageFilesOf,
+  PACKAGE_LIMITS,
   packageProblems,
   parseManifest,
   parseThemeManifest,
@@ -17,18 +22,20 @@ import {
   SERVER_BUILTINS,
   serverBuiltin,
   serverExportRefusal,
+  THEME_LIMITS,
   type Manifest,
   type ManifestKind,
   type MarketCapabilities,
   type MarketEntry,
   type MarketPackageEntry,
   type MarketThemeEntry,
+  type PackageFiles,
   type Schemed,
   type ThemeManifest,
 } from '@hearthscale/contract';
 import type { ScanFinding } from '@hearthscale/db';
 import { folderAt, rawAddress, type GitHubRelease, type GitHubRepo } from './github.js';
-import { unzip } from './zip.js';
+import { readZip, type Archive } from './zip.js';
 
 /**
  * The scan: one zip of a release, read as the built code the machine will
@@ -43,8 +50,6 @@ import { unzip } from './zip.js';
  * executed.
  */
 
-/** What one release asset may weigh before it is unpacked. */
-const MAX_ASSET_BYTES = 64 * 1024 * 1024;
 const MAX_ICON_BYTES = 256 * 1024;
 const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
 const MAX_SCREENSHOTS = 10;
@@ -192,47 +197,85 @@ class Findings {
 }
 
 export async function scanAsset(input: ScanInput): Promise<ScanResult> {
+  const scratch = await mkdtemp(join(tmpdir(), 'hearthscale-scan-'));
+  try {
+    return await scanIn(scratch, input);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+/** The scan with the asset downloaded into `scratch`, hashed as it
+ *  arrives and read one entry at a time, so a package of any allowed size
+ *  costs little memory. */
+async function scanIn(scratch: string, input: ScanInput): Promise<ScanResult> {
   const f = new Findings();
   const { repo, release, asset, folder } = input;
   const tag = release.tag_name;
 
   // ---- The archive ------------------------------------------------------
-  if (asset.size > MAX_ASSET_BYTES) {
-    f.error('archive', `${asset.name} weighs ${asset.size} bytes, over ${MAX_ASSET_BYTES}`);
+  if (asset.size > PACKAGE_LIMITS.bytes) {
+    f.error('archive', `${asset.name} weighs ${asset.size} bytes, over ${PACKAGE_LIMITS.bytes}`);
     return { findings: f.list, passed: false, named: null, entry: null };
   }
   const response = await fetch(asset.browser_download_url, {
     headers: { 'user-agent': 'hearthscale-registry' },
   });
-  if (!response.ok) {
+  if (!response.ok || !response.body) {
     f.error('archive', `${asset.name} could not be downloaded: ${response.status}`);
     return { findings: f.list, passed: false, named: null, entry: null };
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const path = join(scratch, 'asset.zip');
+  const hash = createHash('sha256');
+  let received = 0;
+  await pipeline(
+    Readable.fromWeb(response.body),
+    new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        received += chunk.length;
+        if (received > asset.size) {
+          done(
+            new Error(
+              `the download of ${asset.name} is longer than the ${asset.size} bytes the release names`,
+            ),
+          );
+          return;
+        }
+        hash.update(chunk);
+        done(null, chunk);
+      },
+    }),
+    createWriteStream(path),
+  );
   // GitHub's download host serves a replaced asset a little after the
   // release names it; the throw leaves no scan behind, so the next check
   // reads the release again.
-  if (bytes.length !== asset.size) {
+  if (received !== asset.size) {
     throw new Error(
-      `the download of ${asset.name} is ${bytes.length} bytes and the release names ${asset.size}; not settled yet`,
+      `the download of ${asset.name} is ${received} bytes and the release names ${asset.size}; not settled yet`,
     );
   }
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
-  let files: Record<string, Uint8Array>;
+  const sha256 = hash.digest('hex');
+  let archive: Archive;
   try {
-    files = unzip(bytes);
+    archive = await readZip(path);
   } catch (e) {
     f.error('archive', e instanceof Error ? e.message : String(e));
     return { findings: f.list, passed: false, named: null, entry: null };
   }
-  for (const name of Object.keys(files)) if (name.endsWith('/')) delete files[name];
-  f.pass('archive', `${Object.keys(files).length} files, ${bytes.length} bytes, sha256 ${sha256}`);
+  const names = new Set(archive.names);
+  const has = (name: string) => names.has(name);
+  f.pass('archive', `${archive.names.length} files, ${received} bytes, sha256 ${sha256}`);
 
-  const text = (name: string) => Buffer.from(files[name]!).toString('utf8');
+  const text = (name: string) => {
+    const bytes = archive.texts.get(name);
+    if (!bytes) throw new Error(`the scan reads ${name} as text and keeps no bytes of it`);
+    return Buffer.from(bytes).toString('utf8');
+  };
   const common = {
     url: asset.browser_download_url,
     sha256,
-    bytes: bytes.length,
+    bytes: received,
     homepage: repo.html_url,
     license:
       repo.license?.spdx_id && repo.license.spdx_id !== 'NOASSERTION'
@@ -250,20 +293,27 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     f.error('manifest', 'the repository carries no LICENSE file GitHub recognises');
 
   // ---- A theme ----------------------------------------------------------
-  if (!files['app.json'] && files['manifest.json']) {
+  if (!has('app.json') && has('manifest.json')) {
     const manifest = readTheme(f, text('manifest.json'), tag);
     if (!manifest) return { findings: f.list, passed: false, named: null, entry: null };
     const named = { id: manifest.id, kind: 'theme' as const };
     f.pass('manifest', 'the package is a theme: it holds manifest.json and no app.json');
-    for (const problem of checkThemeFiles(Object.keys(files), text)) {
+    const unpacked = [...archive.sizes.values()].reduce((sum, bytes) => sum + bytes, 0);
+    if (unpacked > THEME_LIMITS.bytes || archive.names.length > THEME_LIMITS.entries) {
+      f.error(
+        'archive',
+        `a theme unpacks to at most ${THEME_LIMITS.bytes} bytes in at most ${THEME_LIMITS.entries} files`,
+      );
+    }
+    for (const problem of checkThemeFiles(archive.names, text)) {
       const m = /^([^:]+):(?:(\d+):)? (.*)$/.exec(problem)!;
       f.error('theme', m[3]!, m[1]!, m[2] ? Number(m[2]) : undefined);
     }
-    const held = (name: string) => Object.keys(files).some((n) => n.startsWith(`${name}/`));
+    const held = (name: string) => archive.names.some((n) => n.startsWith(`${name}/`));
     const axes = {
-      shape: Boolean(files['theme.css']),
-      light: Boolean(files['light.css']),
-      dark: Boolean(files['dark.css']),
+      shape: has('theme.css'),
+      light: has('light.css'),
+      dark: has('dark.css'),
       icons: held('icons'),
       font: held('fonts'),
     };
@@ -293,7 +343,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   }
 
   // ---- An app, a headless app or a connector ------------------------------
-  if (!files['app.json']) {
+  if (!has('app.json')) {
     f.error('manifest', 'no app.json and no manifest.json at the archive root');
     return { findings: f.list, passed: false, named: null, entry: null };
   }
@@ -310,21 +360,28 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     }
   }
 
-  const held = packageFilesOf(files);
+  const held: PackageFiles = {
+    names: archive.names,
+    read: async (name) => {
+      const bytes = archive.texts.get(name);
+      if (!bytes) throw new Error(`the scan keeps no bytes of ${name}`);
+      return bytes;
+    },
+  };
   for (const problem of packageProblems(manifest, held)) f.error('manifest', problem);
   const network = manifest.environment?.network ?? [];
   // Every host the package's code names, against which each host it
   // declares is weighed.
   const mentioned: Address[] = [];
   const scanned = (addresses: Address[]) => mentioned.push(...addresses);
-  if (files['backend.js']) scanned(checkBackend(f, text('backend.js'), network));
+  if (has('backend.js')) scanned(checkBackend(f, text('backend.js'), network));
   for (const view of packagedViews(manifest)) {
-    if (files[view]) scanned(checkView(f, text(view), view, network));
+    if (has(view)) scanned(checkView(f, text(view), view, network));
   }
   for (const server of manifest.mcp ?? []) {
     if ('url' in server) {
       f.pass('network', `talks to the MCP server at ${server.url}, a consent fact of its own`);
-    } else if (files[server.entry]) {
+    } else if (has(server.entry)) {
       scanned(checkMcpServer(f, text(server.entry), server.entry, network, kind === 'connector'));
     }
   }
@@ -353,9 +410,9 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   } else {
     const { light, dark } = perScheme(manifest.icon);
     for (const name of new Set([light, dark])) {
-      if (!files[name]) {
+      if (!has(name)) {
         f.error('pictures', `the archive holds no ${name}`, name);
-      } else if (files[name]!.length > MAX_ICON_BYTES) {
+      } else if (archive.sizes.get(name)! > MAX_ICON_BYTES) {
         f.error('pictures', `${name} weighs more than ${MAX_ICON_BYTES / 1024} KB`, name);
       }
     }
