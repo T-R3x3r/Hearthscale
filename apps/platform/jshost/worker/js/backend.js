@@ -413,6 +413,7 @@ function buildContext(params) {
     };
   }
   ctx.ask = (question) => rpc('ask', question);
+  ctx.region = () => rpc('region', {});
   ctx.surfaces = {
     show: (surface, path) => rpc('surfaces.show', { surface, ...(path !== undefined && { path }) }),
   };

@@ -1276,6 +1276,7 @@ async function start(): Promise<void> {
   hear('hs:overlay:cover', (_event, covered: unknown) => overlays.cover(covered === true));
   const sensors = new ComputerSensors(platform, () => daemon.windowClient(), overlays);
   answer('hs:sensors:report', () => sensors.report());
+  answer('hs:region-locale', () => platform.regionLocale());
   answer('hs:sensors:perform', (_event, request: SensorRequest) => sensors.perform(request));
   hear('hs:sensors:shown', (_event, shown: SensorsShown) => {
     if (shown.stopped) sensors.stopAll();

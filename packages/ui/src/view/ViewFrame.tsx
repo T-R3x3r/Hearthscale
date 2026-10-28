@@ -13,6 +13,7 @@ import {
   type ModelContextState,
   type OpenedFile,
   type ViewAppearance,
+  type Region,
   type ResourceWrite,
   type ResourceWriteResult,
   type SettingValues,
@@ -203,6 +204,8 @@ export interface ViewSource {
   ): ViewExtensions;
   /** The look the host wears, which the view wears too. */
   appearance: ViewAppearance;
+  /** How the person reads dates and numbers, once the window read it. */
+  region: Region | null;
 }
 
 const HOST = { name: 'Hearthscale', version: '1' };
@@ -367,10 +370,16 @@ function containerOf(state: ViewState, size: FrameSize): HostContext['containerD
 }
 
 /** What the view starts with and follows: the scheme, its placement, the
- *  size of its container, the standard variables and faces, the whole
- *  look for the document's own script, what its chips hold, its app's
- *  settings, its saved state, and the address a link opened it on. */
-function hostContext(a: ViewAppearance, element: Element, state: ViewState): HostContext {
+ *  size of its container, the standard variables and faces, the person's
+ *  locale and time zone, the whole look for the document's own script,
+ *  what its chips hold, its app's settings, its saved state, and the
+ *  address a link opened it on. */
+function hostContext(
+  a: ViewAppearance,
+  region: Region | null,
+  element: Element,
+  state: ViewState,
+): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
   for (const [key, token] of Object.entries(STYLE_TOKENS)) {
@@ -387,6 +396,7 @@ function hostContext(a: ViewAppearance, element: Element, state: ViewState): Hos
         : ['inline'],
     ...(state.size && { containerDimensions: containerOf(state, state.size) }),
     styles: { variables, css: { fonts: a.fontFaces } },
+    ...(region && { locale: region.locale, timeZone: region.timeZone }),
     'hearthscale/appearance': appearanceSheet(a),
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
@@ -654,16 +664,21 @@ export function ViewFrame({
         },
       },
       {
-        hostContext: hostContext(latest.current.source.appearance, frame, {
-          tab: rendered === null,
-          mode: latest.current.mode,
-          movable,
-          size: null,
-          modelContext: null,
-          settings: minted.settings,
-          widgetState: started.current,
-          deepLink: surface?.path,
-        }),
+        hostContext: hostContext(
+          latest.current.source.appearance,
+          latest.current.source.region,
+          frame,
+          {
+            tab: rendered === null,
+            mode: latest.current.mode,
+            movable,
+            size: null,
+            modelContext: null,
+            settings: minted.settings,
+            widgetState: started.current,
+            deepLink: surface?.path,
+          },
+        ),
       },
     );
     bridgeRef.current = bridge;
@@ -1012,13 +1027,13 @@ export function ViewFrame({
     return () => observer.disconnect();
   }, [minted]);
 
-  // A change of look, of placement, of the frame's size, of the chips or
-  // of the settings reaches the running view.
+  // A change of look, of region, of placement, of the frame's size, of the
+  // chips or of the settings reaches the running view.
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame) return;
     bridgeRef.current?.setHostContext(
-      hostContext(source.appearance, frame, {
+      hostContext(source.appearance, source.region, frame, {
         tab: rendered === null,
         mode,
         movable,
@@ -1029,7 +1044,17 @@ export function ViewFrame({
         deepLink: surface?.path,
       }),
     );
-  }, [source.appearance, mode, movable, size, modelContext, settings, minted, surface?.path]);
+  }, [
+    source.appearance,
+    source.region,
+    mode,
+    movable,
+    size,
+    modelContext,
+    settings,
+    minted,
+    surface?.path,
+  ]);
 
   return (
     <>

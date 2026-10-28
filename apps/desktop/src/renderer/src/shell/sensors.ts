@@ -13,6 +13,7 @@ import { ClientError } from '@hearthscale/client';
 import type { Ability, PlatformEvent, SensorRequest, SensorsState } from '@hearthscale/contract';
 import { client } from '../platform.ts';
 import type { PlatformState } from './platform.ts';
+import { currentRegion } from './region.ts';
 import { remoteMessage } from './remote-error.ts';
 import { sensingWords } from './words.ts';
 import { capture, loudness, openInput, pcm16, RATE, VOICE_DBFS } from './sound.ts';
@@ -141,7 +142,11 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
     const refresh = () => void client.sensors.get().then(setState, () => {});
     const report = async () => {
       const base = await window.hearthscale.sensors.report();
-      await client.sensors.report({ ...base, abilities: await refined(base.abilities) });
+      await client.sensors.report({
+        ...base,
+        abilities: await refined(base.abilities),
+        region: await currentRegion(),
+      });
     };
     const perform = async (request: SensorRequest): Promise<unknown> => {
       const capture = String(request.args.capture);

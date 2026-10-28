@@ -74,6 +74,8 @@ export const platform: Platform = {
     }
   },
   selection: () => clipboard.readText('selection'),
+  // The locale of LC_TIME and LANG states the first day and the hour cycle.
+  regionLocale: () => app.getSystemLocale(),
   commandKey: 'ctrl',
   async opensAtLogin() {
     return existsSync(autostartFile());

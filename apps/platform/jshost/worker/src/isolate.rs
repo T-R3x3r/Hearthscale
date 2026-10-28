@@ -503,6 +503,8 @@ enum Inbound {
     Message(String),
     /// The answer to a request the prelude made, by its id.
     Answer(u32, String),
+    /// The computer's time zone changed, so dates read it again.
+    Zone,
     Close,
 }
 
@@ -539,6 +541,10 @@ impl Isolate {
 
     pub fn interrupt(&self) {
         self.guard.end_run();
+    }
+
+    pub fn zone_changed(&self) {
+        let _ = self.inbox.send(Inbound::Zone);
     }
 
     pub fn close(&self) {
@@ -780,6 +786,9 @@ async fn run(
         };
         match next {
             Some(Inbound::Answer(id, text)) => answered(&mut js, id, text),
+            Some(Inbound::Zone) => js
+                .v8_isolate()
+                .date_time_configuration_change_notification(v8::TimeZoneDetection::Redetect),
             Some(Inbound::Message(text)) => {
                 deliver(&mut js, guard, &receive, &text);
             }

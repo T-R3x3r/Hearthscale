@@ -27,6 +27,7 @@ import {
   type PlatformState,
 } from './platform.ts';
 import { writeComposer } from './records.ts';
+import { useRegion } from './region.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
 import type { TicketsState } from './rooms.tsx';
@@ -95,6 +96,7 @@ export function usePanels({
    *  where the surface executor mounts. */
   const archivePages = useRef<(key: string) => void>(() => {});
   const viewAppearance = useViewAppearance();
+  const region = useRegion();
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
 
@@ -466,8 +468,9 @@ export function usePanels({
       openLink: (url, from) => chatLive.current.openLink(url, from),
       extensions,
       appearance: viewAppearance,
+      region,
     }),
-    [viewAppearance, subscribeTurn, extensions],
+    [viewAppearance, region, subscribeTurn, extensions],
   );
 
   return {

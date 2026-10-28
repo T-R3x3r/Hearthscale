@@ -3183,6 +3183,7 @@ dependencies = [
  "deno_error",
  "encoding_rs",
  "getrandom 0.4.3",
+ "iana-time-zone",
  "jshost",
  "md-5",
  "regex",

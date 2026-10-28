@@ -166,7 +166,7 @@ const bridge = {
   /** This computer's sensors and actions, which the main process serves
    *  but for the microphone and the sound the computer plays. */
   sensors: {
-    report: (): Promise<ComputerReport> => ipcRenderer.invoke('hs:sensors:report'),
+    report: (): Promise<Omit<ComputerReport, 'region'>> => ipcRenderer.invoke('hs:sensors:report'),
     perform: (request: SensorRequest): Promise<unknown> =>
       ipcRenderer.invoke('hs:sensors:perform', request),
     /** What runs now, which the tray shows, and whether the person
@@ -271,6 +271,9 @@ const bridge = {
    *  click opens its session. With `whileHidden`, it shows only while no
    *  window of the client shows. */
   notify: (notice: Notice): void => ipcRenderer.send('hs:notify', notice),
+  /** The person's locale for dates and numbers, with the first day of the
+   *  week and the hour cycle the system's settings state. */
+  regionLocale: (): Promise<string> => ipcRenderer.invoke('hs:region-locale'),
   /** A session to open, asked by a notification click. */
   onOpenSession: (fn: (session: string) => void): (() => void) => subscribe('hs:open-session', fn),
   onOpenAppPage: (fn: (app: string) => void): (() => void) => subscribe('hs:open-app-page', fn),

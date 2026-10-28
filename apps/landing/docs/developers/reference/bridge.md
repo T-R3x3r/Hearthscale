@@ -46,7 +46,11 @@ Experimental capabilities include `openai/modelContext`, `openai/message`,
 `files.open`; sampling needs `models`.
 
 `containerDimensions` holds `width` and `height` in tabs and modals, or `width`
-and `maxHeight: 720` under a tool result. Additional host-context keys are:
+and `maxHeight: 720` under a tool result. `locale` is the person's BCP 47
+locale, with the hour cycle (`-u-hc-`) and the first day of the week
+(`-u-fw-`) where the system's settings state them, and `timeZone` the IANA
+time zone of the computer they use; pass both to `Intl` to show dates the
+way the person reads them. Additional host-context keys are:
 
 - `hearthscale/appearance`: theme stylesheet.
 - `hearthscale/settings`: declared app settings.

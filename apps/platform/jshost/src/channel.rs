@@ -959,6 +959,11 @@ impl Hosts {
                 deps.readers.unregister(app, str_of(&params, "format")?);
                 Ok(Value::Null)
             }
+            "region" => deps
+                .sensors
+                .region()
+                .ok_or_else(|| "no Hearthscale window has stated the person's region yet".into())
+                .and_then(|region| serde_json::to_value(region).map_err(|e| e.to_string())),
             "models.complete" => self.models_complete(running, &params, call).await,
             "models.listen" => {
                 needs(manifest, Uses::Models)?;

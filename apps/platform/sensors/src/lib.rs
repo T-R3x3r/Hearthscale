@@ -18,7 +18,7 @@ use std::time::Duration;
 use authority::tokens::Attachments;
 use contract::events::PlatformEvent;
 use contract::sensors::{
-    CaptureChunk, Computer, ComputerReport, DesktopContext, Sensor, SensorAct, SensorOp,
+    CaptureChunk, Computer, ComputerReport, DesktopContext, Region, Sensor, SensorAct, SensorOp,
     SensorRequest, SensorUse, SensorsState,
 };
 use ports::{Log, LogLevel};
@@ -207,6 +207,15 @@ impl Sensors {
     /// Whether a use still runs.
     fn runs(&self, id: &str) -> bool {
         self.held().uses.iter().any(|u| u.id == id)
+    }
+
+    /// The region of the computer the person uses now, as its window last
+    /// reported it; none while no window has reported one.
+    pub fn region(&self) -> Option<Region> {
+        self.held()
+            .computers
+            .last()
+            .map(|(_, report)| report.region.clone())
     }
 
     /// The window that serves a sensor now, or why none does; `ability`

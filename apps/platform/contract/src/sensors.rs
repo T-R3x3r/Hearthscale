@@ -54,6 +54,18 @@ pub struct Ability {
 pub struct ComputerReport {
     pub name: String,
     pub abilities: Vec<Ability>,
+    pub region: Region,
+}
+
+/// How the person reads dates and numbers on the computer they use: a
+/// BCP 47 locale, with the hour cycle (`-u-hc-`) and the first day of the
+/// week (`-u-fw-`) where the system's settings state them, and the IANA
+/// time zone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Region {
+    pub locale: String,
+    pub time_zone: String,
 }
 
 /// A computer a window reported, by the window's attachment.

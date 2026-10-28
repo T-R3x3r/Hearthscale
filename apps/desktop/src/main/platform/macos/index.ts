@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, nativeImage, systemPreferences } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
-import { unbuiltDesktop, type Platform } from '../platform.ts';
+import { regionTag, unbuiltDesktop, type Platform } from '../platform.ts';
 import { killGroup } from '../process-group.ts';
 
 const UNBUILT = unbuiltDesktop('macOS');
@@ -16,6 +16,9 @@ const RELEASES: Record<string, string> = {
   '15': 'Sequoia',
   '26': 'Tahoe',
 };
+
+/** The days as `AppleFirstWeekday` numbers them, from 1. */
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** Whether Privacy & Security keeps a device from the client. */
 function denied(device: 'microphone' | 'screen'): boolean {
@@ -68,6 +71,17 @@ export const platform: Platform = {
     }
   },
   selection: () => '',
+  regionLocale() {
+    const first = systemPreferences.getUserDefault('AppleFirstWeekday', 'dictionary') as
+      { gregorian?: number } | undefined;
+    const cycle = systemPreferences.getUserDefault('AppleICUForce24HourTime', 'boolean')
+      ? 'h23'
+      : systemPreferences.getUserDefault('AppleICUForce12HourTime', 'boolean')
+        ? 'h12'
+        : undefined;
+    const day = first?.gregorian === undefined ? undefined : DAYS[first.gregorian - 1];
+    return regionTag(app.getSystemLocale(), day, cycle);
+  },
   commandKey: 'meta',
   async opensAtLogin() {
     return app.getLoginItemSettings().openAtLogin;

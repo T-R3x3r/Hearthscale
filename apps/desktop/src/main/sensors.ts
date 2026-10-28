@@ -122,8 +122,9 @@ export class ComputerSensors {
   ) {}
 
   /** What this computer can serve; the window page tells the microphone
-   *  and the sound the computer plays by the devices it finds. */
-  report(): ComputerReport {
+   *  and the sound the computer plays by the devices it finds, and adds
+   *  the region it reads. */
+  report(): Omit<ComputerReport, 'region'> {
     const reason = (sense: Sense) => this.platform.senseReason(sense);
     const desktop = this.platform.desktop();
     const unread = [desktop.frontReason, desktop.selectionReason].filter((r) => r !== null);

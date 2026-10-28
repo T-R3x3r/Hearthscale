@@ -6,6 +6,7 @@ import { app } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { LOGIN_ARG, unbuiltDesktop, type Platform } from '../platform.ts';
 import { folderIcon } from './folder-icon.ts';
+import { regionLocale } from './region.ts';
 
 const UNBUILT = unbuiltDesktop('Windows');
 
@@ -58,6 +59,7 @@ export const platform: Platform = {
     });
   },
   folderIcon,
+  regionLocale,
   async systemVersion() {
     const [major, , build] = release().split('.');
     const eleven = Number(build) >= 22000;

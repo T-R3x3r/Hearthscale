@@ -29,6 +29,13 @@ export interface Desktop {
   press(combination: Combination): Promise<void>;
 }
 
+/** A BCP 47 locale with the first day of the week and the hour cycle the
+ *  system's settings state, where they state them. */
+export function regionTag(locale: string, firstDay?: string, hourCycle?: string): string {
+  const keys = [...(firstDay ? [`fw-${firstDay}`] : []), ...(hourCycle ? [`hc-${hourCycle}`] : [])];
+  return keys.length > 0 ? `${locale}-u-${keys.join('-')}` : locale;
+}
+
 /** A desktop whose other programs cannot be reached, each part refused
  *  with its reason. */
 export function unreachableDesktop(reasons: {
@@ -151,6 +158,9 @@ export interface Platform {
   senseReason(sense: Sense): string | null;
   /** The text selected anywhere on the desktop, where the OS keeps it. */
   selection(): string;
+  /** The person's locale for dates and numbers, with the first day of the
+   *  week and the hour cycle the system's settings state. */
+  regionLocale(): string;
   /** The modifier of the system's own shortcuts, such as paste. */
   readonly commandKey: 'ctrl' | 'meta';
   /** Whether the OS opens the client when the person signs in. */

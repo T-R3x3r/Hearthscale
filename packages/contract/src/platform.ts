@@ -4536,6 +4536,17 @@ export interface SensorLogEntry {
 export interface ComputerReport {
   name: string;
   abilities: Ability[];
+  region: Region;
+}
+/**
+ * How the person reads dates and numbers on the computer they use: a
+ * BCP 47 locale, with the hour cycle (`-u-hc-`) and the first day of the
+ * week (`-u-fw-`) where the system's settings state them, and the IANA
+ * time zone.
+ */
+export interface Region {
+  locale: string;
+  timeZone: string;
 }
 /**
  * The answer to a request: its value, or the error in words.

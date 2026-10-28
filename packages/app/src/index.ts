@@ -44,6 +44,7 @@ import type {
   Origin,
   PrincipalRef,
   ProjectListing,
+  Region,
   Room,
   Sampling,
   Session,
@@ -108,6 +109,7 @@ export type {
   Origin,
   PrincipalRef,
   ProjectListing,
+  Region,
   Room,
   Sampling,
   Session,
@@ -420,6 +422,11 @@ export interface AppContext {
   };
   /** Drawn in the conversation at every level, from inside a tool body. */
   ask(question: AppQuestion): Promise<AppAnswer>;
+  /** How the person reads dates and numbers, as the window of the computer
+   *  they use states it: a BCP 47 locale with the hour cycle and the first
+   *  day of the week of the system's settings, and the IANA time zone.
+   *  Rejects while no window has stated it. */
+  region(): Promise<Region>;
   surfaces: {
     /** Brings this app's surface, one its manifest places in the rail or a
      *  tab, to the front beside the conversation of the tool call, opening

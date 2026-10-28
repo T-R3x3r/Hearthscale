@@ -23,5 +23,6 @@ sha2.workspace = true
 sha1 = "0.11.0"
 md5 = { package = "md-5", version = "0.11.0" }
 encoding_rs = "0.8.42"
+iana-time-zone = "0.1.65"
 getrandom.workspace = true
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
