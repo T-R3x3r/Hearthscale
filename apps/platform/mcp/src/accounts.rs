@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use apps::catalogue::Catalogue;
 use authority::grants::{GrantKey, GrantStore};
+use authority::principals::Refusal;
 use authority::secrets::KeychainStore;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -26,6 +27,7 @@ use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
 use contract::relay::FetchParams;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
+use contract::surface::ErrorCode;
 use fence::relay::{Reach, Relay};
 use indexmap::IndexMap;
 use jshost::channel::AppCard;
@@ -78,6 +80,15 @@ struct SignedIn {
 /// The keychain account of an account's secret fields.
 fn secrets_key(account: &str) -> String {
     format!("account:{account}/secrets")
+}
+
+/// A failure's words, with the words of a pending sign-in the keychain
+/// did not let go of.
+fn with_drop(dropped: Result<(), String>, e: String) -> String {
+    match dropped {
+        Ok(()) => e,
+        Err(kept) => format!("{e}; {kept}"),
+    }
 }
 
 /// A server as an allowlist names it: `host[:port]`, lower case.
@@ -373,18 +384,35 @@ impl Accounts {
         Ok(unrevoked)
     }
 
-    /// Removes an account: off every app, its secrets forgotten; the words
-    /// when the service may still hold the access.
-    pub async fn remove(&self, id: &str, by: PrincipalRef) -> Result<Option<String>, String> {
+    /// Removes an account: its secrets first, so a keychain that keeps
+    /// them refuses the removal and leaves the account as it was; then it
+    /// comes off every app and its record goes. The words when the service
+    /// may still hold the access.
+    pub async fn remove(&self, id: &str, by: PrincipalRef) -> Result<Option<String>, Refusal> {
+        self.options
+            .secrets
+            .delete(&secrets_key(id))
+            .map_err(|e| {
+                Refusal::new(
+                    ErrorCode::Unavailable,
+                    format!(
+                        "the keychain did not let go of the account's password, so the account stays; try again ({e})"
+                    ),
+                )
+            })?;
+        let not_found = |e: String| Refusal::new(ErrorCode::NotFound, e);
         let mut unrevoked = None;
         for app in self.apps_of(id) {
-            unrevoked = self.detach(&app, id, by.clone()).await?.or(unrevoked);
+            unrevoked = self
+                .detach(&app, id, by.clone())
+                .await
+                .map_err(not_found)?
+                .or(unrevoked);
         }
-        let _ = self.options.secrets.delete(&secrets_key(id));
         let _held = self.changes.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut records = self.records()?;
+        let mut records = self.records().map_err(not_found)?;
         records.retain(|a| a.id != id);
-        self.save(&records)?;
+        self.save(&records).map_err(not_found)?;
         (self.options.emit)(PlatformEvent::AccountsChanged);
         Ok(unrevoked)
     }
@@ -432,8 +460,7 @@ impl Accounts {
             }
             let logins = &self.options.logins;
             if let Err(e) = logins.move_kept(&signed.pending, &token_key(&account.id, app)) {
-                logins.drop_kept(&signed.pending);
-                return Err(e);
+                return Err(with_drop(logins.drop_kept(&signed.pending), e));
             }
         }
         self.attach(app, &account, by)
@@ -452,8 +479,7 @@ impl Accounts {
     ) -> Option<String> {
         let logins = &self.options.logins;
         if shared {
-            logins.drop_kept(key);
-            return None;
+            return logins.drop_kept(key).err();
         }
         logins
             .forget_at(key, app, &sign_in_hosts(provider), &provider.name)
@@ -519,10 +545,7 @@ impl Accounts {
         };
         match named {
             Ok(name) => Ok(Some(SignedIn { name, pending })),
-            Err(e) => {
-                logins.drop_kept(&pending);
-                Err(e)
-            }
+            Err(e) => Err(with_drop(logins.drop_kept(&pending), e)),
         }
     }
 
@@ -542,10 +565,7 @@ impl Accounts {
                 logins.move_kept(&signed.pending, &token_key(&account.id, app))?;
                 Ok(account)
             });
-        if kept.is_err() {
-            logins.drop_kept(&signed.pending);
-        }
-        kept
+        kept.map_err(|e| with_drop(logins.drop_kept(&signed.pending), e))
     }
 
     /// The account of a kind with a name, added where none is held.

@@ -805,10 +805,24 @@ impl Catalogue {
             .collect()
     }
 
-    /// Drops everything one absent app left, on request only.
+    /// Drops everything one absent app left, on request only: its keychain
+    /// secrets first, so a keychain that keeps one refuses the removal and
+    /// leaves the rest as it was.
     pub fn remove_leftover(&self, id: &str, by: PrincipalRef) -> Result<(), String> {
         if self.inner().held.contains_key(id) {
             return Err(format!("{id} is installed; remove the app first"));
+        }
+        let kept = |e: String| {
+            format!(
+                "the keychain did not let go of the secrets of {id}, so they stay; try again ({e})"
+            )
+        };
+        let secrets = &self.options.secrets;
+        let accounts = secrets
+            .accounts(&format!("app:{id}/"))
+            .map_err(|e| kept(e.to_string()))?;
+        for account in accounts {
+            secrets.delete(&account).map_err(|e| kept(e.to_string()))?;
         }
         self.drop_grants(id, &by)?;
         let levels = &self.options.levels;
@@ -821,10 +835,6 @@ impl Catalogue {
             self.persist(&inner)?;
         }
         let _ = fs::remove_dir_all(self.options.app_data_dir.join(id));
-        let secrets = &self.options.secrets;
-        for account in secrets.accounts(&format!("app:{id}/")).unwrap_or_default() {
-            let _ = secrets.delete(&account);
-        }
         (self.options.release_assets)(id);
         self.options
             .authority

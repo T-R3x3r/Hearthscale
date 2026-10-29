@@ -415,8 +415,8 @@ impl AppLogins {
 
     /// Forgets the grant kept under a keychain account here alone; the
     /// service keeps it.
-    pub fn drop_kept(&self, key: &str) {
-        self.grants.forget(key);
+    pub fn drop_kept(&self, key: &str) -> Result<(), String> {
+        self.grants.forget(key)
     }
 
     /// Keeps the grant held under one keychain account under another.
@@ -426,8 +426,7 @@ impl AppLogins {
             .get(from)
             .ok_or_else(|| format!("no grant is kept under {from}"))?;
         self.grants.keep(to, &held)?;
-        self.grants.forget(from);
-        Ok(())
+        self.grants.forget(from)
     }
 
     /// Forgets the grant kept under a keychain account, revoked at its

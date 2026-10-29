@@ -661,12 +661,24 @@ impl Connectors {
         Ok(())
     }
 
-    /// Removes the connector, its attachments, its pins, its folder and its
-    /// keychain entries; its tokens go as a sign-out's do, revoked at the
-    /// server where its issuer offers that. The answer is the words when
-    /// the server may still hold the access.
-    pub async fn remove(&self, id: &str, by: PrincipalRef) -> Option<String> {
-        let config = self.config_of(id)?;
+    /// Removes the connector: its keychain entries first, so a keychain
+    /// that keeps one refuses the removal and leaves the connector as it
+    /// was; then its attachments, its pins and its folder, and its tokens
+    /// as a sign-out's do, revoked at the server where its issuer offers
+    /// that. The answer is the words when the server may still hold the
+    /// access.
+    pub async fn remove(&self, id: &str, by: PrincipalRef) -> Result<Option<String>, String> {
+        let Some(config) = self.config_of(id) else {
+            return Ok(None);
+        };
+        for reference in config.env_secrets.iter().flat_map(|s| s.values()) {
+            self.options.secrets.delete(reference).map_err(|e| {
+                format!(
+                    "the keychain did not let go of a secret of {}, so the connector stays; try again ({e})",
+                    config.name
+                )
+            })?;
+        }
         let unrevoked = self.oauth.logout(&config).await;
         self.disconnect(id).await;
         locked(&self.runtimes).shift_remove(id);
@@ -678,9 +690,6 @@ impl Connectors {
         }
         self.save_grants();
         let _ = self.save_registry();
-        for reference in config.env_secrets.iter().flat_map(|s| s.values()) {
-            let _ = self.options.secrets.delete(reference);
-        }
         let _ = fs::remove_dir_all(self.folder_of(id));
         if let Some(market) = self.options.market.get() {
             (market.removed)(id);
@@ -692,7 +701,7 @@ impl Connectors {
             },
         );
         self.emit_changed(id);
-        unrevoked
+        Ok(unrevoked)
     }
 
     fn save_registry(&self) -> Result<(), String> {

@@ -115,7 +115,10 @@ impl KeychainStore {
     pub fn delete(&self, account: &str) -> Result<()> {
         let before = self.head(account)?;
         // A secret that never existed deletes to the same end state.
-        let _ = self.entry(account)?.delete_credential();
+        match self.entry(account)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(e) => return Err(e),
+        }
         if before.as_deref().is_some_and(full) {
             self.drop_parts(account, 1)?;
         }

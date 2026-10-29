@@ -36,7 +36,9 @@ async fn probe_alone(data_root: &Path) -> Result<SandboxReport, String> {
         .set(BOOTSTRAP_ACCOUNT, &random_hex(16))
         .map_err(|e| e.to_string())?;
     let report = probe_with(data_root, service).await;
-    let _ = credential.delete(BOOTSTRAP_ACCOUNT);
+    credential
+        .delete(BOOTSTRAP_ACCOUNT)
+        .map_err(|e| format!("the keychain did not let go of the probe's credential ({e})"))?;
     report
 }
 

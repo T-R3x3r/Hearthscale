@@ -171,11 +171,14 @@ impl OAuthRelay {
         if held == Some(scope) {
             return;
         }
-        self.grants.forget(&token_account(connector));
+        let dropped = match self.grants.forget(&token_account(connector)) {
+            Ok(()) => "the token was dropped".to_string(),
+            Err(words) => format!("the token was not dropped: {words}"),
+        };
         self.note(
             connector,
             &format!(
-                "the stored token was issued for the scope {} and the connector carries {scope}; the token was dropped",
+                "the stored token was issued for the scope {} and the connector carries {scope}; {dropped}",
                 held.unwrap_or("(none)")
             ),
         );

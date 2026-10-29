@@ -164,7 +164,7 @@ async fn remove_account(
 ) -> Response {
     match mcp.accounts.remove(&id, caller.principal).await {
         Ok(unrevoked) => unrevoked_answer(json!({ "removed": true }), unrevoked),
-        Err(e) => refused(ErrorCode::NotFound, e),
+        Err(no) => no.into_response(),
     }
 }
 
@@ -369,7 +369,10 @@ async fn remove(
     if let Some(refused) = unknown(&mcp, &id) {
         return refused;
     }
-    let unrevoked = mcp.connectors.remove(&id, caller.principal).await;
+    let unrevoked = match mcp.connectors.remove(&id, caller.principal).await {
+        Ok(unrevoked) => unrevoked,
+        Err(words) => return refused(ErrorCode::Unavailable, words),
+    };
     let mut answer = json!({ "removed": true });
     if let Some(words) = unrevoked {
         answer["unrevoked"] = Value::String(words);

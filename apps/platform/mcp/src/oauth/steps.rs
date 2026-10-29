@@ -705,8 +705,10 @@ impl KeptGrants {
         })
     }
 
-    pub fn forget(&self, account: &str) {
-        let _ = self.secrets.delete(account);
+    pub fn forget(&self, account: &str) -> Result<(), String> {
+        self.secrets
+            .delete(account)
+            .map_err(|e| format!("the keychain did not let go of the sign-in ({e})"))
     }
 
     /// The accounts under a prefix.
@@ -726,16 +728,21 @@ impl KeptGrants {
     /// revokes it at the endpoint its issuer names (RFC 7009): the refresh
     /// token when the grant holds one, else the access token, with the
     /// client's credentials as the token request sends them. None once the
-    /// service confirmed it, or when the issuer names no endpoint; else the
-    /// words that `service` may still hold the access.
+    /// service confirmed it, or when the issuer names no endpoint, and the
+    /// keychain let go of the grant; else the words that the keychain kept
+    /// it or that `service` may still hold the access.
     pub async fn logout(&self, account: &str, fetch: &OAuthFetch, service: &str) -> Option<String> {
         if let Some(running) = self.running(account) {
             running.await;
         }
         let held = self.get(account);
-        self.forget(account);
-        let held = held?;
-        let endpoint = held.revocation_endpoint.clone()?;
+        let kept = self.forget(account).err();
+        let Some(held) = held else {
+            return kept;
+        };
+        let Some(endpoint) = held.revocation_endpoint.clone() else {
+            return kept;
+        };
         let token_type = if held.refresh_token.is_some() {
             "refresh_token"
         } else {
@@ -757,7 +764,7 @@ impl KeptGrants {
         )
         .await;
         let reason = match sent {
-            Ok(answer) if ok(answer.status) => return None,
+            Ok(answer) if ok(answer.status) => return kept,
             Ok(answer) => format!(
                 "it answered {}",
                 json_object(&answer.body)
@@ -766,8 +773,13 @@ impl KeptGrants {
             ),
             Err(words) => words,
         };
+        let forgot = if kept.is_some() {
+            "The keychain kept the sign-in on this computer"
+        } else {
+            "Hearthscale forgot the sign-in"
+        };
         Some(format!(
-            "Hearthscale forgot the sign-in, but {service} did not confirm that it ended the access ({reason}). The service may still hold the access until it is ended on its own account page."
+            "{forgot}, but {service} did not confirm that it ended the access ({reason}). The service may still hold the access until it is ended on its own account page."
         ))
     }
 
