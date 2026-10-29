@@ -3,10 +3,10 @@ import { JSONRPCMessageSchema, type JSONRPCMessage } from '@modelcontextprotocol
 
 /**
  * The JSON-RPC channel between the window and one view's frame over
- * `postMessage`: it hears only what that frame posts and posts only to
- * it. It writes nothing to the console, which keeps every value it is
- * given for as long as the window lives, and these messages carry whole
- * views.
+ * `postMessage`: it hears only what that frame posts, on the window whose
+ * document holds the frame, and posts only to it. It writes nothing to
+ * the console, which keeps every value it is given for as long as the
+ * window lives, and these messages carry whole views.
  */
 export class FrameTransport implements Transport {
   onclose?: () => void;
@@ -14,6 +14,7 @@ export class FrameTransport implements Transport {
   onmessage?: (message: JSONRPCMessage) => void;
 
   private readonly frame: Window;
+  private readonly host: Window;
   private readonly hear = (event: MessageEvent) => {
     if (event.source !== this.frame) return;
     const parsed = JSONRPCMessageSchema.safeParse(event.data);
@@ -23,12 +24,13 @@ export class FrameTransport implements Transport {
     }
   };
 
-  constructor(frame: Window) {
+  constructor(frame: Window, host: Window) {
     this.frame = frame;
+    this.host = host;
   }
 
   async start(): Promise<void> {
-    window.addEventListener('message', this.hear);
+    this.host.addEventListener('message', this.hear);
   }
 
   async send(message: JSONRPCMessage): Promise<void> {
@@ -36,7 +38,7 @@ export class FrameTransport implements Transport {
   }
 
   async close(): Promise<void> {
-    window.removeEventListener('message', this.hear);
+    this.host.removeEventListener('message', this.hear);
     this.onclose?.();
   }
 }

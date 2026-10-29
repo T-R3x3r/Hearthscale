@@ -323,6 +323,10 @@ function buildContext(params) {
     ctx.overlay = {
       show: (note) => rpc('overlay.show', note),
       hide: () => rpc('overlay.hide', {}),
+      view: async (surface, options) =>
+        (await rpc('overlay.view', { ...(options ?? {}), surface })).overlay,
+      close: (overlay) => rpc('overlay.close', { overlay }),
+      on: (_event, fn) => onEvent('overlay.closed', (d) => fn(d)),
     };
   }
   if (uses.has('sessions')) ctx.handoff = (request) => rpc('handoff', request);

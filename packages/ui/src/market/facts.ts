@@ -52,7 +52,7 @@ const USES_WORDS: Record<Uses, string> = {
   'capture.camera': 'Sees through your camera',
   'desktop.context': 'Reads which program is in front, the selected text and the clipboard',
   'desktop.actions': 'Types into other apps',
-  'desktop.overlay': 'Shows notes over your other apps',
+  'desktop.overlay': 'Shows notes and panels over your other apps',
   'input.controller':
     'Reads your game controllers, also while you use other apps, and makes them rumble',
   'system.state':

@@ -28,14 +28,16 @@
  * all Electron tells of it, so a Bluetooth filter's `namePrefix` is held
  * here and its `services` by the view's own request.
  */
-import type {
-  BluetoothDevice,
-  DevicePermissionHandlerHandlerDetails,
-  HIDDevice,
-  SerialPort,
-  Session,
-  USBDevice,
-  WebContents,
+import {
+  webContents,
+  type BluetoothDevice,
+  type DevicePermissionHandlerHandlerDetails,
+  type HIDDevice,
+  type SerialPort,
+  type Session,
+  type USBDevice,
+  type WebContents,
+  type WebFrameMain,
 } from 'electron';
 import type { Client } from '@hearthscale/client';
 import type { Helper } from './helper.ts';
@@ -237,9 +239,14 @@ export class ViewDevices {
     },
   ) {
     const { session, shell } = options;
+    /** The app of a view in the shell's own page that asks for a device;
+     *  null for any other frame, a view in a window of its own among
+     *  them. */
+    const asking = (frame: WebFrameMain | null) =>
+      frame && webContents.fromFrame(frame) === shell ? viewAppOf(frame.origin) : null;
     session.on('select-hid-device', (event, details, callback) => {
       event.preventDefault();
-      const app = details.frame ? viewAppOf(details.frame.origin) : null;
+      const app = asking(details.frame);
       void this.choose(app, 'hid', (filters, inputs) =>
         details.deviceList
           .filter((d) => !inputs.has(idsOf(d)) && !protectedHid(d))
@@ -253,7 +260,7 @@ export class ViewDevices {
     });
     session.on('select-usb-device', (event, details, callback) => {
       event.preventDefault();
-      const app = details.frame ? viewAppOf(details.frame.origin) : null;
+      const app = asking(details.frame);
       void this.choose(app, 'usb', (filters, inputs) =>
         details.deviceList
           .filter((d) => !inputs.has(idsOf(d)) && !protectedUsb(d))

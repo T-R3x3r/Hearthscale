@@ -8,6 +8,7 @@ import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises
 import { basename, extname, join } from 'node:path';
 import { app, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import { mediaTypeOf, openingExtension } from '@hearthscale/contract';
+import { whileDialog } from './cover.ts';
 import type { Daemon } from './daemon.ts';
 import { platform } from './platform/index.ts';
 import { answer } from './window-channels.ts';
@@ -68,10 +69,12 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     const extensions = Array.isArray(asked.extensions)
       ? asked.extensions.filter((e): e is string => typeof e === 'string')
       : null;
-    const picked = await dialog.showOpenDialog(win, {
-      properties: asked.multiple === false ? ['openFile'] : ['openFile', 'multiSelections'],
-      ...(extensions && { filters: [{ name: extensions.join(', '), extensions }] }),
-    });
+    const picked = await whileDialog(
+      dialog.showOpenDialog(win, {
+        properties: asked.multiple === false ? ['openFile'] : ['openFile', 'multiSelections'],
+        ...(extensions && { filters: [{ name: extensions.join(', '), extensions }] }),
+      }),
+    );
     return picked.canceled ? [] : picked.filePaths;
   });
   answer('hs:file-picture', (_event, path: unknown) => {
@@ -94,9 +97,11 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
   answer('hs:asset:save', async (_event, asset: unknown, name: unknown) => {
     if (typeof asset !== 'string' || !ASSET_ID.test(asset) || typeof name !== 'string')
       return false;
-    const picked = await dialog.showSaveDialog(win, {
-      defaultPath: join(app.getPath('downloads'), fileName(name)),
-    });
+    const picked = await whileDialog(
+      dialog.showSaveDialog(win, {
+        defaultPath: join(app.getPath('downloads'), fileName(name)),
+      }),
+    );
     if (picked.canceled || !picked.filePath) return false;
     const answer = await daemon.assetResponse(asset, null);
     if (!answer.ok) return false;

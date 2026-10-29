@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -87,8 +88,11 @@ export function ThemeRoot({
     return () => query.removeEventListener('change', sync);
   }, [theme]);
 
+  // The scheme of the document the root is drawn in, which a portal may
+  // place in another window's.
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    document.documentElement.style.colorScheme = resolved;
+    (root.current?.ownerDocument ?? document).documentElement.style.colorScheme = resolved;
   }, [resolved]);
 
   const look = JSON.stringify([resolved, themeCss ?? '', palettes?.[resolved] ?? '', style ?? {}]);
@@ -97,6 +101,7 @@ export function ThemeRoot({
     <SchemeContext.Provider value={resolved}>
       <LookContext.Provider value={look}>
         <div
+          ref={root}
           className={className ? `hs-shell ${className}` : 'hs-shell'}
           data-theme={resolved}
           style={style}

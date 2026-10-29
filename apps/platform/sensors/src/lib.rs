@@ -6,7 +6,8 @@
 //! every use is in the log the person reads, and the one switch ends them
 //! all and refuses new ones until it is off again. A sound capture with
 //! `keep` is recorded whole here and becomes one of the app's assets when
-//! it ends.
+//! it ends. A view an app shows over other programs is a use while it
+//! shows.
 
 mod log;
 mod recording;
@@ -21,8 +22,8 @@ use std::time::Duration;
 use authority::tokens::Attachments;
 use contract::events::PlatformEvent;
 use contract::sensors::{
-    CaptureChunk, CaptureDevice, Computer, ComputerReport, Region, Sensor, SensorAct, SensorOp,
-    SensorRequest, SensorUse, SensorsState,
+    CaptureChunk, CaptureDevice, Computer, ComputerReport, OverlayAnchor, OverlayView, Region,
+    Sensor, SensorAct, SensorOp, SensorRequest, SensorUse, SensorsState,
 };
 use ports::{Log, LogLevel};
 use recording::{Recorded, Recording};
@@ -43,6 +44,8 @@ const ACT_SHOWN: Duration = Duration::from_secs(3);
 /// each key, and twice for a character no key carries, so these are typed
 /// well within [`ANSWER`].
 const TYPED_MOST: usize = 2_000;
+/// The most views one app shows over other programs at once.
+const OVERLAYS_MOST: usize = 8;
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
@@ -60,6 +63,8 @@ enum Kind {
     Watch,
     /// A one-shot read or an action, shown for [`ACT_SHOWN`] after it ran.
     Act,
+    /// A view over other programs, until it closes.
+    Shown,
 }
 
 #[derive(Debug, Clone)]
@@ -278,7 +283,8 @@ impl Sensors {
         })
     }
 
-    /// Adds a use unless the switch went on meanwhile.
+    /// Adds a use unless the switch went on meanwhile, or, for a view over
+    /// other programs, unless its app shows [`OVERLAYS_MOST`] already.
     fn begin(
         &self,
         app: &str,
@@ -292,6 +298,7 @@ impl Sensors {
                 Kind::Capture => "capture",
                 Kind::Watch => "watch",
                 Kind::Act => "act",
+                Kind::Shown => "overlay",
             },
             uuid::Uuid::new_v4()
         );
@@ -299,6 +306,16 @@ impl Sensors {
             let mut held = self.held();
             if held.stopped {
                 return Err(STOPPED.into());
+            }
+            let shown = held
+                .uses
+                .iter()
+                .filter(|u| u.app == app && u.kind == Kind::Shown)
+                .count();
+            if kind == Kind::Shown && shown >= OVERLAYS_MOST {
+                return Err(format!(
+                    "an app shows at most {OVERLAYS_MOST} views over other programs at once"
+                ));
             }
             held.uses.push(Use {
                 id: id.clone(),
@@ -761,6 +778,121 @@ impl Sensors {
         }
     }
 
+    /// Shows a view of an app over other programs, on the window that
+    /// serves; answers its id once the window opened it.
+    pub async fn show_overlay(
+        &self,
+        app: &str,
+        surface: &str,
+        anchor: OverlayAnchor,
+        click_through: bool,
+        input: Map<String, Value>,
+    ) -> Result<String, String> {
+        let attachment = self.served(app, Sensor::Overlay, true)?;
+        let id = self
+            .begin(app, Sensor::Overlay, Kind::Shown, &attachment)
+            .inspect_err(|words| {
+                self.log.record(
+                    app,
+                    Sensor::Overlay,
+                    SensorAct::Refused,
+                    Some(words.clone()),
+                );
+            })?;
+        let view = OverlayView {
+            overlay: id.clone(),
+            surface: surface.into(),
+            anchor,
+            click_through,
+            input,
+        };
+        let args = match serde_json::to_value(view) {
+            Ok(Value::Object(args)) => args,
+            _ => Map::new(),
+        };
+        let detail = format!("showed its view \"{surface}\"");
+        match self
+            .ask(&attachment, app, SensorOp::OverlayView, args)
+            .await
+        {
+            Ok(_) if self.runs(&id) => {
+                self.log
+                    .record(app, Sensor::Overlay, SensorAct::Started, Some(detail));
+                Ok(id)
+            }
+            // The close that took the view while it showed may have reached
+            // the window before the view, so it is sent again.
+            Ok(_) => {
+                let args = Map::from_iter([("overlay".to_string(), json!(id))]);
+                let _ = self
+                    .ask(&attachment, app, SensorOp::OverlayClose, args)
+                    .await;
+                Err("the view closed as it showed".into())
+            }
+            // A window that answered late or failed may show the view all
+            // the same, so it is closed there.
+            Err(words) => {
+                self.take(|u| u.id == id);
+                let args = Map::from_iter([("overlay".to_string(), json!(id))]);
+                let _ = self
+                    .ask(&attachment, app, SensorOp::OverlayClose, args)
+                    .await;
+                self.log.record(
+                    app,
+                    Sensor::Overlay,
+                    SensorAct::Refused,
+                    Some(format!("{detail}: {words}")),
+                );
+                self.release([app.to_string()]);
+                Err(words)
+            }
+        }
+    }
+
+    /// Closes an app's view over other programs; answers whether it
+    /// showed.
+    pub async fn close_overlay(&self, app: &str, overlay: &str) -> bool {
+        let taken = self.take(|u| u.id == overlay && u.app == app && u.kind == Kind::Shown);
+        let Some(closed) = taken.into_iter().next() else {
+            return false;
+        };
+        let args = Map::from_iter([("overlay".to_string(), json!(overlay))]);
+        let _ = self
+            .ask(&closed.attachment, app, SensorOp::OverlayClose, args)
+            .await;
+        self.log.record(
+            app,
+            Sensor::Overlay,
+            SensorAct::Stopped,
+            Some("closed by its app".into()),
+        );
+        self.release([app.to_string()]);
+        true
+    }
+
+    /// A view over other programs closed on the window that showed it: its
+    /// app's backend hears why. Answers whether it still showed.
+    fn overlay_closed(&self, attachment: &str, overlay: &str, reason: &str) -> bool {
+        let taken =
+            self.take(|u| u.id == overlay && u.attachment == attachment && u.kind == Kind::Shown);
+        let Some(closed) = taken.into_iter().next() else {
+            return false;
+        };
+        self.log.record(
+            &closed.app,
+            Sensor::Overlay,
+            SensorAct::Stopped,
+            Some(reason.into()),
+        );
+        self.tell(
+            &closed.app,
+            "overlay.closed",
+            json!({ "overlay": overlay, "reason": reason }),
+        );
+        self.release([closed.app]);
+        true
+    }
+
     /// Ends what an app's backend holds as it stops, and hides its notes.
     pub fn end_app(&self, app: &str) {
         let ended = self.take(|u| u.app == app && u.kind != Kind::Act);
@@ -805,6 +937,11 @@ impl Sensors {
                     &format!("{}.ended", events_of(one.sensor)),
                     json!({ "reason": reason }),
                 ),
+                (true, Kind::Shown) => self.tell(
+                    &one.app,
+                    "overlay.closed",
+                    json!({ "overlay": one.id, "reason": reason }),
+                ),
                 (true, Kind::Act) => {}
             }
             let Some(sensors) = self.me.upgrade().filter(|_| windows) else {
@@ -822,6 +959,12 @@ impl Sensors {
                     Kind::Watch => {
                         sensors
                             .unwatch_unless_watched(&one.attachment, &one.app, one.sensor)
+                            .await;
+                    }
+                    Kind::Shown => {
+                        let args = Map::from_iter([("overlay".to_string(), json!(one.id))]);
+                        let _ = sensors
+                            .ask(&one.attachment, &one.app, SensorOp::OverlayClose, args)
                             .await;
                     }
                     Kind::Act => {}

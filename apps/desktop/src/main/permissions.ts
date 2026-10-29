@@ -9,9 +9,12 @@
  * declares in `permissions`, and no other: a family of devices only where
  * the manifest names it, MIDI's system exclusive messages only where it
  * names `sysex`. A view's passed serial check is heard, since the pick of
- * a port that follows it names no frame (`devices.ts`). Every other page
- * and frame gets none: a note's window, a view's proxy, a page a view
- * frames. An app's web pages run on partitions of their own, which
+ * a port that follows it names no frame (`devices.ts`). A view in a window
+ * of its own that the shell's page fills, an overlay or a popover, gets
+ * what it gets in the shell's page but every family of devices, whose
+ * picker the shell's page draws. Every other page and frame gets none: a
+ * note's window, the page of a view's window, a view's proxy, a page a
+ * view frames. An app's web pages run on partitions of their own, which
  * `web-surfaces.ts` holds.
  */
 import type { Session, WebContents } from 'electron';
@@ -57,12 +60,14 @@ function declaresFamily(permission: string, declared: readonly ViewPermission[])
 }
 
 /** Holds the requests and checks of the default session's pages to what
- *  each may use. `declared` answers the capabilities an app's manifest
- *  declares for its views; `heard` hears each family's check a view
- *  passed. */
+ *  each may use. `viewWindow` answers whether a page is one of the views'
+ *  windows the shell's page fills; `declared` answers the capabilities an
+ *  app's manifest declares for its views; `heard` hears each family's
+ *  check a view passed. */
 export function holdPermissions(
   session: Session,
   shell: WebContents,
+  viewWindow: (contents: WebContents) => boolean,
   declared: (app: string) => readonly ViewPermission[],
   heard: (permission: string, app: string) => void,
 ): void {
@@ -84,10 +89,13 @@ export function holdPermissions(
     frame: { origin: string; main: boolean },
     media: readonly string[],
   ): boolean => {
-    if (contents !== shell) return false;
-    if (frame.main || ownOrigin(frame.origin)) return SHELL.has(permission);
+    if (contents === null) return false;
+    const inShell = contents === shell;
+    if (inShell && (frame.main || ownOrigin(frame.origin))) return SHELL.has(permission);
+    if (!inShell && !viewWindow(contents)) return false;
     const app = viewAppOf(frame.origin);
     if (app === null) return false;
+    if (!inShell && FAMILIES[permission] !== undefined) return false;
     const family = declaresFamily(permission, declared(app));
     if (family !== null) {
       if (family) heard(permission, app);

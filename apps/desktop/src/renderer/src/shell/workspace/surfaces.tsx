@@ -160,7 +160,15 @@ export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
  *  rail, which draws all of the tab; or, for an app that places none, the
  *  chat of its agent on the conversation a notification, a run or a link
  *  opened; or its enable card until it is usable. */
-function AppSurface({ tab, history }: { tab: AppTab; history: (h: TabHistory | null) => void }) {
+function AppSurface({
+  tab,
+  front,
+  history,
+}: {
+  tab: AppTab;
+  front: boolean;
+  history: (h: TabHistory | null) => void;
+}) {
   const shell = useShell();
   const { apps, refreshApps } = shell.platform;
   const record = apps.find((a) => a.id === tab.app);
@@ -185,6 +193,7 @@ function AppSurface({ tab, history }: { tab: AppTab; history: (h: TabHistory | n
             key={record.id}
             app={record}
             apps={apps}
+            front={front}
             onEnabled={() => void refreshApps()}
           />
         </div>
@@ -345,7 +354,7 @@ export const TabSurface = memo(function TabSurface({
       ) : tab.kind === 'result' ? (
         <ResultSurface tab={tab} />
       ) : tab.kind === 'app' ? (
-        <AppSurface tab={tab} history={history} />
+        <AppSurface tab={tab} front={front} history={history} />
       ) : tab.kind === 'page' ? (
         <ShellPageSurface tab={tab} front={front} />
       ) : (

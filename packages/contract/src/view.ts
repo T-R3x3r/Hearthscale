@@ -21,10 +21,11 @@
  * `{}`, `openai/files` holds `{}` when the app names `files.open` in
  * `uses`, and `hearthscale` holds `HearthscaleHostCapability`. In the host
  * context, `displayMode` and `availableDisplayModes` follow
- * `MCP_DISPLAY_MODES` and the surface's placements, and
- * `containerDimensions` is the size of the view's frame, `width` and
- * `height` in a tab or a modal and `width` and `maxHeight` under a
- * result, sent again on each change.
+ * `MCP_DISPLAY_MODES` and the surface's placements, `pip` alone in an
+ * overlay or a popover, and `containerDimensions` is the size of the
+ * view's frame, `width` and `height` in a tab, a modal, an overlay or a
+ * popover and `width` and `maxHeight` under a result, sent again on each
+ * change.
  *
  * Every block a view sends with `ui/update-model-context` shows as a
  * removable chip above the composer of each chat on screen in the same
@@ -68,22 +69,23 @@ import type {
 
 // ---------- Display modes ----------
 
-/** Where a view is drawn: `inline` under the tool result it renders in a
- *  transcript, `tab` as a tab of a tile, filling the tile's panel, `modal`
- *  over its tile, which it dims. A surface's placements name the modes it
- *  allows; a result's view may move into a tab or a modal where its app
- *  allows `fullscreen`, and the person moves it with the presses of the
- *  bar the host draws over it. */
-export type DisplayMode = Exclude<Placement, 'rail'>;
+/** Where a view is drawn in the main window: `inline` under the tool
+ *  result it renders in a transcript, `tab` as a tab of a tile, filling
+ *  the tile's panel, `modal` over its tile, which it dims. A surface's
+ *  placements name the modes it allows; a result's view may move into a
+ *  tab or a modal where its app allows `fullscreen`, and the person moves
+ *  it with the presses of the bar the host draws over it. A view in an
+ *  overlay or a popover fills a window of its own and never moves. */
+export type DisplayMode = Extract<Placement, 'inline' | 'tab' | 'modal'>;
 
 /** The MCP Apps display mode a view is told for each of ours: a tab fills
  *  its tile as `fullscreen` fills a window, and so does a modal over the
- *  dimmed tile. The host offers no `pip`. `ui/request-display-mode` for
- *  `fullscreen` moves the same view, never a copy, from under its result
- *  into a tab beside the chat that shows it, and keeps one in a tab or a
- *  modal where it is; for `inline`, it moves a view back under the tool
- *  result it renders. A mode the view may not take answers the mode the
- *  view is in. */
+ *  dimmed tile. A view in an overlay or a popover is told `pip`.
+ *  `ui/request-display-mode` for `fullscreen` moves the same view, never a
+ *  copy, from under its result into a tab beside the chat that shows it,
+ *  and keeps one in a tab or a modal where it is; for `inline`, it moves a
+ *  view back under the tool result it renders. A mode the view may not
+ *  take answers the mode the view is in. */
 export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
   inline: 'inline',
   tab: 'fullscreen',

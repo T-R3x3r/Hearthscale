@@ -208,6 +208,13 @@ pub enum SensorOp {
     OverlayShow,
     #[serde(rename = "overlay.hide")]
     OverlayHide,
+    /// Shows a view of the app over other programs, as [`OverlayView`]
+    /// names it.
+    #[serde(rename = "overlay.view")]
+    OverlayView,
+    /// Closes the view over other programs `overlay`.
+    #[serde(rename = "overlay.close")]
+    OverlayClose,
     /// Rumbles the controller `controller`: its strong and its weak motor,
     /// each from 0 to 1, for `ms` milliseconds.
     #[serde(rename = "rumble")]
@@ -268,6 +275,65 @@ pub enum CaptureChunk {
     },
     /// The capture ended on the computer, in words.
     Ended { reason: String },
+}
+
+/// An edge or a corner of a screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum ScreenPlace {
+    Top,
+    Bottom,
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// Where a view over other programs shows, in screen points: beside the
+/// pointer where it is when the view shows; at an edge or a corner of the
+/// work area of the screen the pointer is on then, `margin` points in from
+/// it; or filling a rectangle of the screen.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "at", rename_all = "lowercase", deny_unknown_fields)]
+pub enum OverlayAnchor {
+    Pointer,
+    Screen {
+        place: ScreenPlace,
+        margin: Option<u32>,
+    },
+    Rect {
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    },
+}
+
+/// A view of an app over other programs, `overlay.view`: the surface its
+/// manifest places in `overlay`, where it shows, whether the pointer's
+/// presses pass through it to the programs below, and the tool input it
+/// opens with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OverlayView {
+    pub overlay: String,
+    pub surface: String,
+    pub anchor: OverlayAnchor,
+    pub click_through: bool,
+    pub input: Map<String, Value>,
+}
+
+/// A view over other programs that closed on the window that showed it,
+/// `POST /sensors/overlays/<id>/closed`, in words: the view asked to
+/// close, or the window loaded again. Its app's backend hears it as
+/// `overlay.closed`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OverlayClosed {
+    pub reason: String,
 }
 
 /// A point on the screen, in the screen's own pixels.

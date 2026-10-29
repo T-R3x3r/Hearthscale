@@ -941,6 +941,8 @@ export type SensorOp =
   | 'watch'
   | 'copy'
   | 'overlay.show'
+  | 'overlay.view'
+  | 'overlay.close'
   | 'rumble'
   | 'front'
   | 'cancel';
@@ -1225,9 +1227,9 @@ export type Uses =
       | 'capture.camera'
       | 'desktop.context'
       | 'desktop.actions'
-      | 'desktop.overlay'
     )
   | 'net.ask'
+  | 'desktop.overlay'
   | 'input.controller'
   | 'system.state';
 /**
@@ -1322,9 +1324,12 @@ export type SurfaceDeclaration =
  * a tab of a tile; `inline` draws it in a transcript, under the result of
  * each of the app's tools whose `view` names it; `modal` draws it over a
  * tile of its app when a view of the app opens it with
- * `hearthscale/ui/open-modal`.
+ * `hearthscale/ui/open-modal`; `overlay` draws it over the person's other
+ * programs, in a window of its own that never takes the focus, when the
+ * app's backend shows it with `ctx.overlay.view`; `popover` draws it at
+ * the tray icon, whose menu opens it, until it loses the focus.
  */
-export type Placement = 'rail' | 'tab' | 'inline' | 'modal';
+export type Placement = 'rail' | 'tab' | 'inline' | 'modal' | 'overlay' | 'popover';
 /**
  * What a view surface opens: a file extension, or a scheme of web
  * addresses.
@@ -1947,6 +1952,33 @@ export type ColourScheme = 'dark' | 'light';
  * A media key: play/pause, next track, previous track or stop.
  */
 export type MediaKey = 'play-pause' | 'next' | 'previous' | 'stop';
+/**
+ * Where a view over other programs shows, in screen points: beside the
+ * pointer where it is when the view shows; at an edge or a corner of the
+ * work area of the screen the pointer is on then, `margin` points in from
+ * it; or filling a rectangle of the screen.
+ */
+export type OverlayAnchor =
+  | {
+      at: 'pointer';
+    }
+  | {
+      place: ScreenPlace;
+      margin?: number;
+      at: 'screen';
+    }
+  | {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      at: 'rect';
+    };
+/**
+ * An edge or a corner of a screen.
+ */
+export type ScreenPlace =
+  'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface ForkPoint {
   session: string;
@@ -5266,6 +5298,30 @@ export interface DisplayState {
  */
 export interface MediaKeyPress {
   key: MediaKey;
+}
+/**
+ * A view of an app over other programs, `overlay.view`: the surface its
+ * manifest places in `overlay`, where it shows, whether the pointer's
+ * presses pass through it to the programs below, and the tool input it
+ * opens with.
+ */
+export interface OverlayView {
+  overlay: string;
+  surface: string;
+  anchor: OverlayAnchor;
+  clickThrough: boolean;
+  input: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * A view over other programs that closed on the window that showed it,
+ * `POST /sensors/overlays/<id>/closed`, in words: the view asked to
+ * close, or the window loaded again. Its app's backend hears it as
+ * `overlay.closed`.
+ */
+export interface OverlayClosed {
+  reason: string;
 }
 /**
  * `POST /apps/{id}/devices/pick`: the devices a window offers the person

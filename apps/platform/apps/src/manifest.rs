@@ -12,7 +12,7 @@ use std::path::Path;
 use contract::app::{
     AgentDefinition, BluetoothFilter, DeviceFilter, HidFilter, Lifetime, MANIFEST_API, Manifest,
     McpServerDeclaration, Placement, SerialFilter, SettingsItem, SurfaceDeclaration, SystemEvent,
-    ToolVisibility, TriggerDeclaration, UsbFilter, ViewPermission,
+    ToolVisibility, TriggerDeclaration, UsbFilter, Uses, ViewPermission,
 };
 use serde_json::{Map, Value};
 use url::Url;
@@ -514,6 +514,8 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                 Placement::Tab => "tab",
                 Placement::Inline => "inline",
                 Placement::Modal => "modal",
+                Placement::Overlay => "overlay",
+                Placement::Popover => "popover",
             })
             .collect();
         problems.extend(twice(&placements, &format!("{place} \"placements\"")));
@@ -537,6 +539,22 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
         if placements.contains(&"modal") && !view {
             problems.push(format!(
                 "{place} is placed in a modal, which only a view is"
+            ));
+        }
+        if placements.contains(&"overlay") && !view {
+            problems.push(format!(
+                "{place} is placed in an overlay, which only a view is"
+            ));
+        } else if placements.contains(&"overlay")
+            && !m.uses.iter().flatten().any(|u| *u == Uses::DesktopOverlay)
+        {
+            problems.push(format!(
+                "{place} is placed in an overlay, and \"uses\" names no \"desktop.overlay\""
+            ));
+        }
+        if placements.contains(&"popover") && !view {
+            problems.push(format!(
+                "{place} is placed in a popover, which only a view is"
             ));
         }
         let actions = surface.quick_actions();

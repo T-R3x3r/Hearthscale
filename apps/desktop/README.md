@@ -41,7 +41,10 @@ src/
                         (devices.ts), the apps' web pages, the usage
                         events, this computer's sensors and actions
                         (sensors.ts), the apps' notes over other programs
-                        (overlays.ts), the apps' triggers (triggers.ts)
+                        (overlays.ts), the windows of the apps' views over
+                        other programs and at the tray icon
+                        (view-windows.ts), when both stay out of sight
+                        (cover.ts), the apps' triggers (triggers.ts)
                         and the native helper that holds the system's
                         hooks for them (helper.ts, `apps/helper`);
                         windows, IPC
@@ -104,6 +107,11 @@ sensors.ts       the window's part of the sensors: the computer's report,
                  rail's rung, Settings and the tray, whose mark carries a
                  red dot (`resources/tray-sensing.*`) while an app captures
                  or acts
+viewWindows.tsx  the apps' views in windows of their own, over other
+                 programs as the platform asks and at the tray icon as the
+                 tray's menu opens them: this page opens each window and
+                 draws the view's frame into it through a portal, so the
+                 view is framed and bridged as in a tab
 triggers.ts      the apps' triggers, handed to the main process to register
                  and read again as the apps change, with the triggers it
                  could not register and why for each app's settings page
@@ -393,6 +401,15 @@ or the address the page showed.
 - The window's preload is CommonJS (`out/preload/index.cjs`).
 - A note's window is transparent around the note. Without a compositing
   window manager, as on Xvfb, X11 paints that margin black.
+- A view's window outside the main one is the shell page's own
+  `window.open` child, and the bridge runs in the shell page: a message the
+  bridge posts names the shell page as its source, not the child window
+  that frames the proxy, so the proxy hears its parent's opener too. The
+  transport listens on the child window and its frame's size is observed
+  with the child window's `ResizeObserver`.
+- A view's window shows once its view reports a size. A window shown
+  before its view loaded keeps its page hidden, and the view's frames
+  never lay out.
 - A `<webview>` loads again when React moves it to another parent, and
   when its `src` changes; a tab's page lies in the stable layer, which
   never moves it, and writes its `src` once.

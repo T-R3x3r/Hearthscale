@@ -196,8 +196,11 @@ const USES = [
  *  as a tab of a tile; `inline` draws it in a transcript, under the result
  *  of each of the app's tools whose `view` names it; `modal` draws it over
  *  a tile of its app when a view of the app opens it with
- *  `hearthscale/ui/open-modal`. */
-const PLACEMENTS = ['rail', 'tab', 'inline', 'modal'] as const;
+ *  `hearthscale/ui/open-modal`; `overlay` draws it over the person's
+ *  other programs, in a window of its own that never takes the focus, when
+ *  the app's backend shows it with `ctx.overlay.view`; `popover` draws it
+ *  at the tray icon, whose menu opens it, until it loses the focus. */
+const PLACEMENTS = ['rail', 'tab', 'inline', 'modal', 'overlay', 'popover'] as const;
 
 /** What a view surface shows at an address the window opens it on,
  *  `/?path=<absolute path>`: `file`, a file of this machine in its folder;
@@ -1189,6 +1192,17 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
     }
     if (surface.placements.includes('modal') && surface.kind !== 'view') {
       problems.push(`${where} is placed in a modal, which only a view is`);
+    }
+    if (surface.placements.includes('overlay') && surface.kind !== 'view') {
+      problems.push(`${where} is placed in an overlay, which only a view is`);
+    } else if (
+      surface.placements.includes('overlay') &&
+      !(m.uses ?? []).includes('desktop.overlay')
+    ) {
+      problems.push(`${where} is placed in an overlay, and "uses" names no "desktop.overlay"`);
+    }
+    if (surface.placements.includes('popover') && surface.kind !== 'view') {
+      problems.push(`${where} is placed in a popover, which only a view is`);
     }
     if (surface.quickActions && !surface.placements.includes('rail')) {
       problems.push(`${where} has quick actions and no "rail" placement to offer them in`);

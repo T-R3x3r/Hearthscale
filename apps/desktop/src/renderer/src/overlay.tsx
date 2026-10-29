@@ -3,11 +3,12 @@
  * process sends, in the look the window wears, its height told back so
  * the window fits it.
  */
-import { StrictMode, useEffect, useLayoutEffect, useState, type CSSProperties } from 'react';
+import { StrictMode, useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { OverlayNote, ThemeRoot } from '@hearthscale/ui';
+import { OverlayNote } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import type { ShownNote } from '../../preload/overlay.ts';
+import { WornRoot } from './worn-root.tsx';
 
 function Note() {
   const [note, setNote] = useState<ShownNote | null>(null);
@@ -21,23 +22,15 @@ function Note() {
     return () => observer.disconnect();
   }, [note]);
   if (!note) return null;
-  const a = note.appearance;
   return (
-    <ThemeRoot
-      theme={a?.scheme ?? 'system'}
-      themeCss={a?.theme}
-      palettes={a ? { [a.scheme]: a.colourway } : undefined}
-      className="hs-overlay-page"
-      style={a?.fontApp ? ({ '--font-app': a.fontApp } as CSSProperties) : undefined}
-    >
-      {a && a.fontFaces !== '' && <style>{a.fontFaces}</style>}
+    <WornRoot appearance={note.appearance} className="hs-overlay-page">
       <OverlayNote
         app={note.app}
         title={note.title}
         text={note.text}
         onDismiss={() => window.overlay.dismiss()}
       />
-    </ThemeRoot>
+    </WornRoot>
   );
 }
 

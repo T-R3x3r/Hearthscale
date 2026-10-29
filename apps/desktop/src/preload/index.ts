@@ -29,6 +29,7 @@ import type { UpdateChannel, UpdateState } from '../main/updates.ts';
 import type { CredentialOffer } from '../main/web-credentials.ts';
 import type { DisplayChoice, SensorsShown } from '../main/sensors.ts';
 import type { Unregistered } from '../main/triggers.ts';
+import type { PlacedPopover, ViewPlacement } from '../main/view-windows.ts';
 import type { WebDownloadNote } from '../main/web-surfaces.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets } from '../shared/interface.ts';
@@ -166,9 +167,29 @@ const bridge = {
    *  wear too. */
   wearOverlays: (appearance: ViewAppearance): void =>
     ipcRenderer.send('hs:overlay:appearance', appearance),
-  /** Whether the window shows a request the person answers, during which
-   *  the apps' notes over other programs stay out of sight. */
+  /** Whether the window shows a request or a sheet that asks the person,
+   *  during which the apps' notes and views over other programs stay out
+   *  of sight. */
   coverOverlays: (covered: boolean): void => ipcRenderer.send('hs:overlay:cover', covered),
+  /** The windows of the apps' views outside this one, which this page
+   *  opens with `window.open` under `hs-view:<id>` and fills: what one
+   *  holds, said before it opens; the size its view reports; its close,
+   *  with the reason the platform hears for an overlay it did not close
+   *  itself; the popovers the apps place, for the tray's menu; the tray's
+   *  press of one; and a window the main process closed. */
+  viewWindows: {
+    expect: (id: string, placement: ViewPlacement): Promise<void> =>
+      ipcRenderer.invoke('hs:view-windows:expect', id, placement),
+    fit: (id: string, size: { width?: number; height?: number }): void =>
+      ipcRenderer.send('hs:view-windows:fit', id, size),
+    close: (id: string, reason: string | null): void =>
+      ipcRenderer.send('hs:view-windows:close', id, reason),
+    popovers: (placed: PlacedPopover[]): void =>
+      ipcRenderer.send('hs:view-windows:popovers', placed),
+    onPopover: (fn: (app: string, surface: string) => void): (() => void) =>
+      subscribe('hs:view-windows:popover', fn),
+    onGone: (fn: (id: string) => void): (() => void) => subscribe('hs:view-windows:gone', fn),
+  },
   /** This computer's sensors and actions, which the main process serves
    *  but for the microphone, the camera, the sound the computer plays and
    *  the pictures of a window. */

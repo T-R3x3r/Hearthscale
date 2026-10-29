@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { useAsksPerson } from './asking.js';
 import { Button } from './Button.js';
 
 export interface ShellConfirmProps {
@@ -14,7 +15,7 @@ export interface ShellConfirmProps {
 }
 
 /** A confirmation dialog styled by the theme, with presence and operability
- *  maintained by the guard layer.
+ *  maintained by the guard layer. It asks the person while it shows.
  *  @category Overlays */
 export function ShellConfirm({
   title,
@@ -24,6 +25,7 @@ export function ShellConfirm({
   onConfirm,
   onCancel,
 }: ShellConfirmProps) {
+  useAsksPerson(true);
   // Escape cancels the dialog and is spent on it: the view underneath
   // listens on the same window and sees the key's default prevented.
   useEffect(() => {

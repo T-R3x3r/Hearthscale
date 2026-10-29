@@ -7,6 +7,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, dialog, type BrowserWindow } from 'electron';
 import type { Mount } from '@hearthscale/client';
+import { whileDialog } from './cover.ts';
 import type { Daemon } from './daemon.ts';
 import { fileName } from './files.ts';
 import { answer } from './window-channels.ts';
@@ -32,12 +33,14 @@ async function pickRoot(
   if (!client) throw new Error('the platform is not running');
   const { name } = (await client.apps.get(appId)).manifest;
   // macOS shows `message` in its panel and never `title`.
-  const picked = await dialog.showOpenDialog(win, {
-    title: purpose,
-    message: purpose,
-    buttonLabel: mode === 'read-write' ? `Let ${name} read and change` : `Let ${name} read`,
-    properties: [shape === 'file' ? 'openFile' : 'openDirectory'],
-  });
+  const picked = await whileDialog(
+    dialog.showOpenDialog(win, {
+      title: purpose,
+      message: purpose,
+      buttonLabel: mode === 'read-write' ? `Let ${name} read and change` : `Let ${name} read`,
+      properties: [shape === 'file' ? 'openFile' : 'openDirectory'],
+    }),
+  );
   const path = picked.filePaths[0];
   if (picked.canceled || !path) return null;
   const right = mode === 'read-write' ? 'fs.write' : 'fs.read';
@@ -63,9 +66,11 @@ export function registerViews(win: BrowserWindow, daemon: Daemon): void {
           ? Buffer.from(raw.blob, 'base64')
           : null;
     if (!bytes || typeof raw.name !== 'string') throw new Error('a file holds its name and bytes');
-    const picked = await dialog.showSaveDialog(win, {
-      defaultPath: join(app.getPath('downloads'), fileName(raw.name) || 'download'),
-    });
+    const picked = await whileDialog(
+      dialog.showSaveDialog(win, {
+        defaultPath: join(app.getPath('downloads'), fileName(raw.name) || 'download'),
+      }),
+    );
     if (picked.canceled || !picked.filePath) return false;
     await writeFile(picked.filePath, bytes);
     return true;

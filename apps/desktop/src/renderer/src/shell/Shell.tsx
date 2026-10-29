@@ -34,6 +34,7 @@ import { useTriggers } from './triggers.ts';
 import { useSessions } from './sessions.tsx';
 import { Side } from './Side.tsx';
 import { useUsageEvents } from './telemetry.ts';
+import { ViewWindows } from './viewWindows.tsx';
 import { useWorkspace } from './workspace/useWorkspace.ts';
 
 export function Shell() {
@@ -116,6 +117,7 @@ export function Shell() {
           <QuitSheet />
           <Walk />
         </div>
+        <ViewWindows />
       </ShellContext.Provider>
     </PlatformEvents.Provider>
   );

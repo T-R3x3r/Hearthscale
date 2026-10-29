@@ -500,7 +500,10 @@ pub struct QuickAction {
 /// a tab of a tile; `inline` draws it in a transcript, under the result of
 /// each of the app's tools whose `view` names it; `modal` draws it over a
 /// tile of its app when a view of the app opens it with
-/// `hearthscale/ui/open-modal`.
+/// `hearthscale/ui/open-modal`; `overlay` draws it over the person's other
+/// programs, in a window of its own that never takes the focus, when the
+/// app's backend shows it with `ctx.overlay.view`; `popover` draws it at
+/// the tray icon, whose menu opens it, until it loses the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Placement {
@@ -508,6 +511,8 @@ pub enum Placement {
     Tab,
     Inline,
     Modal,
+    Overlay,
+    Popover,
 }
 
 #[skip_serializing_none]
@@ -1564,6 +1569,8 @@ pub enum Uses {
     DesktopContext,
     #[serde(rename = "desktop.actions")]
     DesktopActions,
+    /// Notes, and the app's views placed in `overlay`, over the person's
+    /// other programs.
     #[serde(rename = "desktop.overlay")]
     DesktopOverlay,
     /// Game controllers: their buttons, sticks and triggers, also while

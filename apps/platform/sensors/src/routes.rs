@@ -1,8 +1,8 @@
 //! The routes of the sensors: the state and the log every window reads,
 //! the switch a window sets, and what the window that serves sends: its
-//! computer's report, its answers, the parts of its captures and the
-//! changes of the desktop, the game controllers and the computer's state,
-//! and the media keys.
+//! computer's report, its answers, the parts of its captures, the views
+//! over other programs that closed on it, the changes of the desktop, the
+//! game controllers and the computer's state, and the media keys.
 //! A view reaches none of them.
 
 use std::sync::Arc;
@@ -15,8 +15,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use contract::sensors::{
-    CaptureChunk, ComputerReport, ControllerChange, DesktopContext, MediaKeyPress, Sensor,
-    SensorAnswer, SystemState,
+    CaptureChunk, ComputerReport, ControllerChange, DesktopContext, MediaKeyPress, OverlayClosed,
+    Sensor, SensorAnswer, SystemState,
 };
 use contract::surface::ErrorCode;
 use serde::de::DeserializeOwned;
@@ -145,6 +145,24 @@ async fn chunk(
     }
 }
 
+async fn overlay_closed(
+    State(sensors): State<Arc<Sensors>>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Response {
+    if let Some(refusal) = view_refusal(&caller) {
+        return refusal;
+    }
+    match parsed::<OverlayClosed>(&body) {
+        Ok(closed) => Json(json!({
+            "closed": sensors.overlay_closed(&caller.attachment.id, &id, &closed.reason)
+        }))
+        .into_response(),
+        Err(words) => refused(ErrorCode::Invalid, words),
+    }
+}
+
 /// A change of a watched sensor, or another of its events, from the
 /// window that serves it.
 fn change<T: DeserializeOwned + serde::Serialize>(
@@ -212,6 +230,7 @@ pub fn routes(sensors: Arc<Sensors>) -> Router {
             "/sensors/captures/{id}",
             post(chunk).layer(DefaultBodyLimit::max(CHUNK_BYTES)),
         )
+        .route("/sensors/overlays/{id}/closed", post(overlay_closed))
         .route("/sensors/context", post(context))
         .route("/sensors/controllers", post(controllers))
         .route("/sensors/system", post(system))

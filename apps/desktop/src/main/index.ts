@@ -44,6 +44,7 @@ import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { manifestOf, readSheets, type ThemeDir } from '../shared/theme.ts';
+import { covered, onCover, whileDialog, windowAsks } from './cover.ts';
 import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
 import { registerFormPictures } from './form-pictures.ts';
@@ -83,6 +84,7 @@ import { LoginStart } from './login-start.ts';
 import { platform } from './platform/index.ts';
 import { ServerApp } from './server-app.ts';
 import { Overlays } from './overlays.ts';
+import { ViewWindows } from './view-windows.ts';
 import { ComputerSensors, type DisplayChoice, type SensorsShown } from './sensors.ts';
 import { Helper } from './helper.ts';
 import { Triggers } from './triggers.ts';
@@ -345,14 +347,20 @@ async function start(): Promise<void> {
     },
   });
   // The shell window never navigates away: a stray top-level navigation
-  // is refused and window.open is denied; only the dev server or the
-  // built index the shell loads may be the top document.
+  // is refused and window.open is denied, but for the windows of the apps'
+  // views that the page fills itself; only the dev server or the built
+  // index the shell loads may be the top document.
   win.webContents.on('will-navigate', (event, url) => {
     const dev = process.env.ELECTRON_RENDERER_URL;
     const allowed = dev ? url.startsWith(dev) : url.startsWith('file://');
     if (!allowed) event.preventDefault();
   });
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.setWindowOpenHandler(
+    (details) => viewWindows.opening(details) ?? { action: 'deny' },
+  );
+  win.webContents.on('did-create-window', (child, details) =>
+    viewWindows.created(child, details.frameName),
+  );
   setShellPage(win.webContents);
   /** Shows the window and gives it the focus. */
   const bringUp = () => {
@@ -446,6 +454,7 @@ async function start(): Promise<void> {
   holdPermissions(
     session.defaultSession,
     win.webContents,
+    (contents) => viewWindows.hosts(contents),
     (app) => viewNetwork.declared(app),
     (permission, app) => devices.heard(permission, app),
   );
@@ -723,23 +732,25 @@ async function start(): Promise<void> {
   // A folder the person picks for a grant or a session root: the picker
   // is the consent, so the path goes straight to the platform.
   answer('hs:pick-folder', async () => {
-    const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+    const picked = await whileDialog(dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
   // One file the person picks for a request that asks for a file, by the
   // same consent.
   answer('hs:pick-file', async () => {
-    const picked = await dialog.showOpenDialog(win, { properties: ['openFile'] });
+    const picked = await whileDialog(dialog.showOpenDialog(win, { properties: ['openFile'] }));
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
   // The conversations of a data export the person picks, read in a worker
   // thread: an export may be large, and this thread routes the window's
   // input.
   answer('hs:read-conversation-export', async () => {
-    const picked = await dialog.showOpenDialog(win, {
-      properties: ['openFile'],
-      filters: [{ name: 'ChatGPT or Claude data export', extensions: ['zip', 'json'] }],
-    });
+    const picked = await whileDialog(
+      dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: [{ name: 'ChatGPT or Claude data export', extensions: ['zip', 'json'] }],
+      }),
+    );
     const path = picked.canceled ? null : picked.filePaths[0];
     if (!path) return null;
     return new Promise<ConversationExport>((resolve, reject) => {
@@ -1003,10 +1014,12 @@ async function start(): Promise<void> {
   answer('hs:web-passwords-import', async (_event, owner: unknown) => {
     const id = appId(owner);
     if (!id) return null;
-    const picked = await dialog.showOpenDialog(win, {
-      properties: ['openFile'],
-      filters: [{ name: 'Passwords export', extensions: ['csv'] }],
-    });
+    const picked = await whileDialog(
+      dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: [{ name: 'Passwords export', extensions: ['csv'] }],
+      }),
+    );
     const file = picked.canceled ? undefined : picked.filePaths[0];
     return file ? credentials.import(id, await readFile(file, 'utf8')) : null;
   });
@@ -1074,10 +1087,12 @@ async function start(): Promise<void> {
       await webSurfaces.setFolder(id, null);
       return null;
     }
-    const picked = await dialog.showOpenDialog(win, {
-      properties: ['openDirectory', 'createDirectory'],
-      defaultPath: webSurfaces.folder(id) ?? app.getPath('downloads'),
-    });
+    const picked = await whileDialog(
+      dialog.showOpenDialog(win, {
+        properties: ['openDirectory', 'createDirectory'],
+        defaultPath: webSurfaces.folder(id) ?? app.getPath('downloads'),
+      }),
+    );
     const folder = picked.canceled ? undefined : picked.filePaths[0];
     if (folder) await webSurfaces.setFolder(id, folder);
     return webSurfaces.folder(id);
@@ -1249,6 +1264,8 @@ async function start(): Promise<void> {
   const tray = new Tray(trayImage(false));
   tray.setToolTip('Hearthscale');
   let trayItems: MenuItemConstructorOptions[] = [];
+  /** The apps' popovers, each an entry that opens it at the tray icon. */
+  let popoverItems: MenuItemConstructorOptions[] = [];
   /** Each app and what it uses now, in words. */
   let sensing: string[] = [];
   /** Stops every capture, typing and note of this process at once, then
@@ -1262,8 +1279,10 @@ async function start(): Promise<void> {
         console.error('sensors: the stop of all did not reach the platform', e),
       );
   };
-  // What apps use now and the apps' tray items sit between Open and Quit.
+  // What apps use now, and the apps' tray items and popovers, sit between
+  // Open and Quit.
   const trayMenu = () => {
+    const apps = [...trayItems, ...popoverItems];
     const parts: MenuItemConstructorOptions[][] = [
       ...(sensing.length > 0
         ? [
@@ -1273,7 +1292,7 @@ async function start(): Promise<void> {
             ],
           ]
         : []),
-      ...(trayItems.length > 0 ? [trayItems] : []),
+      ...(apps.length > 0 ? [apps] : []),
     ];
     return Menu.buildFromTemplate([
       {
@@ -1311,16 +1330,43 @@ async function start(): Promise<void> {
   halts.push(() => triggers.stop());
   // Linux gives no tray bounds, which Electron answers as an empty
   // rectangle.
-  const overlays = new Overlays(() => {
+  const trayBounds = () => {
     const bounds = tray.getBounds();
     return bounds.width > 0 ? bounds : null;
+  };
+  const overlays = new Overlays(trayBounds);
+  // The windows of the apps' views outside this one: their views over
+  // other programs, and the popovers of the tray's menu.
+  const viewWindows = new ViewWindows({
+    shell: win,
+    trayBounds,
+    client: () => daemon.windowClient(),
+    // Each entry names its app, as a tray item does.
+    popovers: (placed) => {
+      popoverItems = placed.map(({ app, appName, surface, title }) => ({
+        label: `${appName}: ${title}`,
+        click: () => {
+          if (covered()) bringUp();
+          else viewWindows.openPopover(app, surface);
+        },
+      }));
+      if (!quitting) tray.setContextMenu(trayMenu());
+    },
   });
+  // A new attachment of the window, or the daemon's stop, ends the views
+  // the window showed on the attachment before.
+  daemon.onAttachment(() => viewWindows.closeAll('the window attached to the platform again'));
   hear('hs:overlay:appearance', (_event, appearance: ViewAppearance) => overlays.wear(appearance));
-  hear('hs:overlay:cover', (_event, covered: unknown) => overlays.cover(covered === true));
+  hear('hs:overlay:cover', (_event, asks: unknown) => windowAsks(asks === true));
+  onCover((on) => {
+    overlays.cover(on);
+    viewWindows.cover(on);
+  });
   const sensors = new ComputerSensors(
     platform,
     () => daemon.windowClient(),
     overlays,
+    viewWindows,
     helper,
     win.webContents,
   );

@@ -191,16 +191,17 @@ fn narrowed(policy: ViewPolicy, served: &ServedView) -> ViewPolicy {
     }
 }
 
-/// The sizes a view surface may take: under a tool result where it is
-/// placed inline, the whole of a tab or a modal over its tile where it is
-/// placed in the rail, a tab or a modal.
+/// The sizes a view surface may take in the main window: under a tool
+/// result where it is placed inline, the whole of a tab or a modal over
+/// its tile where it is placed in the rail, a tab or a modal. An overlay
+/// and a popover are windows of their own, which no view moves into.
 fn surface_sizes(placements: &[Placement]) -> Vec<ViewSize> {
     let mut sizes = Vec::new();
     for placement in placements {
-        let size = if *placement == Placement::Inline {
-            ViewSize::Inline
-        } else {
-            ViewSize::Fullscreen
+        let size = match placement {
+            Placement::Inline => ViewSize::Inline,
+            Placement::Rail | Placement::Tab | Placement::Modal => ViewSize::Fullscreen,
+            Placement::Overlay | Placement::Popover => continue,
         };
         if !sizes.contains(&size) {
             sizes.push(size);

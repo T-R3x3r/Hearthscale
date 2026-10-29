@@ -74,6 +74,7 @@ import type {
   NewDictation,
   NewProvider,
   OpenedFile,
+  OverlayClosed,
   PairedInstall,
   PermissionLevel,
   PickedFiles,
@@ -356,6 +357,8 @@ export interface Client {
     report(computer: ComputerReport): Promise<SensorsState>;
     answer(request: string, answer: SensorAnswer): Promise<void>;
     chunk(capture: string, chunk: CaptureChunk): Promise<void>;
+    /** A view over other programs this window showed closed, and why. */
+    overlayClosed(overlay: string, closed: OverlayClosed): Promise<void>;
     context(context: DesktopContext): Promise<void>;
     controllers(change: ControllerChange): Promise<void>;
     system(state: SystemState): Promise<void>;
@@ -884,6 +887,8 @@ export function connect(
       report: (computer) => call('PUT', '/sensors/computer', computer),
       answer: (request, answer) => act('POST', `/sensors/requests/${request}`, answer),
       chunk: (capture, chunk) => act('POST', `/sensors/captures/${capture}`, chunk),
+      overlayClosed: (overlay, closed) =>
+        act('POST', `/sensors/overlays/${overlay}/closed`, closed),
       context: (context) => act('POST', '/sensors/context', context),
       controllers: (change) => act('POST', '/sensors/controllers', change),
       system: (state) => act('POST', '/sensors/system', state),

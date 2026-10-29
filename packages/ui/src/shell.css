@@ -4467,6 +4467,16 @@ span.hs-chip[data-tone]:hover {
   border-radius: 0;
 }
 
+/* A view in an overlay or a popover fills its window of its own on a
+   clear plate and draws its own box; the programs behind show where it
+   draws nothing. */
+.hs-view-frame:is([data-mode='overlay'], [data-mode='popover']) {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 /* A result's view in a modal fills the modal's plate under its bar. */
 .hs-view-frame[data-mode='modal'] {
   flex: 1;
@@ -6197,6 +6207,23 @@ html.hs-view .hs-tooltip {
   border-radius: var(--r-card);
   font-size: var(--fs-row);
   color: var(--mut);
+}
+
+/* The page of a window of its own that holds an app's view, over other
+   programs or at the tray icon: clear, with no margin and no scrolling. */
+html.hs-view-window-page,
+html.hs-view-window-page > body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* The theme root of a window of its own that holds an app's view, over
+   other programs or at the tray icon, and shows the programs behind it. */
+.hs-shell.hs-view-window {
+  position: fixed;
+  inset: 0;
+  background: transparent;
 }
 
 /* An app's note over other programs, alone in a window of its own that

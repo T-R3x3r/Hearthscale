@@ -125,7 +125,8 @@ person's decision or on a step outside the repository.
 - **The focused field and the caret.** Desktop context reads the program
   and window in front, the selection, the clipboard and the pointer, but no
   focused field, its text or its caret, which need each system's
-  accessibility API; a note at the caret waits on it.
+  accessibility API; a note at the caret, and an `overlay` anchor at the
+  caret for a view over other programs, wait on it.
 - **Clicks and drags.** Desktop actions type, paste and press keys for an
   app; clicks and drags are not built.
 - **The native helper's triggers on macOS and Linux.** Held hotkeys,
@@ -157,9 +158,6 @@ person's decision or on a step outside the repository.
   platform's port, which changes at each start, so a program on the
   computer reads the port from `hearthp.json` before each call; an address
   that stays the same across starts is not built.
-- **Views in overlays and tray popovers.** An overlay is a note of text with
-  a title; an app's view in an overlay and a tray or menu-bar popover that
-  shows a view are not built.
 - **Handoff of pictures, and to a remote surface.** A handoff carries text
   and text files of a mount as its material; a screenshot as material and a
   remote surface as where the answer goes are not built.

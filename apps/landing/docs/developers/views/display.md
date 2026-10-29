@@ -1,11 +1,13 @@
 ---
 title: View placement
-description: Place a view in a tab, below a tool result or in a modal, and save its state.
+description: Place a view in a tab, below a tool result, in a modal, over other programs or at the tray icon, and save its state.
 ---
 
-Views can fill tabs, appear below tool results or open in modals. Host context
-reports `displayMode: "inline"` below results and `"fullscreen"` in tabs and
-modals. Here, fullscreen means the tile.
+Views can fill tabs, appear below tool results, open in modals, show over
+other programs or open at the tray icon. Host context reports
+`displayMode: "inline"` below results, `"fullscreen"` in tabs and modals, and
+`"pip"` over other programs and at the tray icon. Here, fullscreen means the
+tile.
 
 ## Show a view in a tab {#views-in-tabs}
 
@@ -104,6 +106,76 @@ A new modal replaces the tab's existing one.
 
 Call `hearthscale/ui/close-modal` to close it, or let the user press Escape.
 Modals have no slots or widget state. Approval cards always appear above them.
+
+## Show a view over other programs {#overlay}
+
+Declare the surface with `overlay` placement and `desktop.overlay` in `uses`,
+then show it from the backend:
+
+```json title="app.json"
+"uses": ["desktop.overlay"],
+"surfaces": [
+  { "id": "timer", "kind": "view", "title": "Timer", "entry": "views/timer.js", "placements": ["overlay"] }
+]
+```
+
+```javascript
+const id = await ctx.overlay.view('timer', {
+  anchor: { at: 'screen', place: 'top-right', margin: 16 },
+  clickThrough: true,
+  input: { minutes: 25 },
+});
+ctx.overlay.on('closed', ({ overlay, reason }) => ctx.log('info', `${overlay}: ${reason}`));
+// later
+await ctx.overlay.close(id);
+```
+
+The view shows in a window of its own, on top of every other window. That
+window never takes the focus, so the user keeps typing where they were, and
+the view receives no keys. With `clickThrough: true`, presses go through it to
+the program below; with `false`, the view takes them.
+
+| `anchor`                              | Where the view shows                                                                                                             |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `{ at: 'pointer' }`                   | Beside the pointer, where it is when the view shows.                                                                             |
+| `{ at: 'screen', place, margin? }`    | At `top`, `bottom`, `left`, `right` or a corner such as `top-right` of the screen the pointer is on, `margin` points in from it. |
+| `{ at: 'rect', x, y, width, height }` | Filling that rectangle, in screen points.                                                                                        |
+
+The view opens with `input` as its tool input, `{}` when absent, and the
+surface's `tool` is called with it. Each call shows a new instance, up to 8
+per app at once. Every view stays inside its screen's work area, from 48 to
+720 points on each side, and shows once it reports its size with
+`ui/notifications/size-changed`. A view at the pointer or a screen place
+takes that size: keep `autoResize` on for its height, and send your own size
+with `app.sendSizeChanged({ width, height })` for a width other than the 360
+points it starts at. A view filling a rectangle takes the rectangle's size. A
+view that reports an empty size hides until it reports another, and one that
+reports no size within 10 seconds closes.
+
+The view is framed and held to its policy as in a tab: the same hosts, the
+same permissions and the same bridge. It has no slots, modal or web page,
+keeps no state (`hearthscale/ui/set-widget-state` is refused), and opens no
+device: every `device.*` permission is refused there. It draws its own box on a clear window, in the user's theme. It closes
+when your backend calls `close`, when it calls `app.requestTeardown()`, when
+the user stops all sensors and actions, when your backend stops, and when the
+Hearthscale window loads again or attaches to the platform again. A shown
+view keeps the backend up. `on('closed')` hears every close your backend did
+not ask for, with the reason.
+
+The view hides while Hearthscale shows the user a request, a sheet that asks
+them something, such as a confirmation or an app's enable card, or a system
+dialog, so it never covers one, and it does not show over a game in exclusive
+full screen.
+
+## Open a view at the tray icon {#popover}
+
+Declare a view surface with `popover` placement. The tray icon's menu lists
+it as `<app name>: <title>`; choosing the entry opens the view at the icon, in
+the macOS menu bar or by the Windows taskbar. A popover takes the focus, and
+closes when it loses it, on Escape, or when it calls `app.requestTeardown()`.
+It takes the size it reports and has what a view over other programs has,
+opens with `{}` as its tool input, and closes when Hearthscale shows a
+request, a sheet that asks the user something or a system dialog.
 
 ## Save a view's state {#state}
 

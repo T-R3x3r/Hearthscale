@@ -255,6 +255,17 @@ export interface ModalHost {
   close?(): void;
 }
 
+/** The window of its own a view surface fills outside the main window:
+ *  an `overlay` over the person's other programs, or a `popover` at the
+ *  tray icon. `fit` takes the size the view reports, which the window
+ *  takes within its limits; `close` closes the window when the view asks
+ *  to be torn down. */
+export interface WindowHost {
+  kind: 'overlay' | 'popover';
+  fit(size: { width?: number; height?: number }): void;
+  close(): void;
+}
+
 /** The most a view's saved state may take, as JSON text. */
 export const WIDGET_STATE_MAX = 64 * 1024;
 
@@ -343,7 +354,7 @@ function dressed(html: string, a: ViewAppearance): string {
 
 /** What the view follows besides the look: the address of its package's
  *  assets, the path of its app's data folder, whether it is a surface that
- *  fills a tab, where a result's view
+ *  fills a tab or a window of its own, where a result's view
  *  is drawn and whether it may move,
  *  the size of its frame once laid out, what its chips hold, its app's
  *  settings, the state it saved before it loaded, and the address a link
@@ -352,6 +363,7 @@ interface ViewState {
   assets: string;
   data: string;
   tab: boolean;
+  windowed: boolean;
   mode: DisplayMode;
   movable: boolean;
   size: FrameSize | null;
@@ -388,7 +400,7 @@ function hostContext(
   element: Element,
   state: ViewState,
 ): HostContext {
-  const computed = getComputedStyle(element);
+  const computed = (element.ownerDocument.defaultView ?? window).getComputedStyle(element);
   const variables: Record<string, string> = {};
   for (const [key, token] of Object.entries(STYLE_TOKENS)) {
     const value = computed.getPropertyValue(token).trim();
@@ -396,12 +408,14 @@ function hostContext(
   }
   return {
     theme: a.scheme,
-    displayMode: state.tab ? 'fullscreen' : MCP_DISPLAY_MODES[state.mode],
-    availableDisplayModes: state.tab
-      ? ['fullscreen']
-      : state.movable
-        ? ['inline', 'fullscreen']
-        : ['inline'],
+    displayMode: state.windowed ? 'pip' : state.tab ? 'fullscreen' : MCP_DISPLAY_MODES[state.mode],
+    availableDisplayModes: state.windowed
+      ? ['pip']
+      : state.tab
+        ? ['fullscreen']
+        : state.movable
+          ? ['inline', 'fullscreen']
+          : ['inline'],
     ...(state.size && { containerDimensions: containerOf(state, state.size) }),
     styles: { variables, css: { fonts: a.fontFaces } },
     ...(region && { locale: region.locale, timeZone: region.timeZone }),
@@ -578,7 +592,9 @@ function downloadOf(content: unknown): ViewDownload {
  * bar's presses ask its display host to move it into a tab of its own or
  * a modal over its tile and back, and the host moves this same frame,
  * never a copy, which fills the tab or the modal's plate. A view surface
- * that fills a tab renders no result and fills its box.
+ * that fills a tab renders no result and fills its box. A view surface in
+ * a window of its own, an overlay or a popover, gives that window the size
+ * it reports and closes it when it asks to be torn down.
  * The view wears the host's look from its first paint and follows each
  * change.
  * @category Chat
@@ -591,6 +607,7 @@ export function ViewFrame({
   display,
   modal,
   naming,
+  ownWindow,
 }: {
   target: ViewTarget | TabViewTarget;
   source: ViewSource;
@@ -608,6 +625,9 @@ export function ViewFrame({
   /** Names the tab the view shows in, or will show in; without it the
    *  view names none. */
   naming?: (change: TabName) => void;
+  /** The window of its own the view surface fills, an overlay or a
+   *  popover; without it the view fills its box in the main window. */
+  ownWindow?: WindowHost;
 }) {
   /** The tool result the view renders; null for a view that fills a tab. */
   const rendered = 'call' in target ? target : null;
@@ -625,8 +645,8 @@ export function ViewFrame({
   const [size, setSize] = useState<FrameSize | null>(null);
   /** Where a result's view is drawn now. */
   const mode: DisplayMode = display?.mode ?? 'inline';
-  const latest = useRef({ source, mode, slots, widgetState, display, modal, naming });
-  latest.current = { source, mode, slots, widgetState, display, modal, naming };
+  const latest = useRef({ source, mode, slots, widgetState, display, modal, naming, ownWindow });
+  latest.current = { source, mode, slots, widgetState, display, modal, naming, ownWindow };
   /** The state the view saved before this document loaded. */
   const started = useRef<unknown>(null);
 
@@ -714,6 +734,7 @@ export function ViewFrame({
             assets: minted.assets,
             data: minted.data,
             tab: rendered === null,
+            windowed: latest.current.ownWindow !== undefined,
             mode: latest.current.mode,
             movable,
             size: null,
@@ -811,9 +832,13 @@ export function ViewFrame({
       };
     }
     bridge.onsizechange = (params) => {
+      latest.current.ownWindow?.fit(params);
       if (typeof params.height === 'number' && rendered && latest.current.mode === 'inline') {
         setHeight(viewHeight(params.height));
       }
+    };
+    bridge.onrequestteardown = () => {
+      if (!disposed) latest.current.ownWindow?.close();
     };
     bridge.oncalltool = async (params) => {
       // The proxy states whether a click inside the view started the call;
@@ -1009,7 +1034,7 @@ export function ViewFrame({
     // keeps one in a tab or a modal where it is; `inline` brings it back
     // under its result.
     bridge.onrequestdisplaymode = async (params) => {
-      if (!rendered) return { mode: 'fullscreen' };
+      if (!rendered) return { mode: latest.current.ownWindow ? 'pip' : 'fullscreen' };
       const { display: host, mode: now } = latest.current;
       const want =
         params.mode === 'inline'
@@ -1047,7 +1072,10 @@ export function ViewFrame({
           .notification(note)
           .catch(() => undefined);
       }) ?? (() => {});
-    const transport = new FrameTransport(frame.contentWindow);
+    const transport = new FrameTransport(
+      frame.contentWindow,
+      frame.ownerDocument.defaultView ?? window,
+    );
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));
     return () => {
       disposed = true;
@@ -1071,7 +1099,10 @@ export function ViewFrame({
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame) return;
-    const observer = new ResizeObserver(() => {
+    // The frame's own window observes it, which runs its rendering also
+    // while the main window is out of sight.
+    const Observer = (frame.ownerDocument.defaultView ?? window).ResizeObserver;
+    const observer = new Observer(() => {
       const width = Math.round(frame.clientWidth);
       const height = Math.round(frame.clientHeight);
       setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
@@ -1090,6 +1121,7 @@ export function ViewFrame({
         assets: minted.assets,
         data: minted.data,
         tab: rendered === null,
+        windowed: ownWindow !== undefined,
         mode,
         movable,
         size,
@@ -1118,7 +1150,7 @@ export function ViewFrame({
       )}
       <div
         className="hs-view-frame"
-        data-mode={rendered ? mode : 'tab'}
+        data-mode={rendered ? mode : (ownWindow?.kind ?? 'tab')}
         data-border={minted?.prefersBorder === false ? 'false' : undefined}
         style={rendered && mode === 'inline' ? { height } : undefined}
       >

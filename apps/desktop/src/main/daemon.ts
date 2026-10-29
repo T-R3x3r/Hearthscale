@@ -133,6 +133,8 @@ export class Daemon {
   private window: HeldWindow | null = null;
   /** The window page's open streams by the id it gave. */
   private readonly streams = new Map<string, AbortController>();
+  /** What hears each end of the window's attachment. */
+  private readonly attachmentEnds = new Set<() => void>();
 
   constructor(
     private readonly options: {
@@ -282,10 +284,23 @@ export class Daemon {
     return this.state;
   }
 
+  /** Hears each end of the window's attachment: a new one in its place,
+   *  after a restart of the daemon or once the daemon refused it, and the
+   *  daemon's stop. What the window held on it, its views among it, is
+   *  gone. */
+  onAttachment(hear: () => void): void {
+    this.attachmentEnds.add(hear);
+  }
+
+  private attachmentEnded(): void {
+    for (const hear of this.attachmentEnds) hear();
+  }
+
   /** Records a state and tells the window, except during the quit, when
    *  the window shows the quit and nothing else. */
   private setState(state: DaemonState): void {
     this.state = state;
+    if (state.kind === 'stopped') this.attachmentEnded();
     if (this.quitting) return;
     const contents = this.window?.contents;
     if (contents && !contents.isDestroyed()) contents.send('hs:daemon:changed', state);
@@ -311,6 +326,7 @@ export class Daemon {
       held.registering = this.registerWindow(url)
         .then((attachment) => {
           held.attachment = attachment;
+          this.attachmentEnded();
           return attachment;
         })
         .finally(() => {

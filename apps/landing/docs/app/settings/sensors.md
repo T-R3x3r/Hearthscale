@@ -7,25 +7,25 @@ Some apps use your computer's sensors or act on other programs. Each app names w
 
 ## What an app can use {#what-apps-use}
 
-| Sensor or action         | What the app gets                                                                                                                                                           |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Microphone               | What your microphone hears, also while you work in other windows.                                                                                                           |
-| Sound the computer plays | The sound of other programs, such as a call.                                                                                                                                |
-| Sound of other apps      | The sound of one program you name and the programs it started, such as a call program.                                                                                      |
-| Screen                   | Pictures of one of your screens, or of a part of it.                                                                                                                        |
-| Windows of other apps    | Pictures of one window of another program, until it closes.                                                                                                                 |
-| Camera                   | Pictures from your camera.                                                                                                                                                  |
-| What other programs show | The program and the window in front, the selected text, the clipboard and the pointer.                                                                                      |
-| Typing into other apps   | It types, pastes or presses keys in the program in front.                                                                                                                   |
-| Notes over other apps    | It shows a short note on top of your other windows, with the app's name on it.                                                                                              |
-| Game controllers         | The buttons, sticks and triggers of your controllers, also while you play elsewhere, and their rumble.                                                                      |
-| State of the computer    | Whether you use the computer or locked it, the power and battery, the network, the screens, the colour scheme, and the media keys you press, which still reach your player. |
+| Sensor or action                 | What the app gets                                                                                                                                                           |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Microphone                       | What your microphone hears, also while you work in other windows.                                                                                                           |
+| Sound the computer plays         | The sound of other programs, such as a call.                                                                                                                                |
+| Sound of other apps              | The sound of one program you name and the programs it started, such as a call program.                                                                                      |
+| Screen                           | Pictures of one of your screens, or of a part of it.                                                                                                                        |
+| Windows of other apps            | Pictures of one window of another program, until it closes.                                                                                                                 |
+| Camera                           | Pictures from your camera.                                                                                                                                                  |
+| What other programs show         | The program and the window in front, the selected text, the clipboard and the pointer.                                                                                      |
+| Typing into other apps           | It types, pastes or presses keys in the program in front.                                                                                                                   |
+| Notes and panels over other apps | It shows a short note on top of your other windows, with the app's name on it, or a panel of its own.                                                                       |
+| Game controllers                 | The buttons, sticks and triggers of your controllers, also while you play elsewhere, and their rumble.                                                                      |
+| State of the computer            | Whether you use the computer or locked it, the power and battery, the network, the screens, the colour scheme, and the media keys you press, which still reach your player. |
 
 ## See what runs now {#in-use}
 
 While an app captures or acts, a mark shows in the rail, and the Hearthscale icon in the tray carries a red dot, also while the Hearthscale window is closed. No app can hide them. Move the pointer onto the mark or the tray icon to see each app and what it uses, and select the mark to open **Settings → Sensors**. **In use** lists each capture and watch with the time it started, and each reading and action for a few seconds after it.
 
-An app's note never covers a request you answer: while Hearthscale shows one, the notes hide.
+An app's note or panel never covers what Hearthscale asks you: while Hearthscale shows a request, a question such as a confirmation, or a system dialog, the notes and panels hide.
 
 ## Stop everything at once {#stop-all}
 

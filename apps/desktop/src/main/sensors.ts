@@ -45,6 +45,7 @@ import { deviceOf, intervalOf, JPEG_QUALITY, sourceOf } from '../shared/capture.
 import { loudness, RATE, voiced } from '../shared/sound.ts';
 import type { Helper } from './helper.ts';
 import type { Overlays } from './overlays.ts';
+import type { ViewWindows } from './view-windows.ts';
 import {
   KEY_NAMES,
   MODIFIER_NAMES,
@@ -158,6 +159,7 @@ export class ComputerSensors {
     private readonly platform: Platform,
     private readonly client: () => Client | null,
     private readonly overlays: Overlays,
+    private readonly viewWindows: ViewWindows,
     private readonly helper: Helper,
     /** The shell's own page, which alone captures through the display
      *  media handler. */
@@ -327,8 +329,8 @@ export class ComputerSensors {
     }
   }
 
-  /** Ends every capture, watch and typing this process runs, and hides
-   *  every note. */
+  /** Ends every capture, watch and typing this process runs, hides every
+   *  note and closes every view over other programs. */
   stopAll(): void {
     for (const run of this.frames.values()) run.stop = true;
     for (const capture of this.programs.keys()) void this.helper.stopSound(capture);
@@ -342,6 +344,7 @@ export class ComputerSensors {
     void this.helper.stopRumbles().catch(() => {});
     this.controllerChanges.length = 0;
     this.overlays.hideAll();
+    this.viewWindows.closeOverlays('the person stopped all sensors and actions');
   }
 
   /** The window an action goes to: the window in front, refused when it

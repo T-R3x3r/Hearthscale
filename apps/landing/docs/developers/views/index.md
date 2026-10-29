@@ -17,8 +17,9 @@ supports OpenAI's `openai/*` extension keys and adds `hearthscale/*` APIs.
 ```
 
 A local view needs an `environment`. Use `rail` or `tab` for a full tab,
-`inline` for a [tool result](/docs/developers/views/display#result), or `modal`
-for an overlay. See [Surfaces](/docs/developers/apps/surfaces).
+`inline` for a [tool result](/docs/developers/views/display#result), `modal`
+over its tile, `overlay` over other programs, or `popover` at the tray icon.
+See [Surfaces](/docs/developers/apps/surfaces).
 
 ## Write the entry module {#write-the-entry}
 

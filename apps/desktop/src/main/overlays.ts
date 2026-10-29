@@ -5,11 +5,19 @@
  * screen the pointer is on, or by the tray; where the system gives no
  * tray bounds, at the top right of that screen. A press on the note, the
  * app or its own clock hides it. The note carries the app's name, which
- * the platform sets, and every note stays out of sight while the window
- * shows a request, so no note lies over it.
+ * the platform sets, and every note stays out of sight while the cover
+ * holds (`cover.ts`), so no note lies over a request.
  */
 import { join } from 'node:path';
-import { BrowserWindow, ipcMain, screen, type IpcMainEvent, type Rectangle } from 'electron';
+import {
+  BrowserWindow,
+  ipcMain,
+  screen,
+  type IpcMainEvent,
+  type Point,
+  type Rectangle,
+  type Size,
+} from 'electron';
 import type { ViewAppearance } from '@hearthscale/contract';
 import type { ShownNote } from '../preload/overlay.ts';
 import { TIMER_MOST_MS } from '../shared/capture.ts';
@@ -31,17 +39,23 @@ interface Shown {
   hide: ReturnType<typeof setTimeout> | null;
 }
 
-/** The note's top left corner for its place, inside the screen's work
- *  area. */
-function corner(place: Place, height: number, tray: Rectangle | null): { x: number; y: number } {
-  const pointer = screen.getCursorScreenPoint();
+/** The top left corner of a window of a size at its place, inside the
+ *  work area of the screen the place is on: past `pointer`, at the top or
+ *  the bottom of the pointer's screen, or by the tray icon. */
+export function corner(
+  place: Place,
+  size: Size,
+  tray: Rectangle | null,
+  pointer: Point,
+): { x: number; y: number } {
+  const { width, height } = size;
   const at = place === 'tray' && tray ? { x: tray.x, y: tray.y } : pointer;
   const area = screen.getDisplayNearestPoint(at).workArea;
   const inside = (x: number, y: number) => ({
-    x: Math.round(Math.min(Math.max(x, area.x), area.x + area.width - WIDTH)),
+    x: Math.round(Math.min(Math.max(x, area.x), area.x + area.width - width)),
     y: Math.round(Math.min(Math.max(y, area.y), area.y + area.height - height)),
   });
-  const middle = area.x + (area.width - WIDTH) / 2;
+  const middle = area.x + (area.width - width) / 2;
   switch (place) {
     case 'cursor':
       return inside(pointer.x + POINTER_GAP, pointer.y + POINTER_GAP);
@@ -52,17 +66,17 @@ function corner(place: Place, height: number, tray: Rectangle | null): { x: numb
     case 'tray':
       return tray
         ? inside(
-            tray.x + tray.width - WIDTH,
+            tray.x + tray.width - width,
             tray.y < area.y + area.height / 2 ? tray.y + tray.height : tray.y - height,
           )
-        : inside(area.x + area.width - WIDTH, area.y);
+        : inside(area.x + area.width - width, area.y);
   }
 }
 
 export class Overlays {
   private readonly shown = new Map<string, Shown>();
   private appearance: ViewAppearance | null = null;
-  /** Whether the window shows a request the person answers. */
+  /** Whether the cover holds. */
   private covered = false;
 
   constructor(private readonly trayBounds: () => Rectangle | null) {
@@ -86,7 +100,8 @@ export class Overlays {
   }
 
   private place(shown: Shown, height: number): void {
-    const { x, y } = corner(shown.place, height, this.trayBounds());
+    const size = { width: WIDTH, height };
+    const { x, y } = corner(shown.place, size, this.trayBounds(), screen.getCursorScreenPoint());
     shown.window.setBounds({ x, y, width: WIDTH, height });
   }
 
@@ -99,8 +114,8 @@ export class Overlays {
     this.appearance = appearance;
   }
 
-  /** Hides every note while the window shows a request, and shows them
-   *  again once it shows none. */
+  /** Hides every note while the cover holds, and shows them again once it
+   *  ends. */
   cover(covered: boolean): void {
     this.covered = covered;
     for (const shown of this.shown.values()) {

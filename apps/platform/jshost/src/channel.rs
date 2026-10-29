@@ -33,7 +33,7 @@ use contract::events::{NoticeButton, PlatformEvent};
 use contract::models::{CardState, CompletionDelta, CompletionStop, Priority};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
-use contract::sensors::{Sensor, SensorOp};
+use contract::sensors::{OverlayAnchor, Sensor, SensorOp};
 use contract::session::{
     AppAskKind, AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, PathShape, PostedMessage,
     UserPart,
@@ -116,6 +116,18 @@ pub struct Deps {
 }
 
 type Answer = Result<Value, String>;
+
+/// What `ctx.overlay.view` asks for: a view surface the manifest places
+/// in `overlay`, where it shows, whether presses pass through it, and the
+/// tool input it opens with.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OverlayRequest {
+    surface: String,
+    anchor: OverlayAnchor,
+    click_through: bool,
+    input: Option<Map<String, Value>>,
+}
 
 /// A refusal in the channel's words: the code first.
 fn denied(what: &str) -> String {
@@ -1130,6 +1142,41 @@ impl Hosts {
                     .await
                     .map_err(|words| denied(&words))?;
                 Ok(Value::Null)
+            }
+            "overlay.view" => {
+                needs(manifest, Uses::DesktopOverlay)?;
+                let request: OverlayRequest = serde_json::from_value(params.clone()).map_err(|e| {
+                    format!(
+                        "an overlay is {{ surface, anchor, clickThrough, input? }}, the anchor {{ at: \"pointer\" }}, {{ at: \"screen\", place, margin? }} or {{ at: \"rect\", x, y, width, height }}: {e}"
+                    )
+                })?;
+                let placed = manifest.surfaces.iter().flatten().any(|s| {
+                    matches!(s, SurfaceDeclaration::View(view)
+                        if view.id == request.surface && view.placements.contains(&Placement::Overlay))
+                });
+                if !placed {
+                    return Err(format!(
+                        "the manifest places no view \"{}\" in an overlay",
+                        request.surface
+                    ));
+                }
+                let overlay = deps
+                    .sensors
+                    .show_overlay(
+                        app,
+                        &request.surface,
+                        request.anchor,
+                        request.click_through,
+                        request.input.unwrap_or_default(),
+                    )
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(json!({ "overlay": overlay }))
+            }
+            "overlay.close" => {
+                needs(manifest, Uses::DesktopOverlay)?;
+                let overlay = str_of(&params, "overlay")?;
+                Ok(Value::Bool(deps.sensors.close_overlay(app, overlay).await))
             }
             "readers.register" => {
                 needs(manifest, Uses::Readers)?;

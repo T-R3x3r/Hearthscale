@@ -1,6 +1,6 @@
 ---
 title: Capture and act on the desktop
-description: Record the microphone, the computer's sound, the screen, a window or the camera, read what other programs show, type into them, show notes over them, and read game controllers and the state of the computer, with the user's sensors and actions.
+description: Record the microphone, the computer's sound, the screen, a window or the camera, read what other programs show, type into them, show notes and views over them, and read game controllers and the state of the computer, with the user's sensors and actions.
 ---
 
 An app's backend never opens a device itself. It asks the platform, and the
@@ -18,7 +18,7 @@ line:
 | `capture.camera`        | `ctx.capture.start('camera', options)`        | Sees through your camera                                                                                        |
 | `desktop.context`       | `ctx.desktop.context`, `watch`, `unwatch`     | Reads which program is in front, the selected text and the clipboard                                            |
 | `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into other apps                                                                                           |
-| `desktop.overlay`       | `ctx.overlay.show`, `hide`                    | Shows notes over your other apps                                                                                |
+| `desktop.overlay`       | `ctx.overlay.show`, `hide`, `view`, `close`   | Shows notes and panels over your other apps                                                                     |
 | `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, also while you use other apps, and makes them rumble                               |
 | `system.state`          | `ctx.system.state`, `on`                      | Reads whether you use the computer and its lock, power, network, screens and colours, and hears your media keys |
 
@@ -26,8 +26,8 @@ While an app captures or acts, a mark in the rail and a red dot on the tray
 icon name it, and every use goes into a log the user reads in **Settings →
 Sensors**. A one-shot `ctx.desktop.context()` and each action show in the
 rail and on the tray icon for a few seconds. The user can stop all sensors and actions at once: then
-every capture, watch and typing ends, every note hides, and every request is
-refused until they switch it off.
+every capture, watch and typing ends, every note hides, every view over other
+programs closes, and every request is refused until they switch it off.
 
 ## Pick a device {#devices}
 
@@ -192,8 +192,10 @@ has one note: `show` replaces the last one. The note hides after `hideAfter`
 milliseconds when that is named, when the app calls `hide`, when the user
 presses it, or when the app's backend stops. The note shows the app's name
 before its `title`, and it stays out of sight while Hearthscale shows the
-user a request. Notes need X11 on Linux; on Wayland the request is refused
-with the reason.
+user a request, a sheet that asks them something or a system dialog. Notes
+need X11 on Linux; on Wayland the request is refused
+with the reason. To show one of your app's own views over other programs,
+see [Views over other programs](/docs/developers/views/display#overlay).
 
 ## Read game controllers {#controllers}
 

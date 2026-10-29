@@ -1161,14 +1161,18 @@
             "capture.window",
             "capture.camera",
             "desktop.context",
-            "desktop.actions",
-            "desktop.overlay"
+            "desktop.actions"
           ]
         },
         {
           "description": "The backend may ask the person to let it reach a host they name.",
           "type": "string",
           "const": "net.ask"
+        },
+        {
+          "description": "Notes, and the app's views placed in `overlay`, over the person's\nother programs.",
+          "type": "string",
+          "const": "desktop.overlay"
         },
         {
           "description": "Game controllers: their buttons, sticks and triggers, also while\nthe person uses other programs, and their rumble.",
@@ -1394,13 +1398,15 @@
       ]
     },
     "Placement": {
-      "description": "Where a surface appears: `rail` gives the app its rail button, which\nopens the surface in the focused tile; `tab` lists it in the launcher as\na tab of a tile; `inline` draws it in a transcript, under the result of\neach of the app's tools whose `view` names it; `modal` draws it over a\ntile of its app when a view of the app opens it with\n`hearthscale/ui/open-modal`.",
+      "description": "Where a surface appears: `rail` gives the app its rail button, which\nopens the surface in the focused tile; `tab` lists it in the launcher as\na tab of a tile; `inline` draws it in a transcript, under the result of\neach of the app's tools whose `view` names it; `modal` draws it over a\ntile of its app when a view of the app opens it with\n`hearthscale/ui/open-modal`; `overlay` draws it over the person's other\nprograms, in a window of its own that never takes the focus, when the\napp's backend shows it with `ctx.overlay.view`; `popover` draws it at\nthe tray icon, whose menu opens it, until it loses the focus.",
       "type": "string",
       "enum": [
         "rail",
         "tab",
         "inline",
-        "modal"
+        "modal",
+        "overlay",
+        "popover"
       ]
     },
     "QuickAction": {

@@ -61,6 +61,7 @@ import type {
   MountPath,
   OpenedSession,
   Origin,
+  OverlayAnchor,
   PrincipalRef,
   ProgramFire,
   ProjectListing,
@@ -152,6 +153,7 @@ export type {
   MountPath,
   OpenedSession,
   Origin,
+  OverlayAnchor,
   PrincipalRef,
   ProgramFire,
   ProjectListing,
@@ -555,11 +557,37 @@ export interface AppContext {
     on(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
   };
   /** With `desktop.overlay`: one note of the app over the person's other
-   *  programs, which never takes the focus. A note shown replaces the
-   *  app's last. */
+   *  programs, which never takes the focus; a note shown replaces the
+   *  app's last. And the app's views its manifest places in `overlay`,
+   *  each in a window of its own over the other programs that never takes
+   *  the focus, up to 8 at once. */
   overlay?: {
     show(note: OverlayNote): Promise<void>;
     hide(): Promise<void>;
+    /** Shows a view surface over the other programs, and answers its id.
+     *  It opens with `input` as its tool input, `{}` when absent, and the
+     *  tool its surface names is called with it. With `clickThrough`, the
+     *  pointer's presses pass through it to the programs below. It takes
+     *  the size its view reports, from 48 to 720 points on each side, or
+     *  fills the rectangle its anchor names, within its screen's work
+     *  area. A view shown keeps the backend up. Rejects with the reason
+     *  when the person stopped all sensors or the computer cannot show
+     *  it. */
+    view(
+      surface: string,
+      options: {
+        anchor: OverlayAnchor;
+        clickThrough: boolean;
+        input?: Record<string, unknown>;
+      },
+    ): Promise<string>;
+    /** Answers whether the view showed. */
+    close(overlay: string): Promise<boolean>;
+    /** A view the app did not close closed: the view asked to close or
+     *  reported no size within 10 seconds, the person stopped all sensors,
+     *  or the window that showed it closed, loaded again or attached to
+     *  the platform again. */
+    on(event: 'closed', fn: (closed: { overlay: string; reason: string }) => void): () => void;
   };
   /** The shared index, where the app finds again what it put and the
    *  text files of the places it watches. */

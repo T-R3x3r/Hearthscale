@@ -4,6 +4,7 @@
  * menus; a click on the backdrop cancels. Renders inside `.hs-shell`.
  */
 import { useState } from 'react';
+import { useAsksPerson } from './asking.js';
 
 export interface ShellTextSheetProps {
   title: string;
@@ -17,7 +18,9 @@ export interface ShellTextSheetProps {
   onCancel: () => void;
 }
 
-/** @category Overlays */
+/** A sheet that asks the person for a text, which asks the person while
+ *  it shows.
+ *  @category Overlays */
 export function ShellTextSheet({
   title,
   hint,
@@ -27,6 +30,7 @@ export function ShellTextSheet({
   onSave,
   onCancel,
 }: ShellTextSheetProps) {
+  useAsksPerson(true);
   const [text, setText] = useState(initial);
   const button = (label: string, onClick: () => void, strong: boolean) => (
     <span
