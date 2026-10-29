@@ -317,6 +317,8 @@ const bridge = {
   /** A session to open, asked by a notification click. */
   onOpenSession: (fn: (session: string) => void): (() => void) => subscribe('hs:open-session', fn),
   onOpenAppPage: (fn: (app: string) => void): (() => void) => subscribe('hs:open-app-page', fn),
+  /** A settings page to open, asked by the tray menu. */
+  onOpenSettings: (fn: (page: string) => void): (() => void) => subscribe('hs:open-settings', fn),
   /** A place in an app to open, asked by a notification click. */
   onOpenSurface: (
     fn: (open: { app: string; surface: string; path?: string }) => void,

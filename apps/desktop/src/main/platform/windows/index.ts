@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { release } from 'node:os';
 import { join } from 'node:path';
-import { app } from 'electron';
+import { app, nativeImage } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { LOGIN_ARG, unbuiltDesktop, type Platform } from '../platform.ts';
 import { battery } from './battery.ts';
@@ -30,6 +30,12 @@ export const platform: Platform = {
   serverProgram: 'Hearthscale Server.exe',
   // Electron decodes an ICO on Windows alone.
   trayIcon: (sensing) => (sensing ? 'tray-sensing.ico' : 'tray.ico'),
+  markTaskbar(win, sensing, resources) {
+    win.setOverlayIcon(
+      sensing ? nativeImage.createFromPath(join(resources, 'taskbar-sensing.ico')) : null,
+      sensing ? 'An app captures or acts' : '',
+    );
+  },
   // The overlay paints no symbols: the page draws them, which is the only
   // way one button can answer the pointer on its own. What stays the
   // system's is what matters: the hit testing Snap Layouts reads, the

@@ -1,12 +1,10 @@
 /**
  * The rungs of the system ladder, top to bottom: the update while there is
  * something to press, the Server, Help and docs, the account and Settings,
- * which sits in the place the ladder folds into, and below it, in that
- * place, what apps capture or do on the computer while they do it, so the
- * folded ladder shows it. The update rung is the whole announcement of an
- * update, and the Server rung's dot the whole announcement of a newer
- * runtime build the person has not seen or of a Server older than this
- * client: no pill, no toast, no banner.
+ * which sits in the place the ladder folds into. The update rung is the
+ * whole announcement of an update, and the Server rung's dot the whole
+ * announcement of a newer runtime build the person has not seen or of a
+ * Server older than this client: no pill, no toast, no banner.
  */
 import {
   DownloadGlyph,
@@ -16,15 +14,14 @@ import {
   percentWords,
   progressGlyph,
   RestartGlyph,
-  SensingGlyph,
   ServerGlyph,
   type RailRung,
 } from '@hearthscale/ui';
-import { runtimeName, type SensorUse } from '@hearthscale/contract';
+import { runtimeName } from '@hearthscale/contract';
 import { useShell } from '../context.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { useUpdates, type Updates } from '../updates.tsx';
-import { listed, sensingWords } from '../words.ts';
+import { listed } from '../words.ts';
 
 /** The update's rung, solid, while an offer, a download, an install
  *  waiting on a restart or the install itself is under way. */
@@ -93,35 +90,13 @@ function serverRung(older: string | null, runtimeUpdates: string[]): RailRung {
   return { id: 'server', label: 'Server', icon, onPress: () => window.hearthscale.showServer() };
 }
 
-/** The rung of the sensors and actions apps use now: drawn by the shell,
- *  where no app can cover it, and pressed to open the Sensors page. */
-function sensingRung(
-  uses: SensorUse[],
-  nameOf: (app: string) => string,
-  open: () => void,
-): RailRung | null {
-  if (uses.length === 0) return null;
-  return {
-    id: 'sensing',
-    label: listed(sensingWords(uses, nameOf)),
-    icon: <SensingGlyph size={18} />,
-    solid: true,
-    onPress: open,
-  };
-}
-
 export function useLadder() {
-  const { pages, workspace, platform, sensors } = useShell();
+  const { pages, workspace, platform } = useShell();
   const { openHelp, openAccount, openSettings, closeSettings } = pages;
   const inSettings = workspace.frontPage?.kind === 'settings';
   const updates = useUpdates();
   const settingsCombo = bindingOf('settings.open', useKeybindingOverrides());
   const update = updateRung(updates);
-  const sensing = sensingRung(
-    sensors.state?.active ?? [],
-    (app) => platform.apps.find((a) => a.id === app)?.manifest.name ?? app,
-    () => openSettings('sensors'),
-  );
   const server = serverRung(platform.serverOlder, platform.serverUpdates);
   const rungs: RailRung[] = [
     ...(update ? [update] : []),
@@ -151,7 +126,6 @@ export function useLadder() {
       ...(settingsCombo && { keys: displayCombo(settingsCombo) }),
       onPress: () => (inSettings ? closeSettings() : openSettings()),
     },
-    ...(sensing ? [sensing] : []),
   ];
   return {
     rungs,

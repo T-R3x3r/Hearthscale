@@ -22,10 +22,11 @@ line:
 | `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, also while you use other apps, and makes them rumble                               |
 | `system.state`          | `ctx.system.state`, `on`                      | Reads whether you use the computer and its lock, power, network, screens and colours, and hears your media keys |
 
-While an app captures or acts, a mark in the rail and a red dot on the tray
-icon name it, and every use goes into a log the user reads in **Settings →
-Sensors**. A one-shot `ctx.desktop.context()` and each action show in the
-rail and on the tray icon for a few seconds. The user can stop all sensors and actions at once: then
+While an app captures or acts, a red dot on the tray icon (and on Windows
+on the taskbar button) shows it, the tray icon names it, and every use
+goes into a log the user reads in **Settings → Sensors**. A one-shot
+`ctx.desktop.context()` and each action show on the tray icon for a few
+seconds. The user can stop all sensors and actions at once: then
 every capture, watch and typing ends, every note hides, every view over other
 programs closes, and every request is refused until they switch it off.
 
@@ -44,8 +45,8 @@ programs with their title as `name` and the program's file name as
 Hearthscale window runs. Without `device`, a capture takes the system's
 default microphone or camera, or the primary screen. A window and a
 program have no default: name one. A start refuses an id its source's list
-does not hold. A list shows in the rail and the log as a use, as a read
-does. Hearthscale's own windows and programs are never listed or captured,
+does not hold. A list shows on the tray icon and in the log as a use, as
+a read does. Hearthscale's own windows and programs are never listed or captured,
 and neither is a window whose program the system does not name: on macOS,
 `window` is not built for this reason.
 

@@ -163,10 +163,15 @@ export function useCommands({
   };
   panels.appLink.current = openAppLink;
   useEffect(() => window.hearthscale.onOpenUrl((link) => panels.appLink.current(link)), []);
-  // A notification about an app opens its settings page.
-  const openAppPage = useRef(openSettings);
-  openAppPage.current = openSettings;
-  useEffect(() => window.hearthscale.onOpenAppPage((app) => openAppPage.current(appPage(app))), []);
+  // A notification about an app opens its settings page, and a line of
+  // the tray menu the settings page it names.
+  const openSettingsPage = useRef(openSettings);
+  openSettingsPage.current = openSettings;
+  useEffect(
+    () => window.hearthscale.onOpenAppPage((app) => openSettingsPage.current(appPage(app))),
+    [],
+  );
+  useEffect(() => window.hearthscale.onOpenSettings((page) => openSettingsPage.current(page)), []);
   // A notification about a place in an app opens it in the focused tile.
   const openNotified = useRef(workspace.openSurface);
   openNotified.current = workspace.openSurface;

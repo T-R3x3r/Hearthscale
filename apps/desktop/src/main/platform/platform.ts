@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
+import type { BrowserWindow } from 'electron';
 import type { SystemEvent } from '@hearthscale/contract';
 
 /** The argument the OS's start at sign-in carries, so the client knows
@@ -146,6 +147,10 @@ export interface Platform {
   /** The tray icon's file among the resources: the mark, or the mark with
    *  the red dot it carries while an app captures or acts. */
   trayIcon(sensing: boolean): string;
+  /** Marks the window's own taskbar or dock icon while an app captures or
+   *  acts, as the tray icon's dot does, from the files in `resources`;
+   *  nothing where the system takes no such mark from a program. */
+  markTaskbar(win: BrowserWindow, sensing: boolean, resources: string): void;
   readonly caption: Caption;
   /** Names the client to the OS for its notifications, by the id its
    *  installer registers. */
