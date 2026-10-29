@@ -490,7 +490,8 @@ export type Right =
       | 'terminal'
       | 'reader'
     )
-  | 'account';
+  | 'account'
+  | 'device';
 /**
  * How a program ended: at its end, with an error or a limit, stopped, or
  * lost with a daemon that did not stop cleanly.
@@ -526,12 +527,17 @@ export type CoreAskKind =
   | 'elicitation'
   | 'net.host'
   | 'account'
-  | 'model.install';
+  | 'model.install'
+  | 'device';
 /**
  * An app's own question kind, `app:<id>/<kind>`.
  */
 export type AppAskKind = `app:${string}`;
 export type PathShape = 'folder' | 'file';
+/**
+ * A family of devices a view picks from, as the person's pick names it.
+ */
+export type DeviceFamily = 'hid' | 'usb' | 'serial' | 'bluetooth';
 export type GrantScope = 'session' | 'always';
 export type AskOutcome = 'answered' | 'expired' | 'closed' | 'covered';
 /**
@@ -923,16 +929,19 @@ export type SensorOp =
       | 'capture.start'
       | 'capture.stop'
       | 'context.read'
-      | 'context.watch'
-      | 'context.unwatch'
+      | 'unwatch'
       | 'type'
       | 'paste'
       | 'keys'
       | 'overlay.hide'
     )
   | 'capture.devices'
+  | 'controllers.list'
+  | 'system.read'
+  | 'watch'
   | 'copy'
   | 'overlay.show'
+  | 'rumble'
   | 'front'
   | 'cancel';
 /**
@@ -1218,7 +1227,9 @@ export type Uses =
       | 'desktop.actions'
       | 'desktop.overlay'
     )
-  | 'net.ask';
+  | 'net.ask'
+  | 'input.controller'
+  | 'system.state';
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own
@@ -1429,10 +1440,47 @@ export type SettingsItem =
  */
 export type McpServerDeclaration = RemoteMcpServer | BundledMcpServer;
 /**
- * The device capabilities a view may ask for, each a consent fact, as the
- * MCP Apps sandbox permissions name them.
+ * What a view may use of the computer, each a consent fact: a device
+ * capability as the MCP Apps sandbox permissions name it, a word; or a
+ * family of devices the view opens through the browser's device API,
+ * with the filters that name the devices the person may pick for it.
+ * Neither a filter nor a pick reaches a keyboard, a mouse, a security
+ * key, a smart card, or a device of the USB mass storage, audio or video
+ * classes.
  */
-export type ViewPermission = 'camera' | 'microphone' | 'geolocation' | 'clipboard-write';
+export type ViewPermission =
+  | ('camera' | 'microphone' | 'geolocation' | 'clipboard-write')
+  | {
+      /**
+       * @minItems 1
+       */
+      'device.hid': HidFilter[];
+    }
+  | {
+      /**
+       * @minItems 1
+       */
+      'device.usb': UsbFilter[];
+    }
+  | {
+      /**
+       * @minItems 1
+       */
+      'device.serial': SerialFilter[];
+    }
+  | {
+      /**
+       * @minItems 1
+       */
+      'device.bluetooth': BluetoothFilter[];
+    }
+  | {
+      'device.midi': MidiAccess;
+    };
+/**
+ * A GATT service as Web Bluetooth names it.
+ */
+export type GattService = string;
 export type ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible';
 export type ProviderStatus = ('ready' | 'unreachable' | 'unauthenticated' | 'error') | 'stopped';
 /**
@@ -1854,7 +1902,9 @@ export type Sensor =
       | 'desktop.overlay'
     )
   | 'capture.program-sound'
-  | 'capture.window';
+  | 'capture.window'
+  | 'input.controller'
+  | 'system.state';
 /**
  * What an entry of the log of use records.
  */
@@ -1884,6 +1934,19 @@ export type CaptureChunk =
       reason: string;
       kind: 'ended';
     };
+/**
+ * What changed about a controller.
+ */
+export type ControllerEvent = ('connected' | 'disconnected') | 'input';
+/**
+ * The scheme of colours Hearthscale shows, which follows the system's
+ * unless the person chose one.
+ */
+export type ColourScheme = 'dark' | 'light';
+/**
+ * A media key: play/pause, next track, previous track or stop.
+ */
+export type MediaKey = 'play-pause' | 'next' | 'previous' | 'stop';
 
 export interface ForkPoint {
   session: string;
@@ -2161,6 +2224,10 @@ export interface AskFacts {
    * computer's own.
    */
   server?: string;
+  /**
+   * On a `device` card: the family of the devices its options offer.
+   */
+  family?: DeviceFamily;
 }
 export interface ToolSummary {
   name: string;
@@ -2935,6 +3002,52 @@ export interface OAuthEndpoints {
 export interface BundledMcpServer {
   entry: string;
   env?: string[];
+}
+/**
+ * The HID devices a filter names: a vendor's, one product of it, the
+ * devices of a usage page or of one usage of it, or both.
+ */
+export interface HidFilter {
+  vendorId?: string;
+  productId?: string;
+  usagePage?: string;
+  usage?: string;
+}
+/**
+ * The USB devices a filter names: a vendor's, one product of it, the
+ * devices of a class, or both.
+ */
+export interface UsbFilter {
+  vendorId?: string;
+  productId?: string;
+  classCode?: string;
+}
+/**
+ * The serial ports a filter names: those of a USB vendor's devices, or of
+ * one product of it.
+ */
+export interface SerialFilter {
+  usbVendorId: string;
+  usbProductId?: string;
+}
+/**
+ * The Bluetooth devices a filter names: those that offer every one of
+ * the GATT services, those whose name starts with the prefix, or both.
+ */
+export interface BluetoothFilter {
+  /**
+   * @minItems 1
+   */
+  services?: GattService[];
+  namePrefix?: string;
+}
+/**
+ * What MIDI a view takes: the notes and controls of every port, and with
+ * `sysex` the system exclusive messages, which can change a device's
+ * settings and its firmware.
+ */
+export interface MidiAccess {
+  sysex?: boolean;
 }
 /**
  * One app as the catalogue holds it.
@@ -5075,4 +5188,108 @@ export interface DesktopContext {
 export interface ScreenPoint {
   x: number;
   y: number;
+}
+/**
+ * A game controller, as `ctx.controllers.list` answers it and each of its
+ * changes carries it.
+ */
+export interface Controller {
+  /**
+   * The controller's id while the computer's window runs.
+   */
+  id: string;
+  name: string;
+  /**
+   * Whether it rumbles.
+   */
+  rumble: boolean;
+  /**
+   * Each button it has, by its name, from 0, up, to 1, fully down; a
+   * trigger that is pressed in part is between.
+   */
+  buttons: {
+    [k: string]: number;
+  };
+  /**
+   * Each axis of its sticks, by its name, from -1 to 1; up is 1.
+   */
+  axes: {
+    [k: string]: number;
+  };
+}
+/**
+ * One change of a controller, `POST /sensors/controllers`, which the apps
+ * that watch the controllers hear as `controllers.change`.
+ */
+export interface ControllerChange {
+  event: ControllerEvent;
+  /**
+   * The controller after the change.
+   */
+  controller: Controller;
+}
+/**
+ * The state of the computer, `ctx.system.state()`, and each change of it,
+ * `POST /sensors/system`, which the apps that watch it hear as
+ * `system.change`. `locked` and `power` are absent where the system does
+ * not tell the client, and `battery` where the computer has none or does
+ * not say its level.
+ */
+export interface SystemState {
+  /**
+   * How long the person has given no input, in whole seconds.
+   */
+  idleSeconds: number;
+  locked?: boolean;
+  power?: PowerSource;
+  /**
+   * The battery's charge, from 0 to 1.
+   */
+  battery?: number;
+  online: boolean;
+  displays: DisplayState[];
+  theme: ColourScheme;
+}
+/**
+ * One display of the computer: its size in points, and how many pixels
+ * one point takes.
+ */
+export interface DisplayState {
+  width: number;
+  height: number;
+  scale: number;
+}
+/**
+ * A media key that went down on the computer, `POST /sensors/media-keys`,
+ * which the apps that watch the state of the computer hear as
+ * `system.media-key`. The key still reaches the program it is meant for.
+ */
+export interface MediaKeyPress {
+  key: MediaKey;
+}
+/**
+ * `POST /apps/{id}/devices/pick`: the devices a window offers the person
+ * for one request of the app's view: the ones of the family that match
+ * the app's filters and are not protected, each by the id the window's
+ * chooser gives it and its name. A device with a `subject` stays the
+ * app's once picked, as a `device` grant of that subject; one without is
+ * the view's for this request alone.
+ */
+export interface DevicePick {
+  family: DeviceFamily;
+  /**
+   * @minItems 1
+   */
+  devices: OfferedDevice[];
+}
+export interface OfferedDevice {
+  id: string;
+  name: string;
+  subject?: string;
+}
+/**
+ * What the person picked: the id of the device, or none.
+ */
+export interface DevicePicked {
+  device?: string;
 }

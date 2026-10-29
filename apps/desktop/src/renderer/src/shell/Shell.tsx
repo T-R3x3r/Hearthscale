@@ -28,6 +28,7 @@ import { usePanels } from './panels.tsx';
 import { usePlatform, usePlatformStream } from './platform.ts';
 import { QuitSheet } from './QuitSheet.tsx';
 import { TicketSheet, useTickets } from './rooms.tsx';
+import { useDeviceGrants } from './devices.ts';
 import { useSensors } from './sensors.ts';
 import { useTriggers } from './triggers.ts';
 import { useSessions } from './sessions.tsx';
@@ -64,6 +65,7 @@ export function Shell() {
   usePlatformStream({ platform, sessions, memory, panels, workspace });
   useUsageEvents(platform);
   const sensors = useSensors({ platform });
+  useDeviceGrants({ platform });
   const triggers = useTriggers({ platform });
 
   const { sdrag } = frame;

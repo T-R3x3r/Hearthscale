@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { app } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { LOGIN_ARG, unbuiltDesktop, type Platform } from '../platform.ts';
+import { battery } from './battery.ts';
 import { folderIcon } from './folder-icon.ts';
 import { regionLocale } from './region.ts';
 import { windowProcess } from './window-process.ts';
@@ -71,6 +72,7 @@ export const platform: Platform = {
   },
   senseReason: () => null,
   systemEventReason: () => null,
+  battery,
   selection: () => '',
   commandKey: 'ctrl',
   async opensAtLogin() {

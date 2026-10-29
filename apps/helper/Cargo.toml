@@ -15,6 +15,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
+# XInput reads controllers while no window of the process has the focus;
+# Windows.Gaming.Input, gilrs's default, does not.
+gilrs = { version = "0.11.2", default-features = false, features = ["xinput"] }
 windows = { version = "0.62.2", features = [
   "Wdk_System_SystemInformation",
   "Wdk_System_SystemServices",

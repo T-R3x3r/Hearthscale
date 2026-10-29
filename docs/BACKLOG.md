@@ -133,6 +133,26 @@ person's decision or on a step outside the repository.
   Windows; on macOS and Linux the client's helper answers each as not built
   there, and the settings page shows them not active. On Linux the client
   also hears no lock, unlock or power source.
+- **Game controllers on macOS and Linux, and beyond XInput.** The helper
+  reads up to four XInput controllers on Windows; on macOS and Linux it
+  answers `input.controller` as not built, and a controller that is not
+  XInput-compatible is not read in the background. The media keys of
+  `system.state` are heard on Windows alone.
+- **A view's HID and USB devices on macOS and Linux.** The device card
+  leaves out every device the system names a keyboard or a mouse, which
+  only the Windows helper reads, so on macOS and Linux a view's HID or USB
+  request finds no device.
+- **A view's Bluetooth services and pairing.** Electron names a Bluetooth
+  device by its name alone, so the device card checks a filter's
+  `namePrefix` and not its `services`, and a device that needs a PIN cannot
+  pair from a view; a device's card also keeps the list it opened with.
+- **A device taken back while a view holds it.** Revoking a `device` grant
+  stops later picks and listings, but a device a view holds open, and one
+  without a serial number, stays the view's until the client restarts.
+- **Every interface of a USB device.** Electron gives one interface of each
+  USB configuration, so the device card leaves out a composite device
+  whose given interface is HID or another protected class, such as an LED
+  controller with a vendor interface beside its HID one.
 - **A stable inbound address.** An inbound trigger's address holds the
   platform's port, which changes at each start, so a program on the
   computer reads the port from `hearthp.json` before each call; an address

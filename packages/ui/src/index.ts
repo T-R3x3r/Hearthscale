@@ -96,6 +96,7 @@ export {
   KeyboardGlyph,
   PackageGlyph,
   PlugGlyph,
+  DeviceGlyph,
   TuneGlyph,
   EyeGlyph,
   TerminalGlyph,

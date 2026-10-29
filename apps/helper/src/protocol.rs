@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 /// The protocol the helper speaks, which its first line names; a client
 /// that speaks another refuses the helper.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 4;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "request", rename_all = "kebab-case", deny_unknown_fields)]
@@ -46,6 +46,39 @@ pub enum Request {
     SoundStop {
         id: u64,
         capture: String,
+    },
+    /// The vendor's and the product's ids of every keyboard and mouse
+    /// present.
+    InputDevices {
+        id: u64,
+    },
+    /// The game controllers connected now, each with its state.
+    Controllers {
+        id: u64,
+    },
+    /// Sends each change of a controller from now on, or no more.
+    ControllersWatch {
+        id: u64,
+        on: bool,
+    },
+    /// Runs a controller's strong and weak motors, each from 0 to 1, for
+    /// `ms` milliseconds, in place of its last rumble.
+    Rumble {
+        id: u64,
+        controller: String,
+        strong: f64,
+        weak: f64,
+        ms: u32,
+    },
+    /// Stops every rumble that runs.
+    RumbleStop {
+        id: u64,
+    },
+    /// Reports play/pause, next track, previous track and stop from now
+    /// on, or no more, and passes them on unchanged.
+    MediaKeys {
+        id: u64,
+        on: bool,
     },
 }
 
@@ -178,4 +211,16 @@ pub fn sound(capture: &str, pcm: &[u8]) {
 /// A capture that ended without a stop, and why.
 pub fn sound_ended(capture: &str, reason: &str) {
     send(json!({ "event": "sound-ended", "capture": capture, "reason": reason }));
+}
+
+/// A media key that went down: `play-pause`, `next`, `previous` or
+/// `stop`.
+pub fn media_key(key: &str) {
+    send(json!({ "event": "media-key", "key": key }));
+}
+
+/// One change of a controller: `connected`, `disconnected` or `input`,
+/// and the controller after it.
+pub fn controller(event: &str, controller: Value) {
+    send(json!({ "event": "controller", "change": { "event": event, "controller": controller } }));
 }

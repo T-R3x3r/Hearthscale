@@ -249,6 +249,11 @@ const bridge = {
    *  person picks; opens the system's picker for a view's app, whose pick
    *  becomes a grant and a mount; and the offline switch, which takes every
    *  declared host away from every view. */
+  /** The devices the person picked for the apps' views. */
+  devices: {
+    /** The grants changed, a device's among them maybe. */
+    grantsChanged: (): void => ipcRenderer.send('hs:devices:grants'),
+  },
   views: {
     download: (file: ViewDownload): Promise<boolean> =>
       ipcRenderer.invoke('hs:view:download', file),

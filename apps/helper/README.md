@@ -2,7 +2,8 @@
 
 The system hooks the apps' triggers need, which the desktop client's Node
 event loop cannot hold: a hook needs a thread of its own with a message
-loop. It also captures the sound of one program for the apps' captures.
+loop. It also captures the sound of one program for the apps' captures, and
+reads the game controllers, also while another program has the focus.
 The client's main process (`apps/desktop/src/main/helper.ts`) starts
 the helper, from `target/release` in a development run and from the
 client's `resources/helper` once installed, and starts it again when it
@@ -17,7 +18,7 @@ a client of another protocol refuses it; `src/protocol.rs` and the client's
 on both sides.
 
 ```
-helper  {"event":"hello","protocol":2}
+helper  {"event":"hello","protocol":4}
 client  {"id":1,"request":"own","own":["<a program or a folder of Hearthscale>"]}
 helper  {"id":1,"ok":true}
 client  {"id":2,"request":"watch","watches":[
@@ -35,7 +36,22 @@ helper  {"event":"sound","capture":"<capture>","pcm":"<base64>"}
 helper  {"event":"sound-ended","capture":"<capture>","reason":"The program ended."}
 client  {"id":5,"request":"sound-stop","capture":"<capture>"}
 helper  {"id":5,"ok":true}
-helper  {"id":6,"error":"<why the request does not fit, or why it cannot be done>"}
+client  {"id":6,"request":"input-devices"}
+helper  {"id":6,"devices":[{"vendorId":"1532","productId":"025d"}]}
+client  {"id":7,"request":"controllers"}
+helper  {"id":7,"controllers":[{"id":"0","name":"Xbox Controller","rumble":true,
+          "buttons":{"south":0,"leftTrigger":0.42},"axes":{"leftStickX":-0.13}}]}
+client  {"id":8,"request":"controllers-watch","on":true}
+helper  {"id":8,"ok":true}
+helper  {"event":"controller","change":{"event":"input","controller":{…}}}
+client  {"id":9,"request":"rumble","controller":"0","strong":0.6,"weak":0.2,"ms":300}
+helper  {"id":9,"ok":true}
+client  {"id":10,"request":"rumble-stop"}
+helper  {"id":10,"ok":true}
+client  {"id":11,"request":"media-keys","on":true}
+helper  {"id":11,"ok":true}
+helper  {"event":"media-key","key":"play-pause"}
+helper  {"id":12,"error":"<why the request does not fit, or why it cannot be done>"}
 ```
 
 `own` names Hearthscale's programs by their paths: the client, the helper,
@@ -51,25 +67,50 @@ hotkey that goes while down fires nothing here: the client fires its
 `released`, and so when the helper ends.
 
 `sound-programs` names the processes that hold an audio session, one entry
-each, by program and then process. `sound-start` answers `ok` once the
-capture runs, and an error in words otherwise. Each `sound` part is half a
+each, by program and then process. `sound-start` takes only a process
+`sound-programs` lists, and refuses one whose tree, the process and the
+processes it started, holds one of Hearthscale's programs: the loopback
+hears a whole tree or everything but it, never one process. It answers `ok`
+once the capture runs, and an error in words otherwise; a capture ends,
+read once a second, once one of Hearthscale's programs runs in the tree. Each `sound` part is half a
 second: 8000 samples of 16 kHz mono 16-bit little-endian PCM, at the pace
 of the clock also while the program plays nothing; the samples after the
 last whole part are not sent. `sound-ended` comes when the program ends or
 the capture fails, never after a `sound-stop`, and no part follows the
 answer to a `sound-stop`. Every capture stops when the helper ends.
 
+`input-devices` names the ids of every keyboard and mouse present, which
+the client's device card for a view leaves out.
+
+`controllers` lists the controllers connected now, each with its state:
+every button it has from 0 to 1, a trigger between, and every axis of its
+sticks from -1 to 1, up as 1. While `controllers-watch` is on, a
+`controller` event carries a controller after each change, `connected`,
+`disconnected` or `input`, in their order for each controller: a
+connection and a disconnection at once, after the movement that waited
+before it, and a movement at most once a tick of 16 ms; a movement within
+a tick shows in the line after it. `rumble` runs a controller's two motors
+for `ms` milliseconds in place of its last rumble, and `rumble-stop` stops
+every rumble. While `media-keys` is on, a `media-key` event names each of
+play/pause, next track, previous track and stop that goes down, once per
+press. A helper that starts again hears no watch: the client turns the
+watches on again.
+
 ## Windows
 
 - **Held hotkeys**: each combination is a system hotkey of the helper, so
   the program in front never gets it and a combination another program
   holds is refused. A low-level keyboard hook, set only while a
-  combination is held, receives every key and acts only on the main keys
-  and the modifiers of the held combinations; an auto-repeat presses
-  nothing. While a main key or a combination is down, the keys' state is
-  read ten times a second, which lets go of a combination whose key-up
-  the hook never received, as when an elevated window or the secure
-  desktop has the keyboard.
+  combination is held or the media keys are watched, receives every key,
+  passes every key on unchanged, and acts only on the main keys and the
+  modifiers of the held combinations; an auto-repeat presses nothing.
+  While a main key or a combination is down, the keys' state is read ten
+  times a second, which lets go of a combination whose key-up the hook
+  never received, as when an elevated window or the secure desktop has
+  the keyboard.
+- **Media keys**: the same hook, while they are watched, reports
+  play/pause, next track, previous track and stop going down and acts on
+  no other key; the key still reaches the program it is meant for.
 - **Program in front**: the foreground event of the window hook, read as
   the file name of the window's process, once per change of process.
 - **Program start and end**: the process list, read once a second.
@@ -79,6 +120,13 @@ answer to a `sound-stop`. Every capture stops when the helper ends.
 - **Devices**: the configuration manager's notices of USB device and HID
   interfaces, with the ids from the interface's path, once per device by
   its container.
+- **Keyboards and mice**: the present devices of the Keyboard and Mouse
+  setup classes, by the ids in their instance ids.
+- **Game controllers**: gilrs on XInput, which reads up to four Xbox and
+  Xbox-compatible controllers while no window of the helper has the focus;
+  gilrs's default, Windows.Gaming.Input, hears a controller only while a
+  window of the process is in front. One thread owns them from the first
+  request on.
 - **The sound of one program**: the processes of the audio sessions of
   every active render device, and the system's process loopback
   (Windows 10 version 2004 and later), which hears a process and the
@@ -87,7 +135,8 @@ answer to a `sound-stop`. Every capture stops when the helper ends.
   performance counter place them on a timeline: silence fills a gap, and
   while no packet comes, silence fills it up to 200 ms behind the clock.
 
-macOS and Linux answer each watch, and each start of a program's sound,
+macOS and Linux answer each watch, each start of a program's sound, the
+keyboards and mice, the media keys and each request of the controllers
 with the reason it is not built there.
 
 ## Traps

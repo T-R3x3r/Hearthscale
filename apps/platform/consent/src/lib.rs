@@ -41,7 +41,8 @@ pub struct Consent {
 }
 
 /// The words of the rights a surface may grant; an account is attached
-/// through its own route.
+/// through its own route, and a device is an app's through the person's
+/// pick for its view.
 const RIGHTS: &str =
     "fs.read, fs.write, net.host, connector, capability, sessions.create, terminal, reader";
 
@@ -174,7 +175,7 @@ async fn add_grant(
         .get("right")
         .filter(|r| r.is_string())
         .and_then(|r| serde_json::from_value::<Right>(r.clone()).ok());
-    let Some(right) = right.filter(|r| *r != Right::Account) else {
+    let Some(right) = right.filter(|r| !matches!(r, Right::Account | Right::Device)) else {
         return invalid(format!("right is one of {RIGHTS}"));
     };
     let subject = match body.get("subject") {

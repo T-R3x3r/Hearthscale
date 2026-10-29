@@ -72,6 +72,8 @@ backend: a write to the `data` mount needs no `mutating` tool.
 
 `permissions` in the manifest names the devices the app's views and web pages may use: `camera`, `microphone`, `geolocation` and `clipboard-write`. The enable card lists each one. A view gets the devices it declares and no others. The browser shows no prompt for them, because the user accepted them on the enable card.
 
+A view also opens HID, USB, serial, Bluetooth and MIDI devices, each of which the user picks. See [Open devices from a view](/docs/developers/views/devices).
+
 A view whose tab is out of sight keeps running, and keeps what it hears, until it has been out of sight for 30 minutes or the computer runs low on memory; then it is unloaded. For a recording that must go on, capture in the backend with [`ctx.capture`](/docs/developers/apps/sensors#sound), which runs until the app stops it. Live transcription, [`ctx.models.listen`](/docs/developers/apps/models#listen), runs in the backend too.
 
 ## Add model context {#chips}

@@ -1,6 +1,7 @@
 //! The Hearthscale client's native helper: the hooks of the system that the
 //! apps' triggers need and that the client's Node event loop cannot hold,
-//! and the sound of one program. The client starts it and talks to it
+//! the sound of one program, the game controllers, read also while
+//! another program has the focus, and the media keys. The client starts it and talks to it
 //! over its standard streams, one JSON object per line; it ends, and every
 //! capture with it, when its stdin closes.
 
@@ -66,6 +67,42 @@ fn answer(line: &str) -> Value {
             system::sound::stop(&capture);
             json!({ "id": id, "ok": true })
         }
+        Ok(Request::InputDevices { id }) => match system::input_devices() {
+            Ok(devices) => {
+                let devices: Vec<Value> = devices
+                    .into_iter()
+                    .map(|(vendor, product)| json!({ "vendorId": vendor, "productId": product }))
+                    .collect();
+                json!({ "id": id, "devices": devices })
+            }
+            Err(why) => json!({ "id": id, "error": why }),
+        },
+        Ok(Request::Controllers { id }) => match system::controllers::list() {
+            Ok(controllers) => json!({ "id": id, "controllers": controllers }),
+            Err(why) => json!({ "id": id, "error": why }),
+        },
+        Ok(Request::ControllersWatch { id, on }) => match system::controllers::watch(on) {
+            Ok(()) => json!({ "id": id, "ok": true }),
+            Err(why) => json!({ "id": id, "error": why }),
+        },
+        Ok(Request::Rumble {
+            id,
+            controller,
+            strong,
+            weak,
+            ms,
+        }) => match system::controllers::rumble(controller, strong, weak, ms) {
+            Ok(()) => json!({ "id": id, "ok": true }),
+            Err(why) => json!({ "id": id, "error": why }),
+        },
+        Ok(Request::RumbleStop { id }) => {
+            system::controllers::stop_rumbles();
+            json!({ "id": id, "ok": true })
+        }
+        Ok(Request::MediaKeys { id, on }) => match system::media_keys(on) {
+            Ok(()) => json!({ "id": id, "ok": true }),
+            Err(why) => json!({ "id": id, "error": why }),
+        },
         Err(e) => json!({ "id": id, "error": format!("the request does not fit: {e}") }),
     }
 }

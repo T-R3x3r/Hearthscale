@@ -1,6 +1,6 @@
 ---
 title: Capture and act on the desktop
-description: Record the microphone, the computer's sound, the screen, a window or the camera, read what other programs show, type into them and show notes over them, with the user's sensors and actions.
+description: Record the microphone, the computer's sound, the screen, a window or the camera, read what other programs show, type into them, show notes over them, and read game controllers and the state of the computer, with the user's sensors and actions.
 ---
 
 An app's backend never opens a device itself. It asks the platform, and the
@@ -8,17 +8,19 @@ Hearthscale window on the user's computer captures or acts for it. Each
 sensor and action is one `uses` entry, which the enable card shows as one
 line:
 
-| `uses`                  | Gives the backend                             | Enable card                                                          |
-| ----------------------- | --------------------------------------------- | -------------------------------------------------------------------- |
-| `capture.microphone`    | `ctx.capture.start('microphone')`             | Hears your microphone                                                |
-| `capture.system-sound`  | `ctx.capture.start('system-sound')`           | Hears the sound your computer plays                                  |
-| `capture.program-sound` | `ctx.capture.start('program-sound', options)` | Hears the sound your other apps play                                 |
-| `capture.screen`        | `ctx.capture.start('screen', options)`        | Sees your screen                                                     |
-| `capture.window`        | `ctx.capture.start('window', options)`        | Sees the windows of your other apps                                  |
-| `capture.camera`        | `ctx.capture.start('camera', options)`        | Sees through your camera                                             |
-| `desktop.context`       | `ctx.desktop.context`, `watch`, `unwatch`     | Reads which program is in front, the selected text and the clipboard |
-| `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into other apps                                                |
-| `desktop.overlay`       | `ctx.overlay.show`, `hide`                    | Shows notes over your other apps                                     |
+| `uses`                  | Gives the backend                             | Enable card                                                                                                     |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `capture.microphone`    | `ctx.capture.start('microphone')`             | Hears your microphone                                                                                           |
+| `capture.system-sound`  | `ctx.capture.start('system-sound')`           | Hears the sound your computer plays                                                                             |
+| `capture.program-sound` | `ctx.capture.start('program-sound', options)` | Hears the sound your other apps play                                                                            |
+| `capture.screen`        | `ctx.capture.start('screen', options)`        | Sees your screen                                                                                                |
+| `capture.window`        | `ctx.capture.start('window', options)`        | Sees the windows of your other apps                                                                             |
+| `capture.camera`        | `ctx.capture.start('camera', options)`        | Sees through your camera                                                                                        |
+| `desktop.context`       | `ctx.desktop.context`, `watch`, `unwatch`     | Reads which program is in front, the selected text and the clipboard                                            |
+| `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into other apps                                                                                           |
+| `desktop.overlay`       | `ctx.overlay.show`, `hide`                    | Shows notes over your other apps                                                                                |
+| `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, also while you use other apps, and makes them rumble                               |
+| `system.state`          | `ctx.system.state`, `on`                      | Reads whether you use the computer and its lock, power, network, screens and colours, and hears your media keys |
 
 While an app captures or acts, a mark in the rail and a red dot on the tray
 icon name it, and every use goes into a log the user reads in **Settings →
@@ -41,9 +43,11 @@ programs with their title as `name` and the program's file name as
 `program`, and the programs that play sound. An id holds while the user's
 Hearthscale window runs. Without `device`, a capture takes the system's
 default microphone or camera, or the primary screen. A window and a
-program have no default: name one. A list shows in the rail and the log as
-a use, as a read does. Hearthscale's own windows and programs are never
-listed or captured.
+program have no default: name one. A start refuses an id its source's list
+does not hold. A list shows in the rail and the log as a use, as a read
+does. Hearthscale's own windows and programs are never listed or captured,
+and neither is a window whose program the system does not name: on macOS,
+`window` is not built for this reason.
 
 ## Capture sound {#sound}
 
@@ -81,9 +85,13 @@ one device per output. macOS refuses it with the reason.
 `program-sound` captures the sound of one program and the programs it
 starts, such as a call program, and nothing else the computer plays. Its
 devices are the programs that play sound or played it since they started,
-by their process. It needs Windows 10 version 2004 or later; macOS and Linux
-refuse it with the reason. The capture ends with `ended` when the program
-ends.
+by their process, and a start names one of them: any other process is
+refused. Windows hears a program only with the programs it started, so a
+program is refused, and its capture ends, while one of Hearthscale's own
+programs runs among them: a program that starts other programs, such as
+the desktop's Explorer, cannot be captured. It needs Windows 10 version
+2004 or later; macOS and Linux refuse it with the reason. The capture ends
+with `ended` when the program ends.
 
 For a view or a web page that hears the microphone itself, declare
 `microphone` in the manifest's `permissions` instead.
@@ -125,8 +133,9 @@ the window closes. `camera`
 takes the default camera or the one `device` names, at the camera's largest
 size. The first picture is taken before `start` answers, so a source that
 cannot be captured rejects the start. Linux with Wayland refuses the screen
-and windows, and macOS refuses them without the screen recording permission
-and the camera without the camera permission, each with the reason.
+and windows. macOS refuses windows, the screen without the screen recording
+permission and the camera without the camera permission, each with the
+reason.
 
 ## Read what other programs show {#context}
 
@@ -186,13 +195,90 @@ before its `title`, and it stays out of sight while Hearthscale shows the
 user a request. Notes need X11 on Linux; on Wayland the request is refused
 with the reason.
 
+## Read game controllers {#controllers}
+
+```javascript
+const pads = await ctx.controllers.list();
+// [{ id: '0', name: 'Xbox Controller', rumble: true,
+//    buttons: { south: 0, east: 0, …, leftTrigger: 0.42 }, axes: { leftStickX: -0.13, … } }]
+const off = ctx.controllers.on('change', ({ event, controller }) => {
+  if (event === 'input' && controller.buttons.south === 1) jump(controller.id);
+});
+await ctx.controllers.rumble(pads[0].id, { strong: 0.6, weak: 0.2, ms: 300 });
+```
+
+Hearthscale reads the controllers natively, so your backend hears them also
+while the user plays in another program and no Hearthscale window has the
+focus. A button is a value from 0, up, to 1, fully down; a trigger
+(`leftTrigger`, `rightTrigger`) takes the values between. A stick's axis
+goes from -1 to 1, with up as 1. The buttons are `south`, `east`, `north`,
+`west`, `leftShoulder`, `rightShoulder`, `leftTrigger`, `rightTrigger`,
+`select`, `start`, `mode`, `leftStick`, `rightStick`, `dpadUp`, `dpadDown`,
+`dpadLeft` and `dpadRight`; a controller lists the ones it has. An id holds
+while the user's Hearthscale window runs.
+
+The first `on('change')` watches the controllers and keeps the backend
+running; calling the function it answers, for the last hook, ends the watch.
+A watch that ends, as when the user stops all sensors, which also stops
+every rumble, calls `on('ended')`, and the next hook starts it again.
+Each change carries the controller after it and `event`: `connected`,
+`disconnected` or `input`. Movement comes at most about 60 times a second
+for each controller. A watch that ends, or cannot start, calls
+`on('ended')` with the reason.
+
+`rumble` runs the strong and the weak motor, each from 0 to 1, for `ms`
+milliseconds, at most 10,000, in place of the controller's last rumble. A
+motor you do not name stays still. Controllers are read through XInput on
+Windows, which serves up to four Xbox and Xbox-compatible controllers; macOS
+and Linux refuse with the reason. A view that is on screen can also use the
+browser's Gamepad API.
+
+## Read the state of the computer {#system}
+
+```javascript
+const now = await ctx.system.state();
+// { idleSeconds: 12, locked: false, power: 'battery', battery: 0.81, online: true,
+//   displays: [{ width: 1920, height: 1080, scale: 1.5 }], theme: 'dark' }
+ctx.system.on('change', (state) => (state.locked ? pause() : resume()));
+```
+
+`idleSeconds` is how long the user has given no input. `locked` and `power`
+(`ac` or `battery`) are missing where the system does not tell Hearthscale,
+as on Linux, and `battery`, from 0 to 1, where the computer has no battery.
+Each display gives its size in points and `scale`, the pixels one point
+takes. `theme` is the scheme Hearthscale shows, `dark` or `light`, which
+follows the system's unless the user chose one.
+
+```javascript
+ctx.system.on('mediaKey', ({ key }) => {
+  if (key === 'play-pause') toggleRecording();
+});
+```
+
+`on('mediaKey')` hears the media keys the user presses on the keyboard:
+`play-pause`, `next`, `previous` and `stop`, once each time a key goes
+down. A key still reaches the program it is meant for: Hearthscale's
+keyboard hook observes these four keys, passes every key on unchanged, and
+runs only while an app watches the state of the computer. The volume keys
+are not heard. Media keys are heard on Windows; macOS and Linux leave them
+out, and **Settings → Sensors** says why.
+
+The first `on('change')` or `on('mediaKey')` watches the state, reads it
+every second and keeps the backend running; the idle time alone, which
+grows each second, is no change. A watch that ends, as when the user stops
+all sensors, calls `on('ended')` with the reason, and the next hook starts
+it again. To start when the user goes idle or comes back, use a
+[system trigger](/docs/developers/apps/triggers#events).
+
 ## When a request is refused {#refusals}
 
 A request rejects with `capability.denied:` and the reason, such as:
 
 - the manifest does not use the sensor;
 - an option the source does not take, such as `echo` on the screen, or a
-  device id that `devices` does not list;
+  device id that the source's `devices` does not list;
+- a program whose programs include one of Hearthscale's, for
+  `program-sound`;
 - the user stopped all sensors and actions;
 - no Hearthscale window is open on a computer;
 - the computer cannot serve it, with the computer's own reason.

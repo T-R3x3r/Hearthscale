@@ -37,7 +37,8 @@ src/
   main/                 Electron main process: the daemon supervisor, the
                         Server supervisor, the updater, the views' origins,
                         network and device permissions (permissions.ts),
-                        the apps' web pages, the usage
+                        the devices the person picks for the views
+                        (devices.ts), the apps' web pages, the usage
                         events, this computer's sensors and actions
                         (sensors.ts), the apps' notes over other programs
                         (overlays.ts), the apps' triggers (triggers.ts)

@@ -37,7 +37,11 @@ import type {
   ConversationImport,
   DbChange,
   DbParams,
+  ControllerChange,
   DesktopContext,
+  DevicePick,
+  DevicePicked,
+  MediaKeyPress,
   DeviceFire,
   DictationOpened,
   Entry,
@@ -95,6 +99,7 @@ import type {
   SensorsState,
   Session,
   SessionEvent,
+  SystemState,
   SessionRoot,
   SettingValues,
   SettingsPatch,
@@ -352,6 +357,9 @@ export interface Client {
     answer(request: string, answer: SensorAnswer): Promise<void>;
     chunk(capture: string, chunk: CaptureChunk): Promise<void>;
     context(context: DesktopContext): Promise<void>;
+    controllers(change: ControllerChange): Promise<void>;
+    system(state: SystemState): Promise<void>;
+    mediaKey(press: MediaKeyPress): Promise<void>;
   };
   sandbox: {
     /** The one elevated step on Windows. */
@@ -555,6 +563,9 @@ export interface Client {
     settingsTool(id: string, tool: string): Promise<AppCallResult>;
     /** Runs the quick action at this place on the app's rail surface. */
     quickAction(id: string, index: number): Promise<AppCallResult>;
+    /** The person's pick of a device for a request of the app's view, on
+     *  a card at every level; answers once they pick or refuse. */
+    pickDevice(id: string, pick: DevicePick): Promise<DevicePicked>;
   };
   views: {
     /** The view's document, for the host that frames it. */
@@ -874,6 +885,9 @@ export function connect(
       answer: (request, answer) => act('POST', `/sensors/requests/${request}`, answer),
       chunk: (capture, chunk) => act('POST', `/sensors/captures/${capture}`, chunk),
       context: (context) => act('POST', '/sensors/context', context),
+      controllers: (change) => act('POST', '/sensors/controllers', change),
+      system: (state) => act('POST', '/sensors/system', state),
+      mediaKey: (press) => act('POST', '/sensors/media-keys', press),
     },
     sandbox: {
       setup: () => call('POST', '/sandbox/setup'),
@@ -1029,6 +1043,7 @@ export function connect(
       settingsTool: (id, tool) =>
         call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
       quickAction: (id, index) => call('POST', `/apps/${id}/quick-actions/${index}`),
+      pickDevice: (id, pick) => call('POST', `/apps/${id}/devices/pick`, pick),
     },
     views: {
       resource: async (app, view) => {

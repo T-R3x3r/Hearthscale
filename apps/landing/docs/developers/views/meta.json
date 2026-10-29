@@ -1,5 +1,5 @@
 {
   "title": "Views",
   "defaultOpen": true,
-  "pages": ["slots", "display", "context", "web", "kit"]
+  "pages": ["slots", "display", "context", "devices", "web", "kit"]
 }

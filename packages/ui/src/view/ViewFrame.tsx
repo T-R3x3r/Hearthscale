@@ -7,6 +7,7 @@ import {
   VIEW_ASSET_SCHEME,
   VIEW_EXTENSION_METHODS,
   VIEW_EXTENSIONS,
+  permissionWord,
   type Content,
   type DisplayMode,
   type HearthscaleHostCapability,
@@ -445,9 +446,10 @@ function mcpResult(result: ViewResult) {
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The SDK's names of the device capabilities a manifest declares. */
+/** The SDK's names of the device capabilities a manifest declares by a
+ *  word. */
 const SDK_PERMISSIONS: Record<
-  ViewPermission,
+  Extract<ViewPermission, string>,
   'camera' | 'microphone' | 'geolocation' | 'clipboardWrite'
 > = {
   camera: 'camera',
@@ -456,9 +458,40 @@ const SDK_PERMISSIONS: Record<
   'clipboard-write': 'clipboardWrite',
 };
 
+/** The Permissions Policy feature through which a view opens each family
+ *  of devices. */
+const DEVICE_FEATURES: Record<string, string> = {
+  'device.hid': 'hid',
+  'device.usb': 'usb',
+  'device.serial': 'serial',
+  'device.bluetooth': 'bluetooth',
+  'device.midi': 'midi',
+};
+
 /** A policy's device capabilities as the SDK names them. */
 function sdkPermissions(policy: ViewPolicy) {
-  return Object.fromEntries(policy.permissions.map((p) => [SDK_PERMISSIONS[p], {}]));
+  return Object.fromEntries(
+    policy.permissions.flatMap((p) => (typeof p === 'string' ? [[SDK_PERMISSIONS[p], {}]] : [])),
+  );
+}
+
+/** The Permissions Policy features of a policy's families of devices. */
+function deviceFeatures(policy: ViewPolicy): string[] {
+  return policy.permissions.flatMap((p) => {
+    const feature = typeof p === 'string' ? undefined : DEVICE_FEATURES[permissionWord(p)];
+    return feature ? [feature] : [];
+  });
+}
+
+/** The Permissions Policy features a view's frame allows: each capability
+ *  by its own name and each family of devices by its feature. */
+function frameFeatures(policy: ViewPolicy): string[] {
+  return [
+    ...policy.permissions.filter(
+      (p): p is Extract<ViewPermission, string> => typeof p === 'string',
+    ),
+    ...deviceFeatures(policy),
+  ];
 }
 
 /** Whether the proxy reported that a click inside the view started a
@@ -713,10 +746,16 @@ export function ViewFrame({
         try {
           const html = await latest.current.source.resource(target.app, target.view);
           if (disposed) return;
-          await bridge.sendSandboxResourceReady({
+          // The proxy, which is Hearthscale's own, also lets the view's
+          // document open the families of devices its app declares.
+          const ready: Parameters<typeof bridge.sendSandboxResourceReady>[0] & {
+            'hearthscale/devices': string[];
+          } = {
             html: dressed(html, latest.current.source.appearance),
             permissions,
-          });
+            'hearthscale/devices': deviceFeatures(policy),
+          };
+          await bridge.sendSandboxResourceReady(ready);
         } catch (e) {
           setFailure(words(e));
         }
@@ -1093,7 +1132,7 @@ export function ViewFrame({
                 className="hs-view-iframe"
                 src={source.proxyUrl(target.app, target.view)}
                 sandbox="allow-scripts allow-same-origin"
-                allow={[NO_FOCUS_THEFT, ...minted.policy.permissions].join('; ')}
+                allow={[NO_FOCUS_THEFT, ...frameFeatures(minted.policy)].join('; ')}
                 title={minted.title}
                 aria-label={minted.title}
               />

@@ -6,7 +6,8 @@
 //! composer's `@` list and the files and links a window opens. A dev-link
 //! is a person's act from the CLI: the first link of a path raises the
 //! `app.dev` card, answered on any window or by the command itself; a path
-//! linked before links again without one.
+//! linked before links again without one. A window's device pick for an
+//! app's view raises the `device` card.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,13 +21,17 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Extension, Json, Router};
 use consent::asks::Asks;
-use contract::app::EnvironmentKind;
+use contract::app::{AppState, EnvironmentKind};
 use contract::asset::{AssetOwner, AssetOwnerKind};
+use contract::authority::Right;
 use contract::catalogue::AppEnvironment;
 use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
-use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind, EntryBody};
+use contract::session::{
+    AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, GrantScope, OptionGrant,
+};
 use contract::surface::ErrorCode;
+use contract::views::{DevicePick, DevicePicked};
 use ports::CancellationToken;
 use ports::policy::OutsideCard;
 use ports::sessions::AppendOptions;
@@ -94,6 +99,7 @@ pub fn routes(apps: Arc<Apps>) -> Router {
         .route("/apps/{id}/settings", get(settings).patch(set_settings))
         .route("/apps/{id}/settings/tools/{tool}", post(settings_tool))
         .route("/apps/{id}/quick-actions/{index}", post(quick_action))
+        .route("/apps/{id}/devices/pick", post(pick_device))
         .route("/capabilities", get(capabilities))
         .route("/capabilities/{app}/{name}/call", post(capability_call))
         .route("/projects", get(projects).post(create_project))
@@ -241,6 +247,108 @@ async fn dev(
         Ok(record) => (StatusCode::CREATED, Json(record)).into_response(),
         Err(message) => refused(ErrorCode::Refused, message),
     }
+}
+
+/// How long a device's card waits for the person, and the view's request
+/// with it.
+const DEVICE_PICK_MS: i64 = 2 * 60_000;
+
+/// The person's pick of a device for one request of an app's view, on a
+/// card at every level, as only the person can make it: the devices the
+/// window that frames the view offers, each kept the app's as a `device`
+/// grant once picked where the window names its subject.
+async fn pick_device(
+    State(apps): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(Named { id }): Path<Named>,
+    body: Bytes,
+) -> Response {
+    if caller.view.is_some() {
+        return refused(
+            ErrorCode::Scope,
+            "only the window that frames a view offers its devices",
+        );
+    }
+    let pick: DevicePick = match serde_json::from_slice(&body) {
+        Ok(pick) => pick,
+        Err(e) => return refused(ErrorCode::Invalid, e.to_string()),
+    };
+    let Some(record) = apps.catalogue.record(&id) else {
+        return not_found(&id);
+    };
+    let family = pick.family.as_str();
+    if record.state != AppState::Enabled {
+        return refused(ErrorCode::Refused, format!("{id} is not enabled"));
+    }
+    let declared = record
+        .manifest
+        .permissions
+        .iter()
+        .flatten()
+        .any(|p| p.family() == Some(pick.family));
+    if !declared {
+        return refused(
+            ErrorCode::Refused,
+            format!("{id} declares no \"device.{family}\" permission"),
+        );
+    }
+    let prefix = format!("{family}:");
+    let unnamed = pick.devices.iter().find(|device| {
+        device
+            .subject
+            .as_ref()
+            .is_some_and(|s| s.len() == prefix.len() || !s.starts_with(&prefix))
+    });
+    if let Some(device) = unnamed {
+        return refused(
+            ErrorCode::Invalid,
+            format!(
+                "the subject of {} is not \"{prefix}\" and the device's ids",
+                device.name
+            ),
+        );
+    }
+    let mut ids = std::collections::HashSet::new();
+    if !pick.devices.iter().all(|device| ids.insert(&device.id)) {
+        return refused(ErrorCode::Invalid, "two devices have one id");
+    }
+    let principal = PrincipalRef::App { id: id.clone() };
+    let options = pick
+        .devices
+        .iter()
+        .map(|device| AskOption {
+            id: device.id.clone(),
+            label: device.name.clone(),
+            pick: None,
+            grant: device.subject.as_ref().map(|subject| OptionGrant {
+                principal: principal.clone(),
+                right: Right::Device,
+                subject: subject.clone(),
+                scope: GrantScope::Always,
+                pin: None,
+            }),
+        })
+        .collect();
+    // The card closes when the window stops waiting for the answer.
+    let signal = CancellationToken::new();
+    let _closes = signal.clone().drop_guard();
+    let resolution = apps
+        .asks
+        .ask_outside(OutsideCard {
+            kind: AskKind::Core(CoreAskKind::Device),
+            principal,
+            chain: Vec::new(),
+            facts: AskFacts {
+                family: Some(pick.family),
+                ..AskFacts::default()
+            },
+            options,
+            deadline: Some(chrono::Utc::now().timestamp_millis() + DEVICE_PICK_MS),
+            signal,
+        })
+        .await;
+    let device = resolution.option.filter(|_| resolution.allow);
+    Json(DevicePicked { device }).into_response()
 }
 
 async fn environment(

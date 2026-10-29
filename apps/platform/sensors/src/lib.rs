@@ -1,7 +1,7 @@
 //! The broker of the person's sensors and actions. A window reports its
 //! computer and what it can do; the computer that reported last serves
 //! every request, which goes to that window alone. An app's capture, its
-//! watch of the desktop and each read and action it takes is a use: the
+//! watch of a sensor and each read and action it takes is a use: the
 //! uses that run show in every window, where an app cannot hide them,
 //! every use is in the log the person reads, and the one switch ends them
 //! all and refuses new ones until it is off again. A sound capture with
@@ -21,8 +21,8 @@ use std::time::Duration;
 use authority::tokens::Attachments;
 use contract::events::PlatformEvent;
 use contract::sensors::{
-    CaptureChunk, CaptureDevice, Computer, ComputerReport, DesktopContext, Region, Sensor,
-    SensorAct, SensorOp, SensorRequest, SensorUse, SensorsState,
+    CaptureChunk, CaptureDevice, Computer, ComputerReport, Region, Sensor, SensorAct, SensorOp,
+    SensorRequest, SensorUse, SensorsState,
 };
 use ports::{Log, LogLevel};
 use recording::{Recorded, Recording};
@@ -116,7 +116,18 @@ fn acted_on(op: SensorOp) -> (Sensor, bool) {
     match op {
         SensorOp::OverlayShow | SensorOp::OverlayHide => (Sensor::Overlay, true),
         SensorOp::Copy => (Sensor::Actions, false),
+        SensorOp::Rumble => (Sensor::Controller, true),
         _ => (Sensor::Actions, true),
+    }
+}
+
+/// The first word of the events a watched sensor tells an app:
+/// `<word>.change` for each change, `<word>.ended` when the watch ends.
+fn events_of(sensor: Sensor) -> &'static str {
+    match sensor {
+        Sensor::Controller => "controllers",
+        Sensor::System => "system",
+        _ => "desktop",
     }
 }
 
@@ -554,51 +565,54 @@ impl Sensors {
         });
     }
 
-    /// What other programs show now.
-    pub async fn context(&self, app: &str) -> Result<Value, String> {
-        let attachment = self.served(app, Sensor::Context, true)?;
-        let id = self.begin(app, Sensor::Context, Kind::Act, &attachment)?;
-        let read = self
-            .ask(&attachment, app, SensorOp::ContextRead, Map::new())
-            .await;
+    /// One reading of a sensor that is watched: what other programs show,
+    /// the game controllers, or the state of the computer.
+    pub async fn read(&self, app: &str, sensor: Sensor) -> Result<Value, String> {
+        let op = match sensor {
+            Sensor::Context => SensorOp::ContextRead,
+            Sensor::Controller => SensorOp::ControllersList,
+            Sensor::System => SensorOp::SystemRead,
+            _ => return Err(format!("{} is not read", sensor.as_str())),
+        };
+        let attachment = self.served(app, sensor, true)?;
+        let id = self.begin(app, sensor, Kind::Act, &attachment)?;
+        let read = self.ask(&attachment, app, op, Map::new()).await;
         match &read {
-            Ok(_) => self.log.record(app, Sensor::Context, SensorAct::Read, None),
-            Err(words) => self.log.record(
-                app,
-                Sensor::Context,
-                SensorAct::Refused,
-                Some(words.clone()),
-            ),
+            Ok(_) => self.log.record(app, sensor, SensorAct::Read, None),
+            Err(words) => self
+                .log
+                .record(app, sensor, SensorAct::Refused, Some(words.clone())),
         }
         self.fade(id);
         read
     }
 
-    /// Tells the app each change of what other programs show, from now on.
-    pub async fn watch(&self, app: &str) -> Result<(), String> {
+    /// Tells the app each change of a sensor, from now on.
+    pub async fn watch(&self, app: &str, sensor: Sensor) -> Result<(), String> {
+        if !sensor.is_watched() {
+            return Err(format!("{} is not watched", sensor.as_str()));
+        }
         if self
             .held()
             .uses
             .iter()
-            .any(|u| u.app == app && u.kind == Kind::Watch)
+            .any(|u| u.app == app && u.sensor == sensor && u.kind == Kind::Watch)
         {
             return Ok(());
         }
-        let attachment = self.served(app, Sensor::Context, true)?;
-        let id = self.begin(app, Sensor::Context, Kind::Watch, &attachment)?;
-        let started = self
-            .ask(&attachment, app, SensorOp::ContextWatch, Map::new())
-            .await;
+        let attachment = self.served(app, sensor, true)?;
+        let id = self.begin(app, sensor, Kind::Watch, &attachment)?;
+        let args = Map::from_iter([("sensor".to_string(), json!(sensor.as_str()))]);
+        let started = self.ask(&attachment, app, SensorOp::Watch, args).await;
         let words = match started {
             Ok(_) if self.runs(&id) => {
-                self.log
-                    .record(app, Sensor::Context, SensorAct::Started, None);
+                self.log.record(app, sensor, SensorAct::Started, None);
                 return Ok(());
             }
             // The end that took the watch while it started may have
             // reached the window before the watch, so it is sent again.
             Ok(_) => {
-                self.unwatch_unless_watched(&attachment, app).await;
+                self.unwatch_unless_watched(&attachment, app, sensor).await;
                 if self.held().stopped {
                     STOPPED.to_string()
                 } else {
@@ -610,40 +624,36 @@ impl Sensors {
                 words
             }
         };
-        self.log.record(
-            app,
-            Sensor::Context,
-            SensorAct::Refused,
-            Some(words.clone()),
-        );
+        self.log
+            .record(app, sensor, SensorAct::Refused, Some(words.clone()));
         self.release([app.to_string()]);
         Err(words)
     }
 
-    /// Ends an app's watch; answers whether it watched.
-    pub async fn unwatch(&self, app: &str) -> bool {
-        let taken = self.take(|u| u.app == app && u.kind == Kind::Watch);
+    /// Ends an app's watch of a sensor; answers whether it watched.
+    pub async fn unwatch(&self, app: &str, sensor: Sensor) -> bool {
+        let taken = self.take(|u| u.app == app && u.sensor == sensor && u.kind == Kind::Watch);
         let Some(ended) = taken.into_iter().next() else {
             return false;
         };
-        self.unwatch_unless_watched(&ended.attachment, app).await;
-        self.log
-            .record(app, Sensor::Context, SensorAct::Stopped, None);
+        self.unwatch_unless_watched(&ended.attachment, app, sensor)
+            .await;
+        self.log.record(app, sensor, SensorAct::Stopped, None);
         self.release([app.to_string()]);
         true
     }
 
-    /// Tells a window to stop reporting changes once no app watches there.
-    async fn unwatch_unless_watched(&self, attachment: &str, app: &str) {
+    /// Tells a window to stop reporting the changes of a sensor once no
+    /// app watches it there.
+    async fn unwatch_unless_watched(&self, attachment: &str, app: &str, sensor: Sensor) {
         let watched = self
             .held()
             .uses
             .iter()
-            .any(|u| u.attachment == attachment && u.kind == Kind::Watch);
+            .any(|u| u.attachment == attachment && u.sensor == sensor && u.kind == Kind::Watch);
         if !watched {
-            let _ = self
-                .ask(attachment, app, SensorOp::ContextUnwatch, Map::new())
-                .await;
+            let args = Map::from_iter([("sensor".to_string(), json!(sensor.as_str()))]);
+            let _ = self.ask(attachment, app, SensorOp::Unwatch, args).await;
         }
     }
 
@@ -698,8 +708,18 @@ impl Sensors {
             ),
             SensorOp::OverlayShow => format!("showed {count} characters"),
             SensorOp::OverlayHide => "hid its note".to_string(),
+            SensorOp::Rumble => format!(
+                "rumbled controller {} for {} ms",
+                args.get("controller")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+                args.get("ms").and_then(Value::as_u64).unwrap_or_default()
+            ),
             _ => {
-                return Err("an action types, pastes, copies, presses keys or shows a note".into());
+                return Err(
+                    "an action types, pastes, copies, presses keys, shows a note or rumbles a controller"
+                        .into(),
+                );
             }
         };
         if op == SensorOp::Type && count > TYPED_MOST {
@@ -780,9 +800,11 @@ impl Sensors {
             match (tell, one.kind) {
                 (false, _) => self.discard(&one.id),
                 (true, Kind::Capture) => self.ended_later(&one.app, &one.id, reason),
-                (true, Kind::Watch) => {
-                    self.tell(&one.app, "desktop.ended", json!({ "reason": reason }))
-                }
+                (true, Kind::Watch) => self.tell(
+                    &one.app,
+                    &format!("{}.ended", events_of(one.sensor)),
+                    json!({ "reason": reason }),
+                ),
                 (true, Kind::Act) => {}
             }
             let Some(sensors) = self.me.upgrade().filter(|_| windows) else {
@@ -799,7 +821,7 @@ impl Sensors {
                     }
                     Kind::Watch => {
                         sensors
-                            .unwatch_unless_watched(&one.attachment, &one.app)
+                            .unwatch_unless_watched(&one.attachment, &one.app, one.sensor)
                             .await;
                     }
                     Kind::Act => {}
@@ -954,22 +976,30 @@ impl Sensors {
         Ok(matches!(recording.add(pcm)?, Recorded::Full))
     }
 
-    /// A change of what other programs show, for the apps that watch it
-    /// on that window; answers whether any does.
-    fn context_changed(&self, attachment: &str, context: &DesktopContext) -> bool {
+    /// A change of a watched sensor, or another event of it, for the apps
+    /// that watch it on that window, as `<word>.<event>`; answers whether
+    /// any does.
+    fn changed_on(
+        &self,
+        attachment: &str,
+        sensor: Sensor,
+        event: &str,
+        change: &impl Serialize,
+    ) -> bool {
         let watchers: Vec<String> = self
             .held()
             .uses
             .iter()
-            .filter(|u| u.attachment == attachment && u.kind == Kind::Watch)
+            .filter(|u| u.attachment == attachment && u.sensor == sensor && u.kind == Kind::Watch)
             .map(|u| u.app.clone())
             .collect();
-        let Ok(data) = serde_json::to_value(context) else {
+        let Ok(data) = serde_json::to_value(change) else {
             return false;
         };
         let watched = !watchers.is_empty();
+        let event = format!("{}.{event}", events_of(sensor));
         for app in watchers {
-            self.tell(&app, "desktop.change", data.clone());
+            self.tell(&app, &event, data.clone());
         }
         watched
     }

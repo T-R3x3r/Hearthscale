@@ -48,6 +48,7 @@ import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
 import { registerFormPictures } from './form-pictures.ts';
 import { isViewProxy, ViewNetwork } from './view-network.ts';
+import { ViewDevices } from './devices.ts';
 import { holdPermissions } from './permissions.ts';
 import { AppStorage } from './app-storage.ts';
 import { registerViews } from './views.ts';
@@ -433,7 +434,24 @@ async function start(): Promise<void> {
     storage: appStorage,
   });
   viewNetwork.serve(session.defaultSession);
-  holdPermissions(session.defaultSession, win.webContents, (app) => viewNetwork.declared(app));
+  const helper = new Helper(HELPER, OWN_PROGRAMS);
+  halts.push(() => helper.stop());
+  const devices = new ViewDevices({
+    session: session.defaultSession,
+    shell: win.webContents,
+    client: () => daemon.windowClient(),
+    helper,
+    declared: (app) => viewNetwork.declared(app),
+  });
+  holdPermissions(
+    session.defaultSession,
+    win.webContents,
+    (app) => viewNetwork.declared(app),
+    (permission, app) => devices.heard(permission, app),
+  );
+  // The window page tells each change of the grants, a device the person
+  // took back from an app among them.
+  hear('hs:devices:grants', () => void devices.reload());
   registerFiles(win, daemon);
   registerFormPictures();
   registerViews(win, daemon);
@@ -1275,8 +1293,6 @@ async function start(): Promise<void> {
     tray.setToolTip(['Hearthscale', ...uses].join('\n'));
     tray.setContextMenu(trayMenu());
   };
-  const helper = new Helper(HELPER, OWN_PROGRAMS);
-  halts.push(() => helper.stop());
   const triggers = new Triggers(
     () => daemon.windowClient(),
     (items) => {

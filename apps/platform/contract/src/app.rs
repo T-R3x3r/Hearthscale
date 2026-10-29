@@ -816,25 +816,260 @@ pub enum McpServerDeclaration {
     Bundled(BundledMcpServer),
 }
 
-/// The device capabilities a view may ask for, each a consent fact, as the
-/// MCP Apps sandbox permissions name them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
+/// What a view may use of the computer, each a consent fact: a device
+/// capability as the MCP Apps sandbox permissions name it, a word; or a
+/// family of devices the view opens through the browser's device API,
+/// with the filters that name the devices the person may pick for it.
+/// Neither a filter nor a pick reaches a keyboard, a mouse, a security
+/// key, a smart card, or a device of the USB mass storage, audio or video
+/// classes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum ViewPermission {
+    #[serde(rename = "camera")]
     Camera,
+    #[serde(rename = "microphone")]
     Microphone,
+    #[serde(rename = "geolocation")]
     Geolocation,
+    #[serde(rename = "clipboard-write")]
     ClipboardWrite,
+    /// HID devices, through WebHID.
+    #[serde(rename = "device.hid")]
+    Hid(#[schemars(length(min = 1))] Vec<HidFilter>),
+    /// USB devices, through WebUSB.
+    #[serde(rename = "device.usb")]
+    Usb(#[schemars(length(min = 1))] Vec<UsbFilter>),
+    /// Serial ports of USB devices, through Web Serial.
+    #[serde(rename = "device.serial")]
+    Serial(#[schemars(length(min = 1))] Vec<SerialFilter>),
+    /// Bluetooth Low Energy devices, through Web Bluetooth.
+    #[serde(rename = "device.bluetooth")]
+    Bluetooth(#[schemars(length(min = 1))] Vec<BluetoothFilter>),
+    /// Every MIDI port, through Web MIDI, which no pick narrows.
+    #[serde(rename = "device.midi")]
+    Midi(MidiAccess),
+}
+
+/// The HID devices a filter names: a vendor's, one product of it, the
+/// devices of a usage page or of one usage of it, or both.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HidFilter {
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub vendor_id: Option<String>,
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub product_id: Option<String>,
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub usage_page: Option<String>,
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub usage: Option<String>,
+}
+
+/// The USB devices a filter names: a vendor's, one product of it, the
+/// devices of a class, or both.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsbFilter {
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub vendor_id: Option<String>,
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub product_id: Option<String>,
+    #[schemars(regex(pattern = HEX_BYTE), extend("errorMessage" = HEX_BYTE_WORDS))]
+    pub class_code: Option<String>,
+}
+
+/// The serial ports a filter names: those of a USB vendor's devices, or of
+/// one product of it.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SerialFilter {
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub usb_vendor_id: String,
+    #[schemars(regex(pattern = HEX_WORD), extend("errorMessage" = HEX_WORD_WORDS))]
+    pub usb_product_id: Option<String>,
+}
+
+/// The Bluetooth devices a filter names: those that offer every one of
+/// the GATT services, those whose name starts with the prefix, or both.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BluetoothFilter {
+    #[schemars(length(min = 1))]
+    pub services: Option<Vec<GattService>>,
+    #[schemars(
+        length(min = 1, max = 100),
+        regex(pattern = DEVICE_NAME),
+        extend("errorMessage" = { "pattern": DEVICE_NAME_WORDS })
+    )]
+    pub name_prefix: Option<String>,
+}
+
+/// A GATT service as Web Bluetooth names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GattService(
+    #[schemars(regex(pattern = GATT_SERVICE), extend("errorMessage" = GATT_SERVICE_WORDS))]
+    pub  String,
+);
+
+/// What MIDI a view takes: the notes and controls of every port, and with
+/// `sysex` the system exclusive messages, which can change a device's
+/// settings and its firmware.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MidiAccess {
+    pub sysex: Option<bool>,
+}
+
+/// A family of devices a view picks from, as the person's pick names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceFamily {
+    Hid,
+    Usb,
+    Serial,
+    Bluetooth,
+}
+
+impl DeviceFamily {
+    /// The word the family is written as.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DeviceFamily::Hid => "hid",
+            DeviceFamily::Usb => "usb",
+            DeviceFamily::Serial => "serial",
+            DeviceFamily::Bluetooth => "bluetooth",
+        }
+    }
+}
+
+/// A value inside a consent fact, with the characters that separate a
+/// fact's parts written as `%` and their code: `%`, `,`, `:`, `+`, `=`
+/// and `/`.
+pub fn fact_value(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '%' => out.push_str("%25"),
+            ',' => out.push_str("%2C"),
+            ':' => out.push_str("%3A"),
+            '+' => out.push_str("%2B"),
+            '=' => out.push_str("%3D"),
+            '/' => out.push_str("%2F"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A filter's fields as its consent fact names them, `<field>=<value>`
+/// joined by `+`, in the order the filter declares them.
+fn filter_fact(fields: &[(&str, Option<String>)]) -> String {
+    fields
+        .iter()
+        .filter_map(|(name, value)| value.as_ref().map(|v| format!("{name}={v}")))
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+impl HidFilter {
+    pub fn fact(&self) -> String {
+        filter_fact(&[
+            ("vendorId", self.vendor_id.clone()),
+            ("productId", self.product_id.clone()),
+            ("usagePage", self.usage_page.clone()),
+            ("usage", self.usage.clone()),
+        ])
+    }
+}
+
+impl UsbFilter {
+    pub fn fact(&self) -> String {
+        filter_fact(&[
+            ("vendorId", self.vendor_id.clone()),
+            ("productId", self.product_id.clone()),
+            ("classCode", self.class_code.clone()),
+        ])
+    }
+}
+
+impl SerialFilter {
+    pub fn fact(&self) -> String {
+        filter_fact(&[
+            ("usbVendorId", Some(self.usb_vendor_id.clone())),
+            ("usbProductId", self.usb_product_id.clone()),
+        ])
+    }
+}
+
+impl BluetoothFilter {
+    pub fn fact(&self) -> String {
+        filter_fact(&[
+            (
+                "services",
+                self.services.as_ref().map(|services| {
+                    services
+                        .iter()
+                        .map(|s| s.0.as_str())
+                        .collect::<Vec<_>>()
+                        .join("/")
+                }),
+            ),
+            ("namePrefix", self.name_prefix.as_deref().map(fact_value)),
+        ])
+    }
 }
 
 impl ViewPermission {
-    /// The word the permission is written as.
-    pub fn as_str(self) -> &'static str {
+    /// The word the permission is written as: its own, or its family's.
+    pub fn word(&self) -> &'static str {
         match self {
             ViewPermission::Camera => "camera",
             ViewPermission::Microphone => "microphone",
             ViewPermission::Geolocation => "geolocation",
             ViewPermission::ClipboardWrite => "clipboard-write",
+            ViewPermission::Hid(_) => "device.hid",
+            ViewPermission::Usb(_) => "device.usb",
+            ViewPermission::Serial(_) => "device.serial",
+            ViewPermission::Bluetooth(_) => "device.bluetooth",
+            ViewPermission::Midi(_) => "device.midi",
+        }
+    }
+
+    /// The family of devices the person picks from for it; none for a
+    /// permission with no pick.
+    pub fn family(&self) -> Option<DeviceFamily> {
+        match self {
+            ViewPermission::Hid(_) => Some(DeviceFamily::Hid),
+            ViewPermission::Usb(_) => Some(DeviceFamily::Usb),
+            ViewPermission::Serial(_) => Some(DeviceFamily::Serial),
+            ViewPermission::Bluetooth(_) => Some(DeviceFamily::Bluetooth),
+            _ => None,
+        }
+    }
+
+    /// Its consent fact: `permission:<word>`, with a family's filters
+    /// after it, comma-separated, or `sysex` for MIDI that takes system
+    /// exclusive messages.
+    pub fn fact(&self) -> String {
+        let filters = match self {
+            ViewPermission::Hid(filters) => filters.iter().map(HidFilter::fact).collect(),
+            ViewPermission::Usb(filters) => filters.iter().map(UsbFilter::fact).collect(),
+            ViewPermission::Serial(filters) => filters.iter().map(SerialFilter::fact).collect(),
+            ViewPermission::Bluetooth(filters) => {
+                filters.iter().map(BluetoothFilter::fact).collect()
+            }
+            ViewPermission::Midi(MidiAccess { sysex: Some(true) }) => vec!["sysex".to_string()],
+            _ => Vec::new(),
+        };
+        if filters.is_empty() {
+            format!("permission:{}", self.word())
+        } else {
+            format!("permission:{}:{}", self.word(), filters.join(","))
         }
     }
 }
@@ -900,6 +1135,18 @@ const PROGRAM_WORDS: &str = "must be a program's file name, such as zoom.exe";
 /// A USB or HID id: four lowercase hex digits.
 const HEX_WORD: &str = r"^[0-9a-f]{4}$";
 const HEX_WORD_WORDS: &str = "must be four lowercase hex digits, such as 046d";
+/// A USB class: two lowercase hex digits.
+const HEX_BYTE: &str = r"^[0-9a-f]{2}$";
+const HEX_BYTE_WORDS: &str = "must be two lowercase hex digits, such as ff";
+/// A GATT service as Web Bluetooth names it: its name in the Bluetooth
+/// registry, such as `heart_rate`, or its whole UUID in lowercase.
+const GATT_SERVICE: &str =
+    r"^([a-z0-9_]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$";
+const GATT_SERVICE_WORDS: &str =
+    "must be a GATT service's name, such as heart_rate, or its whole UUID in lowercase";
+/// The start of a device's name: no control character.
+const DEVICE_NAME: &str = r"^[^\x00-\x1f\x7f]*$";
+const DEVICE_NAME_WORDS: &str = "holds a control character";
 
 /// An event that starts the app's backend. The person's desktop client
 /// fires a hotkey, a tray item, a device in use, a program, a device and
@@ -1319,6 +1566,14 @@ pub enum Uses {
     DesktopActions,
     #[serde(rename = "desktop.overlay")]
     DesktopOverlay,
+    /// Game controllers: their buttons, sticks and triggers, also while
+    /// the person uses other programs, and their rumble.
+    #[serde(rename = "input.controller")]
+    InputController,
+    /// The state of the computer: idle time, lock, power, network,
+    /// displays and theme.
+    #[serde(rename = "system.state")]
+    SystemState,
 }
 
 impl EnvironmentKind {
@@ -1364,6 +1619,8 @@ impl Uses {
             Uses::DesktopContext => "desktop.context",
             Uses::DesktopActions => "desktop.actions",
             Uses::DesktopOverlay => "desktop.overlay",
+            Uses::InputController => "input.controller",
+            Uses::SystemState => "system.state",
         }
     }
 
@@ -1379,6 +1636,8 @@ impl Uses {
             Sensor::Context => Uses::DesktopContext,
             Sensor::Actions => Uses::DesktopActions,
             Sensor::Overlay => Uses::DesktopOverlay,
+            Sensor::Controller => Uses::InputController,
+            Sensor::System => Uses::SystemState,
         }
     }
 }

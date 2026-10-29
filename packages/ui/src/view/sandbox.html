@@ -57,6 +57,7 @@
         geolocation: 'geolocation',
         clipboardWrite: 'clipboard-write',
       };
+      const DEVICES = new Set(['hid', 'usb', 'serial', 'bluetooth', 'midi']);
       const EXTENSION = /^hearthscale\//;
       window.addEventListener('message', (event) => {
         const message = event.data;
@@ -67,9 +68,14 @@
             const frame = document.createElement('iframe');
             frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
             frame.setAttribute('referrerpolicy', 'no-referrer');
+            const devices = Array.isArray(params['hearthscale/devices'])
+              ? params['hearthscale/devices'].filter((name) => DEVICES.has(name))
+              : [];
             const allowed = Object.keys(params.permissions || {})
               .filter((name) => FEATURES[name])
-              .map((name) => `${FEATURES[name]} *`);
+              .map((name) => FEATURES[name])
+              .concat(devices)
+              .map((feature) => `${feature} *`);
             if (allowed.length > 0) frame.setAttribute('allow', allowed.join('; '));
             if (inner) inner.remove();
             inner = frame;

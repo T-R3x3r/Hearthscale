@@ -106,6 +106,18 @@ async function monitorOf(device: string | undefined): Promise<string> {
   return monitor.deviceId;
 }
 
+/** A device id an app names, refused unless the source's own list holds
+ *  it, so that no source opens another source's device. */
+async function listedDevice(
+  source: CaptureSource,
+  device: string | undefined,
+  words: string,
+): Promise<string | undefined> {
+  if (device === undefined) return undefined;
+  if (!(await devicesOf(source)).some((d) => d.id === device)) throw new Error(words);
+  return device;
+}
+
 /** The stream of a sound source. */
 async function soundStream(source: CaptureSource, args: Record<string, unknown>) {
   const device = deviceOf(args);
@@ -114,15 +126,15 @@ async function soundStream(source: CaptureSource, args: Record<string, unknown>)
     if (args.echo !== undefined && typeof args.echo !== 'boolean') {
       throw new Error('"echo" is true or false');
     }
+    const microphone = await listedDevice(
+      source,
+      device,
+      'No microphone has this id; devices lists the microphones.',
+    );
     return openInput({
       ...raw,
-      ...(device !== undefined && { deviceId: { exact: device } }),
+      ...(microphone !== undefined && { deviceId: { exact: microphone } }),
       ...(args.echo === true && ECHO_ALL),
-    }).catch((e: unknown) => {
-      if (e instanceof DOMException && e.name === 'OverconstrainedError') {
-        throw new Error('No microphone has this id; devices lists the microphones.');
-      }
-      throw e;
     });
   }
   if (LINUX) return openInput({ ...raw, deviceId: { exact: await monitorOf(device) } });
@@ -184,14 +196,14 @@ async function pictureStream(source: CaptureSource, device: string | undefined) 
     if (device === undefined) throw new Error('"device" names the window, as devices lists it.');
     return openDisplay({ window: device }, { video: true, audio: false });
   }
-  const stream = await navigator.mediaDevices
-    .getUserMedia({ video: device === undefined ? true : { deviceId: { exact: device } } })
-    .catch((e: unknown) => {
-      if (e instanceof DOMException && e.name === 'OverconstrainedError') {
-        throw new Error('No camera has this id; devices lists the cameras.');
-      }
-      throw e;
-    });
+  const camera = await listedDevice(
+    source,
+    device,
+    'No camera has this id; devices lists the cameras.',
+  );
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: camera === undefined ? true : { deviceId: { exact: camera } },
+  });
   const [track] = stream.getVideoTracks();
   const { width, height } = track?.getCapabilities() ?? {};
   if (track && width?.max && height?.max) {

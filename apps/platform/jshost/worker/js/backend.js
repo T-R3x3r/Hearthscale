@@ -102,6 +102,43 @@ function connectionOf(id, state) {
   return conn;
 }
 
+/** The `on` of a sensor the platform watches, whose events are
+ *  `<word>.<event>` for each event `watched` names by the name `on` takes,
+ *  and `<word>.ended`: a hook of a watched event starts the watch while
+ *  none runs, and the last one that goes ends it. A watch that ends, as at
+ *  the stop of all sensors, or cannot start, says why on `ended`, and the
+ *  next hook of a watched event starts it again. */
+function watchedOn(word, watched) {
+  let hooked = 0;
+  let watching = false;
+  onEvent(`${word}.ended`, () => {
+    watching = false;
+  });
+  const ended = (reason) => {
+    for (const fn of eventHooks.get(`${word}.ended`) ?? []) fn({ reason });
+  };
+  return (event, fn) => {
+    if (!Object.hasOwn(watched, event)) return onEvent(`${word}.ended`, (d) => fn(d));
+    const off = onEvent(`${word}.${watched[event]}`, (d) => fn(d));
+    hooked += 1;
+    if (!watching) {
+      watching = true;
+      rpc(`${word}.watch`, {}).catch((e) => ended(words(e)));
+    }
+    let on = true;
+    return () => {
+      if (!on) return;
+      on = false;
+      off();
+      hooked -= 1;
+      if (hooked === 0 && watching) {
+        watching = false;
+        void rpc(`${word}.unwatch`, {}).catch(() => {});
+      }
+    };
+  };
+}
+
 let nextListener = 1;
 
 /** A port the backend listens on. The id is chosen here and its handler
@@ -268,6 +305,19 @@ function buildContext(params) {
         keys: (keys) => rpc('desktop.keys', { keys }),
       });
     }
+  }
+  if (uses.has('input.controller')) {
+    ctx.controllers = {
+      list: () => rpc('controllers.list', {}),
+      rumble: (controller, rumble) => rpc('controllers.rumble', { ...(rumble ?? {}), controller }),
+      on: watchedOn('controllers', { change: 'change' }),
+    };
+  }
+  if (uses.has('system.state')) {
+    ctx.system = {
+      state: () => rpc('system.state', {}),
+      on: watchedOn('system', { change: 'change', mediaKey: 'media-key' }),
+    };
   }
   if (uses.has('desktop.overlay')) {
     ctx.overlay = {

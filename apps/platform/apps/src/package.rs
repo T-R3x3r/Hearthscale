@@ -359,7 +359,7 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
         facts.push(trigger_fact(trigger));
     }
     for permission in manifest.permissions.iter().flatten() {
-        facts.push(format!("permission:{}", permission.as_str()));
+        facts.push(permission.fact());
     }
     for server in manifest.mcp.iter().flatten() {
         if let contract::app::McpServerDeclaration::Remote(remote) = server {

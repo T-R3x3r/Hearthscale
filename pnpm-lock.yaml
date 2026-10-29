@@ -92,10 +92,10 @@ importers:
     dependencies:
       '@ghostery/adblocker-electron':
         specifier: 2.18.2
-        version: 2.18.2(electron@43.4.0(supports-color@10.2.2))
+        version: 2.18.2(electron@43.8.4(supports-color@10.2.2))
       '@ghostery/adblocker-electron-preload':
         specifier: 2.18.2
-        version: 2.18.2(electron@43.4.0(supports-color@10.2.2))
+        version: 2.18.2(electron@43.8.4(supports-color@10.2.2))
       '@napi-rs/keyring':
         specifier: ^2.0.0
         version: 2.0.0
@@ -128,8 +128,8 @@ importers:
         specifier: ^4.7.0
         version: 4.7.0(supports-color@10.2.2)(vite@5.4.21(@types/node@26.2.0)(lightningcss@1.32.0))
       electron:
-        specifier: 43.4.0
-        version: 43.4.0(supports-color@10.2.2)
+        specifier: 43.8.4
+        version: 43.8.4(supports-color@10.2.2)
       electron-builder:
         specifier: ^26.0.12
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@10.2.2)
@@ -3920,8 +3920,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@43.4.0:
-    resolution: {integrity: sha512-3qxGF0CeQbiox5oWV1JlbWGQ1VerbmDhTFqW4sJ8h7uqTHniFYPObXJcDna0DMh32et0fFyKzz0YY8lJv3t5jg==}
+  electron@43.8.4:
+    resolution: {integrity: sha512-Vt1SigFO1Oe5ZX5aJYtkAtGaB4XZFipr9l565/ghd4IA/FYJCnRbp5I2PhKqPKoDJESXBitaK6NMBkl+bTGy6Q==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -6602,7 +6602,7 @@ snapshots:
 
   '@electron/get@5.1.0(supports-color@10.2.2)':
     dependencies:
-      debug: 4.4.3(supports-color@7.2.0)
+      debug: 4.4.3(supports-color@10.2.2)
       env-paths: 3.0.0
       graceful-fs: 4.2.11
       progress: 2.0.3
@@ -7172,16 +7172,16 @@ snapshots:
     dependencies:
       '@ghostery/adblocker-extended-selectors': 2.18.2
 
-  '@ghostery/adblocker-electron-preload@2.18.2(electron@43.4.0(supports-color@10.2.2))':
+  '@ghostery/adblocker-electron-preload@2.18.2(electron@43.8.4(supports-color@10.2.2))':
     dependencies:
       '@ghostery/adblocker-content': 2.18.2
-      electron: 43.4.0(supports-color@10.2.2)
+      electron: 43.8.4(supports-color@10.2.2)
 
-  '@ghostery/adblocker-electron@2.18.2(electron@43.4.0(supports-color@10.2.2))':
+  '@ghostery/adblocker-electron@2.18.2(electron@43.8.4(supports-color@10.2.2))':
     dependencies:
       '@ghostery/adblocker': 2.18.2
-      '@ghostery/adblocker-electron-preload': 2.18.2(electron@43.4.0(supports-color@10.2.2))
-      electron: 43.4.0(supports-color@10.2.2)
+      '@ghostery/adblocker-electron-preload': 2.18.2(electron@43.8.4(supports-color@10.2.2))
+      electron: 43.8.4(supports-color@10.2.2)
       tldts-experimental: 7.4.16
 
   '@ghostery/adblocker-extended-selectors@2.18.2': {}
@@ -9310,7 +9310,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@43.4.0(supports-color@10.2.2):
+  electron@43.8.4(supports-color@10.2.2):
     dependencies:
       '@electron-internal/extract-zip': 1.0.5
       '@electron/get': 5.1.0(supports-color@10.2.2)

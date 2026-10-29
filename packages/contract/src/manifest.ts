@@ -22,6 +22,7 @@ import type {
   PaymentKind,
   Schemed,
   ToolDeclaration,
+  ViewPermission,
 } from './platform.ts';
 import { PLATFORM_NAMES } from './names.ts';
 import { schemaError, schemaProblem } from './schemas.ts';
@@ -136,6 +137,21 @@ const PROGRAM_PATTERN = /^[^\x00-\x1f\\/:*?"<>|,]{1,100}$/;
 const HEX_WORD_PATTERN = /^[0-9a-f]{4}$/;
 const HEX_WORD = 'must be four lowercase hex digits, such as 046d';
 
+/** A USB class: two lowercase hex digits. */
+const HEX_BYTE_PATTERN = /^[0-9a-f]{2}$/;
+const HEX_BYTE = 'must be two lowercase hex digits, such as ff';
+
+/** A GATT service as Web Bluetooth names it: its name in the Bluetooth
+ *  registry, such as `heart_rate`, or its whole UUID in lowercase. */
+const GATT_SERVICE_PATTERN =
+  /^([a-z0-9_]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const GATT_SERVICE =
+  "must be a GATT service's name, such as heart_rate, or its whole UUID in lowercase";
+
+/** The start of a device's name: no control character. */
+// eslint-disable-next-line no-control-regex
+const DEVICE_NAME_PATTERN = /^[^\x00-\x1f\x7f]*$/;
+
 /** The namespaces `uses` may name: the backend's channel namespaces, the
  *  view extensions `VIEW_EXTENSIONS` lists, and `files.open`. A backend
  *  and a view reach `store`, `events`, `models`, `jobs` and `peers` alike,
@@ -171,6 +187,8 @@ const USES = [
   'desktop.context',
   'desktop.actions',
   'desktop.overlay',
+  'input.controller',
+  'system.state',
 ] as const;
 
 /** Where a surface appears: `rail` gives the app its rail button, which
@@ -186,9 +204,144 @@ const PLACEMENTS = ['rail', 'tab', 'inline', 'modal'] as const;
  *  `change`, a file's change in the working tree of its git repository. */
 const SHOWN = ['file', 'change'] as const;
 
-/** The device capabilities a view may ask for, each a consent fact, as
- *  the MCP Apps sandbox permissions name them. */
+/** The device capabilities a view may ask for by a word, each a consent
+ *  fact, as the MCP Apps sandbox permissions name them. */
 const VIEW_PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboard-write'] as const;
+
+const hexWord = z.string().regex(HEX_WORD_PATTERN, HEX_WORD);
+
+/** What a view may use of the computer: a device capability by its word,
+ *  or a family of devices with the filters that name the devices the
+ *  person may pick for it. */
+const permissionSchema = z.union([
+  z.enum(VIEW_PERMISSIONS),
+  z.strictObject({
+    'device.hid': z
+      .array(
+        z.strictObject({
+          vendorId: hexWord.exactOptional(),
+          productId: hexWord.exactOptional(),
+          usagePage: hexWord.exactOptional(),
+          usage: hexWord.exactOptional(),
+        }),
+      )
+      .min(1),
+  }),
+  z.strictObject({
+    'device.usb': z
+      .array(
+        z.strictObject({
+          vendorId: hexWord.exactOptional(),
+          productId: hexWord.exactOptional(),
+          classCode: z.string().regex(HEX_BYTE_PATTERN, HEX_BYTE).exactOptional(),
+        }),
+      )
+      .min(1),
+  }),
+  z.strictObject({
+    'device.serial': z
+      .array(z.strictObject({ usbVendorId: hexWord, usbProductId: hexWord.exactOptional() }))
+      .min(1),
+  }),
+  z.strictObject({
+    'device.bluetooth': z
+      .array(
+        z.strictObject({
+          services: z
+            .array(z.string().regex(GATT_SERVICE_PATTERN, GATT_SERVICE))
+            .min(1)
+            .exactOptional(),
+          // The Rust schema's `maxLength` counts code points, not the
+          // UTF-16 units of `max`.
+          namePrefix: z
+            .string()
+            .min(1)
+            .refine((name) => [...name].length <= 100, {
+              message: 'Too big: expected string to have <=100 characters',
+            })
+            .regex(DEVICE_NAME_PATTERN, 'holds a control character')
+            .exactOptional(),
+        }),
+      )
+      .min(1),
+  }),
+  z.strictObject({ 'device.midi': z.strictObject({ sysex: z.boolean().exactOptional() }) }),
+]);
+
+/** A value inside a consent fact, with the characters that separate a
+ *  fact's parts written as `%` and their code: `%`, `,`, `:`, `+`, `=`
+ *  and `/`. */
+export function factValue(text: string): string {
+  return text.replace(/[%,:+=/]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/** A filter's fields as its consent fact names them, `<field>=<value>`
+ *  joined by `+`, in the order the filter declares them. */
+function filterFact(fields: [string, string | undefined][]): string {
+  return fields
+    .flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${value}`]))
+    .join('+');
+}
+
+/** The word a permission is written as: its own, or its family's. */
+export function permissionWord(permission: ViewPermission): string {
+  if (typeof permission === 'string') return permission;
+  if ('device.hid' in permission) return 'device.hid';
+  if ('device.usb' in permission) return 'device.usb';
+  if ('device.serial' in permission) return 'device.serial';
+  if ('device.bluetooth' in permission) return 'device.bluetooth';
+  return 'device.midi';
+}
+
+/** What a permission's consent fact names after its word: a family's
+ *  filters, or `sysex` for MIDI that takes system exclusive messages. */
+function permissionParts(permission: ViewPermission): string[] {
+  if (typeof permission === 'string') return [];
+  if ('device.hid' in permission) {
+    return permission['device.hid'].map((f) =>
+      filterFact([
+        ['vendorId', f.vendorId],
+        ['productId', f.productId],
+        ['usagePage', f.usagePage],
+        ['usage', f.usage],
+      ]),
+    );
+  }
+  if ('device.usb' in permission) {
+    return permission['device.usb'].map((f) =>
+      filterFact([
+        ['vendorId', f.vendorId],
+        ['productId', f.productId],
+        ['classCode', f.classCode],
+      ]),
+    );
+  }
+  if ('device.serial' in permission) {
+    return permission['device.serial'].map((f) =>
+      filterFact([
+        ['usbVendorId', f.usbVendorId],
+        ['usbProductId', f.usbProductId],
+      ]),
+    );
+  }
+  if ('device.bluetooth' in permission) {
+    return permission['device.bluetooth'].map((f) =>
+      filterFact([
+        ['services', f.services?.join('/')],
+        ['namePrefix', f.namePrefix === undefined ? undefined : factValue(f.namePrefix)],
+      ]),
+    );
+  }
+  return permission['device.midi'].sysex === true ? ['sysex'] : [];
+}
+
+/** A permission's consent fact: `permission:<word>`, with a family's
+ *  filters after it, comma-separated, or `sysex` for MIDI that takes
+ *  system exclusive messages. */
+export function permissionFact(permission: ViewPermission): string {
+  const parts = permissionParts(permission);
+  return `permission:${permissionWord(permission)}${parts.length ? `:${parts.join(',')}` : ''}`;
+}
 
 /** The transcript's mark roles a tool or an onboarding row may name. */
 export const CHAT_ICON_NAMES = [
@@ -745,7 +898,7 @@ const manifestSchema = exactly<Manifest>()(
      *  every level. */
     mentions: z.strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN) }).exactOptional(),
     mcp: z.array(mcpServerSchema).min(1).exactOptional(),
-    permissions: z.array(z.enum(VIEW_PERMISSIONS)).min(1).exactOptional(),
+    permissions: z.array(permissionSchema).min(1).exactOptional(),
     /** Sample prompts the app's Marketplace listing shows. */
     examples: z.array(z.string().min(1)).min(1).exactOptional(),
   }),
@@ -856,9 +1009,44 @@ function crossChecks(m: Manifest): string[] {
   if (m.agents && !m.agent) problems.push('"agents" needs a default "agent" beside it');
   problems.push(...surfaceChecks(m, own), ...settingsChecks(m, own));
   if (m.mentions) problems.push(...toolNamed(m, own, '"mentions.tool"', m.mentions.tool));
-  problems.push(...networkChecks(m), ...mcpChecks(m), ...twice(m.permissions, '"permissions"'));
+  problems.push(...networkChecks(m), ...mcpChecks(m), ...permissionChecks(m));
   problems.push(...accountChecks(m));
   problems.push(...triggerChecks(m));
+  return problems;
+}
+
+/** The problems of the permissions: one named twice, a filter that names
+ *  no field, a product without its vendor, a usage without its usage
+ *  page, and a filter one family names twice. */
+function permissionChecks(m: Manifest): string[] {
+  const permissions = m.permissions ?? [];
+  const problems = twice(permissions.map(permissionWord), '"permissions"');
+  for (const permission of permissions) {
+    if (typeof permission === 'string' || 'device.midi' in permission) continue;
+    const place = `"${permissionWord(permission)}"`;
+    const named = (empty: boolean, product: boolean, usage: boolean) => {
+      if (empty) problems.push(`${place} names a filter with no field`);
+      if (product) problems.push(`${place} names a productId without its vendorId`);
+      if (usage) problems.push(`${place} names a usage without its usagePage`);
+    };
+    const parts = permissionParts(permission);
+    if ('device.hid' in permission) {
+      permission['device.hid'].forEach((f, i) =>
+        named(
+          parts[i] === '',
+          f.productId !== undefined && f.vendorId === undefined,
+          f.usage !== undefined && f.usagePage === undefined,
+        ),
+      );
+    } else if ('device.usb' in permission) {
+      permission['device.usb'].forEach((f, i) =>
+        named(parts[i] === '', f.productId !== undefined && f.vendorId === undefined, false),
+      );
+    } else if ('device.bluetooth' in permission) {
+      parts.forEach((part) => named(part === '', false, false));
+    }
+    problems.push(...twice(parts, place));
+  }
   return problems;
 }
 
@@ -1666,7 +1854,7 @@ export function declaredFacts(manifest: Manifest): string[] {
   }
   for (const ask of manifest.asks ?? []) facts.push(`ask:${ask.kind}`);
   for (const trigger of manifest.triggers ?? []) facts.push(triggerFact(trigger));
-  for (const permission of manifest.permissions ?? []) facts.push(`permission:${permission}`);
+  for (const permission of manifest.permissions ?? []) facts.push(permissionFact(permission));
   for (const server of manifest.mcp ?? []) {
     if (!('url' in server)) continue;
     facts.push(`mcp:${server.url}`);

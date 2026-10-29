@@ -59,6 +59,11 @@ pub enum Right {
     /// An account of the person's attached to an app, by its id.
     #[serde(rename = "account")]
     Account,
+    /// A device the person picked for an app's views, by its family and
+    /// what tells it from other devices: `hid:`, `usb:` or `serial:`
+    /// and the ids the window reads.
+    #[serde(rename = "device")]
+    Device,
 }
 
 /// One durable allowance. `fs.write` implies `fs.read`. A grant with

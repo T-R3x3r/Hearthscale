@@ -396,7 +396,20 @@ fn issues_of(document: &Value, error: &ValidationError, out: &mut Vec<Issue>) {
             let Some((branches, tag)) =
                 branches.and_then(|b| discriminator(document, b).map(|tag| (b, tag)))
             else {
-                push(at, own.unwrap_or_else(|| "Invalid input".into()));
+                // With no discriminator, the one branch whose problems stop
+                // nothing is the one the value takes, as for `anyOf`.
+                let standing: Vec<&Vec<ValidationError>> = context
+                    .iter()
+                    .filter(|branch| !branch.iter().any(|e| kind_of(e).stops()))
+                    .collect();
+                match (own, standing.as_slice()) {
+                    (None, [only]) => {
+                        for inner in only.iter() {
+                            issues_of(document, inner, out);
+                        }
+                    }
+                    (own, _) => push(at, own.unwrap_or_else(|| "Invalid input".into())),
+                }
                 return;
             };
             if !instance.is_object() {

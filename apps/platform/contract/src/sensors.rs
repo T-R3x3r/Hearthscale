@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
-use crate::app::Uses;
+use indexmap::IndexMap;
+
+use crate::app::{PowerSource, Uses};
 use crate::schema::JsNumber;
 
 /// A sensor or an action an app may use, each one consent line and one
@@ -36,6 +38,12 @@ pub enum Sensor {
     Actions,
     #[serde(rename = "desktop.overlay")]
     Overlay,
+    /// Game controllers, read also while the person uses other programs.
+    #[serde(rename = "input.controller")]
+    Controller,
+    /// The state of the computer.
+    #[serde(rename = "system.state")]
+    System,
 }
 
 impl Sensor {
@@ -56,6 +64,11 @@ impl Sensor {
     /// Whether the sensor is captured.
     pub fn is_captured(self) -> bool {
         self.is_sound() || matches!(self, Sensor::Screen | Sensor::Window | Sensor::Camera)
+    }
+
+    /// Whether the sensor is read once and watched for its changes.
+    pub fn is_watched(self) -> bool {
+        matches!(self, Sensor::Context | Sensor::Controller | Sensor::System)
     }
 }
 
@@ -169,10 +182,18 @@ pub enum SensorOp {
     CaptureDevices,
     #[serde(rename = "context.read")]
     ContextRead,
-    #[serde(rename = "context.watch")]
-    ContextWatch,
-    #[serde(rename = "context.unwatch")]
-    ContextUnwatch,
+    /// Lists the game controllers, answered as [`Controller`]s.
+    #[serde(rename = "controllers.list")]
+    ControllersList,
+    /// Reads the state of the computer, answered as [`SystemState`].
+    #[serde(rename = "system.read")]
+    SystemRead,
+    /// Reports each change of the sensor `sensor` from now on, until no
+    /// app watches it.
+    #[serde(rename = "watch")]
+    Watch,
+    #[serde(rename = "unwatch")]
+    Unwatch,
     #[serde(rename = "type")]
     Type,
     #[serde(rename = "paste")]
@@ -187,6 +208,10 @@ pub enum SensorOp {
     OverlayShow,
     #[serde(rename = "overlay.hide")]
     OverlayHide,
+    /// Rumbles the controller `controller`: its strong and its weak motor,
+    /// each from 0 to 1, for `ms` milliseconds.
+    #[serde(rename = "rumble")]
+    Rumble,
     /// Names the window in front, which typing or pasting that names it
     /// back as `front` reaches alone.
     #[serde(rename = "front")]
@@ -264,4 +289,96 @@ pub struct DesktopContext {
     pub selection: Option<String>,
     pub clipboard: Option<String>,
     pub pointer: Option<ScreenPoint>,
+}
+
+/// A game controller, as `ctx.controllers.list` answers it and each of its
+/// changes carries it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Controller {
+    /// The controller's id while the computer's window runs.
+    pub id: String,
+    pub name: String,
+    /// Whether it rumbles.
+    pub rumble: bool,
+    /// Each button it has, by its name, from 0, up, to 1, fully down; a
+    /// trigger that is pressed in part is between.
+    pub buttons: IndexMap<String, JsNumber>,
+    /// Each axis of its sticks, by its name, from -1 to 1; up is 1.
+    pub axes: IndexMap<String, JsNumber>,
+}
+
+/// What changed about a controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ControllerEvent {
+    Connected,
+    Disconnected,
+    /// A button, a stick or a trigger moved.
+    Input,
+}
+
+/// One change of a controller, `POST /sensors/controllers`, which the apps
+/// that watch the controllers hear as `controllers.change`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ControllerChange {
+    pub event: ControllerEvent,
+    /// The controller after the change.
+    pub controller: Controller,
+}
+
+/// A media key: play/pause, next track, previous track or stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum MediaKey {
+    PlayPause,
+    Next,
+    Previous,
+    Stop,
+}
+
+/// A media key that went down on the computer, `POST /sensors/media-keys`,
+/// which the apps that watch the state of the computer hear as
+/// `system.media-key`. The key still reaches the program it is meant for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MediaKeyPress {
+    pub key: MediaKey,
+}
+
+/// The scheme of colours Hearthscale shows, which follows the system's
+/// unless the person chose one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ColourScheme {
+    Dark,
+    Light,
+}
+
+/// One display of the computer: its size in points, and how many pixels
+/// one point takes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DisplayState {
+    pub width: u32,
+    pub height: u32,
+    pub scale: JsNumber,
+}
+
+/// The state of the computer, `ctx.system.state()`, and each change of it,
+/// `POST /sensors/system`, which the apps that watch it hear as
+/// `system.change`. `locked` and `power` are absent where the system does
+/// not tell the client, and `battery` where the computer has none or does
+/// not say its level.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemState {
+    /// How long the person has given no input, in whole seconds.
+    pub idle_seconds: u64,
+    pub locked: Option<bool>,
+    pub power: Option<PowerSource>,
+    /// The battery's charge, from 0 to 1.
+    pub battery: Option<JsNumber>,
+    pub online: bool,
+    pub displays: Vec<DisplayState>,
+    pub theme: ColourScheme,
 }

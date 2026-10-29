@@ -6,7 +6,8 @@
 //! them. A device with several interfaces, as a Bluetooth keyboard has one
 //! per HID collection, fires once: an event fires only when it differs
 //! from the last one of the same device. The notices arrive on the
-//! system's thread pool.
+//! system's thread pool. The keyboards and mice present are read from the
+//! devices of their setup classes.
 
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -14,11 +15,13 @@ use std::sync::{Mutex, OnceLock};
 
 use serde_json::json;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_Get_DevNode_PropertyW, CM_Get_Device_Interface_PropertyW, CM_LOCATE_DEVNODE_PHANTOM,
-    CM_Locate_DevNodeW, CM_NOTIFY_ACTION, CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL,
-    CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL, CM_NOTIFY_EVENT_DATA, CM_NOTIFY_FILTER,
-    CM_NOTIFY_FILTER_0, CM_NOTIFY_FILTER_0_0, CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE,
-    CM_Register_Notification, CONFIGRET, CR_SUCCESS, HCMNOTIFICATION,
+    CM_GETIDLIST_FILTER_CLASS, CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW,
+    CM_Get_Device_ID_List_SizeW, CM_Get_Device_ID_ListW, CM_Get_Device_Interface_PropertyW,
+    CM_LOCATE_DEVNODE_PHANTOM, CM_Locate_DevNodeW, CM_NOTIFY_ACTION,
+    CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL, CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL,
+    CM_NOTIFY_EVENT_DATA, CM_NOTIFY_FILTER, CM_NOTIFY_FILTER_0, CM_NOTIFY_FILTER_0_0,
+    CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CM_Register_Notification, CONFIGRET, CR_SUCCESS,
+    GUID_DEVCLASS_KEYBOARD, GUID_DEVCLASS_MOUSE, HCMNOTIFICATION,
 };
 use windows::Win32::Devices::HumanInterfaceDevice::GUID_DEVINTERFACE_HID;
 use windows::Win32::Devices::Properties::{
@@ -142,6 +145,37 @@ unsafe extern "system" fn heard(
         fire(&watch, data.clone());
     }
     ERROR_SUCCESS.0
+}
+
+/// The vendor's and the product's ids of every keyboard and mouse present,
+/// by the devices of the system's Keyboard and Mouse classes, once each.
+pub fn input_devices() -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for class in [GUID_DEVCLASS_KEYBOARD, GUID_DEVCLASS_MOUSE] {
+        let filter = wide_z(&format!("{{{class:?}}}"));
+        let flags = CM_GETIDLIST_FILTER_CLASS | CM_GETIDLIST_FILTER_PRESENT;
+        let mut len = 0;
+        let sized =
+            unsafe { CM_Get_Device_ID_List_SizeW(&mut len, PCWSTR(filter.as_ptr()), flags) };
+        if sized != CR_SUCCESS || len == 0 {
+            continue;
+        }
+        let mut list = vec![0u16; len as usize];
+        let listed = unsafe { CM_Get_Device_ID_ListW(PCWSTR(filter.as_ptr()), &mut list, flags) };
+        if listed != CR_SUCCESS {
+            continue;
+        }
+        for instance in list.split(|&c| c == 0).filter(|id| !id.is_empty()) {
+            let instance = String::from_utf16_lossy(instance).to_lowercase();
+            if let Some((vendor, product)) = ids(&instance) {
+                let pair = (vendor.to_string(), product.to_string());
+                if !found.contains(&pair) {
+                    found.push(pair);
+                }
+            }
+        }
+    }
+    found
 }
 
 /// The vendor's and the product's ids in an interface's path, in

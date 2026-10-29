@@ -2,11 +2,11 @@
 //! answer.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
-use crate::app::{Uses, ViewPermission, ViewSize};
+use crate::app::{DeviceFamily, Uses, ViewPermission, ViewSize};
 use crate::events::SettingValues;
 
 /// What a view may reach, for the host that frames it.
@@ -84,4 +84,36 @@ pub enum ResourceWriteResult {
     Conflict { etag: String },
     #[serde(rename = "too-large")]
     TooLarge { max_bytes: u64 },
+}
+
+/// `POST /apps/{id}/devices/pick`: the devices a window offers the person
+/// for one request of the app's view: the ones of the family that match
+/// the app's filters and are not protected, each by the id the window's
+/// chooser gives it and its name. A device with a `subject` stays the
+/// app's once picked, as a `device` grant of that subject; one without is
+/// the view's for this request alone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DevicePick {
+    pub family: DeviceFamily,
+    #[schemars(length(min = 1))]
+    pub devices: Vec<OfferedDevice>,
+}
+
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OfferedDevice {
+    #[schemars(length(min = 1))]
+    pub id: String,
+    #[schemars(length(min = 1))]
+    pub name: String,
+    pub subject: Option<String>,
+}
+
+/// What the person picked: the id of the device, or none.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DevicePicked {
+    pub device: Option<String>,
 }

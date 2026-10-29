@@ -1169,6 +1169,16 @@
           "description": "The backend may ask the person to let it reach a host they name.",
           "type": "string",
           "const": "net.ask"
+        },
+        {
+          "description": "Game controllers: their buttons, sticks and triggers, also while\nthe person uses other programs, and their rumble.",
+          "type": "string",
+          "const": "input.controller"
+        },
+        {
+          "description": "The state of the computer: idle time, lock, power, network,\ndisplays and theme.",
+          "type": "string",
+          "const": "system.state"
         }
       ]
     },
@@ -1814,14 +1824,207 @@
       ]
     },
     "ViewPermission": {
-      "description": "The device capabilities a view may ask for, each a consent fact, as the\nMCP Apps sandbox permissions name them.",
-      "type": "string",
-      "enum": [
-        "camera",
-        "microphone",
-        "geolocation",
-        "clipboard-write"
+      "description": "What a view may use of the computer, each a consent fact: a device\ncapability as the MCP Apps sandbox permissions name it, a word; or a\nfamily of devices the view opens through the browser's device API,\nwith the filters that name the devices the person may pick for it.\nNeither a filter nor a pick reaches a keyboard, a mouse, a security\nkey, a smart card, or a device of the USB mass storage, audio or video\nclasses.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "camera",
+            "microphone",
+            "geolocation",
+            "clipboard-write"
+          ]
+        },
+        {
+          "description": "HID devices, through WebHID.",
+          "type": "object",
+          "properties": {
+            "device.hid": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/HidFilter"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "device.hid"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "USB devices, through WebUSB.",
+          "type": "object",
+          "properties": {
+            "device.usb": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/UsbFilter"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "device.usb"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Serial ports of USB devices, through Web Serial.",
+          "type": "object",
+          "properties": {
+            "device.serial": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SerialFilter"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "device.serial"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Bluetooth Low Energy devices, through Web Bluetooth.",
+          "type": "object",
+          "properties": {
+            "device.bluetooth": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/BluetoothFilter"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "device.bluetooth"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Every MIDI port, through Web MIDI, which no pick narrows.",
+          "type": "object",
+          "properties": {
+            "device.midi": {
+              "$ref": "#/definitions/MidiAccess"
+            }
+          },
+          "required": [
+            "device.midi"
+          ],
+          "additionalProperties": false
+        }
       ]
+    },
+    "HidFilter": {
+      "description": "The HID devices a filter names: a vendor's, one product of it, the\ndevices of a usage page or of one usage of it, or both.",
+      "type": "object",
+      "properties": {
+        "vendorId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        },
+        "productId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        },
+        "usagePage": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        },
+        "usage": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        }
+      },
+      "additionalProperties": false
+    },
+    "UsbFilter": {
+      "description": "The USB devices a filter names: a vendor's, one product of it, the\ndevices of a class, or both.",
+      "type": "object",
+      "properties": {
+        "vendorId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        },
+        "productId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        },
+        "classCode": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{2}$",
+          "errorMessage": "must be two lowercase hex digits, such as ff"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SerialFilter": {
+      "description": "The serial ports a filter names: those of a USB vendor's devices, or of\none product of it.",
+      "type": "object",
+      "properties": {
+        "usbVendorId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        },
+        "usbProductId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}$",
+          "errorMessage": "must be four lowercase hex digits, such as 046d"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "usbVendorId"
+      ]
+    },
+    "BluetoothFilter": {
+      "description": "The Bluetooth devices a filter names: those that offer every one of\nthe GATT services, those whose name starts with the prefix, or both.",
+      "type": "object",
+      "properties": {
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GattService"
+          },
+          "minItems": 1
+        },
+        "namePrefix": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+          "errorMessage": {
+            "pattern": "holds a control character"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "GattService": {
+      "description": "A GATT service as Web Bluetooth names it.",
+      "type": "string",
+      "pattern": "^([a-z0-9_]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+      "errorMessage": "must be a GATT service's name, such as heart_rate, or its whole UUID in lowercase"
+    },
+    "MidiAccess": {
+      "description": "What MIDI a view takes: the notes and controls of every port, and with\n`sysex` the system exclusive messages, which can change a device's\nsettings and its firmware.",
+      "type": "object",
+      "properties": {
+        "sysex": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

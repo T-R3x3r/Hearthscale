@@ -1,6 +1,11 @@
 //! The sound of one program: the system's process loopback, which hears
 //! what a process and the processes it started play, converted by the
-//! audio engine to 16 kHz mono 16-bit PCM. Each capture runs on a thread
+//! audio engine to 16 kHz mono 16-bit PCM. The loopback takes a process
+//! with its whole tree or every process but the tree, never one process
+//! alone, so a program is captured only while no program of Hearthscale's
+//! runs in its tree: the start refuses it, and a capture ends once one
+//! does, read each `TREE_CHECK`. Only a process that holds an audio
+//! session, as `programs` lists it, is captured. Each capture runs on a thread
 //! of its own and sends its sound in parts of `PART` samples. The loopback
 //! client hands a packet each 10 ms, also while the program plays nothing,
 //! and drops some tens of milliseconds when the program starts or stops a
@@ -17,6 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::Win32::Foundation::{HANDLE, S_OK, WAIT_EVENT, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -44,6 +50,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::System::Variant::VT_BLOB;
 use windows::core::{Interface, Owned, Ref, implement};
 
+use super::programs::tree_holds_own;
 use super::{file_name, is_own, program_path};
 use crate::protocol::{SoundProgram, sound, sound_ended};
 
@@ -69,6 +76,15 @@ const WAIT_MS: u32 = 100;
 
 /// The build of Windows 10 version 2004, which brought process loopback.
 const PROCESS_LOOPBACK_BUILD: u32 = 19041;
+
+/// How often a capture reads its program's tree again for Hearthscale's
+/// own programs.
+const TREE_CHECK: Duration = Duration::from_secs(1);
+
+/// Why a program whose tree holds one of Hearthscale's programs is not
+/// captured.
+const OWN_IN_TREE: &str =
+    "A program of Hearthscale runs under this program, and its sound is not captured.";
 
 /// The captures that run, by their ids.
 static CAPTURES: Mutex<BTreeMap<String, Capture>> = Mutex::new(BTreeMap::new());
@@ -153,6 +169,19 @@ pub fn start(capture: String, process: u32) -> Result<(), String> {
         return Err(format!(
             "Process {process} is one of Hearthscale's own programs."
         ));
+    }
+    let playing = in_mta(sessions)
+        .flatten()
+        .map_err(|e| format!("The audio devices could not be read: {}", e.message()))?;
+    if !playing.contains(&process) {
+        return Err(format!(
+            "Process {process} plays no sound; the devices of the source list the programs that do."
+        ));
+    }
+    match tree_holds_own(process) {
+        Some(false) => {}
+        Some(true) => return Err(OWN_IN_TREE.into()),
+        None => return Err("The processes could not be read.".into()),
     }
     let stopped = Arc::new(AtomicBool::new(false));
     let (started, result) = mpsc::channel();
@@ -239,6 +268,8 @@ struct Stream {
     ended: Owned<HANDLE>,
     /// The performance counter at the start.
     start: i128,
+    /// The program's process, whose tree is read again each `TREE_CHECK`.
+    process: u32,
 }
 
 impl Stream {
@@ -291,6 +322,7 @@ impl Stream {
                 ready,
                 ended,
                 start: now(),
+                process,
             })
         }
     }
@@ -305,11 +337,18 @@ impl Stream {
             placed: 0,
             part: Vec::with_capacity(PART * 2),
         };
+        let mut checked = Instant::now();
         loop {
             let woke =
                 unsafe { WaitForMultipleObjects(&[*self.ready, *self.ended], false, WAIT_MS) };
             if stopped.load(Ordering::Relaxed) {
                 return None;
+            }
+            if checked.elapsed() >= TREE_CHECK {
+                checked = Instant::now();
+                if tree_holds_own(self.process) != Some(false) {
+                    return Some(OWN_IN_TREE.into());
+                }
             }
             match woke {
                 WAIT_OBJECT_0 | WAIT_TIMEOUT => {}

@@ -1,5 +1,6 @@
 //! The systems the helper serves nothing on: each watch is answered with
-//! the reason, and so is each start of a program's sound.
+//! the reason, and so is each start of a program's sound and each request
+//! of the game controllers.
 
 use std::collections::BTreeMap;
 use std::env::consts::OS;
@@ -43,6 +44,49 @@ pub mod sound {
     fn not_built() -> String {
         format!(
             "The sound of one program is not built for {} yet.",
+            super::system()
+        )
+    }
+}
+
+/// The media keys, which are not heard here.
+pub fn media_keys(_on: bool) -> Result<(), String> {
+    Err(format!(
+        "Hearing the media keys is not built for {} yet.",
+        system()
+    ))
+}
+
+/// The keyboards and mice present, which are not read here.
+pub fn input_devices() -> Result<Vec<(String, String)>, String> {
+    Err(format!(
+        "Reading the keyboards and mice is not built for {} yet.",
+        system()
+    ))
+}
+
+/// The game controllers, which are not built here.
+pub mod controllers {
+    use serde_json::Value;
+
+    pub fn list() -> Result<Vec<Value>, String> {
+        Err(not_built())
+    }
+
+    pub fn watch(_on: bool) -> Result<(), String> {
+        Err(not_built())
+    }
+
+    pub fn rumble(_controller: String, _strong: f64, _weak: f64, _ms: u32) -> Result<(), String> {
+        Err(not_built())
+    }
+
+    /// No rumble runs, so none stops.
+    pub fn stop_rumbles() {}
+
+    fn not_built() -> String {
+        format!(
+            "Game controllers are not built for {} yet.",
             super::system()
         )
     }

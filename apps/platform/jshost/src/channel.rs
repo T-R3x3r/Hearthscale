@@ -318,6 +318,55 @@ fn captured(source: &str) -> Result<Sensor, String> {
     }
 }
 
+/// The watched sensor a method reads, watches or unwatches by its first
+/// word.
+fn watched(method: &str) -> Sensor {
+    match method.split('.').next() {
+        Some("controllers") => Sensor::Controller,
+        Some("system") => Sensor::System,
+        _ => Sensor::Context,
+    }
+}
+
+/// The longest rumble one call asks for.
+const RUMBLE_MOST_MS: u64 = 10_000;
+
+/// A rumble's arguments as the window takes them: the controller, a motor
+/// or both, each from 0 to 1, and how long, in milliseconds. A motor the
+/// call does not name stays still.
+fn rumble_args(params: &Value) -> Result<Map<String, Value>, String> {
+    let controller = params
+        .get("controller")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .ok_or("\"controller\" is the id of a controller, as list names it")?;
+    let motor = |name: &str| match params.get(name) {
+        None => Ok(None),
+        Some(value) => value
+            .as_f64()
+            .filter(|v| (0.0..=1.0).contains(v))
+            .map(Some)
+            .ok_or(format!("\"{name}\" is a number from 0 to 1")),
+    };
+    let (strong, weak) = (motor("strong")?, motor("weak")?);
+    if strong.is_none() && weak.is_none() {
+        return Err("a rumble names \"strong\", \"weak\" or both".into());
+    }
+    let ms = params
+        .get("ms")
+        .and_then(Value::as_u64)
+        .filter(|ms| (1..=RUMBLE_MOST_MS).contains(ms))
+        .ok_or(format!(
+            "\"ms\" is a whole number of milliseconds from 1 to {RUMBLE_MOST_MS}"
+        ))?;
+    Ok(Map::from_iter([
+        ("controller".to_string(), json!(controller)),
+        ("strong".to_string(), json!(strong.unwrap_or(0.0))),
+        ("weak".to_string(), json!(weak.unwrap_or(0.0))),
+        ("ms".to_string(), json!(ms)),
+    ]))
+}
+
 fn app_owner(app: &str) -> AssetOwner {
     AssetOwner {
         kind: AssetOwnerKind::App,
@@ -993,24 +1042,36 @@ impl Hosts {
                     .stop_capture(app, str_of(&params, "capture")?)
                     .await
             }
-            "desktop.context" => {
-                needs(manifest, Uses::DesktopContext)?;
+            "desktop.context" | "controllers.list" | "system.state" => {
+                let sensor = watched(method);
+                needs(manifest, Uses::of_sensor(sensor))?;
                 deps.sensors
-                    .context(app)
+                    .read(app, sensor)
                     .await
                     .map_err(|words| denied(&words))
             }
-            "desktop.watch" => {
-                needs(manifest, Uses::DesktopContext)?;
+            "desktop.watch" | "controllers.watch" | "system.watch" => {
+                let sensor = watched(method);
+                needs(manifest, Uses::of_sensor(sensor))?;
                 deps.sensors
-                    .watch(app)
+                    .watch(app, sensor)
                     .await
                     .map_err(|words| denied(&words))?;
                 Ok(Value::Null)
             }
-            "desktop.unwatch" => {
-                needs(manifest, Uses::DesktopContext)?;
-                Ok(Value::Bool(deps.sensors.unwatch(app).await))
+            "desktop.unwatch" | "controllers.unwatch" | "system.unwatch" => {
+                let sensor = watched(method);
+                needs(manifest, Uses::of_sensor(sensor))?;
+                Ok(Value::Bool(deps.sensors.unwatch(app, sensor).await))
+            }
+            "controllers.rumble" => {
+                needs(manifest, Uses::InputController)?;
+                let args = rumble_args(&params)?;
+                deps.sensors
+                    .act(app, SensorOp::Rumble, args)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(Value::Null)
             }
             "desktop.type" | "desktop.paste" | "desktop.keys" => {
                 needs(manifest, Uses::DesktopActions)?;

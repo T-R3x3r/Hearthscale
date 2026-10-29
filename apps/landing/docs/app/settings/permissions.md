@@ -85,9 +85,15 @@ common harmless commands run and the rest go to review.
 3. Choose the apps and **Read only** or **Read and write**.
 4. Choose **Grant access**.
 
-Access is grouped by app. Files, websites, tools, the terminal and starting
-conversations in other apps have separate grants. Use **Filter access** to
-find one and remove it when no longer needed.
+Access is grouped by app. Files, websites, tools, the terminal, devices and
+starting conversations in other apps have separate grants. Use **Filter
+access** to find one and remove it when no longer needed.
+
+An app's screen that opens a HID or USB device or a serial port asks you to
+pick one on a card, at every permission level. The card lists only the
+devices the app names when you enable it, never a keyboard, a mouse, a
+security key or a drive. The device you pick stays the app's, under
+**Devices**, until you revoke it.
 
 An app's settings shows the same grants and **Revoke every permission of this
 app**. Revoking makes the app ask again when it needs access.

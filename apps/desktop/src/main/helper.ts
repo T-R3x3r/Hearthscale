@@ -4,7 +4,10 @@
  * that start, end and come to the front, a device another program uses,
  * devices connected and removed, and the sound of one program. This
  * process starts it and talks to it over its standard streams, one JSON
- * object per line. The first line names the protocol, and a helper of
+ * object per line. It also reads the game controllers, also while another
+ * program has the focus, sends each change of them while they are
+ * watched, and rumbles them; and while the media keys are watched it
+ * reports play/pause, next track, previous track and stop going down. The first line names the protocol, and a helper of
  * another protocol is refused; the first request names Hearthscale's own
  * programs, which no watch, list or capture of the helper reaches. A
  * `watch` request names everything the triggers hear, in place of the
@@ -20,7 +23,10 @@ import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
+  Controller,
+  ControllerChange,
   DeviceFilter,
+  MediaKey,
   DeviceFire,
   HotkeyFire,
   InUseDevice,
@@ -30,7 +36,7 @@ import type {
 } from '@hearthscale/contract';
 
 /** The protocol this client speaks. */
-const PROTOCOL = 2;
+const PROTOCOL = 4;
 
 /** How long a started helper has to name its protocol. */
 const HELLO_MS = 10_000;
@@ -83,13 +89,20 @@ export interface SoundEars {
 }
 
 type Answer =
-  { refused: Refused } | { programs: SoundProgram[] } | { ok: true } | { error: string };
+  | { refused: Refused }
+  | { programs: SoundProgram[] }
+  | { controllers: Controller[] }
+  | { devices: { vendorId: string; productId: string }[] }
+  | { ok: true }
+  | { error: string };
 
 type HelperLine =
   | { event: 'hello'; protocol: number }
   | { event: 'fired'; watch: string; data: HelperFire }
   | { event: 'sound'; capture: string; pcm: string }
   | { event: 'sound-ended'; capture: string; reason: string }
+  | { event: 'controller'; change: ControllerChange }
+  | { event: 'media-key'; key: MediaKey }
   | ({ id: number | null } & Answer);
 
 function refuseAll(watches: HelperWatch[], reason: string): Refused {
@@ -112,6 +125,14 @@ export class Helper {
   private stopped = false;
   private watchEars: WatchEars | null = null;
   private soundEars: SoundEars | null = null;
+  /** Whether the controllers' changes are watched, which a helper that
+   *  starts again hears again. */
+  private controllersWatched = false;
+  private controllerEars: ((change: ControllerChange) => void) | null = null;
+  /** Whether the media keys are watched, which a helper that starts again
+   *  hears again. */
+  private mediaWatched = false;
+  private mediaEars: ((key: MediaKey) => void) | null = null;
 
   constructor(
     /** The helper's program. */
@@ -129,6 +150,58 @@ export class Helper {
 
   hearSound(ears: SoundEars): void {
     this.soundEars = ears;
+  }
+
+  /** Hears each change of a controller while they are watched. */
+  hearControllers(ears: (change: ControllerChange) => void): void {
+    this.controllerEars = ears;
+  }
+
+  /** The vendor's and the product's ids of every keyboard and mouse
+   *  present, four lowercase hex digits each. */
+  async inputDevices(): Promise<{ vendorId: string; productId: string }[]> {
+    const answer = await this.ask({ request: 'input-devices' });
+    if ('error' in answer) throw new Error(answer.error);
+    if (!('devices' in answer)) throw new Error('The helper did not list the devices.');
+    return answer.devices;
+  }
+
+  /** The game controllers connected now, each with its state. */
+  async controllers(): Promise<Controller[]> {
+    const answer = await this.ask({ request: 'controllers' });
+    if ('error' in answer) throw new Error(answer.error);
+    if (!('controllers' in answer)) throw new Error('The helper did not list the controllers.');
+    return answer.controllers;
+  }
+
+  /** Sends each change of a controller from now on, or no more. */
+  async watchControllers(on: boolean): Promise<void> {
+    this.controllersWatched = on;
+    const answer = await this.ask({ request: 'controllers-watch', on });
+    if ('error' in answer) throw new Error(answer.error);
+  }
+
+  /** Stops every rumble that runs. */
+  async stopRumbles(): Promise<void> {
+    await this.ask({ request: 'rumble-stop' });
+  }
+
+  /** Hears each media key that goes down while they are watched. */
+  hearMediaKeys(ears: (key: MediaKey) => void): void {
+    this.mediaEars = ears;
+  }
+
+  /** Reports the media keys from now on, or no more. */
+  async watchMediaKeys(on: boolean): Promise<void> {
+    this.mediaWatched = on;
+    const answer = await this.ask({ request: 'media-keys', on });
+    if ('error' in answer) throw new Error(answer.error);
+  }
+
+  /** Runs a controller's motors, each from 0 to 1, for `ms` milliseconds. */
+  async rumble(controller: string, strong: number, weak: number, ms: number): Promise<void> {
+    const answer = await this.ask({ request: 'rumble', controller, strong, weak, ms });
+    if ('error' in answer) throw new Error(answer.error);
   }
 
   /** Hears the watches in place of the last ones; answers the refused. */
@@ -227,6 +300,12 @@ export class Helper {
         case 'sound-ended':
           if (this.sounds.delete(line.capture)) this.soundEars?.ended(line.capture, line.reason);
           return;
+        case 'controller':
+          if (this.controllersWatched) this.controllerEars?.(line.change);
+          return;
+        case 'media-key':
+          if (this.mediaWatched) this.mediaEars?.(line.key);
+          return;
         case 'hello':
           break;
       }
@@ -245,6 +324,16 @@ export class Helper {
       named();
       if (again && this.watches.length > 0) {
         void this.watched(this.watches).then((refused) => this.watchEars?.changed(refused));
+      }
+      if (again && this.mediaWatched) {
+        void this.watchMediaKeys(true).catch((e: unknown) =>
+          console.error('helper: the media keys are not watched again', e),
+        );
+      }
+      if (again && this.controllersWatched) {
+        void this.watchControllers(true).catch((e: unknown) =>
+          console.error('helper: the controllers are not watched again', e),
+        );
       }
     });
     let ended = false;

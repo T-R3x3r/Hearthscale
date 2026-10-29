@@ -96,6 +96,27 @@ fn heard(watches: &[ProgramWatch], event: ProgramEvent, program: &str) {
     }
 }
 
+/// Whether a process or one it started, or one they started in turn, is
+/// one of Hearthscale's own programs, as the process list tells it now;
+/// none when the list cannot be read.
+pub fn tree_holds_own(root: u32) -> Option<bool> {
+    let processes = processes()?;
+    let mut tree = vec![root];
+    let mut at = 0;
+    while let Some(&parent) = tree.get(at) {
+        at += 1;
+        for (&pid, process) in &processes {
+            if process.parent == parent && pid != parent && !tree.contains(&pid) {
+                tree.push(pid);
+            }
+        }
+    }
+    Some(
+        tree.into_iter()
+            .any(|pid| program_path(pid).is_some_and(|path| is_own(&path))),
+    )
+}
+
 /// The processes running now, by id.
 fn processes() -> Option<HashMap<u32, Process>> {
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;

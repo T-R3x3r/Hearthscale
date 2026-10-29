@@ -1,7 +1,9 @@
 //! The routes of the sensors: the state and the log every window reads,
 //! the switch a window sets, and what the window that serves sends: its
 //! computer's report, its answers, the parts of its captures and the
-//! changes of the desktop. A view reaches none of them.
+//! changes of the desktop, the game controllers and the computer's state,
+//! and the media keys.
+//! A view reaches none of them.
 
 use std::sync::Arc;
 
@@ -12,7 +14,10 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
-use contract::sensors::{CaptureChunk, ComputerReport, DesktopContext, SensorAnswer};
+use contract::sensors::{
+    CaptureChunk, ComputerReport, ControllerChange, DesktopContext, MediaKeyPress, Sensor,
+    SensorAnswer, SystemState,
+};
 use contract::surface::ErrorCode;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -140,24 +145,60 @@ async fn chunk(
     }
 }
 
+/// A change of a watched sensor, or another of its events, from the
+/// window that serves it.
+fn change<T: DeserializeOwned + serde::Serialize>(
+    sensors: &Sensors,
+    caller: &Caller,
+    sensor: Sensor,
+    event: &str,
+    body: &Bytes,
+) -> Response {
+    if let Some(refusal) = view_refusal(caller) {
+        return refusal;
+    }
+    match parsed::<T>(body) {
+        Ok(change) if sensors.changed_on(&caller.attachment.id, sensor, event, &change) => {
+            Json(json!({ "taken": true })).into_response()
+        }
+        Ok(_) => refused(
+            ErrorCode::NotFound,
+            format!("no app watches {} on this window", sensor.as_str()),
+        ),
+        Err(words) => refused(ErrorCode::Invalid, words),
+    }
+}
+
 async fn context(
     State(sensors): State<Arc<Sensors>>,
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Response {
-    if let Some(refusal) = view_refusal(&caller) {
-        return refusal;
-    }
-    match parsed::<DesktopContext>(&body) {
-        Ok(context) if sensors.context_changed(&caller.attachment.id, &context) => {
-            Json(json!({ "taken": true })).into_response()
-        }
-        Ok(_) => refused(
-            ErrorCode::NotFound,
-            "no app watches the desktop on this window",
-        ),
-        Err(words) => refused(ErrorCode::Invalid, words),
-    }
+    change::<DesktopContext>(&sensors, &caller, Sensor::Context, "change", &body)
+}
+
+async fn controllers(
+    State(sensors): State<Arc<Sensors>>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    change::<ControllerChange>(&sensors, &caller, Sensor::Controller, "change", &body)
+}
+
+async fn system(
+    State(sensors): State<Arc<Sensors>>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    change::<SystemState>(&sensors, &caller, Sensor::System, "change", &body)
+}
+
+async fn media_key(
+    State(sensors): State<Arc<Sensors>>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    change::<MediaKeyPress>(&sensors, &caller, Sensor::System, "media-key", &body)
 }
 
 pub fn routes(sensors: Arc<Sensors>) -> Router {
@@ -172,5 +213,8 @@ pub fn routes(sensors: Arc<Sensors>) -> Router {
             post(chunk).layer(DefaultBodyLimit::max(CHUNK_BYTES)),
         )
         .route("/sensors/context", post(context))
+        .route("/sensors/controllers", post(controllers))
+        .route("/sensors/system", post(system))
+        .route("/sensors/media-keys", post(media_key))
         .with_state(sensors)
 }

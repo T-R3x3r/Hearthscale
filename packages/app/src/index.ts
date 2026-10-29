@@ -27,6 +27,8 @@ import type {
   CompletionRequest,
   CompletionStop,
   Content,
+  Controller,
+  ControllerChange,
   DbChange,
   DbParams,
   DesktopContext,
@@ -35,6 +37,7 @@ import type {
   FetchAnswer,
   FetchParams,
   FolderFire,
+  MediaKeyPress,
   HostSlot,
   HostSlotKind,
   HostSlotNotification,
@@ -79,6 +82,7 @@ import type {
   SurfaceOp,
   SurfaceResult,
   SystemFire,
+  SystemState,
   TerminalFrame,
   TerminalSnapshot,
   TokenLogprob,
@@ -114,12 +118,15 @@ export type {
   CompletionRequest,
   CompletionStop,
   Content,
+  Controller,
+  ControllerChange,
   DesktopContext,
   DeviceFire,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
   FolderFire,
+  MediaKeyPress,
   HostSlot,
   HostSlotKind,
   HostSlotNotification,
@@ -166,6 +173,7 @@ export type {
   SurfaceOp,
   SurfaceResult,
   SystemFire,
+  SystemState,
   TerminalFrame,
   TerminalSnapshot,
   TokenLogprob,
@@ -517,6 +525,34 @@ export interface AppContext {
     /** Presses each combination in turn, such as `ctrl+a` or `enter`: a
      *  key with `ctrl`, `shift`, `alt` or `meta` before it. */
     keys?(keys: string[]): Promise<void>;
+  };
+  /** With `input.controller`: the person's game controllers, read also
+   *  while another program has the focus. The first hook of `change`
+   *  watches them, which keeps the backend up, and the last one that goes
+   *  ends the watch; a watch that ends or cannot start says why on
+   *  `ended`. */
+  controllers?: {
+    list(): Promise<Controller[]>;
+    /** Runs a controller's strong and weak motors, each from 0 to 1, for
+     *  `ms` milliseconds, up to 10000, in place of its last rumble. A
+     *  motor the call does not name stays still. */
+    rumble(
+      controller: string,
+      rumble: { strong?: number; weak?: number; ms: number },
+    ): Promise<void>;
+    on(event: 'change', fn: (change: ControllerChange) => void): () => void;
+    on(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
+  };
+  /** With `system.state`: the state of the person's computer. The first
+   *  hook of `change` or `mediaKey` watches it, which keeps the backend
+   *  up; `change` hears each change but the idle time's, and `mediaKey`
+   *  each media key the person presses, which still reaches the program it
+   *  is meant for. The last hook that goes ends the watch. */
+  system?: {
+    state(): Promise<SystemState>;
+    on(event: 'change', fn: (state: SystemState) => void): () => void;
+    on(event: 'mediaKey', fn: (press: MediaKeyPress) => void): () => void;
+    on(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
   };
   /** With `desktop.overlay`: one note of the app over the person's other
    *  programs, which never takes the focus. A note shown replaces the

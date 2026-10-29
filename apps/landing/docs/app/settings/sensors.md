@@ -7,14 +7,19 @@ Some apps use your computer's sensors or act on other programs. Each app names w
 
 ## What an app can use {#what-apps-use}
 
-| Sensor or action         | What the app gets                                                                      |
-| ------------------------ | -------------------------------------------------------------------------------------- |
-| Microphone               | What your microphone hears, also while you work in other windows.                      |
-| Sound the computer plays | The sound of other programs, such as a call.                                           |
-| Screen                   | Pictures of your main screen, or of a part of it.                                      |
-| What other programs show | The program and the window in front, the selected text, the clipboard and the pointer. |
-| Typing into other apps   | It types, pastes or presses keys in the program in front.                              |
-| Notes over other apps    | It shows a short note on top of your other windows, with the app's name on it.         |
+| Sensor or action         | What the app gets                                                                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Microphone               | What your microphone hears, also while you work in other windows.                                                                                                           |
+| Sound the computer plays | The sound of other programs, such as a call.                                                                                                                                |
+| Sound of other apps      | The sound of one program you name and the programs it started, such as a call program.                                                                                      |
+| Screen                   | Pictures of one of your screens, or of a part of it.                                                                                                                        |
+| Windows of other apps    | Pictures of one window of another program, until it closes.                                                                                                                 |
+| Camera                   | Pictures from your camera.                                                                                                                                                  |
+| What other programs show | The program and the window in front, the selected text, the clipboard and the pointer.                                                                                      |
+| Typing into other apps   | It types, pastes or presses keys in the program in front.                                                                                                                   |
+| Notes over other apps    | It shows a short note on top of your other windows, with the app's name on it.                                                                                              |
+| Game controllers         | The buttons, sticks and triggers of your controllers, also while you play elsewhere, and their rumble.                                                                      |
+| State of the computer    | Whether you use the computer or locked it, the power and battery, the network, the screens, the colour scheme, and the media keys you press, which still reach your player. |
 
 ## See what runs now {#in-use}
 
@@ -30,13 +35,13 @@ Switch on **Stop all sensors and actions**, or select **Stop all sensors and act
 
 Settings lists each computer that has a Hearthscale window open, with **Available**, **Partly available** or **Not available** for each sensor. Move the pointer onto the question mark to see why a sensor is not available, or which part of it is not. The computer whose window was last in front serves every request.
 
-| System  | What is not available                                                                                                                   |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux   | On Wayland, the screen, the program in front, typing into other apps and notes over them.                                               |
-| Windows | The sound the computer plays and typing into other apps. Of what other programs show, only the clipboard and the pointer are available. |
-| macOS   | The sound the computer plays and typing into other apps. Of what other programs show, only the clipboard and the pointer are available. |
+| System  | What is not available                                                                                                                                                                                                                                   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux   | Game controllers and the sound of other apps. On Wayland, the screen, windows of other apps, the program in front, typing into other apps and notes over them. Of the state of the computer, the lock, the power and the media keys.                    |
+| Windows | Typing into other apps. Of what other programs show, only the clipboard and the pointer are available.                                                                                                                                                  |
+| macOS   | Game controllers, the sound the computer plays, the sound of other apps, windows of other apps and typing into other apps. Of what other programs show, only the clipboard and the pointer are available. Of the state of the computer, the media keys. |
 
-On Linux, the sound the computer plays comes from the monitor device of PulseAudio or PipeWire. On macOS, the microphone and the screen also need Hearthscale's permission in **Privacy & Security**.
+On Linux, the sound the computer plays comes from the monitor device of PulseAudio or PipeWire. On macOS, the microphone, the screen and the camera also need Hearthscale's permission in **Privacy & Security**. The sound of other apps needs Windows 10 version 2004 or later, and no app hears a program that runs Hearthscale or one of its parts.
 
 ## The log {#log}
 

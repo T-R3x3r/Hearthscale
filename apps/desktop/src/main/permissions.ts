@@ -6,20 +6,35 @@
  * (`media`, which `getDisplayMedia` asks for too) and the clipboard for
  * its copy and the terminal's paste. A view, on its app's origin
  * `hs-view://<app>.view`, gets the capabilities its app's manifest
- * declares in `permissions`, and no other. Every other page and frame gets
- * none: a note's window, a view's proxy, a page a view frames. An app's
- * web pages run on partitions of their own, which `web-surfaces.ts`
- * holds.
+ * declares in `permissions`, and no other: a family of devices only where
+ * the manifest names it, MIDI's system exclusive messages only where it
+ * names `sysex`. A view's passed serial check is heard, since the pick of
+ * a port that follows it names no frame (`devices.ts`). Every other page
+ * and frame gets none: a note's window, a view's proxy, a page a view
+ * frames. An app's web pages run on partitions of their own, which
+ * `web-surfaces.ts` holds.
  */
 import type { Session, WebContents } from 'electron';
-import type { ViewPermission } from '@hearthscale/contract';
+import { permissionWord, type ViewPermission } from '@hearthscale/contract';
 import { viewAppOf } from './view-network.ts';
 
 /** What the shell's own page asks Chromium for. */
 const SHELL = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write']);
 
+/** The family of devices each of Chromium's device permissions opens. */
+const FAMILIES: Record<string, string> = {
+  hid: 'device.hid',
+  usb: 'device.usb',
+  serial: 'device.serial',
+  midi: 'device.midi',
+  midiSysex: 'device.midi',
+};
+
+/** A capability a page asks Chromium for, as the manifest names it. */
+type Asked = Extract<ViewPermission, string>;
+
 /** What a page asks Chromium for, as the manifest names it. */
-export function asked(permission: string, media: readonly string[]): ViewPermission[] | null {
+export function asked(permission: string, media: readonly string[]): Asked[] | null {
   if (permission === 'geolocation') return ['geolocation'];
   if (permission === 'clipboard-sanitized-write') return ['clipboard-write'];
   if (permission !== 'media') return null;
@@ -29,13 +44,27 @@ export function asked(permission: string, media: readonly string[]): ViewPermiss
   return wanted.length === media.length && wanted.length > 0 ? wanted : null;
 }
 
+/** Whether a manifest declares the family of devices a permission opens,
+ *  and for `midiSysex` the system exclusive messages; null for a
+ *  permission of no family. */
+function declaresFamily(permission: string, declared: readonly ViewPermission[]): boolean | null {
+  const family = FAMILIES[permission];
+  if (family === undefined) return null;
+  const held = declared.find((p) => permissionWord(p) === family);
+  if (held === undefined) return false;
+  if (permission !== 'midiSysex') return true;
+  return typeof held !== 'string' && 'device.midi' in held && held['device.midi'].sysex === true;
+}
+
 /** Holds the requests and checks of the default session's pages to what
  *  each may use. `declared` answers the capabilities an app's manifest
- *  declares for its views. */
+ *  declares for its views; `heard` hears each family's check a view
+ *  passed. */
 export function holdPermissions(
   session: Session,
   shell: WebContents,
   declared: (app: string) => readonly ViewPermission[],
+  heard: (permission: string, app: string) => void,
 ): void {
   /** Whether an origin is the shell document's own, which Chromium also
    *  names for a check of the shell's page that no frame makes: the dev
@@ -58,8 +87,14 @@ export function holdPermissions(
     if (contents !== shell) return false;
     if (frame.main || ownOrigin(frame.origin)) return SHELL.has(permission);
     const app = viewAppOf(frame.origin);
+    if (app === null) return false;
+    const family = declaresFamily(permission, declared(app));
+    if (family !== null) {
+      if (family) heard(permission, app);
+      return family;
+    }
     const wanted = asked(permission, media);
-    return app !== null && wanted !== null && wanted.every((p) => declared(app).includes(p));
+    return wanted !== null && wanted.every((p) => declared(app).includes(p));
   };
   session.setPermissionRequestHandler((contents, permission, callback, details) => {
     const media = 'mediaTypes' in details ? (details.mediaTypes ?? []) : [];

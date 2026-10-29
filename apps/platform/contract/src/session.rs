@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
+use crate::app::DeviceFamily;
 use crate::authority::{Grant, PermissionLevel, Right};
 use crate::harness::SpentTokens;
 use crate::manifest::ChatIconRole;
@@ -53,6 +54,10 @@ pub enum CoreAskKind {
     /// A model a backend asks a Hearthscale Server to install for it.
     #[serde(rename = "model.install")]
     ModelInstall,
+    /// A device for an app's view, which the person picks among the ones
+    /// the options offer.
+    #[serde(rename = "device")]
+    Device,
 }
 
 /// An app's own question kind, `app:<id>/<kind>`.
@@ -191,6 +196,8 @@ pub struct AskFacts {
     /// installs the model once the person there approves; none for this
     /// computer's own.
     pub server: Option<String>,
+    /// On a `device` card: the family of the devices its options offer.
+    pub family: Option<DeviceFamily>,
 }
 
 #[skip_serializing_none]

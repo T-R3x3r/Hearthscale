@@ -246,6 +246,8 @@ export const KeyboardGlyph = remix('keyboard', 'keyboard-box-fill');
 export const PackageGlyph = remix('package', 'box-3-fill');
 /** Provider integration. @category Icons */
 export const PlugGlyph = remix('plug', 'plug-fill');
+/** A device the person picked for an app. @category Icons */
+export const DeviceGlyph = remix('device', 'usb-line');
 /** Schedules. @category Icons */
 export const ClockGlyph = remix('clock', 'time-line');
 /** A read: an eye. @category Icons */

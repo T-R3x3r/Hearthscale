@@ -1,6 +1,6 @@
 /**
  * Durable grants grouped by the app that holds them, in words: Local
- * files, Websites, Connectors, Accounts, Terminals, and Other for any
+ * files, Websites, Connectors, Accounts, Terminals, Devices, and Other for any
  * right with no home of its own, so no grant can vanish from the surface.
  * Readers are listed apart. Without `app` every holder is a card with a summary, its
  * permission level and a collapse, under a filter; with it, one app's
@@ -18,6 +18,7 @@ import {
   Button,
   ChevronDownGlyph,
   ChevronRightGlyph,
+  DeviceGlyph,
   DocGlyph,
   FolderGlyph,
   GlobeGlyph,
@@ -45,7 +46,7 @@ import { LevelRow } from './LevelRow.tsx';
 
 const ROWS_SHOWN = 8;
 
-type Kind = 'local' | 'sites' | 'connectors' | 'accounts' | 'terminals' | 'other';
+type Kind = 'local' | 'sites' | 'connectors' | 'accounts' | 'terminals' | 'devices' | 'other';
 
 const KINDS: { kind: Kind; caption: string }[] = [
   { kind: 'local', caption: 'Local files' },
@@ -53,6 +54,7 @@ const KINDS: { kind: Kind; caption: string }[] = [
   { kind: 'connectors', caption: 'Connectors' },
   { kind: 'accounts', caption: 'Accounts' },
   { kind: 'terminals', caption: 'Terminals' },
+  { kind: 'devices', caption: 'Devices' },
   { kind: 'other', caption: 'Other' },
 ];
 
@@ -69,6 +71,8 @@ function kindOf(grant: Grant): Kind {
       return 'accounts';
     case 'terminal':
       return 'terminals';
+    case 'device':
+      return 'devices';
     default:
       return 'other';
   }
@@ -157,6 +161,10 @@ export function grantWords(
         machine: false,
         right: 'Reads them for every app',
       };
+    // The grant of a device the person picked holds the device's name as
+    // its label.
+    case 'device':
+      return { subject: grant.label, machine: false, right: 'Its views may open it' };
   }
 }
 
@@ -202,6 +210,8 @@ function markOf(grant: Grant): ReactNode {
       return <PlugGlyph size={14} />;
     case 'accounts':
       return <PersonGlyph size={14} />;
+    case 'devices':
+      return <DeviceGlyph size={14} />;
     case 'other':
       return <ShieldGlyph size={14} />;
   }
@@ -411,6 +421,7 @@ export function GrantGroups({
             count('sites', 'website', 'websites'),
             count('connectors', 'connector', 'connectors'),
             count('terminals', 'terminal', 'terminals'),
+            count('devices', 'device', 'devices'),
             count('other', 'other right', 'other rights'),
           ].filter(Boolean);
           return (

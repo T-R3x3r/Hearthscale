@@ -53,14 +53,67 @@ const USES_WORDS: Record<Uses, string> = {
   'desktop.context': 'Reads which program is in front, the selected text and the clipboard',
   'desktop.actions': 'Types into other apps',
   'desktop.overlay': 'Shows notes over your other apps',
+  'input.controller':
+    'Reads your game controllers, also while you use other apps, and makes them rumble',
+  'system.state':
+    'Reads whether you use the computer and its lock, power, network, screens and colours, and hears your media keys',
 };
 
-const PERMISSION_WORDS: Record<ViewPermission, string> = {
+const PERMISSION_WORDS: Record<Extract<ViewPermission, string>, string> = {
   camera: 'Uses your camera',
   microphone: 'Uses your microphone',
   geolocation: 'Reads where you are',
   'clipboard-write': 'Writes to your clipboard',
 };
+
+/** The devices of each family a view opens, as a line names them. */
+const DEVICE_WORDS: Record<string, string> = {
+  'device.hid': 'Opens the HID devices you pick',
+  'device.usb': 'Opens the USB devices you pick',
+  'device.serial': 'Opens the serial ports you pick',
+  'device.bluetooth': 'Connects to the Bluetooth devices you pick',
+};
+
+/** A filter's field and its value as a line names them. */
+const FILTER_WORDS: Record<string, (value: string) => string> = {
+  vendorId: (v) => `vendor ${v}`,
+  productId: (v) => `product ${v}`,
+  usagePage: (v) => `usage page ${v}`,
+  usage: (v) => `usage ${v}`,
+  classCode: (v) => `class ${v}`,
+  usbVendorId: (v) => `vendor ${v}`,
+  usbProductId: (v) => `product ${v}`,
+  services: (v) => `the ${noun('service', v.split('/'))} ${listed(v.split('/'))}`,
+  namePrefix: (v) => `a name that starts with "${decodeURIComponent(v)}"`,
+};
+
+/** The devices a filter of a consent fact names, in words. */
+function filterLine(filter: string): string {
+  return filter
+    .split('+')
+    .map((field) => {
+      const at = field.indexOf('=');
+      const name = field.slice(0, at);
+      return FILTER_WORDS[name]?.(field.slice(at + 1)) ?? field;
+    })
+    .join(' with ');
+}
+
+/** The words of a device permission's fact, after `permission:`; none
+ *  for a permission that is a word. */
+function deviceLine(fact: string): string | null {
+  const cut = fact.indexOf(':');
+  const word = cut === -1 ? fact : fact.slice(0, cut);
+  const rest = cut === -1 ? '' : fact.slice(cut + 1);
+  if (word === 'device.midi') {
+    return rest === 'sysex'
+      ? 'Uses your MIDI devices, with the messages that change their settings and firmware'
+      : 'Uses your MIDI devices';
+  }
+  const family = DEVICE_WORDS[word];
+  if (!family) return null;
+  return `${family} that have ${either(rest.split(',').map(filterLine))}`;
+}
 
 const ROOT_WORDS: Record<AgentRoot, string> = {
   home: 'Reads your home folder',
@@ -169,6 +222,10 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   for (const url of values('mcp-sign-in')) lines.push(`Signs you in at ${url}`);
   if (values('lifetime').includes('service')) lines.push('Keeps running in the background');
   lines.push(...inOrder(PERMISSION_WORDS, values('permission')));
+  for (const fact of values('permission')) {
+    const line = deviceLine(fact);
+    if (line) lines.push(line);
+  }
 
   // The default agent's facts stand bare, a named agent's under
   // `agent:<name>:`.

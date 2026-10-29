@@ -4,6 +4,7 @@ import { app, nativeImage, systemPreferences } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { regionTag, unbuiltDesktop, type Platform } from '../platform.ts';
 import { killGroup } from '../process-group.ts';
+import { battery } from './battery.ts';
 
 const UNBUILT = unbuiltDesktop('macOS');
 
@@ -61,10 +62,11 @@ export const platform: Platform = {
           ? 'macOS Privacy & Security settings do not let Hearthscale use the microphone.'
           : null;
       case 'screen':
-      case 'window':
         return denied('screen')
           ? 'macOS Privacy & Security settings do not let Hearthscale record the screen.'
           : null;
+      case 'window':
+        return 'Capturing one window is not built for macOS yet: the client cannot tell the program of a window there, which keeps Hearthscale’s own windows out.';
       case 'camera':
         return denied('camera')
           ? 'macOS Privacy & Security settings do not let Hearthscale use the camera.'
@@ -75,9 +77,14 @@ export const platform: Platform = {
         return 'Hearing the sound of one program is not built for macOS yet.';
       case 'overlay':
         return null;
+      case 'controller':
+        return 'Game controllers are not built for macOS yet.';
+      case 'media-keys':
+        return 'Hearing the media keys is not built for macOS yet.';
     }
   },
   systemEventReason: () => null,
+  battery,
   selection: () => '',
   regionLocale() {
     const first = systemPreferences.getUserDefault('AppleFirstWeekday', 'dictionary') as

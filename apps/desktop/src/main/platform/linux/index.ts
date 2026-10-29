@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, release } from 'node:os';
 import { dirname, join } from 'node:path';
 import { app, clipboard } from 'electron';
@@ -21,6 +21,10 @@ function execArgument(path: string): string {
   const quoted = path.replace(/(["`$\\])/g, '\\$1').replace(/\\/g, '\\\\');
   return `"${quoted.replace(/%/g, '%%')}"`;
 }
+
+/** The folder where the kernel lists the power supplies, a battery
+ *  among them. */
+const POWER_SUPPLY = '/sys/class/power_supply';
 
 let desktop: Desktop | null = null;
 
@@ -65,6 +69,8 @@ export const platform: Platform = {
   senseReason(sense) {
     if (sense === 'program-sound')
       return 'Hearing the sound of one program is not built for Linux yet.';
+    if (sense === 'controller') return 'Game controllers are not built for Linux yet.';
+    if (sense === 'media-keys') return 'Hearing the media keys is not built for Linux yet.';
     if (!onWayland()) return null;
     switch (sense) {
       case 'screen':
@@ -88,6 +94,19 @@ export const platform: Platform = {
       default:
         return null;
     }
+  },
+  async battery() {
+    const supplies = await readdir(POWER_SUPPLY).catch(() => []);
+    for (const supply of supplies) {
+      const kind = await readFile(join(POWER_SUPPLY, supply, 'type'), 'utf8').catch(() => '');
+      if (kind.trim() !== 'Battery') continue;
+      const capacity = await readFile(join(POWER_SUPPLY, supply, 'capacity'), 'utf8').catch(
+        () => '',
+      );
+      const percent = Number(capacity.trim());
+      if (capacity.trim() !== '' && Number.isFinite(percent)) return percent / 100;
+    }
+    return null;
   },
   selection: () => clipboard.readText('selection'),
   // The locale of LC_TIME and LANG states the first day and the hour cycle.

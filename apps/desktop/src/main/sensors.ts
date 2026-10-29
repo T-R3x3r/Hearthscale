@@ -2,8 +2,9 @@
  * This computer's sensors and actions as the main process serves them for
  * the platform: the computer's report, the pictures of each screen, the
  * sound of one program through the native helper, the lists of screens,
- * windows and programs, what other programs show, typing into them, and
- * the apps' notes over them. The microphone, the camera, the sound the
+ * windows and programs, what other programs show, typing into them, the
+ * apps' notes over them, the game controllers through the helper and the
+ * state of the computer. The microphone, the camera, the sound the
  * computer plays and the pictures of a window are the window page's,
  * which can open them; for the last two the page names its choice here
  * first, and the session's display media handler gives the page that
@@ -19,6 +20,9 @@ import { basename } from 'node:path';
 import {
   clipboard,
   desktopCapturer,
+  nativeTheme,
+  net,
+  powerMonitor,
   screen,
   webContents,
   type DesktopCapturerSource,
@@ -31,9 +35,11 @@ import type {
   Ability,
   CaptureDevice,
   ComputerReport,
+  ControllerChange,
   DesktopContext,
   Sensor,
   SensorRequest,
+  SystemState,
 } from '@hearthscale/contract';
 import { deviceOf, intervalOf, JPEG_QUALITY, sourceOf } from '../shared/capture.ts';
 import { loudness, RATE, voiced } from '../shared/sound.ts';
@@ -49,6 +55,8 @@ import {
 
 /** How often a watch reads the desktop again. */
 const WATCH_MS = 500;
+/** How often a watch reads the state of the computer again. */
+const SYSTEM_WATCH_MS = 1000;
 /** The most characters of a selection or the clipboard a reading carries. */
 const TEXT_MOST = 32_768;
 /** How long a paste leaves the text on the clipboard before it puts back
@@ -138,6 +146,11 @@ export class ComputerSensors {
   /** The typing that runs, by the platform's request. */
   private readonly typing = new Map<string, AbortController>();
   private watching: ReturnType<typeof setInterval> | null = null;
+  private systemWatching: ReturnType<typeof setInterval> | null = null;
+  /** The controllers' changes on their way to the platform, in order, and
+   *  whether the first of them is being sent. */
+  private readonly controllerChanges: ControllerChange[] = [];
+  private sendingChange = false;
   /** What the page's next display media request gets. */
   private display: Streams | null = null;
 
@@ -150,6 +163,14 @@ export class ComputerSensors {
      *  media handler. */
     private readonly shell: WebContents,
   ) {
+    helper.hearControllers((change) => this.controllerChanged(change));
+    helper.hearMediaKeys((key) => {
+      void this.client()
+        ?.sensors.mediaKey({ key })
+        .catch((e: unknown) => {
+          if (e instanceof ClientError && e.status === 404) this.unwatchSystem();
+        });
+    });
     helper.hearSound({
       sound: (capture, pcm) => this.programSound(capture, pcm),
       ended: (capture, reason) => {
@@ -168,6 +189,11 @@ export class ComputerSensors {
     const reason = (sense: Sense) => this.platform.senseReason(sense);
     const desktop = this.platform.desktop();
     const unread = [desktop.frontReason, desktop.selectionReason].filter((r) => r !== null);
+    const untold = [
+      this.platform.systemEventReason('lock'),
+      this.platform.systemEventReason('power'),
+      reason('media-keys'),
+    ].filter((r) => r !== null);
     return {
       name: hostname(),
       abilities: [
@@ -186,6 +212,15 @@ export class ComputerSensors {
         },
         ability('desktop.actions', desktop.typingReason),
         ability('desktop.overlay', reason('overlay')),
+        ability('input.controller', reason('controller')),
+        // The idle time, the network, the displays and the scheme are
+        // read everywhere; the reason names what is not, the media keys
+        // among it.
+        {
+          sensor: 'system.state',
+          available: true,
+          ...(untold.length > 0 && { reason: untold.join(' ') }),
+        },
       ],
     };
   }
@@ -210,11 +245,36 @@ export class ComputerSensors {
       }
       case 'context.read':
         return this.context();
-      case 'context.watch':
-        this.watch();
-        return null;
-      case 'context.unwatch':
-        this.unwatch();
+      case 'controllers.list':
+        return this.helper.controllers();
+      case 'system.read':
+        return this.systemState();
+      case 'watch':
+      case 'unwatch': {
+        const on = request.op === 'watch';
+        switch (args.sensor) {
+          case 'desktop.context':
+            if (on) this.watch();
+            else this.unwatch();
+            return null;
+          case 'input.controller':
+            await this.helper.watchControllers(on);
+            return null;
+          case 'system.state':
+            if (on) this.watchSystem();
+            else this.unwatchSystem();
+            return null;
+          default:
+            throw new Error(`${String(args.sensor)} is not watched here.`);
+        }
+      }
+      case 'rumble':
+        await this.helper.rumble(
+          String(args.controller),
+          Number(args.strong),
+          Number(args.weak),
+          Number(args.ms),
+        );
         return null;
       case 'type': {
         const text = textOf(args);
@@ -277,6 +337,10 @@ export class ComputerSensors {
       typing.abort(new Error('The person stopped all sensors and actions.'));
     }
     this.unwatch();
+    this.unwatchSystem();
+    void this.helper.watchControllers(false).catch(() => {});
+    void this.helper.stopRumbles().catch(() => {});
+    this.controllerChanges.length = 0;
     this.overlays.hideAll();
   }
 
@@ -308,6 +372,15 @@ export class ComputerSensors {
     return shown.path !== null && basename(shown.path) === basename(this.platform.serverProgram);
   }
 
+  /** The process of a window by its capture source, where the system
+   *  names it and it is not Hearthscale's own; null for every other
+   *  window, which is neither listed nor captured. */
+  private otherWindow(source: string): { pid: number; path: string | null } | null {
+    const native = nativeWindow(source);
+    const shown = native === null ? null : this.platform.desktop().windowProcess(native);
+    return shown === null || this.isOwn(shown) ? null : shown;
+  }
+
   /** The window page's next display media request gets the choice: a
    *  window of another program, or the sound the computer plays with the
    *  primary screen, which the page lets go. */
@@ -322,9 +395,10 @@ export class ComputerSensors {
     });
     const source = sources.find((s) => s.id === choice.window);
     if (!source) throw new Error('No window has this id now; devices lists the windows.');
-    const native = nativeWindow(source.id);
-    if (native !== null && this.isOwn(this.platform.desktop().windowProcess(native))) {
-      throw new Error('A window of Hearthscale is not captured.');
+    if (this.otherWindow(source.id) === null) {
+      throw new Error(
+        'This window is Hearthscale’s own, or its program cannot be told, and it is not captured.',
+      );
     }
     this.display = { video: source };
   }
@@ -360,10 +434,9 @@ export class ComputerSensors {
           thumbnailSize: { width: 0, height: 0 },
         });
         return sources.flatMap((source) => {
-          const native = nativeWindow(source.id);
-          const shown = native === null ? null : this.platform.desktop().windowProcess(native);
-          if (this.isOwn(shown)) return [];
-          const program = shown?.path ? basename(shown.path) : null;
+          const shown = this.otherWindow(source.id);
+          if (shown === null) return [];
+          const program = shown.path ? basename(shown.path) : null;
           return [{ id: source.id, name: source.name, ...(program && { program }) }];
         });
       }
@@ -538,6 +611,105 @@ export class ComputerSensors {
   private unwatch() {
     if (this.watching) clearInterval(this.watching);
     this.watching = null;
+  }
+
+  /** The state of the computer: the lock and the power source where the
+   *  system tells them, and the battery where it has one. */
+  private async systemState(): Promise<SystemState> {
+    const told = (event: 'lock' | 'power') => this.platform.systemEventReason(event) === null;
+    const battery = await this.platform.battery();
+    return {
+      idleSeconds: powerMonitor.getSystemIdleTime(),
+      ...(told('lock') && { locked: powerMonitor.getSystemIdleState(1) === 'locked' }),
+      ...(told('power') && { power: powerMonitor.isOnBatteryPower() ? 'battery' : 'ac' }),
+      ...(battery !== null && { battery }),
+      online: net.isOnline(),
+      displays: screen.getAllDisplays().map((display) => ({
+        width: display.size.width,
+        height: display.size.height,
+        scale: display.scaleFactor,
+      })),
+      theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+    };
+  }
+
+  /** Sends each change of the state of the computer until no app watches
+   *  it, and each media key that goes down where the helper hears them;
+   *  the idle time alone, which grows each second, is no change. */
+  private watchSystem() {
+    if (this.systemWatching) return;
+    if (this.platform.senseReason('media-keys') === null) {
+      void this.helper
+        .watchMediaKeys(true)
+        .catch((e: unknown) => console.error('sensors: the media keys are not heard', e));
+    }
+    let last = '';
+    this.systemWatching = setInterval(() => {
+      void this.systemState().then((now) => {
+        const { idleSeconds: _idle, ...changing } = now;
+        const json = JSON.stringify(changing);
+        if (json === last || !this.systemWatching) return;
+        last = json;
+        void this.client()
+          ?.sensors.system(now)
+          .catch((e: unknown) => {
+            if (e instanceof ClientError && e.status === 404) this.unwatchSystem();
+          });
+      });
+    }, SYSTEM_WATCH_MS);
+  }
+
+  private unwatchSystem() {
+    if (this.systemWatching) {
+      clearInterval(this.systemWatching);
+      if (this.platform.senseReason('media-keys') === null) {
+        void this.helper.watchMediaKeys(false).catch(() => {});
+      }
+    }
+    this.systemWatching = null;
+  }
+
+  /** Sends a controller's change after the ones before it; a movement
+   *  that waits takes the place of the one of that controller waiting
+   *  before it. */
+  private controllerChanged(change: ControllerChange): void {
+    const waiting = this.controllerChanges.at(-1);
+    const unsent = this.controllerChanges.length > (this.sendingChange ? 1 : 0);
+    if (
+      unsent &&
+      waiting?.event === 'input' &&
+      change.event === 'input' &&
+      waiting.controller.id === change.controller.id
+    ) {
+      this.controllerChanges[this.controllerChanges.length - 1] = change;
+    } else {
+      this.controllerChanges.push(change);
+    }
+    void this.sendChanges();
+  }
+
+  private async sendChanges(): Promise<void> {
+    if (this.sendingChange) return;
+    this.sendingChange = true;
+    try {
+      for (let next = this.controllerChanges[0]; next; next = this.controllerChanges[0]) {
+        const client = this.client();
+        if (!client) break;
+        try {
+          await client.sensors.controllers(next);
+        } catch (e) {
+          if (e instanceof ClientError && e.status === 404) {
+            this.controllerChanges.length = 0;
+            void this.helper.watchControllers(false).catch(() => {});
+            break;
+          }
+        }
+        // The stop of all sensors may have emptied the list meanwhile.
+        if (this.controllerChanges[0] === next) this.controllerChanges.shift();
+      }
+    } finally {
+      this.sendingChange = false;
+    }
   }
 
   /** Pastes through the clipboard, and puts back the text, HTML, rich text

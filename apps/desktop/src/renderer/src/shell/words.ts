@@ -95,6 +95,8 @@ export const SENSOR_TITLES: Record<Sensor, string> = {
   'desktop.context': 'What other programs show',
   'desktop.actions': 'Typing into other apps',
   'desktop.overlay': 'Notes over other apps',
+  'input.controller': 'Game controllers',
+  'system.state': 'State of the computer',
 };
 
 /** What an app does with each sensor or action, after its name. */
@@ -108,6 +110,8 @@ export const SENSOR_USES: Record<Sensor, string> = {
   'desktop.context': 'reads what other programs show',
   'desktop.actions': 'types into another app',
   'desktop.overlay': 'shows a note over your other apps',
+  'input.controller': 'reads your game controllers',
+  'system.state': 'reads the state of your computer',
 };
 
 /** Each app and what it uses now, once each: "Notes hears your

@@ -4,9 +4,11 @@
 //! the audio sessions and the camera's sensor reports (`in_use`); devices
 //! connected and removed from the configuration manager (`devices`). The
 //! sound of one program comes from the system's process loopback
-//! (`sound`). No watch hears Hearthscale's own programs, and no capture
-//! takes their sound; the `own` request names them by their paths.
+//! (`sound`), and the game controllers from XInput (`controllers`). No
+//! watch hears Hearthscale's own programs, and no capture takes their
+//! sound; the `own` request names them by their paths.
 
+pub mod controllers;
 mod devices;
 mod front;
 mod in_use;
@@ -105,6 +107,16 @@ pub fn watch(watches: Vec<Watch>) -> BTreeMap<String, String> {
     refused.extend(in_use::set(in_use));
     refused.extend(devices::set(devices));
     refused
+}
+
+/// Reports the media keys from now on, or no more.
+pub fn media_keys(on: bool) -> Result<(), String> {
+    ui::run(move || keys::media(on))
+}
+
+/// The vendor's and the product's ids of every keyboard and mouse present.
+pub fn input_devices() -> Result<Vec<(String, String)>, String> {
+    Ok(devices::input_devices())
 }
 
 /// The folder the platform places the copies of its sandbox helper in,

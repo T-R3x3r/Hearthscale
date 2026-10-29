@@ -579,12 +579,14 @@ impl Asks {
     /// Closes every open ask a grant now covers, with the grant as its
     /// answer, so the parked calls resume: an ask is covered when one of
     /// its options would grant a right the principal now holds for the
-    /// ask's tree.
+    /// ask's tree. A device card is a pick among devices, which a grant
+    /// of one of them does not answer, so it is never covered.
     fn cover_by(&self, grant: &Grant) {
         let grants = &self.options.grants;
         let covered: Vec<String> = self
             .held()
             .values()
+            .filter(|held| held.ask.kind != AskKind::Core(CoreAskKind::Device))
             .filter(|held| {
                 held.ask.options.iter().any(|o| {
                     o.grant.as_ref().is_some_and(|g| {

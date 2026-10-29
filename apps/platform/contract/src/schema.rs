@@ -48,15 +48,17 @@ use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::remote::{PairAnswer, RemoteState};
 use crate::sensors::{
-    CaptureChunk, CaptureDevice, ComputerReport, DesktopContext, SensorAnswer, SensorLogEntry,
-    SensorsState,
+    CaptureChunk, CaptureDevice, ComputerReport, Controller, ControllerChange, DesktopContext,
+    MediaKeyPress, SensorAnswer, SensorLogEntry, SensorsState, SystemState,
 };
 use crate::session::{
     AskAnswer, AskPreviewRequest, ComposerTarget, ConversationImport, Entry, ReplyDraft, Session,
     SessionCell, SessionEvent, SessionProcess, SessionStatus, WarmRequest,
 };
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
-use crate::views::{ContextChip, HostedView, ResourceWriteResult, ViewPolicy};
+use crate::views::{
+    ContextChip, DevicePick, DevicePicked, HostedView, ResourceWriteResult, ViewPolicy,
+};
 
 /// The literal `true`, for a flag that is either set or absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -436,6 +438,12 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<CaptureChunk>,
     SchemaGenerator::subschema_for::<CaptureDevice>,
     SchemaGenerator::subschema_for::<DesktopContext>,
+    SchemaGenerator::subschema_for::<Controller>,
+    SchemaGenerator::subschema_for::<ControllerChange>,
+    SchemaGenerator::subschema_for::<SystemState>,
+    SchemaGenerator::subschema_for::<MediaKeyPress>,
+    SchemaGenerator::subschema_for::<DevicePick>,
+    SchemaGenerator::subschema_for::<DevicePicked>,
 ];
 
 /// Whether a definition's name is another's with a number after it: the

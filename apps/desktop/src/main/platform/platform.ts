@@ -116,7 +116,15 @@ export interface Combination {
 
 /** A sense of the computer whose reach the OS decides. */
 export type Sense =
-  'microphone' | 'system-sound' | 'program-sound' | 'screen' | 'window' | 'camera' | 'overlay';
+  | 'microphone'
+  | 'system-sound'
+  | 'program-sound'
+  | 'screen'
+  | 'window'
+  | 'camera'
+  | 'overlay'
+  | 'controller'
+  | 'media-keys';
 
 /** How the window's caption buttons are drawn: by the page over the
  *  system's overlay, which keeps the pointer (`page`); by the overlay in
@@ -166,6 +174,9 @@ export interface Platform {
   /** Why the client does not hear an event of the computer here; null
    *  where it does. */
   systemEventReason(event: SystemEvent): string | null;
+  /** The battery's charge from 0 to 1; null where the computer has no
+   *  battery or the system does not say its charge. */
+  battery(): Promise<number | null>;
   /** The text selected anywhere on the desktop, where the OS keeps it. */
   selection(): string;
   /** The person's locale for dates and numbers, with the first day of the

@@ -4,8 +4,9 @@
  * one sentence with the command or the path as data, below it the command
  * or what the call would do, and the answers: Not now, the first
  * option, and the durable options behind More. Enter and Escape answer
- * while no field has the focus; a question's options take their number
- * keys. A form an app's server asks the person to fill shows its fields
+ * while no field has the focus. A question and a pick of a device list
+ * their options, each on a line with its number key. A form an app's
+ * server asks the person to fill shows its fields
  * under its words, the preview of a resource it offers under them, and
  * sends their values; a refused answer shows the platform's words on the
  * card. Docked on a composer or anchored on an
@@ -13,7 +14,7 @@
  * moves, so a click meant for something else cannot land on an answer.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Ask, AskAnswer, AskFacts, AskOption } from '@hearthscale/contract';
+import type { Ask, AskAnswer, AskFacts, AskOption, DeviceFamily } from '@hearthscale/contract';
 import { Button } from './Button.js';
 import { Card } from './Card.js';
 import { sizeWords } from './chat/tool-words.js';
@@ -75,6 +76,15 @@ export interface AskPanelProps {
    *  one of its resources. */
   renderPreview?(field: string, resource: FormResource): Promise<ReactNode>;
 }
+
+/** A device of each family a `device` card offers, as its words name
+ *  one. */
+const DEVICE_NOUNS: Record<DeviceFamily, string> = {
+  hid: 'HID device',
+  usb: 'USB device',
+  serial: 'serial port',
+  bluetooth: 'Bluetooth device',
+};
 
 /** The words the core tools' requests are put in. */
 const TOOL_TITLES: Record<string, string> = {
@@ -241,6 +251,8 @@ export function askTitle(ask: Ask, appName: string): string {
       break;
     case 'terminal':
       return 'Use your own shell?';
+    case 'device':
+      return `Which ${facts.family ? DEVICE_NOUNS[facts.family] : 'device'} should ${appName} use?`;
     case 'sandbox.violation':
       return facts.running ? 'The sandbox holds a command' : 'The sandbox stopped a command';
     case 'connector.tools':
@@ -391,6 +403,8 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
           this computer.
         </>
       );
+    case 'device':
+      return <>{appName} gets the one you pick, and no other.</>;
     case 'pair':
       return facts.computer && facts.endpointId ? (
         <>
@@ -453,6 +467,8 @@ export function AskPanel({
 }: AskPanelProps) {
   const { facts } = ask;
   const question = ask.kind === 'question' || ask.kind.startsWith('app:');
+  /** A card whose answers are its options, each on a line of its own. */
+  const listed = question || ask.kind === 'device';
   const asking = facts.schema !== undefined;
   /** A form's fields; null for a form the card cannot draw. */
   const form = useMemo(
@@ -568,7 +584,7 @@ export function AskPanel({
       } else if (event.key === 'Escape') {
         event.preventDefault();
         declineRef.current();
-      } else if (question && /^[1-9]$/.test(event.key)) {
+      } else if (listed && /^[1-9]$/.test(event.key)) {
         const option = ask.options[Number(event.key) - 1];
         if (option) {
           event.preventDefault();
@@ -578,7 +594,7 @@ export function AskPanel({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [ask, first, question, keys]);
+  }, [ask, first, listed, keys]);
 
   const data =
     ask.kind === 'sandbox.violation'
@@ -662,7 +678,7 @@ export function AskPanel({
           )}
         </AskContent>
         {refusal && <span className="hs-ask-refusal">{refusal}</span>}
-        {question ? (
+        {listed ? (
           <div className="hs-ask-options">
             {ask.options.map((option, i) => (
               <button

@@ -10,8 +10,9 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use contract::app::{
-    AgentDefinition, DeviceFilter, Lifetime, MANIFEST_API, Manifest, McpServerDeclaration,
-    Placement, SettingsItem, SurfaceDeclaration, SystemEvent, ToolVisibility, TriggerDeclaration,
+    AgentDefinition, BluetoothFilter, DeviceFilter, HidFilter, Lifetime, MANIFEST_API, Manifest,
+    McpServerDeclaration, Placement, SerialFilter, SettingsItem, SurfaceDeclaration, SystemEvent,
+    ToolVisibility, TriggerDeclaration, UsbFilter, ViewPermission,
 };
 use serde_json::{Map, Value};
 use url::Url;
@@ -301,9 +302,64 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
     problems.extend(network_checks(m));
     problems.extend(mcp_checks(m));
     problems.extend(account_checks(m));
-    let permissions: Vec<&str> = m.permissions.iter().flatten().map(|p| p.as_str()).collect();
-    problems.extend(twice(&permissions, "\"permissions\""));
+    problems.extend(permission_checks(m));
     problems.extend(trigger_checks(m));
+    problems
+}
+
+/// The problems of the permissions: one named twice, a filter that names
+/// no field, a product without its vendor, a usage without its usage page,
+/// and a filter one family names twice.
+fn permission_checks(m: &Manifest) -> Vec<String> {
+    let permissions = m.permissions.as_deref().unwrap_or_default();
+    let words: Vec<&str> = permissions.iter().map(ViewPermission::word).collect();
+    let mut problems = twice(&words, "\"permissions\"");
+    for permission in permissions {
+        let place = format!("\"{}\"", permission.word());
+        let mut named = |empty: bool, product: bool, usage: bool| {
+            if empty {
+                problems.push(format!("{place} names a filter with no field"));
+            }
+            if product {
+                problems.push(format!("{place} names a productId without its vendorId"));
+            }
+            if usage {
+                problems.push(format!("{place} names a usage without its usagePage"));
+            }
+        };
+        let facts: Vec<String> = match permission {
+            ViewPermission::Hid(filters) => {
+                for f in filters {
+                    named(
+                        f.fact().is_empty(),
+                        f.product_id.is_some() && f.vendor_id.is_none(),
+                        f.usage.is_some() && f.usage_page.is_none(),
+                    );
+                }
+                filters.iter().map(HidFilter::fact).collect()
+            }
+            ViewPermission::Usb(filters) => {
+                for f in filters {
+                    named(
+                        f.fact().is_empty(),
+                        f.product_id.is_some() && f.vendor_id.is_none(),
+                        false,
+                    );
+                }
+                filters.iter().map(UsbFilter::fact).collect()
+            }
+            ViewPermission::Serial(filters) => filters.iter().map(SerialFilter::fact).collect(),
+            ViewPermission::Bluetooth(filters) => {
+                for f in filters {
+                    named(f.fact().is_empty(), false, false);
+                }
+                filters.iter().map(BluetoothFilter::fact).collect()
+            }
+            _ => Vec::new(),
+        };
+        let facts: Vec<&str> = facts.iter().map(String::as_str).collect();
+        problems.extend(twice(&facts, &place));
+    }
     problems
 }
 
