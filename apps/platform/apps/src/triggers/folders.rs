@@ -6,7 +6,9 @@
 //! disabled or removed, or when its trigger is no longer declared; a kept
 //! watch that cannot be armed again, as when its folder is gone or a link
 //! now leads it out of its mount, is logged and ends. A watch follows no
-//! link, and a change whose real path lies outside the place is dropped.
+//! link: a change counts by the real path of its folder and its own name,
+//! so a link's own entry is a change of the folder it lies in, and a
+//! change beneath a link that leads out of the place is dropped.
 //! The changes under a place are gathered until they stand still for
 //! 300 ms, or for at most 3 s; then each path that changed fires the
 //! trigger once, or, past 100 paths, one change of the place marked
@@ -26,7 +28,7 @@ use ports::Log;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use toolkit::paths::is_within;
+use toolkit::paths::{is_inside, is_within, real, same_path};
 
 use super::{Triggers, declares, read_kept, write_kept};
 use contract::app::AppState;
@@ -84,10 +86,27 @@ impl Watch {
         )
     }
 
+    /// Whether a path that changed lies in the place, as written and by
+    /// the real path of its folder with its own name: a link's own entry
+    /// is a change of its folder, and nothing beneath a link that leads
+    /// out of the place is.
+    fn holds(&self, target: &Path) -> bool {
+        let place = &self.at.place;
+        if !is_inside(target, place) {
+            return false;
+        }
+        match (target.parent(), target.file_name()) {
+            (Some(folder), Some(name)) if !same_path(target, place) => {
+                is_inside(&real(folder).join(name), &real(place))
+            }
+            _ => true,
+        }
+    }
+
     /// What a path under the place that was seen to change fires with: a
     /// path made and gone again fires nothing.
     fn fired(&self, target: &Path, seen: Seen) -> Option<FolderFire> {
-        if !is_within(target, &self.at.place) {
+        if !self.holds(target) {
             return None;
         }
         let there = std::fs::symlink_metadata(target).is_ok();
@@ -108,10 +127,7 @@ impl Watch {
     /// Adds a change to a gathering: a path inside the place, seen first,
     /// while the gathering holds no more than fire one by one.
     fn gather(&self, paths: &mut IndexMap<PathBuf, Seen>, (path, seen): (PathBuf, Seen)) {
-        if paths.len() <= MOST_CHANGES
-            && !paths.contains_key(&path)
-            && is_within(&path, &self.at.place)
-        {
+        if paths.len() <= MOST_CHANGES && !paths.contains_key(&path) && self.holds(&path) {
             paths.insert(path, seen);
         }
     }

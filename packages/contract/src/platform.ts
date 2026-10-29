@@ -5170,9 +5170,9 @@ export interface EventFire {
 }
 /**
  * An alarm a backend sets with `ctx.alarms.set`: the time trigger it
- * fires, the first time, a repeat in minutes counted from each fire, and
- * the data it fires with. Without `at` the first fire is `every` minutes
- * from now.
+ * fires, the first time, a repeat in minutes on a fixed schedule from
+ * that first time, and the data it fires with. Without `at` the first
+ * fire is `every` minutes from now.
  */
 export interface AlarmRequest {
   trigger: string;

@@ -13,9 +13,9 @@ use crate::schema::JsNumber;
 use crate::session::{Content, Entry, StopReason, Structured, Usage};
 
 /// An alarm a backend sets with `ctx.alarms.set`: the time trigger it
-/// fires, the first time, a repeat in minutes counted from each fire, and
-/// the data it fires with. Without `at` the first fire is `every` minutes
-/// from now.
+/// fires, the first time, a repeat in minutes on a fixed schedule from
+/// that first time, and the data it fires with. Without `at` the first
+/// fire is `every` minutes from now.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

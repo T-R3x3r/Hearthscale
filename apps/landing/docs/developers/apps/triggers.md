@@ -204,8 +204,9 @@ large copy, one change stands for them all: `{ root, path, change:
 again to find what changed.
 
 A folder is watched with everything in it, but a watch follows no link or
-junction: a change that lies outside the watched place by its real path
-does not fire.
+junction: a link's own entry fires like any other path when it is made,
+changed or removed, and a change beneath a link that leads out of the
+watched place does not fire.
 
 The platform keeps a watch while the backend is stopped and across
 restarts, so a change starts the backend; asking again for a place already
