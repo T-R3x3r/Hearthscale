@@ -2,9 +2,10 @@
  * Stand-ins for the model services a person brings, served on loopback:
  * one server answers as an OpenAI-compatible endpoint under `/v1` and as
  * an Ollama server under `/api`. It lists the models a test names, streams
- * a chat completion and answers an embedding request as the test scripts
- * them, and keeps every request it was sent with its headers and whether
- * the daemon hung up before the answer ended.
+ * a chat completion, with token probabilities where a test asks for them,
+ * and answers an embedding request as the test scripts them, and keeps
+ * every request it was sent with its headers and whether the daemon hung
+ * up before the answer ended.
  */
 import {
   createServer,
@@ -41,7 +42,15 @@ export interface ChatScript {
   failure?: Failure;
   /** Wait this long between two streamed chunks. */
   chunkDelayMs?: number;
+  /** Each chunk of the text carries the probability of its piece as one
+   *  token, with that token and one other as the likeliest. */
+  logprobs?: boolean;
 }
+
+/** The probability a scripted chunk states for its piece. */
+export const PIECE_LOGPROB = -0.25;
+/** The other token a scripted chunk lists as one of the likeliest. */
+export const OTHER_TOKEN = { token: '?', logprob: -3 };
 
 export interface EmbedScript {
   /** The vectors in the order of the texts; the answer lists them in
@@ -260,16 +269,29 @@ export class FakeProvider {
       res.write(`data: ${JSON.stringify(chunk)}\n\n`);
       if (script.chunkDelayMs) await wait(script.chunkDelayMs);
     };
-    const frame = (delta: unknown, finish: string | null = null) => ({
+    const frame = (delta: unknown, finish: string | null = null, logprobs?: unknown) => ({
       id: 'chatcmpl-fake',
       object: 'chat.completion.chunk',
       model: body.model,
-      choices: [{ index: 0, delta, finish_reason: finish }],
+      choices: [
+        { index: 0, delta, finish_reason: finish, ...(logprobs !== undefined && { logprobs }) },
+      ],
+    });
+    const tokenOf = (piece: string) => ({
+      content: [
+        {
+          token: piece,
+          logprob: PIECE_LOGPROB,
+          top_logprobs: [{ token: piece, logprob: PIECE_LOGPROB }, OTHER_TOKEN],
+        },
+      ],
     });
     for (const piece of pieces(script.reasoning ?? '')) {
       await send(frame({ reasoning_content: piece }));
     }
-    for (const piece of pieces(script.text ?? '')) await send(frame({ content: piece }));
+    for (const piece of pieces(script.text ?? '')) {
+      await send(frame({ content: piece }, null, script.logprobs ? tokenOf(piece) : undefined));
+    }
     for (const [index, call] of (script.toolCalls ?? []).entries()) {
       await send(
         frame({

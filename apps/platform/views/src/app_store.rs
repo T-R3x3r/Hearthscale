@@ -9,7 +9,6 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use contract::app::Uses;
 use contract::surface::ErrorCode;
 use ports::CancellationToken;
 use serde::Deserialize;
@@ -161,16 +160,6 @@ async fn database(
     }
     if let Err(no) = caller.own_app(&operation.id) {
         return no.into_response();
-    }
-    let named = shared
-        .catalogue
-        .manifest(&operation.id)
-        .is_some_and(|m| m.uses.iter().flatten().any(|u| *u == Uses::Db));
-    if !named {
-        return refused(
-            ErrorCode::Scope,
-            "the app's manifest does not name db in uses",
-        );
     }
     let data = shared.app_data_dir.join(&operation.id);
     let request = body_of(&body);
