@@ -8,7 +8,6 @@ import {
   runtimeName,
   type CatalogModel,
   type MemoryPlan,
-  type ModelIdentity,
   type RenderKind,
   type RenderState,
   type RuntimeSpec,
@@ -184,66 +183,6 @@ export interface SurfaceRow {
   since: number | null;
   /** The labels of the models it asked for that are resident now. */
   models: string[];
-}
-
-/** One repository a Hugging Face listing named, with what the hub states
- *  about it and what its GGUF header says. */
-export interface Found {
-  identity: ModelIdentity;
-  formats: string[];
-  tasks: string[];
-  repo: string;
-  author: string;
-  /** The repository the weights were quantised from, where the card
-   *  names one. */
-  baseModel: string | null;
-  downloads: number;
-  likes: number;
-  gated: boolean;
-  updatedAt: string | null;
-  pipeline: string | null;
-  architecture: string | null;
-  params: number | null;
-  contextLength: number | null;
-  vision: boolean;
-  tools: boolean;
-  reasoning: boolean;
-}
-
-/** One file of a repository a pull can name. */
-export interface Candidate {
-  /** The files the repository supplies beside the weights. */
-  components: { role: string; label: string; path: string }[];
-  /** The companion roles the repository lacks; a pull names a file for each. */
-  requires: { role: string; label: string; options: CompanionOption[] }[];
-  id: string;
-  path: string;
-  quantization: string;
-  sizeBytes: number;
-  engine: string;
-  verifiable: boolean;
-  projector: boolean;
-  projectorOptions: { path: string; id: string; sizeBytes: number; verifiable: boolean }[];
-  role: string;
-  format: string;
-  reason?: string;
-}
-
-/** A file that can fill a companion role: found in the model's family or
- *  listed from a repository the user names. */
-export interface CompanionOption {
-  repo: string;
-  path: string;
-  sizeBytes: number;
-  verifiable: boolean;
-}
-
-export interface Listing {
-  repo: string;
-  model: Found;
-  files: number;
-  candidates: Candidate[];
-  capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
 }
 
 export const formatLabel = (format: string): string =>

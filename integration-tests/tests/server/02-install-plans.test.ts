@@ -48,7 +48,10 @@ after(async () => {
 const prepare = (plane: 'local' | 'control', body: Record<string, unknown>) =>
   server.raw('POST', `/${plane}/plans/prepare`, body);
 
-async function prepared(plane: 'local' | 'control', body: Record<string, unknown>): Promise<InstallPlan> {
+async function prepared(
+  plane: 'local' | 'control',
+  body: Record<string, unknown>,
+): Promise<InstallPlan> {
   const answer = await prepare(plane, body);
   assert.equal(answer.status, 200, answer.text);
   return answer.body as InstallPlan;
@@ -116,7 +119,10 @@ describe('plans of this computer’s platform', () => {
     assert.equal((await server.row(ABSENT)).state, 'absent');
 
     assert.equal((await server.raw('DELETE', `/local/plans/${plan.digest}`)).status, 204);
-    assert.equal((await server.plans()).some((p) => p.digest === plan.digest), false);
+    assert.equal(
+      (await server.plans()).some((p) => p.digest === plan.digest),
+      false,
+    );
     const read = await server.raw('GET', `/control/plans/${plan.digest}`);
     assert.equal(read.status, 404);
     assert.deepEqual(errorOf(read), { code: 'plan_unknown', message: `no plan ${plan.digest}` });
@@ -134,7 +140,11 @@ describe('plans of this computer’s platform', () => {
     const submitted = await server.post<InstallPlan>(`/control/plans/${plan.digest}/submit`);
     assert.equal(submitted.state, 'awaiting_approval');
     const again = await server.post<InstallPlan>(`/control/plans/${plan.digest}/submit`);
-    assert.equal(again.state, 'awaiting_approval', 'a plan already submitted is answered as it stands');
+    assert.equal(
+      again.state,
+      'awaiting_approval',
+      'a plan already submitted is answered as it stands',
+    );
 
     const approve = await server.raw('POST', `/control/plans/${plan.digest}/approve`);
     assert.equal(approve.status, 404, 'the contract plane decides nothing');
@@ -202,7 +212,10 @@ describe('plans of this computer’s platform', () => {
       runtime: { repo: 'not a repository', build: build.build },
     });
     assert.equal(wrong.status, 400);
-    assert.deepEqual(errorOf(wrong), { code: 'invalid_request', message: 'Enter the repository as owner/name' });
+    assert.deepEqual(errorOf(wrong), {
+      code: 'invalid_request',
+      message: 'Enter the repository as owner/name',
+    });
   });
 });
 
@@ -233,12 +246,18 @@ describe('plans of other requesters, and their hour', () => {
       message: 'This plan has expired; prepare it again',
     });
     assert.equal((await planOf(expiring.digest)).state, 'expired');
-    const anew = await prepared('local', { owner: { ...SLOT, slot: 'expiring' }, catalogue: ABSENT });
+    const anew = await prepared('local', {
+      owner: { ...SLOT, slot: 'expiring' },
+      catalogue: ABSENT,
+    });
     assert.equal(anew.state, 'prepared', 'preparing again is the way back');
   });
 
   test('another requester’s plan is not loopback’s to read, submit, cancel or discard, and only the local stream hears it move', async () => {
-    assert.equal((await server.plans('control')).some((p) => p.digest === theirs), false);
+    assert.equal(
+      (await server.plans('control')).some((p) => p.digest === theirs),
+      false,
+    );
     for (const [method, path] of [
       ['GET', `/control/plans/${theirs}`],
       ['POST', `/control/plans/${theirs}/submit`],

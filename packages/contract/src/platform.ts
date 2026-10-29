@@ -6,6 +6,7 @@
 import type {
   CatalogModelState,
   DownloadProgressBytes,
+  HubSort,
   JobSpec,
   MemoryPlan,
   ModelIdentity,
@@ -1003,6 +1004,10 @@ export type ModelEvent =
        */
       waiting?: string;
       type: 'model.residency';
+    }
+  | {
+      download: ModelDownload;
+      type: 'model.download';
     };
 /**
  * What a model card answers on, and what a job runs: a role word of
@@ -1017,6 +1022,7 @@ export type ModelKind = string;
  */
 export type Priority = 'interactive' | 'batch';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type CardState = ('ready' | 'absent' | 'unavailable') | 'downloading';
 /**
  * Every error body is `{ error, message }`; the codes are a closed list.
  */
@@ -1506,7 +1512,6 @@ export type ProviderStatus = ('ready' | 'unreachable' | 'unauthenticated' | 'err
  */
 export type CompletionOption =
   'logprobs' | 'topLogprobs' | 'topK' | 'minP' | 'grammar' | 'stop' | 'seed';
-export type CardState = ('ready' | 'absent' | 'unavailable') | 'downloading';
 /**
  * The card a request runs on, or the reason in words that none can.
  */
@@ -1545,6 +1550,21 @@ export type AppEffectiveModel = {
       reason: string;
     }
 );
+/**
+ * The kinds of model an app's Discover search lists, each a task word of
+ * the inference contract's `HubTask` whose models answer an app's
+ * requests: chat models in GGUF, one word for each kind of media and
+ * vector model, and every format a runtime of the Server reads. Draft
+ * weights, which load only beside another model, are none of them.
+ */
+export type DiscoverTask =
+  'text' | 'image' | 'transcription' | 'speech' | 'music' | 'embedding' | 'rerank' | 'all';
+/**
+ * What an app asks to install on a Hearthscale Server: a card a Server
+ * lists and does not hold, by its id, or a file of a Hugging Face
+ * repository.
+ */
+export type InstallTarget = string | HubInstall;
 /**
  * One frame of a streamed completion. A text frame of a request that
  * asks for `logprobs` carries the tokens its text is made of.
@@ -2593,6 +2613,22 @@ export interface JobOutput {
   path?: string;
 }
 /**
+ * Where a download of a model of a Hearthscale Server stands: its card;
+ * `downloading`, with what has arrived, while it runs; and once it ends,
+ * the state it left the card in, with the Server's words where a failed
+ * download left it absent or the model cannot run.
+ */
+export interface ModelDownload {
+  card: string;
+  state: CardState;
+  /**
+   * How much of a download has arrived: the inference contract's
+   * `DownloadProgressBytes`.
+   */
+  progress?: DownloadProgressBytes;
+  reason?: string;
+}
+/**
  * `GET /remote` and `PUT /remote`: whether paired computers may control
  * this one, this computer's endpoint id, and the computers paired to
  * drive it.
@@ -3303,8 +3339,9 @@ export interface ModelCard {
    */
   identity?: ModelIdentity;
   /**
-   * Why an unavailable card cannot run, in its provider's words, where
-   * the provider states it.
+   * Why an unavailable card cannot run, or why the last download of an
+   * absent one failed, in its provider's words, where the provider
+   * states it.
    */
   reason?: string;
   /**
@@ -3312,6 +3349,11 @@ export interface ModelCard {
    * Server plans it.
    */
   memory?: MemoryPlan;
+  /**
+   * How much of a downloading card's model has arrived, where its
+   * Server reports it.
+   */
+  progress?: DownloadProgressBytes;
 }
 /**
  * The card each kind runs on and the utility card the core's own work
@@ -3365,6 +3407,71 @@ export interface PairedInstall {
    */
   state: PlanState;
   reason?: string;
+}
+/**
+ * A Hearthscale Server this computer names, as `ctx.models.servers` and
+ * `GET /models/servers` list it: its id, which the ids of its cards start
+ * with; its name; whether it is this computer's own; and whether it
+ * serves now, with its words where it does not.
+ */
+export interface ModelServer {
+  id: string;
+  name: string;
+  here: boolean;
+  status: ProviderStatus;
+  message?: string;
+}
+/**
+ * A search of a Hearthscale Server's Discover: the words it looks for,
+ * where there are any, the kind of model it lists, and its order,
+ * trending first where it names none.
+ */
+export interface HubSearch {
+  search?: string;
+  task: DiscoverTask;
+  /**
+   * The order of a Discover search: the inference contract's `HubSort`.
+   */
+  sort?: HubSort;
+}
+/**
+ * The body of `POST /apps/{id}/models/install`, which a window sends for
+ * a view of the app on a press inside it.
+ */
+export interface ModelInstall {
+  target: InstallTarget;
+}
+/**
+ * A file of a Hugging Face repository to install on a Hearthscale Server,
+ * as its Discover lists the repository: the Server, by its id; the kind
+ * the app runs the model as, which names the install on that Server; the
+ * repository and the file; the vision projector where the file has more
+ * than one to choose from; and a file for each companion role the
+ * repository does not supply.
+ */
+export interface HubInstall {
+  server: string;
+  kind: ModelKind;
+  repo: string;
+  file: string;
+  projector?: string;
+  companions?: HubCompanion[];
+}
+/**
+ * The file that fills one companion role of a Hugging Face install: a
+ * weights file of any repository, as a candidate's `requires` offers it.
+ */
+export interface HubCompanion {
+  role: string;
+  repo: string;
+  file: string;
+}
+/**
+ * The answer of an install an app asked for: the card the model installs
+ * as, once the person allowed it, or null where they did not.
+ */
+export interface ModelInstalled {
+  card: string | null;
 }
 /**
  * The body of `POST /models/dictations`: the app whose transcription

@@ -1,6 +1,6 @@
 ---
 title: Run models
-description: Get completions from your app's chat model or one you name, list the models you can run, ask the user to install one, run image, music, speech, transcription and embedding jobs, and list the other enabled apps.
+description: Get completions from your app's chat model or one you name, list the models you can run, find models on Hugging Face, ask the user to install one and follow its download, run image, music, speech, transcription and embedding jobs, and list the other enabled apps.
 ---
 
 Declare model requirements, not a specific model. `agent.model` covers
@@ -181,32 +181,163 @@ computer now. Each card has these fields:
 | `jobs`                         | The job kinds it runs, each `{ input }`, the JSON Schema of the input. See [what a model takes](/docs/developers/apps/jobs#inputs). |
 | `options`                      | The [completion options](#options) a chat model takes.                                                                              |
 | `state`                        | `ready`, `absent`, `downloading` or `unavailable`.                                                                                  |
+| `reason`                       | Why it cannot run, or why its last download failed, where its provider says.                                                        |
+| `progress`                     | `{ receivedBytes, totalBytes }` while it downloads, where its Server reports it.                                                    |
 | `memory`                       | What loading it takes now, where a Hearthscale Server plans it.                                                                     |
+
+## Choose a Server {#servers}
+
+```javascript
+const servers = await ctx.models.servers();
+const server = servers.find((s) => s.here && s.status === 'ready');
+```
+
+`ctx.models.servers()` lists the Hearthscale Servers the user's computer
+uses: its own first, then each Server on another computer the user
+paired. Each is `{ id, name, here, status, message? }`:
+
+| Field     | Value                                                                                          |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `id`      | The Server's id. The card ids of its models start with it, such as `hearthd/`.                 |
+| `name`    | The name the user sees it under.                                                               |
+| `here`    | `true` for this computer's own Server.                                                         |
+| `status`  | `ready` when the Server answers; `unreachable`, `unauthenticated` or `error` when it does not. |
+| `message` | Why the Server does not answer, in its words.                                                  |
+
+Discover and install name the Server they use. Hearthscale picks none for
+you.
+
+## Find models on Hugging Face {#discover}
+
+```javascript
+const found = await ctx.models.discover(server.id, { task: 'image', search: 'flux' });
+const listing = await ctx.models.repository(server.id, found[0].repo);
+const file = listing.candidates.find((c) => c.verifiable && !c.reason);
+```
+
+Your app can offer any model a Server runs, not only the ones its
+catalogue lists. `discover(server, { task, search?, sort? })` searches
+Hugging Face through that Server, as the Explore page of its window does.
+It answers at most 30 repositories of the task, each with its publisher,
+tasks, formats, downloads, likes, and whether it is gated. `search` is the
+text to look for; leave it out for the whole list. `sort` is `trending`,
+`downloads`, `likes` or `updated`; without it, trending repositories come
+first. `task` is one of these; any other word is refused:
+
+| `task`          | What it lists                               |
+| --------------- | ------------------------------------------- |
+| `text`          | Chat models in GGUF.                        |
+| `image`         | Image models.                               |
+| `transcription` | Speech recognition models.                  |
+| `speech`        | Text-to-speech models.                      |
+| `music`         | Music models.                               |
+| `embedding`     | Embedding models in GGUF.                   |
+| `rerank`        | Reranking models in GGUF.                   |
+| `all`           | Every format a runtime of the Server reads. |
+
+`repository(server, repo)` lists one repository, `<owner>/<name>`, as the
+Server reads it: `{ repo, model, files, candidates, capabilities }`.
+`model` describes the repository as `discover` does, and `files` counts
+every file it publishes. Each candidate is a file the Server can install
+whose model answers your app's requests; draft weights, adapters and the
+picture describer the Server keeps for itself are left out:
+
+| Field                                      | Value                                                                                                                                                   |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`                                     | The file to name in [`install`](#install).                                                                                                              |
+| `id`                                       | The model id the install makes. The model's card id is `<server>/<id>`.                                                                                 |
+| `role`, `engine`, `format`, `quantization` | The task the model serves, the runtime that runs it, its format and its quantization.                                                                   |
+| `sizeBytes`                                | Every byte the install writes: the file, its shards and its projector.                                                                                  |
+| `verifiable`                               | Whether every file publishes a checksum. The Server writes only checked bytes, so it refuses a file without one.                                        |
+| `reason`                                   | Why the Server cannot install the file, where it cannot.                                                                                                |
+| `projectorOptions`                         | The vision projectors to choose from, where there is more than one, each `{ path, id, sizeBytes, verifiable }`. The `id` is the model id with that one. |
+| `requires`                                 | The companion files the repository does not hold, such as a VAE or a text encoder, each `{ role, label, options }`. `options` lists files that fill it. |
+| `components`                               | The companion files the repository holds beside the weights.                                                                                            |
+
+Both read Hugging Face, so they run only inside a call that a user's click
+started, and in a view only on a click. They read it with no token, so
+your app finds public repositories only, never the user's private ones. A
+repository with `gated: true` installs only once the user accepted its
+terms on Hugging Face and stored their token in the Server's window.
 
 ## Ask the user to install a model {#install}
 
 ```javascript
 const { cards } = await ctx.models.list({ kind: 'image', state: 'absent' });
-const allowed = await ctx.models.install(cards[0].id);
+const card = await ctx.models.install(cards[0].id);
 ```
 
-`ctx.models.install(card)` asks the user to install a model that a
-Hearthscale Server lists and does not hold yet, by its card id, from the
-tool a click in your view calls. Hearthscale shows a card at every
-permission level that names the model and what it takes on disk, because
-only the user decides what goes on their computer. It asks only inside a
-call that a user's click started; at other times the call is refused.
+`ctx.models.install(target)` asks the user to install a model on a
+Hearthscale Server, from the tool a click in your view calls. The target
+is the card id of a model a Server lists and does not hold yet, or a file
+of a Hugging Face repository:
 
-`install` answers `true` when the user allowed it, and `false` when they
-declined. On this computer's Server the download starts at once. A Server
-on another computer installs the model once the person there approves it
-too: its window shows the request with your app's id and the model's kind,
-and until then the card stays `absent`. Follow the install with `list`:
-the card moves to `downloading`, then to `ready`, and your app can then run
-it. A model of another provider, one that is there or on its way, or a
-Server that does not answer or refuses the install, rejects with the
-reason. A model your app already asked for and the Server already took
-answers `true` without a card.
+```javascript
+const card = await ctx.models.install({
+  server: server.id,
+  kind: 'image',
+  repo: listing.repo,
+  file: file.path,
+  companions: file.requires.map((need) => ({
+    role: need.role,
+    repo: need.options[0].repo,
+    file: need.options[0].path,
+  })),
+});
+```
+
+| Field        | Value                                                                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server`     | The `id` of the Server that installs it.                                                                                                             |
+| `kind`       | The kind your app runs the model as, such as `image` or `chat`. The Server's window shows it with your app's id. A model of another kind is refused. |
+| `repo`       | The repository, `<owner>/<name>`.                                                                                                                    |
+| `file`       | A candidate's `path`.                                                                                                                                |
+| `projector`  | The `path` of the projector you chose, where the candidate's `projectorOptions` offers more than one.                                                |
+| `companions` | One file for each role the candidate `requires`: `{ role, repo, file }`, where `file` is an option's `path`.                                         |
+
+The Server plans the install first. It reads the files and their
+checksums, picks the runtime and checks the disk, and writes nothing.
+Hearthscale then shows a card at every permission level that names the
+model and what it takes on disk, and the Server where it is on another
+computer, because only the user decides what goes on their computer. It
+asks only inside a call that a user's click started; at other times the
+call is refused. While one install of a target waits for the user, another
+of the same target from your app is refused.
+
+`install` answers the card id of the model, `<server>/<model id>`, when
+the user allowed it, and `null` when they declined. On this computer's
+Server the download starts at once. A Server on another computer installs
+the model once the person there approves it too: its window shows the
+request with your app's id and the kind. Until then the model is not on
+its way: a card the Server lists stays `absent`, and a Hugging Face file
+has no card yet. A model of another provider, one that is there or on its
+way, a file the Server does not run, a model that serves no app's
+requests, or a Server that does not answer or refuses the install, rejects
+with the reason. A model your app already asked for and the Server already
+took answers its card id at once, and the user sees nothing.
+
+## Follow a download {#follow}
+
+```javascript
+ctx.models.on('download', ({ card, state, progress, reason }) => {
+  if (card !== installing) return;
+  if (state === 'downloading') showShare(progress && progress.receivedBytes / progress.totalBytes);
+  else if (state === 'ready') useModel(card);
+  else showFailure(reason ?? 'The download stopped.');
+});
+```
+
+`ctx.models.on('download', fn)` hears every download of every Server's
+models, as `{ card, state, progress?, reason? }`. While a download runs,
+`state` is `downloading` and `progress` is `{ receivedBytes, totalBytes }`.
+When it ends, `state` is the state it left the card in: `ready` when the
+model can run, `absent` when the download failed or was cancelled, with
+the reason in `reason` where it failed, or `unavailable` when the model
+needs more to run, with the reason. A view hears the same as
+`hearthscale/models/download`. Only a running backend hears it, so read
+`list({ state: 'downloading' })` when your backend or view starts: each
+card on its way has its `progress`. When the link to a Server drops while
+a download runs, the end of that download arrives once the link is back.
 
 ## Run a job
 

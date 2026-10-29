@@ -712,9 +712,16 @@ impl Market {
     }
 
     /// The SHA-256 of the archive the catalogue lists for an app this
-    /// machine took from it, at the version given; none for an app placed
-    /// by hand, or a version the catalogue lists no more.
-    pub fn archive_of(&self, id: &str, version: &str) -> Option<String> {
+    /// machine took from it, at the version it runs, which names the app's
+    /// model installs to a Server; none for a dev-link, an app placed by
+    /// hand, or a version the catalogue lists no more.
+    pub fn listed_archive(&self, id: &str) -> Option<String> {
+        let record = self
+            .options
+            .catalogue
+            .record(id)
+            .filter(|record| !record.dev)?;
+        let version = record.manifest.version;
         let cache = self.cache();
         if !cache.installed.iter().any(|i| i == id) {
             return None;

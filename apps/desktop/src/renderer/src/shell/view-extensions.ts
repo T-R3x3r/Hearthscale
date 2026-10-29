@@ -7,7 +7,8 @@
  * surface, one on a file or an asset the view's app hands its app, a
  * conversation, a file, or a folder of the view's app it shows)
  * and tells the view what moved: its app's conversations, projects,
- * events, jobs and rooms, and its own completions and terminals.
+ * events, jobs and rooms, the downloads of every Server's models, and its
+ * own completions and terminals.
  */
 import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
 import {
@@ -16,6 +17,9 @@ import {
   type CardState,
   type CompletionRequest,
   type DbParams,
+  type DiscoverTask,
+  type HubSort,
+  type InstallTarget,
   type OpenedFile,
   type PlatformEvent,
   type Priority,
@@ -189,6 +193,9 @@ export function viewExtensions(
           if (names('jobs') && event.job.app === view.app) {
             tell('hearthscale/jobs/progress', { job: event.job });
           }
+          return;
+        case 'model.download':
+          if (names('models')) tell('hearthscale/models/download', { download: event.download });
           return;
         case 'peers.changed':
           if (names('peers') && event.room.app === view.app) {
@@ -429,6 +436,30 @@ export function viewExtensions(
             })),
           };
         }
+        case 'hearthscale/models/servers':
+          return { servers: await own.models.servers() };
+        case 'hearthscale/models/discover': {
+          const search = params.search;
+          if (search !== undefined && typeof search !== 'string') {
+            throw new Error('"search" is text');
+          }
+          const sort = maybeText(params, 'sort');
+          return {
+            repositories: await own.models.discover(text(params, 'server'), {
+              task: text(params, 'task') as DiscoverTask,
+              ...(search !== undefined && { search }),
+              ...(sort !== undefined && { sort: sort as HubSort }),
+            }),
+          };
+        }
+        case 'hearthscale/models/repository':
+          return {
+            listing: await own.models.repository(text(params, 'server'), text(params, 'repo')),
+          };
+        case 'hearthscale/models/install':
+          return {
+            ...(await own.apps.installModel(view.app, params.target as InstallTarget)),
+          };
         case 'hearthscale/jobs/submit': {
           const model = maybeText(params, 'model');
           return {

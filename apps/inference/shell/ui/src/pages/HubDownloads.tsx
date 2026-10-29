@@ -4,6 +4,9 @@ import {
   isDraftRole,
   runtimeName,
   type CatalogModel,
+  type CompanionOption,
+  type HubCandidate,
+  type HubListing,
   type InstallPlan,
 } from '@hearthscale/contract';
 import {
@@ -19,15 +22,7 @@ import {
 import { get, post } from '../daemon.ts';
 import type { HubRelations } from '../hub-discovery.ts';
 import { InstallReview } from '../InstallReview.tsx';
-import {
-  formatLabel,
-  roleLabel,
-  stateLabel,
-  type Candidate,
-  type CompanionOption,
-  type Host,
-  type Listing,
-} from '../types.ts';
+import { formatLabel, roleLabel, stateLabel, type Host } from '../types.ts';
 
 const OTHER = 'other';
 const optionKey = (option: CompanionOption) => `${option.repo}\n${option.path}`;
@@ -46,7 +41,7 @@ function fileEntry(file: { sizeBytes: number; verifiable: boolean }) {
  *  another: the verifiable file in the weights' own quantisation, else the
  *  largest verifiable file, since a bigger companion is a more precise one. */
 function defaultCompanion(
-  candidate: Candidate,
+  candidate: HubCandidate,
   options: CompanionOption[],
 ): CompanionOption | undefined {
   const quant = candidate.quantization.toLowerCase();
@@ -60,7 +55,7 @@ function defaultCompanion(
   );
 }
 
-function defaultCompanions(candidate: Candidate): Record<string, CompanionOption> {
+function defaultCompanions(candidate: HubCandidate): Record<string, CompanionOption> {
   return Object.fromEntries(
     candidate.requires.flatMap((need) => {
       const chosen = defaultCompanion(candidate, need.options);
@@ -213,7 +208,7 @@ function CompanionPicker({
   );
 }
 
-function preferredVariant(candidates: Candidate[]): string {
+function preferredVariant(candidates: HubCandidate[]): string {
   const available = candidates.filter((candidate) => candidate.verifiable && !candidate.reason);
   const primary = available.filter((candidate) => !isAuxiliaryRole(candidate.role));
   return (
@@ -227,7 +222,7 @@ function preferredVariant(candidates: Candidate[]): string {
 }
 
 function fitAssets(
-  candidate: Candidate,
+  candidate: HubCandidate,
   projector: string,
   companions: Record<string, CompanionOption>,
 ): { bytes: number; note?: string } {
@@ -268,7 +263,7 @@ export function HubDownloads({
   onChanged,
   onDownloadFailure,
 }: {
-  original: Listing;
+  original: HubListing;
   quantizations: HubRelations;
   host: Host;
   models: CatalogModel[];
@@ -283,7 +278,7 @@ export function HubDownloads({
       ? original.repo
       : null,
   );
-  const [resolved, setResolved] = useState<Listing | null>(null);
+  const [resolved, setResolved] = useState<HubListing | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [variant, setVariant] = useState('');
@@ -318,7 +313,7 @@ export function HubDownloads({
       setResolved(original);
       setVariant(preferredVariant(original.candidates));
     } else if (source !== null) {
-      void get<Listing>(`/local/discover/${source}`, controller.signal)
+      void get<HubListing>(`/local/discover/${source}`, controller.signal)
         .then((listing) => {
           if (controller.signal.aborted) return;
           setResolved(listing);

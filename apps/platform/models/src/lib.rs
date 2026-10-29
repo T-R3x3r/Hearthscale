@@ -12,14 +12,15 @@ mod port;
 mod registry;
 mod routes;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use authority::secrets::KeychainStore;
 use contract::app::{AgentDefinition, ModelKind, ModelNeed};
 use contract::models::{
-    CHAT, CardState, CompletionDelta, EMBEDDING, EffectiveModel, Job, ModelCard, ModelList,
-    Priority, RERANK,
+    CHAT, CardState, CompletionDelta, EMBEDDING, EffectiveModel, HubListing, HubRepository,
+    HubSearch, InstallTarget, Job, ModelCard, ModelList, ModelServer, Priority, RERANK,
 };
 use indexmap::IndexMap;
 use ports::{CancellationToken, Log};
@@ -112,6 +113,25 @@ pub struct Models {
     dictations: Arc<dictation::Dictations>,
     /// The listener of the Servers nearby, or why it did not start.
     nearby: Result<nearby::Nearby, String>,
+    /// The installs that wait for an answer, each by its app and its
+    /// target.
+    installing: Mutex<HashSet<String>>,
+}
+
+/// One install that waits for an answer, held until it ends.
+struct Installing<'a> {
+    models: &'a Models,
+    key: String,
+}
+
+impl Drop for Installing<'_> {
+    fn drop(&mut self) {
+        self.models
+            .installing
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.key);
+    }
 }
 
 impl Models {
@@ -156,6 +176,7 @@ impl Models {
             listens: Arc::default(),
             dictations,
             nearby,
+            installing: Mutex::default(),
         }))
     }
 
@@ -216,41 +237,110 @@ impl Models {
         Ok(self.registry.list(&app, kind, task, state))
     }
 
-    /// Installs a card's model on its Hearthscale Server for an app, in the
-    /// slot of the card's kind, once `ask` answers that the person allowed
-    /// it: the Server plans the install first, without writing a byte, and
-    /// `ask` shows what the plan names. This computer's Server starts it at
-    /// once, since the person's yes is this computer's approval; a Server
-    /// on another computer installs it once the person there approves. A
-    /// plan the Server already holds as asked, under way or done answers
-    /// that it is allowed without asking again. Answers whether the person
-    /// allowed it; a card that cannot be installed, or a Server that
-    /// refuses, is refused in words.
+    /// Every Hearthscale Server this computer names, with whether it serves
+    /// now: its own first, then each paired one.
+    pub fn servers(&self) -> Vec<ModelServer> {
+        self.registry.servers()
+    }
+
+    /// A search of a Hearthscale Server's Discover, as that Server answers
+    /// it; the reason in words for a Server that is not one, is not
+    /// reached, or refuses.
+    pub async fn discover(
+        &self,
+        server: &str,
+        search: &HubSearch,
+    ) -> Result<Vec<HubRepository>, String> {
+        self.registry.hub_search(server, search).await
+    }
+
+    /// One repository as a Hearthscale Server's Discover lists its files.
+    pub async fn repository(&self, server: &str, repo: &str) -> Result<HubListing, String> {
+        self.registry.hub_repository(server, repo).await
+    }
+
+    /// Installs a model on a Hearthscale Server for an app once `ask`
+    /// answers that the person allowed it: a card the Server lists, in the
+    /// slot of the card's kind, or a Hugging Face file, in the slot of the
+    /// kind the app names. The Server plans the install first, without
+    /// writing a byte, and `ask` shows what the plan names. This computer's
+    /// Server starts it at once, since the person's yes is this computer's
+    /// approval; a Server on another computer installs it once the person
+    /// there approves. A plan the Server already holds for the app as
+    /// asked, under way or done is allowed without asking again. One
+    /// install of a target runs for an app at a time: another of the same
+    /// target while it waits is refused in words. Answers the card the
+    /// model installs as once it is allowed, and none where the person
+    /// declined; a model that cannot be installed, does not fit the kind
+    /// asked, is there or is on its way, or a Server that refuses, is
+    /// refused in words.
     pub async fn install<Asked>(
         &self,
         app: &str,
-        card: &str,
+        target: &InstallTarget,
         artifact: Option<String>,
         ask: impl FnOnce(InstallCard) -> Asked,
-    ) -> Result<bool, String>
+    ) -> Result<Option<String>, String>
     where
         Asked: std::future::Future<Output = bool>,
     {
-        let plan = self.registry.prepare_install(app, card, artifact).await?;
-        if !plan.prepared() {
-            return Ok(true);
+        let _installing = self.begin_install(app, target)?;
+        let plan = self.registry.prepare_install(app, target, artifact).await?;
+        let refusal = match plan.misfit() {
+            Some(words) => Some(words.to_string()),
+            None if plan.prepared() => self.registry.installed(plan.card()),
+            None => None,
+        };
+        if let Some(words) = refusal {
+            if plan.prepared() {
+                self.discard(&plan).await;
+            }
+            return Err(words);
         }
-        let allowed = ask(plan.card()).await;
-        if allowed {
-            self.registry.commit_install(&plan).await?;
-        } else if let Err(words) = self.registry.discard_install(&plan).await {
+        if !plan.prepared() {
+            return Ok(Some(plan.card().to_string()));
+        }
+        if !ask(plan.shown()).await {
+            self.discard(&plan).await;
+            return Ok(None);
+        }
+        self.registry.commit_install(&plan).await?;
+        Ok(Some(plan.card().to_string()))
+    }
+
+    /// Holds an app's install of a target while it waits for an answer;
+    /// another of the same target meanwhile is refused in words.
+    fn begin_install(&self, app: &str, target: &InstallTarget) -> Result<Installing<'_>, String> {
+        let key = format!(
+            "{app}\n{}",
+            serde_json::to_string(target).expect("an install target serialises")
+        );
+        let held = self
+            .installing
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key.clone());
+        if !held {
+            return Err(format!(
+                "{app} already waits for an answer to an install of this model"
+            ));
+        }
+        Ok(Installing { models: self, key })
+    }
+
+    /// Drops a prepared install plan nothing commits; a Server that does
+    /// not take the drop keeps it until it expires, which the log says.
+    async fn discard(&self, plan: &registry::InstallPlan) {
+        if let Err(words) = self.registry.discard_install(plan).await {
             self.log.write(
                 "models",
                 ports::LogLevel::Warn,
-                &format!("a declined install of {card} stays planned until it expires: {words}"),
+                &format!(
+                    "an install of {} nothing commits stays planned until it expires: {words}",
+                    plan.card()
+                ),
             );
         }
-        Ok(allowed)
     }
 
     /// One streamed completion of a request in the wire's shape on a card:

@@ -25,7 +25,8 @@ import type { RenderState } from '../../../packages/contract/src/index.ts';
 
 /** Text as long as a speech job takes, which keeps the CPU lane busy. */
 const LONG = (() => {
-  const sentence = 'The keeper climbed the stairs of the lighthouse and lit the great lamp once more. ';
+  const sentence =
+    'The keeper climbed the stairs of the lighthouse and lit the great lamp once more. ';
   return sentence.repeat(Math.floor(15_000 / sentence.length)).trim();
 })();
 const MiB = 1024 * 1024;
@@ -67,7 +68,10 @@ describe('lanes and cancels', () => {
   test('a job on the graphics lane runs while the CPU lane is busy, and the CPU lane’s next job waits its turn', async (t) => {
     const unknown = await server.raw('POST', '/control/renders/0123456789abcdef/cancel');
     assert.equal(unknown.status, 404);
-    assert.deepEqual(errorOf(unknown), { code: 'invalid_request', message: 'no render 0123456789abcdef' });
+    assert.deepEqual(errorOf(unknown), {
+      code: 'invalid_request',
+      message: 'no render 0123456789abcdef',
+    });
 
     const events = await server.watch('/control/events');
     const long = await speak(LONG, 'interactive');
@@ -96,8 +100,13 @@ describe('lanes and cancels', () => {
       return;
     }
     assert.equal(holding.state, 'running', 'the long job still runs');
-    assert.equal((await server.job(next)).state, 'queued', 'the CPU lane’s next job waits its turn');
-    if (!refusedForMemory(t, enlarged)) assert.equal(enlarged.state, 'completed', JSON.stringify(enlarged));
+    assert.equal(
+      (await server.job(next)).state,
+      'queued',
+      'the CPU lane’s next job waits its turn',
+    );
+    if (!refusedForMemory(t, enlarged))
+      assert.equal(enlarged.state, 'completed', JSON.stringify(enlarged));
 
     assert.deepEqual(await server.post(`/control/renders/${next}/cancel`), { cancelled: true });
     assert.equal((await server.job(next)).state, 'cancelled', 'a queued job ends at once');
@@ -116,9 +125,14 @@ describe('lanes and cancels', () => {
     const ended = events.frames.findIndex(
       (f) => f.type === 'render/progress' && f.jobId === long && f.state === 'cancelled',
     );
-    assert.ok(firstMove(events.frames, upscale) < ended, 'the upscale ran before the long job ended');
+    assert.ok(
+      firstMove(events.frames, upscale) < ended,
+      'the upscale ran before the long job ended',
+    );
     assert.equal(
-      events.frames.some((f) => f.type === 'render/progress' && f.jobId === next && f.state === 'running'),
+      events.frames.some(
+        (f) => f.type === 'render/progress' && f.jobId === next && f.state === 'running',
+      ),
       false,
       'the cancelled queued job never ran',
     );
@@ -147,7 +161,10 @@ describe('lanes and cancels', () => {
       return;
     }
     assert.deepEqual(
-      (await server.get<{ jobId: string; state: string }[]>('/control/renders')).map((r) => [r.jobId, r.state]),
+      (await server.get<{ jobId: string; state: string }[]>('/control/renders')).map((r) => [
+        r.jobId,
+        r.state,
+      ]),
       [
         [long, 'running'],
         [first, 'queued'],
@@ -160,7 +177,10 @@ describe('lanes and cancels', () => {
     for (const id of [first, second, asked, also]) await server.ended(id);
     await events.stop();
     const order = [asked, also, first, second].map((id) => firstMove(events.frames, id));
-    assert.ok(order.every((at) => at >= 0), JSON.stringify(order));
+    assert.ok(
+      order.every((at) => at >= 0),
+      JSON.stringify(order),
+    );
     assert.deepEqual(
       [...order].sort((a, b) => a - b),
       order,

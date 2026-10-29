@@ -68,7 +68,11 @@ describe('chat', () => {
     assert.ok(row.instance, 'a resident model states its instance');
     const lines = await server.measurements();
     assert.ok(lines.some((l) => l.kind === 'load' && l.model === cache.models.chat && l.ok));
-    assert.ok(lines.some((l) => l.kind === 'completion' && l.model === cache.models.chat && l.answerTokens > 0));
+    assert.ok(
+      lines.some(
+        (l) => l.kind === 'completion' && l.model === cache.models.chat && l.answerTokens > 0,
+      ),
+    );
   });
 
   test('a streamed completion sends its words as they come and closes with its last event', async (t) => {
@@ -147,7 +151,10 @@ describe('refusals', () => {
       messages: [{ role: 'user', content: 'Hello.' }],
     });
     assert.equal(unknown.status, 404);
-    assert.deepEqual(errorOf(unknown), { code: 'model_unknown', message: 'no model named nobody/none' });
+    assert.deepEqual(errorOf(unknown), {
+      code: 'model_unknown',
+      message: 'no model named nobody/none',
+    });
 
     const unnamed = await server.raw('POST', '/v1/chat/completions', {
       messages: [{ role: 'user', content: 'Hello.' }],
@@ -155,7 +162,10 @@ describe('refusals', () => {
     assert.equal(unnamed.status, 400);
     assert.deepEqual(errorOf(unnamed), { code: 'invalid_request', message: 'missing model field' });
 
-    const empty = await server.raw('POST', '/v1/embeddings', { model: cache.models.embedding, input: '' });
+    const empty = await server.raw('POST', '/v1/embeddings', {
+      model: cache.models.embedding,
+      input: '',
+    });
     assert.equal(empty.status, 400);
     assert.equal(errorOf(empty).code, 'invalid_request');
     assert.match(errorOf(empty).message, /^Embedding input must be nonempty text/);

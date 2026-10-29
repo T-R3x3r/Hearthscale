@@ -71,7 +71,10 @@ describe('plans of media jobs', () => {
     try {
       const plan = (await server.row(cache.models.speech)).memory!;
       assert.equal(plan.ready, false);
-      assert.match(plan.words, /more than the 1 MB limit in Model defaults allows\. Raise the limit, or choose a smaller model\.$/);
+      assert.match(
+        plan.words,
+        /more than the 1 MB limit in Model defaults allows\. Raise the limit, or choose a smaller model\.$/,
+      );
 
       const id = await server.submit({
         kind: 'speech',
@@ -92,7 +95,11 @@ describe('plans of media jobs', () => {
         (await view()).decisions.some((d) => d.text === `Refused ${label}: ${words}`),
         'the Memory view lists the refusal',
       );
-      assert.deepEqual(await jobs(cache.models.speech), [], 'a job that never ran has no measurement');
+      assert.deepEqual(
+        await jobs(cache.models.speech),
+        [],
+        'a job that never ran has no measurement',
+      );
     } finally {
       await settings({ systemLimitMib: null });
     }
@@ -107,7 +114,12 @@ describe('plans of media jobs', () => {
     const before = (await server.row(model)).memory!;
     const recording = { audio: asset('audio/wav', wav(tones(5, 16000), 16000)) };
     const first = await server.ended(
-      await server.submit({ kind: 'transcription', model, input: recording, priority: 'interactive' }),
+      await server.submit({
+        kind: 'transcription',
+        model,
+        input: recording,
+        priority: 'interactive',
+      }),
     );
     if (refusedForMemory(t, first)) return;
     assert.equal(first.state, 'completed', JSON.stringify(first));
@@ -120,7 +132,11 @@ describe('plans of media jobs', () => {
     assert.equal(measured.tiled, false);
     assert.equal(measured.ok, true);
     assert.ok(measured.seconds > 0);
-    assert.equal(measured.planned.residentMib, before.systemMib, 'the first job ran on the plan the catalogue stated');
+    assert.equal(
+      measured.planned.residentMib,
+      before.systemMib,
+      'the first job ran on the plan the catalogue stated',
+    );
     assert.equal(measured.planned.commitMib, undefined, 'no earlier job measured what it commits');
     assert.ok(measured.measured, 'the system reported what the process held');
     const held = measured.measured.residentMib + (measured.measured.graphicsMib ?? 0);
@@ -130,7 +146,12 @@ describe('plans of media jobs', () => {
     assert.equal(after.graphicsMib, 0);
 
     const second = await server.ended(
-      await server.submit({ kind: 'transcription', model, input: recording, priority: 'interactive' }),
+      await server.submit({
+        kind: 'transcription',
+        model,
+        input: recording,
+        priority: 'interactive',
+      }),
     );
     if (refusedForMemory(t, second)) return;
     assert.equal(second.state, 'completed', JSON.stringify(second));
@@ -170,7 +191,10 @@ describe('a language model’s load', () => {
 
     const unloaded = await server.raw('POST', '/local/models/unload', { id: model });
     assert.equal(unloaded.status, 204);
-    assert.equal((await view()).models.some((m) => m.id === model), false);
+    assert.equal(
+      (await view()).models.some((m) => m.id === model),
+      false,
+    );
     assert.equal((await server.row(model)).state, 'present');
   });
 });

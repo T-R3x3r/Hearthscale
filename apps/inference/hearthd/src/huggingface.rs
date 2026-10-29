@@ -92,23 +92,35 @@ pub fn save_token(token: &str) -> Result<()> {
         .context("writing the Hugging Face token to the keychain")
 }
 
-/// Every request to Hugging Face carries the stored token where there is
-/// one: a gated repository answers 401 without it, and a public one is
-/// read the same either way.
-fn authorized(http: &reqwest::Client, url: &str) -> reqwest::RequestBuilder {
+/// Whose read of Hugging Face a request is. The person's own, on this
+/// computer, presents the token they stored, which reaches their private
+/// repositories and the gated ones they accepted. An app's or a paired
+/// computer's presents none and reaches what is public alone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    Person,
+    Public,
+}
+
+/// A request to Hugging Face, with the stored token where the read is the
+/// person's and one is stored: a gated repository answers 401 without it,
+/// and a public one is read the same either way.
+fn authorized(http: &reqwest::Client, reach: Reach, url: &str) -> reqwest::RequestBuilder {
     let request = http.get(url);
-    match stored_token() {
-        Some(token) => request.bearer_auth(token),
-        None => request,
+    match (reach, stored_token()) {
+        (Reach::Person, Some(token)) => request.bearer_auth(token),
+        _ => request,
     }
 }
 
 pub(crate) async fn identity_metadata(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
 ) -> Result<serde_json::Value> {
     authorized(
         http,
+        reach,
         &format!("https://huggingface.co/api/models/{repo}?expand[]=tags&expand[]=cardData"),
     )
     .timeout(std::time::Duration::from_secs(8))
@@ -143,7 +155,11 @@ struct Repository {
     hub: SearchRow,
 }
 
-async fn listing(http: &reqwest::Client, repo: &str) -> Result<(Repository, Vec<Entry>)> {
+async fn listing(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+) -> Result<(Repository, Vec<Entry>)> {
     let parts: Vec<_> = repo.split('/').collect();
     anyhow::ensure!(
         parts.len() == 2
@@ -155,13 +171,16 @@ async fn listing(http: &reqwest::Client, repo: &str) -> Result<(Repository, Vec<
             }),
         "invalid repository identifier"
     );
-    let metadata: Repository =
-        authorized(http, &format!("https://huggingface.co/api/models/{repo}"))
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+    let metadata: Repository = authorized(
+        http,
+        reach,
+        &format!("https://huggingface.co/api/models/{repo}"),
+    )
+    .send()
+    .await?
+    .error_for_status()?
+    .json()
+    .await?;
     anyhow::ensure!(
         metadata.sha.len() == 40 && metadata.sha.bytes().all(|b| b.is_ascii_hexdigit()),
         "repository publishes no commit identifier"
@@ -176,7 +195,10 @@ async fn listing(http: &reqwest::Client, repo: &str) -> Result<(Repository, Vec<
     );
     let mut entries = Vec::new();
     loop {
-        let response = authorized(http, &url).send().await?.error_for_status()?;
+        let response = authorized(http, reach, &url)
+            .send()
+            .await?
+            .error_for_status()?;
         let next = next_link(&response);
         entries.extend(
             response
@@ -237,7 +259,8 @@ pub async fn record(
             format!("{repo} is not <owner>/<repository>"),
         ));
     };
-    let (metadata, entries) = listing(http, repo).await?;
+    let reach = Reach::Person;
+    let (metadata, entries) = listing(http, reach, repo).await?;
     let Some(named) = entries.iter().find(|e| e.path == file) else {
         return Err(fail(
             "model_unknown",
@@ -251,7 +274,7 @@ pub async fn record(
                 "An audio.cpp model takes no companion files",
             ));
         }
-        return audiocpp_record(http, repo, metadata, &entries, named).await;
+        return audiocpp_record(http, reach, repo, metadata, &entries, named).await;
     }
     let Some((engine, format, role)) = engine_of(file, repo, &metadata) else {
         return Err(fail(
@@ -268,6 +291,7 @@ pub async fn record(
         missing,
     } = assets(
         http,
+        reach,
         named,
         &entries,
         engine,
@@ -292,7 +316,7 @@ pub async fn record(
             path: entry.path.clone(),
             part: part.to_string(),
             size_bytes: entry.size,
-            sha256: Some(asset_sha256(http, repo, &metadata.sha, entry).await?),
+            sha256: Some(asset_sha256(http, reach, repo, &metadata.sha, entry).await?),
             at: None,
         });
     }
@@ -306,7 +330,7 @@ pub async fn record(
                 ),
             ));
         };
-        files.push(companion_file(http, companion).await?);
+        files.push(companion_file(http, reach, companion).await?);
     }
     if let Some(extra) = companions
         .iter()
@@ -326,6 +350,7 @@ pub async fn record(
     );
     if let Err(error) = crate::model_identity::resolve(
         http,
+        reach,
         repo,
         Some((&metadata.hub.tags, &metadata.hub.card_data)),
     )
@@ -367,8 +392,12 @@ pub async fn record(
 
 /// A companion as the record carries it: pinned to its own repository's
 /// commit, with the checksum that repository publishes.
-async fn companion_file(http: &reqwest::Client, companion: &Companion) -> Result<ModelFile> {
-    let (metadata, entries) = listing(http, &companion.repo).await?;
+async fn companion_file(
+    http: &reqwest::Client,
+    reach: Reach,
+    companion: &Companion,
+) -> Result<ModelFile> {
+    let (metadata, entries) = listing(http, reach, &companion.repo).await?;
     let Some(entry) = entries
         .iter()
         .find(|e| e.path == companion.file && weights_file(&e.path))
@@ -390,7 +419,7 @@ async fn companion_file(http: &reqwest::Client, companion: &Companion) -> Result
         path: entry.path.clone(),
         part: companion.role.clone(),
         size_bytes: entry.size,
-        sha256: Some(asset_sha256(http, &companion.repo, &metadata.sha, entry).await?),
+        sha256: Some(asset_sha256(http, reach, &companion.repo, &metadata.sha, entry).await?),
         at: None,
     })
 }
@@ -421,10 +450,11 @@ impl CompanionOption {
 /// from, the ones whose names fit the role first.
 pub async fn companion_files(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     role: &str,
 ) -> Result<Vec<CompanionOption>> {
-    let (_, entries) = listing(http, repo).await?;
+    let (_, entries) = listing(http, reach, repo).await?;
     let mut files: Vec<(bool, CompanionOption)> = entries
         .iter()
         .filter(|entry| weights_file(&entry.path))
@@ -577,12 +607,13 @@ fn folder_of(path: &str) -> &str {
 /// it.
 async fn audiocpp_spec(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     revision: &str,
     named: &Entry,
     entries: &[Entry],
 ) -> Result<crate::audiocpp::Carried> {
-    let header = gguf_prefix(http, repo, revision, named, crate::gguf::header).await?;
+    let header = gguf_prefix(http, reach, repo, revision, named, crate::gguf::header).await?;
     if header.architecture != crate::audiocpp::ARCHITECTURE {
         return Err(fail(
             "engine_absent",
@@ -598,7 +629,8 @@ async fn audiocpp_spec(
             && entry.path.ends_with(".gguf")
             && folder_of(&entry.path) == folder
     }) {
-        let Ok(header) = gguf_prefix(http, repo, revision, entry, crate::gguf::header).await else {
+        let Ok(header) = gguf_prefix(http, reach, repo, revision, entry, crate::gguf::header).await
+        else {
             continue;
         };
         let Some(text) = header
@@ -630,6 +662,7 @@ async fn audiocpp_spec(
 /// package, named after the file the package goes by.
 async fn audiocpp_record(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     metadata: Repository,
     entries: &[Entry],
@@ -638,7 +671,7 @@ async fn audiocpp_record(
     let (owner, repo_name) = repo
         .split_once('/')
         .context("Model repository must be <owner>/<repository>")?;
-    let carried = audiocpp_spec(http, repo, &metadata.sha, named, entries).await?;
+    let carried = audiocpp_spec(http, reach, repo, &metadata.sha, named, entries).await?;
     let holding: Vec<usize> = carried
         .packages
         .iter()
@@ -698,12 +731,13 @@ async fn audiocpp_record(
             path: path.clone(),
             part: part.to_owned(),
             size_bytes: entry.size,
-            sha256: Some(asset_sha256(http, repo, &metadata.sha, entry).await?),
+            sha256: Some(asset_sha256(http, reach, repo, &metadata.sha, entry).await?),
             at: None,
         });
     }
     if let Err(error) = crate::model_identity::resolve(
         http,
+        reach,
         repo,
         Some((&metadata.hub.tags, &metadata.hub.card_data)),
     )
@@ -748,6 +782,7 @@ async fn audiocpp_record(
 /// round the GGUFs no spec read so far names.
 async fn audiocpp_candidates(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     revision: &str,
     entries: &[Entry],
@@ -781,7 +816,7 @@ async fn audiocpp_candidates(
         let reads: Vec<_> = next
             .iter()
             .copied()
-            .map(|entry| gguf_prefix(http, repo, revision, entry, crate::gguf::header))
+            .map(|entry| gguf_prefix(http, reach, repo, revision, entry, crate::gguf::header))
             .collect();
         let headers: Vec<Result<crate::gguf::Header>> =
             stream::iter(reads).buffered(8).collect().await;
@@ -973,8 +1008,10 @@ fn weights_file(path: &str) -> bool {
 
 /// `pipelines` is what the selected Python runtime exports, where one is
 /// installed; a pipeline it lacks is refused before any download.
+#[allow(clippy::too_many_arguments)]
 async fn assets<'a>(
     http: &reqwest::Client,
+    reach: Reach,
     named: &'a Entry,
     entries: &'a [Entry],
     engine: &str,
@@ -984,13 +1021,25 @@ async fn assets<'a>(
 ) -> Result<Assets<'a>> {
     if engine == "diffusers" {
         return Ok(Assets {
-            members: modular_pipeline_assets(http, named, entries, repo, revision, pipelines)
-                .await?,
+            members: modular_pipeline_assets(
+                http, reach, named, entries, repo, revision, pipelines,
+            )
+            .await?,
             missing: Vec::new(),
         });
     }
     let layout = if engine == "stable-diffusion.cpp" && named.path.ends_with(".gguf") {
-        Some(gguf_prefix(http, repo, revision, named, crate::gguf::image_layout).await?)
+        Some(
+            gguf_prefix(
+                http,
+                reach,
+                repo,
+                revision,
+                named,
+                crate::gguf::image_layout,
+            )
+            .await?,
+        )
     } else {
         None
     };
@@ -1004,6 +1053,7 @@ async fn assets<'a>(
 /// model: nothing here runs code a repository ships.
 async fn modular_pipeline_assets<'a>(
     http: &reqwest::Client,
+    reach: Reach,
     named: &'a Entry,
     entries: &'a [Entry],
     repo: &str,
@@ -1011,7 +1061,7 @@ async fn modular_pipeline_assets<'a>(
     pipelines: Option<&[String]>,
 ) -> Result<Vec<(&'a Entry, &'static str)>> {
     let index: serde_json::Value =
-        serde_json::from_slice(&asset_bytes(http, repo, revision, named).await?)?;
+        serde_json::from_slice(&asset_bytes(http, reach, repo, revision, named).await?)?;
     let index = index
         .as_object()
         .context("Pipeline index must be an object")?;
@@ -1061,7 +1111,7 @@ async fn modular_pipeline_assets<'a>(
         for file in &files {
             if file.path.ends_with(".safetensors.index.json") {
                 let shard_index: serde_json::Value =
-                    serde_json::from_slice(&asset_bytes(http, repo, revision, file).await?)?;
+                    serde_json::from_slice(&asset_bytes(http, reach, repo, revision, file).await?)?;
                 let map = shard_index["weight_map"]
                     .as_object()
                     .context("Invalid safetensors shard index")?;
@@ -1085,6 +1135,7 @@ async fn modular_pipeline_assets<'a>(
 /// bounded byte ranges that grow while the part it reads runs past them.
 async fn gguf_prefix<T>(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     revision: &str,
     entry: &Entry,
@@ -1103,7 +1154,7 @@ async fn gguf_prefix<T>(
     let mut prefix = Vec::new();
     loop {
         let start = prefix.len();
-        let response = authorized(http, &url)
+        let response = authorized(http, reach, &url)
             .header(
                 reqwest::header::RANGE,
                 format!("bytes={start}-{}", target - 1),
@@ -1337,6 +1388,7 @@ fn verifiable(entry: &Entry) -> bool {
 
 async fn asset_sha256(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     revision: &str,
     entry: &Entry,
@@ -1352,12 +1404,13 @@ async fn asset_sha256(
         return Err(unverifiable(&entry.path));
     }
     Ok(hex::encode(Sha256::digest(
-        asset_bytes(http, repo, revision, entry).await?,
+        asset_bytes(http, reach, repo, revision, entry).await?,
     )))
 }
 
 async fn asset_bytes(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     revision: &str,
     entry: &Entry,
@@ -1374,6 +1427,7 @@ async fn asset_bytes(
         .join("/");
     let response = authorized(
         http,
+        reach,
         &format!("https://huggingface.co/{repo}/resolve/{revision}/{path}"),
     )
     .send()
@@ -1494,6 +1548,7 @@ const EXPAND: &str = "expand[]=author&expand[]=downloads&expand[]=likes&expand[]
 /// keystroke; nothing here runs on a timer.
 pub async fn search(
     http: &reqwest::Client,
+    reach: Reach,
     query: &str,
     sort: &str,
     task: &str,
@@ -1551,7 +1606,7 @@ pub async fn search(
     let requests = filters.into_iter().map(|filter| {
         let url = format!("https://huggingface.co/api/models?{filter}{search}&limit=30&sort={sort}&direction=-1&{EXPAND}");
         async move {
-            let resp = authorized(http, &url).send().await.context("searching Hugging Face")?;
+            let resp = authorized(http, reach, &url).send().await.context("searching Hugging Face")?;
             if !resp.status().is_success() {
                 return Err(fail("upstream_unavailable", format!("Hugging Face answered {} for that search", resp.status())));
             }
@@ -1589,13 +1644,13 @@ pub async fn search(
         _ => rows.sort_by(|left, right| right.trending_score.total_cmp(&left.trending_score)),
     }
     rows.truncate(30);
-    Ok(describe_rows(http, rows).await)
+    Ok(describe_rows(http, reach, rows).await)
 }
 
-async fn describe_rows(http: &reqwest::Client, rows: Vec<SearchRow>) -> Vec<Found> {
+async fn describe_rows(http: &reqwest::Client, reach: Reach, rows: Vec<SearchRow>) -> Vec<Found> {
     use futures_util::{stream, StreamExt};
     let rows = stream::iter(rows)
-        .map(|row| describe(http, row))
+        .map(|row| describe(http, reach, row))
         .buffered(6)
         .collect()
         .await;
@@ -1603,9 +1658,11 @@ async fn describe_rows(http: &reqwest::Client, rows: Vec<SearchRow>) -> Vec<Foun
     rows
 }
 
-async fn describe(http: &reqwest::Client, r: SearchRow) -> Found {
+async fn describe(http: &reqwest::Client, reach: Reach, r: SearchRow) -> Found {
     let identity =
-        match crate::model_identity::resolve(http, &r.id, Some((&r.tags, &r.card_data))).await {
+        match crate::model_identity::resolve(http, reach, &r.id, Some((&r.tags, &r.card_data)))
+            .await
+        {
             Ok(identity) => identity,
             Err(error) => {
                 tracing::debug!(repo = r.id, "Resolving publisher identity: {error:#}");
@@ -1727,6 +1784,7 @@ pub struct Related {
 
 pub async fn related(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     relation: &str,
     cursor: Option<&str>,
@@ -1755,7 +1813,7 @@ pub async fn related(
         anyhow::ensure!(cursor.len() <= 8192, "Invalid pagination cursor");
         url.query_pairs_mut().append_pair("cursor", cursor);
     }
-    let response = authorized(http, url.as_str())
+    let response = authorized(http, reach, url.as_str())
         .send()
         .await?
         .error_for_status()?;
@@ -1770,6 +1828,7 @@ pub async fn related(
     Ok(Related {
         models: describe_rows(
             http,
+            reach,
             rows.into_iter()
                 .filter(|row| row.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag)))
                 .collect(),
@@ -1780,9 +1839,9 @@ pub async fn related(
 }
 
 /// A repository's model card, as the markdown after its front matter.
-pub async fn readme(http: &reqwest::Client, repo: &str) -> Result<String> {
+pub async fn readme(http: &reqwest::Client, reach: Reach, repo: &str) -> Result<String> {
     let url = format!("https://huggingface.co/{repo}/raw/{REVISION}/README.md");
-    let resp = authorized(http, &url)
+    let resp = authorized(http, reach, &url)
         .send()
         .await
         .with_context(|| format!("reading the card of {repo}"))?;
@@ -1870,7 +1929,7 @@ pub struct Requirement {
 /// model its card names, then the most downloaded quantisations of that
 /// base, since a family that shares one set of weights shares their
 /// companions. The model's own repository is not among them.
-async fn family(http: &reqwest::Client, repo: &str, tags: &[String]) -> Vec<String> {
+async fn family(http: &reqwest::Client, reach: Reach, repo: &str, tags: &[String]) -> Vec<String> {
     let Some(base) = tags
         .iter()
         .filter_map(|t| t.strip_prefix("base_model:"))
@@ -1879,7 +1938,7 @@ async fn family(http: &reqwest::Client, repo: &str, tags: &[String]) -> Vec<Stri
         return Vec::new();
     };
     let mut repos = vec![base.to_owned()];
-    if let Ok(related) = related(http, base, "quantized", None).await {
+    if let Ok(related) = related(http, reach, base, "quantized", None).await {
         repos.extend(related.models.into_iter().map(|found| found.repo));
     }
     repos.retain(|candidate| candidate != repo);
@@ -1891,6 +1950,7 @@ async fn family(http: &reqwest::Client, repo: &str, tags: &[String]) -> Vec<Stri
 /// order, with verifiable files first within a repository.
 async fn companion_options(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     tags: &[String],
     roles: &[String],
@@ -1899,9 +1959,10 @@ async fn companion_options(
     if roles.is_empty() {
         return options;
     }
-    let repos = family(http, repo, tags).await;
+    let repos = family(http, reach, repo, tags).await;
     let listings =
-        futures_util::future::join_all(repos.iter().map(|member| listing(http, member))).await;
+        futures_util::future::join_all(repos.iter().map(|member| listing(http, reach, member)))
+            .await;
     for (member, listed) in repos.iter().zip(listings) {
         let Ok((_, entries)) = listed else {
             continue;
@@ -1951,12 +2012,13 @@ pub struct Listing {
 /// The quantisations and files of one repository, as Discover lists them.
 pub async fn candidates(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     pipelines: Option<&[String]>,
 ) -> Result<Listing> {
-    let (metadata, entries) = listing(http, repo).await?;
+    let (metadata, entries) = listing(http, reach, repo).await?;
     let mut candidates = if architecture(&metadata) == Some(crate::audiocpp::ARCHITECTURE) {
-        audiocpp_candidates(http, repo, &metadata.sha, &entries).await?
+        audiocpp_candidates(http, reach, repo, &metadata.sha, &entries).await?
     } else {
         Vec::new()
     };
@@ -1970,6 +2032,7 @@ pub async fn candidates(
         }
         let (mut members, missing, reason) = match assets(
             http,
+            reach,
             entry,
             &entries,
             engine,
@@ -2055,7 +2118,7 @@ pub async fn candidates(
         roles.dedup();
         roles
     };
-    let options = companion_options(http, repo, &metadata.hub.tags, &roles).await;
+    let options = companion_options(http, reach, repo, &metadata.hub.tags, &roles).await;
     for candidate in &mut candidates {
         for need in &mut candidate.requires {
             need.options = options.get(&need.role).cloned().unwrap_or_default();
@@ -2069,7 +2132,7 @@ pub async fn candidates(
     );
     let tasks =
         crate::model_tasks::declared(metadata.hub.pipeline_tag.as_deref(), &metadata.hub.tags);
-    let mut model = describe(http, metadata.hub).await;
+    let mut model = describe(http, reach, metadata.hub).await;
     for entry in &entries {
         let path = entry.path.to_ascii_lowercase();
         let format = if path.ends_with(".gguf") {

@@ -106,24 +106,36 @@ describe('speech and what is heard in it', () => {
       [['transcript.txt', 'text/plain; charset=utf-8']],
     );
     const transcript = (await takeOnce(listened.id, 0)).toString('utf8');
-    assert.ok(heard(transcript, CONTENT) >= 2, `the transcript holds the words spoken: ${transcript}`);
-    const segments = (listened.state.data as { segments: { start: number; end: number; text: string }[] }).segments;
+    assert.ok(
+      heard(transcript, CONTENT) >= 2,
+      `the transcript holds the words spoken: ${transcript}`,
+    );
+    const segments = (
+      listened.state.data as { segments: { start: number; end: number; text: string }[] }
+    ).segments;
     assert.ok(segments.length > 0);
     for (const segment of segments) {
       assert.ok(segment.start >= 0 && segment.start <= segment.end, JSON.stringify(segment));
       assert.ok(segment.end <= header.seconds + 1, JSON.stringify(segment));
     }
-    assert.ok(heard(segments.map((s) => s.text).join(' '), CONTENT) >= 2, 'the segments hold the words spoken');
+    assert.ok(
+      heard(segments.map((s) => s.text).join(' '), CONTENT) >= 2,
+      'the segments hold the words spoken',
+    );
 
     const turns = await run(t, 'diarization', cache.models.diarization, {
       audio: asset('audio/wav', audio),
     });
     if (!turns) return;
     assert.deepEqual(turns.state.outputs, []);
-    const spans = (turns.state.data as { turns: { start: number; end: number; speaker: number }[] }).turns;
+    const spans = (turns.state.data as { turns: { start: number; end: number; speaker: number }[] })
+      .turns;
     assert.ok(spans.length > 0, 'the recording holds a speaker');
     for (const turn of spans) {
-      assert.ok(turn.start >= 0 && turn.start < turn.end && turn.end <= header.seconds + 1, JSON.stringify(turn));
+      assert.ok(
+        turn.start >= 0 && turn.start < turn.end && turn.end <= header.seconds + 1,
+        JSON.stringify(turn),
+      );
       assert.ok(Number.isInteger(turn.speaker) && turn.speaker >= 1, JSON.stringify(turn));
     }
   });
@@ -145,14 +157,19 @@ describe('speech and what is heard in it', () => {
     if (refusedForMemory(t, answer)) return;
     assert.equal(answer.status, 200, answer.text);
     const { text } = answer.body as { text: string };
-    assert.ok(heard(text, ['good', 'morning', 'keeper', 'light']) >= 1, `the text holds the words spoken: ${text}`);
+    assert.ok(
+      heard(text, ['good', 'morning', 'keeper', 'light']) >= 1,
+      `the text holds the words spoken: ${text}`,
+    );
   });
 });
 
 describe('music, pictures and stems', () => {
   test('a separation writes a recording of each stem, or of the stems asked for', async (t) => {
     const recording = wav(tones(4, 44100), 44100);
-    const all = await run(t, 'separation', cache.models.separation, { audio: asset('audio/wav', recording) });
+    const all = await run(t, 'separation', cache.models.separation, {
+      audio: asset('audio/wav', recording),
+    });
     if (!all) return;
     const names = all.state.outputs.map((o) => o.name);
     assert.ok(names.length >= 2, names.join(', '));
@@ -192,7 +209,9 @@ describe('music, pictures and stems', () => {
   });
 
   test('an upscale enlarges a picture four times', async (t) => {
-    const done = await run(t, 'upscale', cache.models.upscale, { image: asset('image/png', png(32, 32)) });
+    const done = await run(t, 'upscale', cache.models.upscale, {
+      image: asset('image/png', png(32, 32)),
+    });
     if (!done) return;
     assert.deepEqual(
       done.state.outputs.map((o) => [o.name, o.mediaType]),
@@ -259,9 +278,17 @@ describe('jobs the Server cannot take', () => {
     const label = (await server.row(cache.models.speech)).label;
     const submit = (body: Record<string, unknown>) => server.raw('POST', '/control/renders', body);
 
-    const painting = await submit({ kind: 'painting', model: cache.models.speech, input: {}, priority: 'interactive' });
+    const painting = await submit({
+      kind: 'painting',
+      model: cache.models.speech,
+      input: {},
+      priority: 'interactive',
+    });
     assert.equal(painting.status, 400);
-    assert.deepEqual(errorOf(painting), { code: 'invalid_request', message: 'The Server runs no painting jobs' });
+    assert.deepEqual(errorOf(painting), {
+      code: 'invalid_request',
+      message: 'The Server runs no painting jobs',
+    });
 
     const other = await submit({
       kind: 'transcription',
@@ -270,10 +297,18 @@ describe('jobs the Server cannot take', () => {
       priority: 'interactive',
     });
     assert.equal(other.status, 400);
-    assert.deepEqual(errorOf(other), { code: 'invalid_request', message: `${label} runs no transcription jobs` });
+    assert.deepEqual(errorOf(other), {
+      code: 'invalid_request',
+      message: `${label} runs no transcription jobs`,
+    });
 
     for (const input of [{ text: '' }, { text: 'Hello.', loudness: 3 }, {}]) {
-      const misfit = await submit({ kind: 'speech', model: cache.models.speech, input, priority: 'interactive' });
+      const misfit = await submit({
+        kind: 'speech',
+        model: cache.models.speech,
+        input,
+        priority: 'interactive',
+      });
       assert.equal(misfit.status, 400, JSON.stringify(input));
       assert.equal(errorOf(misfit).code, 'invalid_request');
       assert.ok(
@@ -282,16 +317,34 @@ describe('jobs the Server cannot take', () => {
       );
     }
 
-    const unknown = await submit({ kind: 'speech', model: 'nobody/none', input: { text: 'Hi.' }, priority: 'interactive' });
+    const unknown = await submit({
+      kind: 'speech',
+      model: 'nobody/none',
+      input: { text: 'Hi.' },
+      priority: 'interactive',
+    });
     assert.equal(unknown.status, 404);
-    assert.deepEqual(errorOf(unknown), { code: 'model_unknown', message: 'no model named nobody/none' });
+    assert.deepEqual(errorOf(unknown), {
+      code: 'model_unknown',
+      message: 'no model named nobody/none',
+    });
 
-    const unranked = await submit({ kind: 'speech', model: cache.models.speech, input: { text: 'Hi.' } });
+    const unranked = await submit({
+      kind: 'speech',
+      model: cache.models.speech,
+      input: { text: 'Hi.' },
+    });
     assert.equal(unranked.status, 400);
-    assert.match(errorOf(unranked).message, /^The media job request is not valid: missing field `priority`/);
+    assert.match(
+      errorOf(unranked).message,
+      /^The media job request is not valid: missing field `priority`/,
+    );
 
     const never = await server.raw('GET', '/control/renders/0123456789abcdef');
     assert.equal(never.status, 404);
-    assert.deepEqual(errorOf(never), { code: 'invalid_request', message: 'no render 0123456789abcdef' });
+    assert.deepEqual(errorOf(never), {
+      code: 'invalid_request',
+      message: 'no render 0123456789abcdef',
+    });
   });
 });

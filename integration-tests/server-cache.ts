@@ -109,7 +109,9 @@ async function switched(server: Server, engine: string, name: string): Promise<v
       if (runtimes.switches[engine]) return undefined;
       if (runtimes.selected[engine] === name) return true;
       const row = runtimes.engines.find((r) => selection(r) === name);
-      throw new Error(`${engine} did not take ${name}: ${row?.installError ?? 'no words on its row'}`);
+      throw new Error(
+        `${engine} did not take ${name}: ${row?.installError ?? 'no words on its row'}`,
+      );
     },
     () => `${engine} to run ${name}`,
     HOUR,
@@ -163,7 +165,9 @@ async function pull(server: Server): Promise<Record<ModelKind, string>> {
   let shown = 0;
   await until(
     async () => {
-      const rows = (await server.catalogue()).models.filter((m) => Object.values(ids).includes(m.id));
+      const rows = (await server.catalogue()).models.filter((m) =>
+        Object.values(ids).includes(m.id),
+      );
       for (const row of rows) {
         if (row.state === 'failed' || (row.state === 'absent' && row.reason)) {
           throw new Error(`${row.id} did not download: ${row.reason ?? row.state}`);
@@ -175,7 +179,9 @@ async function pull(server: Server): Promise<Record<ModelKind, string>> {
         shown = Date.now();
         for (const row of waiting) {
           const p = row.progress;
-          say(`${row.id}: ${p ? `${Math.round(p.receivedBytes / 1e6)} of ${Math.round(p.totalBytes / 1e6)} MB` : row.state}`);
+          say(
+            `${row.id}: ${p ? `${Math.round(p.receivedBytes / 1e6)} of ${Math.round(p.totalBytes / 1e6)} MB` : row.state}`,
+          );
         }
       }
       return undefined;
@@ -223,10 +229,12 @@ try {
   }
   models = await pull(server);
   const health = await server.get<HealthStatus>('/control/health');
-  if (!health.ok) throw new Error(`the cache Server is not healthy: ${JSON.stringify(health.engines)}`);
+  if (!health.ok)
+    throw new Error(`the cache Server is not healthy: ${JSON.stringify(health.engines)}`);
   newer = (await server.runtimes()).selected['whisper.cpp']!;
   sources = Object.keys(
-    (await readJson<{ read: Record<string, number> }>(join(enginesOf(CURRENT), 'updates.json'))).read,
+    (await readJson<{ read: Record<string, number> }>(join(enginesOf(CURRENT), 'updates.json')))
+      .read,
   );
 } finally {
   await server.stop();
@@ -243,7 +251,9 @@ try {
     { engine: 'whisper.cpp' },
   );
   if (refresh.failures.length > 0) {
-    throw new Error(`whisper.cpp releases not read: ${refresh.failures.map((f) => f.error).join('; ')}`);
+    throw new Error(
+      `whisper.cpp releases not read: ${refresh.failures.map((f) => f.error).join('; ')}`,
+    );
   }
   const runtimes = await server.runtimes();
   const pinned = runtimes.engines.find((r) => selection(r) === newer)!;

@@ -212,11 +212,15 @@ Hidden entries start with `.` or have the Windows hidden attribute.
 
 ## Models (`models`) {#models}
 
-| Method                        | Params                     | Result                         |
-| ----------------------------- | -------------------------- | ------------------------------ |
-| `hearthscale/models/complete` | `{ stream, request }`      | `{}` once the stream has ended |
-| `hearthscale/models/cancel`   | `{ stream }`               | `{}`                           |
-| `hearthscale/models/list`     | `{ kind?, task?, state? }` | `{ cards, chosen }`            |
+| Method                          | Params                                     | Result                                      |
+| ------------------------------- | ------------------------------------------ | ------------------------------------------- |
+| `hearthscale/models/complete`   | `{ stream, request }`                      | `{}` once the stream has ended              |
+| `hearthscale/models/cancel`     | `{ stream }`                               | `{}`                                        |
+| `hearthscale/models/list`       | `{ kind?, task?, state? }`                 | `{ cards, chosen }`                         |
+| `hearthscale/models/servers`    | `{}`                                       | `{ servers }`                               |
+| `hearthscale/models/discover`   | `{ server, task, search?, sort? }`. Click. | `{ repositories }`                          |
+| `hearthscale/models/repository` | `{ server, repo }`. Click.                 | `{ listing }`                               |
+| `hearthscale/models/install`    | `{ target }`. Click.                       | `{ card }`, with `card: null` when declined |
 
 Use a unique `stream` per active completion. Requests match
 `ctx.models.complete`, `model` and `options` included; deltas arrive through
@@ -224,8 +228,14 @@ Use a unique `stream` per active completion. Requests match
 request asks for them. Reusing an active stream fails, and options the model
 does not take reject the call. `hearthscale/models/list` answers as
 [`ctx.models.list`](/docs/developers/apps/models#list) does, for the view's
-own app. A view has no install method: a click in it calls a tool of its
-backend, which [asks the user to install](/docs/developers/apps/models#install).
+own app. `servers`, `discover` and `repository` answer as
+[`ctx.models.servers`](/docs/developers/apps/models#servers),
+[`discover` and `repository`](/docs/developers/apps/models#discover) do.
+`hearthscale/models/install` takes the target
+[`ctx.models.install`](/docs/developers/apps/models#install) takes and shows
+the same card at every level. Downloads arrive as
+`hearthscale/models/download` (`{ download }`), as
+[`on('download')`](/docs/developers/apps/models#follow) hears them.
 `models` also enables MCP `sampling/createMessage`.
 
 ## Jobs (`jobs`) {#jobs}

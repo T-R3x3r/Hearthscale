@@ -51,11 +51,15 @@ export interface WavHeader {
 
 /** What a RIFF WAVE file's format and audio chunks state. */
 export function readWav(bytes: Buffer): WavHeader {
-  if (bytes.length < 44 || bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WAVE') {
+  if (
+    bytes.length < 44 ||
+    bytes.toString('ascii', 0, 4) !== 'RIFF' ||
+    bytes.toString('ascii', 8, 12) !== 'WAVE'
+  ) {
     throw new Error('not a RIFF WAVE file');
   }
   let at = 12;
-  let header: Omit<WavHeader, 'seconds'> & { byteRate: number } | undefined;
+  let header: (Omit<WavHeader, 'seconds'> & { byteRate: number }) | undefined;
   let data: number | undefined;
   while (at + 8 <= bytes.length) {
     const id = bytes.toString('ascii', at, at + 4);
@@ -115,7 +119,11 @@ export function png(width: number, height: number): Buffer {
 
 /** A PNG's width and height, as its header states them. */
 export function pngSize(bytes: Buffer): { width: number; height: number } {
-  if (bytes.length < 24 || bytes.readUInt32BE(0) !== 0x89504e47 || bytes.toString('ascii', 12, 16) !== 'IHDR') {
+  if (
+    bytes.length < 24 ||
+    bytes.readUInt32BE(0) !== 0x89504e47 ||
+    bytes.toString('ascii', 12, 16) !== 'IHDR'
+  ) {
     throw new Error('not a PNG file');
   }
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };

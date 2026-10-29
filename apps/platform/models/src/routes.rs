@@ -2,9 +2,9 @@
 //! this device's library and its Server's usage data, the role per kind and
 //! the card per app and kind, the cards an app may run a request on or
 //! install, a download, the provider records and their four writes, the
-//! Servers nearby, the installs asked of paired Servers, one streaming
-//! completion answered as server-sent events, the jobs, and a window's
-//! dictations.
+//! Servers nearby, the installs asked of paired Servers, the Hearthscale
+//! Servers with the Discover of each, one streaming completion answered as
+//! server-sent events, the jobs, and a window's dictations.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -21,7 +21,9 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Json};
 use contract::app::ModelKind;
 use contract::harness::CompletionOptions;
-use contract::models::{CHAT, CardState, CompletionDelta, CompletionStop, ModelCard, Priority};
+use contract::models::{
+    CHAT, CardState, CompletionDelta, CompletionStop, HubSearch, ModelCard, Priority,
+};
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
@@ -72,6 +74,12 @@ pub fn routes(models: Shared) -> Router {
         .route("/cards", get(cards))
         .route("/pull", post(pull))
         .route("/installs", get(installs))
+        .route("/servers", get(servers))
+        .route("/servers/{server}/discover", get(discover))
+        .route(
+            "/servers/{server}/discover/{owner}/{repo}",
+            get(discover_repo),
+        )
         .route("/complete", post(complete))
         .route("/providers", get(providers).post(create))
         .route("/providers/nearby", get(nearby))
@@ -316,6 +324,55 @@ async fn pull(State(models): State<Shared>, body: Bytes) -> Response {
 /// plans stand.
 async fn installs(State(models): State<Shared>) -> Response {
     Json(models.registry.installs().await).into_response()
+}
+
+/// Every Hearthscale Server this computer names, with whether it serves.
+async fn servers(State(models): State<Shared>) -> Response {
+    Json(models.servers()).into_response()
+}
+
+/// The Server a Discover route names; the routes a view reaches also
+/// answer under its prefix, whose own parameter is beside it.
+#[derive(Deserialize)]
+struct NamedServer {
+    server: String,
+}
+
+/// The Server and the repository a Discover route names.
+#[derive(Deserialize)]
+struct NamedRepository {
+    server: String,
+    owner: String,
+    repo: String,
+}
+
+/// A search of a Hearthscale Server's Discover, answered as that Server
+/// answers it.
+async fn discover(
+    State(models): State<Shared>,
+    Path(named): Path<NamedServer>,
+    Query(query): Query<serde_json::Map<String, Value>>,
+) -> Response {
+    let search: HubSearch = match serde_json::from_value(Value::Object(query)) {
+        Ok(search) => search,
+        Err(e) => return refused(ErrorCode::Invalid, format!("the search: {e}")),
+    };
+    match models.discover(&named.server, &search).await {
+        Ok(found) => Json(found).into_response(),
+        Err(words) => refused(ErrorCode::Refused, words),
+    }
+}
+
+/// One repository as a Hearthscale Server's Discover lists its files.
+async fn discover_repo(
+    State(models): State<Shared>,
+    Path(named): Path<NamedRepository>,
+) -> Response {
+    let repo = format!("{}/{}", named.owner, named.repo);
+    match models.repository(&named.server, &repo).await {
+        Ok(listing) => Json(listing).into_response(),
+        Err(words) => refused(ErrorCode::Refused, words),
+    }
 }
 
 /// The completion body a caller sent, checked, with only the fields a

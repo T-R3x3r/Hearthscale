@@ -135,8 +135,11 @@ before(async () => {
   );
   await chatApp(daemon, 'coder');
   desktop = await launchDesktop({ dataRoot: daemon.dataRoot });
-  clientSurface = await until(desktop.page, 'the client’s attachment', async () =>
-    (await daemon.client.hello()).attachments.find((a) => a.id !== daemon.surfaceId)?.id,
+  clientSurface = await until(
+    desktop.page,
+    'the client’s attachment',
+    async () =>
+      (await daemon.client.hello()).attachments.find((a) => a.id !== daemon.surfaceId)?.id,
   );
   await until(desktop.page, 'the window to serve views over other programs', async () => {
     const { computers } = await daemon.client.sensors.get();
@@ -259,11 +262,7 @@ function passesPresses(handle: number): boolean {
 
 /** A rectangle within a point of another on each side named: the
  *  screen's scale rounds each side to whole pixels. */
-function near(
-  actual: Rect,
-  expected: Partial<Rect>,
-  what: string,
-): void {
+function near(actual: Rect, expected: Partial<Rect>, what: string): void {
   for (const side of ['x', 'y', 'width', 'height'] as const) {
     const wanted = expected[side];
     if (wanted === undefined) continue;
@@ -289,7 +288,9 @@ function heardCloses(): { overlay: string; reason: string }[] {
 /** The views the platform counts as shown by the lantern now. */
 async function shownUses(): Promise<string[]> {
   const { active } = await daemon.client.sensors.get();
-  return active.filter((u) => u.app === 'lantern' && u.sensor === 'desktop.overlay').map((u) => u.id);
+  return active
+    .filter((u) => u.app === 'lantern' && u.sensor === 'desktop.overlay')
+    .map((u) => u.id);
 }
 
 /** The page of a view's window, as Playwright reaches it. */
@@ -488,11 +489,7 @@ test('a view in a window of its own gets what its app declares but no family of 
   await shown(overlay, true);
   const frame = await viewFrame(await overlayPage(overlay), 'lantern');
   assert.deepEqual(
-    await permissionStates(frame, [
-      { name: 'geolocation' },
-      { name: 'midi' },
-      { name: 'camera' },
-    ]),
+    await permissionStates(frame, [{ name: 'geolocation' }, { name: 'midi' }, { name: 'camera' }]),
     ['granted', 'denied', 'denied'],
     'geolocation as declared; MIDI, though declared, is a family of devices',
   );

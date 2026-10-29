@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import type { HubRepository } from '@hearthscale/contract';
 import { get } from './daemon.ts';
-import type { Found } from './types.ts';
 
 interface RelatedPage {
-  models: Found[];
+  models: HubRepository[];
   next: string | null;
 }
 
 export function useHubRelations(repo: string, relation: string | null) {
-  const [rows, setRows] = useState<Found[]>([]);
+  const [rows, setRows] = useState<HubRepository[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [busy, setBusy] = useState(relation !== null);
   const [error, setError] = useState<string | null>(null);

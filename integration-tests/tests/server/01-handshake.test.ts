@@ -80,7 +80,10 @@ describe('the handshake', () => {
 
     const older = await server.post<HelloResponse>('/hello', { contractVersion: '4.2.0' });
     assert.equal(older.contractVersion, CONTRACT_VERSION);
-    assert.equal(older.outdated, `contract 4.2.0 is not ${CONTRACT_VERSION}; update this requester`);
+    assert.equal(
+      older.outdated,
+      `contract 4.2.0 is not ${CONTRACT_VERSION}; update this requester`,
+    );
     assert.equal(older.serverId, hello.serverId);
   });
 
@@ -123,7 +126,11 @@ describe('what the Server says of itself', () => {
       assert.equal(engine.state, 'running', JSON.stringify(engine));
       const row = runtimes.engines.find((r) => selection(r) === runtimes.selected[engine.name])!;
       assert.equal(engine.version, row.build);
-      assert.equal(row.default, true, `${engine.name} runs the build this computer takes by default`);
+      assert.equal(
+        row.default,
+        true,
+        `${engine.name} runs the build this computer takes by default`,
+      );
     }
     assert.deepEqual(runtimes.updates, {});
     assert.deepEqual(runtimes.switches, {});
@@ -138,7 +145,10 @@ describe('what the Server says of itself', () => {
     assert.equal(host.version, state.version);
     assert.equal(host.catalogVersion, catalogue().catalogVersion);
     assert.equal(host.modelsDir, join(server.data, 'models'));
-    assert.equal(host.platformDiscoveryFile, join(server.root, 'Hearthscale', 'platform', 'hearthp.json'));
+    assert.equal(
+      host.platformDiscoveryFile,
+      join(server.root, 'Hearthscale', 'platform', 'hearthp.json'),
+    );
     assert.ok(host.memoryMib > 0);
   });
 
@@ -163,9 +173,10 @@ describe('what the Server says of itself', () => {
   });
 
   test('/v1/models lists the downloaded models a request may name', async () => {
-    const list = await server.get<{ object: string; data: { id: string; object: string; owned_by: string }[] }>(
-      '/v1/models',
-    );
+    const list = await server.get<{
+      object: string;
+      data: { id: string; object: string; owned_by: string }[];
+    }>('/v1/models');
     assert.equal(list.object, 'list');
     assert.deepEqual(list.data.map((m) => m.id).sort(), Object.values(cache.models).sort());
     for (const model of list.data) {
@@ -180,15 +191,21 @@ describe('what the Server says of itself', () => {
     await server.restart();
     const again = await server.post<HelloResponse>('/hello', { contractVersion: CONTRACT_VERSION });
     assert.equal(again.serverId, hello.serverId);
-    assert.equal((await server.get<{ endpointId: string }>('/control/endpoint')).endpointId, endpointId);
+    assert.equal(
+      (await server.get<{ endpointId: string }>('/control/endpoint')).endpointId,
+      endpointId,
+    );
   });
 
   test('a selected runtime whose program cannot run leaves the health degraded and says why, and the others run', async () => {
-    const record = (await readJson<EnginesFile>(join(server.engines, 'engines.json'))).installed.find(
-      (r) => r.engine === 'nemo-speech',
-    )!;
+    const record = (
+      await readJson<EnginesFile>(join(server.engines, 'engines.json'))
+    ).installed.find((r) => r.engine === 'nemo-speech')!;
     await server.restart(() =>
-      replaceFile(join(server.engines, record.path, 'bin', 'nemo-speech.exe'), 'this is not a program'),
+      replaceFile(
+        join(server.engines, record.path, 'bin', 'nemo-speech.exe'),
+        'this is not a program',
+      ),
     );
     const state = await health();
     assert.equal(state.ok, false);

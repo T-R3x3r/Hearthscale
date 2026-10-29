@@ -31,7 +31,9 @@ use contract::backend::{
 use contract::catalogue::Mount;
 use contract::connectors::SchemedIcon;
 use contract::events::{NoticeButton, PlatformEvent};
-use contract::models::{CardState, CompletionDelta, CompletionStop, Priority};
+use contract::models::{
+    CardState, CompletionDelta, CompletionStop, HubSearch, InstallTarget, Priority,
+};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
 use contract::sensors::{OverlayAnchor, Sensor, SensorOp};
@@ -138,6 +140,23 @@ struct OverlayRequest {
 /// A refusal in the channel's words: the code first.
 fn denied(what: &str) -> String {
     format!("capability.denied: {what}")
+}
+
+/// What an install names, in words, for a target that is neither form.
+const TARGET_WORDS: &str =
+    "\"target\" is a card id, or { server, kind, repo, file, projector?, companions? }";
+
+/// Whether a backend reads a Server's Discover, which reads Hugging Face
+/// on a person's act and on nothing else: with `models`, inside a call a
+/// person's press started.
+fn discovers(manifest: &Manifest, call: Option<&RunningCall>) -> Result<(), String> {
+    needs(manifest, Uses::Models)?;
+    if call.is_some_and(|c| c.flags.pressed) {
+        return Ok(());
+    }
+    Err(denied(
+        "a Server's Discover is read only inside a call a person's press started",
+    ))
 }
 
 fn str_of<'a>(params: &'a Value, name: &str) -> Result<&'a str, String> {
@@ -1371,6 +1390,28 @@ impl Hosts {
                         .list(app, kind.as_ref().map(ModelKind::as_str), task, state)?;
                 serde_json::to_value(list).map_err(|e| e.to_string())
             }
+            "models.servers" => {
+                needs(manifest, Uses::Models)?;
+                listed(deps.models.servers())
+            }
+            "models.discover" => {
+                discovers(manifest, call)?;
+                let server = str_of(&params, "server")?;
+                let mut fields = params.as_object().cloned().unwrap_or_default();
+                fields.remove("server");
+                let search: HubSearch = serde_json::from_value(Value::Object(fields))
+                    .map_err(|e| format!("the search: {e}"))?;
+                listed(deps.models.discover(server, &search).await?)
+            }
+            "models.repository" => {
+                discovers(manifest, call)?;
+                let server = str_of(&params, "server")?;
+                listed(
+                    deps.models
+                        .repository(server, str_of(&params, "repo")?)
+                        .await?,
+                )
+            }
             "models.install" => self.models_install(running, &params, call).await,
             "jobs.submit" => {
                 needs(manifest, Uses::Jobs)?;
@@ -2530,13 +2571,15 @@ impl Hosts {
     }
 
     /// A model the backend asks to install, on a card at every level, as a
-    /// host is: only inside a call a person's press started. The card names
-    /// the model and what it takes on disk, as its Server planned the
-    /// install for the app; this computer's Server installs it on the
-    /// person's yes, and a Server on another computer once the person there
-    /// approves too. A model of an app the catalogue listed names the
-    /// listed archive to that Server. The answer is whether the person
-    /// allowed it.
+    /// host is: only inside a call a person's press started. The target is
+    /// a card a Hearthscale Server lists, or a file of a Hugging Face
+    /// repository on a Server the backend names. The card names the model
+    /// and what it takes on disk, as its Server planned the install for the
+    /// app; this computer's Server installs it on the person's yes, and a
+    /// Server on another computer once the person there approves too. A
+    /// model of an app the catalogue listed names the listed archive to
+    /// that Server. The answer is the card the model installs as, or null
+    /// where the person declined.
     async fn models_install(
         &self,
         running: &Running,
@@ -2550,40 +2593,24 @@ impl Hosts {
                 "a model is installed only inside a call a person's press started",
             ));
         }
-        let card = str_of(params, "card")?;
+        let target: InstallTarget =
+            serde_json::from_value(params.get("target").cloned().unwrap_or(Value::Null))
+                .map_err(|_| TARGET_WORDS.to_string())?;
         let deps = &self.options.deps;
-        let artifact = deps
-            .catalogue
-            .record(app)
-            .filter(|record| !record.dev)
-            .and_then(|record| {
-                deps.capabilities
-                    .market
-                    .archive_of(app, &record.manifest.version)
-            });
+        let artifact = deps.capabilities.market.listed_archive(app);
         let ask = |shown: models::InstallCard| AppCard {
             kind: AskKind::Core(CoreAskKind::ModelInstall),
-            facts: AskFacts {
-                model: Some(shown.model),
-                size_bytes: Some(shown.size_bytes),
-                server: shown.server,
-                ..AskFacts::default()
-            },
-            options: vec![AskOption {
-                id: "install".into(),
-                label: "Install".into(),
-                pick: None,
-                grant: None,
-            }],
+            facts: shown.facts(),
+            options: models::InstallCard::options(),
             deadline: None,
         };
-        let allowed = deps
+        let card = deps
             .models
-            .install(app, card, artifact, |shown| async move {
+            .install(app, &target, artifact, |shown| async move {
                 self.ask_for(app, call, ask(shown), None).await.allow
             })
             .await?;
-        Ok(Value::Bool(allowed))
+        Ok(card.map_or(Value::Null, Value::String))
     }
 
     /// The card offers the pick; what the person picks becomes a grant,

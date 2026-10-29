@@ -8,7 +8,8 @@
 //! is a person's act from the CLI: the first link of a path raises the
 //! `app.dev` card, answered on any window or by the command itself; a path
 //! linked before links again without one. A window's device pick for an
-//! app's view raises the `device` card.
+//! app's view raises the `device` card, and a view's model install the
+//! `model.install` card.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::Right;
 use contract::catalogue::{AppEnvironment, AssetOpen, HandRequest};
 use contract::events::PlatformEvent;
+use contract::models::{ModelInstall, ModelInstalled};
 use contract::principal::PrincipalRef;
 use contract::session::{
     AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, GrantScope, OptionGrant,
@@ -103,6 +105,7 @@ pub fn routes(apps: Arc<Apps>) -> Router {
         .route("/apps/{id}/settings/tools/{tool}", post(settings_tool))
         .route("/apps/{id}/quick-actions/{index}", post(quick_action))
         .route("/apps/{id}/devices/pick", post(pick_device))
+        .route("/apps/{id}/models/install", post(install_model))
         .route("/capabilities", get(capabilities))
         .route("/capabilities/{app}/{name}/call", post(capability_call))
         .route("/projects", get(projects).post(create_project))
@@ -355,6 +358,59 @@ async fn pick_device(
         .await;
     let device = resolution.option.filter(|_| resolution.allow);
     Json(DevicePicked { device }).into_response()
+}
+
+/// A model a view of the app asks to install, after the window that frames
+/// it saw a press inside it, on the card at every level a backend's ask
+/// raises: a card a Hearthscale Server lists, or a file of a Hugging Face
+/// repository. Only a view of the app asks here. The answer is the card
+/// the model installs as, or null where the person declined. The install
+/// runs on a task of its own: a window that stops waiting closes the card,
+/// and the task still drops the plan the Server prepared.
+async fn install_model(
+    State(apps): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(Named { id }): Path<Named>,
+    body: Bytes,
+) -> Response {
+    if !caller.view.as_ref().is_some_and(|view| view.app == id) {
+        return refused(
+            ErrorCode::Scope,
+            "only a view of the app asks to install a model for it",
+        );
+    }
+    let request: ModelInstall = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(e) => return refused(ErrorCode::Invalid, e.to_string()),
+    };
+    let artifact = apps.market.listed_archive(&id);
+    let signal = CancellationToken::new();
+    let _closes = signal.clone().drop_guard();
+    let asks = apps.asks.clone();
+    let installer = apps.models.clone();
+    let installing = tokio::spawn(async move {
+        let principal = PrincipalRef::App { id: id.clone() };
+        installer
+            .install(&id, &request.target, artifact, |shown| async move {
+                asks.ask_outside(OutsideCard {
+                    kind: AskKind::Core(CoreAskKind::ModelInstall),
+                    principal: principal.clone(),
+                    chain: vec![principal],
+                    facts: shown.facts(),
+                    options: models::InstallCard::options(),
+                    deadline: None,
+                    signal,
+                })
+                .await
+                .allow
+            })
+            .await
+    });
+    match installing.await {
+        Ok(Ok(card)) => Json(ModelInstalled { card }).into_response(),
+        Ok(Err(words)) => refused(ErrorCode::Refused, words),
+        Err(e) => fault(e),
+    }
 }
 
 async fn environment(

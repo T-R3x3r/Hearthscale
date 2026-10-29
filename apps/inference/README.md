@@ -377,9 +377,14 @@ The contract plane (`/hello`, `/control/*`, `/v1/*`) serves authenticated
 loopback and granted iroh peers, and never an open bind on the local
 network: another computer reaches the engine over iroh with pairing;
 contract major 5, ALPN
-`hearthscale/contract/5`. It carries chat, `/v1/embeddings`, `/v1/rerank`,
-and one queue of media jobs (`render.rs`) for images, music, speech and
-transcription, which `/control/renders` submits and follows and the
+`hearthscale/contract/5`. It carries Discover's reads of Hugging Face,
+read-only and with no token, so an app or a paired platform finds the
+public files this Server's runtimes run (`/control/discover` searches one
+task, `/control/discover/{owner}/{repo}` lists one repository's runnable
+files with their companion needs; the window's `/local/discover` routes
+read the same with the person's token); chat, `/v1/embeddings`,
+`/v1/rerank`, and one queue of media jobs (`render.rs`) for images, music,
+speech and transcription, which `/control/renders` submits and follows and the
 OpenAI routes under `/v1/images` and `/v1/audio` also feed. A job kind is
 an adapter of `adapters.rs`: the JSON Schema of its input on each model,
 which `/control/models` lists in the model's `jobs` and a submit is

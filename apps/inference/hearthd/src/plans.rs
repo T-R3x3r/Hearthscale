@@ -660,16 +660,25 @@ pub fn forget_model(state: &SharedState, id: &str) {
     }
 }
 
-/// Removes a plan's record, the requester's own when one is named. What
-/// it installed stays in the library; a build only it held is removed.
+/// Removes a plan's record, the requester's own when one is named. A
+/// requester's plan that installs or is ready stays: it is what keeps the
+/// install counted, and another install of the requester's may wait on it.
+/// What a plan installed stays in the library; a build only it held is
+/// removed.
 pub fn discard(state: &SharedState, digest: &str, requester: Option<&str>) -> Result<()> {
     let removed = {
         let mut plans = state.plans.lock().unwrap();
-        let owned = plans
+        let Some(plan) = plans
             .get(digest)
-            .is_some_and(|plan| requester.is_none_or(|requester| plan.requester == requester));
-        if !owned {
+            .filter(|plan| requester.is_none_or(|requester| plan.requester == requester))
+        else {
             return Err(unknown(digest));
+        };
+        if requester.is_some() && plan.state.live() {
+            return Err(fail(
+                "invalid_request",
+                "This plan is under way or done, so its requester cannot discard it",
+            ));
         }
         plans.remove(digest).expect("checked above")
     };

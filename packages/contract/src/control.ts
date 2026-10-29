@@ -440,3 +440,107 @@ export interface InstallPlan {
   createdAt: number;
   updatedAt: number;
 }
+
+/** The kinds of model a Discover search lists, as `task` names them:
+ *  `text` for chat models in GGUF, one word for each kind of media and
+ *  vector model, `draft` for the draft weights of speculative decoding,
+ *  and `all` for every format a runtime of the Server reads. */
+export type HubTask =
+  | 'text'
+  | 'image'
+  | 'transcription'
+  | 'speech'
+  | 'music'
+  | 'embedding'
+  | 'rerank'
+  | 'draft'
+  | 'all';
+
+/** The order of a Discover search; trending first where `sort` names
+ *  none. */
+export type HubSort = 'trending' | 'downloads' | 'likes' | 'updated';
+
+/** One Hugging Face repository as Discover lists it: who published it, the
+ *  model it quantises, how it is used, and what its header states of its
+ *  size, its architecture and its window. */
+export interface HubRepository {
+  identity: ModelIdentity;
+  formats: string[];
+  tasks: string[];
+  repo: string;
+  author: string;
+  /** The repository the weights were quantised from, where the card
+   *  names one. */
+  baseModel: string | null;
+  downloads: number;
+  likes: number;
+  /** A gated repository's files are read only with the Hugging Face token
+   *  the Server holds. */
+  gated: boolean;
+  updatedAt: string | null;
+  pipeline: string | null;
+  architecture: string | null;
+  params: number | null;
+  contextLength: number | null;
+  vision: boolean;
+  tools: boolean;
+  reasoning: boolean;
+}
+
+/** A file that can fill a companion role: where it is, how big it is, and
+ *  whether its checksum is published. */
+export interface CompanionOption {
+  repo: string;
+  path: string;
+  sizeBytes: number;
+  verifiable: boolean;
+}
+
+/** One file of a repository a pull can name: the whole shard set where it
+ *  is a numbered shard, with the weights' projector beside it where the
+ *  repository holds one. */
+export interface HubCandidate {
+  /** The model id the pull makes, with the projector a lone one picks. */
+  id: string;
+  path: string;
+  quantization: string;
+  /** Every byte the pull writes for this file, its set and its projector. */
+  sizeBytes: number;
+  engine: string;
+  /** Whether every byte of it publishes a checksum; a pull refuses the
+   *  rest by name rather than downloading them unverified. */
+  verifiable: boolean;
+  /** The files the repository supplies beside the weights. */
+  components: { role: string; label: string; path: string }[];
+  /** The companion roles the repository does not supply; a pull names a
+   *  file for each, found in the model's family, the first unless the
+   *  person chooses another. */
+  requires: { role: string; label: string; options: CompanionOption[] }[];
+  /** Whether the repository holds vision projectors beside the file. */
+  projector: boolean;
+  /** The projectors to choose from where there is more than one, each
+   *  with the model id a pull with it makes. */
+  projectorOptions: { path: string; id: string; sizeBytes: number; verifiable: boolean }[];
+  /** The task the model serves, as `CatalogRole` names it. */
+  role: string;
+  format: string;
+  /** Why the file cannot be pulled, in the Server's words. */
+  reason?: string;
+}
+
+/** `GET /control/discover?task=&q=&sort=` answers the repositories of one
+ *  task that `q` matches, or with no `q` the whole set, at most 30, as
+ *  `HubRepository[]`; and `GET /control/discover/{owner}/{repo}` one
+ *  repository as `HubListing`: the files a runtime of the Server runs, and
+ *  how many files it publishes in all, so a repository whose listing
+ *  yields no candidate is one no runtime there runs. Both read Hugging
+ *  Face on a person's act and on nothing else, and with no token, so they
+ *  reach the public repositories alone; the Server's own window reads the
+ *  same answers from `/local/discover`, with the token the person stored. */
+export interface HubListing {
+  repo: string;
+  model: HubRepository;
+  files: number;
+  candidates: HubCandidate[];
+  capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
+}

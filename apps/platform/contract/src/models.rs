@@ -1,6 +1,7 @@
 //! The model registry's wire: the cards every provider serves, the
 //! provider rows, the roles and app cards with the choice they make, one
-//! streamed completion's frames, the jobs, and the three events the
+//! streamed completion's frames, the jobs, the Hearthscale Servers with
+//! their Discover and the installs an app asks of them, and the events the
 //! registry and the jobs emit.
 
 use indexmap::IndexMap;
@@ -137,12 +138,16 @@ pub struct ModelCard {
     /// The model's publisher as a Server resolves it; cards of other
     /// providers have none.
     pub identity: Option<ModelIdentity>,
-    /// Why an unavailable card cannot run, in its provider's words, where
-    /// the provider states it.
+    /// Why an unavailable card cannot run, or why the last download of an
+    /// absent one failed, in its provider's words, where the provider
+    /// states it.
     pub reason: Option<String>,
     /// What loading the card's model, or a job of it, takes now, where a
     /// Server plans it.
     pub memory: Option<MemoryPlan>,
+    /// How much of a downloading card's model has arrived, where its
+    /// Server reports it.
+    pub progress: Option<DownloadProgressBytes>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -512,6 +517,265 @@ pub struct PairedInstall {
     pub reason: Option<String>,
 }
 
+/// A Hearthscale Server this computer names, as `ctx.models.servers` and
+/// `GET /models/servers` list it: its id, which the ids of its cards start
+/// with; its name; whether it is this computer's own; and whether it
+/// serves now, with its words where it does not.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModelServer {
+    pub id: String,
+    pub name: String,
+    pub here: bool,
+    pub status: ProviderStatus,
+    pub message: Option<String>,
+}
+
+/// The kinds of model an app's Discover search lists, each a task word of
+/// the inference contract's `HubTask` whose models answer an app's
+/// requests: chat models in GGUF, one word for each kind of media and
+/// vector model, and every format a runtime of the Server reads. Draft
+/// weights, which load only beside another model, are none of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DiscoverTask {
+    Text,
+    Image,
+    Transcription,
+    Speech,
+    Music,
+    Embedding,
+    Rerank,
+    All,
+}
+
+impl DiscoverTask {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DiscoverTask::Text => "text",
+            DiscoverTask::Image => "image",
+            DiscoverTask::Transcription => "transcription",
+            DiscoverTask::Speech => "speech",
+            DiscoverTask::Music => "music",
+            DiscoverTask::Embedding => "embedding",
+            DiscoverTask::Rerank => "rerank",
+            DiscoverTask::All => "all",
+        }
+    }
+}
+
+/// The order of a Discover search: the inference contract's `HubSort`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("tsType" = "HubSort"))]
+pub enum HubSort {
+    Trending,
+    Downloads,
+    Likes,
+    Updated,
+}
+
+impl HubSort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HubSort::Trending => "trending",
+            HubSort::Downloads => "downloads",
+            HubSort::Likes => "likes",
+            HubSort::Updated => "updated",
+        }
+    }
+}
+
+/// A search of a Hearthscale Server's Discover: the words it looks for,
+/// where there are any, the kind of model it lists, and its order,
+/// trending first where it names none.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HubSearch {
+    pub search: Option<String>,
+    pub task: DiscoverTask,
+    pub sort: Option<HubSort>,
+}
+
+/// One Hugging Face repository as a Server's Discover lists it: the
+/// inference contract's `HubRepository`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline, extend("tsType" = "HubRepository"))]
+pub struct HubRepository {
+    pub identity: ModelIdentity,
+    pub formats: Vec<String>,
+    pub tasks: Vec<String>,
+    pub repo: String,
+    pub author: String,
+    pub base_model: Option<String>,
+    pub downloads: u64,
+    pub likes: u64,
+    pub gated: bool,
+    pub updated_at: Option<String>,
+    pub pipeline: Option<String>,
+    pub architecture: Option<String>,
+    pub params: Option<u64>,
+    pub context_length: Option<u64>,
+    pub vision: bool,
+    pub tools: bool,
+    pub reasoning: bool,
+}
+
+/// A file that can fill a companion role: the inference contract's
+/// `CompanionOption`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline, extend("tsType" = "CompanionOption"))]
+pub struct CompanionOption {
+    pub repo: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub verifiable: bool,
+}
+
+/// A file a repository supplies beside a candidate's weights.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
+pub struct HubComponent {
+    pub role: String,
+    pub label: String,
+    pub path: String,
+}
+
+/// A companion role a repository does not supply, with the files of the
+/// model's family that fill it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
+pub struct HubRequirement {
+    pub role: String,
+    pub label: String,
+    pub options: Vec<CompanionOption>,
+}
+
+/// One vision projector a candidate may load beside it, with the model id
+/// a pull with it makes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline)]
+pub struct HubProjector {
+    pub path: String,
+    pub id: String,
+    pub size_bytes: u64,
+    pub verifiable: bool,
+}
+
+/// One file of a repository a pull can name: the inference contract's
+/// `HubCandidate`.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline, extend("tsType" = "HubCandidate"))]
+pub struct HubCandidate {
+    pub id: String,
+    pub path: String,
+    pub quantization: String,
+    pub size_bytes: u64,
+    pub engine: String,
+    pub verifiable: bool,
+    pub components: Vec<HubComponent>,
+    pub requires: Vec<HubRequirement>,
+    pub projector: bool,
+    pub projector_options: Vec<HubProjector>,
+    pub role: String,
+    pub format: String,
+    pub reason: Option<String>,
+}
+
+/// What a repository's model can do, as its card and its header state it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
+pub struct HubCapabilities {
+    pub vision: bool,
+    pub tools: bool,
+    pub reasoning: bool,
+    pub tasks: Vec<String>,
+}
+
+/// One repository as a Server's Discover lists its files: the inference
+/// contract's `HubListing`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline, extend("tsType" = "HubListing"))]
+pub struct HubListing {
+    pub repo: String,
+    pub model: HubRepository,
+    pub files: u64,
+    pub candidates: Vec<HubCandidate>,
+    pub capabilities: HubCapabilities,
+}
+
+/// The file that fills one companion role of a Hugging Face install: a
+/// weights file of any repository, as a candidate's `requires` offers it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HubCompanion {
+    pub role: String,
+    pub repo: String,
+    pub file: String,
+}
+
+/// A file of a Hugging Face repository to install on a Hearthscale Server,
+/// as its Discover lists the repository: the Server, by its id; the kind
+/// the app runs the model as, which names the install on that Server; the
+/// repository and the file; the vision projector where the file has more
+/// than one to choose from; and a file for each companion role the
+/// repository does not supply.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HubInstall {
+    pub server: String,
+    pub kind: ModelKind,
+    pub repo: String,
+    pub file: String,
+    pub projector: Option<String>,
+    pub companions: Option<Vec<HubCompanion>>,
+}
+
+/// What an app asks to install on a Hearthscale Server: a card a Server
+/// lists and does not hold, by its id, or a file of a Hugging Face
+/// repository.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum InstallTarget {
+    Card(String),
+    Hub(HubInstall),
+}
+
+/// The body of `POST /apps/{id}/models/install`, which a window sends for
+/// a view of the app on a press inside it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ModelInstall {
+    pub target: InstallTarget,
+}
+
+/// The answer of an install an app asked for: the card the model installs
+/// as, once the person allowed it, or null where they did not.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModelInstalled {
+    pub card: Option<String>,
+}
+
+/// Where a download of a model of a Hearthscale Server stands: its card;
+/// `downloading`, with what has arrived, while it runs; and once it ends,
+/// the state it left the card in, with the Server's words where a failed
+/// download left it absent or the model cannot run.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModelDownload {
+    pub card: String,
+    pub state: CardState,
+    pub progress: Option<DownloadProgressBytes>,
+    pub reason: Option<String>,
+}
+
 /// The events the model registry and the jobs emit, as the event stream
 /// carries them.
 #[skip_serializing_none]
@@ -539,6 +803,11 @@ pub enum ModelEvent {
         /// busy models hold.
         waiting: Option<String>,
     },
+    /// A model of a Hearthscale Server is downloading, or its download
+    /// ended; each running backend and view of an app that names `models`
+    /// hears it.
+    #[serde(rename = "model.download")]
+    Download { download: ModelDownload },
 }
 
 /// The fields a person may write on a provider record.

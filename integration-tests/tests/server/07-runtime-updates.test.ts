@@ -83,16 +83,17 @@ const settled = () =>
 const update = () => server.raw('POST', '/local/engines/update', { engine: FAMILY });
 
 /** A file of the newer build in this root, and the same file in the cache. */
-const program = (name: string) => [
-  join(server.engines, newer.path, name),
-  join(enginesOf(CURRENT), newer.path, name),
-] as const;
+const program = (name: string) =>
+  [join(server.engines, newer.path, name), join(enginesOf(CURRENT), newer.path, name)] as const;
 
 describe('runtime updates', () => {
   test('a build a waiting install request names stays on disk at the start, and the family’s newer build is noticed until seen', async () => {
     const runtimes = await server.runtimes();
     assert.equal(runtimes.selected[FAMILY], cache.whisper.older);
-    assert.equal(runtimes.engines.find((r) => `${r.name}@${r.build}` === cache.whisper.newer)?.installed, true);
+    assert.equal(
+      runtimes.engines.find((r) => `${r.name}@${r.build}` === cache.whisper.newer)?.installed,
+      true,
+    );
     assert.match(
       await server.log(),
       new RegExp(`${literal(cache.whisper.newer)} stays installed: an installation plan names it`),
@@ -125,11 +126,16 @@ describe('runtime updates', () => {
       const words = runtimes.updates[FAMILY]?.error ?? '';
       assert.match(
         words,
-        new RegExp(`^${literal(newer.build)} cannot run on this computer \\(.+\\)\\. ${literal(older.build)} stays in use\\.$`),
+        new RegExp(
+          `^${literal(newer.build)} cannot run on this computer \\(.+\\)\\. ${literal(older.build)} stays in use\\.$`,
+        ),
       );
       assert.equal(runtimes.updates[FAMILY]?.installing, false);
       assert.ok(existsSync(join(server.engines, older.path)), 'the build in use stays on disk');
-      assert.ok(existsSync(join(server.engines, newer.path)), 'a build this update did not fetch stays');
+      assert.ok(
+        existsSync(join(server.engines, newer.path)),
+        'a build this update did not fetch stays',
+      );
     } finally {
       const [path, cached] = program('whisper-server.exe');
       await rm(path, { force: true });
@@ -151,7 +157,8 @@ describe('runtime updates', () => {
       },
       () => 'the long transcription to start',
     );
-    if (refusedForMemory(t, working)) t.diagnostic('whisper.cpp is idle, so the cancel races the switch');
+    if (refusedForMemory(t, working))
+      t.diagnostic('whisper.cpp is idle, so the cancel races the switch');
 
     const started = await update();
     assert.equal(started.status, 202, started.text);
@@ -187,14 +194,29 @@ describe('runtime updates', () => {
     );
     assert.equal(runtimes.updates[FAMILY], undefined);
     assert.equal(
-      runtimes.engines.find((r) => `${r.name}@${r.build}` === cache.whisper.older)?.installed ?? false,
+      runtimes.engines.find((r) => `${r.name}@${r.build}` === cache.whisper.older)?.installed ??
+        false,
       false,
     );
     assert.equal(existsSync(join(server.engines, older.path)), false, 'the old build is removed');
-    assert.equal((await stat(path, { bigint: true })).ino, cachedFile.ino, 'the newer build is the file on disk, not a download');
+    assert.equal(
+      (await stat(path, { bigint: true })).ino,
+      cachedFile.ino,
+      'the newer build is the file on disk, not a download',
+    );
     const log = await server.log();
-    assert.match(log, new RegExp(`${FAMILY}: ${literal(cache.whisper.newer)} is in use in the place of ${literal(cache.whisper.older)}`));
-    assert.match(log, new RegExp(`${literal(cache.whisper.older)} removed: no family uses it and no installation plan names it`));
+    assert.match(
+      log,
+      new RegExp(
+        `${FAMILY}: ${literal(cache.whisper.newer)} is in use in the place of ${literal(cache.whisper.older)}`,
+      ),
+    );
+    assert.match(
+      log,
+      new RegExp(
+        `${literal(cache.whisper.older)} removed: no family uses it and no installation plan names it`,
+      ),
+    );
     const file = await readJson<{ installed: EngineRecord[]; selected: Record<string, string> }>(
       join(server.engines, 'engines.json'),
     );

@@ -36,6 +36,7 @@
  * on that slot's composer alone, and they ride only a message sent there,
  * to a conversation of the view's app.
  */
+import type { HubListing, HubRepository } from './control.ts';
 import type {
   CardState,
   CompletionDelta,
@@ -45,11 +46,16 @@ import type {
   Entry,
   FsListing,
   FsRead,
+  HubSearch,
+  InstallTarget,
   Job,
   JobRequest,
   ModelContextState,
+  ModelDownload,
+  ModelInstalled,
   ModelKind,
   ModelList,
+  ModelServer,
   Mount,
   OpenedFile,
   Placement,
@@ -669,8 +675,9 @@ export type WebDownload = {
  *  changes is its app's own, a terminal line it types goes at its app's
  *  level as one a page types, and the platform's log names the app. An
  *  act that sends the person's words, deletes what cannot come back,
- *  opens something on the person's screen or puts the app in a room runs
- *  only on a click inside the view. */
+ *  opens something on the person's screen, puts the app in a room, reads
+ *  Hugging Face or installs a model runs only on a click inside the
+ *  view. */
 export interface ViewExtensionMethods {
   /** The app's own conversations, newest first; archived ones only when
    *  asked. Without `spawnedBy` the list holds the conversations no helper
@@ -847,6 +854,38 @@ export interface ViewExtensionMethods {
     params: { kind?: ModelKind; task?: string; state?: CardState };
     result: ModelList;
   };
+  /** The Hearthscale Servers the app may install on: this computer's
+   *  first, then each paired one, with whether each serves now. */
+  'hearthscale/models/servers': {
+    uses: 'models';
+    params: Empty;
+    result: { servers: ModelServer[] };
+  };
+  /** A search of a Server's Discover: the public Hugging Face
+   *  repositories of `task` that `search` matches, as that Server answers
+   *  it. Needs a click, as it reads Hugging Face. */
+  'hearthscale/models/discover': {
+    uses: 'models';
+    params: HubSearch & { server: string };
+    result: { repositories: HubRepository[] };
+  };
+  /** One public repository as a Server's Discover lists its files: the
+   *  ones a runtime there runs whose model answers an app's requests,
+   *  each with the companion files it needs. Needs a click. */
+  'hearthscale/models/repository': {
+    uses: 'models';
+    params: { server: string; repo: string };
+    result: { listing: HubListing };
+  };
+  /** Asks the person to install a model on a Hearthscale Server, on a
+   *  card at every level: a card a Server lists, or a file of a Hugging
+   *  Face repository. `card` is the card the model installs as, or null
+   *  where the person declined. Needs a click. */
+  'hearthscale/models/install': {
+    uses: 'models';
+    params: { target: InstallTarget };
+    result: ModelInstalled;
+  };
   /** One job on the card `model` names, or else on the card the app runs
    *  the kind on; its outputs are assets of the app. */
   'hearthscale/jobs/submit': {
@@ -967,6 +1006,10 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/models/complete': 'models',
   'hearthscale/models/cancel': 'models',
   'hearthscale/models/list': 'models',
+  'hearthscale/models/servers': 'models',
+  'hearthscale/models/discover': 'models',
+  'hearthscale/models/repository': 'models',
+  'hearthscale/models/install': 'models',
   'hearthscale/jobs/submit': 'jobs',
   'hearthscale/jobs/get': 'jobs',
   'hearthscale/jobs/cancel': 'jobs',
@@ -986,8 +1029,9 @@ export const VIEW_EXTENSION_METHODS: {
 /** The notifications the host sends a view, each only to a view whose app
  *  names the extension in `uses`: a conversation of the app changed or
  *  went, a project of any app changed, the app's backend emitted an
- *  event, a completion or a terminal of the view moved, a job of the app
- *  moved, a room of the app changed, ended or carried a message. */
+ *  event, a completion or a terminal of the view moved, a model of a
+ *  Server downloads or its download ended, a job of the app moved, a room
+ *  of the app changed, ended or carried a message. */
 export type ViewExtensionNotification =
   | { method: 'hearthscale/sessions/changed'; params: { session: string } }
   | { method: 'hearthscale/sessions/deleted'; params: { id: string } }
@@ -998,6 +1042,7 @@ export type ViewExtensionNotification =
       params: { name: string; session?: string; data: unknown };
     }
   | { method: 'hearthscale/models/delta'; params: { stream: string; delta: CompletionDelta } }
+  | { method: 'hearthscale/models/download'; params: { download: ModelDownload } }
   | { method: 'hearthscale/jobs/progress'; params: { job: Job } }
   | { method: 'hearthscale/terminals/frame'; params: { id: string; frame: TerminalFrame } }
   /** The app entered a room, or a member came to it or left it. */

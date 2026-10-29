@@ -535,7 +535,8 @@ function ranked(
 
 /** Whether an extension call runs only on a click inside the view: one
  *  that sends the person's words, deletes what cannot come back, opens
- *  something on the person's screen, or puts the app in a room. */
+ *  something on the person's screen, puts the app in a room, reads Hugging
+ *  Face through a Server's Discover, or installs a model. */
 function needsClick(method: ViewExtensionMethod, params: Record<string, unknown>): boolean {
   switch (method) {
     case 'hearthscale/sessions/create':
@@ -548,6 +549,9 @@ function needsClick(method: ViewExtensionMethod, params: Record<string, unknown>
     case 'openai/files/open':
     case 'hearthscale/peers/create':
     case 'hearthscale/peers/join':
+    case 'hearthscale/models/discover':
+    case 'hearthscale/models/repository':
+    case 'hearthscale/models/install':
       return true;
     default:
       return false;
@@ -589,9 +593,10 @@ function downloadOf(content: unknown): ViewDownload {
  * names in `uses`. A call
  * that changes something or reaches out, a message that is sent, a file
  * that is saved, a `hearthscale:` link and an extension call that sends,
- * deletes or opens need a click inside the view, which the proxy reports
- * from its own user activation. A view that renders a result shows the
- * host's bar over it under its result and in a modal; the view and the
+ * deletes, opens, reads Hugging Face or installs a model need a click
+ * inside the view, which the proxy reports from its own user activation.
+ * A view that renders a result shows the host's bar over it under its
+ * result and in a modal; the view and the
  * bar's presses ask its display host to move it into a tab of its own or
  * a modal over its tile and back, and the host moves this same frame,
  * never a copy, which fills the tab or the modal's plate. A view surface

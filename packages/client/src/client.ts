@@ -59,6 +59,10 @@ import type {
   HostedView,
   HotkeyFire,
   HotkeyKeys,
+  HubListing,
+  HubRepository,
+  HubSearch,
+  InstallTarget,
   InUseFire,
   Job,
   JobRequest,
@@ -71,8 +75,10 @@ import type {
   MentionGroup,
   ModelCatalog,
   ModelContextState,
+  ModelInstalled,
   ModelKind,
   ModelList,
+  ModelServer,
   ModelsAnswer,
   NewDictation,
   NewProvider,
@@ -452,6 +458,14 @@ export interface Client {
     /** The models this computer asked its paired Servers to install, as
      *  their plans stand; `installs.changed` frames say when one moves. */
     installs(): Promise<PairedInstall[]>;
+    /** The Hearthscale Servers this computer names: its own first, then
+     *  each paired one, with whether each serves now. */
+    servers(): Promise<ModelServer[]>;
+    /** A search of a Server's Discover, as that Server answers it. */
+    discover(server: string, search: HubSearch): Promise<HubRepository[]>;
+    /** One repository, `<owner>/<name>`, as a Server's Discover lists its
+     *  files. */
+    repository(server: string, repo: string): Promise<HubListing>;
     /** Starts loading the model a composer's next turn runs on, with the
      *  context that turn asks for; the load arrives on `model.residency`
      *  frames. */
@@ -572,6 +586,10 @@ export interface Client {
     /** The person's pick of a device for a request of the app's view, on
      *  a card at every level; answers once they pick or refuse. */
     pickDevice(id: string, pick: DevicePick): Promise<DevicePicked>;
+    /** A model a view of the app asks to install after a press inside it,
+     *  on a card at every level; answers the card the model installs as,
+     *  or null once the person declines. */
+    installModel(id: string, target: InstallTarget): Promise<ModelInstalled>;
   };
   views: {
     /** The view's document, for the host that frames it. */
@@ -973,6 +991,24 @@ export function connect(
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
       pull: (card) => act('POST', '/models/pull', { card }),
       installs: () => call('GET', '/models/installs'),
+      servers: () => call('GET', '/models/servers'),
+      discover: (server, search) =>
+        call(
+          'GET',
+          `/models/servers/${encodeURIComponent(server)}/discover${query({
+            task: search.task,
+            search: search.search,
+            sort: search.sort,
+          })}`,
+        ),
+      repository: (server, repo) =>
+        call(
+          'GET',
+          `/models/servers/${encodeURIComponent(server)}/discover/${repo
+            .split('/')
+            .map(encodeURIComponent)
+            .join('/')}`,
+        ),
       warm: (request) => act('POST', '/models/warm', request),
       complete: async function* (request, signal) {
         const body = await transport.stream('POST', '/models/complete', request, signal);
@@ -1064,6 +1100,7 @@ export function connect(
         call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
       quickAction: (id, index) => call('POST', `/apps/${id}/quick-actions/${index}`),
       pickDevice: (id, pick) => call('POST', `/apps/${id}/devices/pick`, pick),
+      installModel: (id, target) => call('POST', `/apps/${id}/models/install`, { target }),
     },
     views: {
       resource: async (app, view) => {

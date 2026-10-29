@@ -349,6 +349,7 @@ fn card(
         identity: None,
         reason: None,
         memory: None,
+        progress: None,
     }
 }
 

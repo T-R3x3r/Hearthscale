@@ -378,7 +378,11 @@ function buildContext(params) {
     ctx.models = {
       complete: (request, signal) => completion(request, signal),
       list: (options) => rpc('models.list', options ?? {}),
-      install: (card) => rpc('models.install', { card }),
+      servers: () => rpc('models.servers', {}),
+      discover: (server, search) => rpc('models.discover', { ...search, server }),
+      repository: (server, repo) => rpc('models.repository', { server, repo }),
+      install: (target) => rpc('models.install', { target }),
+      on: (_event, fn) => onEvent('models.download', (d) => fn(d.download)),
       for: (app) => rpc('models.for', app ? { app } : {}),
       effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
       listen: async (options) => {

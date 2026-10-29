@@ -445,8 +445,7 @@ export function requestDevice(
       const matches =
         asked.window === undefined
           ? w.webContents.getURL().includes('/renderer/index.html')
-          : (await w.webContents.executeJavaScript('window.name').catch(() => '')) ===
-            asked.window;
+          : (await w.webContents.executeJavaScript('window.name').catch(() => '')) === asked.window;
       if (matches) {
         held = w;
         break;

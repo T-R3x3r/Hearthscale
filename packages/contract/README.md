@@ -59,7 +59,8 @@ the change.
   first-party API for what the OpenAI shape cannot say: the handshake,
   health and engine state, the catalogue with each model's publisher
   identity, download progress, the error codes, the render jobs, the
-  transcription streams, the runtime spec, the installation plans, the
+  transcription streams, the runtime spec, the installation plans,
+  Discover's search and repository listing on `/control/discover`, the
   saved model settings, the Hub task vocabulary, the performance reports,
   the mDNS service a Server advertises itself under, and the Server's
   folder and the inference token's keychain entry and file, which the
@@ -280,11 +281,12 @@ alone as `workspace.open`.
   events (`telemetry.ts`) are mirrored where the Server uses them, in
   `load.rs`, `model_settings.rs`, `music.rs`, `plans.rs`, `engines.rs`
   (`EngineSpec`), `render.rs`, `adapters.rs` and `audiocpp.rs` (the job
-  inputs' schemas), `model_tasks.rs`, `reports.rs` and
-  `telemetry.rs`. The platform speaks the same half from its own copy: the
-  constants and the handshake in `apps/platform/models/src/hearthd.rs`, the
-  render jobs in `models/src/jobs.rs`, the transcription streams in
-  `models/src/listen.rs`, and the catalogue's shapes in
+  inputs' schemas), `huggingface.rs` (Discover's answers),
+  `model_tasks.rs`, `reports.rs` and `telemetry.rs`. The platform speaks
+  the same half from its own copy: the constants and the handshake in
+  `apps/platform/models/src/hearthd.rs`, the render jobs in
+  `models/src/jobs.rs`, the transcription streams in
+  `models/src/listen.rs`, and the catalogue's and Discover's shapes in
   `apps/platform/contract/src/models.rs`. Change every side in the same
   commit.
 - The values and words of the hand-written platform half have Rust copies

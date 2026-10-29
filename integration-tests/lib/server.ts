@@ -32,6 +32,7 @@ import {
 } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { assertBuilt, endTree, removeTree, repo } from './repo.ts';
 import { CLOSED_URL, keyring } from './daemon.ts';
 import {
@@ -76,9 +77,12 @@ const digest = (path: string) => createHash('sha256').update(readFileSync(path))
 /** The checkout's engine set and catalogue, as the Server's build reads them. */
 export const ENGINE_SET = join(inference, 'engine-set.json');
 export const CATALOGUE = join(inference, 'catalog.json');
-export const catalogue = (): { catalogVersion: string; models: { id: string; source: { type: string; repo: string } }[] } =>
-  JSON.parse(readFileSync(CATALOGUE, 'utf8'));
-export const engineSet = (): { engines: EngineRecord[] } => JSON.parse(readFileSync(ENGINE_SET, 'utf8'));
+export const catalogue = (): {
+  catalogVersion: string;
+  models: { id: string; source: { type: string; repo: string } }[];
+} => JSON.parse(readFileSync(CATALOGUE, 'utf8'));
+export const engineSet = (): { engines: EngineRecord[] } =>
+  JSON.parse(readFileSync(ENGINE_SET, 'utf8'));
 
 export type ModelKind =
   | 'chat'
@@ -261,7 +265,9 @@ export function refusedForMemory(
       ? outcome.state === 'failed'
         ? outcome.error
         : undefined
-      : outcome.status === 409 && (outcome.body as { error?: { code?: string } } | null)?.error?.code === 'model_unavailable'
+      : outcome.status === 409 &&
+          (outcome.body as { error?: { code?: string } } | null)?.error?.code ===
+            'model_unavailable'
         ? errorOf(outcome).message
         : undefined;
   if (words === undefined || !MEMORY_WORDS.test(words)) return false;
@@ -418,7 +424,8 @@ export async function seedRoot(
   const cached = enginesOf(from.runtimes);
   await mkdir(engines, { recursive: true });
   const record = await readJson<EnginesFile>(join(cached, 'engines.json'));
-  for (const spec of record.installed) await linkTree(join(cached, spec.path), join(engines, spec.path));
+  for (const spec of record.installed)
+    await linkTree(join(cached, spec.path), join(engines, spec.path));
   await copyFile(join(cached, 'engines.json'), join(engines, 'engines.json'));
   await writeStamps(engines, from.sources);
   for (const id of from.models) {
@@ -512,9 +519,14 @@ export class Server {
     const end = Date.now() + 180_000;
     for (;;) {
       if (child.exitCode !== null) {
-        throw new Error(`hearthd exited with ${child.exitCode} before it answered:\n${this.printed()}`);
+        throw new Error(
+          `hearthd exited with ${child.exitCode} before it answered:\n${this.printed()}`,
+        );
       }
-      const token = new keyring.Entry(INFERENCE_TOKEN_SERVICE, INFERENCE_TOKEN_ACCOUNT).getPassword();
+      const token = new keyring.Entry(
+        INFERENCE_TOKEN_SERVICE,
+        INFERENCE_TOKEN_ACCOUNT,
+      ).getPassword();
       if (token) {
         const answer = await fetch(`${BASE}/control/health`, {
           headers: { authorization: `Bearer ${token}` },
@@ -534,7 +546,7 @@ export class Server {
 
   /** What the Server printed, without its colours. */
   printed(): string {
-    return this.output.join('').replace(/\x1b\[[0-9;]*m/g, '');
+    return stripVTControlCharacters(this.output.join(''));
   }
 
   /** The Server's log file, as it stands. */
@@ -602,7 +614,8 @@ export class Server {
     });
     const raw = Buffer.from(await res.arrayBuffer());
     const type = res.headers.get('content-type') ?? '';
-    const text = type.startsWith('application/json') || type.startsWith('text/') ? raw.toString('utf8') : '';
+    const text =
+      type.startsWith('application/json') || type.startsWith('text/') ? raw.toString('utf8') : '';
     let parsed: unknown = null;
     if (type.startsWith('application/json') && text) parsed = JSON.parse(text);
     return { status: res.status, type, text, body: parsed, bytes: raw };

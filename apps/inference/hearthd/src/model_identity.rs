@@ -183,6 +183,7 @@ fn parent(repo: &str, tags: &[String], card: &Value) -> Option<String> {
 
 pub async fn resolve(
     http: &reqwest::Client,
+    reach: crate::huggingface::Reach,
     repo: &str,
     seed: Option<(&[String], &Value)>,
 ) -> Result<ModelIdentity> {
@@ -204,7 +205,7 @@ pub async fn resolve(
         let next = if let Some((tags, card)) = seed.take() {
             parent(&current, tags, card)
         } else {
-            let metadata = crate::huggingface::identity_metadata(http, &current).await?;
+            let metadata = crate::huggingface::identity_metadata(http, reach, &current).await?;
             let tags: Vec<String> = metadata["tags"]
                 .as_array()
                 .into_iter()
@@ -243,7 +244,9 @@ pub async fn refresh_models(state: crate::state::SharedState) {
     let repos: Vec<_> = repos.into_iter().collect();
     for batch in repos.chunks(4) {
         let answers = futures_util::future::join_all(
-            batch.iter().map(|repo| resolve(&state.http, repo, None)),
+            batch
+                .iter()
+                .map(|repo| resolve(&state.http, crate::huggingface::Reach::Person, repo, None)),
         )
         .await;
         for answer in answers {

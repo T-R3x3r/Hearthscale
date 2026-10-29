@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
-use contract::app::{AppState, Lifetime, Manifest};
+use contract::app::{AppState, Lifetime, Manifest, Uses};
 use contract::authority::Right;
 use contract::catalogue::{Mount, RunningHost};
 use contract::principal::{CallContext, PrincipalRef};
@@ -905,6 +905,18 @@ impl Hosts {
     /// Tells every running backend an event.
     pub fn event_all(&self, name: &str, data: &Value) {
         let running: Vec<Arc<Running>> = locked(&self.running).values().cloned().collect();
+        for one in running {
+            one.isolate.event(name, data.clone());
+        }
+    }
+
+    /// Tells every running backend whose manifest names `uses` an event.
+    pub fn event_using(&self, uses: Uses, name: &str, data: &Value) {
+        let running: Vec<Arc<Running>> = locked(&self.running)
+            .values()
+            .filter(|one| one.manifest.uses.iter().flatten().any(|u| *u == uses))
+            .cloned()
+            .collect();
         for one in running {
             one.isolate.event(name, data.clone());
         }

@@ -27,12 +27,14 @@ import type {
   CompletionOptions,
   CompletionRequest,
   CompletionStop,
+  CompanionOption,
   Content,
   Controller,
   ControllerChange,
   DbChange,
   DbParams,
   DesktopContext,
+  DiscoverTask,
   DeviceFire,
   EffectiveModel,
   EventFire,
@@ -44,8 +46,16 @@ import type {
   HostSlotKind,
   HostSlotNotification,
   HotkeyFire,
+  HubCandidate,
+  HubCompanion,
+  HubInstall,
+  HubListing,
+  HubRepository,
+  HubSearch,
+  HubSort,
   IndexDocument,
   IndexHit,
+  InstallTarget,
   InUseFire,
   Job,
   JobOutput,
@@ -55,9 +65,11 @@ import type {
   ListenEvent,
   Manifest,
   ModelCard,
+  ModelDownload,
   ModelKind,
   ModelList,
   ModelListing,
+  ModelServer,
   ModelSource,
   Mount,
   MountPath,
@@ -121,10 +133,12 @@ export type {
   CompletionOptions,
   CompletionRequest,
   CompletionStop,
+  CompanionOption,
   Content,
   Controller,
   ControllerChange,
   DesktopContext,
+  DiscoverTask,
   DeviceFire,
   EffectiveModel,
   EventFire,
@@ -136,10 +150,18 @@ export type {
   HostSlotKind,
   HostSlotNotification,
   HotkeyFire,
+  HubCandidate,
+  HubCompanion,
+  HubInstall,
+  HubListing,
+  HubRepository,
+  HubSearch,
+  HubSort,
   IndexDocument,
   DbChange,
   DbParams,
   IndexHit,
+  InstallTarget,
   InUseFire,
   Job,
   JobOutput,
@@ -149,9 +171,11 @@ export type {
   ListenEvent,
   Manifest,
   ModelCard,
+  ModelDownload,
   ModelKind,
   ModelList,
   ModelListing,
+  ModelServer,
   ModelSource,
   Mount,
   MountPath,
@@ -702,12 +726,35 @@ export interface AppContext {
      *  each with its abilities and the input of each job kind it runs, and
      *  this app's choice of the kind, or of each kind. */
     list(options?: { kind?: ModelKind; task?: string; state?: CardState }): Promise<ModelList>;
-    /** Asks the person to install a card's model on its Hearthscale
-     *  Server, on a card at every level that names the model and its
-     *  size, only inside a call a person's press started. Answers whether
-     *  the person allowed it; a Server on another computer installs it
-     *  once the person there approves too. */
-    install(card: string): Promise<boolean>;
+    /** The Hearthscale Servers this app may install on: this computer's
+     *  first, then each paired one, with whether each serves now. */
+    servers(): Promise<ModelServer[]>;
+    /** A search of a Server's Discover: the public Hugging Face
+     *  repositories of `task` that `search` matches, of the kinds the
+     *  runtimes there run, as that Server answers it. It reads Hugging
+     *  Face, with no token, so only inside a call a person's press
+     *  started. */
+    discover(server: string, search: HubSearch): Promise<HubRepository[]>;
+    /** One public repository, `<owner>/<name>`, as a Server's Discover
+     *  lists its files: the ones a runtime there runs whose model answers
+     *  an app's requests, each with its size, its projector choices and
+     *  the companion files it needs. Only inside a call a person's press
+     *  started. */
+    repository(server: string, repo: string): Promise<HubListing>;
+    /** Asks the person to install a model on a Hearthscale Server, on a
+     *  card at every level that names the model, its size and, for a
+     *  Server on another computer, that Server, only inside a call a
+     *  person's press started: a card a Server lists and does not hold, by
+     *  its id, or a file of a Hugging Face repository on the Server it
+     *  names, of the kind named. Answers the card the model installs as
+     *  once the person allowed it, and null where they declined; a Server
+     *  on another computer installs it once the person there approves
+     *  too. Another install of the same target while one waits is
+     *  refused. */
+    install(target: InstallTarget): Promise<string | null>;
+    /** A model of a Server downloads, with what has arrived, or its
+     *  download ended, with the state it left the card in. */
+    on(event: 'download', fn: (download: ModelDownload) => void): () => void;
     /** The chat cards an app's sessions may run on: this app's, or
      *  another app's under the `sessions.create` grant. */
     for(app?: string): Promise<ModelListing[]>;

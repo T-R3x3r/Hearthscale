@@ -1,7 +1,8 @@
 //! The two planes. The contract plane — served on loopback and to granted
-//! iroh peers — reads the catalogue and uses models. The local plane —
+//! iroh peers — reads the catalogue and the public Hugging Face
+//! repositories the runtimes here run, and uses models. The local plane —
 //! loopback only — changes the host: engines, loads, pulls, settings,
-//! grants, knocks.
+//! grants, knocks, and reads Hugging Face with the person's own token.
 
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -18,6 +19,7 @@ use serde_json::json;
 use crate::contract::{ControlEvent, HelloRequest, HelloResponse, CONTRACT_VERSION};
 use crate::events::LocalEvent;
 use crate::fail::fail;
+use crate::huggingface::Reach;
 use crate::load::LoadConfig;
 use crate::state::SharedState;
 
@@ -78,6 +80,11 @@ pub fn router(state: SharedState) -> Router {
         )
         .route("/control/plans/{digest}/submit", post(control_plan_submit))
         .route("/control/plans/{digest}/cancel", post(control_plan_cancel))
+        .route("/control/discover", get(public_discover))
+        .route(
+            "/control/discover/{owner}/{repo}",
+            get(public_discover_repo),
+        )
         .merge(crate::audio::router())
         .merge(crate::streams::router())
         .merge(crate::vectors::router())
@@ -2049,26 +2056,39 @@ struct DiscoverQuery {
     q: String,
     #[serde(default)]
     sort: String,
-    #[serde(default = "default_discover_task")]
     task: String,
 }
 
-fn default_discover_task() -> String {
-    "text".into()
+/// The repositories a Hugging Face listing names among the models of one
+/// task: a search where `q` has text, the whole set otherwise, in the
+/// order `sort` asks for. Every read here answers a person's own act, on
+/// this computer or on a paired one: nothing reads Hugging Face on a
+/// timer.
+async fn discover(state: &SharedState, reach: Reach, query: DiscoverQuery) -> Response {
+    match crate::huggingface::search(&state.http, reach, query.q.trim(), &query.sort, &query.task)
+        .await
+    {
+        Ok(found) => Json(found).into_response(),
+        Err(e) => refuse(e),
+    }
 }
 
-/// The repositories a Hugging Face listing names: a search where `q` has
-/// text, the whole set otherwise, in the order `sort` asks for. Every
-/// read here answers the user's own keystroke or click: nothing on this
-/// host reads Hugging Face on a timer.
+/// Discover's search for the person on this computer, with the token they
+/// stored.
 async fn local_discover(
     State(state): State<SharedState>,
     axum::extract::Query(query): axum::extract::Query<DiscoverQuery>,
 ) -> Response {
-    match crate::huggingface::search(&state.http, query.q.trim(), &query.sort, &query.task).await {
-        Ok(found) => Json(found).into_response(),
-        Err(e) => refuse(e),
-    }
+    discover(&state, Reach::Person, query).await
+}
+
+/// Discover's search for an app or a paired computer, which reaches the
+/// public repositories alone.
+async fn public_discover(
+    State(state): State<SharedState>,
+    axum::extract::Query(query): axum::extract::Query<DiscoverQuery>,
+) -> Response {
+    discover(&state, Reach::Public, query).await
 }
 
 /// One repository's model card, as markdown.
@@ -2076,7 +2096,7 @@ async fn local_discover_readme(
     State(state): State<SharedState>,
     axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
 ) -> Response {
-    match crate::huggingface::readme(&state.http, &format!("{owner}/{repo}")).await {
+    match crate::huggingface::readme(&state.http, Reach::Person, &format!("{owner}/{repo}")).await {
         Ok(text) => (
             [(
                 axum::http::header::CONTENT_TYPE,
@@ -2125,21 +2145,32 @@ fn pipelines(state: &SharedState) -> Option<Vec<String>> {
 }
 
 /// The files of one repository a pull could name, each with the bytes it
-/// would write and whether its checksum is published.
-async fn local_discover_repo(
-    State(state): State<SharedState>,
-    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
-) -> Response {
-    match crate::huggingface::candidates(
-        &state.http,
-        &format!("{owner}/{repo}"),
-        pipelines(&state).as_deref(),
-    )
-    .await
+/// would write, whether its checksum is published and the companion files
+/// it needs beside it.
+async fn discover_repo(state: &SharedState, reach: Reach, repo: &str) -> Response {
+    match crate::huggingface::candidates(&state.http, reach, repo, pipelines(state).as_deref())
+        .await
     {
         Ok(listing) => Json(listing).into_response(),
         Err(e) => refuse(e),
     }
+}
+
+/// One repository's files for the person on this computer, with the token
+/// they stored.
+async fn local_discover_repo(
+    State(state): State<SharedState>,
+    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
+) -> Response {
+    discover_repo(&state, Reach::Person, &format!("{owner}/{repo}")).await
+}
+
+/// One public repository's files for an app or a paired computer.
+async fn public_discover_repo(
+    State(state): State<SharedState>,
+    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
+) -> Response {
+    discover_repo(&state, Reach::Public, &format!("{owner}/{repo}")).await
 }
 
 #[derive(serde::Deserialize)]
@@ -2155,6 +2186,7 @@ async fn local_related(
 ) -> Response {
     match crate::huggingface::related(
         &state.http,
+        Reach::Person,
         &format!("{owner}/{repo}"),
         &query.relation,
         query.cursor.as_deref(),
@@ -2178,8 +2210,13 @@ async fn local_companion_files(
     axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
     axum::extract::Query(query): axum::extract::Query<RoleQuery>,
 ) -> Response {
-    match crate::huggingface::companion_files(&state.http, &format!("{owner}/{repo}"), &query.role)
-        .await
+    match crate::huggingface::companion_files(
+        &state.http,
+        Reach::Person,
+        &format!("{owner}/{repo}"),
+        &query.role,
+    )
+    .await
     {
         Ok(files) => Json(json!({ "files": files })).into_response(),
         Err(e) => refuse(e),

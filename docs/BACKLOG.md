@@ -90,6 +90,11 @@ person's decision or on a step outside the repository.
   install plan on the paired Server's computer sends no event back, so the
   composer and the app's settings show "Waiting for" that Server until the
   window loads again.
+- **An app's install on a paired Server before its person decides.** An
+  app that asks a Server on another computer to install a model learns
+  nothing until the person there approves: no app API reads the plan's
+  state, so an install that waits or was denied looks like one that never
+  started.
 - **A steer's kept file under one guard.** A message posted to a running
   turn is written beside the log, with a sync, while the harness holds the
   guard of every conversation's turn; a lock for each conversation would

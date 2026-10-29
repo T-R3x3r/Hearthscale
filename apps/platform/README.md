@@ -65,7 +65,8 @@ models/      the model registry (providers.json, this device's Server, a
              app's backend opens on a Server and a window's dictations, the
              listener of the Servers on this computer's network over mDNS,
              which advertises nothing, and the routes under /models, this
-             device's Server's usage data and the Servers nearby among them
+             device's Server's usage data, the Servers nearby and each
+             Hearthscale Server's Discover among them
 net/         the connections the platform makes: the HTTP client, over TCP
              or over one iroh connection, and the iroh dialer that reaches
              a peer by its endpoint id, which the model registry's paired

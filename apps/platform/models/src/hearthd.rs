@@ -99,8 +99,11 @@ pub struct CatalogModel {
     /// The job kinds the model runs, each with the input it takes.
     pub jobs: IndexMap<String, JobSpec>,
     pub state: CatalogModelState,
-    /// On `unavailable`, what the model needs to run, in words.
+    /// On `unavailable`, what the model needs to run, and on `absent`, why
+    /// its last download failed, in words.
     pub reason: Option<String>,
+    /// While `downloading`, how much has arrived.
+    pub progress: Option<DownloadProgressBytes>,
     pub load: Option<JsNumber>,
     /// Why this computer cannot hold the model with room to spare for
     /// everything else, in the Server's words; none where it can.
@@ -131,20 +134,28 @@ pub struct Residency {
     pub waiting: Option<String>,
 }
 
-/// The kind of card a catalogue row serves: chat for a chat or utility
-/// model; its role for an embedding, a rerank or a transcription model,
-/// which the platform runs itself, and for a model whose jobs name its
-/// role; none for any other row, such as a draft or an adapter that
-/// serves another model.
+/// The kind of card a model of a Server's role answers on: chat for a
+/// chat or utility model, the role's own word for any other; none for the
+/// image describer, a draft or an adapter, which serve no request of an
+/// app.
+pub fn role_kind(role: &str) -> Option<ModelKind> {
+    match role {
+        "chat" | "utility" => ModelKind::parse(CHAT),
+        "vision" | "adapter" => None,
+        _ if role.starts_with("draft-") => None,
+        _ => ModelKind::parse(role),
+    }
+}
+
+/// The kind of card a catalogue row serves: its role's kind where the
+/// platform runs the kind itself, as it runs chat, embedding, rerank and
+/// transcription, or where the row's jobs name its role; none for any
+/// other row.
 fn card_kind(row: &CatalogModel) -> Option<ModelKind> {
-    let role = row.role.as_str();
-    let kind = match role {
-        "chat" | "utility" => CHAT,
-        EMBEDDING | RERANK | TRANSCRIPTION => role,
-        _ if row.jobs.contains_key(role) => role,
-        _ => return None,
-    };
-    ModelKind::parse(kind)
+    let kind = role_kind(&row.role)?;
+    let served = [CHAT, EMBEDDING, RERANK, TRANSCRIPTION].contains(&kind.as_str())
+        || row.jobs.contains_key(&row.role);
+    served.then_some(kind)
 }
 
 /// The job kinds a row runs, each with the input it takes: its own, with
@@ -210,11 +221,17 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
                 _ => CardState::Unavailable,
             },
             identity: Some(row.identity.clone()),
-            reason: row
-                .reason
-                .clone()
-                .filter(|_| row.state == CatalogModelState::Unavailable),
+            reason: row.reason.clone().filter(|_| {
+                matches!(
+                    row.state,
+                    CatalogModelState::Unavailable | CatalogModelState::Absent
+                )
+            }),
             memory: row.memory.clone(),
+            progress: row
+                .progress
+                .clone()
+                .filter(|_| row.state == CatalogModelState::Downloading),
         });
     }
     cards
@@ -321,14 +338,16 @@ pub struct Plan {
 #[derive(Deserialize)]
 pub struct PlanModel {
     pub id: String,
+    pub role: String,
 }
 
 /// A plan as `POST /control/plans/prepare` answers it, as far as the
-/// platform reads it: its digest, the name the Server shows the model
-/// under, what it costs and where it stands.
+/// platform reads it: its digest, the model it installs, the name the
+/// Server shows the model under, what it costs and where it stands.
 #[derive(Deserialize)]
 pub struct PreparedPlan {
     pub digest: String,
+    pub model: PlanModel,
     pub label: String,
     pub cost: PlanCost,
     pub state: PlanState,

@@ -25,14 +25,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  readdirSync,
-  renameSync,
-  rmdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import type { RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -203,7 +196,9 @@ interface ServerBridge {
 }
 
 const serverState = (page: Page) =>
-  page.evaluate(() => (window as unknown as { hearthscale: ServerBridge }).hearthscale.server.state());
+  page.evaluate(() =>
+    (window as unknown as { hearthscale: ServerBridge }).hearthscale.server.state(),
+  );
 
 /** Waits until supervision reports this state. */
 async function stateIs(page: Page, expected: ServerState): Promise<void> {

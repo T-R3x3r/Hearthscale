@@ -17,12 +17,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
-    AppCards, AppEffective, AppEffectiveModel, CHAT, CardState, CompletionDelta, Effective,
-    EffectiveModel, ModelCard, ModelEvent, ModelList, ModelSource, ModelsAnswer, PairedInstall,
+    AppCards, AppEffective, AppEffectiveModel, CHAT, CardState, CatalogModelState, CompletionDelta,
+    Effective, EffectiveModel, HubListing, HubRepository, HubSearch, InstallTarget, ModelCard,
+    ModelDownload, ModelEvent, ModelList, ModelServer, ModelSource, ModelsAnswer, PairedInstall,
     PlanState, Priority, ProviderKind, ProviderStatus, ProviderSummary, Recommended, RemoteServer,
     Roles, UTILITY,
 };
-use contract::session::{ModelLocation, Usage};
+use contract::session::{AskFacts, AskOption, ModelLocation, Usage};
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
 use iroh::SecretKey;
@@ -37,7 +38,7 @@ use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, c
 use crate::hearthd::{
     EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
     PreparedPlan, Residency, cards_of, cramped, endpoint_id_of, hello, plans, recommended,
-    vision_rows,
+    role_kind, vision_rows,
 };
 use crate::openai::{
     Call, Endpoint, Hold, Key, ModelError, Progress, data_url, send, stream_chat, truthy,
@@ -78,16 +79,42 @@ pub struct InstallCard {
     pub server: Option<String>,
 }
 
+impl InstallCard {
+    /// What the card states, as an app's backend and its view raise it.
+    pub fn facts(self) -> AskFacts {
+        AskFacts {
+            model: Some(self.model),
+            size_bytes: Some(self.size_bytes),
+            server: self.server,
+            ..AskFacts::default()
+        }
+    }
+
+    /// The one answer the card offers beside its refusal.
+    pub fn options() -> Vec<AskOption> {
+        vec![AskOption {
+            id: "install".into(),
+            label: "Install".into(),
+            pick: None,
+            grant: None,
+        }]
+    }
+}
+
 /// A model install a Server planned for an app: the Server, by its
-/// endpoint and its name, the plan's digest, what its card shows, and
-/// whether the plan waits for the person's yes.
+/// endpoint and its name, the plan's digest, the id of the card the model
+/// installs as, what the person's card shows, whether the plan waits for
+/// the person's yes, and why the model does not fit the kind the app
+/// asked for, where it does not.
 pub struct InstallPlan {
     endpoint: Endpoint,
     local: bool,
     server: String,
     digest: String,
-    card: InstallCard,
+    card: String,
+    shown: InstallCard,
     prepared: bool,
+    misfit: Option<String>,
 }
 
 impl InstallPlan {
@@ -97,18 +124,32 @@ impl InstallPlan {
         self.prepared
     }
 
-    pub fn card(&self) -> InstallCard {
-        self.card.clone()
+    /// What the person's card shows.
+    pub fn shown(&self) -> InstallCard {
+        self.shown.clone()
+    }
+
+    /// The id of the card the model installs as.
+    pub fn card(&self) -> &str {
+        &self.card
+    }
+
+    /// Why the model is not one the app may install as it asked, in words:
+    /// a model that serves no app's requests, or one of another kind than
+    /// the app named.
+    pub fn misfit(&self) -> Option<&str> {
+        self.misfit.as_deref()
     }
 }
 
-/// One request of a Server's plan routes, its answer read as JSON, null
+/// One request of a Server's control plane, its answer read as JSON, null
 /// for none; a refusal or a Server that does not answer, in words.
-async fn on_plans(endpoint: &Endpoint, call: Call<'_>, server: &str) -> Result<Value, String> {
+async fn asked(endpoint: &Endpoint, call: Call<'_>, server: &str) -> Result<Value, String> {
     let answer = send(endpoint, call)
         .await
         .map_err(|e| format!("{server} did not answer: {}", e.message))?;
     let ok = answer.ok();
+    let status = answer.status;
     let bytes = answer.bytes(None).await?;
     let read: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if ok {
@@ -117,8 +158,42 @@ async fn on_plans(endpoint: &Endpoint, call: Call<'_>, server: &str) -> Result<V
     let words = read
         .pointer("/error/message")
         .and_then(Value::as_str)
-        .unwrap_or("it did not take the plan");
+        .map_or_else(|| format!("it answered HTTP {status}"), str::to_string);
     Err(format!("{server} refused: {words}"))
+}
+
+/// The query of a search of a Server's Discover, in its own words: `task`,
+/// `q` for the words to look for, and `sort`.
+fn discover_query(search: &HubSearch) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query.append_pair("task", search.task.as_str());
+    if let Some(words) = &search.search {
+        query.append_pair("q", words);
+    }
+    if let Some(sort) = search.sort {
+        query.append_pair("sort", sort.as_str());
+    }
+    query.finish()
+}
+
+/// A repository a Server's Discover names, `<owner>/<name>`, each part
+/// made of the characters a Hugging Face id takes; or the refusal in
+/// words.
+fn repository_of(repo: &str) -> Result<(&str, &str), String> {
+    let words = || format!("\"{repo}\" is not a Hugging Face repository, <owner>/<name>");
+    let (owner, name) = repo.split_once('/').ok_or_else(words)?;
+    let part = |part: &str| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    if !part(owner) || !part(name) {
+        return Err(words());
+    }
+    Ok((owner, name))
 }
 
 /// The reason a Server closes a dial from a peer it holds no grant for,
@@ -310,6 +385,10 @@ struct State {
     /// The cards a Server says its computer cannot hold with room to spare,
     /// which a pick nothing recommends passes over, with its words why.
     cramped: HashMap<String, String>,
+    /// The cards whose model the Server's frames report downloading, each
+    /// with whether a frame of another state said the download ended; an
+    /// ended download shows once its card no longer states `downloading`.
+    downloading: HashMap<String, bool>,
 }
 
 /// What a window reads of one provider: its row without the time of its
@@ -406,6 +485,66 @@ impl State {
         self.status = ProviderStatus::Error;
         self.message = Some(message);
         self.checked_at = now();
+    }
+
+    /// What one residency frame of a model says of its download, as the
+    /// frames to emit. A frame of a model downloading keeps the download
+    /// and, where the model is a card, shows what has arrived; a frame of
+    /// another state ends a download kept.
+    fn residency(&mut self, card: &str, frame: &Residency) -> Vec<ModelDownload> {
+        if frame.state == CatalogModelState::Downloading {
+            self.downloading.insert(card.to_string(), false);
+            let Some(shown) = self.cards.iter_mut().find(|c| c.id == card) else {
+                return Vec::new();
+            };
+            shown.state = CardState::Downloading;
+            if frame.progress.is_some() {
+                shown.progress = frame.progress.clone();
+            }
+            return vec![ModelDownload {
+                card: card.to_string(),
+                state: CardState::Downloading,
+                progress: frame.progress.clone(),
+                reason: None,
+            }];
+        }
+        match self.downloading.get_mut(card) {
+            Some(ended) => {
+                *ended = true;
+                self.ended_downloads(false)
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// The downloads the Server's frames said ended whose card no longer
+    /// states `downloading`, each once, with the state the download left
+    /// its card in and the Server's words why. A download stays kept while
+    /// no frame said it ended, so a catalogue read before the download
+    /// started ends nothing. One whose model the catalogue lists as no card
+    /// ends unseen once a catalogue was read after its end, `catalogued`.
+    fn ended_downloads(&mut self, catalogued: bool) -> Vec<ModelDownload> {
+        let cards = &self.cards;
+        let mut ended = Vec::new();
+        self.downloading.retain(|id, over| {
+            if !*over {
+                return true;
+            }
+            let Some(card) = cards.iter().find(|c| c.id == *id) else {
+                return !catalogued;
+            };
+            if card.state == CardState::Downloading {
+                return true;
+            }
+            ended.push(ModelDownload {
+                card: id.clone(),
+                state: card.state,
+                progress: None,
+                reason: card.reason.clone(),
+            });
+            false
+        });
+        ended
     }
 
     /// An installed runtime whose server does not run says so in its own
@@ -673,6 +812,21 @@ impl Inner {
             return Err("it states no context window".into());
         }
         Ok(card.clone())
+    }
+
+    /// Why a card's model is not installed again, in words: it is on its
+    /// Server or on its way there; none for a card that is neither or that
+    /// no provider lists.
+    fn installed(&self, id: &str) -> Option<String> {
+        let card = self.card(id)?;
+        let server = self.label(&card.provider);
+        match card.state {
+            CardState::Ready => Some(format!("{} is already on {server}", card.label)),
+            CardState::Downloading => {
+                Some(format!("{} is already on its way to {server}", card.label))
+            }
+            CardState::Absent | CardState::Unavailable => None,
+        }
     }
 
     /// A card of a kind an id names, or the reason in words.
@@ -1140,6 +1294,7 @@ impl Registry {
             vision_rows: Vec::new(),
             recommended: HashMap::new(),
             cramped: HashMap::new(),
+            downloading: HashMap::new(),
             record,
         };
         inner.states.insert(state.record.id.clone(), state);
@@ -2240,59 +2395,142 @@ impl Registry {
         .map(Ok)
     }
 
-    /// Plans the install of a card's model for an app on the Hearthscale
-    /// Server that lists it, this computer's own or a paired one, in the
-    /// slot of the card's kind. A card of another provider, one that is
-    /// there or on its way, a Server that is not reached and one that
-    /// refuses the plan are refused in words.
+    /// A Hearthscale Server by its id while it serves: its endpoint, its
+    /// name, and whether it is this computer's own; or the reason in words.
+    fn server(&self, id: &str) -> Result<(Endpoint, String, bool), String> {
+        let inner = self.lock();
+        let state = inner
+            .states
+            .get(id)
+            .filter(|s| s.record.kind == ProviderKind::Hearthd)
+            .ok_or_else(|| format!("no Hearthscale Server \"{id}\""))?;
+        let name = state.record.label.clone();
+        let endpoint = state
+            .endpoint
+            .clone()
+            .filter(|_| state.status == ProviderStatus::Ready)
+            .ok_or_else(|| {
+                state
+                    .message
+                    .clone()
+                    .unwrap_or_else(|| format!("{name} is not reached now"))
+            })?;
+        Ok((endpoint, name, id == LOCAL_ENGINE_ID))
+    }
+
+    /// Every Hearthscale Server this computer names: its own first, then
+    /// each paired one in the order the person added them.
+    pub fn servers(&self) -> Vec<ModelServer> {
+        self.lock()
+            .states
+            .values()
+            .filter(|s| s.record.kind == ProviderKind::Hearthd)
+            .map(|s| ModelServer {
+                id: s.record.id.clone(),
+                name: s.record.label.clone(),
+                here: s.record.id == LOCAL_ENGINE_ID,
+                status: s.status,
+                message: s.message.clone(),
+            })
+            .collect()
+    }
+
+    /// A search of a Hearthscale Server's Discover: the Hugging Face
+    /// repositories of a task, of a kind the runtimes there run, as that
+    /// Server lists them; or the reason in words.
+    pub async fn hub_search(
+        &self,
+        server: &str,
+        search: &HubSearch,
+    ) -> Result<Vec<HubRepository>, String> {
+        let (endpoint, name, _) = self.server(server)?;
+        let path = format!("/control/discover?{}", discover_query(search));
+        let answered = asked(&endpoint, Call::get(&path), &name).await?;
+        serde_json::from_value(answered)
+            .map_err(|e| format!("{name} answered a search that does not read: {e}"))
+    }
+
+    /// One repository as a Hearthscale Server's Discover lists it: the
+    /// files the runtimes there run whose model answers requests of an app,
+    /// each with the companion files it needs; or the reason in words.
+    pub async fn hub_repository(&self, server: &str, repo: &str) -> Result<HubListing, String> {
+        let (owner, repository) = repository_of(repo)?;
+        let (endpoint, name, _) = self.server(server)?;
+        let path = format!("/control/discover/{owner}/{repository}");
+        let answered = asked(&endpoint, Call::get(&path), &name).await?;
+        let mut listing: HubListing = serde_json::from_value(answered)
+            .map_err(|e| format!("{name} answered a listing that does not read: {e}"))?;
+        listing
+            .candidates
+            .retain(|candidate| role_kind(&candidate.role).is_some());
+        Ok(listing)
+    }
+
+    /// Why a card's model is not installed again, in words: it is on its
+    /// Server or on its way there; none for a card that is neither or that
+    /// no provider lists.
+    pub fn installed(&self, card: &str) -> Option<String> {
+        self.lock().installed(card)
+    }
+
+    /// Plans the install of a model for an app on a Hearthscale Server,
+    /// this computer's own or a paired one: a card the Server lists, in the
+    /// slot of the card's kind, or a Hugging Face file, in the slot of the
+    /// kind the app names, whose fit the plan states. A card of another
+    /// provider, a Server that is not reached and one that refuses the plan
+    /// are refused in words.
     pub async fn prepare_install(
         &self,
         app: &str,
-        card: &str,
+        target: &InstallTarget,
         artifact: Option<String>,
     ) -> Result<InstallPlan, String> {
-        let (found, endpoint, server) = {
-            let inner = self.lock();
-            let found = inner
-                .card(card)
-                .cloned()
-                .ok_or_else(|| format!("no model \"{card}\" in the catalogue"))?;
-            let server = inner.label(&found.provider);
-            let state = inner
-                .states
-                .get(&found.provider)
-                .filter(|s| s.record.kind == ProviderKind::Hearthd)
-                .ok_or_else(|| {
-                    format!(
-                        "{} is served by {server}, which installs its models itself",
-                        found.label
-                    )
-                })?;
-            match found.state {
-                CardState::Ready => return Err(format!("{} is already on {server}", found.label)),
-                CardState::Downloading => {
-                    return Err(format!("{} is already on its way to {server}", found.label));
+        let (provider, slot, mut body) = match target {
+            InstallTarget::Card(card) => {
+                let inner = self.lock();
+                let found = inner
+                    .card(card)
+                    .ok_or_else(|| format!("no model \"{card}\" in the catalogue"))?;
+                let hearthd = inner
+                    .states
+                    .get(&found.provider)
+                    .is_some_and(|s| s.record.kind == ProviderKind::Hearthd);
+                if !hearthd {
+                    return Err(format!(
+                        "{} is served by {}, which installs its models itself",
+                        found.label,
+                        inner.label(&found.provider)
+                    ));
                 }
-                CardState::Absent | CardState::Unavailable => {}
+                (
+                    found.provider.clone(),
+                    found.kind.as_str().to_string(),
+                    json!({ "catalogue": model_of(found) }),
+                )
             }
-            let endpoint = state
-                .endpoint
-                .clone()
-                .filter(|_| state.status == ProviderStatus::Ready)
-                .ok_or_else(|| {
-                    state
-                        .message
-                        .clone()
-                        .unwrap_or_else(|| format!("{server} is not reached now"))
-                })?;
-            (found, endpoint, server)
+            InstallTarget::Hub(hub) => {
+                repository_of(&hub.repo)?;
+                let mut hf = json!({ "repo": hub.repo, "file": hub.file });
+                if let Some(projector) = &hub.projector {
+                    hf["projector"] = json!(projector);
+                }
+                if let Some(companions) = &hub.companions {
+                    hf["companions"] = json!(companions);
+                }
+                (
+                    hub.server.clone(),
+                    hub.kind.as_str().to_string(),
+                    json!({ "hf": hf }),
+                )
+            }
         };
-        let mut owner = json!({ "kind": "app", "app": app, "slot": found.kind.as_str() });
+        let (endpoint, server, local) = self.server(&provider)?;
+        let mut owner = json!({ "kind": "app", "app": app, "slot": slot });
         if let Some(artifact) = artifact {
             owner["artifact"] = json!(artifact);
         }
-        let body = json!({ "owner": owner, "catalogue": model_of(&found) });
-        let answered = on_plans(
+        body["owner"] = owner;
+        let answered = asked(
             &endpoint,
             Call::post("/control/plans/prepare", Some(&body)),
             &server,
@@ -2300,13 +2538,30 @@ impl Registry {
         .await?;
         let plan: PreparedPlan = serde_json::from_value(answered)
             .map_err(|e| format!("{server} answered a plan that does not read: {e}"))?;
-        let local = found.provider == LOCAL_ENGINE_ID;
+        let misfit = match target {
+            InstallTarget::Card(_) => None,
+            InstallTarget::Hub(hub) => match role_kind(&plan.model.role) {
+                None => Some(format!(
+                    "{} is a {} model, which serves no app's requests",
+                    plan.label, plan.model.role
+                )),
+                Some(kind) if kind != hub.kind => Some(format!(
+                    "{} answers as {}, not {}",
+                    plan.label,
+                    kind.as_str(),
+                    hub.kind.as_str()
+                )),
+                Some(_) => None,
+            },
+        };
         Ok(InstallPlan {
             endpoint,
             local,
             digest: plan.digest,
+            card: format!("{provider}/{}", plan.model.id),
             prepared: plan.state == PlanState::Prepared,
-            card: InstallCard {
+            misfit,
+            shown: InstallCard {
                 model: plan.label,
                 size_bytes: plan.cost.store_bytes,
                 server: (!local).then(|| server.clone()),
@@ -2324,15 +2579,16 @@ impl Registry {
         } else {
             format!("/control/plans/{}/submit", plan.digest)
         };
-        on_plans(&plan.endpoint, Call::post(&path, None), &plan.server)
+        asked(&plan.endpoint, Call::post(&path, None), &plan.server)
             .await
             .map(|_| ())
     }
 
-    /// Drops a planned install the person declined.
+    /// Drops a planned install the person declined, or one of a model that
+    /// is there or on its way already.
     pub async fn discard_install(&self, plan: &InstallPlan) -> Result<(), String> {
         let path = format!("/control/plans/{}", plan.digest);
-        on_plans(&plan.endpoint, Call::delete(&path), &plan.server)
+        asked(&plan.endpoint, Call::delete(&path), &plan.server)
             .await
             .map(|_| ())
     }
@@ -2651,11 +2907,14 @@ impl LinkEvents for Sink {
             s.status = ProviderStatus::Ready;
             s.message = None;
             s.checked_at = now();
-            s.seen() != before
+            (s.seen() != before, s.ended_downloads(true))
         });
-        let Some(moved) = moved else {
+        let Some((moved, ended)) = moved else {
             return;
         };
+        for download in ended {
+            (registry.options.emit)(ModelEvent::Download { download });
+        }
         if self.id == LOCAL_ENGINE_ID {
             registry.server_answered.store(true, Ordering::Relaxed);
         }
@@ -2714,12 +2973,17 @@ impl LinkEvents for Sink {
         let Some(registry) = self.registry.upgrade() else {
             return;
         };
-        let loading = frame.state == contract::models::CatalogModelState::Loading;
-        registry.with_state(&self.id, self.serial, |s| {
-            s.hold.loading(&frame.model_id, loading)
+        let loading = frame.state == CatalogModelState::Loading;
+        let card = format!("{}/{}", self.id, frame.model_id);
+        let downloads = registry.with_state(&self.id, self.serial, |s| {
+            s.hold.loading(&frame.model_id, loading);
+            s.residency(&card, &frame)
         });
+        for download in downloads.into_iter().flatten() {
+            (registry.options.emit)(ModelEvent::Download { download });
+        }
         (registry.options.emit)(ModelEvent::ModelResidency {
-            model: format!("{}/{}", self.id, frame.model_id),
+            model: card,
             state: frame.state,
             progress: frame.progress,
             load: frame.load,

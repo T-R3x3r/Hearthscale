@@ -1062,11 +1062,13 @@ fn enabled_apps(catalogue: &Catalogue) -> Vec<String> {
 /// becomes a new mount restarts the backend that lacks it; an app that
 /// becomes a service, or comes back, is started; a change of the set of
 /// enabled apps reaches every running backend; every move of a job
-/// reaches the backend of the app that owns it; a conversation an app
-/// started tells that app when a turn of it ends; a change of a grant or
-/// an app brings the index's watches in line, and a change of a provider
-/// or a role indexes again what a new embedding card covers. The work runs
-/// on tasks of its own, because a store emits while it holds its lock.
+/// reaches the backend of the app that owns it; a model download's
+/// progress and its end reach every running backend that names `models`;
+/// a conversation an app started tells that app when a turn of it ends; a
+/// change of a grant or an app brings the index's watches in line, and a
+/// change of a provider or a role indexes again what a new embedding card
+/// covers. The work runs on tasks of its own, because a store emits while
+/// it holds its lock.
 fn react(
     events: &Arc<EventBus>,
     hosts: &Arc<Hosts>,
@@ -1098,6 +1100,13 @@ fn react(
         }
         PlatformEvent::Models(ModelEvent::JobProgress { job }) => {
             hosts.event(&job.app, "job.progress", json!({ "job": job }));
+        }
+        PlatformEvent::Models(ModelEvent::Download { download }) => {
+            hosts.event_using(
+                Uses::Models,
+                "models.download",
+                &json!({ "download": download }),
+            );
         }
         PlatformEvent::SettingsChanged { app, values } => {
             hosts.event(app, "settings.changed", json!({ "values": values }));

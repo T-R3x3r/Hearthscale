@@ -77,10 +77,14 @@ describe('the builds on disk at the start', () => {
           runtimes.engines.find((r) => selection(r) === cache.whisper.newer)?.installed,
           false,
         );
-        assert.ok(existsSync(join(server.engines, (await cachedRecord(OLDER, cache.whisper.older)).path)));
+        assert.ok(
+          existsSync(join(server.engines, (await cachedRecord(OLDER, cache.whisper.older)).path)),
+        );
         assert.match(
           await server.log(),
-          new RegExp(`${literal(cache.whisper.newer)} removed: no family uses it and no installation plan names it`),
+          new RegExp(
+            `${literal(cache.whisper.newer)} removed: no family uses it and no installation plan names it`,
+          ),
         );
       },
     );
@@ -108,7 +112,10 @@ describe('the builds on disk at the start', () => {
         await writeJson(enginesFile(server), file);
         const planFile = join(server.data, 'plans', `${plan.digest}.json`);
         const recorded = await readJson<{ runtime: { name: string; path: string } }>(planFile);
-        await writeJson(planFile, { ...recorded, runtime: { ...recorded.runtime, name: oldName, path: oldPath } });
+        await writeJson(planFile, {
+          ...recorded,
+          runtime: { ...recorded.runtime, name: oldName, path: oldPath },
+        });
       });
 
       const runtimes = await server.runtimes();
@@ -116,11 +123,21 @@ describe('the builds on disk at the start', () => {
       const row = runtimes.engines.find((r) => selection(r) === cache.whisper.newer)!;
       assert.equal(row.installed, true);
       assert.equal(row.path, oldPath, 'the build keeps the folder it was installed in');
-      assert.equal(runtimes.engines.some((r) => r.name === oldName), false, 'the build is listed once');
-      assert.equal(existsSync(join(server.engines, record.path)), false, 'nothing was installed again');
+      assert.equal(
+        runtimes.engines.some((r) => r.name === oldName),
+        false,
+        'the build is listed once',
+      );
+      assert.equal(
+        existsSync(join(server.engines, record.path)),
+        false,
+        'nothing was installed again',
+      );
       assert.match(
         await server.log(),
-        new RegExp(`${literal(`${oldName}@${record.build}`)} is listed as ${literal(cache.whisper.newer)}`),
+        new RegExp(
+          `${literal(`${oldName}@${record.build}`)} is listed as ${literal(cache.whisper.newer)}`,
+        ),
       );
       const followed = (await server.plans()).find((p) => p.digest === plan.digest)!;
       assert.equal(selection(followed.runtime), cache.whisper.newer);
@@ -132,7 +149,8 @@ describe('the builds on disk at the start', () => {
         priority: 'interactive',
       });
       const state = await server.ended(id);
-      if (!refusedForMemory(t, state)) assert.equal(state.state, 'completed', JSON.stringify(state));
+      if (!refusedForMemory(t, state))
+        assert.equal(state.state, 'completed', JSON.stringify(state));
     } finally {
       await server.stop();
     }
@@ -167,10 +185,23 @@ describe('the builds on disk at the start', () => {
         const health = await server.get<HealthStatus>('/control/health');
         assert.equal(health.ok, true, JSON.stringify(health.engines));
         const runtimes = await server.runtimes();
-        assert.equal(runtimes.engines.some((r) => r.build === broken || r.build === 'b3000'), false);
-        assert.equal(existsSync(join(server.engines, `whisper.cpp-${broken}-win32-x64-cpu`)), false);
-        assert.ok(existsSync(join(outside, 'marker.txt')), 'a record whose folder is not one segment removes nothing');
-        assert.equal(runtimes.selected[FAMILY], cache.whisper.newer, 'the family takes the build on its disk');
+        assert.equal(
+          runtimes.engines.some((r) => r.build === broken || r.build === 'b3000'),
+          false,
+        );
+        assert.equal(
+          existsSync(join(server.engines, `whisper.cpp-${broken}-win32-x64-cpu`)),
+          false,
+        );
+        assert.ok(
+          existsSync(join(outside, 'marker.txt')),
+          'a record whose folder is not one segment removes nothing',
+        );
+        assert.equal(
+          runtimes.selected[FAMILY],
+          cache.whisper.newer,
+          'the family takes the build on its disk',
+        );
         const log = await server.log();
         assert.match(
           log,
@@ -180,7 +211,9 @@ describe('the builds on disk at the start', () => {
         );
         assert.match(
           log,
-          new RegExp(`${literal('whisper.cpp-win32-x64-cpu@b3000')} is left out, since this Server cannot run it: runtime has an invalid directory name`),
+          new RegExp(
+            `${literal('whisper.cpp-win32-x64-cpu@b3000')} is left out, since this Server cannot run it: runtime has an invalid directory name`,
+          ),
         );
       },
     );
@@ -214,7 +247,11 @@ describe('the builds on disk at the start', () => {
           assert.equal(row.installed, true, `${family} runs a build on its disk`);
         }
         const file = await readJson<EnginesFile>(enginesFile(server));
-        assert.deepEqual(file.selected, runtimes.selected, 'the record is written again in its shape');
+        assert.deepEqual(
+          file.selected,
+          runtimes.selected,
+          'the record is written again in its shape',
+        );
         assert.equal((await server.get<HealthStatus>('/control/health')).ok, true);
       },
     );

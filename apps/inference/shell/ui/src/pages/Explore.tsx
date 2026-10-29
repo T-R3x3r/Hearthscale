@@ -27,13 +27,19 @@ import {
   Modal,
   sizeWords,
 } from '@hearthscale/ui';
-import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
+import type {
+  CatalogModel,
+  HubListing,
+  HubRepository,
+  HubSort,
+  HubTask,
+  InstallPlan,
+} from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
 import { useHubRelations, type HubRelations } from '../hub-discovery.ts';
 import { HubDownloads } from './HubDownloads.tsx';
-import { formatLabel, stateLabel, tokens, type Host, type Found, type Listing } from '../types.ts';
+import { formatLabel, stateLabel, tokens, type Host } from '../types.ts';
 
-type Sort = 'trending' | 'downloads' | 'likes' | 'updated';
 interface ModelPack {
   id: string;
   name: string;
@@ -45,7 +51,7 @@ interface ModelPack {
   sizeBytes: number;
 }
 
-const SORTS: { value: Sort; label: string }[] = [
+const SORTS: { value: HubSort; label: string }[] = [
   { value: 'trending', label: 'Trending' },
   { value: 'downloads', label: 'Most downloaded' },
   { value: 'likes', label: 'Most liked' },
@@ -86,7 +92,15 @@ function ago(iso: string): string {
   return `${years} year${years === 1 ? '' : 's'} ago`;
 }
 
-function HubRow({ f, selected, onPick }: { f: Found; selected: boolean; onPick: () => void }) {
+function HubRow({
+  f,
+  selected,
+  onPick,
+}: {
+  f: HubRepository;
+  selected: boolean;
+  onPick: () => void;
+}) {
   const facts = [
     f.author,
     ...(f.params ? [shortParams(f.params)] : []),
@@ -119,17 +133,17 @@ function HubDetail({
 }: {
   repo: string;
   host: Host;
-  f: Found | undefined;
+  f: HubRepository | undefined;
   models: CatalogModel[];
   plans: InstallPlan[];
   installedIds: string[];
   pendingIds: string[];
   onFailure: (message: string) => void;
-  onRepositoryPick: (repository: Found) => void;
+  onRepositoryPick: (repository: HubRepository) => void;
   onDownloadFailure: (message: string) => void;
   onChanged: () => void;
 }) {
-  const [listing, setListing] = useState<Listing | null | 'unreadable'>(null);
+  const [listing, setListing] = useState<HubListing | null | 'unreadable'>(null);
   const [card, setCard] = useState<string | null>(null);
   const [cardFailure, setCardFailure] = useState(false);
   const [readFailure, setReadFailure] = useState<string | null>(null);
@@ -143,7 +157,7 @@ function HubDetail({
     setReadFailure(null);
     setCardError(null);
     let live = true;
-    get<Listing>(`/local/discover/${repo}`)
+    get<HubListing>(`/local/discover/${repo}`)
       .then((l) => {
         if (!live) return;
         setListing(l);
@@ -421,15 +435,15 @@ export function ExplorePage({
   onDownloadFailure: (message: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('trending');
-  const [found, setFound] = useState<Found[]>([]);
+  const [sort, setSort] = useState<HubSort>('trending');
+  const [found, setFound] = useState<HubRepository[]>([]);
   const [searching, setSearching] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [token, setToken] = useState('');
   const [tokenSaved, setTokenSaved] = useState(false);
   const [tokenRevision, setTokenRevision] = useState(0);
-  const [task, setTask] = useState('all');
+  const [task, setTask] = useState<HubTask | 'speech-packs'>('all');
   const [showToken, setShowToken] = useState(false);
   const [savingToken, setSavingToken] = useState(false);
   const [packs, setPacks] = useState<ModelPack[]>([]);
@@ -477,7 +491,9 @@ export function ExplorePage({
           return;
         }
         setSearching(true);
-        get<Found[]>(`/local/discover?q=${encodeURIComponent(text)}&sort=${sort}&task=${task}`)
+        get<HubRepository[]>(
+          `/local/discover?q=${encodeURIComponent(text)}&sort=${sort}&task=${task}`,
+        )
           .then((rows) => {
             if (!live) return;
             setFound(rows);
@@ -715,7 +731,7 @@ function RelatedModels({
   repo: string;
   base: string | null;
   quantizations: HubRelations;
-  onPick: (model: Found) => void;
+  onPick: (model: HubRepository) => void;
 }) {
   const [relation, setRelation] = useState('quantized');
   const other = useHubRelations(repo, relation === 'quantized' ? null : relation);
@@ -732,7 +748,7 @@ function RelatedModels({
               <SettingsButton
                 label={base}
                 onClick={() =>
-                  void get<Listing>(`/local/discover/${base}`)
+                  void get<HubListing>(`/local/discover/${base}`)
                     .then((result) => onPick(result.model))
                     .catch((e: Error) => setBaseError(e.message))
                 }

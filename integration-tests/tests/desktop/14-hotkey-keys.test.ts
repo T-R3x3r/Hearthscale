@@ -207,9 +207,7 @@ test('while it records, the recorder shows the modifiers held, and a key without
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(await pill.count(), 1, 'a key without a modifier is no hotkey; it still records');
   await page.keyboard.press('Escape');
-  await until(page, 'the recorder to stop', async () =>
-    (await pill.count()) === 0 ? true : null,
-  );
+  await until(page, 'the recorder to stop', async () => ((await pill.count()) === 0 ? true : null));
   assert.equal(await shownKeys(row), 'Not set');
   assert.equal((await stateOf('dictation', 'talk'))?.keys, undefined, 'nothing was kept');
 });
