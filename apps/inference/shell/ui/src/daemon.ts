@@ -39,6 +39,18 @@ export function onShowModel(fn: () => void): Promise<() => void> {
   return listen('show-model', () => fn());
 }
 
+/** Whether the launch that started the window asked for the Runtime page,
+ *  once. */
+export function takeShownRuntime(): Promise<boolean> {
+  return invoke<boolean>('take_shown_runtime');
+}
+
+/** Calls back when the tray or a later launch asks the window to show the
+ *  Runtime page. */
+export function onShowRuntime(fn: () => void): Promise<() => void> {
+  return listen('show-runtime', () => fn());
+}
+
 let bearer = '';
 let handshake: Promise<void> | null = null;
 

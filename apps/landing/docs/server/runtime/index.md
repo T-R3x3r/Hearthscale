@@ -23,19 +23,50 @@ NeMo-Speech.cpp runs on Windows and Linux x64 and on Apple silicon. audio.cpp ru
 
 ## Choose a build {#build}
 
-Each card has two menus: **Acceleration**, such as CPU, Vulkan or CUDA, and **Build**, the release. Beside each build, the **Build** menu shows **Active**, **Installed**, or the size of its download. Choose a build, then choose **Install**. Server checks the download against its published checksum before it installs the build. Choose **Use this build** to switch to it.
+Each card has two menus: **Acceleration**, such as CPU, Vulkan or CUDA, and **Build**, the release. Beside each build, the **Build** menu shows **Active** or the size of its download. Choose a build, then choose **Install**. Server checks the download against its published checksum, installs the build, and makes it the runtime's build in place of the build it had. It waits until the runtime has no request or job, switches, and then removes the old build. Until it switches, you can choose **Cancel install**: the old build stays, and the new one is removed. If the new build does not start, the old build stays in use and the card says why; Server removes the new build when it next starts.
 
-Each runtime uses one build at a time, and every model of that runtime runs on it. Other builds can stay installed. To remove one, choose it in **Build**, then choose the delete button in the card's header. The Server refuses to switch or remove a build while that runtime answers a request or runs a job, so finish that work first.
+Each runtime uses one build at a time, and every model of that runtime runs on it. Server keeps only that build on disk, and a build that an installation request still waits for or installs. When such a request ends, Server removes the build if no runtime uses it. When Server starts, it removes every installed build that no runtime uses and no such request names. A build that a request keeps shows **Installed**; choose **Use this build** to switch to it.
+
+To remove the build in use, choose the delete button in the card's header. The runtime then has no build until you install one. The Server refuses to remove a build while that runtime answers a request or runs a job, so finish that work first.
+
+Server knows a build by its release files, not by its name. If a Server update lists a build that you installed under another name, Server keeps the installed copy under the new name and installs nothing again. A build that the Server no longer lists takes the name the Server gives such builds now, and gets update notices.
+
+If Server cannot read its record of installed runtimes, each runtime uses the build on the disk, the newest where there are several, and that start removes nothing.
 
 The build in use reads every model of its runtime before the model loads. A model it cannot read shows **unavailable** in [My models](/docs/server/models/library#build). The reason names an installed build that can read it, if there is one.
 
 A runtime card shows **Unused** if it has an installed build, no model or installation plan uses it, and it isn't a default runtime for this computer. The label shows how much disk space the build uses, so you can decide whether to remove it.
 
-## Check for updates {#updates}
-
-**Check for updates** reads the releases of each runtime and of the forks you added, and lists the builds it finds. Runtime updates are released separately from Hearthscale updates.
-
 The music runtime also installs its own copy of Python and CUDA packages, which total several gigabytes. This leaves your system's Python unchanged.
+
+## Updates {#updates}
+
+Runtime updates are released separately from Hearthscale updates. The Server reads the releases of each runtime, and of the forks you added, once a day. A release source that it read in the last day is not read again when the Server restarts. A source that could not be read is tried again after an hour. Server downloads nothing until you choose to.
+
+A newer build is one with the same acceleration and from the same repository as the build in use, whose release number is higher. Server compares release numbers of the forms `b11981`, `master-1024-77b72a2` and `v1.13.8`; a build with a release name of another form is never offered as an update. A runtime whose releases are numbered as versions is offered newer builds of the same major version only, or of the same major and minor version when the major version is 0. A new major version can drop options the Server uses, so you choose it yourself in **Build**. After a Server update, a newer build that the Server ships is offered too, whatever its version.
+
+When a newer build is available:
+
+- Its card shows the version, for example **b12000 available**.
+- **My models** shows a notice with **Open Runtime**, and the Server's tray menu shows a line that opens **Runtime**.
+- In Hearthscale, the **Server** button at the bottom of the left rail shows a dot, and its name says which runtimes to update. Choose it to open **Runtime**.
+
+You see each new version once, whatever acceleration you use. The notices go away when you open **Runtime**.
+
+To check a runtime yourself, choose **Check for updates** on its card. The NeMo-Speech.cpp and Diffusers cards have no **Check for updates**: their new builds come with Server updates. If GitHub limits the reads from your computer, the card says when to try again.
+
+### Install an update {#install}
+
+Choose **Install** with the version on the card. The Server then does these steps:
+
+1. It downloads the build and checks the download against its published checksum.
+2. It checks that the build runs on this computer and accepts every option the Server puts on the runtime's command line, and that it accepts the settings of your models. A new llama.cpp build must also read each of your models that the build in use reads.
+3. It waits until the runtime has no request or job, then switches to the new build. A model that was loaded on the old build loads again on the new build at its next request.
+4. It removes the old build, unless an installation request that waits or installs names it.
+
+If a step fails, the build in use stays in use, and the card says why. A build that this update downloaded is removed again. To try again, choose **Install**.
+
+To stop an update before it switches, choose **Cancel update**. The build in use stays, and a build that the update downloaded is removed.
 
 ## This computer {#computer}
 

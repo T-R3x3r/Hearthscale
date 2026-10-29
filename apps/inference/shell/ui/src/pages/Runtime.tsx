@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  Chip,
   InfoRow,
   IconButton,
   ModelRuntimeRow,
@@ -12,13 +13,13 @@ import {
   percentWords,
   sizeWords,
 } from '@hearthscale/ui';
+import { runtimeName } from '@hearthscale/contract';
 import { del, get, patch, post } from '../daemon.ts';
 import {
   accelerationName,
   buildLabel,
   formatLabel,
   roleLabel,
-  runtimeName,
   type DaemonSettings,
   type EngineRow,
   type EngineSet,
@@ -41,28 +42,27 @@ export function RuntimePage({
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [defaults, setDefaults] = useState<Partial<DaemonSettings>>({});
   const [forkInput, setForkInput] = useState<Record<string, string>>({});
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
   const kinds = [...new Set(engines.engines.map((engine) => engine.engine))];
   const forksOf = (kind: string) => engines.forks[kind] ?? [];
   const isFork = (engine: EngineRow) => engine.repo !== engines.upstream[engine.engine];
+  const unseen = Object.values(engines.updates).some((update) => update.unseen);
+  // The page shows every newer build on its card, so its notices are seen.
+  useEffect(() => {
+    if (unseen) void post('/local/engines/updates/seen').then(onChanged);
+  }, [unseen, onChanged]);
   const run = async (id: string, action: () => Promise<unknown>) => {
     setPending(id);
     setFailure(null);
-    setNotice(null);
     try {
       const body = await action();
-      if (id === 'refresh') {
-        const summary = body as { added: number; failures: { engine: string; error: string }[] };
+      if (id.startsWith('check:')) {
+        const summary = body as { failures: { engine: string; error: string }[] };
         if (summary.failures.length)
           setFailure(summary.failures.map((entry) => `${entry.engine}: ${entry.error}`).join('\n'));
-        else
-          setNotice(
-            summary.added
-              ? `${summary.added} runtime builds added.`
-              : 'Runtime catalogue is up to date.',
-          );
+        else setChecked((value) => ({ ...value, [id.slice('check:'.length)]: true }));
       }
       if (id === 'defaults') setDefaults({});
       onChanged();
@@ -74,18 +74,7 @@ export function RuntimePage({
   };
   return (
     <>
-      <SettingsSection
-        first
-        action={
-          <SettingsButton
-            label={pending === 'refresh' ? 'Checking…' : 'Check for updates'}
-            disabled={pending !== null}
-            onClick={() => void run('refresh', () => post('/local/engines/refresh'))}
-          />
-        }
-      >
-        Runtimes
-      </SettingsSection>
+      <SettingsSection first>Runtimes</SettingsSection>
       <p className="hs-model-settings-note">
         Each runtime runs the tasks and model formats listed on its card. Choose an acceleration
         method and a build for this computer.
@@ -93,11 +82,6 @@ export function RuntimePage({
       {failure && (
         <p className="hs-model-error" role="alert">
           {failure}
-        </p>
-      )}
-      {notice && (
-        <p className="hs-model-settings-note" role="status">
-          {notice}
         </p>
       )}
       {kinds.map((kind) => {
@@ -124,6 +108,17 @@ export function RuntimePage({
         const wrongPlatform = current?.status.state === 'incompatiblePlatform';
         const name = runtimeName(kind);
         const metadata = current ?? rows[0]!;
+        const update = engines.updates[kind];
+        const under = engines.switches[kind];
+        const newer = update && rows.find((engine) => key(engine) === update.to);
+        const checkable = kind in engines.upstream;
+        const attention =
+          current &&
+          (installing ||
+            !current.installed ||
+            !selected ||
+            current.status.state !== 'compatible' ||
+            current.installError);
         const pickBackend = (framework: string) => {
           const choices = rows.filter((engine) => engine.gpu.framework === framework);
           const selectedChoice = choices.find(
@@ -159,20 +154,27 @@ export function RuntimePage({
                 : undefined
             }
             headerAction={
-              current?.installed && !installing ? (
-                <IconButton
-                  size="sm"
-                  aria-label={`Remove ${name} ${current.build}`}
-                  disabled={pending !== null}
-                  onClick={() =>
-                    void run(chosen, () =>
-                      post('/local/engines/remove', { engine: kind, name: chosen }),
-                    )
-                  }
-                >
-                  <TrashGlyph size={15} />
-                </IconButton>
-              ) : undefined
+              <>
+                {update && (
+                  <Chip tone="info" title="Newer than the build in use">
+                    {`${update.build} available`}
+                  </Chip>
+                )}
+                {current?.installed && !installing && (
+                  <IconButton
+                    size="sm"
+                    aria-label={`Remove ${name} ${current.build}`}
+                    disabled={pending !== null}
+                    onClick={() =>
+                      void run(chosen, () =>
+                        post('/local/engines/remove', { engine: kind, name: chosen }),
+                      )
+                    }
+                  >
+                    <TrashGlyph size={15} />
+                  </IconButton>
+                )}
+              </>
             }
             controls={[
               {
@@ -225,60 +227,111 @@ export function RuntimePage({
               },
             ]}
             actions={
-              current &&
-              (installing ||
-                !current.installed ||
-                !selected ||
-                current.status.state !== 'compatible' ||
-                current.installError) ? (
+              attention || update || checkable ? (
                 <>
-                  {current.installError && (
+                  {update?.error && (
+                    <span className="hs-model-error" role="alert">
+                      {update.error}
+                    </span>
+                  )}
+                  {checked[kind] && !update && (
+                    <span className="hs-model-settings-note" role="status">
+                      No newer build
+                    </span>
+                  )}
+                  {attention && current.installError && (
                     <span className="hs-model-error" role="alert">
                       {current.installError}
                     </span>
                   )}
-                  {(wrongPlatform ||
-                    (current.installed && current.status.state !== 'compatible')) && (
-                    <span className="hs-model-error">
-                      {current.status.reason ??
-                        'This runtime is not compatible with this computer.'}
-                    </span>
-                  )}
+                  {attention &&
+                    (wrongPlatform ||
+                      (current.installed && current.status.state !== 'compatible')) && (
+                      <span className="hs-model-error">
+                        {current.status.reason ??
+                          'This runtime is not compatible with this computer.'}
+                      </span>
+                    )}
                   {installing ? (
-                    <span className="hs-model-runtime-progress" role="status">
-                      <progress
-                        value={installing.phase ? undefined : installing.receivedBytes}
-                        max={Math.max(1, installing.totalBytes)}
-                      />
-                      {installing.phase ??
-                        percentWords(installing.receivedBytes / Math.max(1, installing.totalBytes))}
-                    </span>
+                    <>
+                      <span className="hs-model-runtime-progress" role="status">
+                        <progress
+                          value={installing.phase ? undefined : installing.receivedBytes}
+                          max={Math.max(1, installing.totalBytes)}
+                        />
+                        {installing.phase ??
+                          percentWords(
+                            installing.receivedBytes / Math.max(1, installing.totalBytes),
+                          )}
+                      </span>
+                      {under && !under.switching && (
+                        <SettingsButton
+                          label={
+                            pending === `cancel:${kind}`
+                              ? 'Cancelling…'
+                              : under.update
+                                ? 'Cancel update'
+                                : 'Cancel install'
+                          }
+                          disabled={pending !== null}
+                          onClick={() =>
+                            void run(`cancel:${kind}`, () =>
+                              post('/local/engines/cancel', { engine: kind }),
+                            )
+                          }
+                        />
+                      )}
+                    </>
                   ) : (
                     <>
-                      {!current.installed && (
+                      {checkable && (
+                        <SettingsButton
+                          label={pending === `check:${kind}` ? 'Checking…' : 'Check for updates'}
+                          disabled={pending !== null || !!under}
+                          onClick={() =>
+                            void run(`check:${kind}`, () =>
+                              post('/local/engines/refresh', { engine: kind }),
+                            )
+                          }
+                        />
+                      )}
+                      {update && !under && newer && (
+                        <SettingsButton
+                          strong
+                          label={
+                            pending === `update:${kind}`
+                              ? 'Installing…'
+                              : newer.installed
+                                ? `Install ${update.build}`
+                                : `Install ${update.build} (${sizeWords(newer.fetchBytes)})`
+                          }
+                          disabled={pending !== null}
+                          onClick={() =>
+                            void run(`update:${kind}`, () =>
+                              post('/local/engines/update', { engine: kind }),
+                            )
+                          }
+                        />
+                      )}
+                      {attention && (!selected || !current.installed) && (
                         <SettingsButton
                           strong
                           label={
                             pending === chosen
                               ? 'Installing…'
-                              : current.engine === 'diffusers'
-                                ? 'Install Python & CUDA packages'
-                                : `Install (${sizeWords(current.fetchBytes)})`
+                              : current.installed
+                                ? 'Use this build'
+                                : current.engine === 'diffusers'
+                                  ? 'Install Python & CUDA packages'
+                                  : `Install (${sizeWords(current.fetchBytes)})`
                           }
-                          disabled={pending !== null || wrongPlatform}
+                          disabled={
+                            pending !== null ||
+                            wrongPlatform ||
+                            (current.installed && current.status.state !== 'compatible')
+                          }
                           onClick={() =>
                             void run(chosen, () => post('/local/engines/install', { name: chosen }))
-                          }
-                        />
-                      )}
-                      {current.installed && !selected && (
-                        <SettingsButton
-                          label={pending === chosen ? 'Switching…' : 'Use this build'}
-                          disabled={pending !== null || current.status.state !== 'compatible'}
-                          onClick={() =>
-                            void run(chosen, () =>
-                              post('/local/engines/select', { engine: kind, name: chosen }),
-                            )
                           }
                         />
                       )}

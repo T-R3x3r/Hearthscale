@@ -5,6 +5,7 @@
  */
 import {
   isDraftRole,
+  runtimeName,
   type CatalogModel,
   type MemoryPlan,
   type ModelIdentity,
@@ -70,6 +71,36 @@ export interface EngineSet {
   upstream: Record<string, string>;
   /** Engine kind -> the repositories of the forks the user added. */
   forks: Record<string, string[]>;
+  /** Engine kind -> its newer build, beside the one it uses. */
+  updates: Record<string, RuntimeUpdate>;
+  /** Engine kind -> its switch to another build under way. */
+  switches: Record<string, RuntimeSwitch>;
+}
+
+/** A family's switch to another build under way: an install from Build or
+ *  an update, cancellable until the switch itself begins. */
+export interface RuntimeSwitch {
+  /** The build it puts in place, as `<name>@<build>`. */
+  to: string;
+  update: boolean;
+  switching: boolean;
+}
+
+/** A family's newer build: the newest of the same name and source as the
+ *  build in use. */
+export interface RuntimeUpdate {
+  /** The build in use, as `<name>@<build>`. */
+  from: string;
+  /** The newer build, as `<name>@<build>`. */
+  to: string;
+  /** The newer build's tag. */
+  build: string;
+  /** Whether the person has not seen the notice of the newer build. */
+  unseen: boolean;
+  /** Whether the newer build installs now. */
+  installing: boolean;
+  /** Why its last install left the build in use in place. */
+  error?: string;
 }
 
 /** A media job that has not ended, as `GET /local/renders` lists it.
@@ -233,13 +264,6 @@ export const formatLabel = (format: string): string =>
   })[format] ?? format.toUpperCase();
 
 /** A runtime family's name where it differs from its engine id. */
-const RUNTIME_NAMES: Record<string, string> = {
-  diffusers: 'Diffusers',
-  'nemo-speech': 'NeMo-Speech.cpp',
-};
-
-export const runtimeName = (engine: string) => RUNTIME_NAMES[engine] ?? engine;
-
 /** Whether a role is served by a language runtime. */
 export const isTextRole = (role: string) =>
   ['chat', 'utility', 'vision', 'embedding', 'rerank', 'adapter'].includes(role) ||

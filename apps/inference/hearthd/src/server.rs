@@ -96,8 +96,14 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/survey", get(local_survey))
         .route("/local/engines", get(local_engines))
         .route("/local/engines/install", post(local_engines_install))
-        .route("/local/engines/select", post(local_engines_select))
         .route("/local/engines/refresh", post(local_engines_refresh))
+        .route("/local/engines/update", post(local_engines_update))
+        .route("/local/engines/cancel", post(local_engines_cancel))
+        .route("/local/engines/updates", get(local_engines_updates))
+        .route(
+            "/local/engines/updates/seen",
+            post(local_engines_updates_seen),
+        )
         .route("/local/engines/remove", post(local_engines_remove))
         .route("/local/engines/forks", post(local_engines_fork_add))
         .route(
@@ -1302,14 +1308,28 @@ async fn host(State(state): State<SharedState>) -> Response {
     .into_response()
 }
 
-/// Every build this computer can run, the one each family uses, and where
-/// each family's builds come from.
+/// Every build this computer can run, the one each family uses, where
+/// each family's builds come from, each family's newer build, and each
+/// family's switch to another build under way.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Runtimes {
     pub engines: Vec<EngineListing>,
     pub selected: std::collections::BTreeMap<String, String>,
     pub upstream: std::collections::BTreeMap<String, String>,
     pub forks: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    pub updates: std::collections::BTreeMap<String, crate::updates::RuntimeUpdate>,
+    pub switches: std::collections::BTreeMap<String, SwitchListing>,
+}
+
+/// A family's switch to another build under way: the build it puts in
+/// place, by selection name, whether an update started it, and whether
+/// the switch itself has begun, which no cancel stops.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwitchListing {
+    pub to: String,
+    pub update: bool,
+    pub switching: bool,
 }
 
 /// An engine row as the Runtime page lists it: with what its install
@@ -1328,6 +1348,21 @@ pub struct EngineListing {
 async fn local_engines(State(state): State<SharedState>) -> Response {
     let plans = crate::plans::list(&state);
     let models = state.models();
+    let updates = crate::updates::listing(&state);
+    let switches = state
+        .switches
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(kind, switch)| {
+            let listing = SwitchListing {
+                to: switch.to.clone(),
+                update: switch.update,
+                switching: switch.switching,
+            };
+            (kind.clone(), listing)
+        })
+        .collect();
     let engines = state.engines.lock().unwrap();
     let named: HashSet<&str> = models
         .iter()
@@ -1362,6 +1397,8 @@ async fn local_engines(State(state): State<SharedState>) -> Response {
         selected: engines.selected.clone(),
         upstream: crate::engines::Engines::upstreams(),
         forks: engines.forks.clone(),
+        updates,
+        switches,
     })
     .into_response()
 }
@@ -1504,85 +1541,62 @@ struct EngineSelect {
     name: String,
 }
 
-/// Records a selection. The router restarts on the new text engine, which
-/// unloads every resident model.
-async fn local_engines_select(
-    State(state): State<SharedState>,
-    Json(pick): Json<EngineSelect>,
-) -> Response {
-    let _plan = state.residency.lock().await;
-    if let Err(e) = state.ensure_runtime_idle(&pick.engine) {
-        return refuse(e);
-    }
-    {
-        let (supported, values) = state
-            .engines
-            .lock()
-            .unwrap()
-            .rows
-            .iter()
-            .find(|r| crate::engines::selection_name(&r.spec) == pick.name)
-            .map(|r| (r.supported_options.clone(), r.supported_values.clone()))
-            .unwrap_or_default();
-        let library = state.models();
-        for model in library
-            .iter()
-            .filter(|m| m.engine == pick.engine && crate::library::present(m))
-        {
-            if let Err(e) = state
-                .resolved_settings(model)
-                .validate_for(model, &library, &supported, &values)
-            {
-                return error(StatusCode::BAD_REQUEST, e);
-            }
-        }
-    }
-    let result = state
-        .engines
-        .lock()
-        .unwrap()
-        .select(&pick.engine, &pick.name);
-    if let Err(e) = result {
-        return error(StatusCode::BAD_REQUEST, e);
-    }
-    let server =
-        state.engines.lock().unwrap().shape_of(&pick.engine) == Some(crate::engines::Shape::Server);
-    if server {
-        // What the plans weigh is the devices the selected build sees.
-        let binary = state.engines.lock().unwrap().selected_binary(&pick.engine);
-        let devices = match binary {
-            Ok(binary) => crate::engines::list_devices(&binary).await,
-            Err(e) => Err(e),
-        };
-        match devices {
-            Ok(devices) => state.engines.lock().unwrap().devices = devices,
-            Err(e) => return refuse(e),
-        }
-        state.stop_family(&pick.engine).await;
-        if let Err(e) = state.router_start(&pick.engine).await {
-            return refuse(e);
-        }
-    } else {
-        state.stop_family(&pick.engine).await;
-        state.events.control(ControlEvent::EngineState {
-            engines: state.engine_states().await,
-        });
-        state.events.control(ControlEvent::CatalogChanged);
-    }
-    StatusCode::NO_CONTENT.into_response()
+#[derive(serde::Deserialize)]
+struct Refresh {
+    /// The family whose sources are read; every family's when absent.
+    engine: Option<String>,
 }
 
-async fn local_engines_refresh(State(state): State<SharedState>) -> Response {
-    let sources = state.engines.lock().unwrap().sources();
-    let discovered = crate::runtime_catalog::discover(&state.http, sources).await;
-    let result = state.engines.lock().unwrap().merge_catalog(discovered);
-    match result {
-        Ok(summary) => {
-            state.events.control(ControlEvent::CatalogChanged);
-            Json(summary).into_response()
-        }
+/// Reads the releases of a family's sources, or of every family's, and
+/// lists what they carry; nothing is downloaded.
+async fn local_engines_refresh(
+    State(state): State<SharedState>,
+    Json(refresh): Json<Refresh>,
+) -> Response {
+    match crate::updates::check(&state, refresh.engine.as_deref()).await {
+        Ok(summary) => Json(summary).into_response(),
         Err(e) => refuse(e),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct Family {
+    engine: String,
+}
+
+/// Starts putting a family's newer build in its selected build's place.
+async fn local_engines_update(
+    State(state): State<SharedState>,
+    Json(family): Json<Family>,
+) -> Response {
+    match crate::updates::install(&state, &family.engine) {
+        Ok(to) => (StatusCode::ACCEPTED, Json(json!({ "to": to }))).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+/// Stops a family's install or update under way before its switch
+/// begins; the build in use stays, and a build it downloaded is removed
+/// where nothing else holds it.
+async fn local_engines_cancel(
+    State(state): State<SharedState>,
+    Json(family): Json<Family>,
+) -> Response {
+    match state.cancel_switch(&family.engine) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+/// Each family's newer build, by family.
+async fn local_engines_updates(State(state): State<SharedState>) -> Response {
+    Json(crate::updates::listing(&state)).into_response()
+}
+
+/// Marks every notice of a newer build seen.
+async fn local_engines_updates_seen(State(state): State<SharedState>) -> Response {
+    crate::updates::seen(&state);
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn local_engines_remove(
@@ -1622,28 +1636,34 @@ struct EngineRef {
     name: String,
 }
 
-/// Downloads a row into the data root. Answers as soon as the task is
-/// spawned; `installing` on the row carries the progress, and the row is
-/// surveyed again once every asset has landed.
+/// Makes a row its family's build: downloads it into the data root where
+/// it is not on disk, then switches to it once the family is idle and
+/// removes the build it replaces. Answers as soon as the task is spawned;
+/// `installing` on the row carries the progress and each step, and
+/// `installError` the words where it does not take over.
 async fn local_engines_install(
     State(state): State<SharedState>,
     Json(pick): Json<EngineRef>,
 ) -> Response {
-    let spec = state
+    let row = state
         .engines
         .lock()
         .unwrap()
-        .rows
-        .iter()
-        .find(|r| crate::engines::selection_name(&r.spec) == pick.name)
-        .map(|r| r.spec.clone());
-    let Some(spec) = spec else {
+        .row(&pick.name)
+        .map(|r| (r.spec.clone(), r.installed));
+    let Some((spec, installed)) = row else {
         return error(
             StatusCode::NOT_FOUND,
             anyhow::anyhow!("no engine named {}", pick.name),
         );
     };
-    match state.request_engine(spec) {
+    if !installed {
+        return match state.request_engine(spec, true) {
+            Ok(()) => StatusCode::ACCEPTED.into_response(),
+            Err(e) => refuse(e),
+        };
+    }
+    match state.use_build(spec) {
         Ok(()) => StatusCode::ACCEPTED.into_response(),
         Err(e) => refuse(e),
     }

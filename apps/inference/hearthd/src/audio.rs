@@ -418,6 +418,13 @@ pub struct Turn {
     speaker: u32,
 }
 
+/// The options `diarize` always puts on `nemo-speech diarize`.
+pub const DIARIZE: crate::engines::Required = crate::engines::Required {
+    program: None,
+    help: &["diarize", "--help"],
+    options: &["--model", "--format", "--device", "--output"],
+};
+
 /// Runs a diarization job: one `nemo-speech diarize` of the recording on
 /// the CPU, its speaker turns the job's data, with the most memory it
 /// held.
@@ -728,6 +735,21 @@ fn whisper_segments(path: &Path) -> Result<Vec<Segment>> {
         .collect())
 }
 
+/// The options `transcribe` always puts on sherpa-onnx's
+/// `sherpa-onnx-offline`. whisper.cpp's `whisper-cli` takes short options
+/// alone, so it names none.
+pub const SHERPA_TRANSCRIBE: crate::engines::Required = crate::engines::Required {
+    program: Some("sherpa-onnx-offline"),
+    help: &["--help"],
+    options: &[
+        "--whisper-encoder",
+        "--whisper-decoder",
+        "--tokens",
+        "--provider",
+        "--whisper-task",
+    ],
+};
+
 /// Runs a transcription job and answers the transcript, with the most
 /// memory the runtime held. whisper.cpp reports the share of the audio it
 /// has passed and times its segments; sherpa-onnx reports nothing before
@@ -862,6 +884,24 @@ pub async fn transcribe(
         .context("transcription runtime returned no text")?;
     Ok((transcript(text, None), output.peak))
 }
+
+/// The options `speak` puts on sherpa-onnx's text-to-speech program for a
+/// VITS voice or a Kokoro voice, whichever the model is.
+pub const SPEAK: crate::engines::Required = crate::engines::Required {
+    program: None,
+    help: &["--help"],
+    options: &[
+        "--vits-model",
+        "--vits-tokens",
+        "--vits-data-dir",
+        "--kokoro-model",
+        "--kokoro-tokens",
+        "--kokoro-data-dir",
+        "--kokoro-voices",
+        "--provider",
+        "--output-filename",
+    ],
+};
 
 /// Runs a speech job and answers the WAV with the most memory the runtime
 /// held. sherpa-onnx synthesizes the text one sentence at a time and

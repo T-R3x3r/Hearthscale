@@ -4,7 +4,9 @@
  * which sits in the place the ladder folds into, and below it, in that
  * place, what apps capture or do on the computer while they do it, so the
  * folded ladder shows it. The update rung is the whole announcement of an
- * update: no pill, no toast, no banner.
+ * update, and the Server rung's dot the whole announcement of a newer
+ * runtime build the person has not seen or of a Server older than this
+ * client: no pill, no toast, no banner.
  */
 import {
   DownloadGlyph,
@@ -18,7 +20,7 @@ import {
   ServerGlyph,
   type RailRung,
 } from '@hearthscale/ui';
-import type { SensorUse } from '@hearthscale/contract';
+import { runtimeName, type SensorUse } from '@hearthscale/contract';
 import { useShell } from '../context.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { useUpdates, type Updates } from '../updates.tsx';
@@ -65,6 +67,32 @@ function updateRung(updates: Updates): RailRung | null {
   return null;
 }
 
+/** The Server's rung: with a dot while the Server here is older than this
+ *  client, or has a newer runtime build the person has not seen, and its
+ *  name saying which. */
+function serverRung(older: string | null, runtimeUpdates: string[]): RailRung {
+  const icon = <ServerGlyph size={18.5} />;
+  if (older !== null) {
+    return {
+      id: 'server',
+      label: `Server ${older} is older than Hearthscale: update it`,
+      icon,
+      notice: true,
+      onPress: () => window.hearthscale.showServer(),
+    };
+  }
+  if (runtimeUpdates.length > 0) {
+    return {
+      id: 'server',
+      label: `Server: update ${listed(runtimeUpdates.map(runtimeName))}`,
+      icon,
+      notice: true,
+      onPress: () => window.hearthscale.showServer({ page: 'runtime' }),
+    };
+  }
+  return { id: 'server', label: 'Server', icon, onPress: () => window.hearthscale.showServer() };
+}
+
 /** The rung of the sensors and actions apps use now: drawn by the shell,
  *  where no app can cover it, and pressed to open the Sensors page. */
 function sensingRung(
@@ -94,14 +122,10 @@ export function useLadder() {
     (app) => platform.apps.find((a) => a.id === app)?.manifest.name ?? app,
     () => openSettings('sensors'),
   );
+  const server = serverRung(platform.serverOlder, platform.serverUpdates);
   const rungs: RailRung[] = [
     ...(update ? [update] : []),
-    {
-      id: 'server',
-      label: 'Server',
-      icon: <ServerGlyph size={18.5} />,
-      onPress: () => window.hearthscale.showServer(),
-    },
+    server,
     // The next three marks fill their 24-unit boxes unevenly: the circle
     // overshoots to read as the hexagon's size, and the profile mark's path
     // is a unit shorter than the hexagon's, so its box is a unit larger and
@@ -129,5 +153,9 @@ export function useLadder() {
     },
     ...(sensing ? [sensing] : []),
   ];
-  return { rungs, notice: update !== null, sheet: updates.confirm };
+  return {
+    rungs,
+    notice: update !== null || server.notice === true,
+    sheet: updates.confirm,
+  };
 }

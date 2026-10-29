@@ -338,8 +338,8 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
         }],
         memory_mib: 32_768,
         pack: Some(Pack {
-            name: "llama.cpp-win32-x64-cuda".to_string(),
-            selection: "llama.cpp-win32-x64-cuda@b11981".to_string(),
+            name: "llama.cpp-win32-x64-cuda-12.4".to_string(),
+            selection: "llama.cpp-win32-x64-cuda-12.4@b11981".to_string(),
             framework: "CUDA".to_string(),
             make: "NVIDIA".to_string(),
             bytes: 671_207_450,

@@ -52,8 +52,10 @@
 }
 
 /* A button waits for the person: a dot over the upper right of the fold's
-   button and above it, gone while the fan is unfolded. */
-.hs-fan-dot {
+   button and above it, gone while the fan is unfolded, and the same dot
+   in the same place on the button that waits, seen while it is. */
+.hs-fan-dot,
+.hs-fan-item-dot {
   position: absolute;
   z-index: 1;
   width: calc(var(--space) * 1.25);

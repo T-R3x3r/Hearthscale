@@ -31,6 +31,8 @@ import {
   subscribe,
   onServerState,
   onShowModel,
+  onShowRuntime,
+  takeShownRuntime,
   serverStatus,
   setServerRunning,
   takeShownModel,
@@ -92,6 +94,8 @@ export function App() {
     selected: {},
     upstream: {},
     forks: {},
+    updates: {},
+    switches: {},
   });
   const [plans, setPlans] = useState<InstallPlan[]>([]);
   const [renders, setRenders] = useState<RenderRow[]>([]);
@@ -118,6 +122,21 @@ export function App() {
       });
     take();
     void onShowModel(take).then((unlisten) => {
+      if (active) stop = unlisten;
+      else unlisten();
+    });
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    let stop: (() => void) | undefined;
+    void takeShownRuntime().then((runtime) => {
+      if (active && runtime) navigate('runtime');
+    });
+    void onShowRuntime(() => navigate('runtime')).then((unlisten) => {
       if (active) stop = unlisten;
       else unlisten();
     });
@@ -292,6 +311,7 @@ export function App() {
           <ModelsPage
             models={models}
             plans={plans}
+            updates={engines.updates}
             installedIds={installedIds}
             pendingIds={pendingIds}
             importIds={importIds}

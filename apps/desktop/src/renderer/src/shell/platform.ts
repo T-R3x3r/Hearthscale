@@ -288,8 +288,20 @@ export function usePlatform() {
   }, []);
 
   const [serverStarting, setServerStarting] = useState(false);
+  /** The runtime families of this computer's Server whose newer build the
+   *  person has not seen. */
+  const [serverUpdates, setServerUpdates] = useState<string[]>([]);
+  /** The version of this computer's Server where it is older than this
+   *  client. */
+  const [serverOlder, setServerOlder] = useState<string | null>(null);
   useEffect(() => {
-    const seen = (state: ServerAppState) => setServerStarting(state.kind === 'starting');
+    const seen = (state: ServerAppState) => {
+      setServerStarting(state.kind === 'starting');
+      setServerUpdates(
+        state.kind === 'running' || state.kind === 'attached' ? state.runtimeUpdates : [],
+      );
+      setServerOlder(state.kind === 'older' ? state.version : null);
+    };
     const off = window.hearthscale.server.onState(seen);
     void window.hearthscale.server.state().then(seen);
     return off;
@@ -340,6 +352,8 @@ export function usePlatform() {
     refreshProjects,
     refreshModels,
     serverStarting,
+    serverUpdates,
+    serverOlder,
     dropSuggestion,
   };
 }

@@ -5,7 +5,8 @@
  * the focus in it or a touch on it unfolds every button to its own place,
  * the row toward its start and the column upward, each one sliding out
  * from behind the last after the one before it, and its neighbours make
- * room. A dot beside the fold shows while a button waits for the person.
+ * room. A dot beside the fold shows while a button waits for the person,
+ * and a dot on a button shows which one.
  * The pointer leaving it, Escape and a press on a button fold it again,
  * unless its owner holds it unfolded, as while a menu one of its buttons
  * opened is open. A pointer that leaves the unfolded fan for its bridge,
@@ -34,6 +35,9 @@ export interface FanItem {
   icon: ReactNode;
   /** The keys bound to what the button does, beside its name in the tip. */
   keys?: string | undefined;
+  /** What the button opens waits for the person, which a dot on the
+   *  button shows. */
+  notice?: boolean | undefined;
   /** The classes of the button's own kind. */
   className?: string;
   data?: Record<`data-${string}`, string | undefined>;
@@ -165,6 +169,7 @@ export function Fan({
             {...hover}
           >
             {item.icon}
+            {item.notice && <span className="hs-fan-item-dot" aria-hidden="true" />}
             {tip}
           </span>
         );

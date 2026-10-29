@@ -257,13 +257,26 @@ pub fn wait_engines(
                 reason(row)
             )));
         }
-        return wait_text_engine(d);
+        let text_engine = text(&doc["selected"]["llama.cpp"]);
+        return match wait_text_engine(d, &text_engine)? {
+            None => Ok(()),
+            Some(reason) => Err(again(reason)),
+        };
     }
 }
 
-/// Waits for the text engine's process to be up, which is what the
-/// survey's devices and the recommended models are read from.
-fn wait_text_engine(d: &Daemon) -> Result<(), Fail> {
+/// The row a selection names, `<name>@<build>`.
+fn row_named(doc: &Value, selection: &str) -> Option<Value> {
+    rows(doc)
+        .into_iter()
+        .find(|r| format!("{}@{}", text(&r["name"]), text(&r["build"])) == selection)
+}
+
+/// Waits for the text engine's process to be up on the build a selection
+/// names, which is what the survey's devices and the recommended models
+/// are read from; a build that did not take over answers its row's words.
+fn wait_text_engine(d: &Daemon, selection: &str) -> Result<Option<String>, Fail> {
+    let build = selection.rsplit_once('@').map_or("", |(_, build)| build);
     let began = Instant::now();
     loop {
         let health = d.get("/control/health")?;
@@ -271,8 +284,13 @@ fn wait_text_engine(d: &Daemon) -> Result<(), Fail> {
             .as_array()
             .and_then(|e| e.iter().find(|x| x["name"] == "llama.cpp").cloned())
             .unwrap_or(Value::Null);
-        if engine["state"] == "running" {
-            return Ok(());
+        if engine["state"] == "running" && engine["version"] == build {
+            return Ok(None);
+        }
+        if let Some(error) = row_named(&d.get("/local/engines")?, selection)
+            .and_then(|row| row["installError"].as_str().map(str::to_owned))
+        {
+            return Ok(Some(error));
         }
         if began.elapsed() > Duration::from_secs(60) {
             return Err(again(format!(
@@ -422,13 +440,15 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     })
 }
 
-/// Downloads the pack and, if the survey then finds it usable, selects it
-/// as the text engine and waits for the engine to run on it. A pack the
-/// survey finds unusable, or whose selection the Server refuses, as it
-/// does when a downloaded model's settings name an option the build lacks,
-/// stays on disk unselected, and the answer carries the reason: no retry
-/// changes either. A selection the Server took whose runtime then did not
-/// start is a failure a retry selects again.
+/// Installs the pack as the text engine: the Server downloads it, surveys
+/// it and, where it runs here, makes it the text engine in place of the
+/// build it had and removes that build. The set-up waits for the engine to
+/// run on it. A pack the Server does not put to use, as when its survey
+/// finds it unusable, a downloaded model's settings name an option the
+/// build lacks or its runtime does not start, leaves the build the Server
+/// had, and the answer carries the reason the pack's row gives. A text
+/// engine that does not run on the pack in time is a failure a retry
+/// installs again.
 pub fn install_pack(
     d: &Daemon,
     pack: &Pack,
@@ -436,11 +456,20 @@ pub fn install_pack(
 ) -> Result<Option<String>, Fail> {
     d.post("/local/engines/install", json!({ "name": pack.selection }))?;
     let mut idle = 0u32;
-    let row = loop {
-        let all = rows(&d.get("/local/engines")?);
-        let Some(row) = all.into_iter().find(|r| r["name"] == pack.name.as_str()) else {
-            return Err(never(format!("The engine set names no {}.", pack.name)));
+    loop {
+        let engines = d.get("/local/engines")?;
+        if engines["selected"]["llama.cpp"] == pack.selection.as_str() {
+            break;
+        }
+        let Some(row) = row_named(&engines, &pack.selection) else {
+            return Err(never(format!(
+                "The engine set names no {}.",
+                pack.selection
+            )));
         };
+        if let Some(error) = row["installError"].as_str() {
+            return Ok(Some(error.to_owned()));
+        }
         if row["installing"].is_object() {
             idle = 0;
             report(
@@ -449,8 +478,6 @@ pub fn install_pack(
                     .as_u64()
                     .unwrap_or(pack.bytes),
             );
-        } else if row["installed"] == true {
-            break row;
         } else {
             idle += 1;
             if idle > IDLE_POLLS {
@@ -462,19 +489,8 @@ pub fn install_pack(
             }
         }
         sleep(Duration::from_millis(250));
-    };
-    if row["status"]["state"] != "compatible" {
-        return Ok(Some(reason(&row)));
     }
-    let selected = d.post_answer(
-        "/local/engines/select",
-        json!({ "engine": "llama.cpp", "name": pack.selection }),
-    )?;
-    if let Err(refusal) = selected {
-        return Ok(Some(refusal));
-    }
-    wait_text_engine(d)?;
-    Ok(None)
+    wait_text_engine(d, &pack.selection)
 }
 
 /// One model's download as the set-up watches it.

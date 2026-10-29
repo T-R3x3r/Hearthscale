@@ -16,7 +16,7 @@ On the runtime's card, under **Forks**, enter the fork's GitHub repository as `o
 
 ### Use one of its builds
 
-The fork's builds appear in **Build**, marked with the repository they come from. Install one and choose **Use this build**.
+The fork's builds appear in **Build**, marked with the repository they come from. Choose one and choose **Install**: it replaces the build the runtime used.
 :::
 ::::
 

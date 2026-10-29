@@ -278,12 +278,15 @@ export function ProvidersPage() {
   const supervision =
     server?.kind === 'conflict'
       ? server.reason
-      : exit
-        ? `Server stopped with exit code ${exit.code ?? 'none'}: ${exit.lastLine}`
-        : null;
+      : server?.kind === 'older'
+        ? `The Server here is version ${server.version}, older than Hearthscale. Update it.`
+        : exit
+          ? `Server stopped with exit code ${exit.code ?? 'none'}: ${exit.lastLine}`
+          : null;
   const deviceSub = supervision ?? (!stopped && device?.message ? quoted(device.message) : null);
   // The Server's window belongs to the Server that runs on this computer.
-  const serverHere = server?.kind === 'running' || server?.kind === 'attached';
+  const serverHere =
+    server?.kind === 'running' || server?.kind === 'attached' || server?.kind === 'older';
 
   // The computers the network and the account name, read while the
   // control is open and never cached. The list leaves out every computer
@@ -595,7 +598,7 @@ export function ProvidersPage() {
                 .join(', ')}
               {...(serverHere && {
                 actions: (
-                  <Button onClick={() => window.hearthscale.showServer(row.id)}>
+                  <Button onClick={() => window.hearthscale.showServer({ model: row.id })}>
                     Settings in the Server
                   </Button>
                 ),

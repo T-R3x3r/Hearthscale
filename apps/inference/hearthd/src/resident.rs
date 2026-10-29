@@ -514,6 +514,13 @@ struct Spawned {
     seconds: f64,
 }
 
+/// The long options `spawn` always puts on `nemo-speech serve`.
+pub const SERVE: crate::engines::Required = crate::engines::Required {
+    program: None,
+    help: &["serve", "--help"],
+    options: &["--host", "--port", "--no-ui", "--no-warmup", "--asr-model"],
+};
+
 /// Spawns `nemo-speech serve` for the weights, on the graphics device or
 /// on the CPU, and waits for `/ready`. The engine's warmup run is skipped:
 /// it costs seconds at each start, and the first words come as soon

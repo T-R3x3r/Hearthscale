@@ -31,7 +31,19 @@ export interface HealthStatus {
   engines: EngineState[];
   /** Set when a selected engine is not running. */
   degraded?: boolean;
+  /** The runtime families whose newer build the person has not seen. */
+  runtimeUpdates: string[];
 }
+
+/** The names a person reads for the runtime families whose id is not
+ *  their name. */
+const RUNTIME_NAMES: Record<string, string> = {
+  diffusers: 'Diffusers',
+  'nemo-speech': 'NeMo-Speech.cpp',
+};
+
+/** The name a person reads for a runtime family, by its engine id. */
+export const runtimeName = (engine: string) => RUNTIME_NAMES[engine] ?? engine;
 
 export interface EngineState {
   /** The engine kind: `llama.cpp`, `stable-diffusion.cpp`. */

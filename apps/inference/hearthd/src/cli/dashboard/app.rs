@@ -331,7 +331,7 @@ impl App {
                     key: 'c',
                     label: "Check for updates",
                     step: run("Checking each family's releases…", async {
-                        let (summary, failures) = runtime::check().await?;
+                        let (summary, failures) = runtime::check(None).await?;
                         Ok(match failures.as_slice() {
                             [] => summary,
                             failures => format!("{summary} Not read: {}", failures.join("; ")),
@@ -871,7 +871,35 @@ fn prepare(repo: String, candidate: Candidate, projector: Option<String>) -> Ste
 fn build_actions(runtimes: &Runtimes, row: &EngineListing) -> Vec<Action> {
     let build = runtime::name_of(row);
     let mut actions = Vec::new();
-    if runtime::installable(row) {
+    let family = row.row.spec.engine.clone();
+    let switch = runtimes.switches.get(&family);
+    if let Some(switch) = switch.filter(|switch| switch.to == build && !switch.switching) {
+        let family = family.clone();
+        actions.push(Action {
+            key: 'x',
+            label: if switch.update {
+                "Cancel update"
+            } else {
+                "Cancel install"
+            },
+            step: run(format!("Stopping {family}'s switch…"), async move {
+                runtime::cancel(&family).await
+            }),
+        });
+    }
+    if let Some(update) = runtime::newer_of(runtimes, row).filter(|_| switch.is_none()) {
+        let family = family.clone();
+        actions.push(Action {
+            key: 'n',
+            label: "Install update",
+            step: run(format!("Starting {}…", update.to), async move {
+                runtime::update(&family)
+                    .await
+                    .map(|to| format!("Installing {to}"))
+            }),
+        });
+    }
+    if runtime::installable(runtimes, row) {
         let build = build.clone();
         actions.push(Action {
             key: 'i',
@@ -881,17 +909,7 @@ fn build_actions(runtimes: &Runtimes, row: &EngineListing) -> Vec<Action> {
             }),
         });
     }
-    if runtime::usable(runtimes, row) {
-        let chosen = row.clone();
-        actions.push(Action {
-            key: 'u',
-            label: "Use this build",
-            step: run(format!("Switching to {build}…"), async move {
-                runtime::activate(&chosen).await
-            }),
-        });
-    }
-    if runtime::idle(runtimes, row) {
+    if runtime::removable(row) {
         let chosen = row.clone();
         actions.push(Action {
             key: 'r',

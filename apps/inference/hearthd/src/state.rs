@@ -137,6 +137,10 @@ pub struct AppState {
     asset_downloads: std::sync::Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
     /// The engine set, its survey and the selection the spawns use.
     pub engines: std::sync::Mutex<Engines>,
+    /// The families' newer builds and what the person was told of them.
+    pub updates: crate::updates::Updates,
+    /// Each family's switch to another build under way, by family.
+    pub switches: std::sync::Mutex<BTreeMap<String, Switch>>,
     pub settings: std::sync::RwLock<Settings>,
     /// Per-model overrides above the catalogue's settings.
     pub model_settings: std::sync::RwLock<HashMap<String, ModelSettings>>,
@@ -212,6 +216,24 @@ pub struct AppState {
 }
 
 pub type SharedState = Arc<AppState>;
+
+/// A family's switch to another build under way: the build it puts in
+/// place, by selection name, whether an update started it, the flag a
+/// cancel sets, and whether the switch itself has begun, which no cancel
+/// stops.
+pub struct Switch {
+    pub to: String,
+    pub update: bool,
+    pub cancel: Arc<AtomicBool>,
+    pub switching: bool,
+}
+
+/// How a switch to another build that did not take place ended.
+pub enum Ended {
+    Cancelled,
+    /// In words that end with what the family runs on.
+    Failed(String),
+}
 
 /// One granted peer's live connection.
 pub struct PeerLink {
@@ -485,6 +507,8 @@ impl AppState {
             download_intents: std::sync::Mutex::new(download_intents),
             asset_downloads: std::sync::Mutex::new(HashMap::new()),
             engines: std::sync::Mutex::new(engines),
+            updates: crate::updates::Updates::load(),
+            switches: std::sync::Mutex::new(BTreeMap::new()),
             settings: std::sync::RwLock::new(settings),
             model_settings: std::sync::RwLock::new(model_settings),
             routers: tokio::sync::Mutex::new(HashMap::new()),
@@ -577,12 +601,11 @@ impl AppState {
     }
 
     /// Downloads an engine row into the data root, with the progress on
-    /// the row while it runs, and surveys it once every asset has landed.
-    /// The devices are read again when the row is the selected text
-    /// engine, so the recommendation follows, and a family with no build
-    /// selected takes the row as its build. Answers whether the row is on
-    /// disk at the end.
-    pub async fn install_engine(self: &Arc<Self>, spec: EngineSpec) -> bool {
+    /// the row while it runs, and surveys it once every asset has landed;
+    /// a set `cancel` stops the download. The devices are read again when
+    /// the row is the selected text engine, so the recommendation follows.
+    /// Answers whether the row is on disk at the end.
+    pub async fn install_engine(self: &Arc<Self>, spec: EngineSpec, cancel: &AtomicBool) -> bool {
         let name = crate::engines::selection_name(&spec);
         {
             let mut engines = self.engines.lock().unwrap();
@@ -599,7 +622,7 @@ impl AppState {
                 });
             }
         }
-        let result = crate::engines::install(&self.http, &spec, |got, phase| {
+        let result = crate::engines::install(&self.http, &spec, cancel, |got, phase| {
             let mut engines = self.engines.lock().unwrap();
             if let Some(row) = engines
                 .rows
@@ -654,9 +677,6 @@ impl AppState {
         self.events.control(ControlEvent::EngineState {
             engines: self.engine_states().await,
         });
-        if installed {
-            self.adopt_runtime(&spec, false).await;
-        }
         installed
     }
 
@@ -1326,6 +1346,11 @@ impl AppState {
             version: env!("CARGO_PKG_VERSION"),
             engines,
             degraded: degraded.then_some(true),
+            runtime_updates: crate::updates::listing(self)
+                .into_iter()
+                .filter(|(_, update)| update.unseen)
+                .map(|(kind, _)| kind)
+                .collect(),
         }
     }
 
@@ -3143,47 +3168,432 @@ impl AppState {
         self.pull(model)
     }
 
-    /// Makes an installed build the selection for its family, and starts
-    /// the family's router on it where the family is a server, so a
-    /// runtime a plan installed serves its model without a visit to the
-    /// Runtime page. Unasked, a family with a selection keeps it; asked,
-    /// the build takes over once the family's requests have ended.
-    pub async fn adopt_runtime(self: &Arc<Self>, spec: &EngineSpec, select: bool) {
-        if select {
-            while let Err(error) = self.ensure_runtime_idle(&spec.engine) {
-                tracing::info!("{}: waits to become the active build: {error:#}", spec.name);
-                tokio::time::sleep(Duration::from_secs(2)).await;
+    /// Makes an installed build its family's build, and starts the
+    /// family's router on it where the family is a server, so a runtime a
+    /// plan or the Runtime page installed serves without another step.
+    /// Unasked, a family with a selection keeps it; asked, the build takes
+    /// over once the family is idle, unless it is cancelled first, and the
+    /// build it replaces is removed. A build that does not take over leaves
+    /// its family on the build it had and says why on its row. A newer
+    /// build of the adopted one raises its notice.
+    pub async fn adopt_runtime(
+        self: &Arc<Self>,
+        spec: &EngineSpec,
+        select: bool,
+    ) -> Result<(), Ended> {
+        let kind = spec.engine.as_str();
+        let name = crate::engines::selection_name(spec);
+        {
+            let engines = self.engines.lock().unwrap();
+            let previous = engines.selected.get(kind);
+            if previous == Some(&name) || (!select && previous.is_some()) {
+                return Ok(());
             }
         }
-        let _plan = self.residency.lock().await;
-        let adopted = {
-            let mut engines = self.engines.lock().unwrap();
-            if !select && engines.selected.contains_key(&spec.engine) {
-                false
-            } else {
-                match engines.select(&spec.engine, &crate::engines::selection_name(spec)) {
-                    Ok(()) => true,
-                    Err(error) => {
-                        tracing::error!("{}: selecting it failed: {error:#}", spec.name);
-                        false
-                    }
-                }
+        let cancel = match self.begin_switch(kind, &name, false) {
+            Ok(cancel) => cancel,
+            Err(error) => {
+                let words = crate::fail::message(&error);
+                self.say_on_row(&name, &words);
+                return Err(Ended::Failed(words));
             }
         };
-        if adopted {
-            self.stop_family(&spec.engine).await;
+        let result = self.take_over(spec, &cancel).await;
+        self.end_switch(kind);
+        result
+    }
+
+    /// Starts making an installed build its family's build, as
+    /// `adopt_runtime` asked; refused, in words, while the family switches
+    /// already.
+    pub fn use_build(self: &Arc<Self>, spec: EngineSpec) -> Result<()> {
+        let name = crate::engines::selection_name(&spec);
+        let cancel = self.begin_switch(&spec.engine, &name, false)?;
+        if let Some(row) = self.engines.lock().unwrap().row_mut(&name) {
+            row.install_error = None;
         }
-        if adopted && spec.shape == Shape::Server {
-            if let Err(error) = self.router_start(&spec.engine).await {
-                tracing::warn!("{} not started: {error:#}", spec.engine);
+        let st = self.clone();
+        tokio::spawn(async move {
+            let result = st.take_over(&spec, &cancel).await;
+            st.end_switch(&spec.engine);
+            if matches!(result, Err(Ended::Cancelled)) {
+                st.forget_request(&name);
+            }
+        });
+        Ok(())
+    }
+
+    /// Switches a family to a build once it is idle, under a switch
+    /// `begin_switch` recorded: the build it replaces is removed, and words
+    /// where the build does not take over stay on its row.
+    async fn take_over(
+        self: &Arc<Self>,
+        spec: &EngineSpec,
+        cancel: &AtomicBool,
+    ) -> Result<(), Ended> {
+        let kind = spec.engine.as_str();
+        let name = crate::engines::selection_name(spec);
+        let previous = self.engines.lock().unwrap().selected.get(kind).cloned();
+        if previous.as_ref() == Some(&name) {
+            return Ok(());
+        }
+        let result = self
+            .switch_when_idle(spec, previous.as_deref(), cancel)
+            .await;
+        match &result {
+            Ok(()) => {
+                tracing::info!("{kind} uses {name}");
+                if let Some(previous) = &previous {
+                    self.retire(previous);
+                }
+                crate::updates::notice(self);
+            }
+            Err(Ended::Failed(words)) => {
+                tracing::warn!("{kind}: {words}");
+                self.say_on_row(&name, words);
+            }
+            Err(Ended::Cancelled) => tracing::info!("{kind}: the switch to {name} was cancelled"),
+        }
+        result
+    }
+
+    /// Leaves words on a build's row, where its card and the command line
+    /// read them.
+    fn say_on_row(&self, name: &str, words: &str) {
+        if let Some(row) = self.engines.lock().unwrap().row_mut(name) {
+            row.install_error = Some(words.to_owned());
+        }
+        self.events.control(ControlEvent::CatalogChanged);
+    }
+
+    /// Forgets a request for a build the person cancelled: it is no longer
+    /// fetched at start, and goes where nothing else holds it.
+    fn forget_request(&self, name: &str) {
+        {
+            let mut engines = self.engines.lock().unwrap();
+            if engines.wanted.remove(name) {
+                if let Err(error) = engines.save() {
+                    tracing::error!("saving the runtimes failed: {error:#}");
+                }
+            }
+            if let Some(row) = engines.row_mut(name) {
+                row.install_error = None;
             }
         }
-        if adopted {
-            self.events.control(ControlEvent::EngineState {
-                engines: self.engine_states().await,
-            });
-            self.events.control(ControlEvent::CatalogChanged);
+        self.retire(name);
+    }
+
+    /// Records a family's switch to another build under way and answers
+    /// the flag that cancels it; refused, in words, while another runs.
+    pub fn begin_switch(&self, kind: &str, to: &str, update: bool) -> Result<Arc<AtomicBool>> {
+        let cancel = {
+            let mut switches = self.switches.lock().unwrap();
+            if let Some(under_way) = switches.get(kind) {
+                return Err(fail(
+                    "no_capacity",
+                    format!(
+                        "{kind} is already switching to {}. Wait for it, or cancel it.",
+                        under_way.to
+                    ),
+                ));
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            switches.insert(
+                kind.to_owned(),
+                Switch {
+                    to: to.to_owned(),
+                    update,
+                    cancel: cancel.clone(),
+                    switching: false,
+                },
+            );
+            cancel
+        };
+        self.events.control(ControlEvent::CatalogChanged);
+        Ok(cancel)
+    }
+
+    pub fn end_switch(&self, kind: &str) {
+        self.switches.lock().unwrap().remove(kind);
+        self.events.control(ControlEvent::CatalogChanged);
+    }
+
+    /// Stops a family's switch under way, before the switch itself begins.
+    pub fn cancel_switch(&self, kind: &str) -> Result<()> {
+        let switches = self.switches.lock().unwrap();
+        let under_way = switches.get(kind).ok_or_else(|| {
+            fail(
+                "invalid_request",
+                format!("{kind} has no install or update under way"),
+            )
+        })?;
+        if under_way.switching {
+            return Err(fail(
+                "no_capacity",
+                format!(
+                    "{kind} is switching to {} now, which can no longer be cancelled.",
+                    under_way.to
+                ),
+            ));
         }
+        under_way.cancel.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Marks a family's switch begun, unless it was cancelled; answers
+    /// whether it may begin.
+    fn begin_switching(&self, kind: &str) -> bool {
+        match self.switches.lock().unwrap().get_mut(kind) {
+            Some(under_way) if !under_way.cancel.load(Ordering::Relaxed) => {
+                under_way.switching = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Waits until a family is idle, then makes a build its selection in
+    /// the place of `from`, the selection when the work began. A cancel
+    /// before the switch stops it; a selection someone made meanwhile is
+    /// the build's success where it is the build, and its failure where it
+    /// is another. Where the switch fails after the selection moved, the
+    /// family goes back to `from`. The failure's words end with what the
+    /// family runs on.
+    pub async fn switch_when_idle(
+        self: &Arc<Self>,
+        spec: &EngineSpec,
+        from: Option<&str>,
+        cancel: &AtomicBool,
+    ) -> Result<(), Ended> {
+        let kind = spec.engine.as_str();
+        let name = crate::engines::selection_name(spec);
+        self.show_phase(
+            &name,
+            Some(&format!("Waiting for {kind} to finish its work")),
+        );
+        let result = loop {
+            if cancel.load(Ordering::Relaxed) {
+                break Err(Ended::Cancelled);
+            }
+            {
+                let _plan = self.residency.lock().await;
+                if self.ensure_runtime_idle(kind).is_ok() {
+                    let selected = self.engines.lock().unwrap().selected.get(kind).cloned();
+                    if selected.as_ref() == Some(&name) {
+                        break Ok(());
+                    }
+                    if selected.as_deref() != from {
+                        break Err(Ended::Failed(format!(
+                            "{kind} changed builds while {} waited, so it is not in use. {}",
+                            spec.build,
+                            self.in_use_words(kind, from)
+                        )));
+                    }
+                    if !self.begin_switching(kind) {
+                        break Err(Ended::Cancelled);
+                    }
+                    self.show_phase(&name, Some("Switching"));
+                    let Err(error) = self.switch_build(kind, &name).await else {
+                        break Ok(());
+                    };
+                    let started = format!(
+                        "{} could not be put to use ({}).",
+                        spec.build,
+                        crate::fail::message(&error)
+                    );
+                    let moved = self.engines.lock().unwrap().selected.get(kind) == Some(&name);
+                    let back = match from.filter(|_| moved) {
+                        Some(from) => self.switch_build(kind, from).await.err(),
+                        None => None,
+                    };
+                    let selected_from = self
+                        .engines
+                        .lock()
+                        .unwrap()
+                        .selected
+                        .get(kind)
+                        .map(String::as_str)
+                        == from;
+                    break Err(Ended::Failed(match back {
+                        None => format!("{started} {}", self.in_use_words(kind, from)),
+                        Some(back) if selected_from => format!(
+                            "{started} The build it had is selected again but did not start ({}).",
+                            crate::fail::message(&back)
+                        ),
+                        Some(back) => format!(
+                            "{started} Going back to the build it had failed ({}). {}",
+                            crate::fail::message(&back),
+                            self.in_use_words(kind, from)
+                        ),
+                    }));
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        };
+        self.show_phase(&name, None);
+        result
+    }
+
+    /// What a family runs on now, in words: the build it had stays, or
+    /// the build it uses, or none.
+    pub fn in_use_words(&self, kind: &str, from: Option<&str>) -> String {
+        let build = |name: &str| {
+            name.rsplit_once('@')
+                .map_or(name, |(_, build)| build)
+                .to_owned()
+        };
+        match self.engines.lock().unwrap().selected.get(kind) {
+            Some(now) if Some(now.as_str()) == from => format!("{} stays in use.", build(now)),
+            Some(now) => format!("{kind} uses {}.", build(now)),
+            None => format!("{kind} has no build in use."),
+        }
+    }
+
+    /// Shows a step of the work on a build on its row, or clears it.
+    pub fn show_phase(&self, name: &str, words: Option<&str>) {
+        if let Some(row) = self.engines.lock().unwrap().row_mut(name) {
+            row.installing = words.map(|words| Progress {
+                received_bytes: 0,
+                total_bytes: 0,
+                phase: Some(words.to_owned()),
+            });
+        }
+        self.events.control(ControlEvent::CatalogChanged);
+    }
+
+    /// Whether a plan that waits for a decision or installs names a build.
+    pub fn held_by_plan(&self, name: &str) -> bool {
+        self.plans.lock().unwrap().values().any(|plan| {
+            plan.state.holds_build() && crate::engines::selection_name(&plan.runtime) == name
+        })
+    }
+
+    /// Removes an installed build that no family selects and no plan that
+    /// waits for a decision or installs names, so a family keeps one build
+    /// on disk beside the builds such plans need. Answers whether it went.
+    pub fn retire(&self, name: &str) -> bool {
+        if self.held_by_plan(name) {
+            tracing::info!("{name} stays installed: an installation plan names it");
+            return false;
+        }
+        let removed = {
+            let mut engines = self.engines.lock().unwrap();
+            let Some(kind) = engines
+                .row(name)
+                .filter(|row| row.installed)
+                .map(|row| row.spec.engine.clone())
+            else {
+                return false;
+            };
+            if engines
+                .selected
+                .get(&kind)
+                .is_some_and(|selected| selected == name)
+            {
+                return false;
+            }
+            engines.remove(&kind, name)
+        };
+        match removed {
+            Ok(()) => {
+                tracing::info!(
+                    "{name} removed: no family uses it and no installation plan names it"
+                );
+                self.events.control(ControlEvent::CatalogChanged);
+                true
+            }
+            Err(error) => {
+                tracing::warn!("removing {name} failed: {error:#}");
+                false
+            }
+        }
+    }
+
+    /// Removes every installed build that no family selects and no plan
+    /// that waits for a decision or installs names. Runs before any family
+    /// starts, so no process uses one.
+    pub fn retire_unselected(&self) {
+        let names: Vec<String> = {
+            let engines = self.engines.lock().unwrap();
+            engines
+                .rows
+                .iter()
+                .map(|row| crate::engines::selection_name(&row.spec))
+                .filter(|name| {
+                    engines.row(name).is_some_and(|row| row.installed)
+                        && !engines.selected.values().any(|selected| selected == name)
+                })
+                .collect()
+        };
+        for name in names {
+            self.retire(&name);
+        }
+    }
+
+    /// Whether the settings of every present model of a family hold on one
+    /// of its builds, by what that build's survey read of its options.
+    pub fn settings_hold(&self, kind: &str, name: &str) -> Result<()> {
+        let (supported, values) = self
+            .engines
+            .lock()
+            .unwrap()
+            .row(name)
+            .map(|row| (row.supported_options.clone(), row.supported_values.clone()))
+            .unwrap_or_default();
+        let library = self.models();
+        for model in library
+            .iter()
+            .filter(|m| m.engine == kind && library::present(m))
+        {
+            self.resolved_settings(model)
+                .validate_for(model, &library, &supported, &values)?;
+        }
+        Ok(())
+    }
+
+    /// Makes an installed build its family's selection. A server family's
+    /// router starts again on it, which unloads every model it held, and a
+    /// resident family's idle engines stop; the next request loads its
+    /// model on the new build. The selection moves only once the build's
+    /// settings hold and, for a server family, its devices are read, so a
+    /// failure before that leaves the family as it was. Callers hold the
+    /// residency lock and have found the family idle.
+    pub async fn switch_build(self: &Arc<Self>, kind: &str, name: &str) -> Result<()> {
+        self.settings_hold(kind, name)?;
+        let spec = self
+            .engines
+            .lock()
+            .unwrap()
+            .selectable(kind, name)
+            .map_err(|e| fail("invalid_request", format!("{e:#}")))?
+            .clone();
+        // What the plans weigh is the devices the selected build sees.
+        let devices = match spec.shape {
+            Shape::Server => {
+                Some(crate::engines::list_devices(&crate::engines::binary(&spec)).await?)
+            }
+            Shape::Resident | Shape::Job => None,
+        };
+        self.engines
+            .lock()
+            .unwrap()
+            .select(kind, name)
+            .map_err(|e| fail("invalid_request", format!("{e:#}")))?;
+        match devices {
+            Some(devices) => {
+                self.engines.lock().unwrap().devices = devices;
+                self.stop_family(kind).await;
+                self.router_start(kind).await?;
+            }
+            None => {
+                self.stop_family(kind).await;
+                self.events.control(ControlEvent::EngineState {
+                    engines: self.engine_states().await,
+                });
+                self.events.control(ControlEvent::CatalogChanged);
+            }
+        }
+        Ok(())
     }
 
     /// Whether a model's download was stopped by hand and waits for a
@@ -3198,38 +3608,70 @@ impl AppState {
 
     /// Marks a runtime row wanted and starts its download unless it is on
     /// disk or under way. A wanted row is fetched again at the next start
-    /// if this one is cut off.
-    pub fn request_engine(self: &Arc<Self>, spec: EngineSpec) -> Result<()> {
+    /// if this one is cut off. Once on disk, the row becomes its family's
+    /// build where `select` asks, under a switch a cancel stops from the
+    /// download on, or where the family has none; unasked, a row that
+    /// nothing holds then is removed again.
+    pub fn request_engine(self: &Arc<Self>, spec: EngineSpec, select: bool) -> Result<()> {
         crate::engines::ensure_host(&spec)?;
+        let name = crate::engines::selection_name(&spec);
         {
-            let mut engines = self.engines.lock().unwrap();
-            let name = crate::engines::selection_name(&spec);
-            let Some(index) = engines
-                .rows
-                .iter()
-                .position(|r| crate::engines::selection_name(&r.spec) == name)
-            else {
-                return Err(fail("engine_absent", format!("no engine named {name}")));
-            };
-            if engines.rows[index].installing.is_some() || engines.rows[index].installed {
+            let engines = self.engines.lock().unwrap();
+            let row = engines
+                .row(&name)
+                .ok_or_else(|| fail("engine_absent", format!("no engine named {name}")))?;
+            if row.installing.is_some() || row.installed {
                 return Ok(());
             }
+        }
+        let switch = match select {
+            true => Some(self.begin_switch(&spec.engine, &name, false)?),
+            false => None,
+        };
+        {
+            let mut engines = self.engines.lock().unwrap();
             engines.wanted.insert(name.clone());
             if let Err(error) = engines.save() {
                 engines.wanted.remove(&name);
+                drop(engines);
+                if select {
+                    self.end_switch(&spec.engine);
+                }
                 return Err(error);
             }
-            let row = &mut engines.rows[index];
-            row.install_error = None;
-            row.installing = Some(Progress {
-                received_bytes: 0,
-                total_bytes: crate::engines::fetch_bytes(&row.spec),
-                phase: None,
-            });
+            if let Some(row) = engines.row_mut(&name) {
+                row.install_error = None;
+                row.installing = Some(Progress {
+                    received_bytes: 0,
+                    total_bytes: crate::engines::fetch_bytes(&row.spec),
+                    phase: None,
+                });
+            }
         }
         let st = self.clone();
         tokio::spawn(async move {
-            st.install_engine(spec).await;
+            match switch {
+                Some(cancel) => {
+                    let cancelled = if st.install_engine(spec.clone(), &cancel).await {
+                        matches!(st.take_over(&spec, &cancel).await, Err(Ended::Cancelled))
+                    } else {
+                        cancel.load(Ordering::Relaxed)
+                    };
+                    st.end_switch(&spec.engine);
+                    if cancelled {
+                        st.forget_request(&name);
+                    }
+                }
+                None => {
+                    if st
+                        .install_engine(spec.clone(), &AtomicBool::new(false))
+                        .await
+                        && st.adopt_runtime(&spec, false).await.is_ok()
+                    {
+                        st.retire(&name);
+                    }
+                }
+            }
         });
         Ok(())
     }
@@ -3266,7 +3708,7 @@ impl AppState {
             ));
         };
         if !installed {
-            return self.request_engine(spec);
+            return self.request_engine(spec, true);
         }
         let st = self.clone();
         tokio::spawn(async move { st.adopt_runtime(&spec, false).await });

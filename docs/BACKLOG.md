@@ -224,12 +224,10 @@ person's decision or on a step outside the repository.
 
 ## Inference Server
 
-- **Installed runtimes and models on a release's new pins.** A Server
-  update moves the engine set's default builds and the catalogue's
-  revisions, but each family keeps the build it had selected and an
-  installed catalogue model keeps its revision: the person selects the new
-  build on the Runtime page, and deletes and pulls a model again for its
-  new revision (Nemotron 3.5 ASR Streaming's hint words need revision
+- **Installed models on a release's new revisions.** A Server update moves
+  the catalogue's revisions, but an installed catalogue model keeps its
+  revision: the person deletes and pulls the model again for its new
+  revision (Nemotron 3.5 ASR Streaming's hint words need revision
   ea30d66).
 - **The runtime's own memory on a Mac.** A Mac reads no process figure, so
   its plans never measure what a llama.cpp process holds beside its

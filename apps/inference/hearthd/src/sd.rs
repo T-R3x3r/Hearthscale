@@ -298,6 +298,13 @@ pub fn upscale_queue<'a>(
     })
 }
 
+/// The long option `upscale` always puts on `sd-cli`'s command line.
+pub const UPSCALE: crate::engines::Required = crate::engines::Required {
+    program: None,
+    help: &["--help"],
+    options: &["--upscale-model"],
+};
+
 /// Enlarges a picture with an ESRGAN model: one `sd-cli -M upscale`,
 /// whose progress over the picture's tiles is read off its bars. Answers
 /// `image.png` and the most memory the engine held. Blocks on the child;
@@ -439,6 +446,13 @@ pub fn fit_switch(values: &std::collections::BTreeMap<String, Vec<String>>) -> b
 pub fn previews(options: &[String]) -> bool {
     crate::load::supports(options, "preview") && crate::load::supports(options, "preview-path")
 }
+
+/// The long option `generate` always puts on `sd-cli`'s command line.
+pub const GENERATE: crate::engines::Required = crate::engines::Required {
+    program: None,
+    help: &["--help"],
+    options: &["--steps"],
+};
 
 /// Draws a job's pictures and answers them as PNG files with their seeds,
 /// and the most memory the engine held. `on_progress` receives the share

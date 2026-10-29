@@ -85,6 +85,12 @@ impl PlanState {
     pub fn live(&self) -> bool {
         matches!(self, PlanState::Installing | PlanState::Ready)
     }
+
+    /// Whether the plan still needs the build it names on disk: it waits
+    /// for a decision or installs.
+    pub fn holds_build(&self) -> bool {
+        self.open() || matches!(self, PlanState::Installing)
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -184,6 +190,26 @@ pub fn read_all() -> BTreeMap<String, Plan> {
         }
     }
     plans
+}
+
+/// Points each plan that names a build by the name it was installed under
+/// at the row that build is listed as now, and records it.
+pub fn follow_renames(renamed: &BTreeMap<String, EngineSpec>) {
+    if renamed.is_empty() {
+        return;
+    }
+    for mut plan in read_all().into_values() {
+        let Some(spec) = renamed.get(&engines::selection_name(&plan.runtime)) else {
+            continue;
+        };
+        plan.runtime = spec.clone();
+        if let Err(error) = crate::atomic::write_json(&file(&plan.digest), &plan) {
+            tracing::error!(
+                "plan {}: recording its runtime's name failed: {error:#}",
+                plan.digest
+            );
+        }
+    }
 }
 
 /// The bytes a model's files still need: every file not yet on disk,
@@ -305,24 +331,45 @@ fn write(state: &SharedState, plans: &mut BTreeMap<String, Plan>, plan: Plan) ->
 /// Moves a plan into a state and records it, answering the record. The
 /// move happens only from a state `from` accepts; a worker whose plan was
 /// cancelled or decided otherwise while it ran is refused here and writes
-/// nothing.
+/// nothing. A plan that ends other than ready lets go of its build: the
+/// build it installs is no longer fetched at start unless another plan
+/// that waits or installs names it, and is removed where nothing else
+/// holds it; a ready plan's build is adopted first.
 fn transition(
     state: &SharedState,
     digest: &str,
     from: impl Fn(&PlanState) -> bool,
     next: PlanState,
 ) -> Result<Plan> {
-    let mut plans = state.plans.lock().unwrap();
-    let mut plan = plans.get(digest).cloned().ok_or_else(|| unknown(digest))?;
-    if !from(&plan.state) {
-        return Err(fail(
-            "invalid_request",
-            "This plan moved on while the change was under way",
-        ));
+    let plan = {
+        let mut plans = state.plans.lock().unwrap();
+        let mut plan = plans.get(digest).cloned().ok_or_else(|| unknown(digest))?;
+        if !from(&plan.state) {
+            return Err(fail(
+                "invalid_request",
+                "This plan moved on while the change was under way",
+            ));
+        }
+        plan.state = next;
+        plan.updated_at = unix_now();
+        write(state, &mut plans, plan)?
+    };
+    if !plan.state.holds_build() && !matches!(plan.state, PlanState::Ready) {
+        let name = engines::selection_name(&plan.runtime);
+        if plan.install && !state.held_by_plan(&name) {
+            let mut engines = state.engines.lock().unwrap();
+            if engines.wanted.remove(&name) {
+                if let Err(error) = engines.save() {
+                    tracing::error!(
+                        "plan {}: saving the runtimes failed: {error:#}",
+                        plan.digest
+                    );
+                }
+            }
+        }
+        state.retire(&name);
     }
-    plan.state = next;
-    plan.updated_at = unix_now();
-    write(state, &mut plans, plan)
+    Ok(plan)
 }
 
 fn prepared(state: &PlanState) -> bool {
@@ -531,7 +578,7 @@ pub async fn approve(state: &SharedState, digest: &str) -> Result<Plan> {
         .record_fork(&plan.runtime.engine, &plan.runtime.repo);
     let started = forked.and_then(|()| {
         if plan.install {
-            state.request_engine(plan.runtime.clone())?;
+            state.request_engine(plan.runtime.clone(), false)?;
         }
         state.start_download(plan.model.clone())
     });
@@ -549,9 +596,8 @@ pub async fn approve(state: &SharedState, digest: &str) -> Result<Plan> {
 /// Withdraws a plan, the requester's own when one is named. The record
 /// is cancelled first, so the watcher that wakes on the stopped download
 /// finds nothing to decide. The download stops at its next chunk and
-/// keeps its part files, and a runtime install under way finishes but is
-/// not wanted at the next start; either continues when another live
-/// plan names the same work.
+/// keeps its part files, and continues when another live plan names the
+/// same model; the plan's build goes as `transition` lets it go.
 pub fn cancel(state: &SharedState, digest: &str, requester: Option<&str>) -> Result<Plan> {
     let plan = get(state, digest, requester)?;
     let was_installing = match plan.state {
@@ -568,26 +614,11 @@ pub fn cancel(state: &SharedState, digest: &str, requester: Option<&str>) -> Res
     if !was_installing {
         return Ok(plan);
     }
-    let runtime_name = engines::selection_name(&plan.runtime);
-    let (mut model_shared, mut runtime_shared) = (false, false);
-    for other in state
-        .plans
-        .lock()
-        .unwrap()
-        .values()
-        .filter(|other| other.digest != plan.digest && other.state.live())
-    {
-        model_shared |= other.model.id == plan.model.id;
-        runtime_shared |= engines::selection_name(&other.runtime) == runtime_name;
-    }
+    let model_shared = state.plans.lock().unwrap().values().any(|other| {
+        other.digest != plan.digest && other.state.live() && other.model.id == plan.model.id
+    });
     if !model_shared && !library::present(&plan.model) {
         state.cancel_pull(&plan.model.id)?;
-    }
-    if plan.install && !runtime_shared {
-        let mut engines = state.engines.lock().unwrap();
-        if engines.wanted.remove(&runtime_name) {
-            engines.save()?;
-        }
     }
     Ok(plan)
 }
@@ -630,20 +661,25 @@ pub fn forget_model(state: &SharedState, id: &str) {
 }
 
 /// Removes a plan's record, the requester's own when one is named. What
-/// it installed stays in the library.
+/// it installed stays in the library; a build only it held is removed.
 pub fn discard(state: &SharedState, digest: &str, requester: Option<&str>) -> Result<()> {
-    let mut plans = state.plans.lock().unwrap();
-    let owned = plans
-        .get(digest)
-        .is_some_and(|plan| requester.is_none_or(|requester| plan.requester == requester));
-    if !owned {
-        return Err(unknown(digest));
-    }
-    let removed = plans.remove(digest).expect("checked above");
+    let removed = {
+        let mut plans = state.plans.lock().unwrap();
+        let owned = plans
+            .get(digest)
+            .is_some_and(|plan| requester.is_none_or(|requester| plan.requester == requester));
+        if !owned {
+            return Err(unknown(digest));
+        }
+        plans.remove(digest).expect("checked above")
+    };
     match std::fs::remove_file(file(digest)) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
+    }
+    if removed.state.holds_build() {
+        state.retire(&engines::selection_name(&removed.runtime));
     }
     state.events.local(LocalEvent::PlanChanged {
         digest: digest.to_owned(),
@@ -778,7 +814,15 @@ async fn watch(state: SharedState, digest: String) {
         if let Some(next) = outcome {
             let ready = matches!(next, PlanState::Ready);
             match transition(&state, &digest, installing, next) {
-                Ok(_) if ready => state.adopt_runtime(&plan.runtime, plan.select).await,
+                Ok(_) if ready => {
+                    if state
+                        .adopt_runtime(&plan.runtime, plan.select)
+                        .await
+                        .is_ok()
+                    {
+                        state.retire(&engines::selection_name(&plan.runtime));
+                    }
+                }
                 Ok(_) => {}
                 Err(error) => {
                     tracing::info!("plan {digest}: outcome not recorded: {error:#}");

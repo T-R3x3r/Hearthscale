@@ -13,6 +13,8 @@ use crate::engines::{Asset, Cpu, EngineSpec, Gpu};
 pub const WORKER: &str = include_str!("../runtimes/diffusers.py");
 const PYTHON: &str = "3.12.12";
 const UV: &str = "0.12.17";
+/// The repository the pinned uv is released from.
+pub const REPO: &str = "astral-sh/uv";
 
 fn requirements(platform: &str) -> Result<&'static str> {
     match platform {
@@ -49,17 +51,15 @@ pub async fn discover(client: &reqwest::Client) -> Result<Vec<EngineSpec>> {
     } else {
         "uv-x86_64-unknown-linux-gnu.tar.gz"
     };
-    let release: serde_json::Value = client
+    let release = client
         .get(format!(
-            "https://api.github.com/repos/astral-sh/uv/releases/tags/{UV}"
+            "https://api.github.com/repos/{REPO}/releases/tags/{UV}"
         ))
         .header(reqwest::header::USER_AGENT, "Hearthscale")
         .timeout(Duration::from_secs(30))
         .send()
-        .await?
-        .error_for_status()?
-        .json()
         .await?;
+    let release: serde_json::Value = crate::runtime_catalog::github(release)?.json().await?;
     let asset = release["assets"]
         .as_array()
         .context("uv release has no assets")?
@@ -70,7 +70,7 @@ pub async fn discover(client: &reqwest::Client) -> Result<Vec<EngineSpec>> {
         .as_str()
         .and_then(|s| s.strip_prefix("sha256:"))
         .context("uv release has no SHA-256 digest")?;
-    let url = format!("https://github.com/astral-sh/uv/releases/download/{UV}/{archive}");
+    let url = format!("https://github.com/{REPO}/releases/download/{UV}/{archive}");
     anyhow::ensure!(
         asset["browser_download_url"].as_str() == Some(&url),
         "uv archive URL does not match its release"
@@ -81,7 +81,7 @@ pub async fn discover(client: &reqwest::Client) -> Result<Vec<EngineSpec>> {
         engine: "diffusers".into(),
         shape: crate::engines::Shape::Job,
         build: build.clone(),
-        repo: "astral-sh/uv".into(),
+        repo: REPO.into(),
         platform: platform.into(),
         cpu: Cpu { arch: arch.into() },
         gpu: Gpu {

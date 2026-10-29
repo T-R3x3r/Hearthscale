@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   isAuxiliaryRole,
   isDraftRole,
+  runtimeName,
   type CatalogModel,
   type InstallPlan,
 } from '@hearthscale/contract';
@@ -26,7 +27,6 @@ import {
   type CompanionOption,
   type Host,
   type Listing,
-  runtimeName,
 } from '../types.ts';
 
 const OTHER = 'other';

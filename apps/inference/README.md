@@ -17,9 +17,80 @@ repository each family's releases come from, and one row per host with the
 asset, its SHA-256 and its shape. Refresh reads each family's upstream and
 the forks the user added on the family's card (`engines.rs`); a fork is one
 more source of builds, read with the family's release layout and listed in
-the family's dropdown with its source. One build is selected per family and
-one runs at a time. Installs verify the digest, unpack into staging and
-survey the executable before it can be selected.
+the family's dropdown with its source. Installs verify the digest, unpack
+into staging and survey the executable: it must run, and every program a
+family's adapters run must publish the long options they always put on
+its command line (`engines::Required`, kept beside each command line:
+`router::REQUIRED`, `sd::GENERATE` and `UPSCALE`, `audio::SPEAK`,
+`SHERPA_TRANSCRIBE` and `DIARIZE`, `resident::SERVE`, `audiocpp::RUN`;
+whisper-cli takes short options alone).
+
+A build is its release assets, by address and digest, not its name. At
+load, an installed record whose assets a listed row (the engine set's or
+the catalogue's, a fork's included) carries is that row: it keeps its
+folder and takes the row's name. A record of a native family that no row
+lists takes the name its first release asset reads as in the family's
+release layout (`runtime_catalog::release_name`), as discovery would name
+it. The selection, `wanted` and the plans that named a record follow it
+(`plans::follow_renames`). Of two records of one build, the copy whose
+program is on disk is kept, the selected one first, and the other folder
+removed. Load and every refresh leave out a row whose name or assets a
+listed row has (`add_rows`), so a build is listed once. An installed
+record this Server cannot run (`valid_spec`, as a Diffusers build of an
+older lock) is left out with a log line, its folder removed where its
+path is a safe segment, and a selection of it dropped. A family with no
+selection takes the build on its disk, the newest by tag where several
+are; only where the record was not read (a first boot, or an
+`engines.json` that does not parse) does a family with nothing on disk
+take the release's default, and the forks the catalogue lists builds of
+are known again.
+
+One build per family is on disk: the selected build, and a build a plan
+that waits for a decision or installs names (`PlanState::holds_build`).
+Installing a build from the Runtime page or `hearthd runtime install`
+installs it and makes it the selection: once the family is idle it
+switches (`switch_when_idle`, `switch_build`), and the build it replaced
+is removed (`AppState::retire`). A family switches to one build at a time
+(`AppState::switches`), and until the switch itself begins the install
+or update can be cancelled (`/local/engines/cancel`, the card,
+`hearthd runtime cancel`). The selection moves only once the new build's
+settings hold and its devices are read; a build that does not start
+after that puts the family back on its old build. A build that does not
+take over leaves its words on its row, where the card and the command
+line read them, and stays until the next start. A plan that ends lets go
+of its build: it is no longer fetched at start unless another such plan
+names it, and goes where nothing else holds it. At start, before any
+family runs, every installed build no family selects and no such plan
+names is removed (`retire_unselected`), except at a start whose record
+could not be read, which removes nothing.
+
+A family's newer build (`Engines::updates`) is the newest listed build of
+the selected build's name and repository whose tag is newer. Tags order
+only in the shapes the releases use: `b<N>` and `master-<N>-<commit>` by
+N, `v<X>.<Y>.<Z>` by its numbers; any other tag is never newer. A version
+keeps to its line, its major version or, for major 0, its major and minor
+version, unless the engine set ships the build, so sherpa-onnx never
+offers v2 on its own. `updates.rs` reads each source whose last read with
+no failure is a day old, at start and each hour after
+(`<engines>/updates.json` keeps each source's stamp), and a Runtime card
+reads its own family's at once on **Check for updates**; neither downloads
+anything. A read GitHub limits says the local time the limit ends. Each
+newer version raises one notice per family, whatever its backend:
+`updates.json` keeps the tag each family's notice named and whether the
+person saw it. My models, the tray, `/control/health`'s `runtimeUpdates`
+(the desktop's Server rung) show it until the Runtime page is opened; the
+card's mark stays until the build is installed. **Install** on the card
+(`/local/engines/update`, `hearthd runtime update`) downloads the newer
+build, surveys it, checks the family's model settings on it and, for a
+server family, that its fit tool reads every present model the selected
+build reads. It then waits until the family is idle and switches, so a
+loaded model loads again on the new build at its next request, and removes
+the old build unless such a plan names it. **Cancel update** stops it
+before the switch. Where a step fails or the update is cancelled, the old
+build stays selected (a router that does not start on the new build is
+started on the old one again, and the words say so where that fails too),
+a newer build the update fetched is removed unless it is selected, wanted
+or held by a plan, and the family's update carries the words.
 
 Each family's pin is its newest release that runs every model kind the
 Server gives it. sherpa-onnx stays on the newest v1.x: v2.0.0 removed its

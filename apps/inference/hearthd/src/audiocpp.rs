@@ -660,6 +660,20 @@ fn backend(framework: &str) -> &'static str {
     }
 }
 
+/// The options `run` always puts on `audiocpp_cli`'s command line.
+pub const RUN: crate::engines::Required = crate::engines::Required {
+    program: None,
+    help: &["--help"],
+    options: &[
+        "--task",
+        "--family",
+        "--model",
+        "--backend",
+        "--request-sequence",
+        "--out-dir",
+    ],
+};
+
 /// Runs a job of the family under the memory broker's grant: one
 /// `audiocpp_cli` on the selected build's backend, held to the grant's
 /// ceiling of memory, writing its WAV files into the job's folder.

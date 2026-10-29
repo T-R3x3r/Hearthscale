@@ -24,7 +24,7 @@ import type {
 import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
-import type { ServerAppState } from '../main/server-app.ts';
+import type { ServerAppState, ServerTarget } from '../main/server-app.ts';
 import type { UpdateChannel, UpdateState } from '../main/updates.ts';
 import type { CredentialOffer } from '../main/web-credentials.ts';
 import type { DisplayChoice, SensorsShown } from '../main/sensors.ts';
@@ -382,8 +382,9 @@ const bridge = {
   },
   /** Clears the restart counter and the stop, and starts the engine. */
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
-  /** Brings the Server window up, at one model's settings when named. */
-  showServer: (model?: string): void => ipcRenderer.send('hs:server:show', model),
+  /** Brings the Server window up, at one model's settings or at its
+   *  Runtime page when named. */
+  showServer: (target?: ServerTarget): void => ipcRenderer.send('hs:server:show', target),
   /** Whether the client opens at sign-in and stays in the tray then;
    *  null in a development build, which the OS never starts. */
   loginStart: (): Promise<LoginState | null> => ipcRenderer.invoke('hs:login'),

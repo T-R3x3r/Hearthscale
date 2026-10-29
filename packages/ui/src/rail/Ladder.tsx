@@ -19,6 +19,7 @@ export function Ladder({ rungs, notice }: { rungs: readonly RailRung[]; notice: 
         label: rung.label,
         icon: rung.icon,
         keys: rung.keys,
+        notice: rung.notice,
         className: rung.solid ? '' : rung.active ? 'hs-boxact' : 'hs-hovbox',
         data: {
           'data-solid': rung.solid ? 'true' : undefined,

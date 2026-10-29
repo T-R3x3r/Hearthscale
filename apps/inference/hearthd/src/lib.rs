@@ -53,4 +53,5 @@ pub mod supervise;
 pub mod telemetry;
 pub mod token;
 pub mod turns;
+pub mod updates;
 pub mod vectors;

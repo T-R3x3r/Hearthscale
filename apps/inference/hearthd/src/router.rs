@@ -312,6 +312,26 @@ pub fn write_preset(kind: &str, text: &str) -> Result<bool> {
     Ok(true)
 }
 
+/// The options `Router::start` puts on the router's command line and the
+/// ones its preset and each load's plan always set.
+pub const REQUIRED: crate::engines::Required = crate::engines::Required {
+    program: None,
+    help: &["--help"],
+    options: &[
+        "--models-preset",
+        "--models-max",
+        "--no-models-autoload",
+        "--api-key",
+        "--no-webui",
+        "--fit",
+        "--fit-target",
+        "--cache-ram",
+        "--ctx-checkpoints",
+        "--load-mode",
+        "--log-verbosity",
+    ],
+};
+
 impl Router {
     /// Spawns the router and waits until it lists its models. Only the
     /// router's own arguments go on its command line; what a model child

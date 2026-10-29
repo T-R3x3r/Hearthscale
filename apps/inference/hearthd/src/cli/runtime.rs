@@ -3,14 +3,17 @@
 //! The dashboard's Runtime page shows the same rows and takes the same
 //! actions.
 
+use std::collections::BTreeMap;
+
 use anyhow::{anyhow, bail, Result};
 use clap::Subcommand;
 use serde::de::IgnoredAny;
-use serde_json::{json, Value};
+use serde_json::json;
 
-use hearthd::engines::{selection_name, Compat};
+use hearthd::engines::selection_name;
 use hearthd::runtime_catalog::RefreshSummary;
 use hearthd::server::{EngineListing, Runtimes};
+use hearthd::updates::RuntimeUpdate;
 
 use super::out::{self, cell, span, Meter, Span, Tone};
 use super::{get, post, print_json};
@@ -25,13 +28,12 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Fetch a build onto this computer; without one, pick it.
+    /// Install a build as its family's build, in place of the one it uses,
+    /// which is removed; without one, pick it.
     Install {
         /// A build as `list` prints it, `<name>@<build>`.
         build: Option<String>,
     },
-    /// Use a build for its family; without one, pick it.
-    Use { build: Option<String> },
     /// Remove an installed build; without one, pick it.
     Remove {
         build: Option<String>,
@@ -39,33 +41,33 @@ pub enum Command {
         #[arg(short = 'y', long)]
         yes: bool,
     },
-    /// Check for updates: read every family's releases again.
-    Check,
+    /// Check for updates: read every family's releases again, or one
+    /// family's.
+    Check {
+        /// A family, as `list` prints it.
+        family: Option<String>,
+    },
+    /// Install a family's newer build in place of the one it uses; without
+    /// a family, pick it.
+    Update { family: Option<String> },
+    /// Stop a family's install or update under way; the build it uses
+    /// stays.
+    Cancel {
+        /// A family, as `list` prints it.
+        family: String,
+    },
 }
 
 pub async fn run(command: Command) -> Result<()> {
     match command {
         Command::List { all, json } => list(all, json).await,
         Command::Install { build } => {
-            let build =
-                named_or_picked(build, "Install which build?", |_, row| installable(row)).await?;
+            let build = named_or_picked(build, "Install which build?", installable).await?;
             install(&build).await
         }
-        Command::Use { build } => {
-            let build = named_or_picked(build, "Use which build?", usable).await?;
-            let (row, active) = row_of(&build).await?;
-            if active {
-                println!("{} already uses {build}.", row.row.spec.engine);
-                return Ok(());
-            }
-            if !row.row.installed {
-                bail!("{build} is not installed. Fetch it with `hearthd runtime install {build}`.");
-            }
-            println!("{} {}", out::good("✓"), activate(&row).await?);
-            Ok(())
-        }
         Command::Remove { build, yes } => {
-            let build = named_or_picked(build, "Remove which build?", idle).await?;
+            let build =
+                named_or_picked(build, "Remove which build?", |_, row| removable(row)).await?;
             let (row, _) = row_of(&build).await?;
             if !out::agreed(yes, &format!("Remove {build}?"))? {
                 return Ok(());
@@ -73,16 +75,65 @@ pub async fn run(command: Command) -> Result<()> {
             println!("{} {}", out::good("✓"), remove(&row).await?);
             Ok(())
         }
-        Command::Check => {
-            println!("{}", out::dim("Checking each family's releases…"));
-            let (summary, failures) = check().await?;
+        Command::Check { family } => {
+            println!(
+                "{}",
+                out::dim(match family {
+                    Some(_) => "Checking the family's releases…",
+                    None => "Checking each family's releases…",
+                })
+            );
+            let (summary, failures) = check(family.as_deref()).await?;
             println!("{} {summary}", out::good("✓"));
             for failure in failures {
                 println!("  {} {failure}", out::warn("!"));
             }
             Ok(())
         }
+        Command::Update { family } => {
+            let family = match family {
+                Some(family) => family,
+                None => {
+                    let runtimes: Runtimes = get("/local/engines").await?;
+                    let newer: Vec<&EngineListing> = runtimes
+                        .engines
+                        .iter()
+                        .filter(|row| newer_of(&runtimes, row).is_some())
+                        .collect();
+                    out::pick(
+                        "Update which family?",
+                        &newer,
+                        |row| cells(&runtimes, row),
+                        "No family has a newer build. Check with `hearthd runtime check`.",
+                        "Name the family, as `hearthd runtime list` prints it.",
+                    )?
+                    .row
+                    .spec
+                    .engine
+                    .clone()
+                }
+            };
+            let to = update(&family).await?;
+            let mut meter = Meter::default();
+            let outcome = follow_update(&family, &to, &mut meter).await;
+            meter.clear();
+            outcome?;
+            println!("{} {family} uses {to}.", out::good("✓"));
+            Ok(())
+        }
+        Command::Cancel { family } => {
+            println!("{} {}", out::good("✓"), cancel(&family).await?);
+            Ok(())
+        }
     }
+}
+
+/// The newer build of the family whose selected build the row is.
+pub fn newer_of<'a>(runtimes: &'a Runtimes, row: &EngineListing) -> Option<&'a RuntimeUpdate> {
+    runtimes
+        .updates
+        .get(&row.row.spec.engine)
+        .filter(|update| update.from == name_of(row))
 }
 
 /// Whether the row is the build its family uses.
@@ -90,20 +141,15 @@ fn active(runtimes: &Runtimes, row: &EngineListing) -> bool {
     runtimes.selected.get(&row.row.spec.engine) == Some(&name_of(row))
 }
 
-/// A build this computer neither holds nor is fetching.
-pub fn installable(row: &EngineListing) -> bool {
-    !row.row.installed && row.row.installing.is_none()
+/// A build its family does not use and nothing installs now: one to
+/// install in place of the build the family uses.
+pub fn installable(runtimes: &Runtimes, row: &EngineListing) -> bool {
+    !active(runtimes, row) && row.row.installing.is_none()
 }
 
-/// An installed build its family does not use: one to switch to, or to
-/// remove.
-pub fn idle(runtimes: &Runtimes, row: &EngineListing) -> bool {
-    row.row.installed && !active(runtimes, row)
-}
-
-/// An idle build this computer's hardware runs.
-pub fn usable(runtimes: &Runtimes, row: &EngineListing) -> bool {
-    idle(runtimes, row) && row.row.status.state == Compat::Compatible
+/// An installed build nothing installs now.
+pub fn removable(row: &EngineListing) -> bool {
+    row.row.installed && row.row.installing.is_none()
 }
 
 /// Whether this computer holds the build, or is fetching it.
@@ -137,7 +183,7 @@ async fn named_or_picked(
     Ok(name_of(picked))
 }
 
-/// How `list` names a build, and what `install`, `use` and `remove` take:
+/// How `list` names a build, and what `install` and `remove` take:
 /// the row's name and the release it came from.
 pub fn name_of(row: &EngineListing) -> String {
     selection_name(&row.row.spec)
@@ -170,6 +216,12 @@ pub fn cells(runtimes: &Runtimes, row: &EngineListing) -> Vec<Vec<Span>> {
     }
     if let Some(error) = &build.install_error {
         state.push(span(format!(" {error}"), Tone::Bad));
+    }
+    if let Some(update) = newer_of(runtimes, row) {
+        state.push(span(format!(" {} available", update.build), Tone::Warn));
+        if let Some(error) = &update.error {
+            state.push(span(format!(" {error}"), Tone::Bad));
+        }
     }
     let size = if build.installed {
         row.installed_bytes
@@ -224,15 +276,17 @@ async fn row_of(build: &str) -> Result<(EngineListing, bool)> {
     Ok((runtimes.engines.swap_remove(index), active))
 }
 
-/// Starts fetching a build; its row carries the progress.
+/// Starts installing a build as its family's build; its row carries the
+/// progress and each step.
 pub async fn fetch(build: &str) -> Result<String> {
     post::<IgnoredAny>("/local/engines/install", json!({ "name": build })).await?;
     Ok(format!("Installing {build}"))
 }
 
 async fn install(build: &str) -> Result<()> {
-    if row_of(build).await?.0.row.installed {
-        println!("{build} is already installed.");
+    let (row, active) = row_of(build).await?;
+    if active {
+        println!("{} already uses {build}.", row.row.spec.engine);
         return Ok(());
     }
     fetch(build).await?;
@@ -240,38 +294,31 @@ async fn install(build: &str) -> Result<()> {
     let outcome = follow(build, &mut meter).await;
     meter.clear();
     outcome?;
-    println!(
-        "{} Installed {build}. Use it with `hearthd runtime use {build}`.",
-        out::good("✓")
-    );
+    println!("{} {} uses {build}.", out::good("✓"), row.row.spec.engine);
     Ok(())
 }
 
-/// Draws a build's install until it is on disk, or fails.
+/// Draws a build's install and switch until its family uses it, or the
+/// row says why not.
 async fn follow(build: &str, meter: &mut Meter) -> Result<()> {
     loop {
         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-        let (row, _) = row_of(build).await?;
+        let (row, active) = row_of(build).await?;
+        if active {
+            return Ok(());
+        }
         if let Some(error) = row.row.install_error {
             bail!("{error}");
         }
-        if row.row.installed {
-            return Ok(());
+        match row.row.installing {
+            Some(progress) => match &progress.phase {
+                Some(phase) => meter.message(&format!("{build}: {phase}…")),
+                None => meter.draw(build, progress.received_bytes, progress.total_bytes),
+            },
+            None if row.row.installed => meter.message(&format!("{build}…")),
+            None => bail!("The install stopped."),
         }
-        let Some(progress) = row.row.installing else {
-            bail!("The install stopped.");
-        };
-        meter.draw(build, progress.received_bytes, progress.total_bytes);
     }
-}
-
-pub async fn activate(row: &EngineListing) -> Result<String> {
-    post::<IgnoredAny>(
-        "/local/engines/select",
-        json!({ "engine": row.row.spec.engine, "name": name_of(row) }),
-    )
-    .await?;
-    Ok(format!("{} uses {}.", row.row.spec.engine, name_of(row)))
 }
 
 pub async fn remove(row: &EngineListing) -> Result<String> {
@@ -283,16 +330,86 @@ pub async fn remove(row: &EngineListing) -> Result<String> {
     Ok(format!("Removed {}", name_of(row)))
 }
 
-/// Reads every family's releases again: what was found, and each family
-/// whose releases could not be read.
-pub async fn check() -> Result<(String, Vec<String>)> {
-    let summary: RefreshSummary = post("/local/engines/refresh", Value::Null).await?;
+/// Reads every family's releases again, or one family's: what was found
+/// with each family's newer build, and each family whose releases could
+/// not be read.
+pub async fn check(family: Option<&str>) -> Result<(String, Vec<String>)> {
+    let summary: RefreshSummary =
+        post("/local/engines/refresh", json!({ "engine": family })).await?;
+    let updates: BTreeMap<String, RuntimeUpdate> = get("/local/engines/updates").await?;
+    let newer: Vec<String> = updates
+        .iter()
+        .filter(|(kind, _)| family.is_none_or(|family| family == kind.as_str()))
+        .map(|(kind, update)| format!("{kind} {}", update.build))
+        .collect();
+    let found = format!("{} builds, {} new.", summary.total, summary.added);
     Ok((
-        format!("{} builds, {} new.", summary.total, summary.added),
+        if newer.is_empty() {
+            format!("{found} No newer build.")
+        } else {
+            format!(
+                "{found} Newer: {}. Install with `hearthd runtime update`.",
+                newer.join(", ")
+            )
+        },
         summary
             .failures
             .into_iter()
             .map(|failure| format!("{}: {}", failure.engine, failure.error))
             .collect(),
     ))
+}
+
+/// Starts putting a family's newer build in the place of the one it uses;
+/// answers the newer build.
+pub async fn update(family: &str) -> Result<String> {
+    #[derive(serde::Deserialize)]
+    struct Started {
+        to: String,
+    }
+    let started: Started = post("/local/engines/update", json!({ "engine": family })).await?;
+    Ok(started.to)
+}
+
+/// Stops a family's install or update under way before its switch.
+pub async fn cancel(family: &str) -> Result<String> {
+    post::<IgnoredAny>("/local/engines/cancel", json!({ "engine": family })).await?;
+    Ok(format!(
+        "{family} stops its switch and keeps the build it uses."
+    ))
+}
+
+/// Draws a family's update until the newer build is in use, or the update
+/// says why the build it used stays.
+async fn follow_update(family: &str, to: &str, meter: &mut Meter) -> Result<()> {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        let runtimes: Runtimes = get("/local/engines").await?;
+        let update = runtimes.updates.get(family);
+        if !update.is_some_and(|update| update.installing && update.to == to) {
+            if let Some(error) = update.and_then(|update| update.error.as_ref()) {
+                bail!("{error}");
+            }
+            let using = runtimes.selected.get(family);
+            if using.map(String::as_str) == Some(to) {
+                return Ok(());
+            }
+            bail!(
+                "The update stopped; {family} uses {}.",
+                using.map_or("no build", String::as_str)
+            );
+        }
+        match runtimes
+            .engines
+            .iter()
+            .find(|row| name_of(row) == to)
+            .and_then(|row| row.row.installing.as_ref())
+        {
+            Some(progress) => match &progress.phase {
+                Some(phase) => meter.message(&format!("{to}: {phase}…")),
+                None => meter.draw(to, progress.received_bytes, progress.total_bytes),
+            },
+            None => meter.message(&format!("{to}…")),
+        }
+    }
 }

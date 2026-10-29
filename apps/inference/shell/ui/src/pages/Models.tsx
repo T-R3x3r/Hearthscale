@@ -8,6 +8,7 @@ import {
   ModelCapabilities,
   ModelMemory,
   Modal,
+  Notice,
   SettingsCard,
   SettingsSearch,
   SettingsSection,
@@ -18,17 +19,19 @@ import {
 import {
   isAuxiliaryRole,
   isDraftRole,
+  runtimeName,
   type CatalogModel,
   type InstallPlan,
 } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
-import { formatLabel, isTextRole, roleLabel, stateLabel } from '../types.ts';
+import { formatLabel, isTextRole, roleLabel, stateLabel, type RuntimeUpdate } from '../types.ts';
 
 export function ModelsPage({
   models,
   plans,
+  updates,
   installedIds,
   pendingIds,
   importIds,
@@ -40,6 +43,8 @@ export function ModelsPage({
 }: {
   models: CatalogModel[];
   plans: InstallPlan[];
+  /** Each runtime family's newer build, by family. */
+  updates: Record<string, RuntimeUpdate>;
   installedIds: string[];
   pendingIds: string[];
   importIds: string[];
@@ -56,6 +61,9 @@ export function ModelsPage({
   const [kind, setKind] = useState('all');
   const [pending, setPending] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; message: string } | null>(null);
+  const unseen = Object.entries(updates)
+    .filter(([, update]) => update.unseen)
+    .map(([kind, update]) => `${runtimeName(kind)} ${update.build}`);
   const installed = new Set(installedIds);
   const incomplete = new Set(pendingIds);
   const imports = new Set(importIds);
@@ -97,8 +105,16 @@ export function ModelsPage({
   return (
     <>
       <PlanInbox plans={plans} onChanged={onChanged} />
+      {unseen.length > 0 && (
+        <Notice>
+          {`Newer runtime builds are available: ${unseen.join(', ')}.`}
+          <button type="button" className="hs-link" onClick={onRuntime}>
+            Open Runtime
+          </button>
+        </Notice>
+      )}
       <SettingsSection
-        first={!plans.some((plan) => plan.state === 'awaiting_approval')}
+        first={!plans.some((plan) => plan.state === 'awaiting_approval') && unseen.length === 0}
         action={<SettingsButton onClick={() => setImporting(true)}>Import model</SettingsButton>}
       >
         My models

@@ -49,6 +49,16 @@ fn take_shown_model(shown: tauri::State<ShownModel>) -> Option<String> {
     shown.0.lock().unwrap().take()
 }
 
+/// Whether the launch that started the window asked for the Runtime page
+/// with `--runtime`, until the dashboard takes it.
+struct ShownRuntime(Mutex<bool>);
+
+/// Hands the dashboard whether the launch asked for the Runtime page, once.
+#[tauri::command]
+fn take_shown_runtime(shown: tauri::State<ShownRuntime>) -> bool {
+    std::mem::take(&mut *shown.0.lock().unwrap())
+}
+
 #[tauri::command]
 fn pick_model_file(window: tauri::Window, projector: bool) -> Option<String> {
     rfd::FileDialog::new()
@@ -77,16 +87,21 @@ fn main() {
     let no_tray = args.iter().any(|a| a == "--no-tray");
     let show = args.iter().any(|a| a == "--show");
     let shown = if show { model_arg(&args) } else { None };
+    let runtime = show && args.iter().any(|a| a == "--runtime");
     let start_stopped = args.iter().any(|a| a == "--start-stopped");
     let automatic = args.iter().any(|a| a == "--automatic");
 
     tauri::Builder::default()
         .manage(ShownModel(Mutex::new(shown)))
+        .manage(ShownRuntime(Mutex::new(runtime)))
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if argv.iter().any(|a| a == "--show") {
                 if let Some(model) = model_arg(&argv) {
                     *app.state::<ShownModel>().0.lock().unwrap() = Some(model);
                     let _ = app.emit("show-model", ());
+                }
+                if argv.iter().any(|a| a == "--runtime") {
+                    let _ = app.emit("show-runtime", ());
                 }
                 show_window(app);
             }
@@ -99,6 +114,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             inference_token,
             take_shown_model,
+            take_shown_runtime,
             pick_model_file,
             lifecycle::server_status,
             lifecycle::start_server,
@@ -228,6 +244,10 @@ async fn answer_knocks(state: hearthd::state::SharedState) {
 fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     match event.id.as_ref() {
         "open" => show_window(app),
+        id if id.starts_with("runtime-update-") => {
+            show_window(app);
+            let _ = app.emit("show-runtime", ());
+        }
         "quit" => {
             app.state::<Arc<lifecycle::Lifecycle>>().exit();
         }
@@ -248,12 +268,14 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     }
 }
 
-/// Rebuild the tray menu from the catalogue every few seconds, and only
-/// where its text changed: replacing the menu a user is reading closes it
-/// and leaves the item under the pointer inert. Menus touch the OS and
-/// must be built on the main thread.
+/// Rebuild the tray menu from the catalogue and the runtime notices every
+/// few seconds, and only where its text changed: replacing the menu a user
+/// is reading closes it and leaves the item under the pointer inert. A
+/// newer runtime build the person has not seen is a line that opens the
+/// window's Runtime page. Menus touch the OS and must be built on the main
+/// thread.
 async fn refresh_tray(handle: AppHandle) {
-    let mut shown: Vec<String> = Vec::new();
+    let mut shown: (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
         let phase = handle.state::<Arc<lifecycle::Lifecycle>>().snapshot().phase;
@@ -265,6 +287,24 @@ async fn refresh_tray(handle: AppHandle) {
                 .and_then(|value| serde_json::from_value::<ModelCatalog>(value).ok())
         } else {
             None
+        };
+        let notices: Vec<String> = if running {
+            hearthd::client::loopback("GET", "/local/engines/updates", serde_json::Value::Null)
+                .await
+                .ok()
+                .and_then(|value| {
+                    serde_json::from_value::<
+                        std::collections::BTreeMap<String, hearthd::updates::RuntimeUpdate>,
+                    >(value)
+                    .ok()
+                })
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(_, update)| update.unseen)
+                .map(|(kind, update)| format!("{kind} {} is available", update.build))
+                .collect()
+        } else {
+            Vec::new()
         };
         let models = catalog.map(|catalog| catalog.models).unwrap_or_default();
         let mut lines: Vec<String> = models
@@ -297,10 +337,10 @@ async fn refresh_tray(handle: AppHandle) {
             .lock()
             .unwrap()
             .is_some_and(|touched| touched.elapsed() < TRAY_QUIET);
-        if reading || lines == shown {
+        if reading || (&lines, &notices) == (&shown.0, &shown.1) {
             continue;
         }
-        shown = lines.clone();
+        shown = (lines.clone(), notices.clone());
         let resident = models
             .iter()
             .filter(|m| m.state == CatalogModelState::Resident)
@@ -314,6 +354,15 @@ async fn refresh_tray(handle: AppHandle) {
             let build = || -> tauri::Result<Menu<tauri::Wry>> {
                 let open = MenuItem::with_id(&handle2, "open", OPEN_LABEL, true, None::<&str>)?;
                 let mut items: Vec<MenuItem<tauri::Wry>> = Vec::new();
+                for (i, notice) in notices.iter().enumerate() {
+                    items.push(MenuItem::with_id(
+                        &handle2,
+                        format!("runtime-update-{i}"),
+                        notice,
+                        true,
+                        None::<&str>,
+                    )?);
+                }
                 for (i, line) in lines.iter().enumerate() {
                     items.push(MenuItem::with_id(
                         &handle2,

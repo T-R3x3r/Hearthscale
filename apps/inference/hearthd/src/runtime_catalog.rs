@@ -32,6 +32,8 @@ pub struct CatalogFailure {
 pub struct CatalogRefresh {
     pub engines: Vec<EngineSpec>,
     pub failures: Vec<CatalogFailure>,
+    /// The `(family, repository)` sources read with no failure.
+    pub read: Vec<(String, String)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -42,31 +44,63 @@ pub struct RefreshSummary {
 }
 
 /// Reads every source's releases: `(family, repository)` pairs as
-/// `Engines::sources` lists them.
+/// `Engines::sources` lists them, the managed Python runtime's being its
+/// pinned uv.
 pub async fn discover(client: &reqwest::Client, sources: Vec<(String, String)>) -> CatalogRefresh {
     let futures = sources.into_iter().map(|(engine, repo)| async move {
-        let result = releases(client, &engine, &repo).await;
+        let result = if engine == "diffusers" {
+            crate::managed_python::discover(client).await
+        } else {
+            releases(client, &engine, &repo).await
+        };
         (engine, repo, result)
     });
     let mut engines = Vec::new();
     let mut failures = Vec::new();
+    let mut read = Vec::new();
     for (engine, repo, result) in futures_util::future::join_all(futures).await {
         match result {
-            Ok(rows) => engines.extend(rows),
+            Ok(rows) => {
+                engines.extend(rows);
+                read.push((engine, repo));
+            }
             Err(error) => failures.push(CatalogFailure {
                 engine,
                 error: format!("{repo}: {error:#}"),
             }),
         }
     }
-    match crate::managed_python::discover(client).await {
-        Ok(rows) => engines.extend(rows),
-        Err(error) => failures.push(CatalogFailure {
-            engine: "diffusers".into(),
-            error: format!("{error:#}"),
-        }),
+    CatalogRefresh {
+        engines,
+        failures,
+        read,
     }
-    CatalogRefresh { engines, failures }
+}
+
+/// A GitHub answer that succeeded, or the words of its refusal: where
+/// GitHub limits this computer's reads, the local time the limit ends.
+pub fn github(response: reqwest::Response) -> Result<reqwest::Response> {
+    let status = response.status();
+    let header = |name: &str| {
+        response
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+    };
+    if matches!(status.as_u16(), 403 | 429) && header("x-ratelimit-remaining") == Some("0") {
+        let lifts = header("x-ratelimit-reset")
+            .and_then(|reset| reset.parse::<i64>().ok())
+            .and_then(|reset| chrono::DateTime::from_timestamp(reset, 0))
+            .map(|reset| {
+                format!(
+                    "; try again after {}",
+                    reset.with_timezone(&chrono::Local).format("%H:%M")
+                )
+            })
+            .unwrap_or_default();
+        bail!("GitHub limits reads from this computer{lifts}");
+    }
+    Ok(response.error_for_status()?)
 }
 
 /// The builds one repository's newest releases carry for this host, in
@@ -86,9 +120,8 @@ pub async fn releases(
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .timeout(std::time::Duration::from_secs(30))
         .send()
-        .await?
-        .error_for_status()
-        .context("reading releases")?;
+        .await?;
+    let response = github(response).context("reading releases")?;
     let releases: Vec<Release> = response.json().await?;
     let mut rows = Vec::new();
     let mut builds = 0;
@@ -164,7 +197,7 @@ pub async fn releases(
                 }
             };
             rows.push(EngineSpec {
-                name: format!("{engine}-{platform}-{arch}-{backend}"),
+                name: row_name(engine, platform, arch, &backend),
                 engine: engine.into(),
                 shape: template.shape,
                 build: release.tag_name.clone(),
@@ -227,6 +260,23 @@ fn verified_asset(asset: &ReleaseAsset, repo: &str, tag: &str) -> Result<Asset> 
         bytes: asset.size,
         libraries: Vec::new(),
     })
+}
+
+/// A build's name: its family, host and backend.
+fn row_name(engine: &str, platform: &str, arch: &str, backend: &str) -> String {
+    format!("{engine}-{platform}-{arch}-{backend}")
+}
+
+/// The name discovery gives a build of a native family, as its first
+/// release asset's file name reads in the family's release layout; none
+/// for another family or an asset the layout does not name.
+pub fn release_name(spec: &EngineSpec) -> Option<String> {
+    if !native(&spec.engine) {
+        return None;
+    }
+    let file = spec.assets.first()?.url.rsplit('/').next()?;
+    let (platform, arch, backend) = classify(&spec.engine, &spec.build, file)?;
+    Some(row_name(&spec.engine, platform, arch, &backend))
 }
 
 /// Whether a family's builds are GitHub releases in a layout `classify`

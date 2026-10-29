@@ -146,6 +146,8 @@ pub struct HealthStatus {
     pub engines: Vec<EngineState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub degraded: Option<bool>,
+    /// The runtime families whose newer build the person has not seen.
+    pub runtime_updates: Vec<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

@@ -35,16 +35,23 @@ pub async fn start() -> Result<Daemon> {
     let key = iroh_srv::secret_key()?;
     let token = token::token().context("the install's bearer token")?;
     let settings = settings::load()?;
-    let engines = engines::load().await?;
+    let (engines, recorded) = engines::load().await?;
     let catalog = library::catalog().context("the release's catalogue")?;
     let models = library::load(&catalog);
     let state = state::AppState::new(&catalog, models, engines, settings, token, key.clone())?;
 
+    // A family keeps one build on disk: before any family starts, a build
+    // no family selects and no waiting or installing plan names is removed;
+    // a start whose record could not be read removes nothing.
+    if recorded {
+        state.retire_unselected();
+    }
     // What was started is finished. A first boot has no engine on disk:
     // this machine's default rows are fetched into the data root first,
-    // and the server families start on them; a pack asked for and cut off
-    // part way follows. A model pull cut off part way resumes from the
-    // part files it left. `server_started` names the graphics devices the
+    // and the server families start on them; a build asked for and cut off
+    // part way follows, and becomes its family's build unless a plan
+    // installs it. A model pull cut off part way resumes from the part
+    // files it left. `server_started` names the graphics devices the
     // selected language runtime lists, so it waits for the default rows.
     let pending = state.engines.lock().unwrap().pending();
     let defaults_missing = pending.iter().any(|s| s.is_default);
@@ -57,7 +64,15 @@ pub async fn start() -> Result<Daemon> {
         tokio::spawn(async move {
             let mut started = !defaults_missing;
             for spec in pending {
-                st.install_engine(spec).await;
+                let name = engines::selection_name(&spec);
+                if st
+                    .install_engine(spec.clone(), &std::sync::atomic::AtomicBool::new(false))
+                    .await
+                    && !st.held_by_plan(&name)
+                {
+                    // Where the build does not take over, its row says why.
+                    let _ = st.adopt_runtime(&spec, true).await;
+                }
                 if !started
                     && !st
                         .engines
@@ -97,6 +112,7 @@ pub async fn start() -> Result<Daemon> {
     tokio::spawn(crate::reports::run(state.clone()));
     tokio::spawn(crate::telemetry::run(state.clone()));
     tokio::spawn(crate::reads::run(state.clone()));
+    tokio::spawn(crate::updates::run(state.clone()));
 
     let router = server::router(state.clone());
     let cors = CorsLayer::new()

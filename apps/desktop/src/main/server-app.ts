@@ -12,7 +12,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LOOPBACK_PORT } from '@hearthscale/contract';
+import { LOOPBACK_PORT, type HealthStatus } from '@hearthscale/contract';
 import { inferenceDataRoot } from './data-root.ts';
 import { readInferenceToken } from './inference-token.ts';
 import { platform } from './platform/index.ts';
@@ -59,16 +59,35 @@ interface ServerExit {
  * answers. `conflict`: the port answers as another program. `stopped`: no
  * engine runs and none is on its way; `exit` says how the owned Server
  * ended when supervision gave up on it, and is null when the person keeps
- * the engine from starting on its own.
+ * the engine from starting on its own. `runtimeUpdates` names the runtime
+ * families of the answering Server whose newer build the person has not
+ * seen. `older`: the engine answers as a Server older than this client,
+ * whose health does not say what this client reads; `version` is its own.
  */
 export type ServerAppState =
   | { kind: 'starting' }
-  | { kind: 'running' }
-  | { kind: 'attached' }
+  | { kind: 'running'; runtimeUpdates: string[] }
+  | { kind: 'attached'; runtimeUpdates: string[] }
+  | { kind: 'older'; version: string }
   | { kind: 'conflict'; reason: string }
   | { kind: 'stopped'; exit: ServerExit | null };
 
-type Probe = 'hearthd' | 'other' | 'silent';
+/** Where the Server window opens: one model's settings, or the Runtime
+ *  page. */
+export type ServerTarget = { model: string } | { page: 'runtime' };
+
+/** The target a renderer named, where it is one. */
+export function serverTarget(target: unknown): ServerTarget | undefined {
+  if (typeof target !== 'object' || target === null) return undefined;
+  if ('model' in target && typeof target.model === 'string') return { model: target.model };
+  if ('page' in target && target.page === 'runtime') return { page: 'runtime' };
+  return undefined;
+}
+
+/** What the engine's port answered: `hearthd`'s health, the version of a
+ *  `hearthd` whose health lacks what this client reads, another program,
+ *  or nothing. */
+type Probe = HealthStatus | { older: string } | 'other' | 'silent';
 
 /** Whether the engine's port answers as `hearthd`, as something else, or
  *  not at all. */
@@ -90,8 +109,13 @@ async function probe(): Promise<Probe> {
     return (e as { cause?: { code?: string } }).cause?.code === 'ECONNREFUSED' ? 'silent' : 'other';
   }
   if (!answer.ok) return 'other';
-  const health = (await answer.json().catch(() => null)) as { version?: string } | null;
-  return typeof health?.version === 'string' ? 'hearthd' : 'other';
+  const health = (await answer.json().catch(() => null)) as Record<string, unknown> | null;
+  if (typeof health?.version !== 'string') return 'other';
+  const updates = health.runtimeUpdates;
+  if (!Array.isArray(updates) || !updates.every((family) => typeof family === 'string')) {
+    return { older: health.version };
+  }
+  return health as unknown as HealthStatus;
 }
 
 /** The last line `hearthd` wrote, which a stopped state names. */
@@ -180,12 +204,17 @@ export class ServerApp {
 
   /** Brings the Server window up: the running Server's, whoever started
    *  it, or a Server launched to show it; at one model's settings when a
-   *  model of its library is named. */
-  show(model?: string): void {
+   *  model of its library is named, or at its Runtime page. */
+  show(target?: ServerTarget): void {
     if (this.quitting) return;
-    const shown = ['--show', ...(model ? ['--model', model] : [])];
-    if (this.child || this.state.kind === 'attached') this.showWindow(shown);
-    else if (this.state.kind !== 'conflict') this.launch(shown);
+    const shown = [
+      '--show',
+      ...(target && 'model' in target ? ['--model', target.model] : []),
+      ...(target && 'page' in target ? ['--runtime'] : []),
+    ];
+    if (this.child || this.state.kind === 'attached' || this.state.kind === 'older') {
+      this.showWindow(shown);
+    } else if (this.state.kind !== 'conflict') this.launch(shown);
   }
 
   /** The quit. The Server this client started is asked to stop by closing
@@ -271,10 +300,17 @@ export class ServerApp {
   private observe(answer: Probe): void {
     const first = !this.seen;
     this.seen = true;
-    if (answer === 'hearthd') {
+    if (typeof answer === 'object') {
       this.conflicts = 0;
       if (this.child) this.wanted = false;
-      this.set(this.child ? { kind: 'running' } : { kind: 'attached' });
+      if ('older' in answer) {
+        this.set({ kind: 'older', version: answer.older });
+        return;
+      }
+      const { runtimeUpdates } = answer;
+      this.set(
+        this.child ? { kind: 'running', runtimeUpdates } : { kind: 'attached', runtimeUpdates },
+      );
       return;
     }
     if (answer === 'other') {

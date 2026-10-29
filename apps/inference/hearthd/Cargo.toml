@@ -19,6 +19,8 @@ anyhow = "1"
 axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
 bzip2 = "0.6"
+# The local time a limit of GitHub's reads ends, in its words.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4", features = ["derive", "wrap_help"] }
 # The dashboard a bare `hearthd` opens: ratatui draws it, crossterm's
 # event stream reads the keys without blocking the runtime.

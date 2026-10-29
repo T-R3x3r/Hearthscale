@@ -30,6 +30,9 @@ export interface RailRung {
   active?: boolean;
   /** Held down while what it started runs. */
   pressed?: boolean;
+  /** What the rung opens waits for the person, which a dot on the rung
+   *  shows. */
+  notice?: boolean;
   /** What a press does; a rung without it only shows a state, as the
    *  update does while it downloads. */
   onPress?: () => void;

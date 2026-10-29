@@ -54,7 +54,7 @@ Leave out the model to pick it from a list. In a script, name it: `hearthd model
 ![hearthd models load: a list of installed models with their role, size and state, the first one chosen.](/docs/images/cli-models-pick.png)
 :::
 
-A model that the active runtime build cannot read shows as **unavailable**, with what it needs. Where another installed build can read it, the state names that build: switch to it with [`hearthd runtime use`](/docs/cli/use/runtime).
+A model that the active runtime build cannot read shows as **unavailable**, with what it needs. Where another installed build can read it, the state names that build: switch to it with [`hearthd runtime install`](/docs/cli/use/runtime).
 
 ## Delete a model
 

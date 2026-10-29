@@ -212,10 +212,6 @@ pub fn host() -> (&'static str, &'static str) {
     (platform, arch)
 }
 
-/// Installed builds and downloadable choices for this host: the recorded
-/// installs, the release's engine set and the discovered catalogue, the
-/// first row of a name winning. A row of another architecture stays only
-/// while its binary is on disk.
 #[derive(Deserialize)]
 struct Set {
     engines: Vec<EngineSpec>,
@@ -234,9 +230,45 @@ pub fn family_template(engine: &str) -> Option<EngineSpec> {
         .find(|spec| spec.engine == engine)
 }
 
-fn set(installed: Vec<EngineSpec>) -> Result<Vec<EngineSpec>> {
+/// Whether two rows are one build: their release assets, by address and
+/// digest, are the same.
+fn same_build(a: &EngineSpec, b: &EngineSpec) -> bool {
+    fn assets(spec: &EngineSpec) -> Vec<(&str, &str)> {
+        let mut assets: Vec<(&str, &str)> = spec
+            .assets
+            .iter()
+            .map(|asset| (asset.url.as_str(), asset.sha256.as_str()))
+            .collect();
+        assets.sort_unstable();
+        assets
+    }
+    a.engine == b.engine && assets(a) == assets(b)
+}
+
+/// The rows of this host, as `load` reads them.
+struct Listed {
+    /// The recorded installs, then the release's engine set and the
+    /// discovered catalogue less the builds an earlier row already is.
+    rows: Vec<EngineSpec>,
+    /// The old selection name of each recorded install that is a listed
+    /// build under another name, with the row it is now.
+    renamed: BTreeMap<String, EngineSpec>,
+    /// The selection names of the recorded installs this Server cannot run.
+    dropped: BTreeSet<String>,
+}
+
+/// Installed builds and downloadable choices for this host. A build is
+/// its release assets: a recorded install that a listed row of the engine
+/// set or the catalogue is, by content, is kept as that row under the
+/// row's name, in the folder it was installed in, and one of a native
+/// family that no row lists takes the name its release asset reads as in
+/// the family's release layout. Of two records of one build, the copy on
+/// disk is kept, the selected one first. A recorded install this Server
+/// cannot run is left out and its folder removed. A row of another
+/// architecture stays only while its binary is on disk.
+fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed> {
     let set = shipped();
-    for spec in installed.iter().chain(&set.engines) {
+    for spec in &set.engines {
         valid_spec(spec)?;
     }
     let file = paths::engines_dir().join("runtime-catalog.json");
@@ -254,23 +286,102 @@ fn set(installed: Vec<EngineSpec>) -> Result<Vec<EngineSpec>> {
             Vec::new()
         }
     };
-    let (platform, arch) = host();
-    let mut rows: Vec<EngineSpec> = Vec::new();
-    for spec in installed.into_iter().chain(set.engines).chain(
+    let mut listed: Vec<EngineSpec> = Vec::new();
+    for spec in set.engines.into_iter().chain(
         discovered
             .into_iter()
             .filter(|spec| valid_spec(spec).is_ok()),
     ) {
+        if !listed
+            .iter()
+            .any(|row| selection_name(row) == selection_name(&spec) || same_build(row, &spec))
+        {
+            listed.push(spec);
+        }
+    }
+    let mut dropped = BTreeSet::new();
+    // Each build's records, by the name each was recorded under.
+    let mut builds: Vec<Vec<(String, EngineSpec)>> = Vec::new();
+    for record in installed {
+        let name = selection_name(&record);
+        if let Err(error) = valid_spec(&record) {
+            tracing::error!("{name} is left out, since this Server cannot run it: {error:#}");
+            if safe_path(&record.path) {
+                let folder = paths::engines_dir().join(&record.path);
+                if folder.exists() {
+                    if let Err(error) = remove_runtime_dir(&folder) {
+                        tracing::error!("removing {} failed: {error:#}", folder.display());
+                    }
+                }
+            }
+            dropped.insert(name);
+            continue;
+        }
+        let spec = match listed.iter().find(|row| same_build(row, &record)) {
+            Some(row) => EngineSpec {
+                path: record.path.clone(),
+                ..row.clone()
+            },
+            None => EngineSpec {
+                name: crate::runtime_catalog::release_name(&record).unwrap_or(record.name.clone()),
+                ..record.clone()
+            },
+        };
+        match builds
+            .iter_mut()
+            .find(|copies| same_build(&copies[0].1, &spec))
+        {
+            Some(copies) => copies.push((name, spec)),
+            None => builds.push(vec![(name, spec)]),
+        }
+    }
+    let mut renamed = BTreeMap::new();
+    let mut kept: Vec<EngineSpec> = Vec::new();
+    for copies in builds {
+        let rank =
+            |(name, spec): &(String, EngineSpec)| (binary(spec).is_file(), selected.contains(name));
+        let best = copies
+            .iter()
+            .enumerate()
+            .rev()
+            .max_by_key(|(_, copy)| rank(copy))
+            .map(|(index, _)| index)
+            .expect("a build has a record");
+        let keep = copies[best].1.clone();
+        for (index, (name, spec)) in copies.into_iter().enumerate() {
+            if index != best && spec.path != keep.path && dir(&spec).exists() {
+                tracing::info!(
+                    "{name} is installed twice; the copy in {} is removed",
+                    spec.path
+                );
+                if let Err(error) = remove_runtime_dir(&dir(&spec)) {
+                    tracing::error!("removing {} failed: {error:#}", spec.path);
+                }
+            }
+            if selection_name(&keep) != name {
+                tracing::info!("{name} is listed as {}", selection_name(&keep));
+                renamed.insert(name, keep.clone());
+            }
+        }
+        kept.push(keep);
+    }
+    let (platform, arch) = host();
+    let mut rows: Vec<EngineSpec> = Vec::new();
+    for spec in kept.into_iter().chain(listed) {
         if spec.platform == platform
             && (spec.cpu.arch == arch || binary(&spec).is_file())
             && !rows
                 .iter()
-                .any(|row| selection_name(row) == selection_name(&spec))
+                .any(|row| selection_name(row) == selection_name(&spec) || same_build(row, &spec))
         {
             rows.push(spec);
         }
     }
-    Ok(rows)
+    Ok(Listed {
+        rows,
+        renamed,
+        dropped,
+    })
 }
 
 pub fn ensure_host(spec: &EngineSpec) -> Result<()> {
@@ -342,9 +453,65 @@ pub fn selection_name(spec: &EngineSpec) -> String {
     format!("{}@{}", spec.name, spec.build)
 }
 
+/// Where a build tag of a shape the releases use stands among its
+/// family's tags: `b11981` and `master-1024-77b72a2` by their build
+/// number, `v1.13.8` and `1.13.8` by their version. Tags of two shapes
+/// have no order between them.
+#[derive(PartialEq, PartialOrd)]
+enum Tag {
+    Build(u64),
+    Master(u64),
+    Version(Vec<u64>),
+}
+
+fn tag(tag: &str) -> Option<Tag> {
+    let number = |digits: &str| {
+        (!digits.is_empty() && digits.bytes().all(|ch| ch.is_ascii_digit()))
+            .then(|| digits.parse().ok())
+            .flatten()
+    };
+    if let Some(build) = tag.strip_prefix('b') {
+        return number(build).map(Tag::Build);
+    }
+    if let Some(rest) = tag.strip_prefix("master-") {
+        let (build, commit) = rest.split_once('-')?;
+        return (!commit.is_empty() && commit.bytes().all(|ch| ch.is_ascii_hexdigit()))
+            .then(|| number(build).map(Tag::Master))
+            .flatten();
+    }
+    let parts: Vec<u64> = tag
+        .strip_prefix('v')
+        .unwrap_or(tag)
+        .split('.')
+        .map(number)
+        .collect::<Option<_>>()?;
+    (parts.len() >= 2).then_some(Tag::Version(parts))
+}
+
+/// Whether a tag is newer than another of the same shape.
+fn newer(build: &str, than: &str) -> bool {
+    match (tag(build), tag(than)) {
+        (Some(a @ Tag::Build(_)), Some(b @ Tag::Build(_)))
+        | (Some(a @ Tag::Master(_)), Some(b @ Tag::Master(_)))
+        | (Some(a @ Tag::Version(_)), Some(b @ Tag::Version(_))) => a > b,
+        _ => false,
+    }
+}
+
+/// The releases a version keeps to: its major version, or its major and
+/// minor version where the major version is 0. Other shapes keep to none.
+fn line(build: &str) -> Option<Vec<u64>> {
+    match tag(build)? {
+        Tag::Version(parts) if parts[0] == 0 => Some(parts[..2].to_vec()),
+        Tag::Version(parts) => Some(parts[..1].to_vec()),
+        Tag::Build(_) | Tag::Master(_) => None,
+    }
+}
+
 /// Reads the engine set against the disk and the survey, restores the
-/// recorded selection, and writes `engines.json` back.
-pub async fn load() -> Result<Engines> {
+/// recorded selection, and writes `engines.json` back; answers whether
+/// the record was read.
+pub async fn load() -> Result<(Engines, bool)> {
     #[derive(Default, Deserialize)]
     struct Record {
         installed: Vec<EngineSpec>,
@@ -352,14 +519,14 @@ pub async fn load() -> Result<Engines> {
         wanted: BTreeSet<String>,
         forks: BTreeMap<String, BTreeSet<String>>,
     }
-    // A record this version cannot read selects the release's defaults, as
-    // a first boot does, and is written again in this version's shape.
+    // A record this version cannot read is read as none, as at a first
+    // boot, and is written again in this version's shape.
     let persisted: Option<Record> = match std::fs::read_to_string(paths::engines_file()) {
         Ok(text) => match serde_json::from_str(&text) {
             Ok(record) => Some(record),
             Err(error) => {
                 tracing::error!(
-                    "reading installed runtimes failed, so the release's default runtimes are selected: {error}"
+                    "reading installed runtimes failed, so each family takes the build on its disk: {error}"
                 );
                 None
             }
@@ -367,17 +534,37 @@ pub async fn load() -> Result<Engines> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error.into()),
     };
-    let has_selection = persisted.is_some();
+    let read = persisted.is_some();
     let Record {
         installed: recorded_installs,
         selected: recorded,
         wanted,
-        forks,
+        mut forks,
     } = persisted.unwrap_or_default();
     let (_, arch) = host();
+    let Listed {
+        rows: specs,
+        renamed,
+        dropped,
+    } = set(recorded_installs, &recorded.values().cloned().collect())?;
+    // A name a selection, a request or a plan holds follows its build to
+    // the name it is listed under; a build left out leaves its family with
+    // no selection.
+    let follow = |name: String| renamed.get(&name).map(selection_name).unwrap_or(name);
+    let recorded: BTreeMap<String, String> = recorded
+        .into_iter()
+        .filter(|(_, name)| !dropped.contains(name))
+        .map(|(kind, name)| (kind, follow(name)))
+        .collect();
+    let wanted: BTreeSet<String> = wanted
+        .into_iter()
+        .filter(|name| !dropped.contains(name))
+        .map(follow)
+        .collect();
+    crate::plans::follow_renames(&renamed);
     let mut rows = Vec::new();
     let mut devices = Vec::new();
-    for spec in set(recorded_installs)? {
+    for spec in specs {
         let mut row = EngineRow {
             fetch_bytes: fetch_bytes(&spec),
             spec,
@@ -394,18 +581,45 @@ pub async fn load() -> Result<Engines> {
         rows.push(row);
     }
 
+    // A family with no selection takes the build on its disk, the newest
+    // where several are; with no record, a family with none on disk takes
+    // the release's default, and the forks the catalogue lists builds of
+    // are known again.
     let mut selected = recorded;
-    if !has_selection {
-        for row in &rows {
-            let kind = row.spec.engine.clone();
-            if selected.contains_key(&kind) {
-                continue;
-            }
-            if let Some(default) = rows
-                .iter()
+    let kinds: BTreeSet<String> = rows.iter().map(|row| row.spec.engine.clone()).collect();
+    for kind in kinds {
+        if selected.contains_key(&kind) {
+            continue;
+        }
+        let on_disk = rows
+            .iter()
+            .filter(|r| r.spec.engine == kind && r.installed)
+            .reduce(|best, row| {
+                if newer(&row.spec.build, &best.spec.build) {
+                    row
+                } else {
+                    best
+                }
+            });
+        let default = || {
+            rows.iter()
                 .find(|r| r.spec.engine == kind && r.spec.is_default && r.spec.cpu.arch == arch)
+        };
+        if let Some(row) = on_disk.or_else(|| default().filter(|_| !read)) {
+            selected.insert(kind, selection_name(&row.spec));
+        }
+    }
+    if !read {
+        let upstreams = Engines::upstreams();
+        for row in &rows {
+            if upstreams
+                .get(&row.spec.engine)
+                .is_some_and(|upstream| *upstream != row.spec.repo)
             {
-                selected.insert(kind, selection_name(&default.spec));
+                forks
+                    .entry(row.spec.engine.clone())
+                    .or_default()
+                    .insert(row.spec.repo.clone());
             }
         }
     }
@@ -424,7 +638,7 @@ pub async fn load() -> Result<Engines> {
     };
     engines.warn_incompatible();
     engines.save()?;
-    Ok(engines)
+    Ok((engines, read))
 }
 
 impl EngineRow {
@@ -542,9 +756,9 @@ impl Engines {
         Ok(binary(&row.spec))
     }
 
-    /// Records a selection; the row must be installed. Models already
-    /// running keep their process; the next spawn uses the new row.
-    pub fn select(&mut self, kind: &str, name: &str) -> Result<()> {
+    /// The build a family may select: installed, for this host, and found
+    /// compatible by its survey.
+    pub fn selectable(&self, kind: &str, name: &str) -> Result<&EngineSpec> {
         let Some(row) = self
             .rows
             .iter()
@@ -565,6 +779,13 @@ impl Engines {
                     .unwrap_or("runtime is incompatible")
             );
         }
+        Ok(&row.spec)
+    }
+
+    /// Records a selection; the row must be selectable. Models already
+    /// running keep their process; the next spawn uses the new row.
+    pub fn select(&mut self, kind: &str, name: &str) -> Result<()> {
+        self.selectable(kind, name)?;
         let previous = self.selected.insert(kind.to_string(), name.to_string());
         if let Err(error) = self.save() {
             match previous {
@@ -625,6 +846,47 @@ impl Engines {
             .find(|row| selection_name(&row.spec) == name)
     }
 
+    pub fn row_mut(&mut self, name: &str) -> Option<&mut EngineRow> {
+        self.rows
+            .iter_mut()
+            .find(|row| selection_name(&row.spec) == name)
+    }
+
+    /// Each family's installed selected build with its newer build: the
+    /// newest listed build of the same name and source whose tag is newer
+    /// than the selected one's. A version keeps to its line of releases,
+    /// since a new major version may drop what the Server puts on the
+    /// command line, unless the engine set ships the build; a tag of a
+    /// shape the releases do not use is never newer.
+    pub fn updates(&self) -> Vec<(&EngineRow, &EngineRow)> {
+        let shipped: BTreeSet<String> = shipped().engines.iter().map(selection_name).collect();
+        self.selected
+            .keys()
+            .filter_map(|kind| {
+                let from = self.selected_row(kind).filter(|row| row.installed)?;
+                let to = self
+                    .rows
+                    .iter()
+                    .filter(|row| {
+                        row.spec.engine == from.spec.engine
+                            && row.spec.name == from.spec.name
+                            && row.spec.repo == from.spec.repo
+                            && newer(&row.spec.build, &from.spec.build)
+                            && (shipped.contains(&selection_name(&row.spec))
+                                || line(&row.spec.build) == line(&from.spec.build))
+                    })
+                    .reduce(|best, row| {
+                        if newer(&row.spec.build, &best.spec.build) {
+                            row
+                        } else {
+                            best
+                        }
+                    })?;
+                Some((from, to))
+            })
+            .collect()
+    }
+
     /// The families whose builds are GitHub releases in a layout the
     /// catalogue reads, each with the upstream repository the engine set
     /// names. A fork is one more repository of such a family.
@@ -638,8 +900,9 @@ impl Engines {
         upstreams
     }
 
-    /// The repositories a catalogue refresh reads for each native family:
-    /// the upstream the engine set names, then the forks the user added.
+    /// The repositories a catalogue refresh reads: for each native family
+    /// the upstream the engine set names, then the forks the user added,
+    /// and the managed Python runtime's uv.
     pub fn sources(&self) -> Vec<(String, String)> {
         let mut sources = Vec::new();
         for (kind, upstream) in Self::upstreams() {
@@ -647,6 +910,10 @@ impl Engines {
             sources.push((kind.clone(), upstream));
             sources.extend(forks.into_iter().map(|repo| (kind.clone(), repo)));
         }
+        sources.push((
+            "diffusers".to_owned(),
+            crate::managed_python::REPO.to_owned(),
+        ));
         sources
     }
 
@@ -675,17 +942,18 @@ impl Engines {
     }
 
     /// Adds the discovered rows this host can take; a row whose selection
-    /// name a listed row already has is left out, so a fork's tag never
-    /// displaces a build of the same name.
+    /// name or release assets a listed row already has is left out, so a
+    /// fork's tag never displaces a build of the same name and a build is
+    /// listed once.
     fn add_rows(&mut self, specs: Vec<EngineSpec>) -> Result<usize> {
         let mut added = 0;
         for spec in specs {
             valid_spec(&spec)?;
             if ensure_host(&spec).is_err()
-                || self
-                    .rows
-                    .iter()
-                    .any(|row| selection_name(&row.spec) == selection_name(&spec))
+                || self.rows.iter().any(|row| {
+                    selection_name(&row.spec) == selection_name(&spec)
+                        || same_build(&row.spec, &spec)
+                })
             {
                 continue;
             }
@@ -1007,30 +1275,28 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
             );
         }
     }
-    if spec.shape != Shape::Server {
-        survey.status = Status {
-            state: Compat::Compatible,
-            reason: None,
+    let mut missing = Vec::new();
+    for command in required(&spec.engine) {
+        let program = match command.program {
+            Some(stem) => companion_binary(spec, stem),
+            None => exe.clone(),
         };
-        return survey;
+        let published = if program == exe && command.help == ["--help"] {
+            survey.options.iter().cloned().collect()
+        } else {
+            match help_of(&program, command.help).await {
+                Ok(help) => published(&help),
+                Err(reason) => return unusable(Compat::MissingLibraries, reason),
+            }
+        };
+        missing.extend(
+            command
+                .options
+                .iter()
+                .copied()
+                .filter(|option| !published.contains(*option)),
+        );
     }
-    let required = [
-        "--models-preset",
-        "--models-max",
-        "--no-models-autoload",
-        "--api-key",
-        "--no-webui",
-        "--fit",
-        "--fit-target",
-        "--cache-ram",
-        "--ctx-checkpoints",
-        "--load-mode",
-        "--log-verbosity",
-    ];
-    let missing: Vec<_> = required
-        .into_iter()
-        .filter(|option| !survey.options.iter().any(|supported| supported == option))
-        .collect();
     if !missing.is_empty() {
         return unusable(
             Compat::MissingLibraries,
@@ -1039,6 +1305,13 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
                 missing.join(", ")
             ),
         );
+    }
+    if spec.shape != Shape::Server {
+        survey.status = Status {
+            state: Compat::Compatible,
+            reason: None,
+        };
+        return survey;
     }
     if !crate::fit::tool(&exe).exists() {
         return unusable(
@@ -1126,10 +1399,58 @@ fn published_default(help: &str, option: &str) -> Option<u32> {
         .ok()
 }
 
-/// Reads the command options a `--help` print names into the survey and,
-/// for the text and image engines, the choices it lists for the options a
-/// setting picks from.
-fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) -> Result<()> {
+/// A command line a family's adapter runs, with the long options it always
+/// puts on it: the program (a companion of the family's executable where
+/// named, else the executable) and the arguments that print its options.
+pub struct Required {
+    pub program: Option<&'static str>,
+    pub help: &'static [&'static str],
+    pub options: &'static [&'static str],
+}
+
+/// The command lines each family's adapters run; a build whose programs do
+/// not publish every option on them cannot run the family's work.
+fn required(engine: &str) -> &'static [&'static Required] {
+    match engine {
+        "llama.cpp" => &[&crate::router::REQUIRED],
+        "stable-diffusion.cpp" => &[&crate::sd::GENERATE, &crate::sd::UPSCALE],
+        "sherpa-onnx" => &[&crate::audio::SPEAK, &crate::audio::SHERPA_TRANSCRIBE],
+        "nemo-speech" => &[&crate::resident::SERVE, &crate::audio::DIARIZE],
+        "audio.cpp" => &[&crate::audiocpp::RUN],
+        _ => &[],
+    }
+}
+
+/// What a program prints with these arguments, on both streams.
+async fn help_of(program: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = tokio::process::Command::new(program);
+    command
+        .args(args)
+        .current_dir(program.parent().unwrap_or(Path::new(".")));
+    crate::supervise::hidden(&mut command);
+    command.kill_on_drop(true);
+    let output = match tokio::time::timeout(Duration::from_secs(60), command.output()).await {
+        Ok(Ok(output)) => output,
+        Ok(Err(e)) => return Err(format!("{} could not start: {e}", program.display())),
+        Err(_) => return Err(format!("{} did not answer within 60 s", program.display())),
+    };
+    if !output.status.success() {
+        return Err(format!(
+            "{} {} ended with exit code {}",
+            program.display(),
+            args.join(" "),
+            output.status.code().unwrap_or(-1)
+        ));
+    }
+    Ok(format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    ))
+}
+
+/// The long options a help print names.
+fn published(help: &str) -> BTreeSet<String> {
     let mut options = BTreeSet::new();
     for token in help.split_whitespace() {
         let token = token.trim_start_matches(['[', '(', ',']);
@@ -1143,6 +1464,14 @@ fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) ->
             }
         }
     }
+    options
+}
+
+/// Reads the command options a `--help` print names into the survey and,
+/// for the text and image engines, the choices it lists for the options a
+/// setting picks from.
+fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) -> Result<()> {
+    let options = published(help);
     if options.is_empty() {
         bail!("{} did not publish command options", spec.name);
     }
@@ -1242,13 +1571,17 @@ pub fn valid_repo(repo: &str) -> bool {
     part(owner) && part(name)
 }
 
-fn valid_spec(spec: &EngineSpec) -> Result<()> {
-    if !crate::library::safe_segment(&spec.path)
-        || !spec
-            .path
+/// Whether a build's folder name is one safe segment under the engines
+/// folder.
+fn safe_path(path: &str) -> bool {
+    crate::library::safe_segment(path)
+        && path
             .bytes()
             .all(|ch| ch.is_ascii_alphanumeric() || b".-_".contains(&ch))
-    {
+}
+
+fn valid_spec(spec: &EngineSpec) -> Result<()> {
+    if !safe_path(&spec.path) {
         bail!("runtime has an invalid directory name");
     }
     if !valid_repo(&spec.repo) {
@@ -1317,9 +1650,12 @@ fn parse_devices(listing: &str) -> Vec<Device> {
         .collect()
 }
 
+/// Downloads and unpacks a build into staging and moves it into its
+/// folder; a set `cancel` stops the download and leaves nothing behind.
 pub async fn install(
     client: &reqwest::Client,
     spec: &EngineSpec,
+    cancel: &std::sync::atomic::AtomicBool,
     mut progress: impl FnMut(u64, Option<&str>),
 ) -> Result<()> {
     valid_spec(spec)?;
@@ -1334,7 +1670,7 @@ pub async fn install(
         hex::encode(rand::random::<[u8; 8]>())
     ));
     std::fs::create_dir_all(&staging)?;
-    let result = install_staged(client, spec, &staging, &mut progress).await;
+    let result = install_staged(client, spec, &staging, cancel, &mut progress).await;
     if let Err(error) = result {
         let _ = remove_runtime_dir(&staging);
         return Err(error);
@@ -1350,10 +1686,10 @@ async fn install_staged(
     client: &reqwest::Client,
     spec: &EngineSpec,
     staging: &Path,
+    cancel: &std::sync::atomic::AtomicBool,
     progress: &mut impl FnMut(u64, Option<&str>),
 ) -> Result<()> {
     let mut done_before = 0u64;
-    let never = std::sync::atomic::AtomicBool::new(false);
     for asset in &spec.assets {
         if carried(asset) {
             tracing::info!(
@@ -1366,18 +1702,21 @@ async fn install_staged(
         let name = asset.url.rsplit('/').next().unwrap_or("engine.zip");
         let archive = staging.join(name);
         let part = archive.with_extension("part");
-        crate::download::fetch(
+        let fetched = crate::download::fetch(
             client,
             &asset.url,
             &archive,
             &part,
             &asset.sha256,
             None,
-            &never,
+            cancel,
             |got| progress(done_before + got, None),
         )
         .await
         .with_context(|| format!("downloading {name}"))?;
+        if matches!(fetched, crate::download::Fetched::Cancelled) {
+            bail!("The download was cancelled");
+        }
         done_before += asset.bytes;
         let archive2 = archive.clone();
         let dir2 = staging.to_owned();

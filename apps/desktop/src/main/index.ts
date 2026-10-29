@@ -82,7 +82,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 import { LoginStart } from './login-start.ts';
 import { platform } from './platform/index.ts';
-import { ServerApp } from './server-app.ts';
+import { ServerApp, serverTarget } from './server-app.ts';
 import { Overlays } from './overlays.ts';
 import { ViewWindows } from './view-windows.ts';
 import { ComputerSensors, type DisplayChoice, type SensorsShown } from './sensors.ts';
@@ -220,8 +220,8 @@ async function start(): Promise<void> {
   stopsOnFailure.push(() => serverApp.stop());
   answer('hs:server:state', () => serverApp.current());
   answer('hs:server:retry', () => serverApp.retry());
-  hear('hs:server:show', (_event, model: unknown) => {
-    serverApp.show(typeof model === 'string' ? model : undefined);
+  hear('hs:server:show', (_event, target: unknown) => {
+    serverApp.show(serverTarget(target));
   });
   answer('hs:server:automatic', () => serverApp.getAutomatic());
   answer('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
