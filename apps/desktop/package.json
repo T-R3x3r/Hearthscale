@@ -57,6 +57,10 @@
         "to": "tray-sensing@2x.png"
       },
       {
+        "from": "resources/taskbar-sensing.ico",
+        "to": "taskbar-sensing.ico"
+      },
+      {
         "from": "../../THIRD-PARTY-NOTICES.md",
         "to": "THIRD-PARTY-NOTICES.md"
       },

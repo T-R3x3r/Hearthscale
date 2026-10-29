@@ -1279,15 +1279,20 @@ async function start(): Promise<void> {
         console.error('sensors: the stop of all did not reach the platform', e),
       );
   };
-  // What apps use now, and the apps' tray items and popovers, sit between
-  // Open and Quit.
+  const openSensors = () => {
+    if (quitting) return;
+    bringUp();
+    win.webContents.send('hs:open-settings', 'sensors');
+  };
+  // What apps use now, each opening Settings > Sensors, and the apps' tray
+  // items and popovers, sit between Open and Quit.
   const trayMenu = () => {
     const apps = [...trayItems, ...popoverItems];
     const parts: MenuItemConstructorOptions[][] = [
       ...(sensing.length > 0
         ? [
             [
-              ...sensing.map((label) => ({ label, enabled: false })),
+              ...sensing.map((label) => ({ label, click: openSensors })),
               { label: 'Stop all sensors and actions', click: stopSensing },
             ],
           ]
@@ -1307,7 +1312,10 @@ async function start(): Promise<void> {
   tray.setContextMenu(trayMenu());
   const showSensing = (uses: string[]) => {
     if (quitting) return;
-    if (uses.length > 0 !== sensing.length > 0) tray.setImage(trayImage(uses.length > 0));
+    if (uses.length > 0 !== sensing.length > 0) {
+      tray.setImage(trayImage(uses.length > 0));
+      if (!win.isDestroyed()) platform.markTaskbar(win, uses.length > 0, RESOURCES);
+    }
     sensing = uses;
     tray.setToolTip(['Hearthscale', ...uses].join('\n'));
     tray.setContextMenu(trayMenu());

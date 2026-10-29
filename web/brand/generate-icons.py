@@ -180,6 +180,16 @@ def _dot(image, S):
     ImageDraw.Draw(image).ellipse([c - r, c - r, c + r, c + r], fill=BAD + (255,))
 
 
+def render_dot(size):
+    """The red dot alone, one pixel in from each edge: the overlay Windows
+    draws over the bottom right corner of the program's taskbar button."""
+    ss = max(4, -(-1024 // size))
+    S = size * ss
+    out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(out).ellipse([ss, ss, S - ss, S - ss], fill=BAD + (255,))
+    return out.resize((size, size), Image.LANCZOS)
+
+
 def render_mark_snapped(size, colour=None):
     """The mark on the pixel grid, for the sizes where anti-aliasing dims it:
     whole-pixel bars and gaps at the mark's own 2:1 ratio, whole-pixel
@@ -246,6 +256,7 @@ if __name__ == "__main__":
     write_ico(DESKTOP / "tray-sensing.ico", [render_mark(n, dot=True) for n in tray])
     render_mark(16, dot=True).save(DESKTOP / "tray-sensing.png")
     render_mark(32, dot=True).save(DESKTOP / "tray-sensing@2x.png")
+    write_ico(DESKTOP / "taskbar-sensing.ico", [render_dot(n) for n in [16, 20, 24, 32]])
     render_mark(256).save(DESKTOP / "icon.png")
     write_ico(SERVER / "icon.ico", [render_mark(n, WHITE) for n in app])
     write_ico(HEARTHD / "icon.ico", [render_mark(n, WHITE) for n in app])

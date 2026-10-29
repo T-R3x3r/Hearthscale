@@ -23,7 +23,7 @@ Some apps use your computer's sensors or act on other programs. Each app names w
 
 ## See what runs now {#in-use}
 
-While an app captures or acts, a mark shows in the rail, and the Hearthscale icon in the tray carries a red dot, also while the Hearthscale window is closed. No app can hide them. Move the pointer onto the mark or the tray icon to see each app and what it uses, and select the mark to open **Settings → Sensors**. **In use** lists each capture and watch with the time it started, and each reading and action for a few seconds after it.
+While an app captures or acts, the Hearthscale icon in the tray carries a red dot, also while the Hearthscale window is closed, and on Windows the Hearthscale button in the taskbar carries one too. No app can hide them. Move the pointer onto the tray icon to see each app and what it uses, and select one of them in the tray icon's menu to open **Settings → Sensors**. **In use** lists each capture and watch with the time it started, and each reading and action for a few seconds after it.
 
 An app's note or panel never covers what Hearthscale asks you: while Hearthscale shows a request, a question such as a confirmation, or a system dialog, the notes and panels hide.
 

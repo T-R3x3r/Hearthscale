@@ -39,6 +39,10 @@ export const platform: Platform = {
   // keeps the crate's name.
   serverProgram: join('Hearthscale Server.app', 'Contents', 'MacOS', 'hearthscale-server'),
   trayIcon: (sensing) => (sensing ? 'tray-sensing.png' : 'tray.png'),
+  // The Dock draws a badge of text alone.
+  markTaskbar(_win, sensing) {
+    app.dock?.setBadge(sensing ? '●' : '');
+  },
   // The traffic lights cannot be restyled, only placed.
   caption: 'traffic-lights',
   nameForNotifications() {},

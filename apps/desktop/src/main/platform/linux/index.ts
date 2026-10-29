@@ -51,6 +51,9 @@ export const platform: Platform = {
   serverProgram: 'hearthscale-server',
   // Electron reads the PNG and its 2x companion.
   trayIcon: (sensing) => (sensing ? 'tray-sensing.png' : 'tray.png'),
+  // Electron gives no taskbar overlay on Linux; the tray icon carries the
+  // dot.
+  markTaskbar() {},
   caption: 'system',
   nameForNotifications() {},
   serverTokenInFile: true,

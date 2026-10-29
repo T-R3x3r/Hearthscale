@@ -24,7 +24,7 @@ export interface RailRung {
   keys?: string;
   icon: ReactNode;
   /** The solid kind, for what the person must see: the update that waits
-   *  for them, and the sensors and actions apps use now. */
+   *  for them. */
   solid?: boolean;
   /** Lit while what the rung opens is on screen. */
   active?: boolean;
