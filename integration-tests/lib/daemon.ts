@@ -8,6 +8,11 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdir, mkdtemp } from 'node:fs/promises';
+import {
+  createServer as createHttpServer,
+  Server as HttpServer,
+  type RequestListener,
+} from 'node:http';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -75,13 +80,20 @@ export const ENGINE_PORT = 7283;
 
 let enginePortHeld: Server | null = null;
 
-const closed = (server: Server) => new Promise<void>((done) => server.close(() => done()));
+/** Closes a listener, ending the connections a stand-in's keep-alive
+ *  holds open. */
+const closed = (server: Server) =>
+  new Promise<void>((done) => {
+    if (server instanceof HttpServer) server.closeAllConnections();
+    server.close(() => done());
+  });
 
-/** Binds the engine's port with a listener that drops every connection.
- *  A port another program holds, such as the person's own Server, fails
- *  in words. */
-async function bindEnginePort(): Promise<Server> {
-  const server = createServer((socket) => socket.destroy());
+/** Binds the engine's port: with `answer`, a stand-in of the Server that
+ *  answers each request; otherwise a listener that drops every
+ *  connection. A port another program holds, such as the person's own
+ *  Server, fails in words. */
+async function bindEnginePort(answer?: RequestListener): Promise<Server> {
+  const server = answer ? createHttpServer(answer) : createServer((socket) => socket.destroy());
   await new Promise<void>((done, fail) => {
     server.once('error', (e: NodeJS.ErrnoException) =>
       fail(
@@ -96,9 +108,10 @@ async function bindEnginePort(): Promise<Server> {
 }
 
 /** Holds the engine's port while a desktop client runs, so its
- *  supervision sees another program there and never starts a Server. */
-export async function holdEnginePort(): Promise<void> {
-  enginePortHeld = await bindEnginePort();
+ *  supervision never starts a Server: it meets the Server `answer` plays,
+ *  or without one another program. */
+export async function holdEnginePort(answer?: RequestListener): Promise<void> {
+  enginePortHeld = await bindEnginePort(answer);
 }
 
 export async function releaseEnginePort(): Promise<void> {

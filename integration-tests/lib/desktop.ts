@@ -13,16 +13,25 @@
  * starts the Server program from the resources tree when that port is
  * silent. While a client runs, the port is held by a listener that drops
  * every connection, so supervision sees another program there and never
- * starts a Server.
+ * starts a Server; a test that names a stand-in of the Server holds the
+ * port with it instead, and supervision attaches to that and starts none
+ * either.
  */
 import type { ChildProcess } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import type { RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core';
+import {
+  _electron,
+  type ElectronApplication,
+  type Frame,
+  type Locator,
+  type Page,
+} from 'playwright-core';
 import {
   assertBuilt,
   desktopDir,
@@ -73,6 +82,10 @@ export interface LaunchOptions {
   /** Reuse the temporary home of an earlier launch (its client files and
    *  Electron profile) instead of a fresh one. */
   home?: string;
+  /** A stand-in of the inference Server on its port, answering each
+   *  request the client and the daemon send there. Without one the port
+   *  drops every connection, as another program's would. */
+  engine?: RequestListener;
 }
 
 export interface Desktop {
@@ -130,7 +143,7 @@ function clientEnv(localAppData: string, dataRoot: string) {
 export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   assertBuilt(desktopMain, 'pnpm --filter @hearthscale/desktop build');
   if (!existsSync(electronExe)) throw new Error(`the Electron binary is missing: ${electronExe}`);
-  await holdEnginePort();
+  await holdEnginePort(options.engine);
   const home = options.home ?? (await mkdtemp(join(tmpdir(), 'hs-desk-')));
   const localAppData = join(home, 'local');
   const profileDir = join(home, 'profile');
@@ -372,4 +385,84 @@ export function alive(pid: number): boolean {
   } catch {
     return false;
   }
+}
+
+/** The frame of an app's view in a page once it has loaded: the view's
+ *  own document on its app's origin, `hs-view://<app>.view`, not its
+ *  proxy. */
+export function viewFrame(page: Page, app: string, ms = 30_000): Promise<Frame> {
+  return until(
+    page,
+    `the view of ${app}`,
+    async () => page.frames().find((f) => f.url().startsWith(`hs-view://${app}.view/`)),
+    ms,
+  );
+}
+
+/** A permission as `navigator.permissions.query` takes it. */
+export interface Queried {
+  name: string;
+  sysex?: boolean;
+}
+
+/** What `navigator.permissions.query` answers in a frame for each
+ *  permission, in order: its state, or the words of the failure for one
+ *  the frame cannot query. A query opens no device and asks nothing. */
+export function permissionStates(frame: Frame, queried: Queried[]): Promise<string[]> {
+  return frame.evaluate(
+    (list) =>
+      Promise.all(
+        list.map((descriptor) =>
+          navigator.permissions.query(descriptor as unknown as PermissionDescriptor).then(
+            (status) => status.state as string,
+            (e: unknown) => `failed: ${e instanceof Error ? e.message : String(e)}`,
+          ),
+        ),
+      ),
+    queried,
+  );
+}
+
+/** A device request of an app's view as Chromium hands it to the client
+ *  when the view calls `requestDevice`: the default session's
+ *  `select-hid-device` or `select-usb-device`, from the frame of the
+ *  app's view in the shell's page or, with `window`, in the window of
+ *  that name, offering these devices and no real one. Answers the device
+ *  the client picked, or null. */
+export function requestDevice(
+  desktop: Desktop,
+  request: {
+    family: 'hid' | 'usb';
+    app: string;
+    devices: Record<string, unknown>[];
+    window?: string;
+  },
+): Promise<string | null> {
+  return desktop.app.evaluate(async ({ BrowserWindow, session }, asked) => {
+    const windows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+    let held: (typeof windows)[number] | undefined;
+    for (const w of windows) {
+      const matches =
+        asked.window === undefined
+          ? w.webContents.getURL().includes('/renderer/index.html')
+          : (await w.webContents.executeJavaScript('window.name').catch(() => '')) ===
+            asked.window;
+      if (matches) {
+        held = w;
+        break;
+      }
+    }
+    if (!held) throw new Error(`no window ${asked.window ?? 'of the shell'} is open`);
+    const origin = `hs-view://${asked.app}.view`;
+    const frame = held.webContents.mainFrame.framesInSubtree.find((f) => f.origin === origin);
+    if (!frame) throw new Error(`no view of ${asked.app} is loaded in that window`);
+    return new Promise<string | null>((done) => {
+      session.defaultSession.emit(
+        `select-${asked.family}-device`,
+        { preventDefault() {} },
+        { deviceList: asked.devices, frame },
+        (id?: string | null) => done(id ?? null),
+      );
+    });
+  }, request);
 }

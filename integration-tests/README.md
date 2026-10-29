@@ -23,7 +23,11 @@ cargo build --release
 The tests start `apps/platform/target/release/hearthp` as the daemon and as
 every CLI command, and a desktop client with no daemon on its data root
 starts that same program. The client starts its native helper from
-`apps/helper/target/release`.
+`apps/helper/target/release`, and `tests/platform/29-triggers` starts that
+helper itself, as the client does, with program watches only: it reads the
+process list and holds no key. Its program case runs two copies of Node,
+with no window, from its temporary folder, and is skipped on a system other
+than Windows, where the helper hears no programs.
 
 Set up the sandbox once, with its one elevated step:
 
@@ -46,6 +50,18 @@ The publish test of `16-cli` stands in a Windows `gh.exe` and fails there.
 Quit the Hearthscale Server before a run: the tests expect nothing on
 `127.0.0.1:7283`, and every test fails at the start of its daemon while
 that port is in use.
+
+`tests/desktop/10-server-rung` puts a stub in the place of the Server
+program, `apps/desktop/resources/inference/Hearthscale Server.exe`, for its
+run: a program with no window, compiled with the C# compiler of the .NET
+Framework that Windows carries, which records the arguments of each start
+in `arguments.log` beside it. A Server staged there is renamed to
+`Hearthscale Server.exe.kept` before the stub goes in, and an empty
+`Hearthscale Server.exe.stub` marks the stub. The file puts the path back
+at its end, at the process's exit, on Ctrl+C and SIGTERM and on an
+uncaught error. A process killed outright runs none of these, so the file
+first heals what such a run left: a `.kept` goes back over whatever stands
+at the path, and a marked stub with no `.kept` is removed.
 
 Then, in this folder:
 
@@ -78,7 +94,8 @@ is needed because the client's source uses parameter properties.
 - `lib/desktop.ts` launches the built desktop client (`apps/desktop/out/main`)
   through Playwright's Electron driver, on a temporary home of its own and
   the data root the test names, and holds the Server's port with a listener
-  that drops every connection, so the client starts no Server.
+  that drops every connection, or with a test's stand-in that answers as
+  the Server, so the client starts no Server.
 
 The tests use the real Windows sandbox, the real keychain and real
 processes; they need no network and no model on the machine. They do not

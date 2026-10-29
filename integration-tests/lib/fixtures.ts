@@ -144,6 +144,46 @@ await app.connect(new PostMessageTransport(window.parent, window.parent));
 await report();
 `;
 
+/** The view of `railViewApp`: it connects to its host and draws one
+ *  button, whose press gives the view the keyboard. */
+const BUTTON_PAGE = `import { App, PostMessageTransport } from '@modelcontextprotocol/ext-apps';
+
+const app = new App({ name: 'Button page', version: '1.0.0' }, {}, { autoResize: false });
+const button = document.createElement('button');
+button.type = 'button';
+button.id = 'press';
+button.textContent = 'Press';
+document.body.append(button);
+await app.connect(new PostMessageTransport(window.parent, window.parent));
+`;
+
+/** An app the rail shows whose view draws one button: its rail surface is
+ *  titled by the id, and `extra` adds to the manifest and `files` to the
+ *  folder. */
+export async function railViewApp(
+  daemon: Daemon,
+  id: string,
+  extra: Record<string, unknown> = {},
+  files: Record<string, string> = {},
+): Promise<AppRecord> {
+  const dir = await writeApp(
+    daemon,
+    {
+      id,
+      name: `Test ${id}`,
+      version: '1.0.0',
+      description: `A test app named ${id} with a view.`,
+      environment: { kind: 'process' },
+      surfaces: [
+        { id: 'main', kind: 'view', title: id, entry: 'views/main.js', placements: ['rail'] },
+      ],
+      ...extra,
+    },
+    { 'views/main.js': BUTTON_PAGE, ...files },
+  );
+  return linkApp(daemon, dir);
+}
+
 /** A chat app the rail shows: its rail surface is a view that places the
  *  shell's chat over the whole page, and the surface is titled by the id. */
 export async function railChatApp(
