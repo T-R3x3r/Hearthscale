@@ -140,6 +140,9 @@ pub async fn start() -> Result<Daemon> {
             )
         })?;
     tracing::info!("loopback: http://127.0.0.1:{}", contract::LOOPBACK_PORT);
+    // An earlier run's uploads go once this run holds the port, so a
+    // second start that cannot bind it removes none of a running one's.
+    crate::uploads::clear();
 
     let endpoint = iroh_srv::bind(key).await?;
     tracing::info!("endpoint id: {}", endpoint.id());

@@ -12,7 +12,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  asset,
   errorOf,
   refusedForMemory,
   startServer,
@@ -92,7 +91,7 @@ describe('the schema of an image model', () => {
 
 describe('references that do not fit', () => {
   test('references on a model that reads none, too many, none at all, image guidance alone and a picture of another type are refused in words, and nothing queues', async () => {
-    const picture = asset('image/png', png(64, 64));
+    const picture = await server.upload('image/png', png(64, 64));
     await refused(
       cache.models.image,
       { prompt: 'a lighthouse', references: [picture] },
@@ -116,7 +115,7 @@ describe('references that do not fit', () => {
 
     const webp = await submit(cache.models.edit, {
       prompt: 'a lighthouse',
-      references: [picture, asset('image/webp', Buffer.from('RIFF\0\0\0\0WEBPVP8 '))],
+      references: [picture, await server.upload('image/webp', Buffer.from('RIFF\0\0\0\0WEBPVP8 '))],
     });
     assert.equal(webp.status, 400, webp.text.slice(0, 500));
     assert.deepEqual(errorOf(webp), {
@@ -136,7 +135,10 @@ describe('an edit job', () => {
       input: {
         prompt:
           'the first picture with its dark square painted bright red, in the colours of the second',
-        references: [asset('image/png', png(512, 512)), asset('image/png', png(256, 256))],
+        references: [
+          await server.upload('image/png', png(512, 512)),
+          await server.upload('image/png', png(256, 256)),
+        ],
         imageGuidance: 1,
         guidance: 1,
         width: 512,

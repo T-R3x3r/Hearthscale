@@ -45,7 +45,9 @@ import {
   type ModelCatalog,
   type RenderRequest,
   type RenderState,
+  type RenderUpload,
   type RuntimeSpec,
+  type UploadAccepted,
 } from '../../packages/contract/src/index.ts';
 
 const inference = join(repo, 'apps', 'inference');
@@ -285,12 +287,6 @@ export function refusedForMemory(
   t.diagnostic(`refused for this computer's memory: ${words}`);
   return true;
 }
-
-/** An asset field of a render request. */
-export const asset = (mediaType: string, bytes: Buffer) => ({
-  mediaType,
-  data: bytes.toString('base64'),
-});
 
 /** A text as a regular expression matches it, character for character. */
 export const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -656,6 +652,25 @@ export class Server {
 
   async plans(plane: 'local' | 'control' = 'local'): Promise<InstallPlan[]> {
     return (await this.get<{ plans: InstallPlan[] }>(`/${plane}/plans`)).plans;
+  }
+
+  /** Sends a file as an upload and answers the asset field that names it
+   *  in a render request. */
+  async upload(mediaType: string, bytes: Buffer): Promise<RenderUpload> {
+    const answer = await this.raw('POST', '/control/uploads', bytes, { type: mediaType });
+    if (answer.status !== 200) {
+      throw new Error(`the upload answered ${answer.status}: ${answer.text.slice(0, 500)}`);
+    }
+    const accepted = answer.body as UploadAccepted;
+    if (accepted.bytes !== bytes.length) {
+      throw new Error(`the Server holds ${accepted.bytes} of the upload's ${bytes.length} bytes`);
+    }
+    return { upload: accepted.upload };
+  }
+
+  /** The files the Server's uploads folder holds now. */
+  async uploadFiles(): Promise<string[]> {
+    return readdir(join(this.data, 'uploads')).catch(() => []);
   }
 
   /** Queues a media job and answers its id. */

@@ -2529,11 +2529,11 @@ impl AppState {
                 Some(false),
             ),
             crate::render::Kind::Transcription | crate::render::Kind::Diarization => (
-                crate::render::audio_size(crate::audio::longest_seconds()),
+                crate::render::audio_size(crate::audio::PLANNED_SECONDS),
                 Some(false),
             ),
             crate::render::Kind::Separation => (
-                crate::render::audio_size(crate::audio::longest_separation_seconds()),
+                crate::render::audio_size(crate::audiocpp::PLANNED_SONG_SECONDS),
                 Some(false),
             ),
             crate::render::Kind::Upscale => (
@@ -3070,11 +3070,12 @@ impl AppState {
         }
     }
 
-    /// Unloads every idle, unpinned model past the keep-alive, and drops
-    /// every idle transcription stream.
+    /// Unloads every idle, unpinned model past the keep-alive, drops every
+    /// idle transcription stream, and removes every upload past its expiry.
     pub async fn sweep(&self) {
         self.rescan_library();
         self.streams.sweep();
+        self.renders.uploads.sweep();
         let _plan = self.residency.lock().await;
         let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
         if self.residents.sweep(keep_alive) {

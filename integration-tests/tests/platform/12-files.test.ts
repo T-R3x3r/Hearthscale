@@ -7,6 +7,7 @@
  * deny-read set only at Bypass all permissions, one file whole as each
  * scope's new side holds it, and a folder that is no repository; and
  * assets: an upload into a session kept by its hash, its bytes and ranges,
+ * streamed in once it states a size the disk and the session's room hold,
  * a picture reaching a model with and without vision, a text attachment
  * read by the agent, a describe, the refusals for another session's asset,
  * a view's reach, and assets going with their sessions.
@@ -15,9 +16,10 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { request } from 'node:http';
 import { join, parse, resolve } from 'node:path';
 import type { Asset, Session } from '../../../packages/contract/src/index.ts';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
@@ -813,6 +815,71 @@ test('an upload into a session is kept by its hash, and its bytes come back whol
     assert.equal(missing.status, 404);
     assert.deepEqual(missing.json, { error: 'not-found', message: 'no such asset' });
   }
+});
+
+/** One upload sent with exactly `headers`, its body `body`; where the
+ *  size it states is more than the body, the request stays open until the
+ *  daemon answers. */
+function sendUpload(
+  path: string,
+  headers: Record<string, string>,
+  body: Buffer,
+): Promise<{ status: number; json: unknown }> {
+  return new Promise((resolve, reject) => {
+    const sent = request(
+      `${daemon.url}${path}`,
+      { method: 'POST', headers: { authorization: `Bearer ${daemon.token}`, ...headers } },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          sent.destroy();
+          resolve({
+            status: res.statusCode ?? 0,
+            json: JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null'),
+          });
+        });
+      },
+    );
+    sent.on('error', reject);
+    sent.write(body);
+    const stated = headers['content-length'];
+    if (stated === undefined || Number(stated) === body.length) sent.end();
+  });
+}
+
+test('an upload states its size, and one the disk or the session’s room cannot hold is refused before any of it is kept', async () => {
+  const path = `/assets?session=${s1.id}&name=long.wav`;
+  const unstated = await sendUpload(path, { 'content-type': 'audio/wav' }, Buffer.from('RIFF'));
+  assert.equal(unstated.status, 400);
+  assert.deepEqual(unstated.json, {
+    error: 'invalid',
+    message: 'an upload states its size in Content-Length',
+  });
+  const full = await sendUpload(
+    path,
+    { 'content-type': 'audio/wav', 'content-length': String(2 ** 50) },
+    Buffer.from('RIFF'),
+  );
+  assert.equal(full.status, 409);
+  const refusal = full.json as { error: string; message: string };
+  assert.equal(refusal.error, 'storage.full');
+  assert.match(refusal.message, /^the disk has room for \d+ MB more$/);
+  const partials = () => readdirSync(join(daemon.dataRoot, 'assets', '.partial'));
+  assert.deepEqual(partials(), [], 'no part of a refused upload is kept');
+
+  const big = Buffer.alloc(64 * 1024 * 1024 + 7, 3);
+  const kept = await daemon.client.assets.upload(s1.id, 'big.bin', 'application/octet-stream', big);
+  assert.equal(
+    kept.id,
+    createHash('sha256').update(big).digest('hex'),
+    'the streamed bytes are kept by their hash',
+  );
+  assert.equal(kept.bytes, big.length);
+  const back = await fetchRaw(`/assets/${kept.id}`);
+  assert.equal(back.status, 200);
+  assert.ok(back.bytes.equals(big), 'the bytes come back as they went');
+  assert.deepEqual(partials(), [], 'the kept upload left no partial file');
 });
 
 test('a picture reaches a model without vision as the reason it has no description', async () => {

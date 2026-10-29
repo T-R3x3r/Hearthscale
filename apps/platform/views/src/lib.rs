@@ -57,10 +57,11 @@ use store::sessions::SessionStore;
 /// Hands one event to the event stream.
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
-/// The most bytes a request of a view may carry. A view's own requests
-/// check their size themselves, a context or a message by its characters,
-/// a write or an upload by its bytes; the largest, 64 MiB in base64, is
-/// about 86 MiB.
+/// The most bytes a request of a view may carry as one body. A view's own
+/// requests check their size themselves, a context or a message by its
+/// characters, a write by its bytes; the largest, 64 MiB in base64, is
+/// about 86 MiB. An upload streams into the asset store and is held to
+/// the room the disk gives it.
 const BODY_BYTES: usize = 128 * 1024 * 1024;
 
 /// What the routes reach.

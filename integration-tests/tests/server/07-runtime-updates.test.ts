@@ -16,7 +16,6 @@ import { existsSync } from 'node:fs';
 import { link, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  asset,
   cachedRecord,
   CURRENT,
   enginesOf,
@@ -147,7 +146,7 @@ describe('runtime updates', () => {
     const busy = await server.submit({
       kind: 'transcription',
       model: cache.models.transcription,
-      input: { audio: asset('audio/wav', wav(tones(600, 16000), 16000)) },
+      input: { audio: await server.upload('audio/wav', wav(tones(600, 16000), 16000)) },
       priority: 'interactive',
     });
     const working = await until(
@@ -231,7 +230,7 @@ describe('runtime updates', () => {
     const id = await server.submit({
       kind: 'transcription',
       model: cache.models.transcription,
-      input: { audio: asset('audio/wav', wav(tones(3, 16000), 16000)) },
+      input: { audio: await server.upload('audio/wav', wav(tones(3, 16000), 16000)) },
       priority: 'interactive',
     });
     const state = await server.ended(id);

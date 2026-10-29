@@ -6,8 +6,10 @@
 //! `connect ECONNREFUSED 127.0.0.1:7283`, which a provider row's message
 //! shows. The same client runs over an iroh connection instead, each of
 //! its connections one bi-stream, so a command reaches a paired computer
-//! with no listener on this one.
+//! with no listener on this one. A request's body is bytes in memory or a
+//! file read from disk as the connection takes it.
 
+use std::convert::Infallible;
 use std::error::Error;
 use std::fmt;
 use std::future::Future;
@@ -17,8 +19,9 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use bytes::Bytes;
+use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
+use hyper::body::{Body as HttpBody, Frame, Incoming, SizeHint};
 use hyper::header::HeaderValue;
 use hyper::{Method, Request, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
@@ -39,7 +42,119 @@ pub const DEADLINE_WORDS: &str = "The operation was aborted due to timeout";
 /// The words a body read its caller ended reads in.
 const ABORTED_WORDS: &str = "This operation was aborted";
 
-pub type Http = Client<HttpsConnector<Dialer>, Full<Bytes>>;
+pub type Http = Client<HttpsConnector<Dialer>, Body>;
+
+/// The bytes of one read of a file body.
+const FILE_PART: usize = 256 * 1024;
+
+/// A request's body: bytes held in memory, or the bytes of a file.
+pub struct Body(BoxBody<Bytes, io::Error>);
+
+impl Body {
+    /// The first `length` bytes of an open file, read in parts as the
+    /// connection sends them, the length stated as the body's own.
+    pub fn file(file: tokio::fs::File, length: u64) -> Body {
+        Body(
+            FileBody {
+                file,
+                left: length,
+                part: vec![0; FILE_PART].into_boxed_slice(),
+            }
+            .boxed(),
+        )
+    }
+}
+
+impl From<Bytes> for Body {
+    fn from(bytes: Bytes) -> Body {
+        Body(
+            Full::new(bytes)
+                .map_err(|never: Infallible| -> io::Error { match never {} })
+                .boxed(),
+        )
+    }
+}
+
+impl From<Vec<u8>> for Body {
+    fn from(bytes: Vec<u8>) -> Body {
+        Body::from(Bytes::from(bytes))
+    }
+}
+
+impl From<String> for Body {
+    fn from(text: String) -> Body {
+        Body::from(Bytes::from(text))
+    }
+}
+
+impl HttpBody for Body {
+    type Data = Bytes;
+    type Error = io::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, io::Error>>> {
+        Pin::new(&mut self.0).poll_frame(cx)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.0.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.0.size_hint()
+    }
+}
+
+/// A file's bytes as a body: `left` of them still to send, read into
+/// `part` one read at a time.
+struct FileBody {
+    file: tokio::fs::File,
+    left: u64,
+    part: Box<[u8]>,
+}
+
+impl HttpBody for FileBody {
+    type Data = Bytes;
+    type Error = io::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, io::Error>>> {
+        let this = self.get_mut();
+        if this.left == 0 {
+            return Poll::Ready(None);
+        }
+        let room =
+            usize::try_from(this.left).map_or(this.part.len(), |left| left.min(this.part.len()));
+        let mut read = ReadBuf::new(&mut this.part[..room]);
+        match Pin::new(&mut this.file).poll_read(cx, &mut read) {
+            Poll::Pending => Poll::Pending,
+            Poll::Ready(Err(e)) => Poll::Ready(Some(Err(e))),
+            Poll::Ready(Ok(())) if read.filled().is_empty() => {
+                Poll::Ready(Some(Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "the file is shorter than its length",
+                ))))
+            }
+            Poll::Ready(Ok(())) => {
+                let filled = read.filled();
+                this.left -= filled.len() as u64;
+                Poll::Ready(Some(Ok(Frame::data(Bytes::copy_from_slice(filled)))))
+            }
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.left == 0
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        SizeHint::with_exact(self.left)
+    }
+}
 
 pub fn client() -> Result<Http, String> {
     built(Dialer::Tcp)
@@ -310,14 +425,14 @@ pub async fn request(
     method: Method,
     url: &str,
     headers: &[(&str, String)],
-    body: Option<Bytes>,
+    body: Option<Body>,
 ) -> Result<Answer, String> {
     let mut builder = Request::builder().method(method).uri(url);
     for (name, value) in headers {
         builder = builder.header(*name, value);
     }
     let request = builder
-        .body(Full::new(body.unwrap_or_default()))
+        .body(body.unwrap_or_else(|| Body::from(Bytes::new())))
         .map_err(|_| "Invalid URL".to_string())?;
     let res = http
         .request(request)

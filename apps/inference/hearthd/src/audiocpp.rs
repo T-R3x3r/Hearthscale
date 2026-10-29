@@ -13,13 +13,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::adapters::{asset, object, Published};
-use crate::contract::Asset;
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::memory::probe::Peak;
 use crate::music::{MusicConfig, LONGEST_SECONDS, LONGEST_TEXT_BYTES};
 use crate::render::{Input, Job, Kind, Made, Output, Priority};
 use crate::state::SharedState;
+use crate::uploads::Asset;
 
 pub const ENGINE: &str = "audio.cpp";
 
@@ -28,6 +28,35 @@ pub const ARCHITECTURE: &str = "audiocpp";
 
 /// The sample rate a recording to separate has.
 pub const SEPARATION_RATE: u32 = 44100;
+
+/// The recording a card's plan weighs a separation for: a song of five
+/// minutes. The family cuts a recording of any length into the stretches
+/// its model holds.
+pub const PLANNED_SONG_SECONDS: u64 = 300;
+
+/// The longest recording a model of the family reads as a source, in
+/// seconds, where its weights state one: the samples its embedded
+/// `model_config.json` makes at once, at its rate. A model that states
+/// none reads a source of any length.
+pub fn longest_source(model: &ModelRecord) -> Result<Option<f64>> {
+    #[derive(Deserialize)]
+    struct Config {
+        sample_size: Option<u64>,
+        sample_rate: Option<u32>,
+    }
+    let Some(weights) = library::asset_path(model, "weights") else {
+        return Ok(None);
+    };
+    let Some(bytes) = crate::gguf::embedded(&weights, "model_config.json")? else {
+        return Ok(None);
+    };
+    let config: Config = serde_json::from_slice(&bytes)
+        .context("The model's embedded model_config.json is not valid")?;
+    Ok(match (config.sample_size, config.sample_rate) {
+        (Some(size), Some(rate)) if rate > 0 => Some(size as f64 / f64::from(rate)),
+        _ => None,
+    })
+}
 
 /// What a model's spec states that its jobs need: the family that loads
 /// it, the tasks it runs and the options a request may set.
@@ -312,13 +341,18 @@ pub fn music_input(model: &ModelRecord, _: &Published) -> Option<Value> {
         properties.insert("seconds".into(), seconds);
     }
     if spec.tasks.iter().any(|task| task == "edit") {
-        properties.insert(
-            "audio".into(),
-            asset(
-                "audio/wav",
-                "A WAV recording the music starts from or changes.",
+        let longest = longest_source(model).unwrap_or_else(|e| {
+            tracing::warn!("{}: the longest source cannot be read: {e:#}", model.id);
+            None
+        });
+        let description = match longest {
+            Some(seconds) => format!(
+                "A WAV recording the music starts from or changes, of at most {} seconds.",
+                seconds.floor()
             ),
-        );
+            None => "A WAV recording the music starts from or changes, of any length.".to_owned(),
+        };
+        properties.insert("audio".into(), asset("audio/wav", &description));
     }
     options(spec, &mut properties, &mut required);
     let required: Vec<&str> = required.iter().map(String::as_str).collect();
@@ -333,7 +367,10 @@ pub fn separation_input(model: &ModelRecord, _: &Published) -> Option<Value> {
     let mut required = vec!["audio".to_owned()];
     properties.insert(
         "audio".into(),
-        asset("audio/wav", "A 44.1 kHz PCM WAV recording, mono or stereo."),
+        asset(
+            "audio/wav",
+            "A 44.1 kHz PCM WAV recording, mono or stereo, of any length.",
+        ),
     );
     properties.insert(
         "stems".into(),
@@ -356,7 +393,7 @@ pub struct Request {
     /// The text `--text` carries.
     pub prompt: Option<String>,
     /// The recording the job reads.
-    pub audio: Option<Vec<u8>>,
+    pub audio: Option<Asset>,
     /// The spec's options the job sets, by name, each as the command line
     /// writes it.
     pub options: Vec<(String, String)>,
@@ -462,19 +499,18 @@ async fn submit(
     let audio = match fields.remove("audio") {
         Some(value) => Some(
             serde_json::from_value::<Asset>(value)
-                .map_err(|e| invalid(format!("The recording is not an asset: {e}")))?
-                .bytes()?,
+                .map_err(|e| invalid(format!("The recording is not an upload: {e}")))?,
         ),
         None => None,
     };
     let wav = audio
-        .as_deref()
-        .map(crate::audio::wav)
+        .as_ref()
+        .map(|audio| crate::audio::wav(&audio.path))
         .transpose()
         .map_err(|e| invalid(e.to_string()))?;
     let mut seconds = None;
     if kind == Kind::Separation {
-        let wav = wav.context("A separation reads a recording")?;
+        let wav = wav.as_ref().context("A separation reads a recording")?;
         if wav.format != 1 || !(1..=2).contains(&wav.channels) {
             return Err(invalid(
                 "Separation reads PCM WAV recordings, mono or stereo.",
@@ -487,6 +523,18 @@ async fn submit(
             )));
         }
         seconds = Some(wav.seconds());
+    }
+    if let (Kind::Music, Some(wav)) = (kind, wav) {
+        if let Some(longest) = longest_source(&model)? {
+            if wav.seconds() > longest {
+                return Err(invalid(format!(
+                    "{} reads a recording of at most {} seconds, and this one is {}. Send a shorter recording.",
+                    state.label(&model),
+                    longest.floor(),
+                    wav.seconds().ceil()
+                )));
+            }
+        }
     }
     let saved = state.resolved_settings(&model).music;
     let prompt = fields
@@ -725,9 +773,7 @@ pub async fn run(
             entry.insert("text".into(), json!(prompt));
         }
         if let Some(audio) = &request.audio {
-            let input = folder.path().join("input.wav");
-            std::fs::write(&input, audio)?;
-            entry.insert("audio".into(), json!(input));
+            entry.insert("audio".into(), json!(audio.path));
         }
         entry.insert(
             "options".into(),

@@ -88,9 +88,9 @@ pub const INFERENCE_TOKEN_FILE: &str = "token";
 
 /// `POST /control/renders`: one media job, answered with its id at once.
 /// `kind` names the adapter, `input` must fit the input schema the model
-/// lists for that kind in `jobs`, with each asset field as an `Asset`. An
-/// interactive job, one a person waits on, runs before every batch job of
-/// its lane; every job names its priority.
+/// lists for that kind in `jobs`, with each asset field a `RenderUpload`.
+/// An interactive job, one a person waits on, runs before every batch job
+/// of its lane; every job names its priority.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RenderRequest {
@@ -102,20 +102,28 @@ pub struct RenderRequest {
 
 /// A job kind a model runs: the JSON Schema of its input. A property of
 /// `"format": "asset"`, alone or as the items of an array, names a file by
-/// its asset id on the app's side, `contentMediaType` saying what it takes;
-/// it reaches the Server as an `Asset` in the same place.
+/// its asset id on the app's side, `contentMediaType` saying what it takes
+/// and its description the limits the model sets on it; it reaches the
+/// Server as a `RenderUpload` in the same place.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct JobSpec {
     pub input: serde_json::Value,
 }
 
-/// An asset field's value in a render request: the file's media type and
-/// its bytes in base64.
+/// An asset field's value in a render request: an upload of the
+/// requester's.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Asset {
-    pub media_type: String,
-    pub data: String,
+#[serde(deny_unknown_fields)]
+pub struct RenderUpload {
+    pub upload: String,
+}
+
+/// The answer to `POST /control/uploads`: the upload's id and the bytes
+/// the Server holds.
+#[derive(Serialize)]
+pub struct UploadAccepted {
+    pub upload: String,
+    pub bytes: u64,
 }
 
 #[derive(Deserialize)]

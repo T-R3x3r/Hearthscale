@@ -5,8 +5,9 @@
 //! the card's schema for the kind takes, followed until it ends, with the
 //! share done, the step it is on and its latest preview picture on the
 //! way, and cancelled on the host when the caller cancels. An input field
-//! of format `asset` names an asset the app holds, which the Server gets
-//! as its media type and bytes. Every move of a job is a `job.progress`
+//! of format `asset` names an asset the app holds, which goes to the
+//! Server first as an upload streamed from the store, the job's input
+//! naming the upload in its place. Every move of a job is a `job.progress`
 //! frame. Each output is an asset of the session the job ran for, or else
 //! of the app, and also of the app that submitted the job when the session
 //! is another app's; or, where the request names a folder, a file written
@@ -14,11 +15,11 @@
 //! named in `renders.json` while it is followed, so the next start cancels
 //! one the daemon stopped following.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use base64::Engine as _;
 use contract::app::{JsonSchemaObject, ModelKind};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::models::{
@@ -521,17 +522,23 @@ impl Jobs {
         }
         let schema = Value::Object(Self::schema_of(card, &job.kind)?.clone());
         let mut input = Value::Object(input);
+        let mut named: Vec<String> = Vec::new();
         each_asset(&schema, &mut input, &mut |id, _| {
-            let asset = self
-                .assets
+            if !named.iter().any(|known| known == id) {
+                named.push(id.to_string());
+            }
+            Ok(Value::String(id.to_string()))
+        })?;
+        let mut uploads = HashMap::with_capacity(named.len());
+        for id in named {
+            let upload = self.upload(&endpoint, &id, cancel).await?;
+            uploads.insert(id, upload);
+        }
+        each_asset(&schema, &mut input, &mut |id, _| {
+            let upload = uploads
                 .get(id)
-                .map_err(|e| e.to_string())?
-                .ok_or_else(|| format!("no asset {id}"))?;
-            let bytes = std::fs::read(self.assets.path(id)).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "mediaType": asset.media_type,
-                "data": base64::engine::general_purpose::STANDARD.encode(bytes),
-            }))
+                .ok_or_else(|| format!("asset {id} was not uploaded"))?;
+            Ok(json!({ "upload": upload }))
         })?;
         let request = json!({
             "kind": job.kind,
@@ -540,6 +547,40 @@ impl Jobs {
             "priority": job.priority.as_str(),
         });
         self.render(job, &endpoint, &request, cancel).await
+    }
+
+    /// Sends an asset the app holds to the Server as an upload, streamed
+    /// from the store, and answers the upload's id.
+    async fn upload(
+        &self,
+        endpoint: &Endpoint,
+        id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<String, String> {
+        let asset = self
+            .assets
+            .get(id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("no asset {id}"))?;
+        let file = tokio::fs::File::open(self.assets.path(id))
+            .await
+            .map_err(|e| format!("asset {id}: {e}"))?;
+        let res = send(
+            endpoint,
+            Call::post_file("/control/uploads", file, asset.bytes, &asset.media_type)
+                .cancel(cancel),
+        )
+        .await
+        .map_err(|e| e.message)?;
+        if !res.ok() {
+            return Err(refusal_of(res, &endpoint.provider).await.message);
+        }
+        let accepted = body_json(res, Some(cancel)).await?;
+        accepted
+            .get("upload")
+            .and_then(Value::as_str)
+            .map(String::from)
+            .ok_or_else(|| "the Server took the upload and named no id for it".to_string())
     }
 
     /// The owners of what a job keeps as assets: the session it ran for,

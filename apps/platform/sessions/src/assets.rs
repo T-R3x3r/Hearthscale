@@ -1,6 +1,6 @@
-//! The asset routes a surface reaches: an upload into a session, a new
-//! description of one of its pictures, and the bytes of an asset a
-//! reference keeps. A surface reads every session, so any asset with a
+//! The asset routes a surface reaches: an upload into a session, streamed
+//! into the store as it arrives, a new description of one of its
+//! pictures, and the bytes of an asset a reference keeps. A surface reads every session, so any asset with a
 //! reference answers it; the bytes stream with `Range`.
 
 use std::collections::HashMap;
@@ -8,10 +8,10 @@ use std::io::SeekFrom;
 use std::path::Path;
 
 use authority::Error;
-use authority::http::body_of;
+use authority::http::{body_of, upload_asset};
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path as RouteId, Query, State};
+use axum::extract::{Path as RouteId, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -23,15 +23,12 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::{Answer, Shared, ok};
 
-/// The most one upload may carry.
-const UPLOAD_MAX: usize = 256 * 1024 * 1024;
-
 /// The bytes one read of a streamed range takes.
 const CHUNK: usize = 64 * 1024;
 
 pub fn routes() -> Router<Shared> {
     Router::new()
-        .route("/", post(upload).layer(DefaultBodyLimit::max(UPLOAD_MAX)))
+        .route("/", post(upload))
         .route("/{id}", get(bytes))
         .route("/{id}/describe", post(describe))
 }
@@ -40,7 +37,7 @@ async fn upload(
     State(s): State<Shared>,
     Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Answer {
     let Some(session) = query.get("session").filter(|s| !s.is_empty()).cloned() else {
         return Err(Error::refused(ErrorCode::Invalid, "session is required"));
@@ -50,32 +47,8 @@ async fn upload(
         kind: AssetOwnerKind::Session,
         id: session,
     };
-    let name = query.get("name").map(|n| toolkit::js::trim(n));
-    let media_type = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(';').next())
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .unwrap_or("application/octet-stream");
-    let length = headers
-        .get(header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(0);
-    if length > UPLOAD_MAX as u64 {
-        return Err(Error::refused(
-            ErrorCode::Invalid,
-            "an upload carries at most 256 MB",
-        ));
-    }
-    if body.is_empty() {
-        return Err(Error::refused(ErrorCode::Invalid, "the upload is empty"));
-    }
-    let asset = s
-        .assets
-        .publish(&body, media_type, &owner, name)
-        .map_err(|e| Error::refused(ErrorCode::StorageFull, e.to_string()))?;
+    let name = query.get("name").map(|n| toolkit::js::trim(n).to_string());
+    let asset = upload_asset(&s.assets, &headers, body, owner, name).await?;
     Ok((
         StatusCode::CREATED,
         axum::Json(serde_json::to_value(asset).unwrap_or_default()),

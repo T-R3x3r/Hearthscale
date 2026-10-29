@@ -79,12 +79,31 @@ Every kind of request on this page can also run as a job that reports its progre
 | `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, a `mask`, and [`references`](#references) with `imageGuidance`, as the model's engine allows.                                                                                                    |
 | `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` and `seed`. An audio.cpp model also takes `steps`, `guidance`, a source `audio` where it edits audio, and the other options its GGUF names, such as `negativePrompt`. A model whose GGUF has a `tags` option, such as HeartMuLa, reads `prompt` as comma-separated tags. |
 | `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                                                                                                                                                                                   |
-| `transcription` | `audio` (a mono, 16-bit PCM WAV file), `language`, and [`words`](#transcription-words) where the model takes them.                                                                                                                                                                                                                                |
-| `separation`    | `audio` (a 44.1 kHz PCM WAV file, mono or stereo) and `stems`, the names of the stems to keep, such as `["vocals"]`. Without `stems`, every stem the model writes is kept.                                                                                                                                                                        |
+| `transcription` | `audio` (a mono, 16-bit PCM WAV recording of any length), `language`, and [`words`](#transcription-words) where the model takes them.                                                                                                                                                                                                             |
+| `separation`    | `audio` (a 44.1 kHz PCM WAV recording, mono or stereo, of any length) and `stems`, the names of the stems to keep, such as `["vocals"]`. Without `stems`, every stem the model writes is kept.                                                                                                                                                    |
 | `upscale`       | `image` (a PNG or JPEG picture).                                                                                                                                                                                                                                                                                                                  |
-| `diarization`   | `audio` (a mono, 16-bit PCM WAV file).                                                                                                                                                                                                                                                                                                            |
+| `diarization`   | `audio` (a mono, 16-bit PCM WAV recording of any length).                                                                                                                                                                                                                                                                                         |
 
-A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`, takes a file as `{ "mediaType": "image/png", "data": "<base64>" }`. An array of them, such as `references`, takes a list of files in that form.
+A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`, takes an upload: `{ "upload": "<id>" }`. An array of them, such as `references`, takes a list of uploads. Its `description` states the limits the model sets, such as the longest source a music model changes or how many speakers a diarization model tells apart.
+
+### Send a file {#uploads}
+
+Send each file a job reads to `POST /control/uploads` before the job. Put the file's bytes in the body, its media type in `Content-Type` and its size in `Content-Length`. The response is `{ "upload": "<id>", "bytes": <size> }`. A file can be any size. The Server checks its free disk against `Content-Length` before it keeps any of the file, and refuses a file it has no room for with 507 `disk_full`.
+
+An upload is yours alone: a job that another computer sends cannot name it. The job that names an upload takes it, and the Server deletes the file when the job ends, so send the file again for another job. The Server deletes an upload that no job names an hour after it arrives, and deletes every upload when it starts.
+
+### Long recordings {#long}
+
+A recording can be any length. The engine hears it whole where it can, and otherwise the Server cuts it into parts:
+
+- whisper.cpp hears the whole recording.
+- A sherpa-onnx Whisper model hears at most 29.5 seconds at a time. The Server cuts the recording into parts of at most 29 seconds, each at the quietest moment of its last 10 seconds. Where that moment is not silent, the next part repeats the last second, and words heard twice are kept once. One run of the model hears up to an hour of parts.
+- NeMo-Speech.cpp hears a recording of up to 512 MiB whole, about 4.6 hours at 16 kHz, and cuts it itself where its model holds less. The Server cuts a longer recording into parts of that size, at pauses.
+- Sortformer diarization hears the whole recording and keeps each speaker's number across it.
+- audio.cpp separation cuts the recording itself into overlapping stretches its model holds.
+- An audio.cpp music model that changes a source reads at most the length its configuration states, such as 120 seconds for Stable Audio 3 Small. A longer source is refused. A model that states no length reads a source of any length.
+
+A transcription the Server cuts into parts has one segment for each part. An engine's memory grows with the length it hears at once. A recording too long for the memory free fails before it starts, as every [job that does not fit](#memory) does.
 
 ### Reference pictures {#references}
 
@@ -103,21 +122,21 @@ The response is a `jobId`. `GET /control/renders/{jobId}` returns the job's `sta
 - `queued`
 - `waiting`, with a `reason` explaining the wait
 - `running`, with `progress` from 0 to 1, the `phase` it is in where the engine names one, and `preview`, the number of preview pictures made so far
-- `completed`, with `outputs` (each with its `name`, `mediaType` and `bytes`) and `data` where the job gives more, such as an image job's `seeds`, a whisper.cpp transcription's timed `segments`, or a diarization's `turns`
+- `completed`, with `outputs` (each with its `name`, `mediaType` and `bytes`) and `data` where the job gives more, such as an image job's `seeds`, a transcription's timed `segments`, or a diarization's `turns`
 - `failed`, with `error`
 - `cancelled`
 
-A transcription with a sherpa-onnx model, and a music, separation or diarization job, reports no progress before it ends, so its `progress` stays at 0 until it is done. `GET /control/renders/{jobId}/preview` returns the latest preview picture of a running job. Read each output of a completed job once from `GET /control/renders/{jobId}/outputs/{index}`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
+A sherpa-onnx transcription of more than an hour moves its `progress` after each hour. A music, separation or diarization job reports no progress before it ends, so its `progress` stays at 0 until it is done. `GET /control/renders/{jobId}/preview` returns the latest preview picture of a running job. Read each output of a completed job once from `GET /control/renders/{jobId}/outputs/{index}`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
 
-| `kind`          | Outputs                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| `image`         | `image-1.png` and on, with `data.seeds`                                                  |
-| `music`         | `music.wav`, or `music-1.wav` and on where the model writes more than one                |
-| `speech`        | `speech.wav`                                                                             |
-| `transcription` | `transcript.txt`, with `data.segments` where the model times them                        |
-| `separation`    | One WAV for each stem, named after it, such as `vocals.wav`                              |
-| `upscale`       | `image.png`, four times the width and height for an x4 model                             |
-| `diarization`   | No file. `data.turns` lists each `{ start, end, speaker }`: seconds, and speakers from 1 |
+| `kind`          | Outputs                                                                                       |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| `image`         | `image-1.png` and on, with `data.seeds`                                                       |
+| `music`         | `music.wav`, or `music-1.wav` and on where the model writes more than one                     |
+| `speech`        | `speech.wav`                                                                                  |
+| `transcription` | `transcript.txt`, with `data.segments`: the model's own timed stretches, or one for each part |
+| `separation`    | One WAV for each stem, named after it, such as `vocals.wav`                                   |
+| `upscale`       | `image.png`, four times the width and height for an x4 model                                  |
+| `diarization`   | No file. `data.turns` lists each `{ start, end, speaker }`: seconds, and speakers from 1      |
 
 A separation job that names a stem its model doesn't write fails, and its `error` names the stems the model writes. HTDemucs writes `bass`, `drums`, `other` and `vocals`.
 

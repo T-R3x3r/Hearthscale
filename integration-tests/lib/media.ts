@@ -1,7 +1,8 @@
 /**
  * Media files the Server's jobs read and write, made and read in memory: a
- * PCM WAV of tones and noise, a small PNG, and the headers of both, so a
- * test checks what a job wrote without a decoder of its own.
+ * PCM WAV of tones and noise or of recordings joined with silence, mono or
+ * stereo, a small PNG, and the headers of both, so a test checks what a
+ * job wrote without a decoder of its own.
  */
 import { crc32, deflateSync } from 'node:zlib';
 
@@ -38,6 +39,44 @@ export function tones(seconds: number, rate: number): Int16Array {
     samples[i] = Math.round((value + noise) * 32767 * 0.8);
   }
   return samples;
+}
+
+/** The 16-bit samples of a PCM WAV file's audio chunk, interleaved by
+ *  channel. */
+export function samplesOf(bytes: Buffer): Int16Array {
+  let at = 12;
+  while (at + 8 <= bytes.length) {
+    const size = bytes.readUInt32LE(at + 4);
+    if (bytes.toString('ascii', at, at + 4) === 'data') {
+      const data = bytes.subarray(at + 8, at + 8 + size);
+      return new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.length));
+    }
+    at += 8 + size + (size % 2);
+  }
+  throw new Error('the WAV file has no audio');
+}
+
+/** A recording of `parts` one after another, each followed by `gap`
+ *  seconds of silence. */
+export function joined(parts: Int16Array[], rate: number, gap: number): Int16Array {
+  const quiet = Math.round(gap * rate);
+  const out = new Int16Array(parts.reduce((sum, part) => sum + part.length + quiet, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length + quiet;
+  }
+  return out;
+}
+
+/** A stereo recording of a mono one, the same on both channels. */
+export function stereo(samples: Int16Array): Int16Array {
+  const out = new Int16Array(samples.length * 2);
+  for (let i = 0; i < samples.length; i++) {
+    out[2 * i] = samples[i]!;
+    out[2 * i + 1] = samples[i]!;
+  }
+  return out;
 }
 
 export interface WavHeader {

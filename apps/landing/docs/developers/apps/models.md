@@ -360,7 +360,9 @@ const vectors = JSON.parse(new TextDecoder().decode(bytes));
 A job can finish before `submit` returns. Subscribe, then read `get(id)` as
 shown to avoid missing completion. `outputs` lists what the job made. Use
 `cancel(id)` to stop a job. What each kind takes, the outputs, and saving
-them to a folder are in [Model jobs](/docs/developers/apps/jobs).
+them to a folder are in [Model jobs](/docs/developers/apps/jobs). An asset
+a job reads can be any size your app holds: Hearthscale streams it to the
+Server before the job, also to a Server on another computer.
 
 Jobs submitted in another app's conversation belong to that conversation.
 The submitting app also holds their assets until `ctx.assets.release`.

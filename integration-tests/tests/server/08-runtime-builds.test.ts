@@ -14,7 +14,6 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  asset,
   cachedRecord,
   CURRENT,
   enginesOf,
@@ -145,7 +144,7 @@ describe('the builds on disk at the start', () => {
       const id = await server.submit({
         kind: 'transcription',
         model: cache.models.transcription,
-        input: { audio: asset('audio/wav', wav(tones(3, 16000), 16000)) },
+        input: { audio: await server.upload('audio/wav', wav(tones(3, 16000), 16000)) },
         priority: 'interactive',
       });
       const state = await server.ended(id);

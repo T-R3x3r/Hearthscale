@@ -4,17 +4,18 @@
 //! from what the selected build of its runtime publishes or its own spec
 //! states, and queues a job of an input that fits it. Every object of a
 //! schema is closed, and a property of `"format": "asset"`, alone or as
-//! the items of an array, arrives as an `Asset` in the same place.
+//! the items of an array, names an upload of the requester's, which
+//! reaches the adapter as an `Asset` in the same place.
 
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use base64::Engine as _;
 use futures_util::future::BoxFuture;
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::contract::{Asset, JobSpec};
+use crate::contract::{JobSpec, RenderUpload};
 use crate::fail::fail;
 use crate::library::ModelRecord;
 use crate::render::{Kind, Priority};
@@ -107,13 +108,14 @@ pub fn jobs(model: &ModelRecord, published: &Published) -> BTreeMap<String, JobS
 }
 
 /// Queues a job of a kind on a model for a requester, once its input fits
-/// the schema the model lists for that kind, and answers the job's id.
+/// the schema the model lists for that kind, and answers the job's id. The
+/// job takes the uploads its input names, which go when it ends.
 pub async fn submit(
     state: &SharedState,
     requester: &str,
     kind: &str,
     model_id: &str,
-    input: Value,
+    mut input: Value,
     priority: Priority,
 ) -> Result<String> {
     if !ADAPTERS.iter().any(|adapter| adapter.kind.name() == kind) {
@@ -129,7 +131,56 @@ pub async fn submit(
         .find_map(|adapter| Some((adapter, (adapter.input)(&model, &published)?)))
         .ok_or_else(|| invalid(format!("{} runs no {kind} jobs", state.label(&model))))?;
     check(&schema, &input, kind, &state.label(&model))?;
-    (adapter.queue)(state, requester, model_id, input, priority).await
+    let mut named = Vec::new();
+    each_asset(&schema, &mut input, &mut |value| {
+        let RenderUpload { upload } = RenderUpload::deserialize(&*value)?;
+        if !named.contains(&upload) {
+            named.push(upload);
+        }
+        Ok(())
+    })?;
+    let taken = state.renders.uploads.take(requester, &named)?;
+    // The check has refused any value but an upload's id in an asset's
+    // place, so a file's path reaches the adapter only from here.
+    each_asset(&schema, &mut input, &mut |value| {
+        let RenderUpload { upload } = RenderUpload::deserialize(&*value)?;
+        let asset = taken
+            .asset(&upload)
+            .ok_or_else(|| invalid(format!("no upload {upload}")))?;
+        *value = serde_json::to_value(asset)?;
+        Ok(())
+    })?;
+    let id = (adapter.queue)(state, requester, model_id, input, priority).await?;
+    state.renders.bind(&id, taken);
+    Ok(id)
+}
+
+/// Runs `each` on the value in every asset field of an input, at any depth
+/// of the schema's properties and items.
+fn each_asset(
+    schema: &Value,
+    value: &mut Value,
+    each: &mut dyn FnMut(&mut Value) -> Result<()>,
+) -> Result<()> {
+    if schema.get("format").and_then(Value::as_str) == Some("asset") {
+        return each(value);
+    }
+    if let (Some(properties), Some(fields)) = (
+        schema.get("properties").and_then(Value::as_object),
+        value.as_object_mut(),
+    ) {
+        for (name, field) in fields.iter_mut() {
+            if let Some(inner) = properties.get(name) {
+                each_asset(inner, field, each)?;
+            }
+        }
+    }
+    if let (Some(items), Some(values)) = (schema.get("items"), value.as_array_mut()) {
+        for item in values {
+            each_asset(items, item, each)?;
+        }
+    }
+    Ok(())
 }
 
 /// Refuses an input that does not fit the schema of the model `label`
@@ -155,16 +206,16 @@ fn check(schema: &Value, input: &Value, kind: &str, label: &str) -> Result<()> {
     )))
 }
 
-/// The schema as the Server reads an input: each asset field an `Asset`.
+/// The schema as the Server reads an input: each asset field the id of an
+/// upload.
 fn wire(schema: &Value) -> Value {
     match schema {
         Value::Object(map) if map.get("format").and_then(Value::as_str) == Some("asset") => json!({
             "type": "object",
             "properties": {
-                "mediaType": { "type": "string", "minLength": 1 },
-                "data": { "type": "string" },
+                "upload": { "type": "string", "minLength": 1 },
             },
-            "required": ["mediaType", "data"],
+            "required": ["upload"],
             "additionalProperties": false,
         }),
         Value::Object(map) => Value::Object(
@@ -210,19 +261,6 @@ pub fn asset(media_type: &str, description: &str) -> Value {
         "contentMediaType": media_type,
         "description": description,
     })
-}
-
-impl Asset {
-    pub fn bytes(&self) -> Result<Vec<u8>> {
-        base64::engine::general_purpose::STANDARD
-            .decode(&self.data)
-            .map_err(|e| {
-                invalid(format!(
-                    "The {} file is not valid base64: {e}",
-                    self.media_type
-                ))
-            })
-    }
 }
 
 fn invalid(message: impl Into<String>) -> anyhow::Error {

@@ -7,7 +7,8 @@
 //! ones; one-at-a-time mode instead closes admission, waits for active text
 //! requests and unloads every text model before an image or music job.
 //! Every job exposes progress and cancellation, the latest preview its
-//! engine drew while it runs, and hands each of its outputs over once.
+//! engine drew while it runs, and hands each of its outputs over once. The
+//! uploads a job reads go as it ends.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -268,9 +269,12 @@ pub enum Input {
         config: crate::model_settings::AudioConfig,
     },
     Transcription {
-        wav: Vec<u8>,
+        audio: crate::uploads::Asset,
         /// The length of the audio.
         seconds: u64,
+        /// The audio one run of the engine hears: all of it, or the most
+        /// its parts take together where the engine hears it in parts.
+        held: u64,
         config: crate::model_settings::AudioConfig,
         /// Names and terms the audio holds, for the engine to favour.
         words: Option<Vec<String>>,
@@ -279,7 +283,7 @@ pub enum Input {
     AudioCpp(crate::audiocpp::Request),
     Upscale(crate::sd::Upscale),
     Diarization {
-        wav: Vec<u8>,
+        audio: crate::uploads::Asset,
         /// The length of the audio.
         seconds: u64,
     },
@@ -295,9 +299,8 @@ impl Input {
             Input::Image(image) => image.size(),
             Input::Music { config, .. } => crate::music::size(config),
             Input::Speech { .. } => text_size(prompt.chars().count() as u64),
-            Input::Transcription { seconds, .. } | Input::Diarization { seconds, .. } => {
-                audio_size(*seconds)
-            }
+            Input::Transcription { seconds, held, .. } => (*held, audio_size(*seconds).1),
+            Input::Diarization { seconds, .. } => audio_size(*seconds),
             Input::AudioCpp(request) => request.size(),
             Input::Upscale(upscale) => image_size(upscale.width, upscale.height),
         }
@@ -384,6 +387,7 @@ pub struct Renders {
     workers: std::sync::atomic::AtomicUsize,
     finished: tokio::sync::Notify,
     counter: std::sync::atomic::AtomicU64,
+    pub uploads: crate::uploads::Uploads,
 }
 
 impl Renders {
@@ -481,6 +485,19 @@ impl Renders {
         rows.into_iter().map(|(_, row)| row).collect()
     }
 
+    /// Gives a queued job the uploads its request took, which go when it
+    /// ends; a job that has ended already lets them go at once.
+    pub fn bind(&self, id: &str, taken: crate::uploads::Taken<'_>) {
+        let jobs = self.jobs.lock().unwrap();
+        if jobs.get(id).is_some_and(|job| !job.state.ended()) {
+            self.uploads.hand(taken, id);
+            return;
+        }
+        drop(jobs);
+        self.uploads.hand(taken, id);
+        self.uploads.release(id);
+    }
+
     /// None for an unknown job, false for one that had already ended.
     pub fn cancel(&self, id: &str) -> Option<bool> {
         let mut jobs = self.jobs.lock().unwrap();
@@ -568,11 +585,15 @@ impl Renders {
     }
 
     fn set(&self, id: &str, state: JobState) {
+        let ended = state.ended();
         if let Some(job) = self.jobs.lock().unwrap().get_mut(id) {
-            if state.ended() {
+            if ended {
                 job.preview = None;
             }
             job.state = state;
+        }
+        if ended {
+            self.uploads.release(id);
         }
     }
 
@@ -600,6 +621,7 @@ impl Renders {
                 data: made.data,
             };
         }
+        self.uploads.release(id);
     }
 }
 
@@ -1108,8 +1130,8 @@ fn resident(state: &SharedState, id: &str) -> bool {
 
 /// Runs a job on its model's resident engine, which holds its memory in
 /// the broker already, so the job takes none of its own and is not
-/// measured. The job ends at its cancel or after ten minutes, its
-/// engine's start included.
+/// measured. The job ends when the engine has heard the whole recording,
+/// or at its cancel.
 async fn on_engine(state: &SharedState, id: &str) {
     state.renders.progress(state, id, 0.0);
     let taken = {
@@ -1122,13 +1144,16 @@ async fn on_engine(state: &SharedState, id: &str) {
             Some((
                 model,
                 Input::Transcription {
-                    wav, config, words, ..
+                    audio,
+                    config,
+                    words,
+                    ..
                 },
             )) => {
                 crate::resident::transcribe(
                     state,
                     &model,
-                    wav,
+                    &audio,
                     config.language.as_deref(),
                     words.as_deref(),
                 )
@@ -1147,18 +1172,12 @@ async fn on_engine(state: &SharedState, id: &str) {
         }
     };
     let outcome = tokio::select! {
-        outcome = tokio::time::timeout(Duration::from_secs(600), work) => {
-            outcome.unwrap_or_else(|_| {
-                Err(fail("engine_failed", "the speech engine did not finish within its deadline"))
-            })
-        }
+        outcome = work => outcome,
         () = cancel => Err(fail("cancelled", "the media job was cancelled")),
     };
     match outcome {
         _ if state.renders.cancelled(id) => state.renders.set(id, JobState::Cancelled),
-        Ok(text) => state
-            .renders
-            .complete(id, crate::audio::transcript(&text, None)),
+        Ok(made) => state.renders.complete(id, made),
         Err(e) => state.renders.set(id, failed(&e)),
     }
     announce(state, id);
@@ -1192,15 +1211,26 @@ async fn run(
             crate::audio::speak(state, id, &model, prompt, config, grant.ceiling.clone()).await
         }
         Input::Transcription {
-            wav, config, words, ..
+            audio,
+            config,
+            words,
+            ..
         } => {
-            crate::audio::transcribe(state, id, &model, wav, config, words, grant.ceiling.clone())
-                .await
+            crate::audio::transcribe(
+                state,
+                id,
+                &model,
+                audio,
+                config,
+                words,
+                grant.ceiling.clone(),
+            )
+            .await
         }
         Input::AudioCpp(request) => crate::audiocpp::run(state, id, &model, request, grant).await,
         Input::Upscale(upscale) => upscale_job(state, id, &model, upscale, grant).await,
-        Input::Diarization { wav, .. } => {
-            crate::audio::diarize(state, id, &model, wav, grant.ceiling.clone()).await
+        Input::Diarization { audio, .. } => {
+            crate::audio::diarize(state, id, &model, audio, grant.ceiling.clone()).await
         }
     }
 }

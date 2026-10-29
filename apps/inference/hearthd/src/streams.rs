@@ -48,7 +48,8 @@ use crate::state::SharedState;
 const RATE: u32 = 16_000;
 /// 20 ms of samples.
 const FRAME: usize = 320;
-const VOICE_DBFS: f64 = -45.0;
+/// The loudness above which a stretch of sound holds a voice.
+pub(crate) const VOICE_DBFS: f64 = -45.0;
 /// The quiet frames that close a segment, 600 ms.
 const PAUSE: usize = 30;
 /// The quiet that ends a live segment where the stream has pauses.
@@ -58,7 +59,7 @@ const PAUSE_MS: u64 = 600;
 const WHOLE_MS: u64 = 24 * 60 * 60 * 1000;
 /// The longest segment where the stream has pauses, 20 s.
 const LONGEST: usize = 1000;
-/// The most samples one segment takes: what one transcription takes.
+/// The most samples one segment holds: a WAV of 25 MiB.
 const MOST_SAMPLES: usize = (crate::audio::MAX_AUDIO_BYTES - 44) / 2;
 /// The frames before a voice a segment begins with, 200 ms.
 const BEFORE: usize = 10;
@@ -217,7 +218,8 @@ impl Streams {
     }
 }
 
-fn loudness(frame: &[i16]) -> f64 {
+/// The loudness of a stretch of 16-bit samples, in dBFS.
+pub(crate) fn loudness(frame: &[i16]) -> f64 {
     let sum: f64 = frame.iter().map(|s| f64::from(*s).powi(2)).sum();
     let rms = (sum / frame.len().max(1) as f64).sqrt() / 32768.0;
     if rms > 0.0 {
@@ -229,20 +231,8 @@ fn loudness(frame: &[i16]) -> f64 {
 
 /// A mono 16 kHz 16-bit WAV file of samples.
 fn wav_of(samples: &[i16]) -> Vec<u8> {
-    let data = (samples.len() * 2) as u32;
-    let mut wav = Vec::with_capacity(44 + data as usize);
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36 + data).to_le_bytes());
-    wav.extend_from_slice(b"WAVEfmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&RATE.to_le_bytes());
-    wav.extend_from_slice(&(RATE * 2).to_le_bytes());
-    wav.extend_from_slice(&2u16.to_le_bytes());
-    wav.extend_from_slice(&16u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&data.to_le_bytes());
+    let mut wav = Vec::with_capacity(44 + samples.len() * 2);
+    wav.extend_from_slice(&crate::audio::wav_header(RATE, (samples.len() * 2) as u32));
     for sample in samples {
         wav.extend_from_slice(&sample.to_le_bytes());
     }
@@ -251,12 +241,12 @@ fn wav_of(samples: &[i16]) -> Vec<u8> {
 
 /// The text of one interactive transcription over samples.
 async fn transcribe(state: &SharedState, stream: &Stream, samples: &[i16]) -> Result<String> {
-    let id = crate::audio::submit_transcription(
+    let id = crate::audio::submit_transcription_of(
         state,
         &stream.requester,
         &stream.model,
         Priority::Interactive,
-        wav_of(samples),
+        &wav_of(samples),
         stream.language.clone(),
         stream.words.clone(),
     )

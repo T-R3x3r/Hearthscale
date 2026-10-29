@@ -108,6 +108,11 @@ pub fn plans_dir() -> PathBuf {
     data_dir().join("plans")
 }
 
+/// The files media jobs read, one per upload, named by its id.
+pub fn uploads_dir() -> PathBuf {
+    data_dir().join("uploads")
+}
+
 /// The folder this program runs from.
 fn exe_dir() -> PathBuf {
     std::env::current_exe()

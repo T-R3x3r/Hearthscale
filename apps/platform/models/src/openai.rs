@@ -25,7 +25,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-use net::http::{Answer, Http, request, transport_words, within};
+use net::http::{Answer, Body, Http, request, transport_words, within};
 
 /// How long a stream may go without a frame before the request aborts: a
 /// provider that went to sleep on another machine would otherwise hang a
@@ -160,10 +160,10 @@ impl Endpoint {
     }
 
     /// The headers of a request: the token, and the media type of a body.
-    fn headers(&self, json: bool) -> Vec<(&'static str, String)> {
+    fn headers(&self, media_type: Option<&str>) -> Vec<(&'static str, String)> {
         let mut headers = Vec::new();
-        if json {
-            headers.push(("content-type", "application/json".to_string()));
+        if let Some(media_type) = media_type {
+            headers.push(("content-type", media_type.to_string()));
         }
         if let Some(token) = self.token() {
             headers.push(("authorization", format!("Bearer {token}")));
@@ -172,12 +172,23 @@ impl Endpoint {
     }
 }
 
+/// What a request carries: a JSON document, or the first `length` bytes
+/// of a file, sent from disk as the connection takes them.
+pub enum Payload<'a> {
+    Json(&'a Value),
+    File {
+        file: tokio::fs::File,
+        length: u64,
+        media_type: &'a str,
+    },
+}
+
 /// A request under a path of the endpoint's base URL, with what may end it
 /// early: the caller's cancel and a deadline over the whole exchange.
 pub struct Call<'a> {
     pub method: Method,
     pub path: &'a str,
-    pub body: Option<&'a Value>,
+    pub body: Option<Payload<'a>>,
     pub cancel: Option<&'a CancellationToken>,
     pub deadline: Option<Duration>,
 }
@@ -197,7 +208,7 @@ impl<'a> Call<'a> {
         Call {
             method: Method::POST,
             path,
-            body,
+            body: body.map(Payload::Json),
             cancel: None,
             deadline: None,
         }
@@ -217,7 +228,27 @@ impl<'a> Call<'a> {
         Call {
             method: Method::PUT,
             path,
-            body: Some(body),
+            body: Some(Payload::Json(body)),
+            cancel: None,
+            deadline: None,
+        }
+    }
+
+    /// A POST of the first `length` bytes of a file, as its media type.
+    pub fn post_file(
+        path: &'a str,
+        file: tokio::fs::File,
+        length: u64,
+        media_type: &'a str,
+    ) -> Call<'a> {
+        Call {
+            method: Method::POST,
+            path,
+            body: Some(Payload::File {
+                file,
+                length,
+                media_type,
+            }),
             cancel: None,
             deadline: None,
         }
@@ -239,8 +270,21 @@ impl<'a> Call<'a> {
 /// deadline ended reads as cancelled.
 pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelError> {
     let url = format!("{}{}", endpoint.base, call.path);
-    let headers = endpoint.headers(call.body.is_some());
-    let body = call.body.map(|body| body.to_string().into());
+    let (headers, body) = match call.body {
+        None => (endpoint.headers(None), None),
+        Some(Payload::Json(value)) => (
+            endpoint.headers(Some("application/json")),
+            Some(value.to_string().into()),
+        ),
+        Some(Payload::File {
+            file,
+            length,
+            media_type,
+        }) => (
+            endpoint.headers(Some(media_type)),
+            Some(Body::file(file, length)),
+        ),
+    };
     let deadline = call.deadline.map(|d| tokio::time::Instant::now() + d);
     let sending = request(&endpoint.http, call.method, &url, &headers, body);
     match within(deadline, call.cancel, sending).await {
@@ -267,11 +311,7 @@ pub async fn transcribe(
     .into_bytes();
     form.extend_from_slice(&wav);
     form.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    let mut headers = endpoint.headers(false);
-    headers.push((
-        "content-type",
-        format!("multipart/form-data; boundary={boundary}"),
-    ));
+    let headers = endpoint.headers(Some(&format!("multipart/form-data; boundary={boundary}")));
     let url = format!("{}/audio/transcriptions", endpoint.openai);
     let sending = request(
         &endpoint.http,
@@ -814,7 +854,7 @@ pub async fn stream_chat(
     let body = to_wire(request, model, endpoint.hearthd, priority);
     let mut idle = Idle::new(hold, model);
     let url = format!("{}/chat/completions", endpoint.openai);
-    let headers = endpoint.headers(true);
+    let headers = endpoint.headers(Some("application/json"));
     let sending = net::http::request(
         &endpoint.http,
         Method::POST,

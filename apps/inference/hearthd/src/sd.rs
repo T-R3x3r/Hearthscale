@@ -13,13 +13,13 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::adapters::{asset, object, typed, Published};
-use crate::contract::Asset;
 use crate::fail::fail;
 use crate::library::ModelRecord;
 use crate::memory::probe::Peak;
 use crate::model_settings::ImageConfig;
 use crate::render::{ImageInput, Input, Job, Made, Output, Priority};
 use crate::state::SharedState;
+use crate::uploads::Asset;
 
 pub const ENGINE: &str = "stable-diffusion.cpp";
 

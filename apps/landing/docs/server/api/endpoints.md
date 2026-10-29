@@ -10,6 +10,7 @@ description: The routes of the local API, and the options for chat, embeddings a
 | `POST /v1/embeddings`                          | Vectors from an embedding model.                                      |
 | `POST /v1/rerank`                              | Score documents against a query.                                      |
 | `POST /v1/images/generations`                  | Start an image job.                                                   |
+| `POST /control/uploads`                        | Send a file a media job reads.                                        |
 | `POST /control/renders`                        | Start a media job of any kind.                                        |
 | `GET /control/renders`                         | Your media jobs that have not ended.                                  |
 | `GET /control/renders/{jobId}`                 | A media job's state.                                                  |

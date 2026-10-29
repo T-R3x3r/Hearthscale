@@ -4,9 +4,11 @@
 //! them, with one reference per owner. The core is the sole writer.
 //! Publication writes bytes to a partial file, hashes, fsyncs, renames into
 //! place, and commits the row and the first reference in one transaction
-//! before it answers. Cleanup runs at boot and after every release,
-//! serialised with publication. Missing bytes for a referenced asset are a
-//! storage error, never grounds for a sweep.
+//! before it answers. Bytes that arrive in parts, such as an upload's, go
+//! to the partial file as they come, hashed on the way, once the room for
+//! the length their sender states is there. Cleanup runs at boot and after
+//! every release, serialised with publication. Missing bytes for a
+//! referenced asset are a storage error, never grounds for a sweep.
 
 use std::fs::{self, File};
 use std::io::{Read as _, Write as _};
@@ -249,19 +251,27 @@ impl AssetStore {
     /// them already.
     fn admit(&self, db: &Connection, id: &str, size: u64, owner: &AssetOwner) -> Result<bool> {
         let known = asset(db, id)?.is_some();
+        let counted = if known && held(db, id, owner)? {
+            0
+        } else {
+            size
+        };
+        self.fits(db, if known { 0 } else { size }, counted, owner)?;
+        Ok(known)
+    }
+
+    /// Refuses in words `new` bytes the volume would not hold above its
+    /// floor, or `counted` more bytes of the owner's past its share of the
+    /// room the assets have.
+    fn fits(&self, db: &Connection, new: u64, counted: u64, owner: &AssetOwner) -> Result<()> {
         let free = free_bytes(&self.dir).saturating_sub(STORAGE_FLOOR_BYTES);
-        if !known && size > free {
+        if new > free {
             return Err(Error::Message(format!(
                 "the disk has room for {} MB more",
                 free / 1024 / 1024
             )));
         }
         let share = total_bytes(db)?.saturating_add(free) / OWNER_SHARE;
-        let counted = if known && held(db, id, owner)? {
-            0
-        } else {
-            size
-        };
         if owner_bytes(db, owner)? + counted > share {
             return Err(Error::Message(format!(
                 "the {}'s assets would take more than {} MB, a quarter of the room the disk leaves them",
@@ -269,7 +279,52 @@ impl AssetStore {
                 share / 1024 / 1024
             )));
         }
-        Ok(known)
+        Ok(())
+    }
+
+    /// Starts a new asset of `size` bytes for an owner, which arrive in
+    /// parts; refused in words, before any of them, where the volume or
+    /// the owner's share has no room for them.
+    pub fn arrive(&self, size: u64, owner: &AssetOwner) -> Result<Arriving> {
+        self.with_db(|db| self.fits(db, size, size, owner))?;
+        let path = self.dir.join(".partial").join(random_hex(8));
+        Ok(Arriving {
+            file: Some(File::create(&path)?),
+            path,
+            hash: Sha256::new(),
+            length: size,
+            left: size,
+        })
+    }
+
+    /// Publishes an asset whose stated bytes have all arrived, for an
+    /// owner, as [`AssetStore::publish`] does.
+    pub fn publish_arrived(
+        &self,
+        mut arrived: Arriving,
+        media_type: &str,
+        owner: &AssetOwner,
+        name: Option<&str>,
+    ) -> Result<Asset> {
+        if arrived.left > 0 {
+            return Err(Error::Message(format!(
+                "the upload ended after {} of the {} bytes it stated",
+                arrived.length - arrived.left,
+                arrived.length
+            )));
+        }
+        if let Some(file) = arrived.file.take() {
+            file.sync_all()?;
+        }
+        let id = hex(&std::mem::take(&mut arrived.hash).finalize());
+        self.with_db(|db| {
+            let known = self.admit(db, &id, arrived.length, owner)?;
+            if !known {
+                fs::create_dir_all(self.dir.join(&id[..2]))?;
+                fs::rename(&arrived.path, self.path(&id))?;
+            }
+            refer(db, &id, arrived.length, media_type, owner, name, known)
+        })
     }
 
     /// Drops one owner's reference; the bytes go when none is left.
@@ -336,6 +391,45 @@ impl AssetStore {
 
     pub fn close(&self) {
         *self.lock() = None;
+    }
+}
+
+/// A new asset's bytes as they arrive: a partial file on the store's
+/// volume, the hash of what came, and the length its sender stated, which
+/// the bytes may not pass. The file goes with it unless it is published.
+pub struct Arriving {
+    file: Option<File>,
+    path: PathBuf,
+    hash: Sha256,
+    length: u64,
+    left: u64,
+}
+
+impl Arriving {
+    /// Takes the next bytes; bytes past the stated length are refused.
+    pub fn write(&mut self, bytes: &[u8]) -> Result<()> {
+        let count = bytes.len() as u64;
+        if count > self.left {
+            return Err(Error::Message(format!(
+                "the upload holds more than the {} bytes it stated",
+                self.length
+            )));
+        }
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| Error::Message("the upload has ended".into()))?;
+        file.write_all(bytes)?;
+        self.hash.update(bytes);
+        self.left -= count;
+        Ok(())
+    }
+}
+
+impl Drop for Arriving {
+    fn drop(&mut self) {
+        self.file = None;
+        let _ = remove_if_present(&self.path);
     }
 }
 

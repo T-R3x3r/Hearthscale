@@ -62,7 +62,7 @@ model. The inputs of the first other kinds:
 | `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, `mask`, and [`references`](#references) with `imageGuidance`. | `image-1.png` and on; `data.seeds`, the seed of each picture. |
 | `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                                                                         | `music.wav`, or `music-1.wav` and on for more than one.       |
 | `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                                                                                 | `speech.wav`.                                                 |
-| `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                                                                                | `transcript.txt`; `data.segments` where the model times them. |
+| `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                                                                                | `transcript.txt`; `data.segments`, its timed stretches.       |
 | `separation`    | `audio`, a 44.1 kHz recording, and `stems`, the names of the stems to keep; every stem without it.                                                                                                                                          | One WAV per stem, such as `vocals.wav`.                       |
 | `upscale`       | `image`.                                                                                                                                                                                                                                    | `image.png`.                                                  |
 | `diarization`   | `audio`.                                                                                                                                                                                                                                    | No file; `data.turns`, each `{ start, end, speaker }`.        |
@@ -72,9 +72,19 @@ A field of `"format": "asset"` takes the id of an asset your app holds, or
 a conversation of your app holds, such as a picture to change or a
 recording to transcribe. An array of them, such as `references`, takes a
 list of ids. Its `contentMediaType`, such as `image/*`, names what it
-takes; an asset of another type is refused. A recording to transcribe or
-to diarize is a mono, 16-bit PCM WAV of at most 25 MiB; a recording to
-separate is a 44.1 kHz PCM WAV of at most 25 MiB.
+takes; an asset of another type is refused. Its `description` states the
+limits the model sets, such as the longest source a music model changes
+or how many speakers a diarization model tells apart.
+
+A recording can be any length: a whole song to separate, or a whole
+meeting to transcribe and diarize. A recording to transcribe or to diarize
+is a mono, 16-bit PCM WAV; a recording to separate is a 44.1 kHz PCM WAV.
+Before the job starts, Hearthscale streams each asset to the Server,
+on this computer or another one, so the job waits while a large file
+travels. The Server refuses a file its disk has no room for, and a job
+that needs more memory than the Server's computer has fails with the
+reason. How each engine hears a long recording is in
+[Long recordings](/docs/server/api/media#long).
 
 ### Make a picture from pictures {#references}
 

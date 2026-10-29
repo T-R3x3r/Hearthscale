@@ -12,7 +12,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  asset,
   refusedForMemory,
   startServer,
   type Cache,
@@ -112,12 +111,13 @@ describe('plans of media jobs', () => {
   test('a job’s measurement is recorded, and the next job of its size is planned at what it held', async (t) => {
     const model = cache.models.transcription;
     const before = (await server.row(model)).memory!;
-    const recording = { audio: asset('audio/wav', wav(tones(5, 16000), 16000)) };
+    const bytes = wav(tones(5, 16000), 16000);
+    const recording = async () => ({ audio: await server.upload('audio/wav', bytes) });
     const first = await server.ended(
       await server.submit({
         kind: 'transcription',
         model,
-        input: recording,
+        input: await recording(),
         priority: 'interactive',
       }),
     );
@@ -149,7 +149,7 @@ describe('plans of media jobs', () => {
       await server.submit({
         kind: 'transcription',
         model,
-        input: recording,
+        input: await recording(),
         priority: 'interactive',
       }),
     );

@@ -520,7 +520,14 @@ struct Spawned {
 pub const SERVE: crate::engines::Required = crate::engines::Required {
     program: None,
     help: &["serve", "--help"],
-    options: &["--host", "--port", "--no-ui", "--no-warmup", "--asr-model"],
+    options: &[
+        "--host",
+        "--port",
+        "--no-ui",
+        "--no-warmup",
+        "--max-upload-mb",
+        "--asr-model",
+    ],
 };
 
 /// Spawns `nemo-speech serve` for the weights, on the graphics device or
@@ -550,6 +557,8 @@ async fn spawn(
             &port.to_string(),
             "--no-ui",
             "--no-warmup",
+            "--max-upload-mb",
+            &UPLOAD_MIB.to_string(),
         ])
         .arg("--asr-model")
         .arg(weights)
@@ -617,22 +626,64 @@ pub fn speech_contexts(words: &[String]) -> serde_json::Value {
     serde_json::json!([{ "phrases": words, "boost": BOOST }])
 }
 
-/// The words of a whole mono 16-bit WAV, from the model's engine, which
-/// favours the hint words where the request names them.
+/// The largest request, in MiB, `serve` is started to take: the engine's
+/// own default.
+const UPLOAD_MIB: u64 = 512;
+
+/// What a request's form takes beside the sound it carries.
+const FORM_BYTES: u64 = 64 * 1024;
+
+/// The transcript of a whole mono 16-bit WAV from the model's engine, which
+/// favours the hint words where the request names them. The engine hears
+/// a recording whole where one request carries it, its own runner cutting
+/// what its model cannot attend to at once, and a longer one in parts the
+/// Server cuts at pauses; each part is a segment.
 pub async fn transcribe(
     state: &SharedState,
     model: &ModelRecord,
-    wav: Vec<u8>,
+    audio: &crate::uploads::Asset,
+    language: Option<&str>,
+    words: Option<&[String]>,
+) -> Result<crate::render::Made> {
+    let engine = state.residents.hold(state, model).await?;
+    let wav = crate::audio::wav(&audio.path)?;
+    let longest = (UPLOAD_MIB * 1024 * 1024 - FORM_BYTES) as f64 / f64::from(wav.rate * 2);
+    let source = audio.path.clone();
+    let parts = crate::audio::blocking(move || crate::audio::cut(&source, &wav, longest)).await?;
+    let dir = tempfile::Builder::new()
+        .prefix("hearthscale-audio-")
+        .tempdir()?;
+    let mut texts = Vec::with_capacity(parts.len());
+    for part in &parts {
+        let sound = if part.whole(&wav) {
+            audio.path.clone()
+        } else {
+            let (source, part, file) = (audio.path.clone(), *part, dir.path().join("part.wav"));
+            crate::audio::blocking(move || {
+                crate::audio::write_part(&source, &wav, &part, &file)?;
+                Ok(file)
+            })
+            .await?
+        };
+        texts.push(heard(state, &engine, &sound, language, words).await?);
+    }
+    Ok(crate::audio::transcript_of(&wav, &parts, texts))
+}
+
+/// The words of one WAV file, streamed from disk to the engine.
+async fn heard(
+    state: &SharedState,
+    engine: &Engine,
+    sound: &Path,
     language: Option<&str>,
     words: Option<&[String]>,
 ) -> Result<String> {
-    let engine = state.residents.hold(state, model).await?;
-    let mut form = reqwest::multipart::Form::new().part(
-        "file",
-        reqwest::multipart::Part::bytes(wav)
-            .file_name("sound.wav")
-            .mime_str("audio/wav")?,
-    );
+    let sound = reqwest::multipart::Part::file(sound)
+        .await
+        .context("reading the recording")?
+        .file_name("sound.wav")
+        .mime_str("audio/wav")?;
+    let mut form = reqwest::multipart::Form::new().part("file", sound);
     if let Some(language) = language.filter(|language| *language != "auto") {
         form = form.text("language", language.to_owned());
     }

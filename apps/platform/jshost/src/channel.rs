@@ -413,6 +413,39 @@ fn rumble_args(params: &Value) -> Result<Map<String, Value>, String> {
     ]))
 }
 
+/// Copies a file into the asset store as it reads it, once the disk and
+/// the owner's share of the assets' room hold its size, and answers the
+/// asset's id.
+fn import(
+    assets: &AssetStore,
+    file: &Path,
+    media_type: &str,
+    owner: &AssetOwner,
+    name: Option<&str>,
+) -> Result<String, String> {
+    use std::io::Read as _;
+    let mut source = std::fs::File::open(file).map_err(|e| node_words(&e, "open", file))?;
+    let size = source
+        .metadata()
+        .map_err(|e| node_words(&e, "stat", file))?
+        .len();
+    let mut arriving = assets.arrive(size, owner).map_err(|e| e.to_string())?;
+    let mut part = vec![0u8; 1 << 16];
+    loop {
+        let read = source
+            .read(&mut part)
+            .map_err(|e| node_words(&e, "read", file))?;
+        if read == 0 {
+            break;
+        }
+        arriving.write(&part[..read]).map_err(|e| e.to_string())?;
+    }
+    assets
+        .publish_arrived(arriving, media_type, owner, name)
+        .map(|asset| asset.id)
+        .map_err(|e| e.to_string())
+}
+
 fn app_owner(app: &str) -> AssetOwner {
     AssetOwner {
         kind: AssetOwnerKind::App,
@@ -655,21 +688,18 @@ impl Hosts {
             }
             "assets.import" => {
                 let target = self.mounted(running, &params, false)?;
-                let bytes = std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
                 let name = str_of(&params, "path")?
                     .rsplit(['/', '\\'])
                     .next()
                     .map(str::to_string);
-                let asset = deps
-                    .assets
-                    .publish(
-                        &bytes,
-                        str_of(&params, "mediaType")?,
-                        &app_owner(app),
-                        name.as_deref(),
-                    )
-                    .map_err(|e| e.to_string())?;
-                Ok(Value::String(asset.id))
+                let media_type = str_of(&params, "mediaType")?.to_string();
+                let (assets, owner) = (deps.assets.clone(), app_owner(app));
+                tokio::task::spawn_blocking(move || {
+                    import(&assets, &target, &media_type, &owner, name.as_deref())
+                })
+                .await
+                .map_err(|e| e.to_string())?
+                .map(Value::String)
             }
             "assets.release" => {
                 deps.assets

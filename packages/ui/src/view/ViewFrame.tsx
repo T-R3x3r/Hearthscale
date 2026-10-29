@@ -127,7 +127,7 @@ export interface ViewExtensions {
   selectFiles(options: { accept?: string[]; multiple: boolean }): Promise<OpenedFile[]>;
   /** Keeps bytes the view hands over as an asset of its conversation,
    *  else of its app; answers the asset's id. */
-  upload(file: { name: string; mediaType: string; blob: string }): Promise<string>;
+  upload(file: { name: string; mediaType: string; blob: Blob }): Promise<string>;
   /** Ends the view's completions, terminal streams and notifications. */
   close(): void;
 }
@@ -947,8 +947,8 @@ export function ViewFrame({
         }
         case 'hearthscale/ui/upload-file': {
           const { name, mediaType, blob } = params;
-          if (typeof name !== 'string' || typeof mediaType !== 'string' || typeof blob !== 'string')
-            throw new Error('the body is { name, mediaType, blob }');
+          if (typeof name !== 'string' || typeof mediaType !== 'string' || !(blob instanceof Blob))
+            throw new Error('the body is { name, mediaType, blob }, blob a Blob');
           return { asset: await served.upload({ name, mediaType, blob }) };
         }
         case 'hearthscale/ui/set-widget-state': {

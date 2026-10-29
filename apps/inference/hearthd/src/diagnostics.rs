@@ -325,8 +325,8 @@ pub async fn audit(mut req: Request, next: Next) -> Response {
                             crate::fail::fail(
                                 "invalid_request",
                                 format!(
-                                    "The request is larger than the Server takes: a file it carries holds at most {} MiB. Send a smaller file.",
-                                    crate::audio::MAX_AUDIO_BYTES / (1024 * 1024)
+                                    "The request is larger than the Server reads: its body holds at most {} MiB, and a job's files go first as uploads.",
+                                    crate::server::MAX_REQUEST_BYTES / (1024 * 1024)
                                 ),
                             ),
                         )

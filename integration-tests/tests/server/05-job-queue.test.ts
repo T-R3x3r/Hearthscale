@@ -1,17 +1,15 @@
 /**
  * The queue of media jobs: the graphics lane runs a job while the CPU lane
  * is busy and the CPU lane's next job waits its turn; a queued job and a
- * running job cancelled, an ended one not, an unknown one refused; on a
- * lane the interactive jobs run before the batch, each class in the order
- * it came; and the request limit, 25 MiB of audio, refused in words past
- * it and taken at it. A long speech job holds the CPU lane; where the
- * memory free now cannot hold it, the broker's refusal in words is the
- * outcome checked.
+ * running job cancelled, an ended one not, an unknown one refused; and on
+ * a lane the interactive jobs run before the batch, each class in the
+ * order it came. A long speech job holds the CPU lane; where the memory
+ * free now cannot hold it, the broker's refusal in words is the outcome
+ * checked.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  asset,
   errorOf,
   refusedForMemory,
   startServer,
@@ -20,7 +18,7 @@ import {
   type Frame,
   type Server,
 } from '../../lib/server.ts';
-import { png, tones, wav } from '../../lib/media.ts';
+import { png } from '../../lib/media.ts';
 import type { RenderState } from '../../../packages/contract/src/index.ts';
 
 /** Text as long as a speech job takes, which keeps the CPU lane busy. */
@@ -29,11 +27,6 @@ const LONG = (() => {
     'The keeper climbed the stairs of the lighthouse and lit the great lamp once more. ';
   return sentence.repeat(Math.floor(15_000 / sentence.length)).trim();
 })();
-const MiB = 1024 * 1024;
-/** A recording just past what one request carries: 25 MiB of audio and
- *  the room the rest of a request takes beside it, so the Server stops
- *  reading a few kilobytes short of its end. */
-const PAST = 25 * MiB + 51 * 1024;
 
 let server: Server;
 let cache: Cache;
@@ -87,7 +80,7 @@ describe('lanes and cancels', () => {
     const upscale = await server.submit({
       kind: 'upscale',
       model: cache.models.upscale,
-      input: { image: asset('image/png', png(32, 32)) },
+      input: { image: await server.upload('image/png', png(32, 32)) },
       priority: 'interactive',
     });
     const enlarged = await server.ended(upscale, 300_000);
@@ -186,48 +179,5 @@ describe('lanes and cancels', () => {
       order,
       'interactive jobs in their order, then the batch in theirs',
     );
-  });
-});
-
-describe('the request limit', () => {
-  test('a request past 25 MiB of audio is refused in words, and one of 25 MiB is taken', async (t) => {
-    const seconds = (bytes: number) => (bytes - 44) / 2 / 16000;
-    const over = wav(tones(seconds(PAST), 16000), 16000);
-    const refused = await server.raw('POST', '/control/renders', {
-      kind: 'transcription',
-      model: cache.models.transcription,
-      input: { audio: asset('audio/wav', over) },
-      priority: 'interactive',
-    });
-    assert.equal(refused.status, 413);
-    assert.deepEqual(errorOf(refused), {
-      code: 'invalid_request',
-      message:
-        'The request is larger than the Server takes: a file it carries holds at most 25 MiB. Send a smaller file.',
-    });
-
-    const form = new FormData();
-    form.set('model', cache.models.transcription);
-    const long = new Uint8Array(wav(tones(seconds(25 * MiB + 4096), 16000), 16000));
-    form.set('file', new Blob([long], { type: 'audio/wav' }), 'long.wav');
-    const route = await server.raw('POST', '/v1/audio/transcriptions', form);
-    assert.equal(route.status, 400);
-    assert.deepEqual(errorOf(route), { code: 'invalid_request', message: 'audio exceeds 25 MB' });
-
-    const at = wav(tones(seconds(25 * MiB), 16000), 16000);
-    assert.equal(at.length, 25 * MiB);
-    const taken = await server.raw('POST', '/control/renders', {
-      kind: 'transcription',
-      model: cache.models.transcription,
-      input: { audio: asset('audio/wav', at) },
-      priority: 'batch',
-    });
-    assert.equal(taken.status, 200, taken.text);
-    const { jobId } = taken.body as { jobId: string };
-    const cancel = await server.post<{ cancelled: boolean }>(`/control/renders/${jobId}/cancel`);
-    const end = await server.ended(jobId, 60_000);
-    if (refusedForMemory(t, end)) return;
-    assert.deepEqual(cancel, { cancelled: true });
-    assert.equal(end.state, 'cancelled');
   });
 });

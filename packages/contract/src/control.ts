@@ -176,17 +176,31 @@ export interface CatalogModel {
 /** A job kind a model runs: the JSON Schema (draft-07) of its input, every
  *  object of it closed. A property of `"format": "asset"`, alone or as the
  *  items of an array, names a file by its asset id on the app's side,
- *  `contentMediaType` saying what it takes; it reaches the Server as a
- *  `RenderAsset` in the same place. */
+ *  `contentMediaType` saying what it takes, and its `description` the
+ *  limits the model sets on it; it reaches the Server as a `RenderUpload`
+ *  in the same place. */
 export interface JobSpec {
   input: Record<string, unknown>;
 }
 
-/** An asset field's value in a render request: the file's media type and
- *  its bytes in base64. */
-export interface RenderAsset {
-  mediaType: string;
-  data: string;
+/** An asset field's value in a render request: an upload of the
+ *  requester's. */
+export interface RenderUpload {
+  upload: string;
+}
+
+/** `POST /control/uploads`: one file a render request will name, its bytes
+ *  the body, streamed, `Content-Type` its media type and `Content-Length`
+ *  its size, which the Server's free disk must hold before it keeps any.
+ *  An upload is its requester's alone. The job a render request queues
+ *  takes the uploads it names, and they go when that job ends; a render
+ *  request the Server refuses removes the uploads of the requester's it
+ *  names that no job reads; an upload no request names goes an hour after
+ *  it arrived, and every upload goes as the Server starts. */
+export interface UploadAccepted {
+  upload: string;
+  /** The bytes the Server holds. */
+  bytes: number;
 }
 
 /** The plan of a load or a media job against the memory as it stands, in
@@ -284,7 +298,7 @@ export type ControlEvent =
 
 /** `POST /control/renders`: one media job. `kind` names the adapter, and
  *  `input` must fit the schema the model lists for that kind in `jobs`,
- *  each asset field a `RenderAsset`; the Server refuses a misfit in words.
+ *  each asset field a `RenderUpload`; the Server refuses a misfit in words.
  *  An `interactive` job, one a person waits on, runs before every `batch`
  *  job of its lane; every job names its priority. */
 export interface RenderRequest {
@@ -356,7 +370,8 @@ export interface RenderOutput {
  *  `GET /control/renders/:jobId/outputs/:index`: an image job's
  *  `image-<n>.png` with `data.seeds`, `music.wav` (or `music-<n>.wav`
  *  where a model writes more than one), `speech.wav`, `transcript.txt`
- *  with `data.segments` where the runtime times them, a separation's
+ *  with `data.segments`, the runtime's own timed stretches or one for
+ *  each part the Server sent the recording in, a separation's
  *  `<stem>.wav` for each stem, an upscale's `image.png`, and a
  *  diarization's `data.turns` with no file. */
 export type RenderState =

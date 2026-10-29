@@ -17,10 +17,11 @@ import {
 import type {
   CatalogModel,
   RenderAccepted,
-  RenderAsset,
   RenderKind,
   RenderRequest,
   RenderState,
+  RenderUpload,
+  UploadAccepted,
 } from '@hearthscale/contract';
 import { post, readJson, request } from './daemon.ts';
 
@@ -342,11 +343,15 @@ export function ModelPreview({
         else if (kind === 'speech') jobInput = { text: input };
         else {
           if (!file) throw new Error(upscales ? 'Choose a picture.' : 'Choose a WAV audio file.');
-          const data = await readDataUrl(file, active.signal);
-          const asset: RenderAsset = {
-            mediaType: upscales ? file.type : 'audio/wav',
-            data: data.slice(data.indexOf(',') + 1),
-          };
+          const uploaded = await readJson<UploadAccepted>(
+            await call('/control/uploads', {
+              method: 'POST',
+              headers: { 'content-type': upscales ? file.type : 'audio/wav' },
+              body: file,
+              signal: active.signal,
+            }),
+          );
+          const asset: RenderUpload = { upload: uploaded.upload };
           jobInput = upscales ? { image: asset } : { audio: asset };
         }
         const request: RenderRequest = {

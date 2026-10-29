@@ -1,11 +1,15 @@
 //! Transcription, speech synthesis and diarization as jobs on the render
 //! queue: the speech, transcription and diarization adapters' inputs, and
-//! one whisper.cpp, sherpa-onnx or nemo-speech process per job, with the
-//! WAV in and out on disk in a folder that goes with the job. The OpenAI routes queue a job and answer
-//! its output once it ends; a music model answers the speech route too.
+//! the whisper.cpp, sherpa-onnx or nemo-speech process of each job, which
+//! reads the recording from its upload and writes in a folder that goes
+//! with the job. A recording of any length is heard whole where the engine
+//! holds it whole, and otherwise in parts the Server cuts at pauses. The
+//! OpenAI routes queue a job and answer its output once it ends; a music
+//! model answers the speech route too.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -19,7 +23,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::adapters::{asset, object, typed, Published};
-use crate::contract::Asset;
 use crate::engines::{self, EngineSpec};
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
@@ -28,14 +31,32 @@ use crate::model_settings::AudioConfig;
 use crate::render::{Input, Job, Made, Priority, TEXT};
 use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
+use crate::uploads::Asset;
 
+/// The largest WAV the OpenAI transcription route takes, OpenAI's own
+/// limit for it; a job reads an upload of any size.
 pub const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
 
 /// The longest text a speech request may carry, in bytes.
 pub const LONGEST_TEXT_BYTES: usize = 16000;
 
+/// How long speech of the longest text may take. A process that reads a
+/// recording runs with no deadline, since a recording has any length.
+const SPEECH_DEADLINE: Duration = Duration::from_secs(600);
+
 /// The lowest sample rate a WAV may have.
 const LOWEST_RATE: u32 = 8000;
+
+/// The recording a card's plan weighs a transcription or a diarization
+/// for: an hour, a long meeting.
+pub const PLANNED_SECONDS: u64 = 3600;
+
+/// The longest part sherpa-onnx's Whisper models hear: they read the first
+/// 29.5 seconds of a recording and drop the rest.
+const SHERPA_PART_SECONDS: f64 = 29.0;
+
+/// The most audio one sherpa-onnx run hears, its parts together: an hour.
+const SHERPA_RUN_SECONDS: f64 = 3600.0;
 
 /// The most bytes a text field of a transcription form holds.
 const FIELD_BYTES: usize = 1024;
@@ -45,18 +66,6 @@ const FIELD_BYTES: usize = 1024;
 /// it less one, keeping only the last tokens of a longer prompt; its
 /// tokenizer makes no more tokens of a text than the text has bytes.
 const WHISPER_PROMPT_BYTES: usize = 448 / 2 - 1;
-
-/// The longest audio a transcription request may carry, in seconds: the
-/// largest WAV at the lowest sample rate.
-pub fn longest_seconds() -> u64 {
-    (MAX_AUDIO_BYTES as u64) / 2 / u64::from(LOWEST_RATE)
-}
-
-/// The longest recording a separation request may carry, in seconds: the
-/// largest mono 16-bit WAV at the rate separation reads.
-pub fn longest_separation_seconds() -> u64 {
-    (MAX_AUDIO_BYTES as u64) / 2 / u64::from(crate::audiocpp::SEPARATION_RATE)
-}
 
 pub fn router() -> Router<SharedState> {
     Router::new()
@@ -205,7 +214,10 @@ pub fn transcription_input(model: &ModelRecord, _: &Published) -> Option<Value> 
     let mut properties = Map::new();
     properties.insert(
         "audio".into(),
-        asset("audio/wav", "A mono, 16-bit PCM WAV recording."),
+        asset(
+            "audio/wav",
+            "A mono, 16-bit PCM WAV recording of any length.",
+        ),
     );
     if !english_only(model) {
         properties.insert(
@@ -308,7 +320,7 @@ pub fn transcription_queue<'a>(
             requester,
             model,
             priority,
-            job.audio.bytes()?,
+            job.audio,
             job.language,
             job.words,
         )
@@ -328,6 +340,24 @@ pub fn transcriber(state: &SharedState, model_id: &str) -> Result<ModelRecord> {
     Ok(model)
 }
 
+/// Queues a transcription of WAV bytes a route holds, stored as an upload
+/// of the requester's that the job takes.
+pub async fn submit_transcription_of(
+    state: &SharedState,
+    requester: &str,
+    model_id: &str,
+    priority: Priority,
+    wav: &[u8],
+    language: Option<String>,
+    words: Option<Vec<String>>,
+) -> Result<String> {
+    let (taken, audio) = state.renders.uploads.store(requester, "audio/wav", wav)?;
+    let id =
+        submit_transcription(state, requester, model_id, priority, audio, language, words).await?;
+    state.renders.bind(&id, taken);
+    Ok(id)
+}
+
 /// Queues a transcription job under the model's saved settings, with the
 /// language the request names over them, and the hint words it names.
 pub async fn submit_transcription(
@@ -335,11 +365,11 @@ pub async fn submit_transcription(
     requester: &str,
     model_id: &str,
     priority: Priority,
-    wav: Vec<u8>,
+    audio: Asset,
     language: Option<String>,
     words: Option<Vec<String>>,
 ) -> Result<String> {
-    let seconds = validate_wav(&wav).map_err(|e| invalid(e.to_string()))?;
+    let seconds = validate_wav(&audio.path).map_err(|e| invalid(e.to_string()))?;
     let _plan = state.residency.lock().await;
     let model = transcriber(state, model_id)?;
     if let Some(words) = &words {
@@ -350,14 +380,20 @@ pub async fn submit_transcription(
         config.language = Some(language);
     }
     config.validate()?;
+    let held = if model.engine == "sherpa-onnx" {
+        seconds.min(SHERPA_RUN_SECONDS)
+    } else {
+        seconds
+    };
     let seconds = seconds.round() as u64;
     state.renders.submit(Job::new(
         requester,
         model.id,
         format!("{}:{:02} of audio", seconds / 60, seconds % 60),
         Input::Transcription {
-            wav,
+            audio,
             seconds,
+            held: held.round() as u64,
             config,
             words,
         },
@@ -365,16 +401,23 @@ pub async fn submit_transcription(
     ))
 }
 
-/// The input of a diarization job on a model nemo-speech diarizes with.
+/// The input of a diarization job on a model nemo-speech diarizes with,
+/// with the speakers its weights tell apart.
 pub fn diarization_input(model: &ModelRecord, _: &Published) -> Option<Value> {
     if model.role != "diarization" || model.engine != "nemo-speech" {
         return None;
     }
+    let speakers = library::asset_path(model, "weights")
+        .and_then(|weights| crate::gguf::inspect(&weights).ok())
+        .and_then(|info| info.speakers);
+    let description = match speakers {
+        Some(speakers) => format!(
+            "A mono, 16-bit PCM WAV recording of any length, in which the model tells up to {speakers} speakers apart."
+        ),
+        None => "A mono, 16-bit PCM WAV recording of any length.".to_owned(),
+    };
     let mut properties = Map::new();
-    properties.insert(
-        "audio".into(),
-        asset("audio/wav", "A mono, 16-bit PCM WAV recording."),
-    );
+    properties.insert("audio".into(), asset("audio/wav", &description));
     Some(object(properties, &["audio"], Map::new()))
 }
 
@@ -394,8 +437,7 @@ pub fn diarization_queue<'a>(
 ) -> BoxFuture<'a, Result<String>> {
     Box::pin(async move {
         let job: DiarizationJob = typed(input)?;
-        let wav = job.audio.bytes()?;
-        let seconds = validate_wav(&wav).map_err(|e| invalid(e.to_string()))?;
+        let seconds = validate_wav(&job.audio.path).map_err(|e| invalid(e.to_string()))?;
         let _plan = state.residency.lock().await;
         let model = usable(state, model, "diarization")?;
         let seconds = seconds.round() as u64;
@@ -403,7 +445,10 @@ pub fn diarization_queue<'a>(
             requester,
             model.id,
             format!("{}:{:02} of audio", seconds / 60, seconds % 60),
-            Input::Diarization { wav, seconds },
+            Input::Diarization {
+                audio: job.audio,
+                seconds,
+            },
             priority,
         ))
     })
@@ -425,32 +470,31 @@ pub const DIARIZE: crate::engines::Required = crate::engines::Required {
     options: &["--model", "--format", "--device", "--output"],
 };
 
-/// Runs a diarization job: one `nemo-speech diarize` of the recording on
-/// the CPU, its speaker turns the job's data, with the most memory it
-/// held.
+/// Runs a diarization job: one `nemo-speech diarize` of the whole
+/// recording on the CPU, its speaker turns the job's data, with the most
+/// memory it held. The engine's streaming pass, its default, keeps each
+/// speaker's identity across a recording of any length.
 pub async fn diarize(
     state: &SharedState,
     id: &str,
     model_id: &str,
-    wav: Vec<u8>,
+    audio: Asset,
     ceiling: crate::job::Ceiling,
 ) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
         .prefix("hearthscale-diarization-")
         .tempdir()?;
-    let input = dir.path().join("input.wav");
-    std::fs::write(&input, wav)?;
     let written = dir.path().join("turns.json");
     let mut command = audio_command(&engines::binary(&spec));
     command
         .arg("diarize")
-        .arg(&input)
+        .arg(&audio.path)
         .arg("--model")
         .arg(required_asset(&model, "weights")?)
         .args(["--format", "json", "--device", "cpu", "--output"])
         .arg(&written);
-    let output = execute(state, id, &model.engine, command, ceiling, |_| None).await?;
+    let output = execute(state, id, &model.engine, command, None, ceiling, |_| None).await?;
     #[derive(Deserialize)]
     struct Written {
         segments: Vec<Turn>,
@@ -536,12 +580,12 @@ async fn transcription(
     let audio = audio.ok_or_else(|| invalid("a WAV file is required"))?;
     let model_id = model_id.ok_or_else(|| invalid("model is required"))?;
     let (principal, kind) = principal_of(&peer);
-    let id = submit_transcription(
+    let id = submit_transcription_of(
         state,
         principal,
         &model_id,
         Priority::Interactive,
-        audio.to_vec(),
+        &audio,
         language,
         None,
     )
@@ -686,12 +730,217 @@ pub struct Segment {
     text: String,
 }
 
-/// A transcript as a job's output, with its timed segments where the
-/// runtime gives them.
-pub fn transcript(text: &str, segments: Option<Vec<Segment>>) -> Made {
+/// A transcript as a job's output, with its timed segments.
+pub fn transcript(text: &str, segments: Vec<Segment>) -> Made {
     Made {
-        data: segments.map(|segments| json!({ "segments": segments })),
+        data: Some(json!({ "segments": segments })),
         ..Made::one("transcript.txt", TEXT, text.as_bytes().to_vec())
+    }
+}
+
+/// A stretch of a recording one engine hears at once, in samples from the
+/// recording's start, and whether it starts inside the part before it.
+#[derive(Clone, Copy)]
+pub struct Part {
+    start: u64,
+    end: u64,
+    overlaps: bool,
+}
+
+impl Part {
+    /// Whether the part is the whole recording, which the engine then hears
+    /// from its upload.
+    pub fn whole(&self, wav: &Wav) -> bool {
+        self.start == 0 && self.end == wav.data / 2
+    }
+}
+
+/// How far before a part's longest end its cut looks for a pause, in
+/// seconds.
+const PAUSE_SEEK_SECONDS: f64 = 10.0;
+
+/// The frames of 20 ms a pause a part is cut in spans: 200 ms.
+const PAUSE_FRAMES: usize = 10;
+
+/// What a part repeats of the part before it where its cut finds no
+/// pause, in seconds.
+const OVERLAP_SECONDS: f64 = 1.0;
+
+/// The loudness of each stretch of `frame` samples of a mono 16-bit
+/// recording, read from its file.
+fn levels(path: &Path, wav: &Wav, frame: u64) -> Result<Vec<f32>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::io::BufReader::new(std::fs::File::open(path)?);
+    file.seek(SeekFrom::Start(wav.offset))?;
+    let mut left = wav.data;
+    let mut bytes = vec![0u8; usize::try_from(frame * 2)?];
+    let mut samples = Vec::with_capacity(bytes.len() / 2);
+    let mut levels = Vec::with_capacity(usize::try_from(wav.data / (frame * 2) + 1)?);
+    while left > 0 {
+        let take = usize::try_from((frame * 2).min(left))?;
+        file.read_exact(&mut bytes[..take])?;
+        left -= take as u64;
+        samples.clear();
+        samples.extend(
+            bytes[..take]
+                .chunks_exact(2)
+                .map(|pair| i16::from_le_bytes([pair[0], pair[1]])),
+        );
+        levels.push(crate::streams::loudness(&samples) as f32);
+    }
+    Ok(levels)
+}
+
+/// Cuts a mono 16-bit recording into parts of at most `longest` seconds,
+/// the whole recording where it is no longer. A part ends in the middle of
+/// the quietest 200 ms of the ten seconds before its longest end; where
+/// that stretch is louder than a pause, the next part starts a second
+/// before the cut, so a word cut in two is heard whole in one of them. A
+/// part with no voice in it is left out.
+pub fn cut(path: &Path, wav: &Wav, longest: f64) -> Result<Vec<Part>> {
+    let samples = wav.data / 2;
+    if wav.seconds() <= longest {
+        return Ok(vec![Part {
+            start: 0,
+            end: samples,
+            overlaps: false,
+        }]);
+    }
+    let frame = u64::from(wav.rate / 50).max(1);
+    let levels = levels(path, wav, frame)?;
+    let per_second = f64::from(wav.rate) / frame as f64;
+    let frames = |seconds: f64| (seconds * per_second) as usize;
+    let (longest, seek, overlap) = (
+        frames(longest),
+        frames(PAUSE_SEEK_SECONDS),
+        frames(OVERLAP_SECONDS),
+    );
+    let voiced = |from: usize, to: usize| {
+        levels[from..to]
+            .iter()
+            .any(|level| f64::from(*level) > crate::streams::VOICE_DBFS)
+    };
+    let loudest = |at: usize| {
+        levels[at..at + PAUSE_FRAMES]
+            .iter()
+            .copied()
+            .fold(f32::MIN, f32::max)
+    };
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut overlaps = false;
+    while start < levels.len() {
+        let limit = start + longest;
+        if limit >= levels.len() {
+            if voiced(start, levels.len()) {
+                parts.push(Part {
+                    start: start as u64 * frame,
+                    end: samples,
+                    overlaps,
+                });
+            }
+            break;
+        }
+        let from = limit.saturating_sub(seek).max(start + PAUSE_FRAMES);
+        let (at, level) = (from..=limit - PAUSE_FRAMES)
+            .map(|at| (at, loudest(at)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .expect("the stretch before a part's end holds a pause's length");
+        let end = at + PAUSE_FRAMES / 2;
+        if voiced(start, end) {
+            parts.push(Part {
+                start: start as u64 * frame,
+                end: end as u64 * frame,
+                overlaps,
+            });
+        }
+        let paused = f64::from(level) <= crate::streams::VOICE_DBFS;
+        overlaps = !paused;
+        start = if paused { end } else { end - overlap };
+    }
+    Ok(parts)
+}
+
+/// Writes a part of a mono 16-bit recording as a WAV file of its own.
+pub fn write_part(path: &Path, wav: &Wav, part: &Part, to: &Path) -> Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let mut from = std::fs::File::open(path)?;
+    from.seek(SeekFrom::Start(wav.offset + part.start * 2))?;
+    let bytes = (part.end - part.start) * 2;
+    let mut out = std::io::BufWriter::new(std::fs::File::create(to)?);
+    out.write_all(&wav_header(wav.rate, u32::try_from(bytes)?))?;
+    std::io::copy(&mut from.take(bytes), &mut out)?;
+    out.flush()?;
+    Ok(())
+}
+
+/// A word as two parts' texts are matched on: its letters and digits, in
+/// lower case.
+fn plain(word: &str) -> String {
+    word.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The most words a part's text repeats of the part before it: what one
+/// second of speech holds, with room.
+const SEAM_WORDS: usize = 8;
+
+/// The words of a part that starts inside the part before it, less those
+/// it repeats of that part's last words.
+fn after_seam(before: &str, text: &str) -> String {
+    let last: Vec<String> = before.split_whitespace().map(plain).collect();
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let first: Vec<String> = words.iter().map(|word| plain(word)).collect();
+    let repeated = (1..=SEAM_WORDS.min(last.len()).min(first.len()))
+        .rev()
+        .find(|&n| last[last.len() - n..] == first[..n])
+        .unwrap_or(0);
+    words[repeated..].join(" ")
+}
+
+/// The transcript of a recording heard in parts: the parts' texts one
+/// after another, each part a segment.
+pub fn transcript_of(wav: &Wav, parts: &[Part], texts: Vec<String>) -> Made {
+    let seconds = |sample: u64| sample as f64 / f64::from(wav.rate);
+    let mut segments: Vec<Segment> = Vec::with_capacity(parts.len());
+    for (part, text) in parts.iter().zip(texts) {
+        let text = text.trim();
+        let text = match segments.last() {
+            Some(before) if part.overlaps => after_seam(&before.text, text),
+            _ => text.to_owned(),
+        };
+        segments.push(Segment {
+            start: seconds(part.start),
+            end: seconds(part.end),
+            text,
+        });
+    }
+    let text = segments
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    transcript(&text, segments)
+}
+
+/// Runs file work on a blocking thread.
+pub(crate) async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .context("audio worker failed")?
+}
+
+/// The most of each memory either of two runs held.
+fn most(a: Peak, b: Peak) -> Peak {
+    Peak {
+        graphics_mib: a.graphics_mib.max(b.graphics_mib),
+        resident_mib: a.resident_mib.max(b.resident_mib),
+        commit_mib: a.commit_mib.max(b.commit_mib),
     }
 }
 
@@ -751,15 +1000,17 @@ pub const SHERPA_TRANSCRIBE: crate::engines::Required = crate::engines::Required
 };
 
 /// Runs a transcription job and answers the transcript, with the most
-/// memory the runtime held. whisper.cpp reports the share of the audio it
-/// has passed and times its segments; sherpa-onnx reports nothing before
-/// it ends. Hint words reach whisper.cpp, the one job engine that takes
-/// them.
+/// memory the runtime held. whisper.cpp hears the whole recording, reports
+/// the share of it it has passed and times its segments. sherpa-onnx's
+/// Whisper models hear at most 29.5 seconds, so the recording reaches them
+/// in parts cut at pauses, an hour of parts to a run, each part a segment,
+/// and the share of the runs done is the job's progress. Hint words reach
+/// whisper.cpp, the one job engine that takes them.
 pub async fn transcribe(
     state: &SharedState,
     id: &str,
     model_id: &str,
-    wav: Vec<u8>,
+    audio: Asset,
     config: AudioConfig,
     words: Option<Vec<String>>,
     ceiling: crate::job::Ceiling,
@@ -768,30 +1019,17 @@ pub async fn transcribe(
     let dir = tempfile::Builder::new()
         .prefix("hearthscale-audio-")
         .tempdir()?;
-    let input = dir.path().join("input.wav");
-    std::fs::write(&input, wav)?;
-    let output_path = dir.path().join("transcript");
-    let mut command;
-    let progress: fn(&str) -> Option<f64>;
     match model.engine.as_str() {
         "whisper.cpp" => {
+            let output_path = dir.path().join("transcript");
             let mut arguments = vec![
                 "-m".to_owned(),
                 required_asset(&model, "weights")?.display().to_string(),
+                "-f".to_owned(),
+                audio.path.display().to_string(),
             ];
-            arguments.extend(
-                [
-                    "-f",
-                    "input.wav",
-                    "-otxt",
-                    "-oj",
-                    "-of",
-                    "transcript",
-                    "-ng",
-                    "-pp",
-                ]
-                .map(str::to_owned),
-            );
+            arguments
+                .extend(["-otxt", "-oj", "-of", "transcript", "-ng", "-pp"].map(str::to_owned));
             if let Some(threads) = config.threads {
                 arguments.extend(["-t".to_owned(), threads.to_string()]);
             }
@@ -818,71 +1056,152 @@ pub async fn transcribe(
             // on Windows and its own strings as UTF-8, so its arguments go
             // in a response file of UTF-8 lines, read from the job's folder.
             std::fs::write(dir.path().join("arguments.txt"), arguments.join("\n"))?;
-            command = audio_command(&engines::companion_binary(&spec, "whisper-cli"));
+            let mut command = audio_command(&engines::companion_binary(&spec, "whisper-cli"));
             command.current_dir(dir.path()).arg("@arguments.txt");
-            progress = whisper_progress;
+            let output = execute(
+                state,
+                id,
+                &model.engine,
+                command,
+                None,
+                ceiling,
+                whisper_progress,
+            )
+            .await?;
+            // whisper-cli exits 0 with no transcript when it refuses an
+            // argument, and says why in one stderr line among its usage text.
+            let Ok(text) = std::fs::read_to_string(output_path.with_extension("txt")) else {
+                return Err(fail(
+                    "engine_failed",
+                    format!(
+                        "whisper.cpp wrote no transcript: {}",
+                        crate::diagnostics::reason(&output.stderr)
+                    ),
+                ));
+            };
+            let segments = whisper_segments(&output_path.with_extension("json"))?;
+            Ok((transcript(text.trim(), segments), output.peak))
         }
         "sherpa-onnx" => {
-            command = audio_command(&engines::companion_binary(&spec, "sherpa-onnx-offline"));
-            for (part, flag) in [
-                ("encoder", "--whisper-encoder"),
-                ("decoder", "--whisper-decoder"),
-                ("tokens", "--tokens"),
-            ] {
+            let wav = wav(&audio.path)?;
+            let source = audio.path.clone();
+            let parts = blocking(move || cut(&source, &wav, SHERPA_PART_SECONDS)).await?;
+            let mut runs: Vec<&[Part]> = Vec::new();
+            let mut first = 0;
+            let mut heard = 0.0;
+            for (at, part) in parts.iter().enumerate() {
+                let length = (part.end - part.start) as f64 / f64::from(wav.rate);
+                if at > first && heard + length > SHERPA_RUN_SECONDS {
+                    runs.push(&parts[first..at]);
+                    first = at;
+                    heard = 0.0;
+                }
+                heard += length;
+            }
+            if first < parts.len() {
+                runs.push(&parts[first..]);
+            }
+            let mut texts = Vec::with_capacity(parts.len());
+            let mut peak = Peak::default();
+            for (done, run) in runs.iter().enumerate() {
+                let mut command =
+                    audio_command(&engines::companion_binary(&spec, "sherpa-onnx-offline"));
+                for (part, flag) in [
+                    ("encoder", "--whisper-encoder"),
+                    ("decoder", "--whisper-decoder"),
+                    ("tokens", "--tokens"),
+                ] {
+                    command.arg(format!(
+                        "{flag}={}",
+                        required_asset(&model, part)?.display()
+                    ));
+                }
+                command.arg("--provider=cpu");
+                if let Some(threads) = config.threads {
+                    command.arg(format!("--num-threads={threads}"));
+                }
+                if let Some(language) = &config.language {
+                    if language != "auto" {
+                        command.arg(format!("--whisper-language={language}"));
+                    }
+                }
                 command.arg(format!(
-                    "{flag}={}",
-                    required_asset(&model, part)?.display()
+                    "--whisper-task={}",
+                    if config.translate == Some(true) {
+                        "translate"
+                    } else {
+                        "transcribe"
+                    }
                 ));
-            }
-            command.arg("--provider=cpu");
-            if let Some(threads) = config.threads {
-                command.arg(format!("--num-threads={threads}"));
-            }
-            if let Some(language) = &config.language {
-                if language != "auto" {
-                    command.arg(format!("--whisper-language={language}"));
+                let written: Vec<PathBuf> = (0..run.len())
+                    .map(|index| dir.path().join(format!("part-{index:04}.wav")))
+                    .collect();
+                command.arg("--").args(&written);
+                let (source, pieces, files) = (audio.path.clone(), run.to_vec(), written.clone());
+                blocking(move || {
+                    for (part, file) in pieces.iter().zip(&files) {
+                        write_part(&source, &wav, part, file)?;
+                    }
+                    Ok(())
+                })
+                .await?;
+                // Each part's result is one JSON line on stdout, and an
+                // hour of parts writes more of them than the kept tail of
+                // the output holds, so the lines are kept as they come.
+                let lines = Arc::new(Mutex::new(Vec::new()));
+                let kept = lines.clone();
+                let output = execute(
+                    state,
+                    id,
+                    &model.engine,
+                    command,
+                    None,
+                    ceiling.clone(),
+                    move |line| {
+                        if line.trim_start().starts_with('{') {
+                            kept.lock().unwrap().push(line.to_owned());
+                        }
+                        None
+                    },
+                )
+                .await?;
+                for file in written {
+                    std::fs::remove_file(file)?;
+                }
+                let lines = std::mem::take(&mut *lines.lock().unwrap());
+                let results: Vec<Value> = lines
+                    .iter()
+                    .map(|line| serde_json::from_str(line))
+                    .collect::<std::result::Result<_, _>>()
+                    .context("transcription runtime did not return JSON")?;
+                anyhow::ensure!(
+                    results.len() == run.len(),
+                    "sherpa-onnx answered {} of {} parts",
+                    results.len(),
+                    run.len()
+                );
+                for result in results {
+                    texts.push(
+                        result["text"]
+                            .as_str()
+                            .context("transcription runtime returned no text")?
+                            .to_owned(),
+                    );
+                }
+                peak = most(peak, output.peak);
+                if runs.len() > 1 {
+                    state
+                        .renders
+                        .progress(state, id, (done + 1) as f64 / runs.len() as f64);
                 }
             }
-            command.arg(format!(
-                "--whisper-task={}",
-                if config.translate == Some(true) {
-                    "translate"
-                } else {
-                    "transcribe"
-                }
-            ));
-            command.arg("--").arg(&input);
-            progress = |_| None;
+            Ok((transcript_of(&wav, &parts, texts), peak))
         }
-        engine => {
-            return Err(fail(
-                "engine_absent",
-                format!("{engine} has no transcription adapter"),
-            ))
-        }
+        engine => Err(fail(
+            "engine_absent",
+            format!("{engine} has no transcription adapter"),
+        )),
     }
-    let output = execute(state, id, &model.engine, command, ceiling, progress).await?;
-    if model.engine == "whisper.cpp" {
-        // whisper-cli exits 0 with no transcript when it refuses an
-        // argument, and says why in one stderr line among its usage text.
-        let Ok(text) = std::fs::read_to_string(output_path.with_extension("txt")) else {
-            return Err(fail(
-                "engine_failed",
-                format!(
-                    "whisper.cpp wrote no transcript: {}",
-                    crate::diagnostics::reason(&output.stderr)
-                ),
-            ));
-        };
-        let segments = whisper_segments(&output_path.with_extension("json"))?;
-        return Ok((transcript(text.trim(), Some(segments)), output.peak));
-    }
-    let result: serde_json::Value = serde_json::from_str(output.stdout.trim())
-        .context("transcription runtime did not return JSON")?;
-    let text = result["text"]
-        .as_str()
-        .context("transcription runtime returned no text")?;
-    Ok((transcript(text, None), output.peak))
 }
 
 /// The options `speak` puts on sherpa-onnx's text-to-speech program for a
@@ -986,7 +1305,16 @@ pub async fn speak(
         .arg(format!("--output-filename={}", output_path.display()))
         .arg("--")
         .arg(text);
-    let output = execute(state, id, &model.engine, command, ceiling, speech_progress).await?;
+    let output = execute(
+        state,
+        id,
+        &model.engine,
+        command,
+        Some(SPEECH_DEADLINE),
+        ceiling,
+        speech_progress,
+    )
+    .await?;
     let wav = std::fs::read(&output_path).context("speech runtime produced no WAV")?;
     anyhow::ensure!(
         wav.len() >= 44 && wav.starts_with(b"RIFF"),
@@ -1026,7 +1354,8 @@ fn required_asset(model: &ModelRecord, part: &str) -> Result<PathBuf> {
         .with_context(|| format!("{} requires a {part} asset", model.id))
 }
 
-/// What a WAV file's format chunk states, and the bytes of its audio.
+/// What a WAV file's format chunk states, and where its audio lies.
+#[derive(Clone, Copy)]
 pub struct Wav {
     pub format: u16,
     pub channels: u16,
@@ -1034,7 +1363,10 @@ pub struct Wav {
     pub rate: u32,
     byte_rate: u32,
     block_align: u16,
-    data: usize,
+    /// Where the audio chunk's bytes start in the file.
+    offset: u64,
+    /// The audio chunk's bytes.
+    data: u64,
 }
 
 impl Wav {
@@ -1044,31 +1376,39 @@ impl Wav {
     }
 }
 
-/// Reads a RIFF WAVE file's one format chunk and one audio chunk.
-pub fn wav(bytes: &[u8]) -> Result<Wav> {
+/// Reads a RIFF WAVE file's one format chunk and one audio chunk from their
+/// headers, leaving its audio on disk.
+pub fn wav(path: &Path) -> Result<Wav> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    let length = file.metadata()?.len();
+    let mut head = [0u8; 12];
     anyhow::ensure!(
-        bytes.len() >= 44 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE",
+        length >= 44
+            && file.read_exact(&mut head).is_ok()
+            && &head[..4] == b"RIFF"
+            && &head[8..12] == b"WAVE",
         "upload a WAV file"
     );
-    let mut offset = 12;
+    let mut offset = 12u64;
     let mut format = None;
     let mut data = None;
-    while offset + 8 <= bytes.len() {
-        let size = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into()?) as usize;
+    while offset + 8 <= length {
+        let mut chunk = [0u8; 8];
+        file.seek(SeekFrom::Start(offset))?;
+        file.read_exact(&mut chunk)?;
+        let size = u64::from(u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
         let start = offset + 8;
-        let end = start.checked_add(size).context("invalid WAV chunk size")?;
-        anyhow::ensure!(end <= bytes.len(), "truncated WAV file");
-        if &bytes[offset..offset + 4] == b"fmt " {
+        let end = start + size;
+        anyhow::ensure!(end <= length, "truncated WAV file");
+        if &chunk[..4] == b"fmt " {
             anyhow::ensure!(format.is_none(), "WAV file has multiple format chunks");
             anyhow::ensure!(size >= 16, "invalid WAV format");
-            let field = |at: usize| u16::from_le_bytes([bytes[start + at], bytes[start + at + 1]]);
+            let mut fields = [0u8; 16];
+            file.read_exact(&mut fields)?;
+            let field = |at: usize| u16::from_le_bytes([fields[at], fields[at + 1]]);
             let wide = |at: usize| {
-                u32::from_le_bytes([
-                    bytes[start + at],
-                    bytes[start + at + 1],
-                    bytes[start + at + 2],
-                    bytes[start + at + 3],
-                ])
+                u32::from_le_bytes([fields[at], fields[at + 1], fields[at + 2], fields[at + 3]])
             };
             let found = Wav {
                 format: field(0),
@@ -1077,6 +1417,7 @@ pub fn wav(bytes: &[u8]) -> Result<Wav> {
                 byte_rate: wide(8),
                 block_align: field(12),
                 bits: field(14),
+                offset: 0,
                 data: 0,
             };
             anyhow::ensure!(
@@ -1088,28 +1429,32 @@ pub fn wav(bytes: &[u8]) -> Result<Wav> {
             );
             format = Some(found);
         }
-        if &bytes[offset..offset + 4] == b"data" {
+        if &chunk[..4] == b"data" {
             anyhow::ensure!(
                 data.is_none() && size > 0,
                 "WAV file has an invalid audio data chunk"
             );
-            data = Some(size);
+            data = Some((start, size));
         }
         offset = end + (size % 2);
     }
-    let (Some(format), Some(data)) = (format, data) else {
+    let (Some(format), Some((offset, data))) = (format, data) else {
         anyhow::bail!("WAV file has no audio");
     };
     anyhow::ensure!(
-        data.is_multiple_of(usize::from(format.block_align)),
+        data.is_multiple_of(u64::from(format.block_align)),
         "WAV file has an invalid audio data chunk"
     );
-    Ok(Wav { data, ..format })
+    Ok(Wav {
+        offset,
+        data,
+        ..format
+    })
 }
 
 /// Checks a mono, 16-bit PCM WAV file and answers its length in seconds.
-fn validate_wav(bytes: &[u8]) -> Result<f64> {
-    let wav = wav(bytes)?;
+fn validate_wav(path: &Path) -> Result<f64> {
+    let wav = wav(path)?;
     anyhow::ensure!(
         wav.format == 1 && wav.channels == 1 && wav.bits == 16,
         "upload a mono, 16-bit PCM WAV file"
@@ -1121,6 +1466,24 @@ fn validate_wav(bytes: &[u8]) -> Result<f64> {
     Ok(wav.seconds())
 }
 
+/// The header of a mono, 16-bit PCM WAV file of `bytes` of audio.
+pub fn wav_header(rate: u32, bytes: u32) -> [u8; 44] {
+    let mut header = [0u8; 44];
+    header[..4].copy_from_slice(b"RIFF");
+    header[4..8].copy_from_slice(&(36 + bytes).to_le_bytes());
+    header[8..16].copy_from_slice(b"WAVEfmt ");
+    header[16..20].copy_from_slice(&16u32.to_le_bytes());
+    header[20..22].copy_from_slice(&1u16.to_le_bytes());
+    header[22..24].copy_from_slice(&1u16.to_le_bytes());
+    header[24..28].copy_from_slice(&rate.to_le_bytes());
+    header[28..32].copy_from_slice(&(rate * 2).to_le_bytes());
+    header[32..34].copy_from_slice(&2u16.to_le_bytes());
+    header[34..36].copy_from_slice(&16u16.to_le_bytes());
+    header[36..40].copy_from_slice(b"data");
+    header[40..44].copy_from_slice(&bytes.to_le_bytes());
+    header
+}
+
 fn audio_command(binary: &Path) -> Command {
     let mut command = Command::new(binary);
     if let Some(directory) = binary.parent() {
@@ -1130,15 +1493,17 @@ fn audio_command(binary: &Path) -> Command {
 }
 
 /// Runs the job's process to its end on a blocking thread, under the job's
-/// cancel, a ten-minute deadline and its memory ceiling, and reports each
-/// fraction `progress` reads off a line of its output.
+/// cancel, the deadline where one is given and its memory ceiling, and
+/// reports each fraction `progress` reads off a line of its output, which
+/// sees every line.
 async fn execute(
     state: &SharedState,
     id: &str,
     engine: &str,
     command: Command,
+    deadline: Option<Duration>,
     ceiling: crate::job::Ceiling,
-    progress: fn(&str) -> Option<f64>,
+    progress: impl Fn(&str) -> Option<f64> + Send + Sync + 'static,
 ) -> Result<crate::job::Output> {
     let state = state.clone();
     let id = id.to_owned();
@@ -1147,7 +1512,7 @@ async fn execute(
         crate::job::run(
             &engine,
             command,
-            Some(Duration::from_secs(600)),
+            deadline,
             ceiling,
             || state.renders.cancelled(&id),
             |line| {

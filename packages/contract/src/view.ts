@@ -489,12 +489,12 @@ export interface ViewHostMethods {
     params: { accept?: string[]; multiple?: boolean };
     result: { files: OpenedFile[] };
   };
-  /** Stores `blob`, base64 of at most 64 MiB, as an
-   *  asset of the conversation the view belongs to, else of its app; the
-   *  view reads it back as `hearthscale-asset://<asset>` and hands `asset`
-   *  to its tools. */
+  /** Stores `blob`'s bytes as an asset of the conversation the view
+   *  belongs to, else of its app, streamed as they are read and held to
+   *  the room the disk gives the assets; the view reads it back as
+   *  `hearthscale-asset://<asset>` and hands `asset` to its tools. */
   'hearthscale/ui/upload-file': {
-    params: { name: string; mediaType: string; blob: string };
+    params: { name: string; mediaType: string; blob: Blob };
     result: { asset: string };
   };
   'openai/resources/write': { params: ResourceWrite; result: ResourceWriteResult };

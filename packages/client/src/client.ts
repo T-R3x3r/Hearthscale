@@ -668,7 +668,7 @@ export interface Client {
      *  became. */
     upload(
       instance: string,
-      file: { name: string; mediaType: string; blob: string },
+      file: { name: string; mediaType: string; blob: Blob },
     ): Promise<{ asset: string }>;
   };
   mentions: {
@@ -1125,7 +1125,13 @@ export function connect(
       chips: () => call('GET', '/views/context'),
       removeChip: (id) => act('DELETE', `/views/context/${encodeURIComponent(id)}`),
       message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
-      upload: (instance, file) => call('POST', '/views/assets', { instance, ...file }),
+      upload: async (instance, file) => {
+        const path = `/views/assets${query({ instance, name: file.name })}`;
+        const bytes = new Uint8Array(await file.blob.arrayBuffer());
+        const answer = await transport.upload(path, bytes, file.mediaType);
+        checkAnswer(answer, path);
+        return answer.body as { asset: string };
+      },
     },
     mentions: {
       search: (query) => call('GET', `/mentions?q=${encodeURIComponent(query)}`),

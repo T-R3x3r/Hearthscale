@@ -169,11 +169,9 @@ person's decision or on a step outside the repository.
   its card; an app's request to keep its card's model loaded is not built.
 - **Streaming speech.** Transcription streams on the Server; speech that
   streams audio out while its text comes in is not built.
-- **whisper.cpp and sherpa-onnx on the graphics card, long audio and
-  speakers.**
-  whisper.cpp and sherpa-onnx ship CPU builds only, a transcription job
-  takes at most 25 MiB of WAV audio, which the Server does not cut up, and
-  nothing tells the speakers apart.
+- **whisper.cpp and sherpa-onnx on the graphics card, and speakers in a
+  transcript.** whisper.cpp and sherpa-onnx ship CPU builds only, and a
+  transcript names no speakers.
 - **Live transcription beyond NeMo-Speech.cpp's streaming models.** A
   sherpa-onnx WebSocket server listens on every network address with no
   key, so sherpa-onnx models transcribe as jobs; a model that hears whole
@@ -265,8 +263,6 @@ person's decision or on a step outside the repository.
 - **Separation at other sample rates.** A separation job takes a 44.1 kHz
   WAV only, so the 16 kHz speech separators audio.cpp runs, such as
   MossFormer2 and TF-GridNet, are refused.
-- **Longer recordings in one job.** The 25 MiB request limit allows about
-  2.5 minutes of 44.1 kHz stereo, shorter than most songs to separate.
 
 ## Client and design system
 

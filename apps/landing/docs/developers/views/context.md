@@ -159,10 +159,10 @@ For a streamed completion with the full request, call `hearthscale/models/comple
 
 ## Save, pick and upload files {#files-the-view-hands-over-and-files-it-asks-for}
 
-| Request                       | What it does                                                                                                                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ui/download-file`            | Saves the bytes the view sends, as an embedded resource, where the user picks in the system's save dialog. Needs a click.                                                    |
-| `hearthscale/ui/select-files` | Lets the user pick files in the system's dialog, at every level. Filter by extension (`.png`), media type (`image/png`) or family (`image/*`). Needs a click.                |
-| `hearthscale/ui/upload-file`  | Stores up to 64 MiB of bytes as an asset of the view's conversation, or else of its app. The view reads it back as `hearthscale-asset://<asset>` and passes it to its tools. |
+| Request                       | What it does                                                                                                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui/download-file`            | Saves the bytes the view sends, as an embedded resource, where the user picks in the system's save dialog. Needs a click.                                                                    |
+| `hearthscale/ui/select-files` | Lets the user pick files in the system's dialog, at every level. Filter by extension (`.png`), media type (`image/png`) or family (`image/*`). Needs a click.                                |
+| `hearthscale/ui/upload-file`  | Stores a `Blob` as an asset of the view's conversation, or else of its app, as far as the disk has room. The view reads it back as `hearthscale-asset://<asset>` and passes it to its tools. |
 
 `select-files` returns the files, and the view reads them with `resources/read`. Picking files is a handoff that only the user can make, so the picker shows at every permission level. It grants the view the picked files and nothing else.

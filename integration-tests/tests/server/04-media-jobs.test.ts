@@ -11,7 +11,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  asset,
   errorOf,
   refusedForMemory,
   startServer,
@@ -98,7 +97,7 @@ describe('speech and what is heard in it', () => {
     assert.equal(errorOf(beyond).message, `render ${spoken.id} has no output 1`);
 
     const listened = await run(t, 'transcription', cache.models.transcription, {
-      audio: asset('audio/wav', audio),
+      audio: await server.upload('audio/wav', audio),
     });
     if (!listened) return;
     assert.deepEqual(
@@ -124,7 +123,7 @@ describe('speech and what is heard in it', () => {
     );
 
     const turns = await run(t, 'diarization', cache.models.diarization, {
-      audio: asset('audio/wav', audio),
+      audio: await server.upload('audio/wav', audio),
     });
     if (!turns) return;
     assert.deepEqual(turns.state.outputs, []);
@@ -168,7 +167,7 @@ describe('music, pictures and stems', () => {
   test('a separation writes a recording of each stem, or of the stems asked for', async (t) => {
     const recording = wav(tones(4, 44100), 44100);
     const all = await run(t, 'separation', cache.models.separation, {
-      audio: asset('audio/wav', recording),
+      audio: await server.upload('audio/wav', recording),
     });
     if (!all) return;
     const names = all.state.outputs.map((o) => o.name);
@@ -183,7 +182,7 @@ describe('music, pictures and stems', () => {
     }
 
     const one = await run(t, 'separation', cache.models.separation, {
-      audio: asset('audio/wav', recording),
+      audio: await server.upload('audio/wav', recording),
       stems: ['vocals'],
     });
     if (!one) return;
@@ -197,7 +196,7 @@ describe('music, pictures and stems', () => {
     const answer = await server.raw('POST', '/control/renders', {
       kind: 'separation',
       model: cache.models.separation,
-      input: { audio: asset('audio/wav', wav(tones(1, 16000), 16000)) },
+      input: { audio: await server.upload('audio/wav', wav(tones(1, 16000), 16000)) },
       priority: 'interactive',
     });
     assert.equal(answer.status, 400);
@@ -210,7 +209,7 @@ describe('music, pictures and stems', () => {
 
   test('an upscale enlarges a picture four times', async (t) => {
     const done = await run(t, 'upscale', cache.models.upscale, {
-      image: asset('image/png', png(32, 32)),
+      image: await server.upload('image/png', png(32, 32)),
     });
     if (!done) return;
     assert.deepEqual(
@@ -293,7 +292,7 @@ describe('jobs the Server cannot take', () => {
     const other = await submit({
       kind: 'transcription',
       model: cache.models.speech,
-      input: { audio: asset('audio/wav', wav(tones(1, 16000), 16000)) },
+      input: { audio: await server.upload('audio/wav', wav(tones(1, 16000), 16000)) },
       priority: 'interactive',
     });
     assert.equal(other.status, 400);

@@ -54,4 +54,5 @@ pub mod telemetry;
 pub mod token;
 pub mod turns;
 pub mod updates;
+pub mod uploads;
 pub mod vectors;

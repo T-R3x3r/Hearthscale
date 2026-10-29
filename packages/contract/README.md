@@ -58,13 +58,13 @@ the change.
   inference half, mirrored by hand in `apps/inference` (see Rules). The
   first-party API for what the OpenAI shape cannot say: the handshake,
   health and engine state, the catalogue with each model's publisher
-  identity, download progress, the error codes, the render jobs, the
-  transcription streams, the runtime spec, the installation plans,
-  Discover's search and repository listing on `/control/discover`, the
-  saved model settings, the Hub task vocabulary, the performance reports,
-  the mDNS service a Server advertises itself under, and the Server's
-  folder and the inference token's keychain entry and file, which the
-  platform and the desktop read the token by.
+  identity, download progress, the error codes, the uploads and the render
+  jobs, the transcription streams, the runtime spec, the installation
+  plans, Discover's search and repository listing on `/control/discover`,
+  the saved model settings, the Hub task vocabulary, the performance
+  reports, the mDNS service a Server advertises itself under, and the
+  Server's folder and the inference token's keychain entry and file, which
+  the platform and the desktop read the token by.
 - **Session** (`src/session.ts`): the values and words beside the
   platform's types: `PLATFORM_API`, the bound on a daemon's close, the
   names of the levels, the words of a load, a read and the bypass warning,

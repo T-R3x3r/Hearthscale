@@ -1,13 +1,15 @@
 //! What a hosted view sends: a message to a conversation of its app, as
-//! the view's words, and the bytes it uploads.
+//! the view's words, and the bytes it uploads, streamed into the store.
 
-use authority::http::{body_of, fault, refused};
+use std::collections::HashMap;
+
+use authority::http::{fault, refused, upload_asset};
 use authority::principals::Caller;
 use axum::Extension;
 use axum::Json;
-use axum::body::Bytes;
-use axum::extract::State;
-use axum::http::StatusCode;
+use axum::body::{Body, Bytes};
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use contract::asset::{AssetOwner, AssetOwnerKind};
@@ -21,9 +23,6 @@ use toolkit::js;
 
 use crate::Shared;
 use crate::contexts::{BASE64, CONTEXT_CHARS, checked_block, title_of};
-
-/// The largest upload a view makes, in bytes.
-const UPLOAD_BYTES: usize = 64 * 1024 * 1024;
 
 /// `POST /views/messages`, a hosted view's `ui/message`. Its untitled
 /// words are the message's text and its untitled pictures are attached to
@@ -252,44 +251,27 @@ pub(crate) async fn message(
     (StatusCode::ACCEPTED, Json(json!({ "session": session }))).into_response()
 }
 
-/// `POST /views/assets`, a hosted view's `hearthscale/ui/upload-file`:
-/// its bytes become an asset of the conversation it belongs to, else of
-/// its app.
+/// `POST /views/assets?instance=…&name=…`, a hosted view's
+/// `hearthscale/ui/upload-file`: the body's bytes become an asset of the
+/// conversation the view belongs to, else of its app, as they arrive.
 pub(crate) async fn upload(
     State(views): State<Shared>,
     Extension(caller): Extension<Caller>,
-    body: Bytes,
+    Query(query): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    body: Body,
 ) -> Response {
-    let body = body_of(&body);
-    let view = match views.instance_of(&caller, body.get("instance")) {
+    let instance = query.get("instance").cloned().map(Value::String);
+    let view = match views.instance_of(&caller, instance.as_ref()) {
         Ok(view) => view,
         Err(no) => return no.into_response(),
     };
-    let text = |key: &str| body.get(key).and_then(Value::as_str);
-    let (Some(name), Some(media_type), Some(blob)) =
-        (text("name"), text("mediaType"), text("blob"))
-    else {
-        return refused(
-            ErrorCode::Invalid,
-            "the body is { instance, name, mediaType, blob }",
-        );
+    let Some(name) = query.get("name").cloned() else {
+        return refused(ErrorCode::Invalid, "an upload names its file in name");
     };
-    let bytes = match BASE64.decode(blob) {
-        Ok(bytes) => bytes,
-        Err(e) => return fault(e),
-    };
-    if bytes.len() > UPLOAD_BYTES {
-        return refused(
-            ErrorCode::Invalid,
-            format!("a view uploads at most {UPLOAD_BYTES} bytes"),
-        );
-    }
-    match views
-        .assets
-        .publish(&bytes, media_type, &owner_of(&view), Some(name))
-    {
+    match upload_asset(&views.assets, &headers, body, owner_of(&view), Some(name)).await {
         Ok(asset) => (StatusCode::CREATED, Json(json!({ "asset": asset.id }))).into_response(),
-        Err(e) => fault(e),
+        Err(no) => no.into_response(),
     }
 }
 

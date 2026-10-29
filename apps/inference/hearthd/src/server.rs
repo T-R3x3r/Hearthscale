@@ -29,9 +29,9 @@ use crate::state::SharedState;
 #[derive(Clone)]
 pub struct Peer(pub String);
 
-/// The largest body a route takes: a transcription job's WAV in base64,
-/// with room for the rest of the request.
-pub(crate) const MAX_REQUEST_BYTES: usize = crate::audio::MAX_AUDIO_BYTES.div_ceil(3) * 4 + 65536;
+/// The largest JSON body a route of the contract plane reads, axum's own
+/// limit: a media job's files arrive before it as uploads.
+pub(crate) const MAX_REQUEST_BYTES: usize = 2 * 1024 * 1024;
 
 /// How long a chat that the router answered with a server error waits to
 /// learn whether the model's process ended.
@@ -59,12 +59,8 @@ pub fn router(state: SharedState) -> Router {
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/images/generations", post(images))
-        .route(
-            "/control/renders",
-            get(render_list)
-                .post(render_submit)
-                .layer(axum::extract::DefaultBodyLimit::max(MAX_REQUEST_BYTES)),
-        )
+        .route("/control/uploads", post(crate::uploads::upload))
+        .route("/control/renders", get(render_list).post(render_submit))
         .route("/control/renders/{job_id}", get(render_status))
         .route(
             "/control/renders/{job_id}/outputs/{index}",

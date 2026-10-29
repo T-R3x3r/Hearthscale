@@ -139,6 +139,9 @@ run; fill it again then.
 - Jobs and loads meet the real memory broker. Where the memory free at the
   moment cannot hold one, the test checks the broker's refusal in its
   words and reports it as a diagnostic.
+- `11-uploads` also starts the platform's build beside the Server, as this
+  computer's Server and as a paired one it reaches over iroh, so the
+  platform's release build is needed too.
 
 The Server binds `127.0.0.1:7283`, which the platform and desktop tests
 expect free, so quit the Hearthscale Server, and never run this suite

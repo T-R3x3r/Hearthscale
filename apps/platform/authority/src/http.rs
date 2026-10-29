@@ -1,12 +1,19 @@
 //! How a route answers and reads: a refusal answers the one error body
-//! with the status its code names, a fault answers 500 in words, and a
-//! request's body that is not JSON reads as `{}`.
+//! with the status its code names, a fault answers 500 in words, a
+//! request's body that is not JSON reads as `{}`, and an upload's body
+//! streams into the asset store as it arrives.
+
+use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Json;
-use axum::http::StatusCode;
+use axum::body::{Body, HttpBody};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use contract::asset::{Asset, AssetOwner};
 use contract::surface::{ErrorBody, ErrorCode};
 use serde_json::{Value, json};
+use store::assets::AssetStore;
 
 use crate::Error;
 use crate::principals::Refusal;
@@ -64,4 +71,87 @@ pub fn fault(message: impl std::fmt::Display) -> Response {
 /// A request's body as JSON; one that does not parse reads as `{}`.
 pub fn body_of(bytes: &[u8]) -> Value {
     serde_json::from_slice(bytes).unwrap_or_else(|_| json!({}))
+}
+
+/// How long a refused upload's body is still read.
+const LINGER: Duration = Duration::from_secs(2);
+
+/// Keeps a request's body as a new asset of an owner as it arrives: of the
+/// media type `Content-Type` names, and of the size `Content-Length`
+/// states, which the disk and the owner's share of the assets' room must
+/// hold before any byte is kept.
+pub async fn upload_asset(
+    assets: &Arc<AssetStore>,
+    headers: &HeaderMap,
+    mut body: Body,
+    owner: AssetOwner,
+    name: Option<String>,
+) -> Result<Asset, Refusal> {
+    let kept = keep(assets, headers, &mut body, owner, name).await;
+    if kept.is_err() {
+        // A sender still sending when the refusal comes would see the
+        // connection reset, and lose the refusal, if the body went unread;
+        // reading it a while longer lets the refusal arrive.
+        tokio::spawn(async move {
+            let rest = async {
+                while let Some(Ok(_)) =
+                    std::future::poll_fn(|cx| std::pin::Pin::new(&mut body).poll_frame(cx)).await
+                {
+                }
+            };
+            let _ = tokio::time::timeout(LINGER, rest).await;
+        });
+    }
+    kept
+}
+
+async fn keep(
+    assets: &Arc<AssetStore>,
+    headers: &HeaderMap,
+    body: &mut Body,
+    owner: AssetOwner,
+    name: Option<String>,
+) -> Result<Asset, Refusal> {
+    let media_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    let length = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+        .ok_or_else(|| {
+            Refusal::new(
+                ErrorCode::Invalid,
+                "an upload states its size in Content-Length",
+            )
+        })?;
+    if length == 0 {
+        return Err(Refusal::new(ErrorCode::Invalid, "the upload is empty"));
+    }
+    let full = |e: store::Error| Refusal::new(ErrorCode::StorageFull, e.to_string());
+    let mut arriving = assets.arrive(length, &owner).map_err(full)?;
+    while let Some(frame) =
+        std::future::poll_fn(|cx| std::pin::Pin::new(&mut *body).poll_frame(cx)).await
+    {
+        let frame = frame
+            .map_err(|e| Refusal::new(ErrorCode::Invalid, format!("the upload broke off: {e}")))?;
+        if let Ok(data) = frame.into_data() {
+            arriving
+                .write(&data)
+                .map_err(|e| Refusal::new(ErrorCode::Invalid, e.to_string()))?;
+        }
+    }
+    let assets = assets.clone();
+    tokio::task::spawn_blocking(move || {
+        assets
+            .publish_arrived(arriving, &media_type, &owner, name.as_deref())
+            .map_err(full)
+    })
+    .await
+    .map_err(|e| Refusal::new(ErrorCode::StorageFull, e.to_string()))?
 }

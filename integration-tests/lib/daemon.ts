@@ -38,6 +38,9 @@ export interface StartOptions {
   dev?: boolean;
   /** Reuse a data root instead of a fresh one (for restart tests). */
   dataRoot?: string;
+  /** A Server of the Server suite holds the engine's port, and the daemon
+   *  reaches it there as this computer's Server. */
+  server?: boolean;
 }
 
 export interface RawAnswer {
@@ -139,7 +142,7 @@ export function forgetSecrets(dataRoot: string): void {
 }
 
 export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
-  if (!enginePortHeld) await closed(await bindEnginePort());
+  if (!enginePortHeld && !options.server) await closed(await bindEnginePort());
   const base = options.dataRoot
     ? dirname(options.dataRoot)
     : await mkdtemp(join(tmpdir(), 'hs-it-'));

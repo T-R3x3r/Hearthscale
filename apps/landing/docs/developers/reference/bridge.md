@@ -83,7 +83,7 @@ No `uses` entry is needed; placement restrictions apply.
 | `hearthscale/ui/close-modal`      | `{}`                                                  | `{}`                      |
 | `hearthscale/ui/set-widget-state` | `{ state }`, at most 65,536 UTF-16 code units as JSON | `{}`                      |
 | `hearthscale/ui/select-files`     | `{ accept?, multiple? }`. Click.                      | `{ files: OpenedFile[] }` |
-| `hearthscale/ui/upload-file`      | `{ name, mediaType, blob }`, base64, at most 64 MiB   | `{ asset }`               |
+| `hearthscale/ui/upload-file`      | `{ name, mediaType, blob }`, `blob` a `Blob`          | `{ asset }`               |
 
 Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and
 `hearthscale/ui/slot-session` (`{ id, session }`; `null` for a new conversation).

@@ -408,7 +408,12 @@ an adapter of `adapters.rs`: the JSON Schema of its input on each model,
 which `/control/models` lists in the model's `jobs` and a submit is
 checked against, and the job it queues; on each lane
 the interactive jobs, which the OpenAI routes and a request that says so
-make, run before the batch. A media job, like a plan, is its requester's:
+make, run before the batch. A job's files arrive before it as uploads
+(`uploads.rs`): streamed bodies of `/control/uploads`, each its
+requester's, kept once the free disk holds the length they state, and
+removed when the job that took them ends or an hour after they came. A
+recording of any length is heard whole where its engine holds it, else in
+parts `audio.rs` cuts at pauses. A media job, like a plan, is its requester's:
 `/control/renders` and the `render/progress` frame show a job only to the
 peer, or to loopback, that asked for it, a revoked peer's jobs are
 cancelled, and `/local/renders` lists and cancels every job for the

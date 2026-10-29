@@ -58,8 +58,9 @@ A view whose app names `models` in `uses` asks the model with MCP's
 `sampling/createMessage` (text only, on the app's chat card).
 `hearthscale/ui/select-files` (`{ accept?, multiple? }`, on a click) answers
 the files the person picked, which the view reads with `resources/read`;
-`hearthscale/ui/upload-file` (`{ name, mediaType, blob }`) keeps bytes as an
-asset the view reads back as `hearthscale-asset://<asset>`.
+`hearthscale/ui/upload-file` (`{ name, mediaType, blob }`, `blob` a `Blob`)
+keeps its bytes as an asset the view reads back as
+`hearthscale-asset://<asset>`.
 
 A view that fills a tab has a web page of its tab: the shell loads it on
 the app's own partition, where it reaches only the hosts of

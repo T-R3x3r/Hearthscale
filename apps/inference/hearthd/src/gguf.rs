@@ -35,6 +35,8 @@ pub struct GgufInfo {
     /// A speech model's decoder favours the phrases a request names: an
     /// RNNT head, with the SentencePiece model it reads phrases with.
     pub boosts: bool,
+    /// The speakers a diarization model tells apart.
+    pub speakers: Option<u32>,
     pub draft_type: Option<&'static str>,
     pub draft_max_tokens: Option<u32>,
     pub mtp_sidecar: bool,
@@ -207,6 +209,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
     let mut draft_block_size = None;
     let mut sample_from_anchor = None;
     let mut streams = false;
+    let mut speakers = None;
     let mut rnnt = false;
     let mut phrase_tokenizer = false;
     for _ in 0..n_kv {
@@ -291,6 +294,10 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
             if let Value::Int(value) = value {
                 streams = value != 0;
             }
+        } else if key == "sortformer.num_speakers" {
+            if let Value::Int(value) = value {
+                speakers = u32::try_from(value).ok();
+            }
         } else if key == "asr.head_type" {
             if let Value::Str(value) = value {
                 rnnt = value == "rnnt";
@@ -364,6 +371,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         pooling_type,
         streams,
         boosts: rnnt && phrase_tokenizer,
+        speakers,
         draft_type: None,
         draft_max_tokens: None,
         mtp_sidecar: false,
@@ -608,6 +616,79 @@ pub(crate) fn header(bytes: &[u8]) -> Result<Header> {
         architecture: architecture.unwrap_or_default(),
         spec,
     })
+}
+
+/// A file an audio.cpp GGUF embeds in its metadata, by its name; none
+/// where the GGUF embeds no file of that name.
+pub(crate) fn embedded(path: &Path, wanted: &str) -> Result<Option<Vec<u8>>> {
+    use std::io::{Seek, SeekFrom};
+    let mut r = BufReader::new(std::fs::File::open(path)?);
+    let mut magic = [0u8; 4];
+    r.read_exact(&mut magic)?;
+    if &magic != b"GGUF" {
+        bail!("The file is not GGUF");
+    }
+    let version = u32_of(&mut r)?;
+    if version != 3 && version != 2 {
+        bail!("GGUF version {version} is not read");
+    }
+    u64_of(&mut r)?;
+    let n_kv = u64_of(&mut r)?;
+    let mut names: Option<Vec<String>> = None;
+    let mut offsets: Option<Vec<u64>> = None;
+    let mut data = None;
+    for _ in 0..n_kv {
+        if names.is_some() && offsets.is_some() && data.is_some() {
+            break;
+        }
+        let key = string_of(&mut r)?;
+        let kind = u32_of(&mut r)?;
+        match key.as_str() {
+            "audiocpp.embedded_files.names"
+            | "audiocpp.embedded_files.offsets"
+            | "audiocpp.embedded_files.data"
+                if kind == 9 =>
+            {
+                let item = u32_of(&mut r)?;
+                let n = u64_of(&mut r)?;
+                match (key.as_str(), item) {
+                    ("audiocpp.embedded_files.names", 8) => {
+                        anyhow::ensure!(n <= 1_000_000, "Oversized GGUF metadata array");
+                        names = Some((0..n).map(|_| string_of(&mut r)).collect::<Result<_>>()?);
+                    }
+                    ("audiocpp.embedded_files.offsets", 10) => {
+                        anyhow::ensure!(n <= 1_000_000, "Oversized GGUF metadata array");
+                        offsets = Some((0..n).map(|_| u64_of(&mut r)).collect::<Result<_>>()?);
+                    }
+                    ("audiocpp.embedded_files.data", 0) => {
+                        data = Some(r.stream_position()?);
+                        r.seek_relative(i64::try_from(n).context("embedded data size")?)?;
+                    }
+                    _ => bail!("The GGUF's embedded files are not in the form audio.cpp writes"),
+                }
+            }
+            _ => {
+                value_of(&mut r, kind)?;
+            }
+        }
+    }
+    let (Some(names), Some(offsets), Some(data)) = (names, offsets, data) else {
+        return Ok(None);
+    };
+    let Some(index) = names.iter().position(|name| name == wanted) else {
+        return Ok(None);
+    };
+    let (Some(&start), Some(&end)) = (offsets.get(index), offsets.get(index + 1)) else {
+        bail!("The GGUF's embedded files list no end for {wanted}");
+    };
+    anyhow::ensure!(
+        start <= end && end - start <= 16 * 1024 * 1024,
+        "The GGUF's embedded {wanted} is not a file of up to 16 MiB"
+    );
+    r.seek(SeekFrom::Start(data + start))?;
+    let mut bytes = vec![0u8; usize::try_from(end - start).context("embedded file size")?];
+    r.read_exact(&mut bytes)?;
+    Ok(Some(bytes))
 }
 
 enum Value {
