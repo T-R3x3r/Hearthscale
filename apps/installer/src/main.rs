@@ -339,10 +339,10 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
         memory_mib: 32_768,
         pack: Some(Pack {
             name: "llama.cpp-win32-x64-cuda".to_string(),
-            selection: "llama.cpp-win32-x64-cuda@b10825".to_string(),
+            selection: "llama.cpp-win32-x64-cuda@b11981".to_string(),
             framework: "CUDA".to_string(),
             make: "NVIDIA".to_string(),
-            bytes: 645_389_141,
+            bytes: 671_207_450,
         }),
         models: vec![
             Model {

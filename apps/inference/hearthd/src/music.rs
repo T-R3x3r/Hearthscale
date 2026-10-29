@@ -266,7 +266,7 @@ fn offload_for(record: &crate::library::ModelRecord, budget_mib: u64) -> &'stati
 /// Runs a music job under the memory broker's grant. The worker holds
 /// PyTorch to the graphics memory the grant gives, and where the person
 /// chose no memory mode the Server chooses one that fits it; the worker's
-/// system memory is held to the grant's ceiling.
+/// memory is held to the grant's ceiling.
 pub async fn generate(
     state: &SharedState,
     id: &str,
@@ -277,7 +277,7 @@ pub async fn generate(
     grant: &crate::state::Grant,
 ) -> Result<(Made, crate::memory::probe::Peak)> {
     let budget_mib = grant.budget_mib();
-    let ceiling_mib = grant.ceiling_mib;
+    let ceiling = grant.ceiling.clone();
     let record = state.model(model).context("Music model is missing")?;
     let spec = state
         .engines
@@ -306,7 +306,7 @@ pub async fn generate(
         crate::managed_python::generate(
             &spec,
             request,
-            ceiling_mib,
+            ceiling,
             || state.renders.cancelled(&id),
             |progress| state.renders.progress(&state, &id, progress),
             |phase| {

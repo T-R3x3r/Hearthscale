@@ -43,15 +43,16 @@ impl Process {
             .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
     }
 
-    /// What the process holds now, in MiB: graphics memory, then system
-    /// memory.
+    /// What the process holds now, in MiB: graphics memory, then the
+    /// system memory it touches.
     fn held(&self) -> (Option<u64>, Option<u64>) {
         let Some(child) = &self.0 else {
             return (None, None);
         };
         let mut watch = crate::memory::probe::Watch::new(child.id());
         watch.sample(child);
-        (watch.peak(child).graphics_mib, watch.system_mib())
+        let held = watch.held();
+        (held.graphics_mib, held.resident_mib)
     }
 
     /// Ends the process where it still runs, and forgets it.
@@ -89,7 +90,9 @@ pub struct Engine {
     /// How long the start took, which a reload costs again.
     start_seconds: f64,
     weights_mib: u64,
-    claim: Claim,
+    /// What it holds: at least its plan, and the most its process has been
+    /// read to hold. The engine reads its weights at its first request.
+    claim: Mutex<Claim>,
     /// The last line the engine printed, for the reason it stopped.
     last_line: Arc<Mutex<String>>,
 }
@@ -124,18 +127,30 @@ impl Engine {
         self.last_line.lock().unwrap().clone()
     }
 
-    fn holder(&self, held: &HashMap<u16, u64>) -> Holder {
+    fn holder(&self) -> Holder {
+        let (graphics, resident) = self.process.lock().unwrap().held();
+        let claim = {
+            let mut claim = self.claim.lock().unwrap();
+            if let Some(mib) = graphics {
+                for held in claim.devices.values_mut() {
+                    *held = (*held).max(mib);
+                }
+            }
+            claim.host_mib = claim.host_mib.max(resident.unwrap_or(0));
+            claim.clone()
+        };
         Holder {
             id: self.model.clone(),
             name: self.name.clone(),
-            claim: self.claim.clone(),
+            claim,
             busy: !self.idle(),
             pinned: false,
             idle_seconds: self.last_used.lock().unwrap().elapsed().as_secs(),
             resident_seconds: self.started.elapsed().as_secs(),
             weights_mib: self.weights_mib,
             reload_cost: self.start_seconds,
-            held_mib: held.get(&self.port).copied(),
+            held_mib: resident,
+            uncommitted_mib: None,
         }
     }
 }
@@ -215,17 +230,12 @@ impl Residents {
             .collect()
     }
 
-    /// The loopback ports the running engines listen on.
-    pub fn ports(&self) -> Vec<u16> {
-        self.running().iter().map(|engine| engine.port).collect()
-    }
-
     /// The running engines as the broker weighs them, with the system
-    /// memory each process holds by its port.
-    pub fn holders(&self, held: &HashMap<u16, u64>) -> Vec<Holder> {
+    /// memory each process touches now.
+    pub fn holders(&self) -> Vec<Holder> {
         self.running()
             .iter()
-            .map(|engine| engine.holder(held))
+            .map(|engine| engine.holder())
             .collect()
     }
 
@@ -390,6 +400,7 @@ pub fn needs_of(state: &AppState, model: &ModelRecord) -> Result<(Vec<Need>, Str
         host_mib: weights_mib + build_mib,
         growth_mib: 0,
         weights_mib,
+        commit_mib: None,
     };
     let needs = match device {
         Some(device) => vec![
@@ -398,6 +409,7 @@ pub fn needs_of(state: &AppState, model: &ModelRecord) -> Result<(Vec<Need>, Str
                 host_mib: build_mib,
                 growth_mib: 0,
                 weights_mib,
+                commit_mib: None,
             },
             in_system,
         ],
@@ -477,16 +489,16 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
         started_at: crate::clock::unix_now(),
         start_seconds: spawned.seconds,
         weights_mib: need.weights_mib,
-        claim: Claim {
+        claim: Mutex::new(Claim {
             devices: need
                 .devices
                 .iter()
-                .map(|(device, planned)| (device.clone(), graphics.unwrap_or(*planned)))
+                .map(|(device, planned)| (device.clone(), graphics.unwrap_or(0).max(*planned)))
                 .collect(),
-            host_mib: system.unwrap_or(need.host_mib),
+            host_mib: system.unwrap_or(0).max(need.host_mib),
             growth_mib: 0,
             measured: true,
-        },
+        }),
         last_line: spawned.last_line,
     };
     Ok((engine, reserved))

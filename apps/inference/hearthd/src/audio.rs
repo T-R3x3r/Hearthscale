@@ -426,7 +426,7 @@ pub async fn diarize(
     id: &str,
     model_id: &str,
     wav: Vec<u8>,
-    ceiling_mib: u64,
+    ceiling: crate::job::Ceiling,
 ) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
@@ -443,7 +443,7 @@ pub async fn diarize(
         .arg(required_asset(&model, "weights")?)
         .args(["--format", "json", "--device", "cpu", "--output"])
         .arg(&written);
-    let output = execute(state, id, &model.engine, command, ceiling_mib, |_| None).await?;
+    let output = execute(state, id, &model.engine, command, ceiling, |_| None).await?;
     #[derive(Deserialize)]
     struct Written {
         segments: Vec<Turn>,
@@ -740,7 +740,7 @@ pub async fn transcribe(
     wav: Vec<u8>,
     config: AudioConfig,
     words: Option<Vec<String>>,
-    ceiling_mib: u64,
+    ceiling: crate::job::Ceiling,
 ) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
@@ -839,7 +839,7 @@ pub async fn transcribe(
             ))
         }
     }
-    let output = execute(state, id, &model.engine, command, ceiling_mib, progress).await?;
+    let output = execute(state, id, &model.engine, command, ceiling, progress).await?;
     if model.engine == "whisper.cpp" {
         // whisper-cli exits 0 with no transcript when it refuses an
         // argument, and says why in one stderr line among its usage text.
@@ -872,7 +872,7 @@ pub async fn speak(
     model_id: &str,
     text: String,
     config: AudioConfig,
-    ceiling_mib: u64,
+    ceiling: crate::job::Ceiling,
 ) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
@@ -946,15 +946,7 @@ pub async fn speak(
         .arg(format!("--output-filename={}", output_path.display()))
         .arg("--")
         .arg(text);
-    let output = execute(
-        state,
-        id,
-        &model.engine,
-        command,
-        ceiling_mib,
-        speech_progress,
-    )
-    .await?;
+    let output = execute(state, id, &model.engine, command, ceiling, speech_progress).await?;
     let wav = std::fs::read(&output_path).context("speech runtime produced no WAV")?;
     anyhow::ensure!(
         wav.len() >= 44 && wav.starts_with(b"RIFF"),
@@ -1105,7 +1097,7 @@ async fn execute(
     id: &str,
     engine: &str,
     command: Command,
-    ceiling_mib: u64,
+    ceiling: crate::job::Ceiling,
     progress: fn(&str) -> Option<f64>,
 ) -> Result<crate::job::Output> {
     let state = state.clone();
@@ -1116,7 +1108,7 @@ async fn execute(
             &engine,
             command,
             Some(Duration::from_secs(600)),
-            ceiling_mib,
+            ceiling,
             || state.renders.cancelled(&id),
             |line| {
                 if let Some(fraction) = progress(line) {

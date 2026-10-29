@@ -21,6 +21,13 @@ the family's dropdown with its source. One build is selected per family and
 one runs at a time. Installs verify the digest, unpack into staging and
 survey the executable before it can be selected.
 
+Each family's pin is its newest release that runs every model kind the
+Server gives it. sherpa-onnx stays on the newest v1.x: v2.0.0 removed its
+espeak-ng text front end and ignores `--vits-data-dir` and
+`--kokoro-data-dir`, so a voice that reads its text through the
+`espeak-ng-data` it carries speaks nothing right, and v2 takes only a
+lexicon file or phonemes made outside it.
+
 The selected build reads every present model of its family with its fit
 tool (`reads.rs`): at start, after each change of the library or the
 engines, and before each load. A model whose file it cannot read — a
@@ -49,11 +56,7 @@ options the adapter's schema is built from, and the packages of files. A
 pull takes the one package that holds the named file, all its files, so
 MiniMax-Music3's component directory is one model; a component GGUF with
 no spec of its own takes the spec of the GGUF beside it that names it. The
-record keeps the spec, so a catalogue row carries it too. `audiocpp_cli`
-commits far more than it touches (HTDemucs about 2.4 GB of commit beside
-300 MB of working set, Stable Audio's host contexts more), and the job
-ceiling counts commit, so on a computer with little free memory these
-jobs are stopped or refused.
+record keeps the spec, so a catalogue row carries it too.
 
 A transcription stream (`streams.rs`) on a model that streams goes to its
 resident engine's realtime WebSocket, which says what it heard as words
@@ -71,7 +74,16 @@ is 1.6 to 2.7 GB too high on an RTX 3080, a Vulkan budget about 2 GB); NVML
 and the amdgpu counters on Linux; one pool on a Mac. On Windows it also
 reads what the system can still commit: Windows charges a program's
 graphics memory to the commit (RAM and page file together) as well, so a
-model on the card takes commit it never takes of RAM.
+model on the card takes commit it never takes of RAM. A program's commit
+counts whether or not it touches the memory, and Windows grows a page
+file it manages when the commit reaches its limit, so what can still be
+committed is the limit less the commit plus the growth the Server counts
+on: each disk's page files' largest sizes (`SystemPageFileInformationEx`,
+which the public headers do not name) less their sizes now, within what
+the disk has free beyond a tenth of its size (at most 32 GiB) kept for
+downloads and outputs, and in all no more than the RAM. Windows sizes a
+page file it manages up to three times the RAM, and grows it only on
+demand.
 
 A language model's load follows one plan (`memory/plan.rs`), and the
 catalogue states the same plan for each present model (`memory` on the row:
@@ -92,6 +104,10 @@ three a task adds). The claim holds what the process holds once loaded and
 what it may still fill; the measured claim takes the system's figure for
 the process. With no context set, the plan takes the longest whose every
 layer fits the graphics devices, as the runtime's own fit would.
+
+A resident engine claims its plan at least, raised to the most its process
+is read to hold whenever the broker weighs it: NeMo-Speech.cpp reads its
+weights at its first request, not at its start.
 
 `decide` in `memory/mod.rs` gives a load its budget, or unloads idle models
 first, or has it wait for busy ones, or refuses it. A load must fit what is
@@ -133,30 +149,46 @@ graphics device, speech and transcription on the CPU. A job follows a plan
 too (`memory/media.rs`), which the same broker weighs (`reserve_job`), and
 the catalogue states the same plan for each present media model: for a
 picture of the size its settings ask, a clip of the length they ask, else
-the longest text, audio or clip a request may carry. `job.rs` reads each
-job's process as it runs: on Windows its peak commit (the system's own
-counter, graphics memory included) and its graphics memory every 100 ms;
-on Linux its peak resident memory. The measurement record keeps what the
-latest job of each request size held, by build, model and whether an
-image was drawn in tiles. The plan for a request is what a job of that
-size held; between two sizes, for an image the line through them and
-otherwise what the larger held; past the largest, the growth between the
-two largest sizes goes on, in the square of the pixels for an image. Past
-one size alone it grows by the build's other models' steepest growth, and
-not at all where none shows: one job cannot show which part of what it
-held grows with its request. A model with no measured job takes its
-weights and the most the build's other models held beyond theirs; a
-build's first job plans its weights, and in system memory the bytes the
-build's files hold on disk. Where the whole picture does
-not get the graphics memory it needs now, the plan draws it in tiles;
-past that the job is refused before its process starts, in the words of
-a language model's load. While a job runs, `job.rs` holds its process to
-a ceiling of system memory: its plan, or all a new load could have now
-where that is more. A process past it is stopped at once and its job
-fails as `model_unavailable`; what it held is kept as a stop, and the
-plan for that size and larger takes at least that until a job of that
-size or larger runs to its end. The ledger holds
-the plan while the job runs, and the runtime may take all a new load could
+the longest text, audio or clip a request may carry. A runtime may commit
+several times the memory it touches (audio.cpp's HTDemucs commits 2.8 GB
+and touches 0.4 GB, Stable Audio 3 Small 7.2 GB and 1.2 GB, NeMo-Speech's
+Sortformer 1.7 GB and 0.2 GB), and memory it never touches takes neither
+RAM nor page file, so a job is weighed on two figures: what it touches
+against the memory free, and what it commits against what the system can
+still commit. `job.rs` reads each job's process every 100 ms: on Windows
+its working set with the system memory its graphics devices use for it
+(the counters' shared usage), its commit (graphics memory included) and
+its graphics memory, and at its end the system's own peaks of the first
+two; on Linux its resident memory, and the kernel's peak on every 25 ms
+pass, since a zombie's status names no memory. The measurement record keeps what the latest job of
+each request size held, by build, model and whether an image was drawn in
+tiles. The plan for a request is what a job of that size held; between
+two sizes, for an image the line through them and otherwise what the
+larger held; past the largest, the growth between the two largest sizes
+goes on, in the square of the pixels for an image. Past one size alone it
+grows by the build's other models' steepest growth, and not at all where
+none shows: one job cannot show which part of what it held grows with its
+request. A model with no measured job on its build takes the most its
+jobs held on the family's other builds, else its weights and the most the
+build's other models held beyond theirs; a build's first job plans its
+weights, and in system memory the bytes the build's files hold on disk,
+and commits what it holds. Where the whole picture does not get the
+graphics memory it needs now, the plan draws it in tiles; past that the
+job is refused before its process starts, in the words of a language
+model's load. While a job runs within its plan it runs on. Past its plan,
+`job.rs` stops it at once where the system's free memory falls below what
+the Server keeps free (a tenth of system memory, at least 2 GB) and what
+the other models and jobs could still take as it started, or on Windows
+what the system can still commit falls below the same of the commit, or
+where what it touches passes the share of system memory models may take
+beside the other models and jobs (within the limit in Model defaults);
+the system is read only while a process is past its plan. Its job fails
+as `model_unavailable`; what it held is kept as a stop, and the plan for
+that size and larger takes at least that until a job of that size or
+larger runs to its end. The ledger holds the plan while the job runs,
+one-at-a-time jobs too: what the plan has the job touch and commit, less
+what its readings show, counts as taken for every other decision, as a
+starting engine's whole plan does. The runtime may take all a new load could
 have of the device: stable-diffusion.cpp places its parts itself under
 `--auto-fit --max-vram` where the person set no placement of their own,
 with `on` (and `off` otherwise) for a build whose help lists `on|off` for
@@ -237,7 +269,8 @@ reaches the requester that made the plan.
 
 Each installed model has `<data>/models/<publisher>/<model>/model.json`;
 overrides live in `model-settings.json`, download state in
-`download-intents.json`. Explore reads Hugging Face tasks, variants and
+`download-intents.json`; a pending download of a catalogue row pulls the
+row the catalogue names at start, at its revision. Explore reads Hugging Face tasks, variants and
 lineage (`model_identity.rs` resolves publisher artwork from declared
 lineage, never from a name). Downloads pin a commit and verify digests;
 multi-file models need their complete companions. `local_import.rs` imports

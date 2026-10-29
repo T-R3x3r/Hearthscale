@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "2026-10-28",
+  "catalogVersion": "2026-10-29",
   "recommended": [
     {
       "deviceMib": 16385,
@@ -46,7 +46,7 @@
       "source": {
         "type": "huggingface",
         "repo": "Qwen/Qwen3-4B-GGUF",
-        "revision": "main"
+        "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b"
       },
       "capabilities": {
         "vision": false,
@@ -79,7 +79,7 @@
       "source": {
         "type": "huggingface",
         "repo": "Qwen/Qwen3-0.6B-GGUF",
-        "revision": "main"
+        "revision": "23749fefcc72300e3a2ad315e1317431b06b590a"
       },
       "capabilities": {
         "vision": false,
@@ -118,7 +118,7 @@
       "source": {
         "type": "huggingface",
         "repo": "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF",
-        "revision": "main"
+        "revision": "5037fcf163dd95d1e41d1974465f0898ed108ca2"
       },
       "capabilities": {
         "vision": true,
@@ -150,7 +150,7 @@
       "source": {
         "type": "huggingface",
         "repo": "stable-diffusion-v1-5/stable-diffusion-v1-5",
-        "revision": "main"
+        "revision": "451f4fe16113bff5a5d2269ed5ad43b0592e9a14"
       },
       "capabilities": {},
       "defaults": {}
@@ -167,14 +167,14 @@
         {
           "path": "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf",
           "part": "weights",
-          "sizeBytes": 741548352,
-          "sha256": "a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae"
+          "sizeBytes": 742090464,
+          "sha256": "3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1"
         }
       ],
       "source": {
         "type": "huggingface",
         "repo": "nvidia/nemotron-3.5-asr-streaming-0.6b",
-        "revision": "1c8deaecc64b91f034d73e08dd8b64625eb3395d"
+        "revision": "ea30d66debe3740a08b573244286791d423d6b3e"
       },
       "capabilities": {
         "vision": false,

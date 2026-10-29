@@ -662,7 +662,7 @@ fn backend(framework: &str) -> &'static str {
 
 /// Runs a job of the family under the memory broker's grant: one
 /// `audiocpp_cli` on the selected build's backend, held to the grant's
-/// ceiling of system memory, writing its WAV files into the job's folder.
+/// ceiling of memory, writing its WAV files into the job's folder.
 /// A music job's outputs are `music.wav`, or `music-<n>.wav` where it
 /// writes more than one; a separation's are `<stem>.wav`, the stems it
 /// keeps in the order asked for.
@@ -694,7 +694,7 @@ pub async fn run(
         (exe, framework)
     };
     let label = state.label(&model);
-    let ceiling_mib = grant.ceiling_mib;
+    let ceiling = grant.ceiling.clone();
     let state = state.clone();
     let id = id.to_owned();
     tokio::task::spawn_blocking(move || {
@@ -749,7 +749,7 @@ pub async fn run(
             ENGINE,
             command,
             None,
-            ceiling_mib,
+            ceiling,
             || state.renders.cancelled(&id),
             |_| {},
         )?;

@@ -103,6 +103,10 @@ pub struct Holder {
     /// System memory its process holds now, as the system reports it; none
     /// where the system names no process for it.
     pub held_mib: Option<u64>,
+    /// What a media job's or a starting engine's process may still commit
+    /// beyond what it commits now, in MiB; none takes what it may still
+    /// fill of system memory.
+    pub uncommitted_mib: Option<u64>,
 }
 
 impl Holder {
@@ -119,6 +123,11 @@ impl Holder {
             None => self.claim.growth_mib,
         }
     }
+
+    /// What the holder may still commit beyond what it commits now.
+    fn uncommitted(&self) -> u64 {
+        self.uncommitted_mib.unwrap_or_else(|| self.unfilled())
+    }
 }
 
 /// What a load needs: on each device, all the runtime would put there
@@ -132,6 +141,11 @@ pub struct Need {
     /// The weights a load reads from disk, in MiB, which weighs it against
     /// the models it could push out.
     pub weights_mib: u64,
+    /// What the process commits, its graphics memory included, where
+    /// earlier jobs measured it: a runtime may commit far more than it
+    /// touches. None counts what it holds in system memory and on the
+    /// graphics devices.
+    pub commit_mib: Option<u64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -306,7 +320,7 @@ pub fn decide(
             system_mib: held,
         });
     if let Some(commit) = pools.commit_free(&gone) {
-        let total = system + graphics;
+        let total = pools.commit_need(need, &budget);
         let lacks = |decision: &Option<Decision>| match decision {
             Some(Decision::Crowded {
                 need_mib, free_mib, ..
@@ -522,6 +536,36 @@ pub fn headroom(snapshot: &Snapshot, limits: &Limits, holders: &[Holder]) -> Hea
     }
 }
 
+/// The ceiling a media job runs under: its plan's part of system memory
+/// and of the commit, under a budget on the graphics devices; the share of
+/// system memory models may take that the other models and jobs leave;
+/// and, of RAM and of the commit, what the Server keeps free and what the
+/// other models and jobs may still take beyond what they hold.
+pub fn job_ceiling(
+    snapshot: &Snapshot,
+    limits: &Limits,
+    holders: &[Holder],
+    need: &Need,
+    budget: &BTreeMap<String, u64>,
+) -> crate::job::Ceiling {
+    let pools = Pools {
+        snapshot,
+        limits,
+        holders,
+    };
+    let none = BTreeSet::new();
+    let (_, unfilled) = pools.split(&none, Holder::unfilled);
+    let (_, uncommitted) = pools.split(&none, Holder::uncommitted);
+    crate::job::Ceiling {
+        resident_mib: pools.system_need(need, budget) - need.growth_mib,
+        commit_mib: pools.commit_need(need, budget),
+        share_mib: pools.system_available(&none),
+        floor_mib: limits.system_reserve_mib + unfilled,
+        commit_floor_mib: limits.system_reserve_mib + uncommitted,
+        shows: Default::default(),
+    }
+}
+
 /// A wait for the busy models that hold the memory, by name, or the
 /// refusal where none is busy.
 fn wait_or_refuse<'a>(busy: impl Iterator<Item = &'a Holder>, refusal: &str) -> Decision {
@@ -564,7 +608,7 @@ impl Pools<'_> {
             .min(self.system_free(&evict))
             .saturating_sub(system);
         if let Some(commit) = self.commit_free(&evict) {
-            room = room.min(commit.saturating_sub(system + self.on_devices(&budget)));
+            room = room.min(commit.saturating_sub(self.commit_need(need, &budget)));
         }
         Decision::Load {
             budget,
@@ -658,16 +702,16 @@ impl Pools<'_> {
     }
 
     /// What the system can still commit once the models in `gone` have
-    /// unloaded, less what stays free and what the models that stay may
-    /// still fill. Windows charges every program's graphics memory to the
+    /// unloaded, less what stays free and what the models and jobs that
+    /// stay may still commit. Windows charges every program's graphics memory to the
     /// commit as well; other systems state no commit, and answer none.
     fn commit_free(&self, gone: &BTreeSet<&str>) -> Option<u64> {
         let commit = self.snapshot.system.commit_mib?;
         let (freed, _) = self.split(gone, |holder| {
             holder.held() + self.on_devices(&holder.claim.devices)
         });
-        let (_, unfilled) = self.split(gone, Holder::unfilled);
-        Some((commit + freed).saturating_sub(self.limits.system_reserve_mib + unfilled))
+        let (_, uncommitted) = self.split(gone, Holder::uncommitted);
+        Some((commit + freed).saturating_sub(self.limits.system_reserve_mib + uncommitted))
     }
 
     /// The system memory a new load can take now: the least of the
@@ -749,6 +793,14 @@ impl Pools<'_> {
                 .sum::<u64>()
     }
 
+    /// What a load charges to the system's commit under a budget: what it
+    /// holds in system memory and on the graphics devices, or what its
+    /// process was measured to commit where that is more.
+    fn commit_need(&self, need: &Need, budget: &BTreeMap<String, u64>) -> u64 {
+        let held = self.system_need(need, budget) + self.on_devices(budget);
+        need.commit_mib.map_or(held, |commit| commit.max(held))
+    }
+
     fn fits(&self, need: &Need, budget: &BTreeMap<String, u64>, gone: &BTreeSet<&str>) -> bool {
         let system = self.system_need(need, budget);
         budget
@@ -758,7 +810,7 @@ impl Pools<'_> {
             && system <= self.system_free(gone)
             && self
                 .commit_free(gone)
-                .is_none_or(|commit| system + self.on_devices(budget) <= commit)
+                .is_none_or(|commit| self.commit_need(need, budget) <= commit)
     }
 
     /// The pools a load's full budget does not fit as memory stands.
@@ -774,7 +826,7 @@ impl Pools<'_> {
             system: system > self.system_available(&none).min(self.system_free(&none))
                 || self
                     .commit_free(&none)
-                    .is_some_and(|commit| system + self.on_devices(budget) > commit),
+                    .is_some_and(|commit| self.commit_need(need, budget) > commit),
         }
     }
 

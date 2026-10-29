@@ -94,10 +94,6 @@ person's decision or on a step outside the repository.
   turn is written beside the log, with a sync, while the harness holds the
   guard of every conversation's turn; a lock for each conversation would
   let the others go on.
-- **Media jobs that commit more than they touch.** The memory broker counts
-  a job's committed memory, and audio.cpp and nemo-speech commit 5 to 10
-  times what they touch (HTDemucs about 2.4 GB beside 300 MB in use), so
-  their jobs are stopped or refused on a computer with little free RAM.
 
 ## The release
 
@@ -127,6 +123,9 @@ person's decision or on a step outside the repository.
   focused field, its text or its caret, which need each system's
   accessibility API; a note at the caret, and an `overlay` anchor at the
   caret for a view over other programs, wait on it.
+- **Key claims.** An app cannot take a key such as Tab from the program in
+  front while it shows a suggestion, so ghost text has no key that accepts
+  it.
 - **Clicks and drags.** Desktop actions type, paste and press keys for an
   app; clicks and drags are not built.
 - **The native helper's triggers on macOS and Linux.** Held hotkeys,
@@ -225,6 +224,13 @@ person's decision or on a step outside the repository.
 
 ## Inference Server
 
+- **Installed runtimes and models on a release's new pins.** A Server
+  update moves the engine set's default builds and the catalogue's
+  revisions, but each family keeps the build it had selected and an
+  installed catalogue model keeps its revision: the person selects the new
+  build on the Runtime page, and deletes and pulls a model again for its
+  new revision (Nemotron 3.5 ASR Streaming's hint words need revision
+  ea30d66).
 - **The runtime's own memory on a Mac.** A Mac reads no process figure, so
   its plans never measure what a llama.cpp process holds beside its
   buffers and always count the bytes the build's files hold on disk in its
@@ -344,9 +350,10 @@ person's decision or on a step outside the repository.
 
 - **Google and Microsoft accounts.** The kinds of account Hearthscale names
   hold no Google or Microsoft kind: each needs Hearthscale's own OAuth
-  client, registered by a person in Google Cloud and in Microsoft Entra,
-  with a loopback redirect, and Google's review of its mail and calendar
-  scopes.
+  client, registered by a person in Google Cloud (a desktop client) and in
+  Microsoft Entra (a public client), with a loopback redirect. Gmail's
+  scopes are restricted, so Google's verification includes a yearly
+  security assessment; its calendar scopes are not restricted.
 
 - **The Windows fence on Microsoft's MXC.** MXC's process container
   (Windows 11 with the August or September 2026 update) gives each

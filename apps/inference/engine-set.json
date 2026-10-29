@@ -3,7 +3,7 @@
     {
       "name": "llama.cpp-win32-x64-vulkan",
       "engine": "llama.cpp",
-      "build": "b10825",
+      "build": "b11981",
       "repo": "ggml-org/llama.cpp",
       "platform": "win32",
       "cpu": {
@@ -16,12 +16,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b10825-win32-x64-vulkan",
+      "path": "llama.cpp-b11981-win32-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/llama-b10825-bin-win-vulkan-x64.zip",
-          "sha256": "8907e5f3b74cb57d93fd94e187a87d85be24dc64e3b0ff2bc1b287da17b31446",
-          "bytes": 35227898
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11981/llama-b11981-bin-win-vulkan-x64.zip",
+          "sha256": "29419511baa97ccb001111a24de4a9e1d62251075749e2a8be56219b51dc21ce",
+          "bytes": 37346388
         }
       ],
       "shape": "server"
@@ -29,7 +29,7 @@
     {
       "name": "llama.cpp-win32-x64-cuda",
       "engine": "llama.cpp",
-      "build": "b10825",
+      "build": "b11981",
       "repo": "ggml-org/llama.cpp",
       "platform": "win32",
       "cpu": {
@@ -42,15 +42,15 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": false,
-      "path": "llama.cpp-b10825-win32-x64-cuda",
+      "path": "llama.cpp-b11981-win32-x64-cuda",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/llama-b10825-bin-win-cuda-12.4-x64.zip",
-          "sha256": "cf3460aa988c299ffbc934b3b29106848b86d3f95b4bb081214afc1511b9a333",
-          "bytes": 253945514
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11981/llama-b11981-bin-win-cuda-12.4-x64.zip",
+          "sha256": "dcb0f6be103aec6c55a365be71a678c0cf620f9c85bf9a16de78090edd44ddbb",
+          "bytes": 279763823
         },
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/cudart-llama-bin-win-cuda-12.4-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11981/cudart-llama-bin-win-cuda-12.4-x64.zip",
           "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
           "bytes": 391443627,
           "libraries": ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"]
@@ -61,7 +61,7 @@
     {
       "name": "llama.cpp-win32-arm64-cpu",
       "engine": "llama.cpp",
-      "build": "b10825",
+      "build": "b11981",
       "repo": "ggml-org/llama.cpp",
       "platform": "win32",
       "cpu": {
@@ -74,12 +74,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b10825-win32-arm64-cpu",
+      "path": "llama.cpp-b11981-win32-arm64-cpu",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/llama-b10825-bin-win-cpu-arm64.zip",
-          "sha256": "f630d0030e80ff33626ea836fc56ff025124207bfd07bf8078cc5b4c89a864c1",
-          "bytes": 11979705
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11981/llama-b11981-bin-win-cpu-arm64.zip",
+          "sha256": "751ef86c6ad5eb0346cd3e4c7a3ad40a128630c791993efb57e9f7983dbabd59",
+          "bytes": 13021047
         }
       ],
       "shape": "server"
@@ -87,7 +87,7 @@
     {
       "name": "llama.cpp-darwin-arm64-metal",
       "engine": "llama.cpp",
-      "build": "b10825",
+      "build": "b11981",
       "repo": "ggml-org/llama.cpp",
       "platform": "darwin",
       "cpu": {
@@ -100,12 +100,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b10825-darwin-arm64-metal",
+      "path": "llama.cpp-b11981-darwin-arm64-metal",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/llama-b10825-bin-macos-arm64.tar.gz",
-          "sha256": "b02b75823042b8d94375fc7be583a170c02e0c9d7bbe021ce440e5daa1322978",
-          "bytes": 11130897
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11981/llama-b11981-bin-macos-arm64.tar.gz",
+          "sha256": "c5827eba94fe4eb9068a82eab5c25a943dbd2022efe5144d1af817e8b396b45a",
+          "bytes": 16463687
         }
       ],
       "shape": "server"
@@ -113,7 +113,7 @@
     {
       "name": "llama.cpp-linux-x64-vulkan",
       "engine": "llama.cpp",
-      "build": "b10825",
+      "build": "b11981",
       "repo": "ggml-org/llama.cpp",
       "platform": "linux",
       "cpu": {
@@ -126,12 +126,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b10825-linux-x64-vulkan",
+      "path": "llama.cpp-b11981-linux-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/llama-b10825-bin-ubuntu-vulkan-x64.tar.gz",
-          "sha256": "4d0f4e351f1ed53a8d5076fb9aacc6effae15ff4d09d37453404ce8a5e447de5",
-          "bytes": 33804455
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11981/llama-b11981-bin-ubuntu-vulkan-x64.tar.gz",
+          "sha256": "5fca386f7256e496cfd1edefe63c00082267e1394c6136b6946a2d70003d3666",
+          "bytes": 35475421
         }
       ],
       "shape": "server"
@@ -139,7 +139,7 @@
     {
       "name": "llama.cpp-linux-x64-rocm",
       "engine": "llama.cpp",
-      "build": "b10825",
+      "build": "b11981",
       "repo": "ggml-org/llama.cpp",
       "platform": "linux",
       "cpu": {
@@ -152,12 +152,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": false,
-      "path": "llama.cpp-b10825-linux-x64-rocm",
+      "path": "llama.cpp-b11981-linux-x64-rocm",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/llama-b10825-bin-ubuntu-rocm-10.0-x64.tar.gz",
-          "sha256": "8ef31f2381b8962268d1c924ac3c0c9dc94f2b85901867155dc06e86794be6df",
-          "bytes": 218373031
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11981/llama-b11981-bin-ubuntu-rocm-10.0-x64.tar.gz",
+          "sha256": "ed0e2fa9d921878badca284a8ca7359deca233a53aa5c2413b680b203293b3e4",
+          "bytes": 251581266
         }
       ],
       "shape": "server"
@@ -243,7 +243,7 @@
     {
       "name": "whisper.cpp-win32-x64-cpu",
       "engine": "whisper.cpp",
-      "build": "b5130",
+      "build": "b5454",
       "repo": "ggml-org/whisper.cpp",
       "platform": "win32",
       "cpu": {
@@ -256,12 +256,12 @@
       "formats": ["ggml"],
       "roles": ["transcription"],
       "default": true,
-      "path": "whisper.cpp-b5130-win32-x64-cpu",
+      "path": "whisper.cpp-b5454-win32-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5130/whisper-bin-x64.zip",
-          "sha256": "f9ec6c52a2e949b62ab51fa21d0d497958f9e41c3010c157c4e42932d5316f3c",
-          "bytes": 8573270
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip",
+          "sha256": "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb",
+          "bytes": 8928640
         }
       ],
       "shape": "job"
@@ -269,7 +269,7 @@
     {
       "name": "whisper.cpp-win32-arm64-cpu",
       "engine": "whisper.cpp",
-      "build": "b5130",
+      "build": "b5454",
       "repo": "ggml-org/whisper.cpp",
       "platform": "win32",
       "cpu": {
@@ -282,12 +282,12 @@
       "formats": ["ggml"],
       "roles": ["transcription"],
       "default": true,
-      "path": "whisper.cpp-b5130-win32-arm64-cpu",
+      "path": "whisper.cpp-b5454-win32-arm64-cpu",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5130/whisper-bin-win-cpu-arm64.zip",
-          "sha256": "799543b926ab5b6c2d60cab269a2092e0ae8d27820e9e15429e59de3699546fc",
-          "bytes": 4361895
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-win-cpu-arm64.zip",
+          "sha256": "28c37e7b598c3d9bbfef94f3bd67f2ee6f12b7c86f3da5edcf5e4308d615ff6d",
+          "bytes": 4371193
         }
       ],
       "shape": "job"
@@ -295,7 +295,7 @@
     {
       "name": "whisper.cpp-linux-x64-cpu",
       "engine": "whisper.cpp",
-      "build": "b5130",
+      "build": "b5454",
       "repo": "ggml-org/whisper.cpp",
       "platform": "linux",
       "cpu": {
@@ -308,12 +308,12 @@
       "formats": ["ggml"],
       "roles": ["transcription"],
       "default": true,
-      "path": "whisper.cpp-b5130-linux-x64-cpu",
+      "path": "whisper.cpp-b5454-linux-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5130/whisper-bin-ubuntu-x64.tar.gz",
-          "sha256": "53e7fd8b5764edad916b8848dd0af6abb1ff1d3b86c899e79c78652412536c32",
-          "bytes": 9793438
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-ubuntu-x64.tar.gz",
+          "sha256": "a72becf15d7917f990f6313867a52638b82b7f9ef237fb0c980dac56a135781c",
+          "bytes": 10364195
         }
       ],
       "shape": "job"

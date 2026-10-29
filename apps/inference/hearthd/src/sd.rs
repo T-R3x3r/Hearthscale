@@ -306,7 +306,7 @@ pub fn upscale(
     exe: &Path,
     weights: &Path,
     upscale: Upscale,
-    ceiling_mib: u64,
+    ceiling: crate::job::Ceiling,
     cancelled: impl Fn() -> bool,
     mut on_progress: impl FnMut(f64) + Send,
 ) -> Result<(Made, Peak)> {
@@ -323,7 +323,7 @@ pub fn upscale(
         .arg(upscale.picture.write(folder.path(), "input")?)
         .arg("-o")
         .arg(&output);
-    let finished = crate::job::run(ENGINE, command, None, ceiling_mib, cancelled, |line| {
+    let finished = crate::job::run(ENGINE, command, None, ceiling, cancelled, |line| {
         if let Some((done, total)) = bar(line).filter(|(_, total)| *total > 0) {
             on_progress(f64::from(done.min(total)) / f64::from(total));
         }
@@ -423,8 +423,8 @@ pub struct RenderArgs {
     pub fit_switch: bool,
     /// The graphics memory the memory broker gave the render, in MiB.
     pub budget_mib: Option<u64>,
-    /// The most system memory the render's process may hold, in MiB.
-    pub ceiling_mib: u64,
+    /// The memory the render's process runs within.
+    pub ceiling: crate::job::Ceiling,
 }
 
 /// Whether a build's `--auto-fit` takes `on` or `off`, as its help lists
@@ -563,7 +563,7 @@ pub fn generate(
         ENGINE,
         command,
         None,
-        args.ceiling_mib,
+        args.ceiling,
         cancelled,
         move |line| {
             if let Some((picture, done, total)) = sampling.read(line) {

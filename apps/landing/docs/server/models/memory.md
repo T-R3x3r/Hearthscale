@@ -33,8 +33,10 @@ or folder, so it can be ready when you send.
 
 Before loading, the Server estimates memory for the model, runtime and prompt
 cache at the requested context length. It reserves at least 2 GB and 10% of
-system memory for other programs. On Windows, the load must also fit the
-system's remaining commit limit.
+system memory for other programs. On Windows, the load must also fit what
+the system can still commit. This includes part of what a page file that
+Windows manages can still grow by: no more than the computer's RAM, and
+never into the last tenth of the disk (at most 32 GB).
 
 To make a model fit, the Server can unload idle models, put more of the model
 in system memory, wait for busy models or shorten the context. It never goes
@@ -72,9 +74,27 @@ unloaded, reduced, delayed or refused a load or job.
 ## Run media jobs beside chat models {#media}
 
 The Server estimates each job from the model, request size and earlier
-measurements. It can draw images in tiles to reduce graphics memory. Jobs
-that still cannot fit are refused before starting; jobs that exceed their
-system-memory allowance are stopped, and later estimates account for that use.
+measurements. A runtime can reserve far more memory than it uses, so the
+Server counts the memory a job uses against free memory and, on Windows,
+the memory it reserves against what the system can still commit. Until a
+job ends, the rest of its estimate counts as taken for every other load
+and job.
+
+A model's first job on a runtime build uses, in this order, the model's
+jobs on other builds of the runtime, then the jobs of the build's other
+models, then the size of its files. The Server can draw images in tiles to
+reduce graphics memory. Jobs that still cannot fit are refused before
+starting.
+
+A job that grows past its estimate is stopped in three cases:
+
+- Free memory falls below the reserved amount and what loaded models and
+  other jobs may still take.
+- On Windows, what the system can still commit falls below the same.
+- The job uses more system memory than models may take beside the other
+  models and jobs, within the limits in Model defaults.
+
+Later estimates account for what a stopped job used.
 
 In [Model defaults](/docs/server/runtime/defaults), **Run media and language
 models** controls image, music, separation and upscaling jobs:

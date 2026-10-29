@@ -756,7 +756,7 @@ pub async fn worker(state: SharedState, lane: Lane) {
                 Some(outgrew) => {
                     held = Some((outgrew.peak, false));
                     JobState::Failed {
-                        error: stopped(&state, &id, &grant, &outgrew.peak),
+                        error: stopped(&state, &id, &grant, outgrew),
                         code: "model_unavailable",
                     }
                 }
@@ -941,7 +941,7 @@ async fn reserve(state: &SharedState, id: &str) -> anyhow::Result<Option<crate::
 /// job's measurement is weighed against.
 async fn alone(state: &SharedState, id: &str) -> anyhow::Result<crate::state::Grant> {
     let (model, request) = request_of(state, id)?;
-    let (grant, memory) = state.plan_alone(&model, &request).await?;
+    let (grant, memory) = state.plan_alone(id, &model, &request).await?;
     show(state, id, memory);
     Ok(grant)
 }
@@ -954,13 +954,14 @@ fn failed(error: &anyhow::Error) -> JobState {
     }
 }
 
-/// The words of a job whose process held more system memory than the
-/// computer could give it, noted among the memory decisions.
+/// The words of a job whose process touched more system memory, or
+/// committed more, than the computer could give it, noted among the
+/// memory decisions.
 fn stopped(
     state: &SharedState,
     id: &str,
     grant: &crate::state::Grant,
-    peak: &crate::memory::probe::Peak,
+    outgrew: &crate::job::Outgrew,
 ) -> String {
     let (model, about) = state
         .renders
@@ -973,20 +974,35 @@ fn stopped(
     let name = state
         .model(&model)
         .map_or(model, |record| state.label(&record));
-    let held = crate::memory::amount(peak.system_mib.unwrap_or(grant.ceiling_mib));
-    let ceiling = crate::memory::amount(grant.ceiling_mib);
-    let words = if grant.limited {
-        format!(
-            "{name} needs more than {held} of system memory for {about}, more than the \
-             {ceiling} the limits in Model defaults leave it, so the Server stopped it. Raise \
-             the limits, or choose a smaller model."
-        )
-    } else {
-        format!(
-            "{name} needs more than {held} of system memory for {about}, and the computer had \
-             {ceiling} free for it, so the Server stopped it. Close other programs, or choose \
-             a smaller model."
-        )
+    let (peak, ceiling) = (&outgrew.peak, &grant.ceiling);
+    let touched = crate::memory::amount(peak.resident_mib.unwrap_or(ceiling.resident_mib));
+    let share = crate::memory::amount(ceiling.share_mib);
+    let words = match outgrew.pool {
+        crate::job::Pool::Share if grant.limited => format!(
+            "{name} needs more than {touched} of system memory for {about}, more than the \
+             {share} the limits in Model defaults leave it, so the Server stopped it. Raise the \
+             limits, or choose a smaller model."
+        ),
+        crate::job::Pool::Share => format!(
+            "{name} needs more than {touched} of system memory for {about}, more than the \
+             {share} this computer can give it beside the other models and jobs, so the Server \
+             stopped it. Choose a smaller model."
+        ),
+        crate::job::Pool::System => format!(
+            "{name} needs more than {touched} of system memory for {about}, more than the \
+             computer had free beside what the Server keeps free and what other models and \
+             jobs may still take, so the Server stopped it. Close other programs, or choose a \
+             smaller model."
+        ),
+        crate::job::Pool::Commit => {
+            let committed = crate::memory::amount(peak.commit_mib.unwrap_or(ceiling.commit_mib));
+            format!(
+                "{name} needs more than {committed} of memory for {about}, its graphics memory \
+                 included, more than Windows could still give beside what the Server keeps free \
+                 and what other models and jobs may still take, so the Server stopped it. Close \
+                 other programs, or choose a smaller model."
+            )
+        }
     };
     state.journal.note(format!("Stopped {name}: {words}"));
     words
@@ -1017,18 +1033,21 @@ fn record(
     let measured = held.and_then(|(peak, _)| {
         Some(Took {
             graphics_mib: peak.graphics_mib,
-            system_mib: peak.system_mib?,
+            resident_mib: peak.resident_mib?,
+            commit_mib: peak.commit_mib,
         })
     });
     if let Some(took) = measured {
         tracing::info!(
             job_id = id,
-            "{model}: held {:?} MiB of graphics memory and {} MiB of system memory at most{}; planned {:?} and {}",
+            "{model}: held {:?} MiB of graphics memory, touched {} MiB of system memory and committed {:?} MiB at most{}; planned {:?}, {} and {:?}",
             took.graphics_mib,
-            took.system_mib,
+            took.resident_mib,
+            took.commit_mib,
             if ended { "" } else { " when it was stopped" },
             grant.planned.graphics_mib,
-            grant.planned.system_mib
+            grant.planned.resident_mib,
+            grant.planned.commit_mib
         );
         state.learn_job(
             crate::memory::media::Key {
@@ -1151,17 +1170,18 @@ async fn run(
             crate::music::generate(state, id, &model, prompt, lyrics, config, grant).await
         }
         Input::Speech { config } => {
-            crate::audio::speak(state, id, &model, prompt, config, grant.ceiling_mib).await
+            crate::audio::speak(state, id, &model, prompt, config, grant.ceiling.clone()).await
         }
         Input::Transcription {
             wav, config, words, ..
         } => {
-            crate::audio::transcribe(state, id, &model, wav, config, words, grant.ceiling_mib).await
+            crate::audio::transcribe(state, id, &model, wav, config, words, grant.ceiling.clone())
+                .await
         }
         Input::AudioCpp(request) => crate::audiocpp::run(state, id, &model, request, grant).await,
         Input::Upscale(upscale) => upscale_job(state, id, &model, upscale, grant).await,
         Input::Diarization { wav, .. } => {
-            crate::audio::diarize(state, id, &model, wav, grant.ceiling_mib).await
+            crate::audio::diarize(state, id, &model, wav, grant.ceiling.clone()).await
         }
     }
 }
@@ -1184,7 +1204,7 @@ async fn upscale_job(
         .lock()
         .unwrap()
         .selected_binary(crate::sd::ENGINE)?;
-    let ceiling_mib = grant.ceiling_mib;
+    let ceiling = grant.ceiling.clone();
     let state = state.clone();
     let id = id.to_string();
     tokio::task::spawn_blocking(move || {
@@ -1192,7 +1212,7 @@ async fn upscale_job(
             &exe,
             &weights,
             upscale,
-            ceiling_mib,
+            ceiling,
             || state.renders.cancelled(&id),
             |progress| state.renders.progress(&state, &id, progress),
         )
@@ -1241,7 +1261,7 @@ async fn image(
         prompt,
         input,
         budget_mib: grant.budget_mib(),
-        ceiling_mib: grant.ceiling_mib,
+        ceiling: grant.ceiling.clone(),
     };
     let state = state.clone();
     let id = id.to_string();

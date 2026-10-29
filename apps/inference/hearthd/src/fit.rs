@@ -319,6 +319,7 @@ impl Estimate {
             host_mib,
             growth_mib: 0,
             weights_mib: load.weights_mib,
+            commit_mib: None,
         }
     }
 }

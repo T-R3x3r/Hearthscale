@@ -73,20 +73,23 @@ pub enum Record {
         planned: Took,
         /// What its process held at most, where the job ran to its end, or
         /// where `ok` is false because the Server stopped it for holding
-        /// more system memory than the computer could give it; none where
-        /// it failed otherwise or the system reported nothing.
+        /// more memory than the computer could give it; none where it
+        /// failed otherwise or the system reported nothing.
         measured: Option<Took>,
     },
 }
 
 /// What a media job takes, in MiB: on the graphics device, where the
-/// system names a process's graphics memory, and in system memory.
+/// system names a process's graphics memory; the system memory it
+/// touches; and on Windows what it commits, its graphics memory included.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Took {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graphics_mib: Option<u64>,
-    pub system_mib: u64,
+    pub resident_mib: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit_mib: Option<u64>,
 }
 
 /// Appends one record, rotating the file past its cap. A record that

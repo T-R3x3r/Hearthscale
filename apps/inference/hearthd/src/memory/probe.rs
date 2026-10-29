@@ -43,8 +43,12 @@ pub struct SystemMemory {
     pub total_mib: u64,
     /// What a program can have now without the system paging.
     pub available_mib: u64,
-    /// What the system can still commit: memory a program owns counts
-    /// against the limit of RAM and page file together, not only RAM.
+    /// What the system can still commit. Windows counts the memory a
+    /// program commits against the limit of RAM and page files together,
+    /// whether or not the program touches it, and grows a page file it
+    /// manages when the commit reaches that limit: what can still be
+    /// committed is the limit less the commit, and the growth of the page
+    /// files the Server counts on (`page_file_growth_mib` on Windows).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit_mib: Option<u64>,
 }
@@ -116,7 +120,10 @@ pub fn system() -> SystemMemory {
     SystemMemory {
         total_mib: status.ullTotalPhys / MIB,
         available_mib: status.ullAvailPhys / MIB,
-        commit_mib: Some(status.ullAvailPageFile / MIB),
+        commit_mib: Some(
+            status.ullAvailPageFile / MIB
+                + platform::page_file_growth_mib(status.ullTotalPhys / MIB),
+        ),
     }
 }
 
@@ -205,75 +212,105 @@ pub fn drivers() -> std::collections::HashMap<String, String> {
     platform::drivers()
 }
 
-/// The most memory a job's process held while it ran, in MiB.
-#[derive(Clone, Copy, Debug)]
+/// The most memory a process held, in MiB. A program may commit far more
+/// memory than it touches: what it touches takes RAM, what it commits
+/// takes room in the system's commit, and the two are weighed apart.
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Peak {
     /// On its graphics devices, as read while it ran; none where the
     /// system names no process's graphics memory.
     pub graphics_mib: Option<u64>,
-    /// In system memory: on Windows its commit less its graphics memory,
-    /// since Windows charges a program's device memory to the commit as
-    /// well; on Linux its peak resident memory. None on a Mac.
-    pub system_mib: Option<u64>,
+    /// The system memory it touched: on Windows its working set and the
+    /// system memory its graphics devices use for it, on Linux its
+    /// resident memory. None on a Mac.
+    pub resident_mib: Option<u64>,
+    /// What it committed, its graphics memory included, which Windows
+    /// charges to the commit too. None off Windows.
+    pub commit_mib: Option<u64>,
+}
+
+/// Whether the system names what one process holds: Windows and Linux do,
+/// macOS does not.
+pub const READS_PROCESSES: bool = cfg!(any(windows, target_os = "linux"));
+
+/// What a process holds now and the most it has held, as the system
+/// keeps them, in MiB.
+struct Counters {
+    now: Peak,
+    peak: Peak,
 }
 
 /// Follows one running process's memory: `sample` reads it while the
-/// process runs, `peak` answers the most it held once it has exited and
+/// process runs, `count` reads only its working set and commit, which
+/// costs far less, `now` and `held` answer what the last readings saw and
+/// the most they saw, and `peak` the most it held once it has exited and
 /// before its handle closes.
 pub struct Watch {
     pid: u32,
-    graphics_mib: Option<u64>,
-    resident_mib: Option<u64>,
-    /// On Windows, the most commit less graphics memory one sample read.
-    system_mib: Option<u64>,
+    held: Peak,
+    /// What the last readings saw.
+    now: Peak,
+    /// The system's own peaks as the last reading saw them: Linux drops
+    /// them once the process is gone.
+    peaked: Peak,
+    /// The system memory the graphics devices use for the process, as the
+    /// last sample read it and at its most.
+    shared_mib: u64,
+    shared_peak_mib: u64,
 }
 
 impl Watch {
     pub fn new(pid: u32) -> Self {
         Self {
             pid,
-            graphics_mib: None,
-            resident_mib: None,
-            system_mib: None,
+            held: Peak::default(),
+            now: Peak::default(),
+            peaked: Peak::default(),
+            shared_mib: 0,
+            shared_peak_mib: 0,
         }
     }
 
     pub fn sample(&mut self, child: &std::process::Child) {
-        let graphics = platform::graphics_of(self.pid);
-        if let Some(mib) = graphics {
-            self.graphics_mib = Some(self.graphics_mib.unwrap_or(0).max(mib));
-        }
-        if let Some(mib) = platform::resident_peak_of(self.pid) {
-            self.resident_mib = Some(self.resident_mib.unwrap_or(0).max(mib));
-        }
-        if let Some((commit, _)) = platform::commit_of(child) {
-            let system = commit.saturating_sub(graphics.unwrap_or(0));
-            self.system_mib = Some(self.system_mib.unwrap_or(0).max(system));
+        let (dedicated, shared) = platform::graphics_of(self.pid);
+        self.now.graphics_mib = dedicated;
+        self.held.graphics_mib = self.held.graphics_mib.max(dedicated);
+        self.shared_mib = shared.unwrap_or(0);
+        self.shared_peak_mib = self.shared_peak_mib.max(self.shared_mib);
+        self.count(child);
+    }
+
+    pub fn count(&mut self, child: &std::process::Child) {
+        if let Some(counters) = platform::counters_of(child) {
+            self.now.resident_mib = counters.now.resident_mib.map(|mib| mib + self.shared_mib);
+            self.now.commit_mib = counters.now.commit_mib;
+            self.held.resident_mib = self.held.resident_mib.max(self.now.resident_mib);
+            self.held.commit_mib = self.held.commit_mib.max(self.now.commit_mib);
+            self.peaked = counters.peak;
         }
     }
 
-    /// The most system memory the samples read so far: on Windows the
-    /// commit less the graphics memory of one sample, on Linux the peak
-    /// resident memory.
-    pub fn system_mib(&self) -> Option<u64> {
-        self.system_mib.or(self.resident_mib)
+    /// The most each reading saw so far.
+    pub fn held(&self) -> Peak {
+        self.held
     }
 
-    /// The most it held. On Windows the system memory is the larger of the
-    /// peak commit less the peak graphics memory and what one sample read:
-    /// the two peaks can come at other moments, as when a runtime stages
-    /// its weights in system memory before it uploads them.
+    /// What the last readings saw.
+    pub fn now(&self) -> Peak {
+        self.now
+    }
+
+    /// The most it held: the system's own peaks of its working set and its
+    /// commit, as it keeps them once the process has exited or as the last
+    /// reading saw them, with the most system memory its graphics devices
+    /// used for it, and never less than a reading saw.
     pub fn peak(&self, child: &std::process::Child) -> Peak {
-        let system_mib = match platform::commit_of(child) {
-            Some((_, peak)) => Some(
-                peak.saturating_sub(self.graphics_mib.unwrap_or(0))
-                    .max(self.system_mib.unwrap_or(0)),
-            ),
-            None => self.resident_mib,
-        };
+        let kept = platform::counters_of(child).map_or(self.peaked, |c| c.peak);
+        let touched = kept.resident_mib.map(|mib| mib + self.shared_peak_mib);
         Peak {
-            graphics_mib: self.graphics_mib,
-            system_mib,
+            graphics_mib: self.held.graphics_mib,
+            resident_mib: self.held.resident_mib.max(touched),
+            commit_mib: self.held.commit_mib.max(kept.commit_mib),
         }
     }
 }
@@ -282,7 +319,7 @@ impl Watch {
 mod platform {
     use std::collections::HashMap;
 
-    use super::{runtime_view, unified, DeviceMemory, Source, SystemMemory, MIB};
+    use super::{runtime_view, unified, Counters, DeviceMemory, Peak, Source, SystemMemory, MIB};
     use crate::engines::Device;
 
     /// Below this much dedicated memory an adapter is integrated graphics,
@@ -385,62 +422,91 @@ mod platform {
     /// One reading of a counter path with a `*` instance, as bytes by
     /// instance name, lower-case.
     fn counter(path: &str) -> HashMap<String, u64> {
+        counters(&[path]).pop().unwrap_or_default()
+    }
+
+    /// One reading of several counter paths with a `*` instance, taken
+    /// together, each as bytes by instance name, lower-case.
+    fn counters(paths: &[&str]) -> Vec<HashMap<String, u64>> {
         use windows_sys::Win32::System::Performance::{
-            PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData,
-            PdhGetFormattedCounterArrayW, PdhOpenQueryW, PDH_FMT_COUNTERVALUE_ITEM_W,
-            PDH_FMT_LARGE, PDH_MORE_DATA,
+            PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhOpenQueryW,
         };
-        let mut values = HashMap::new();
-        let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut readings = vec![HashMap::new(); paths.len()];
         unsafe {
             let mut query = std::ptr::null_mut();
             if PdhOpenQueryW(std::ptr::null(), 0, &mut query) != 0 {
-                return values;
+                return readings;
             }
-            let mut counter = std::ptr::null_mut();
-            if PdhAddEnglishCounterW(query, wide.as_ptr(), 0, &mut counter) == 0
-                && PdhCollectQueryData(query) == 0
-            {
-                let mut size = 0u32;
-                let mut count = 0u32;
-                let status = PdhGetFormattedCounterArrayW(
-                    counter,
-                    PDH_FMT_LARGE,
-                    &mut size,
-                    &mut count,
-                    std::ptr::null_mut(),
-                );
-                if status == PDH_MORE_DATA && size > 0 {
-                    let items = (size as usize)
-                        .div_ceil(std::mem::size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>());
-                    let mut buffer: Vec<PDH_FMT_COUNTERVALUE_ITEM_W> =
-                        vec![Default::default(); items];
-                    if PdhGetFormattedCounterArrayW(
-                        counter,
-                        PDH_FMT_LARGE,
-                        &mut size,
-                        &mut count,
-                        buffer.as_mut_ptr(),
-                    ) == 0
-                    {
-                        for item in &buffer[..count as usize] {
-                            let mut end = item.szName;
-                            while *end != 0 {
-                                end = end.add(1);
-                            }
-                            let name = String::from_utf16_lossy(std::slice::from_raw_parts(
-                                item.szName,
-                                end.offset_from(item.szName) as usize,
-                            ));
-                            if item.FmtValue.CStatus == 0 {
-                                let bytes = item.FmtValue.Anonymous.largeValue.max(0) as u64;
-                                *values.entry(name.to_lowercase()).or_insert(0) += bytes;
-                            }
-                        }
+            let handles: Vec<_> = paths
+                .iter()
+                .map(|path| {
+                    let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+                    let mut counter = std::ptr::null_mut();
+                    (PdhAddEnglishCounterW(query, wide.as_ptr(), 0, &mut counter) == 0)
+                        .then_some(counter)
+                })
+                .collect();
+            if PdhCollectQueryData(query) == 0 {
+                for (reading, counter) in readings.iter_mut().zip(handles) {
+                    if let Some(counter) = counter {
+                        *reading = values_of(counter);
                     }
                 }
             }
             PdhCloseQuery(query);
+        }
+        readings
+    }
+
+    /// The collected values of one counter, as bytes by instance name,
+    /// lower-case.
+    unsafe fn values_of(
+        counter: windows_sys::Win32::System::Performance::PDH_HCOUNTER,
+    ) -> HashMap<String, u64> {
+        use windows_sys::Win32::System::Performance::{
+            PdhGetFormattedCounterArrayW, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_LARGE, PDH_MORE_DATA,
+        };
+        let mut values = HashMap::new();
+        let mut size = 0u32;
+        let mut count = 0u32;
+        unsafe {
+            let status = PdhGetFormattedCounterArrayW(
+                counter,
+                PDH_FMT_LARGE,
+                &mut size,
+                &mut count,
+                std::ptr::null_mut(),
+            );
+            if status != PDH_MORE_DATA || size == 0 {
+                return values;
+            }
+            let items =
+                (size as usize).div_ceil(std::mem::size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>());
+            let mut buffer: Vec<PDH_FMT_COUNTERVALUE_ITEM_W> = vec![Default::default(); items];
+            if PdhGetFormattedCounterArrayW(
+                counter,
+                PDH_FMT_LARGE,
+                &mut size,
+                &mut count,
+                buffer.as_mut_ptr(),
+            ) != 0
+            {
+                return values;
+            }
+            for item in &buffer[..count as usize] {
+                let mut end = item.szName;
+                while *end != 0 {
+                    end = end.add(1);
+                }
+                let name = String::from_utf16_lossy(std::slice::from_raw_parts(
+                    item.szName,
+                    end.offset_from(item.szName) as usize,
+                ));
+                if item.FmtValue.CStatus == 0 {
+                    let bytes = item.FmtValue.Anonymous.largeValue.max(0) as u64;
+                    *values.entry(name.to_lowercase()).or_insert(0) += bytes;
+                }
+            }
         }
         values
     }
@@ -476,22 +542,31 @@ mod platform {
             .collect()
     }
 
-    /// Graphics memory one process holds on its devices now, in MiB; none
-    /// where the counters name no device memory of it.
-    pub fn graphics_of(pid: u32) -> Option<u64> {
+    /// Graphics memory one process holds now, in MiB: on its devices, and
+    /// in system memory the devices use for it, as a device that spills
+    /// out of its own memory and an integrated device do. None where the
+    /// counters name no graphics memory of it.
+    pub fn graphics_of(pid: u32) -> (Option<u64>, Option<u64>) {
         let prefix = format!("pid_{pid}_");
-        let held: Vec<u64> = counter("\\GPU Process Memory(*)\\Dedicated Usage")
-            .into_iter()
-            .filter(|(instance, _)| instance.starts_with(&prefix))
-            .map(|(_, bytes)| bytes)
-            .collect();
-        (!held.is_empty()).then(|| held.iter().sum::<u64>() / MIB)
+        let readings = counters(&[
+            "\\GPU Process Memory(*)\\Dedicated Usage",
+            "\\GPU Process Memory(*)\\Shared Usage",
+        ]);
+        let mut held = readings.into_iter().map(|reading| {
+            let mine: Vec<u64> = reading
+                .into_iter()
+                .filter(|(instance, _)| instance.starts_with(&prefix))
+                .map(|(_, bytes)| bytes)
+                .collect();
+            (!mine.is_empty()).then(|| mine.iter().sum::<u64>() / MIB)
+        });
+        (held.next().flatten(), held.next().flatten())
     }
 
-    /// The system's own figures of a process's commit, in MiB: what it
-    /// holds now, and the most it held, which the system keeps after the
-    /// process exits while a handle to it is open.
-    pub fn commit_of(child: &std::process::Child) -> Option<(u64, u64)> {
+    /// A process's working set and commit, now and at their most, which
+    /// the system keeps after the process exits while a handle to it is
+    /// open.
+    pub(super) fn counters_of(child: &std::process::Child) -> Option<Counters> {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::System::ProcessStatus::{
             K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
@@ -499,14 +574,108 @@ mod platform {
         let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
         let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
         let read = unsafe { K32GetProcessMemoryInfo(child.as_raw_handle(), &mut counters, size) };
-        (read != 0).then_some((
-            counters.PagefileUsage as u64 / MIB,
-            counters.PeakPagefileUsage as u64 / MIB,
-        ))
+        let mib = |bytes: usize| Some(bytes as u64 / MIB);
+        (read != 0).then(|| Counters {
+            now: Peak {
+                graphics_mib: None,
+                resident_mib: mib(counters.WorkingSetSize),
+                commit_mib: mib(counters.PagefileUsage),
+            },
+            peak: Peak {
+                graphics_mib: None,
+                resident_mib: mib(counters.PeakWorkingSetSize),
+                commit_mib: mib(counters.PeakPagefileUsage),
+            },
+        })
     }
 
-    pub fn resident_peak_of(_pid: u32) -> Option<u64> {
-        None
+    /// What the page files may still grow by that the Server counts on, in
+    /// MiB. Windows grows a page file it manages only when the commit
+    /// reaches its limit, to as much as three times the RAM, on the disk
+    /// that also takes downloads and outputs. So each disk's page files
+    /// count their largest sizes less their sizes now, within what the disk
+    /// has free beyond a tenth of its size (at most 32 GiB) kept for other
+    /// files, and all of them count no more than `ram_mib`.
+    pub fn page_file_growth_mib(ram_mib: u64) -> u64 {
+        use windows_sys::Wdk::System::SystemInformation::NtQuerySystemInformation;
+        use windows_sys::Win32::Foundation::UNICODE_STRING;
+        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+        use windows_sys::Win32::System::SystemInformation::{GetSystemInfo, SYSTEM_INFO};
+
+        /// `SystemPageFileInformationEx`, which lists each page file with
+        /// its sizes in pages; the class is not in the public headers.
+        const PAGE_FILES: i32 = 144;
+        #[repr(C)]
+        struct PageFile {
+            next_offset: u32,
+            total: u32,
+            _in_use: u32,
+            _peak: u32,
+            name: UNICODE_STRING,
+            _minimum: u32,
+            maximum: u32,
+        }
+
+        let page = unsafe {
+            let mut info: SYSTEM_INFO = std::mem::zeroed();
+            GetSystemInfo(&mut info);
+            u64::from(info.dwPageSize)
+        };
+        let mut buffer = vec![0u64; 1024];
+        let mut length = 0u32;
+        let status = unsafe {
+            NtQuerySystemInformation(
+                PAGE_FILES,
+                buffer.as_mut_ptr().cast(),
+                (buffer.len() * 8) as u32,
+                &mut length,
+            )
+        };
+        if status != 0 || length == 0 {
+            return 0;
+        }
+        /// The free space a disk keeps for other files: a tenth of it, at
+        /// most 32 GiB.
+        const KEPT_SHARE: u64 = 10;
+        const KEPT_MOST: u64 = 32 << 30;
+        // What each disk's page files may still grow by, by the disk's root.
+        let mut room: HashMap<String, u64> = HashMap::new();
+        let mut offset = 0usize;
+        loop {
+            let entry = unsafe { &*buffer.as_ptr().cast::<u8>().add(offset).cast::<PageFile>() };
+            if !entry.name.Buffer.is_null() {
+                let name = String::from_utf16_lossy(unsafe {
+                    std::slice::from_raw_parts(
+                        entry.name.Buffer,
+                        usize::from(entry.name.Length) / 2,
+                    )
+                });
+                // The name is an NT path, `\??\C:\pagefile.sys`.
+                let path = std::path::Path::new(name.trim_start_matches(r"\??\"));
+                if let Some(std::path::Component::Prefix(disk)) = path.components().next() {
+                    let root = format!("{}\\", disk.as_os_str().to_string_lossy());
+                    *room.entry(root).or_insert(0) +=
+                        u64::from(entry.maximum.saturating_sub(entry.total)) * page;
+                }
+            }
+            if entry.next_offset == 0 {
+                break;
+            }
+            offset += entry.next_offset as usize;
+        }
+        let growth: u64 = room
+            .iter()
+            .filter_map(|(root, room)| {
+                let wide: Vec<u16> = root.encode_utf16().chain([0]).collect();
+                let (mut size, mut free) = (0u64, 0u64);
+                let read = unsafe {
+                    GetDiskFreeSpaceExW(wide.as_ptr(), std::ptr::null_mut(), &mut size, &mut free)
+                };
+                let kept = (size / KEPT_SHARE).min(KEPT_MOST);
+                (read != 0).then(|| (*room).min(free.saturating_sub(kept)))
+            })
+            .sum();
+        (growth / MIB).min(ram_mib)
     }
 
     /// The processes listening on these ports, by process id.
@@ -585,7 +754,7 @@ mod platform {
 mod platform {
     use std::collections::HashMap;
 
-    use super::{runtime_view, unified, DeviceMemory, Source, SystemMemory, MIB};
+    use super::{runtime_view, unified, Counters, DeviceMemory, Peak, Source, SystemMemory, MIB};
     use crate::engines::Device;
 
     /// NVIDIA devices through NVML, AMD devices through the kernel's
@@ -697,26 +866,33 @@ mod platform {
         HashMap::new()
     }
 
-    pub fn graphics_of(_pid: u32) -> Option<u64> {
-        None
+    pub fn graphics_of(_pid: u32) -> (Option<u64>, Option<u64>) {
+        (None, None)
     }
 
-    pub fn commit_of(_child: &std::process::Child) -> Option<(u64, u64)> {
-        None
-    }
-
-    /// The most resident memory a process has held, in MiB, as the kernel
-    /// keeps it while the process runs.
-    pub fn resident_peak_of(pid: u32) -> Option<u64> {
-        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-        let kib: u64 = status
-            .lines()
-            .find_map(|line| line.strip_prefix("VmHWM:"))?
-            .split_whitespace()
-            .next()?
-            .parse()
-            .ok()?;
-        Some(kib / 1024)
+    /// A process's resident memory now and at its most, as the kernel keeps
+    /// them while the process runs. Linux grants memory as it is touched,
+    /// so a commit plays no part.
+    pub(super) fn counters_of(child: &std::process::Child) -> Option<Counters> {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", child.id())).ok()?;
+        let mib = |label: &str| -> Option<u64> {
+            let kib: u64 = status
+                .lines()
+                .find_map(|line| line.strip_prefix(label))?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()?;
+            Some(kib / 1024)
+        };
+        let resident = |mib: Option<u64>| Peak {
+            resident_mib: mib,
+            ..Peak::default()
+        };
+        Some(Counters {
+            now: resident(mib("VmRSS:")),
+            peak: resident(mib("VmHWM:")),
+        })
     }
 
     /// A runtime's child names its port on its command line; its resident
@@ -750,7 +926,7 @@ mod platform {
 mod platform {
     use std::collections::HashMap;
 
-    use super::{unified, DeviceMemory, SystemMemory};
+    use super::{unified, Counters, DeviceMemory, Peak, SystemMemory};
     use crate::engines::Device;
 
     /// Apple silicon has one pool: a Metal device may hold what the system
@@ -770,16 +946,17 @@ mod platform {
         HashMap::new()
     }
 
-    pub fn graphics_of(_pid: u32) -> Option<u64> {
-        None
+    pub fn graphics_of(_pid: u32) -> (Option<u64>, Option<u64>) {
+        (None, None)
     }
 
-    pub fn commit_of(_child: &std::process::Child) -> Option<(u64, u64)> {
-        None
-    }
-
-    pub fn resident_peak_of(_pid: u32) -> Option<u64> {
-        None
+    /// macOS names no figure of one process's memory: each reading is
+    /// empty.
+    pub(super) fn counters_of(_child: &std::process::Child) -> Option<Counters> {
+        Some(Counters {
+            now: Peak::default(),
+            peak: Peak::default(),
+        })
     }
 
     /// The graphics driver ships inside macOS, whose version the report

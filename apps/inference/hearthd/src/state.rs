@@ -174,9 +174,9 @@ pub struct AppState {
     /// The system memory a llama.cpp process takes of its own beside its
     /// buffers, by build and model, as the last measured load showed it.
     bases: std::sync::Mutex<BTreeMap<(String, String), u64>>,
-    /// What each running media job holds, by job id, beside the loaded
-    /// models.
-    jobs: std::sync::Mutex<HashMap<String, Holder>>,
+    /// What each running media job and each starting engine holds, by its
+    /// ledger id, beside the loaded models.
+    jobs: std::sync::Mutex<HashMap<String, Held>>,
     /// What the processes of earlier media jobs held, from the measurement
     /// record and every job since.
     media: std::sync::Mutex<crate::memory::media::History>,
@@ -247,17 +247,48 @@ pub enum Admission {
     Wait(String),
 }
 
+/// A grant the broker holds for a running media job or a starting engine.
+struct Held {
+    holder: Holder,
+    /// What its plan has it commit, its graphics memory included.
+    commit_mib: u64,
+    /// What a job's process holds now, as its readings see it; none for an
+    /// engine, whose process has not started.
+    shows: Option<Arc<std::sync::Mutex<crate::memory::probe::Peak>>>,
+}
+
+impl Held {
+    /// The holder as the broker weighs it: what its plan has it touch and
+    /// commit, less what its process shows it holds, it may still take.
+    /// A job on a system that names no process's memory shows nothing.
+    fn weighed(&self) -> Holder {
+        let shown = self
+            .shows
+            .as_ref()
+            .map_or_else(Default::default, |shows| *shows.lock().unwrap());
+        let mut holder = self.holder.clone();
+        if self.shows.is_none() || crate::memory::probe::READS_PROCESSES {
+            holder.held_mib = Some(shown.resident_mib.unwrap_or(0));
+        }
+        holder.uncommitted_mib = Some(
+            self.commit_mib
+                .saturating_sub(shown.commit_mib.unwrap_or(0)),
+        );
+        holder
+    }
+}
+
 /// A media job's go-ahead.
 pub struct Grant {
     /// What the job's runtime may take on each device, in MiB: the plan's
     /// part, or all a new load could have now where that is more. Empty
     /// for a job that runs one at a time with the whole device.
     pub budget: BTreeMap<String, u64>,
-    /// The most system memory the job's process may hold, in MiB: the
-    /// plan's part, or all a new load could have now where that is more.
-    pub ceiling_mib: u64,
-    /// The limits the person set in Model defaults hold the ceiling below
-    /// what the computer could give the job.
+    /// The memory the job's process runs within: its plan, the share of
+    /// system memory models may take, and the memory the Server keeps free.
+    pub ceiling: crate::job::Ceiling,
+    /// The limits the person set in Model defaults hold the share of
+    /// system memory below what the computer could give the job.
     pub limited: bool,
     /// The image is drawn in tiles.
     pub tiled: bool,
@@ -415,7 +446,14 @@ impl AppState {
         token: String,
         key: iroh::SecretKey,
     ) -> Result<SharedState> {
-        let download_intents = crate::download_intents::read()?;
+        let mut download_intents = crate::download_intents::read()?;
+        // A pending download of a catalogue row pulls the row the catalogue
+        // names now, at its revision.
+        for intent in download_intents.values_mut() {
+            if let Some(row) = catalog.models.iter().find(|row| row.id == intent.model.id) {
+                intent.model = row.clone();
+            }
+        }
         let models = with_intents(models, &download_intents);
         let runtime: HashMap<String, Runtime> = download_intents
             .values()
@@ -2083,14 +2121,16 @@ impl AppState {
         let ports: HashMap<String, u16> =
             routers.values().flat_map(|router| router.ports()).collect();
         drop(routers);
-        let listening: Vec<u16> = ports
-            .values()
-            .copied()
-            .chain(self.residents.ports())
-            .collect();
+        let listening: Vec<u16> = ports.values().copied().collect();
         let held = crate::memory::probe::held_by_listener(&listening);
-        let residents = self.residents.holders(&held);
-        let jobs: Vec<Holder> = self.jobs.lock().unwrap().values().cloned().collect();
+        let residents = self.residents.holders();
+        let jobs: Vec<Holder> = self
+            .jobs
+            .lock()
+            .unwrap()
+            .values()
+            .map(Held::weighed)
+            .collect();
         let reloads = self.reloads.lock().unwrap().clone();
         // The disk's read speed as loads have shown it, in MiB a second:
         // the median of each measured load's weights over its seconds.
@@ -2126,6 +2166,7 @@ impl AppState {
                         (None, None) => weights_mib as f64,
                     },
                     held_mib: ports.get(&id).and_then(|port| held.get(port)).copied(),
+                    uncommitted_mib: None,
                     id,
                 })
             })
@@ -2213,31 +2254,33 @@ impl AppState {
         // and puts a part it does not see room for on the CPU: it may use
         // all a new load could have of the device now, while the ledger
         // holds the plan.
-        let (room, unlimited) = {
+        let (devices, ceiling, unlimited) = {
             let listed = self.engines.lock().unwrap().devices.clone();
             let snapshot = crate::memory::probe::snapshot(&listed);
             let limits = crate::memory::limits(&settings, &snapshot.system);
             let holders = self.memory_holders().await;
+            let ceiling = |limits: &crate::memory::Limits| {
+                crate::memory::job_ceiling(&snapshot, limits, &holders, need, &budget)
+            };
             (
-                crate::memory::headroom(&snapshot, &limits, &holders),
-                crate::memory::headroom(&snapshot, &crate::memory::unlimited(&limits), &holders)
-                    .system_mib,
+                crate::memory::headroom(&snapshot, &limits, &holders).devices,
+                ceiling(&limits),
+                ceiling(&crate::memory::unlimited(&limits)).share_mib,
             )
         };
         let claim = granted(need, &budget);
-        let ceiling_mib = claim.host_mib.max(room.system_mib);
         let given: BTreeMap<String, u64> = budget
             .iter()
             .map(|(device, mib)| {
-                let room = room.devices.get(device).copied().unwrap_or(0);
+                let room = devices.get(device).copied().unwrap_or(0);
                 (device.clone(), (*mib).max(room))
             })
             .collect();
-        self.hold_grant(job, name, need, claim);
+        self.hold_grant(job, name, need, claim, Some(ceiling.shows.clone()));
         let grant = Grant {
             budget: given,
-            ceiling_mib,
-            limited: unlimited > ceiling_mib,
+            limited: unlimited > ceiling.share_mib,
+            ceiling,
             tiled: planned.tiled,
             build,
             planned: planned_took,
@@ -2295,21 +2338,37 @@ impl AppState {
     }
 
     /// Holds a granted need in the ledger under `id`, as a busy holder,
-    /// until `release_job`.
-    fn hold_grant(&self, id: &str, name: &str, need: &crate::memory::Need, claim: Claim) {
+    /// until `release_job`. `shows` is what a job's process holds now, as
+    /// its readings see it.
+    fn hold_grant(
+        &self,
+        id: &str,
+        name: &str,
+        need: &crate::memory::Need,
+        claim: Claim,
+        shows: Option<Arc<std::sync::Mutex<crate::memory::probe::Peak>>>,
+    ) {
+        let holds = claim.host_mib + claim.devices.values().sum::<u64>();
+        let commit_mib = need.commit_mib.map_or(holds, |commit| commit.max(holds));
+        let holder = Holder {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            claim,
+            busy: true,
+            pinned: false,
+            idle_seconds: 0,
+            resident_seconds: 0,
+            weights_mib: need.weights_mib,
+            reload_cost: need.weights_mib as f64,
+            held_mib: None,
+            uncommitted_mib: None,
+        };
         self.jobs.lock().unwrap().insert(
             id.to_owned(),
-            Holder {
-                id: id.to_owned(),
-                name: name.to_owned(),
-                claim,
-                busy: true,
-                pinned: false,
-                idle_seconds: 0,
-                resident_seconds: 0,
-                weights_mib: need.weights_mib,
-                reload_cost: need.weights_mib as f64,
-                held_mib: None,
+            Held {
+                holder,
+                commit_mib,
+                shows,
             },
         );
     }
@@ -2336,17 +2395,19 @@ impl AppState {
             .take_decision(decision, &holders, &snapshot, need, name)
             .await?;
         if let Admission::Load(budget) = &admission {
-            self.hold_grant(id, name, need, granted(need, budget));
+            self.hold_grant(id, name, need, granted(need, budget), None);
         }
         Ok((admission, need))
     }
 
     /// The plan of a media job that runs one at a time: every text model
     /// has unloaded and the job takes the whole device, so the plan only
-    /// settles how an image is drawn and what the job's measurement is
-    /// weighed against.
+    /// settles how an image is drawn, what the job's measurement is
+    /// weighed against, and what the ledger holds for it under `job` while
+    /// it runs beside the other lane's jobs.
     pub async fn plan_alone(
         &self,
+        job: &str,
         model: &ModelRecord,
         request: &crate::memory::media::Request,
     ) -> Result<(Grant, MemoryPlan)> {
@@ -2358,15 +2419,20 @@ impl AppState {
         let (build, planned, memory) =
             self.job_plan(model, request, &snapshot, &holders, &settings, &label)?;
         let limits = crate::memory::limits(&settings, &snapshot.system);
-        let room = crate::memory::headroom(&snapshot, &limits, &holders).system_mib;
-        let unlimited =
-            crate::memory::headroom(&snapshot, &crate::memory::unlimited(&limits), &holders)
-                .system_mib;
-        let ceiling_mib = planned.need.host_mib.max(room);
+        // The job has the whole device: what its plan puts there stays there.
+        let ceiling = |limits: &crate::memory::Limits| {
+            let devices = &planned.need.devices;
+            crate::memory::job_ceiling(&snapshot, limits, &holders, &planned.need, devices)
+        };
+        let unlimited = ceiling(&crate::memory::unlimited(&limits)).share_mib;
+        let ceiling = ceiling(&limits);
+        let need = &planned.need;
+        let claim = granted(need, &need.devices);
+        self.hold_grant(job, &label, need, claim, Some(ceiling.shows.clone()));
         let grant = Grant {
             budget: BTreeMap::new(),
-            ceiling_mib,
-            limited: unlimited > ceiling_mib,
+            limited: unlimited > ceiling.share_mib,
+            ceiling,
             tiled: planned.tiled,
             build,
             planned: planned.took(),

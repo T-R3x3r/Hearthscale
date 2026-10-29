@@ -1,20 +1,26 @@
-//! The plan of a media job: what its process takes on the graphics device
-//! and in system memory for its model and its request, read from what the
-//! processes of earlier jobs held, and the broker's decision on it. A job
-//! follows the plan, and the catalogue shows the same plan before it.
+//! The plan of a media job: what its process takes on the graphics device,
+//! touches of system memory and commits, for its model and its request,
+//! read from what the processes of earlier jobs held, and the broker's
+//! decision on it. A job follows the plan, and the catalogue shows the same
+//! plan before it.
 //!
 //! A job's process holds its model's weights, the runtime's own memory, and
 //! what its request makes it compute, which grows with the request's size:
 //! an image's pixels, the seconds of audio it hears or of a clip it writes,
-//! the characters of text it reads aloud. What earlier jobs of the same
-//! build and model held at each size is the plan, in all and on the
-//! graphics device: at a size measured before, what the latest job of that
-//! size held; between and past the sizes measured, the growth `Growth`
-//! describes. A model none of whose jobs has been measured takes its
+//! the characters of text it reads aloud. A runtime may commit several
+//! times the memory it touches, so the two are planned apart: what it
+//! touches against the memory free, what it commits against what the
+//! system can still commit. What earlier jobs of the same build and model
+//! held at each size is the plan, in all, on the graphics device and in
+//! the commit: at a size measured before, what the latest job of that size
+//! held; between and past the sizes measured, the growth `Growth`
+//! describes. A model none of whose jobs on the build has been measured
+//! takes the most its jobs held on the family's other builds, else its
 //! weights and the most that the build's other models of the kind held
 //! beyond theirs at the request's size, by the same growth; the first job
 //! of a build plans its weights, on the graphics device where it computes
-//! there, and the bytes the build's files hold on disk in system memory.
+//! there, and the bytes the build's files hold on disk in system memory,
+//! and commits what it holds.
 //!
 //! One job cannot show which part of what it held grows with its request,
 //! so the growth past the sizes measured comes only from two sizes: the
@@ -135,6 +141,8 @@ pub struct Inputs<'a> {
 struct Takes {
     graphics_mib: u64,
     system_mib: u64,
+    /// What it commits, where earlier jobs measured it.
+    commit_mib: Option<u64>,
 }
 
 /// One plan.
@@ -149,7 +157,8 @@ impl Planned {
     pub fn took(&self) -> Took {
         Took {
             graphics_mib: (!self.need.devices.is_empty()).then(|| self.need.devices.values().sum()),
-            system_mib: self.need.host_mib,
+            resident_mib: self.need.host_mib,
+            commit_mib: self.need.commit_mib,
         }
     }
 }
@@ -201,6 +210,7 @@ fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
         host_mib,
         growth_mib: 0,
         weights_mib: inputs.weights_mib,
+        commit_mib: takes.commit_mib,
     };
     let decision = decide(inputs.snapshot, inputs.limits, inputs.holders, &need, name);
     Planned {
@@ -210,10 +220,11 @@ fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
     }
 }
 
-/// What the job takes, from its own model's jobs, else from the build's
-/// other models of the kind, else its weights and, in system memory, the
-/// build's files; never less than a job of its size or less that was
-/// stopped held.
+/// What the job takes, from its own model's jobs on the build, else the
+/// most its model's jobs held on the family's other builds, else from the
+/// build's other models of the kind, else its weights and, in system
+/// memory, the build's files; never less than a job of its size or less
+/// that was stopped held.
 fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     let kind = request.kind.name();
     let key = |model: &str, tiled: bool| Key {
@@ -251,6 +262,18 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
                 .collect()
         })
         .unwrap_or_default();
+    // A model belongs to one family, so its jobs on another build ran on
+    // another build of its family.
+    let elsewhere: Vec<Vec<(u64, Took)>> = history
+        .iter()
+        .filter(|(other, _)| {
+            other.build != inputs.build
+                && other.kind == kind
+                && other.model == inputs.model
+                && other.tiled == tiled
+        })
+        .map(|(_, points)| ended(points))
+        .collect();
     let others: Vec<(u64, Vec<(u64, Took)>)> = history
         .iter()
         .filter(|(other, _)| {
@@ -274,6 +297,12 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
             .as_deref()
             .and_then(|points| growth.at(&series(points), request.units, hint))
             .or_else(|| {
+                elsewhere
+                    .iter()
+                    .filter_map(|points| growth.at(&series(points), request.units, hint))
+                    .max()
+            })
+            .or_else(|| {
                 others
                     .iter()
                     .filter_map(|(other_weights, points)| {
@@ -289,12 +318,14 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         let held = stopped.iter().filter_map(read).max();
         planned.max(held)
     };
-    let total = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.system_mib))
+    let total = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.resident_mib))
         .unwrap_or(inputs.weights_mib + inputs.build_mib);
+    let commit_mib = estimate(|took| took.commit_mib);
     if !request.kind.on_device() {
         return Takes {
             graphics_mib: 0,
             system_mib: total,
+            commit_mib,
         };
     }
     let graphics = estimate(|took| took.graphics_mib)
@@ -303,6 +334,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     Takes {
         graphics_mib: graphics,
         system_mib: total - graphics,
+        commit_mib,
     }
 }
 
