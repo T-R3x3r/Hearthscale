@@ -16,6 +16,7 @@ export type {
   HearthscaleHostCapability,
   MessageOptions,
   ModelContextAnswer,
+  ModelContextOptions,
   ResourcePath,
   ResourceReadOptions,
   ResourceVersion,

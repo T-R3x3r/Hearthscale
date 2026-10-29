@@ -27,7 +27,7 @@ impl Body for Open {
             .harness()
             .ports
             .workspace
-            .open(from, &app, &surface, None)?;
+            .open(from, &app, &surface, None, None)?;
         Ok(Answer::text(opened))
     }
 }

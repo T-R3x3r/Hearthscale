@@ -10,6 +10,7 @@ use serde_with::skip_serializing_none;
 
 use crate::app::{AppState, Enforcement, EnvironmentKind};
 use crate::backend::{NoticeOpen, SurfaceAnswer};
+use crate::catalogue::OpenedFile;
 use crate::models::ModelEvent;
 use crate::peers::Room;
 use crate::schema::{JsNumber, True};
@@ -144,9 +145,10 @@ pub struct WorkspaceReport {
     pub focus: u32,
 }
 
-/// An app surface the platform asks a window to open for an agent,
-/// beside the tile that shows the conversation `from`, at `path` inside a
-/// view.
+/// An app surface the platform asks a window to open for an agent or an
+/// app's backend, beside the tile that shows the conversation `from`, at
+/// `path` inside a view, or on `file`, a file or an asset another app
+/// handed the surface's app.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceOpen {
@@ -154,6 +156,7 @@ pub struct WorkspaceOpen {
     pub surface: String,
     pub from: String,
     pub path: Option<String>,
+    pub file: Option<OpenedFile>,
 }
 
 /// A button of a notice as the window draws it: one with `url` opens that

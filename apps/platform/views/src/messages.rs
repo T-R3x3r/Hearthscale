@@ -13,7 +13,7 @@ use base64::Engine;
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::events::PlatformEvent;
 use contract::principal::{Origin, PrincipalRef};
-use contract::session::{PostedMessage, UserPart};
+use contract::session::{ChipSlot, PostedMessage, UserPart};
 use contract::surface::ErrorCode;
 use ports::sessions::CreateOptions;
 use serde_json::{Value, json};
@@ -30,8 +30,9 @@ const UPLOAD_BYTES: usize = 64 * 1024 * 1024;
 /// it; every other block is a chip of the view. Sent, the message carries
 /// the window's chips as well and goes, as the view's words, to the
 /// conversation that shows the view, or for a view that fills a tab to the
-/// conversation of its app that `session` names, or with `target: "new"`
-/// to a new conversation of the same app and agent; it is sent only on a
+/// conversation of its app that `session` names, which its `slot` shows,
+/// with the chips the view aimed at that slot, or with `target: "new"` to
+/// a new conversation of the same app and agent; it is sent only on a
 /// click inside the view. Not sent, its text comes back as the composer's
 /// draft.
 pub(crate) async fn message(
@@ -49,7 +50,7 @@ pub(crate) async fn message(
     let Ok(Value::Object(body)) = serde_json::from_str::<Value>(&raw) else {
         return refused(
             ErrorCode::Invalid,
-            "the body is { instance, content, target?, send?, activation?, session? }",
+            "the body is { instance, content, target?, send?, activation?, session?, slot? }",
         );
     };
     let view = match views.instance_of(&caller, body.get("instance")) {
@@ -95,7 +96,7 @@ pub(crate) async fn message(
     if body.get("send") == Some(&Value::Bool(false)) {
         let kept: Vec<_> = pictures.into_iter().chain(chips).collect();
         if !kept.is_empty() {
-            views.contexts.add(&view, kept, activation);
+            views.contexts.add(&view, kept, None, activation);
         }
         return Json(json!({ "draft": words })).into_response();
     }
@@ -115,6 +116,19 @@ pub(crate) async fn message(
             "session names a conversation, for a view that fills a tab and belongs to none",
         );
     }
+    let slot = match body.get("slot") {
+        None => None,
+        Some(Value::String(id)) if named.is_some() => Some(ChipSlot {
+            instance: view.instance.clone(),
+            id: id.clone(),
+        }),
+        Some(_) => {
+            return refused(
+                ErrorCode::Invalid,
+                "slot is the id of the slot that shows the conversation session names",
+            );
+        }
+    };
     let Some(home) = view
         .session
         .clone()
@@ -171,7 +185,7 @@ pub(crate) async fn message(
         home
     };
     if !chips.is_empty() {
-        views.contexts.add(&view, chips, true);
+        views.contexts.add(&view, chips, None, true);
     }
     let mut parts = Vec::new();
     if !words.is_empty() {
@@ -211,7 +225,10 @@ pub(crate) async fn message(
             media_type: media_type.to_string(),
         });
     }
-    match views.contexts.take(&caller.attachment.id, &session) {
+    match views
+        .contexts
+        .take(&caller.attachment.id, &session, slot.as_ref())
+    {
         Ok(context) => parts.extend(context),
         Err(words) => return fault(words),
     }

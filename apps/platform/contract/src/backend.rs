@@ -49,6 +49,23 @@ pub struct MountPath {
     pub path: String,
 }
 
+/// A skill an app adds while it runs, with `ctx.skills.add`: its name, a
+/// lowercase kebab-case word of at most 64 characters; its title and its
+/// description, each one line; and the body of its `SKILL.md`, the
+/// instructions an agent reads. The app's own agents carry it, and the
+/// composer's `/` lists it, as they do the skills of its package.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppSkill {
+    #[schemars(length(min = 1, max = 64))]
+    pub name: String,
+    #[schemars(length(min = 1, max = 80))]
+    pub title: String,
+    #[schemars(length(min = 1, max = 1024))]
+    pub description: String,
+    pub body: String,
+}
+
 /// What a tool body answers: content for the model and the view that
 /// renders the result.
 #[skip_serializing_none]

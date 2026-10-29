@@ -343,6 +343,9 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
         {
             facts.push("capability:skills".to_string());
         }
+        for event in capabilities.events.iter().flatten() {
+            facts.push(format!("capability:event:{}", event.name));
+        }
     }
     for id in manifest.recommends.iter().flatten() {
         facts.push(format!("recommends:{id}"));
@@ -446,6 +449,7 @@ fn trigger_fact(trigger: &TriggerDeclaration) -> String {
             "trigger:system:{}",
             joined(events.iter().map(|e| e.as_str()).collect())
         ),
+        TriggerDeclaration::Event { app, event, .. } => format!("trigger:event:{app}:{event}"),
     }
 }
 

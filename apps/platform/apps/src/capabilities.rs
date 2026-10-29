@@ -1,9 +1,11 @@
-//! The capability catalogue: every tool an enabled app offers to other
-//! apps, every connector's tools attached or not, and the tools the
+//! The capability catalogue: every tool and event an enabled app offers to
+//! other apps, every connector's tools attached or not, and the tools the
 //! Marketplace lists for packages that are not installed, each with its
 //! availability, its attachment to the calling app and its pin,
 //! discoverable before any consent. A listing that is not installed and an
-//! app whose enable card is unanswered carry a summary and no schema.
+//! app whose enable card is unanswered carry a summary and no schema. An
+//! event is found by a search, with the trigger an app declares to hear
+//! it; no listing names it and no call runs it.
 //! Discovery never invokes tool code. The catalogue is read fresh on every
 //! question, so an app installed, a connector reconnected or a listing
 //! refreshed is in the next answer.
@@ -238,6 +240,31 @@ impl Capabilities {
                     visibility: None,
                 });
             }
+            for event in capabilities
+                .and_then(|c| c.events.as_ref())
+                .into_iter()
+                .flatten()
+            {
+                out.push(CapabilityEntry {
+                    id: format!("app:{}/events:{}", record.id, event.name),
+                    name: format!("{}_{}", record.id, event.name),
+                    kind: CapabilityKind::Event,
+                    source: record.id.clone(),
+                    source_name: manifest.name.clone(),
+                    title: event.name.clone(),
+                    icon: None,
+                    description: event.description.clone(),
+                    parameters: enabled.then(|| event.data.clone()),
+                    output: None,
+                    pin: None,
+                    mutating: false,
+                    outbound: false,
+                    state: shown,
+                    reason: None,
+                    attached: true,
+                    visibility: None,
+                });
+            }
             // The tools the app's own MCP servers serve, beside the ones
             // its backend declares, which keep their names: the app's own
             // agent reaches each one, and another app's agent only one the
@@ -347,9 +374,38 @@ impl Capabilities {
         )
     }
 
+    /// An event an app offers, in words: what it means, the type of its
+    /// data, and the trigger an app's manifest declares to hear it.
+    fn event_definition(entry: &CapabilityEntry) -> String {
+        let event = &entry.title;
+        let data = entry
+            .parameters
+            .as_ref()
+            .map(|p| format!(" Its data: {}.", type_of(p)))
+            .unwrap_or_default();
+        let state = match entry.state {
+            CapabilityState::Unenabled => " (not enabled)",
+            _ => "",
+        };
+        format!(
+            "The event {event} of {}{state}: {}{data} An app hears it by declaring the trigger {} in its manifest.",
+            entry.source_name,
+            sentence_of(&entry.description),
+            js::stringify(&json!({
+                "kind": "event",
+                "name": event,
+                "app": entry.source,
+                "event": event,
+            }))
+        )
+    }
+
     /// An entry's whole definition, with its status; one known only by its
     /// summary is its line.
     fn definition(entry: &CapabilityEntry, caller_name: &str) -> String {
+        if entry.kind == CapabilityKind::Event {
+            return Capabilities::event_definition(entry);
+        }
         let Some(parameters) = &entry.parameters else {
             return Capabilities::line(entry, caller_name);
         };
@@ -618,15 +674,16 @@ impl CapabilityIndex for Capabilities {
         Some(lines.join("\n"))
     }
 
-    /// The whole definition of each match of every query, five by default;
-    /// a match from a package that is not installed is its summary. When
-    /// the best match of a query is in such a package, the answer says the
+    /// The whole definition of each match of every query, five by default:
+    /// a tool, or an event an app offers with the trigger that hears it; a
+    /// match from a package that is not installed is its summary. When the
+    /// best match of a query is in such a package, the answer says the
     /// person can install it, and names the package to suggest.
     fn search(&self, caller: &str, queries: &[String], limit: Option<f64>) -> Search {
         let entries: Vec<CapabilityEntry> = self
             .entries_for(caller)
             .into_iter()
-            .filter(|e| e.kind == CapabilityKind::Tool)
+            .filter(|e| matches!(e.kind, CapabilityKind::Tool | CapabilityKind::Event))
             .collect();
         let cap = limit.unwrap_or(SEARCH_DEFAULT).clamp(1.0, SEARCH_MAX) as usize;
         let rows: Vec<SearchRow> = entries

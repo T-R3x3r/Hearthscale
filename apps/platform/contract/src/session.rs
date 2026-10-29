@@ -1096,7 +1096,20 @@ pub enum SessionEvent {
         #[serde(default, with = "::serde_with::rust::double_option")]
         #[schemars(with = "Option<String>", extend("x-nullable" = true))]
         expected_leaf: Option<Option<String>>,
+        /// The slot of a view whose composer sends the message: the chips
+        /// that view aims at that slot ride it, beside every chip aimed at
+        /// none.
+        slot: Option<ChipSlot>,
     },
     #[serde(rename = "user.interrupt")]
     UserInterrupt,
+}
+
+/// A `chat` or `composer` slot of one view a window hosts: the view's
+/// instance and the slot's id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChipSlot {
+    pub instance: String,
+    pub id: String,
 }

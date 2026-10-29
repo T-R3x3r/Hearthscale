@@ -257,6 +257,33 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
             ));
         }
     }
+    let events = m
+        .capabilities
+        .as_ref()
+        .and_then(|c| c.events.as_deref())
+        .unwrap_or_default();
+    let names: Vec<&str> = events.iter().map(|e| e.name.as_str()).collect();
+    problems.extend(twice(&names, "\"capabilities.events\""));
+    for event in events {
+        let named = event.name.as_str();
+        if own.contains(named) || offered.iter().any(|tool| tool == named) {
+            problems.push(format!(
+                "event \"{named}\" takes the name of one of the app's tools"
+            ));
+        }
+        if let Some(error) = schema_error(&event.data) {
+            problems.push(format!(
+                "event \"{}\" declares a \"data\" that does not compile: {error}",
+                event.name
+            ));
+        }
+    }
+    if !events.is_empty() && m.environment.is_none() {
+        problems.push(
+            "\"capabilities.events\" needs an \"environment\" for the backend that publishes them"
+                .into(),
+        );
+    }
     if !tools.is_empty() && m.environment.is_none() {
         problems
             .push("\"tools\" needs an \"environment\" for the backend that implements them".into());

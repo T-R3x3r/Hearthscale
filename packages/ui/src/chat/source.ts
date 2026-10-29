@@ -94,10 +94,14 @@ export interface ChatSource {
   fork?(session: string, entry: string): Promise<string>;
   /** Saves a file of the conversation where the person picks. */
   saveAsset?(asset: string, name: string): void;
-  /** Opens a file of the conversation in the system's own app. */
-  openAsset?(asset: string, name: string): void;
-  /** Whether a file of this type may open in the system's own app. */
-  canOpen?(mediaType: string): boolean;
+  /** Opens a file of the conversation where its kind opens: the person's
+   *  default for the kind, else its one place, else the place the person
+   *  picks, an app whose view opens the kind or the system's own app; `at`
+   *  is the press that opened it. */
+  openAsset?(asset: string, name: string, mediaType: string, at: HTMLElement): void;
+  /** Whether a file of this name and type opens in an app's view or in the
+   *  system's own app. */
+  canOpen?(name: string, mediaType: string): boolean;
   /** Opens a file the person sent by its path, on a root of the
    *  conversation: in the view of an app that opens its kind, or in the
    *  system's own app; `at` is the press that opened it. */

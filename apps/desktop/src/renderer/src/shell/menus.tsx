@@ -30,6 +30,7 @@ import {
   type Direction,
   type MenuAnchor,
 } from '@hearthscale/ui';
+import { fileKind } from '@hearthscale/contract';
 import { client } from '../platform.ts';
 import { AppMark } from './AppMark.tsx';
 import { SYSTEM_APP } from '../../../shared/system-app.ts';
@@ -242,10 +243,10 @@ export function RailMenu() {
   );
 }
 
-/** The places a file the person opened may open in, where its kind has
- *  several and no default: each app whose view opens the kind, and the
- *  system's own app where the system shows it. A press on one opens the
- *  file there; with Always on, the press also makes it the kind's
+/** The places a file or an asset the person opened may open in, where
+ *  its kind has several and no default: each app whose view opens the
+ *  kind, and the system's own app where the system shows it. A press on
+ *  one opens it there; with Always on, the press also makes it the kind's
  *  default. */
 export function OpenWithMenu() {
   const { menu, menuTarget } = useShell().menus;
@@ -258,12 +259,17 @@ function OpenWithPlaces({ anchor, target }: { anchor: MenuAnchor; target: string
   const { closeMenus } = shell.menus;
   const { platform, panels } = shell;
   const [always, setAlways] = useState(false);
-  const { path, session } = JSON.parse(target) as { path: string; session: string | null };
-  const kind = kindOf(path)!;
+  const opened = JSON.parse(target) as
+    { path: string; session: string | null } | { asset: string; name: string; mediaType: string };
+  const kind = 'asset' in opened ? fileKind(opened.name, opened.mediaType)! : kindOf(opened.path)!;
   const open = (place: string) => {
     closeMenus();
     if (always) panels.setFileDefault(kind, place);
-    void panels.openFileIn(path, session, place).then(notifyRefusal);
+    void (
+      'asset' in opened
+        ? panels.openAssetIn(opened.asset, opened.name, place)
+        : panels.openFileIn(opened.path, opened.session, place)
+    ).then(notifyRefusal);
   };
   const alwaysLabel = `Always use this app for ${kind} files`;
   return (

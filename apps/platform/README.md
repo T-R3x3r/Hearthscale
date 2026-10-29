@@ -23,7 +23,8 @@ toolkit/     the helpers the tools and the platform share: atomic writes
              JSON Schema checks, the edit match and the folder walk
 harness/     the agent loop behind the ports only: turns, the dispatcher
              every tool call takes with its consent check, the prompt and
-             its fences, compaction, budgets, skills, memory, helpers, the
+             its fences, compaction, budgets, skills with the ones apps
+             add while they run in `app-skills/`, memory, helpers, the
              commands `bash` starts, the programs `exec` runs, titles,
              recovery, and the core tools
 sessions/    the routes under /sessions, /assets, /memory and /skills
@@ -47,9 +48,12 @@ apps/        the manifest read and checked against the generated schema
              projects, readers, the triggers with their holders, the
              person's keys and the inbound secrets in `triggers.json`,
              their alarms in `alarms.json` and folder watches in
-             `folder-watches.json`, the Marketplace's
-             client, the calls a window makes of the apps' tools, file
-             opens and deep links, and their routes; what it reaches of
+             `folder-watches.json`, the events one app publishes to
+             another's triggers, the Marketplace's client, the calls a
+             window makes of the apps' tools, file opens and deep links,
+             the files and assets one app hands another, each handed
+             grant kept with its giver in `hands.json`, and their
+             routes; what it reaches of
              the backends and of the MCP side are two traits the JS host
              and the MCP crate implement
 models/      the model registry (providers.json, this device's Server, a

@@ -141,12 +141,13 @@ See [Build a tool](/docs/developers/apps/tools).
 Tools, resources and `ui://` views belong to the app.
 See [MCP servers](/docs/developers/apps/mcp).
 
-## Tools and skills for other apps (`capabilities`) {#what-the-app-offers-other-apps}
+## Tools, skills and events for other apps (`capabilities`) {#what-the-app-offers-other-apps}
 
 | Field    | Value                                                                                                                                                                                                                                                  |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `tools`  | Names from `tools`, or names the app's MCP servers give their tools. Other apps call them as `<id>_<name>`. A tool that only the app's views may call cannot be offered. An offered tool's `view` shows under its result in the caller's conversation. |
 | `skills` | Folders of skills that other apps' agents may read.                                                                                                                                                                                                    |
+| `events` | `{ name, description, data }`: the events the backend publishes with `ctx.events.publish`, `data` the JSON Schema of what each carries. Other apps hear them through an `event` trigger. Needs an `environment`.                                       |
 
 See [Share tools](/docs/developers/apps/capabilities).
 
@@ -154,7 +155,8 @@ See [Share tools](/docs/developers/apps/capabilities).
 
 The events that start the app's backend, each with a `name` and a `kind`:
 `hotkey`, `tray`, `time`, `folder`, `device-in-use`, `program`, `device`,
-`system` or `inbound`. Each is a line of the enable card. See
+`system`, `event` (another app's event) or `inbound`. Each is a line of the
+enable card. See
 [Triggers](/docs/developers/apps/triggers) for the fields of each kind.
 
 ## Platform APIs (`uses`) {#what-the-backend-and-the-views-call}
@@ -187,7 +189,7 @@ Undeclared namespaces are unavailable to backends and views.
 | `system.state`          | `ctx.system`: the idle time, the lock, the power, the network, the displays and the colour scheme of the user's computer, and its media keys.                          |                                                       |
 | `terminals`             |                                                                                                                                                                        | `hearthscale/terminals/*`: the user's shell.          |
 | `files.open`            |                                                                                                                                                                        | `openai/files/open`.                                  |
-| `surfaces.open`         |                                                                                                                                                                        | `hearthscale/surfaces/open`.                          |
+| `surfaces.open`         | `ctx.surfaces.show` for another app's surface, and the files it hands that app.                                                                                        | `hearthscale/surfaces/open`.                          |
 | `secrets`               | `ctx.secrets`, in the system keychain.                                                                                                                                 |                                                       |
 | `notifications`         | `ctx.notify`, `ctx.notifications`.                                                                                                                                     |                                                       |
 | `readers`               | `ctx.readers`: file formats for every app's `read` tool.                                                                                                               |                                                       |
@@ -196,7 +198,9 @@ Undeclared namespaces are unavailable to backends and views.
 | `surface`               | `ctx.surface`: commands to the app's web page.                                                                                                                         |                                                       |
 
 Core agent tools, `ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask`,
-`ctx.surfaces` and basic view UI methods need no entry. `assets.import` needs
+`ctx.surfaces` for the app's own surfaces and basic view UI methods need no
+entry. `ctx.events.publish` follows `capabilities.events`, and `ctx.skills`
+an `agent`. `assets.import` needs
 `roots`; `ctx.net` follows `environment.network` and `environment.listen`. See
 [Permissions](/docs/developers/apps/permissions).
 

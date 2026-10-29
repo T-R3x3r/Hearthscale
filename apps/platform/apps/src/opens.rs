@@ -9,18 +9,21 @@
 //! checks a file or a folder a window opens in the system's own program.
 //! A path in the deny-read set opens in no app below Bypass all
 //! permissions, and never in the system's program, which has no level.
-//! The addresses are kept in `<data>/opens.json`, so a tab keeps its file
-//! through a restart.
+//! A file another app handed an app opens there too, while the grant to
+//! read it lasts, and its view never writes it. The addresses are kept in
+//! `<data>/opens.json`, so a tab keeps its file through a restart.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::principals::Refusal;
 use contract::app::{Manifest, Placement, SurfaceDeclaration};
-use contract::authority::PermissionLevel;
+use contract::authority::{PermissionLevel, Right};
 use contract::catalogue::{FileOpen, FileOpened, LinkOpen, NoOpener, OpenedFile};
+use contract::principal::PrincipalRef;
 use contract::surface::ErrorCode;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -34,22 +37,28 @@ use crate::catalogue::Catalogue;
 /// The scheme of an opened file's address.
 pub const FILE_SCHEME: &str = "hearthscale-file://";
 
+/// The scheme of an asset's address in a view's `resources/read`.
+pub const ASSET_SCHEME: &str = "hearthscale-asset://";
+
 /// The refusal of a path in the deny-read set.
 const DENY_READ_WORDS: &str =
     "This path holds credentials or another program’s secrets, so it is not opened.";
 
 const NOT_A_FILE: &str = "This is a folder, not a file.";
 
-/// A file opened in an app.
+/// A file opened in an app: by the person, or handed by the app `by`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Opened {
     pub path: PathBuf,
     pub app: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 pub struct Opens {
     catalogue: Arc<Catalogue>,
     levels: Arc<LevelStore>,
+    grants: Arc<GrantStore>,
     deny_read: Vec<PathBuf>,
     file: PathBuf,
     /// The files opened in apps, by the id in their address; one app
@@ -63,7 +72,7 @@ fn invalid(message: impl Into<String>) -> Refusal {
 
 /// The surface a link or a window may open: one its manifest places in
 /// the rail or in a tab.
-fn tabbed(manifest: &Manifest, id: &str) -> bool {
+pub(crate) fn tabbed(manifest: &Manifest, id: &str) -> bool {
     manifest.surfaces.iter().flatten().any(|s| {
         let (surface, placements) = match s {
             SurfaceDeclaration::View(view) => (&view.id, &view.placements),
@@ -109,6 +118,7 @@ impl Opens {
     pub fn new(
         catalogue: Arc<Catalogue>,
         levels: Arc<LevelStore>,
+        grants: Arc<GrantStore>,
         deny_read: Vec<PathBuf>,
         file: PathBuf,
     ) -> Result<Opens, String> {
@@ -121,6 +131,7 @@ impl Opens {
         Ok(Opens {
             catalogue,
             levels,
+            grants,
             deny_read,
             file,
             files: Mutex::new(files),
@@ -132,15 +143,38 @@ impl Opens {
     }
 
     /// The file an opened file's address names, and the app it was opened
-    /// in; none for an address this daemon did not give.
+    /// in; none for an address this daemon did not give, and none for a
+    /// handed file once the app holds no grant to read it.
     pub fn file_of(&self, uri: &str) -> Option<Opened> {
         let id = uri.strip_prefix(FILE_SCHEME)?;
-        self.files().get(id).cloned()
+        let opened = self.files().get(id).cloned()?;
+        let held = opened.by.is_none()
+            || self.grants.covers(
+                &PrincipalRef::App {
+                    id: opened.app.clone(),
+                },
+                Right::FsRead,
+                &opened.path.to_string_lossy(),
+                None,
+            );
+        held.then_some(opened)
+    }
+
+    /// The address of a file another app handed an app, which the app's
+    /// view opens on.
+    pub fn handed(&self, app: &str, path: &Path, by: &str) -> Result<OpenedFile, Refusal> {
+        Ok(OpenedFile {
+            name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            resource_uri: self.address_of(app, path, Some(by))?,
+        })
     }
 
     /// Refuses a path in the deny-read set an app reads under, as written
     /// or by its real path: none at Bypass all permissions.
-    fn refuse_denied(&self, app: &str, path: &Path) -> Result<(), Refusal> {
+    pub(crate) fn refuse_denied(&self, app: &str, path: &Path) -> Result<(), Refusal> {
         if self.levels.level_for(app) == PermissionLevel::Bypass {
             return Ok(());
         }
@@ -231,7 +265,7 @@ impl Opens {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            resource_uri: self.address_of(&app, &path)?,
+            resource_uri: self.address_of(&app, &path, None)?,
         };
         Ok(FileOpen::Opened(FileOpened { app, surface, file }))
     }
@@ -280,7 +314,7 @@ impl Opens {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
-                resource_uri: self.address_of(app, &path)?,
+                resource_uri: self.address_of(app, &path, None)?,
             });
         }
         Ok(files)
@@ -330,13 +364,13 @@ impl Opens {
         Ok(LinkOpen { app, surface, path })
     }
 
-    /// The address of a path opened in an app: the one it has, or a new
-    /// one, kept before it is given.
-    fn address_of(&self, app: &str, path: &Path) -> Result<String, Refusal> {
+    /// The address of a path opened in an app, by the person or handed by
+    /// another app: the one it has, or a new one, kept before it is given.
+    fn address_of(&self, app: &str, path: &Path, by: Option<&str>) -> Result<String, Refusal> {
         let mut files = self.files();
         if let Some((id, _)) = files
             .iter()
-            .find(|(_, f)| f.app == app && same_path(&f.path, path))
+            .find(|(_, f)| f.app == app && f.by.as_deref() == by && same_path(&f.path, path))
         {
             return Ok(format!("{FILE_SCHEME}{id}"));
         }
@@ -346,6 +380,7 @@ impl Opens {
             Opened {
                 path: path.to_path_buf(),
                 app: app.to_string(),
+                by: by.map(String::from),
             },
         );
         let kept = serde_json::to_string_pretty(&*files)

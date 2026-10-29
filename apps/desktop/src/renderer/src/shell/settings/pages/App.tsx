@@ -956,7 +956,7 @@ function RoomsSection({
 /** The words a trigger's row names it by, for a kind with no row of its
  *  own. */
 const TRIGGER_TITLES: Record<
-  Exclude<TriggerDeclaration['kind'], 'hotkey' | 'tray' | 'inbound'>,
+  Exclude<TriggerDeclaration['kind'], 'hotkey' | 'tray' | 'inbound' | 'event'>,
   string
 > = {
   time: 'Alarms',
@@ -970,8 +970,9 @@ const TRIGGER_TITLES: Record<
 /** The app's triggers: each hotkey with the keys in force, which the
  *  person records anew or resets, and whether it is registered and why
  *  not; each tray item; each inbound trigger's address, whose secret is
- *  the whole of what a program needs to start the app; and every other
- *  trigger with whether it is active and why not. */
+ *  the whole of what a program needs to start the app; each event of
+ *  another app it hears, active while that app is switched on; and every
+ *  other trigger with whether it is active and why not. */
 function TriggersSection({
   app,
   busy,
@@ -1022,6 +1023,20 @@ function TriggersSection({
           }
           if (trigger.kind === 'tray') {
             return <InfoRow key={trigger.name} title={trigger.title} value="In the tray" />;
+          }
+          if (trigger.kind === 'event') {
+            const from = platform.apps.find((a) => a.id === trigger.app);
+            const hears = from?.state === 'enabled' && from.available;
+            return (
+              <InfoRow
+                key={trigger.name}
+                title={`Event "${trigger.event}" of ${nameOf(trigger.app)}`}
+                {...(!hears && {
+                  help: `${nameOf(trigger.app)} is not installed and switched on, so its event does not come.`,
+                })}
+                value={hears ? 'Active' : notActive}
+              />
+            );
           }
           if (trigger.kind === 'inbound') {
             return (

@@ -42,6 +42,7 @@ Read references/example.md for an example of the output format.
 Front matter accepts one `key: value` per line:
 
 - `name`: defaults to the folder name.
+- `title`: the name in words that the `/` menu and Settings show. Without it, they show the name in words, such as **Meeting summary**.
 - `description`: start with when to use the skill. The prompt gets its first sentence; Settings shows the full description.
 
 Other keys are ignored. Skills grant no tools or permissions.
@@ -59,6 +60,36 @@ Put folders under `skills/` and name that directory, or a directory inside it, i
 ```
 
 `dev` and `pack` include `skills/`. Naming a folder omitted from the build fails validation. Skills are read every turn, so changes apply to the next message, including in existing conversations.
+
+## Add skills while the app runs {#at-run-time}
+
+An app with an agent can add skills of its own while it runs, such as the
+user's own recipes. Hearthscale keeps them; your agents carry them and the
+`/` menu lists them, as the skills of your package:
+
+```javascript
+await ctx.skills.add({
+  name: 'weekly-review',
+  title: 'Weekly review',
+  description: 'Use when the user asks for the weekly review of their notes.',
+  body: 'Read the notes of the last seven days, then list what is done and what is open.',
+});
+const skills = await ctx.skills.list();
+await ctx.skills.remove('weekly-review');
+```
+
+`ctx.skills` exists when the manifest declares an `agent`, and needs no
+`uses` entry: a skill changes only what your own agents read, as the files
+of your package do, and no other app's agent gets it. `add` replaces a
+skill of the same name. `name` is lowercase kebab-case of at most 64
+characters, and not a name Windows keeps for a device (`con`, `prn`,
+`aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`), on every system; `title` (at most 80 characters) and `description` (at most 1024) are one line each; `body` is the instructions of its `SKILL.md`, at
+most 64 KiB. An app keeps at most 100 skills. `remove` returns whether
+there was a skill by that name, and `list` returns them by name.
+
+A skill of your package wins a name over an added one. **Settings →
+Skills** lists added skills under your app, where the user can switch
+each off. They go when the user removes your app.
 
 ## Share skills with other apps
 

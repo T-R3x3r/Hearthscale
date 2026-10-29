@@ -340,7 +340,9 @@ its workers. The switch is the Browser's Dark web pages row, kept in
 ## Default apps for kinds of file
 
 A file the person opens, from the transcript or a view's
-`openai/files/open`, has places by its extension: each usable app whose
+`openai/files/open`, and an asset of a conversation the person opens, by
+its name's extension or else its media type's, has places by its
+extension: each usable app whose
 view surface names it in `opens`, and the system's own app when the
 system shows the kind without running it (`openingExtension` of the
 contract's file kinds). A kind with one place opens there; one with

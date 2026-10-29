@@ -373,6 +373,32 @@ pub struct SystemOpen {
     pub path: String,
 }
 
+/// The body of `POST /opens/hand`: a view hands another app a file of a
+/// folder or a file its app holds, by its absolute path on the platform's
+/// machine, or an asset its app holds, to open in `surface`, or else in
+/// the app's view surface that opens its kind. It answers the surface and
+/// the file as that surface's view receives it. `POST /opens/hand/check`
+/// takes the same body and answers the same, and hands nothing.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct HandRequest {
+    pub app: String,
+    pub surface: Option<String>,
+    pub file: Option<String>,
+    pub asset: Option<String>,
+}
+
+/// The body of `POST /opens/asset`: an asset the person opens in an app
+/// whose view surface opens its kind, under the name the window shows it
+/// by. It answers the surface and the file as that surface's view receives
+/// it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AssetOpen {
+    pub asset: String,
+    pub app: String,
+    pub name: String,
+}
+
 /// The body of `POST /opens/picked`: files the person picked in the
 /// system's dialog for an app, by their absolute paths on the platform's
 /// machine. It answers each as an `OpenedFile` of that app.

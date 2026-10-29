@@ -42,6 +42,16 @@ const IDLE_MS: u64 = 60_000;
 const CRASH_PAUSE: Duration = Duration::from_secs(1);
 const CRASH_PAUSE_MAX: Duration = Duration::from_secs(300);
 const CRASH_SPELL: Duration = Duration::from_secs(600);
+/// The most events one app's backend holds while it starts.
+const PENDING_EVENTS: usize = 256;
+
+/// The events that wait for one backend `deliver` starts, in order, and
+/// how many came past the most it holds.
+#[derive(Default)]
+struct Pending {
+    events: Vec<(String, Value)>,
+    dropped: usize,
+}
 
 /// The flags a body's requests are held to.
 #[derive(Debug, Clone, Copy)]
@@ -261,7 +271,7 @@ pub struct Hosts {
     /// One start at a time per app.
     starting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The events that wait for a backend `deliver` starts, in order.
-    pending: Mutex<HashMap<String, Vec<(String, Value)>>>,
+    pending: Mutex<HashMap<String, Pending>>,
     /// Each crashed service's last pause before its start, and when it
     /// crashed.
     crashes: Mutex<HashMap<String, (Duration, std::time::Instant)>>,
@@ -300,7 +310,7 @@ impl Hosts {
             .expect("the hosts outlive their own calls")
     }
 
-    fn log(&self, app: &str, level: LogLevel, message: &str) {
+    pub(crate) fn log(&self, app: &str, level: LogLevel, message: &str) {
         self.options
             .log
             .write(&format!("app:{app}"), level, message);
@@ -535,6 +545,11 @@ impl Hosts {
             },
             "uses": uses,
             "accounts": manifest.accounts.as_ref().is_some_and(|a| !a.is_empty()),
+            "publishes": manifest
+                .capabilities
+                .as_ref()
+                .is_some_and(|c| c.events.as_ref().is_some_and(|e| !e.is_empty())),
+            "agent": manifest.agent.is_some(),
             "tools": manifest.tools.iter().flatten().map(|t| t.name.clone()).collect::<Vec<_>>(),
             "triggers": manifest
                 .triggers
@@ -807,13 +822,19 @@ impl Hosts {
 
     /// Tells an app's backend an event, starting the backend when it is
     /// not up, as a call would; the events of one app reach it in the
-    /// order they came, and each keeps it up as a call does. An app with
-    /// no backend, or one that cannot run, hears nothing.
+    /// order they came, and each keeps it up as a call does. While the
+    /// backend starts it holds at most `PENDING_EVENTS` of them, and drops
+    /// each one after those, counted in its log once it started. An app
+    /// with no backend, or one that cannot run, hears nothing.
     pub fn deliver(&self, app: &str, name: &str, data: Value) {
         {
             let mut pending = locked(&self.pending);
             if let Some(queue) = pending.get_mut(app) {
-                queue.push((name.to_string(), data));
+                if queue.events.len() < PENDING_EVENTS {
+                    queue.events.push((name.to_string(), data));
+                } else {
+                    queue.dropped += 1;
+                }
                 return;
             }
             let running = locked(&self.running)
@@ -832,7 +853,13 @@ impl Hosts {
             if !backend || catalogue.runnable(app).is_some() {
                 return;
             }
-            pending.insert(app.to_string(), vec![(name.to_string(), data)]);
+            pending.insert(
+                app.to_string(),
+                Pending {
+                    events: vec![(name.to_string(), data)],
+                    dropped: 0,
+                },
+            );
         }
         let hosts = self.this();
         let app = app.to_string();
@@ -840,9 +867,19 @@ impl Hosts {
             let started = hosts.ensure(&app).await;
             let mut pending = locked(&hosts.pending);
             let queue = pending.remove(&app).unwrap_or_default();
+            if queue.dropped > 0 {
+                hosts.log(
+                    &app,
+                    LogLevel::Warn,
+                    &format!(
+                        "{} events came while the backend started, past the {PENDING_EVENTS} it holds, and were dropped",
+                        queue.dropped
+                    ),
+                );
+            }
             match started {
                 Ok(running) => {
-                    for (name, data) in queue {
+                    for (name, data) in queue.events {
                         running.isolate.event(&name, data);
                     }
                     hosts.arm_idle(&running);
@@ -850,7 +887,7 @@ impl Hosts {
                 Err(e) => hosts.log(
                     &app,
                     LogLevel::Error,
-                    &format!("{} events were not delivered: {e}", queue.len()),
+                    &format!("{} events were not delivered: {e}", queue.events.len()),
                 ),
             }
         });

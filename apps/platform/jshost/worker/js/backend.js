@@ -266,8 +266,19 @@ function buildContext(params) {
       delete: (key) => rpc('store.delete', { key }),
     };
   }
-  if (uses.has('events')) {
-    ctx.events = { emit: (event) => rpc('events.emit', event) };
+  if (uses.has('events') || params.publishes) {
+    ctx.events = {};
+    if (uses.has('events')) ctx.events.emit = (event) => rpc('events.emit', event);
+    if (params.publishes) {
+      ctx.events.publish = (event, data) => rpc('events.publish', { event, data: data ?? null });
+    }
+  }
+  if (params.agent) {
+    ctx.skills = {
+      add: (skill) => rpc('skills.add', skill),
+      remove: (name) => rpc('skills.remove', { name }),
+      list: () => rpc('skills.list', {}),
+    };
   }
   if ([...uses].some((u) => u.startsWith('capture.'))) {
     ctx.capture = {
@@ -536,7 +547,17 @@ function buildContext(params) {
   ctx.ask = (question) => rpc('ask', question);
   ctx.region = () => rpc('region', {});
   ctx.surfaces = {
-    show: (surface, path) => rpc('surfaces.show', { surface, ...(path !== undefined && { path }) }),
+    show: (surface, options) => {
+      if (
+        options !== undefined &&
+        (typeof options !== 'object' || options === null || Array.isArray(options))
+      ) {
+        throw new TypeError(
+          'ctx.surfaces.show takes the surface and an object { app?, path?, file?, asset? }',
+        );
+      }
+      return rpc('surfaces.show', { ...(options ?? {}), surface });
+    },
   };
   if (uses.has('surface')) {
     ctx.surface = { command: (op, args) => rpc('surface.command', { op, args: args ?? {} }) };

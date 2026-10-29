@@ -2,8 +2,12 @@
 //! `ui/update-model-context` is a chip of the window that hosts it, until
 //! the person removes it, it rides the window's next message, the window
 //! ends, or the view's app is switched off, updated or removed; a chip
-//! outlives the view's frame. Once the person removed a chip of a view,
-//! the view adds none until the person acts in it.
+//! outlives the view's frame. An update may aim its chips at one `chat`
+//! or `composer` slot of its view: those ride only a message sent from
+//! that slot's composer to a conversation of the view's app, and go when
+//! the window releases the view. Once the
+//! person removed a chip of a view, the view adds none until the person
+//! acts in it.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -21,11 +25,12 @@ use base64::Engine;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::events::{ModelContextState, PlatformEvent};
-use contract::session::{Content, UserPart};
+use contract::session::{ChipSlot, Content, UserPart};
 use contract::surface::ErrorCode;
 use contract::views::{ContentBlock, ContextChip};
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
+use store::sessions::SessionStore;
 use toolkit::ids::short_id;
 use toolkit::js;
 
@@ -131,15 +136,22 @@ pub struct ViewContexts {
     held: Mutex<Held>,
     attachments: Arc<Attachments>,
     assets: Arc<AssetStore>,
+    store: Arc<SessionStore>,
     emit: Emit,
 }
 
 impl ViewContexts {
-    pub fn new(attachments: Arc<Attachments>, assets: Arc<AssetStore>, emit: Emit) -> ViewContexts {
+    pub fn new(
+        attachments: Arc<Attachments>,
+        assets: Arc<AssetStore>,
+        store: Arc<SessionStore>,
+        emit: Emit,
+    ) -> ViewContexts {
         ViewContexts {
             held: Mutex::new(Held::default()),
             attachments,
             assets,
+            store,
             emit,
         }
     }
@@ -162,14 +174,15 @@ impl ViewContexts {
     }
 
     /// A view's update: its blocks, and its structured content as one more
-    /// chip, replace the chips it pushed before. A view whose chip the
-    /// person removed changes nothing until an update a click inside it
-    /// started.
+    /// chip, replace the chips it pushed before, each aimed at `slot` when
+    /// the update names one. A view whose chip the person removed changes
+    /// nothing until an update a click inside it started.
     pub fn update(
         &self,
         view: &ViewInstance,
         mut blocks: Vec<ContentBlock>,
         structured: Option<Map<String, Value>>,
+        slot: Option<String>,
         activation: bool,
     ) -> (String, Option<ModelContextState>) {
         let mut held = self.lock();
@@ -198,15 +211,21 @@ impl ViewContexts {
             });
         }
         drop(held);
-        self.add(view, blocks, activation);
+        self.add(view, blocks, slot, activation);
         let held = self.lock();
         (update, Self::state(&held, &view.attachment, &view.instance))
     }
 
-    /// More chips of a view, after the ones it holds; none from a view
-    /// whose chip the person removed, until a click inside it started
-    /// them.
-    pub fn add(&self, view: &ViewInstance, blocks: Vec<ContentBlock>, activation: bool) {
+    /// More chips of a view, after the ones it holds, aimed at `slot` when
+    /// one is named; none from a view whose chip the person removed, until
+    /// a click inside it started them.
+    pub fn add(
+        &self,
+        view: &ViewInstance,
+        blocks: Vec<ContentBlock>,
+        slot: Option<String>,
+        activation: bool,
+    ) {
         {
             let mut held = self.lock();
             if !Self::heard(&mut held, view, activation) {
@@ -220,6 +239,7 @@ impl ViewContexts {
                 app: view.app.clone(),
                 instance: view.instance.clone(),
                 title: title_of(&block),
+                slot: slot.clone(),
                 block,
             });
             held.chips
@@ -274,46 +294,87 @@ impl ViewContexts {
         true
     }
 
-    /// Every chip a window holds, as the parts of the message it sends to
-    /// a session; the chips are gone after. A picture, a sound or a file
-    /// becomes an asset of that session.
-    pub fn take(&self, attachment: &str, session: &str) -> Result<Vec<UserPart>, String> {
+    /// The chips of a window that ride the message it sends to a session,
+    /// as the parts of that message; those chips are gone after. Every
+    /// chip aimed at no slot rides, and a chip aimed at the slot the
+    /// message is sent from rides a message to a conversation of its own
+    /// app. A picture, a sound or a file becomes an asset of that session.
+    pub fn take(
+        &self,
+        attachment: &str,
+        session: &str,
+        slot: Option<&ChipSlot>,
+    ) -> Result<Vec<UserPart>, String> {
         let held = self.list(attachment);
         if held.is_empty() {
             return Ok(Vec::new());
         }
+        let app = self
+            .store
+            .summary(session)
+            .map_err(|e| e.to_string())?
+            .map(|record| record.app);
+        let rides = |chip: &ContextChip| match &chip.slot {
+            None => true,
+            Some(aimed) => slot.is_some_and(|from| {
+                from.instance == chip.instance
+                    && from.id == *aimed
+                    && app.as_deref() == Some(chip.app.as_str())
+            }),
+        };
+        let (taken, kept): (Vec<ContextChip>, Vec<ContextChip>) =
+            held.into_iter().partition(|chip| rides(chip));
+        if taken.is_empty() {
+            return Ok(Vec::new());
+        }
         let mut parts = Vec::new();
-        for chip in &held {
+        for chip in &taken {
             parts.push(UserPart::Context {
                 app: chip.app.clone(),
                 title: chip.title.clone(),
                 content: self.content_of(chip, session)?,
             });
         }
-        self.lock().chips.remove(attachment);
+        if let Some(chips) = self.lock().chips.get_mut(attachment) {
+            chips.retain(|c| !taken.iter().any(|t| t.id == c.id));
+        }
         let mut told = HashSet::new();
-        for chip in &held {
+        for chip in &taken {
             if told.insert(chip.instance.clone()) {
-                self.attachments.chips_gone(&chip.instance);
+                if !kept.iter().any(|c| c.instance == chip.instance) {
+                    self.attachments.chips_gone(&chip.instance);
+                }
                 self.tell(attachment, &chip.instance);
             }
         }
         Ok(parts)
     }
 
-    /// A window released a view: what the view itself kept goes, and its
-    /// chips stay.
+    /// A window released a view: what the view itself kept goes, and so
+    /// do its chips aimed at one of its slots, which no other composer
+    /// shows; its other chips stay.
     pub fn released(&self, view: &ViewInstance) {
-        let chips = {
+        let (chips, aimed) = {
             let mut held = self.lock();
             held.updates.remove(&view.instance);
             held.muted.remove(&view.instance);
-            held.chips
-                .get(&view.attachment)
-                .is_some_and(|chips| chips.iter().any(|c| c.instance == view.instance))
+            let mut aimed = false;
+            let mut left = false;
+            if let Some(chips) = held.chips.get_mut(&view.attachment) {
+                chips.retain(|c| {
+                    let gone = c.instance == view.instance && c.slot.is_some();
+                    aimed |= gone;
+                    left |= c.instance == view.instance && !gone;
+                    !gone
+                });
+            }
+            (left, aimed)
         };
         if !chips {
             self.attachments.chips_gone(&view.instance);
+        }
+        if aimed {
+            self.tell(&view.attachment, &view.instance);
         }
     }
 
@@ -459,7 +520,8 @@ impl ViewContexts {
 
 /// `POST /views/context`, a hosted view's `ui/update-model-context`: its
 /// blocks become chips of the window, in place of the chips it pushed
-/// before; `activation` is whether a click inside the view started it.
+/// before, aimed at the view's `slot` when it names one; `activation` is
+/// whether a click inside the view started it.
 pub(crate) async fn update(
     State(views): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -475,7 +537,7 @@ pub(crate) async fn update(
     let Ok(Value::Object(body)) = serde_json::from_str::<Value>(&raw) else {
         return refused(
             ErrorCode::Invalid,
-            "the body is { instance, content?, structuredContent?, activation? }",
+            "the body is { instance, content?, structuredContent?, slot?, activation? }",
         );
     };
     let view = match views.instance_of(&caller, body.get("instance")) {
@@ -499,8 +561,20 @@ pub(crate) async fn update(
             Err(words) => return refused(ErrorCode::Invalid, words),
         }
     }
+    let slot = match body.get("slot") {
+        None => None,
+        Some(Value::String(slot)) if !slot.is_empty() => Some(slot.clone()),
+        Some(_) => {
+            return refused(
+                ErrorCode::Invalid,
+                "slot is the id of one of the view's slots",
+            );
+        }
+    };
     let activation = body.get("activation") == Some(&Value::Bool(true));
-    let (update, state) = views.contexts.update(&view, blocks, structured, activation);
+    let (update, state) = views
+        .contexts
+        .update(&view, blocks, structured, slot, activation);
     Json(json!({ "updateId": update, "state": state })).into_response()
 }
 

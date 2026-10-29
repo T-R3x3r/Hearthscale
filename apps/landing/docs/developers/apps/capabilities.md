@@ -1,10 +1,11 @@
 ---
 title: Share tools with other apps
-description: Offer your app's tools and skills to other apps, and use the tools other apps offer.
+description: Offer your app's tools, skills and events to other apps, use the tools other apps offer, and hand them files.
 ---
 
-Offer tools and skills through `capabilities`. Other apps discover and call
-them without importing your code. Calls use the caller's permission level.
+Offer tools, skills and events through `capabilities`. Other apps discover
+and call your tools without importing your code, and hear your events.
+Calls use the caller's permission level.
 
 - Apps with rail or tab surfaces offer tools to every app.
 - Headless apps offer tools to attached apps, initially every app with an agent.
@@ -37,6 +38,55 @@ An offered tool's `inline` view appears in the caller's conversation.
 [result views](/docs/developers/views/display#result) and
 [skills](/docs/developers/extensions/skills).
 
+## Offer events to other apps {#offer-events}
+
+An event tells other apps that something happened in yours, such as a note
+saved or a mail received. Declare each event with a name, what it means
+and a JSON Schema of its data:
+
+```json title="app.json"
+"capabilities": {
+  "events": [
+    {
+      "name": "note-saved",
+      "description": "Fires when the user saves a note.",
+      "data": {
+        "type": "object",
+        "properties": { "id": { "type": "string" }, "title": { "type": "string" } },
+        "required": ["id", "title"]
+      }
+    }
+  ]
+}
+```
+
+Then publish it from the backend:
+
+```javascript
+await ctx.events.publish('note-saved', { id: note.id, title: note.title });
+```
+
+`ctx.events.publish` exists when the manifest offers at least one event,
+with no `uses` entry. Hearthscale checks the data against the event's
+schema and refuses data that does not match, or that is over 64 KiB as
+JSON, with the reason. An app publishes at most 50 events a second; past
+that, `publish` rejects with the reason and nothing is sent. Each enabled app whose manifest declares an
+[`event` trigger](/docs/developers/apps/triggers#event) for your app and
+event hears it, and its backend starts when it is stopped. An app that is
+not installed, not switched on or cannot run hears nothing.
+
+The enable card lists each offered event, such as **Tells other apps of
+its event "note-saved"**. A search of the catalogue finds offered events
+with the trigger that hears them, so an agent or another app finds them
+as it finds tools. The `event` name is lowercase kebab-case, and is not the
+name of one of the app's tools.
+
+## Hand a file to another app {#hand-off}
+
+Your app can open a file or an asset it holds in another app's view, such
+as a mail's attachment in a PDF viewer. The other app gets its own
+reference to it. See [Hand a file to another app](/docs/developers/apps/files#hand-off).
+
 ## Use tools other apps offer {#reach-what-other-apps-offer}
 
 ```json
@@ -64,7 +114,7 @@ in tiles. Put frequently used tools first in `capabilities.tools` and begin
 each description with its purpose. The list takes one tool per app before
 second tools. Updates append to preserve earlier prompt content for caching.
 
-## Call other apps' tools from the backend
+## Call other apps' tools from the backend {#backend}
 
 Declare `catalogue` in `uses`:
 
@@ -77,9 +127,10 @@ const { text, structured, assets } = await ctx.capabilities.call(
 );
 ```
 
-`search(queries, limit?)` returns definitions. `call` returns text, structured
-data and assets, rejecting failures with a reason. Your app holds returned
-assets until released. Agent `tool_search` and `tool_call` need no `uses`
+`search(queries, limit?)` returns definitions, and the events apps offer
+with the trigger that hears each. `call` returns text, structured data and
+assets, rejecting failures with a reason. Your app holds returned assets
+until released. Agent `tool_search` and `tool_call` need no `uses`
 entry and grant no backend access.
 
 Nested calls share their parent call's conversation, level, transcript and
@@ -101,7 +152,8 @@ Recommended connectors attach to the installed app.
 
 ## Limits of sharing between apps {#what-the-bus-is-not}
 
-Shared tools expose no conversations, store, secrets or model context.
+Shared tools and events expose no conversations, store, secrets or model
+context.
 An app may separately access conversations it started through `ctx.sessions`,
 subject to its namespaces and grants. Offered tools run in their owner's
 environment under the user's permissions.

@@ -31,7 +31,10 @@
  * removable chip above the composer of each chat on screen in the same
  * window, and rides the next message sent there as a `context` part; no
  * block reaches a model without a chip, whatever its
- * `annotations.audience` says.
+ * `annotations.audience` says. An update that aims at one of the view's
+ * own `chat` or `composer` slots (`ModelContextOptions`) shows its chips
+ * on that slot's composer alone, and they ride only a message sent there,
+ * to a conversation of the view's app.
  */
 import type {
   CardState,
@@ -217,6 +220,16 @@ export interface ModelContextAnswer {
   updateId: string;
 }
 
+/** `_meta['hearthscale/modelContext']` on a `ui/update-model-context`
+ *  request. `slot`, the id of a `chat` or `composer` slot the view
+ *  reserves now, aims the update's chips at that slot alone: they show on
+ *  its composer, ride only a message sent there, to a conversation of the
+ *  view's app, and go when the view goes. Any other id is refused. Absent,
+ *  the chips show above every composer on screen in the window. */
+export interface ModelContextOptions {
+  slot?: string;
+}
+
 /** `_meta['openai/message']` on a `ui/message` request. */
 export interface MessageOptions {
   /** `active`, also when absent: the conversation whose transcript shows
@@ -234,7 +247,9 @@ export interface MessageOptions {
 
 // ---------- Opened files ----------
 
-/** The tool input a view gets when its surface opens a file. */
+/** The tool input a view gets when its surface opens a file: one the
+ *  person opened, or a file or an asset another app handed its app, which
+ *  the view reads and never writes. */
 export interface FileInput {
   file: OpenedFile;
 }
@@ -870,13 +885,27 @@ export interface ViewExtensionMethods {
   'openai/files/open': { uses: 'files.open'; params: { path: string }; result: Empty };
   /** Opens a surface of this app, or of `app`, that its manifest places
    *  in the rail or a tab, beside the view's tile, on `path`, the address
-   *  a view opens on, as a deep link gives it. With `session` and no
-   *  `surface`, the conversation opens in its own app, as a notification's
-   *  click opens it; `app`, when given, must be that app. A `surface` and
-   *  a `session` together are refused. Needs a click. */
+   *  a view opens on, as a deep link gives it. With `file`, the absolute
+   *  path of a file inside a folder or a file the person gave this app or
+   *  its data folder, or `asset`, an asset this app holds, it hands `app`
+   *  the file and opens its view surface whose `opens` names the file's
+   *  kind, `surface` or else the first, on it, and only once it opens:
+   *  `app` gets a grant to read that one file, which lasts while this app
+   *  is switched on and reaches the file, or for a file of the data folder
+   *  and for an asset an asset of its own. With `session` and no `surface`, the conversation
+   *  opens in its own app, as a notification's click opens it; `app`,
+   *  when given, must be that app. A `surface` and a `session` together
+   *  are refused, and so are a `path` and a file. Needs a click. */
   'hearthscale/surfaces/open': {
     uses: 'surfaces.open';
-    params: { app?: string; surface?: string; session?: string; path?: string };
+    params: {
+      app?: string;
+      surface?: string;
+      session?: string;
+      path?: string;
+      file?: string;
+      asset?: string;
+    };
     result: Empty;
   };
   /** The rooms the app is in. */

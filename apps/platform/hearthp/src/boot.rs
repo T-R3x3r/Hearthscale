@@ -25,6 +25,7 @@ use apps::Apps;
 use apps::calls::AppCalls;
 use apps::capabilities::Capabilities;
 use apps::catalogue::{AppChange, Catalogue, CatalogueOptions};
+use apps::hands::Hands;
 use apps::market::{Market, MarketOptions};
 use apps::mcp::Mcp as _;
 use apps::opens::Opens;
@@ -159,6 +160,7 @@ struct Started {
     remote: Option<Arc<Remote>>,
     opened: Option<Arc<OpenedFiles>>,
     reactions: Option<Subscription>,
+    hand_offs: Option<Subscription>,
     harness: Option<Arc<Harness>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
 }
@@ -386,6 +388,7 @@ async fn boot(
                         AppChange::Prompt => {}
                     }
                     if change == AppChange::Removed {
+                        stops.harness.app_skills().forget(&id);
                         fence.forget(&fence::app_owner(&id));
                         if let Some(index) = &index {
                             index.forget(&id);
@@ -428,24 +431,19 @@ async fn boot(
         Opens::new(
             catalogue.clone(),
             levels.clone(),
+            grants.clone(),
             deny_read.clone(),
             data_root.join("opens.json"),
         )
         .map_err(BootError::Failed)?,
     );
     let emit = events.clone();
-    let opened = OpenedFiles::new(
-        opens.clone(),
-        attachments.clone(),
-        Arc::new(move |event| emit.emit(event)),
-    );
-    started.opened = Some(opened.clone());
-    let emit = events.clone();
     let contexts = contexts
         .get_or_init(|| {
             Arc::new(ViewContexts::new(
                 attachments.clone(),
                 assets.clone(),
+                store.clone(),
                 Arc::new(move |event| emit.emit(event)),
             ))
         })
@@ -478,6 +476,42 @@ async fn boot(
         log: log.clone(),
         windows: Box::new(move || windows.list().iter().filter(|a| a.commands).count()),
     });
+    let emit = events.clone();
+    let hands = Arc::new(
+        Hands::new(
+            catalogue.clone(),
+            opens.clone(),
+            asks.clone(),
+            grants.clone(),
+            assets.clone(),
+            store.clone(),
+            authority.clone(),
+            Arc::new(move |event| emit.emit(event)),
+            log.clone(),
+            data_root.join("hands.json"),
+        )
+        .map_err(BootError::Failed)?,
+    );
+    // A handed grant lives while the app that handed it reaches its file:
+    // each change of the grants or of the apps ends the others.
+    let swept = hands.clone();
+    started.hand_offs = Some(events.subscribe(move |event| {
+        if matches!(
+            **event,
+            PlatformEvent::GrantChanged | PlatformEvent::AppChanged { .. }
+        ) {
+            let swept = swept.clone();
+            tokio::spawn(async move { swept.sweep() });
+        }
+    }));
+    let emit = events.clone();
+    let opened = OpenedFiles::new(
+        opens.clone(),
+        hands.clone(),
+        attachments.clone(),
+        Arc::new(move |event| emit.emit(event)),
+    );
+    started.opened = Some(opened.clone());
     // Auto's availability moves with the providers, so the levels hear of
     // each provider change once they exist.
     let level_state: Arc<OnceLock<Arc<Levels>>> = Arc::new(OnceLock::new());
@@ -658,6 +692,13 @@ async fn boot(
         },
         deny_read: deny_read.clone(),
         deny_write: protected_data_root_entries(data_root),
+        reachable: {
+            let hands = hands.clone();
+            Box::new(move |grant| match &grant.principal {
+                PrincipalRef::App { id } => hands.refusal(id, Path::new(&grant.subject)).is_none(),
+                _ => true,
+            })
+        },
     }));
     let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
     let emit = events.clone();
@@ -684,6 +725,7 @@ async fn boot(
         })
         .clone();
     let notices = Arc::new(apps::notices::Notices::default());
+    let app_skills = Arc::new(harness::AppSkills::new(data_root.join("app-skills")));
     let emit = events.clone();
     let triggers = Triggers::open(
         data_root,
@@ -725,6 +767,8 @@ async fn boot(
             peers: peers.clone(),
             notices: notices.clone(),
             triggers: triggers.clone(),
+            app_skills: app_skills.clone(),
+            hands: hands.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
         },
@@ -765,6 +809,7 @@ async fn boot(
             data_root: data_root.to_path_buf(),
             deny_read: deny_read.clone(),
             instance_id: instance_id.clone(),
+            app_skills,
         },
     )
     .map_err(BootError::Failed)?;
@@ -832,6 +877,7 @@ async fn boot(
         readers,
         market,
         opens,
+        hands: hands.clone(),
         models: models.clone(),
         store: store.clone(),
         assets: assets.clone(),
@@ -858,6 +904,7 @@ async fn boot(
                         .mounts_of(app)
                         .into_iter()
                         .map(|mount| PathBuf::from(mount.path))
+                        .filter(|path| hands.refusal(app, path).is_none())
                         .collect()
                 })
             },
@@ -1147,6 +1194,7 @@ async fn teardown(log: &LocalLog, started: Started) {
         }
     }
     drop(started.reactions);
+    drop(started.hand_offs);
     if let Some(peers) = started.peers {
         peers.close_all().await;
         logged(log, "the rooms", Ok(()));

@@ -17,6 +17,7 @@ import type {
   AppListing,
   AppNotice,
   AppQuestion,
+  AppSkill,
   CallContext,
   CaptureDevice,
   CardState,
@@ -34,6 +35,7 @@ import type {
   DesktopContext,
   DeviceFire,
   EffectiveModel,
+  EventFire,
   FetchAnswer,
   FetchParams,
   FolderFire,
@@ -109,6 +111,7 @@ export type {
   AppListing,
   AppNotice,
   AppQuestion,
+  AppSkill,
   CallContext,
   CaptureDevice,
   CardState,
@@ -124,6 +127,7 @@ export type {
   DesktopContext,
   DeviceFire,
   EffectiveModel,
+  EventFire,
   FetchAnswer,
   FetchParams,
   FolderFire,
@@ -428,8 +432,27 @@ export interface AppContext {
      *  password among them. */
     credential(id: string): Promise<AccountCredential>;
   };
+  /** The app's own events to its views and conversations, with
+   *  `events` in `uses`; and the events it offers other apps in
+   *  `capabilities.events`, which every enabled app whose `event` trigger
+   *  names it hears. */
   events?: {
-    emit(event: AppEvent): Promise<void>;
+    emit?(event: AppEvent): Promise<void>;
+    /** Publishes an offered event; rejects with the words of a misfit
+     *  when the data does not match the offer's schema, or is over 64 KiB
+     *  as JSON. */
+    publish?(event: string, data: unknown): Promise<void>;
+  };
+  /** With an agent in the manifest: the skills the app adds while it
+   *  runs, such as the person's own recipes. The platform keeps them; the
+   *  app's agents carry them and the composer's `/` lists them, as the
+   *  skills of its package; they go when the app is removed. */
+  skills?: {
+    /** Adds a skill, or replaces the one of the same name. At most 100. */
+    add(skill: AppSkill): Promise<void>;
+    /** Answers whether there was a skill by that name. */
+    remove(name: string): Promise<boolean>;
+    list(): Promise<AppSkill[]>;
   };
   /** With `sessions`: one turn of an agent on what the app hands it, in a
    *  new conversation of this app or, with `sessions.create`, another
@@ -443,8 +466,8 @@ export interface AppContext {
   handoff?(request: Handoff): Promise<{ session: string; text: string; stopReason: string }>;
   /** With `triggers` in the manifest: each trigger's handler, called
    *  with the data its kind carries: `HotkeyFire`, `InUseFire`,
-   *  `ProgramFire`, `DeviceFire`, `SystemFire`, `AlarmFire` or
-   *  `FolderFire`, the JSON body of an inbound call, or null for a tray
+   *  `ProgramFire`, `DeviceFire`, `SystemFire`, `AlarmFire`, `FolderFire`
+   *  or `EventFire`, the JSON body of an inbound call, or null for a tray
    *  item. A trigger starts the backend when it is not up. With a folder
    *  trigger, `watch` and `unwatch` name the places it hears. */
   triggers?: {
@@ -623,13 +646,22 @@ export interface AppContext {
    *  Rejects while no window has stated it. */
   region(): Promise<Region>;
   surfaces: {
-    /** Brings this app's surface, one its manifest places in the rail or a
-     *  tab, to the front beside the conversation of the tool call, opening
-     *  it there when no tab shows it; answers what the window does, in
-     *  words; a view opens at `path`, which starts with `/`. Rejects
-     *  outside a conversation's tool call, or while no window shows the
-     *  conversation. */
-    show(surface: string, path?: string): Promise<string>;
+    /** Brings a surface this app's manifest places in the rail or a tab, or
+     *  with `surfaces.open` in `uses` one of `app`, to the front beside the
+     *  conversation of the tool call, opening it there when no tab shows
+     *  it; answers what the window does, in words. A view opens at `path`,
+     *  which starts with `/`, or on `file` or `asset`: a file of this
+     *  app's mounts or an asset it holds, which it hands `app` to open in
+     *  its view surface `surface`, whose `opens` names the file's kind.
+     *  `app` reads a granted file through a grant to read that one file,
+     *  and gets a file of the data folder and an asset as an asset of its
+     *  own. A hand-off to another app runs only inside a call a person's
+     *  press started. Rejects outside a conversation's tool call, or while
+     *  no window shows the conversation. */
+    show(
+      surface: string,
+      options?: { app?: string; path?: string; file?: MountPath; asset?: string },
+    ): Promise<string>;
   };
   sessions?: {
     /** This app's sessions and the ones it started in other apps. */

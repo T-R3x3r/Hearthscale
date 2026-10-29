@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  openingExtension,
+  fileKind,
   perScheme,
   type ComposerTarget,
   type ContextChip,
@@ -141,8 +141,10 @@ export function useChat({
         chatLive.current.models?.cards.find((c) => c.id === card)?.label ?? null,
       fork: async (session, entry) => (await client.sessions.fork(session, entry)).id,
       saveAsset: (asset, name) => void window.hearthscale.files.save(asset, name),
-      openAsset: (asset, name) => void window.hearthscale.files.open(asset, name),
-      canOpen: (mediaType) => openingExtension(mediaType) !== null,
+      openAsset: (asset, name, mediaType, at) =>
+        chatLive.current.openAsset(asset, name, mediaType, at),
+      canOpen: (name, mediaType) =>
+        placesOf(chatLive.current.apps, fileKind(name, mediaType)).length > 0,
       openFile: async (session, handle, path, at) => {
         const root = (await client.sessions.get(session)).roots.find((r) => r.handle === handle);
         if (!root) return;

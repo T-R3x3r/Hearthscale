@@ -160,6 +160,7 @@ export class Triggers {
         case 'inbound':
         case 'time':
         case 'folder':
+        case 'event':
           break;
       }
     }

@@ -102,7 +102,22 @@ Each update replaces the view's previous context and is limited to 8,388,608 UTF
 
 After the user removes a chip, Hearthscale ignores the view's updates, with no error, until the user acts in the view again. An update shows again if it comes right after the user's click or key press in the view, and at least five seconds after the removal.
 
-Chips persist after their view closes, including when the user closes its tab. They disappear when the user removes them, sends a message that includes them, closes the window, or disables, updates or removes your app. Each chip's tooltip shows your app's name and the chip's text.
+Chips aimed at no slot persist after their view closes, including when the user closes its tab. They disappear when the user removes them, sends a message that includes them, closes the window, or disables, updates or removes your app. Each chip's tooltip shows your app's name and the chip's text.
+
+### Add context for your own chat slot {#slot-context}
+
+A view in a tab that reserves a `chat` or `composer` [slot](/docs/developers/views/slots) can aim its context at that slot alone, so it reaches only your app's conversation there. Name the slot's `id` in `_meta["hearthscale/modelContext"]`. The library's `updateModelContext` takes no `_meta`, so send the request with the `call` helper from [Connect to Hearthscale](/docs/developers/views#connect):
+
+```javascript
+await call('ui/update-model-context', {
+  content: [
+    { type: 'text', text: 'Draft: Quarterly plan', _meta: { 'openai/title': 'Quarterly plan' } },
+  ],
+  _meta: { 'hearthscale/modelContext': { slot: 'chat' } },
+});
+```
+
+The chips show only above that slot's composer, as removable chips like any other, and ride only a message sent from it, or a `ui/message` of the view that goes there, to a conversation of your app. No other composer shows them or sends them. `slot` must name a `chat` or `composer` slot the view reserves now; any other is refused with the reason. The chips go when the view closes or loads again. An update without the key aims at no slot.
 
 ## Send a message {#messages}
 

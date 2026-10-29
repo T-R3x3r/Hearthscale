@@ -13,20 +13,20 @@ use serde_json::{Value, json};
 use crate::account::{AccountDirectory, AccountState};
 use crate::accounts::{AccountCredential, AccountListing, AppAccount};
 use crate::app::{
-    AlarmFire, AppRecord, DeviceFire, FolderFire, HotkeyFire, HotkeyKeys, InUseFire, Manifest,
-    ProgramFire, SystemFire, TriggerState,
+    AlarmFire, AppRecord, DeviceFire, EventFire, FolderFire, HotkeyFire, HotkeyKeys, InUseFire,
+    Manifest, ProgramFire, SystemFire, TriggerState,
 };
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::backend::{
-    Alarm, AlarmRequest, AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, IndexDocument,
-    IndexHit, IndexPage, ListenEvent, ModelListing, MountPath, OpenedSession, ProjectListing,
-    SessionCreate, SessionListing, SurfaceAnswer, ToolAnswer, TurnOutcome,
+    Alarm, AlarmRequest, AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, AppSkill,
+    IndexDocument, IndexHit, IndexPage, ListenEvent, ModelListing, MountPath, OpenedSession,
+    ProjectListing, SessionCreate, SessionListing, SurfaceAnswer, ToolAnswer, TurnOutcome,
 };
 use crate::catalogue::{
-    AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketEntry,
-    MarketListing, MarketRefresh, MentionGroup, MentionResult, MentionSearch, PickedFiles,
-    ProjectRecord, ReaderClaim, SystemOpen, ThemeManifest,
+    AppCallResult, AppEnvironment, AppLeftover, AssetOpen, FileOpen, FileOpenRequest, HandRequest,
+    LinkOpen, MarketEntry, MarketListing, MarketRefresh, MentionGroup, MentionResult,
+    MentionSearch, PickedFiles, ProjectRecord, ReaderClaim, SystemOpen, ThemeManifest,
 };
 use crate::connectors::{AppServerInfo, AppSignIn, ConnectorInfo, ConnectorLogin, SecretSlot};
 use crate::consent::LevelState;
@@ -390,6 +390,8 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<ConversationImport>,
     SchemaGenerator::subschema_for::<WarmRequest>,
     SchemaGenerator::subschema_for::<FileOpenRequest>,
+    SchemaGenerator::subschema_for::<HandRequest>,
+    SchemaGenerator::subschema_for::<AssetOpen>,
     SchemaGenerator::subschema_for::<SystemOpen>,
     SchemaGenerator::subschema_for::<PickedFiles>,
     SchemaGenerator::subschema_for::<VcsDiffQuery>,
@@ -418,6 +420,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AppAnswer>,
     SchemaGenerator::subschema_for::<AppEvent>,
     SchemaGenerator::subschema_for::<AppNotice>,
+    SchemaGenerator::subschema_for::<AppSkill>,
     SchemaGenerator::subschema_for::<MentionSearch>,
     SchemaGenerator::subschema_for::<MentionResult>,
     SchemaGenerator::subschema_for::<SettingsPatch>,
@@ -430,6 +433,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<SystemFire>,
     SchemaGenerator::subschema_for::<AlarmFire>,
     SchemaGenerator::subschema_for::<FolderFire>,
+    SchemaGenerator::subschema_for::<EventFire>,
     SchemaGenerator::subschema_for::<AlarmRequest>,
     SchemaGenerator::subschema_for::<Alarm>,
     SchemaGenerator::subschema_for::<SensorsState>,

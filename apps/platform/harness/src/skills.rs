@@ -3,6 +3,7 @@
 //! sentence of the description; the body arrives as a tool result when
 //! the model reads the skill's folder, which it reaches as a read-only
 //! root of its own, so `references/` and `scripts/` beside it resolve.
+//! A `title` key names the skill in words; without it the name does.
 //! Unknown frontmatter keys are accepted and ignored, and a UTF-8 BOM is
 //! stripped before a hand-authored file is parsed. An app's own skill wins
 //! a name over the person's, and every collision is reported. A skill the
@@ -198,7 +199,11 @@ pub fn scan_skills(dir: &Path, origin: &SkillOrigin) -> Vec<SkillRow> {
             SkillOrigin::App(app) => (SkillSource::App, Some(app.clone())),
         };
         out.push(SkillRow {
-            title: title_of(&name),
+            title: meta
+                .get("title")
+                .filter(|title| !title.is_empty())
+                .cloned()
+                .unwrap_or_else(|| title_of(&name)),
             description: meta.get("description").cloned().unwrap_or_default(),
             name,
             path: path.to_string_lossy().into_owned(),

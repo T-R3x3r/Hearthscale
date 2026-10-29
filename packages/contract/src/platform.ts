@@ -609,6 +609,11 @@ export type AuthorityEntry = {
       type: 'grant.revoked';
     }
   | {
+      grant: Grant;
+      reason: string;
+      type: 'grant.ended';
+    }
+  | {
       app?: string;
       level: PermissionLevel | null;
       label: string;
@@ -1109,7 +1114,8 @@ export type AccountFieldKind = 'text' | 'secret' | 'host' | 'url';
 /**
  * An event that starts the app's backend. The person's desktop client
  * fires a hotkey, a tray item, a device in use, a program, a device and
- * a system event; the platform fires a time and a folder.
+ * a system event; the platform fires a time, a folder and another app's
+ * event.
  */
 export type TriggerDeclaration =
   | {
@@ -1171,6 +1177,12 @@ export type TriggerDeclaration =
       events: SystemEvent[];
       idleSeconds?: number;
       kind: 'system';
+    }
+  | {
+      name: string;
+      app: string;
+      event: string;
+      kind: 'event';
     };
 /**
  * A device another program uses.
@@ -1654,7 +1666,7 @@ export type ChatContentPart =
       source: string;
       type: 'untrusted';
     };
-export type CapabilityKind = 'tool' | 'skills';
+export type CapabilityKind = 'tool' | 'skills' | 'event';
 export type CapabilityState = 'available' | 'unavailable' | 'unenabled' | 'pending' | 'listed';
 /**
  * What a fold did: it folded, or why not: `nothing-to-fold` while the
@@ -1793,6 +1805,12 @@ export type SessionEvent =
        * `stale-leaf` with the real one.
        */
       expectedLeaf?: string | null;
+      /**
+       * The slot of a view whose composer sends the message: the chips
+       * that view aims at that slot ride it, beside every chip aimed at
+       * none.
+       */
+      slot?: ChipSlot;
       type: 'user.message';
     }
   | {
@@ -2438,15 +2456,24 @@ export interface WorkspaceTab {
   session?: string;
 }
 /**
- * An app surface the platform asks a window to open for an agent,
- * beside the tile that shows the conversation `from`, at `path` inside a
- * view.
+ * An app surface the platform asks a window to open for an agent or an
+ * app's backend, beside the tile that shows the conversation `from`, at
+ * `path` inside a view, or on `file`, a file or an asset another app
+ * handed the surface's app.
  */
 export interface WorkspaceOpen {
   app: string;
   surface: string;
   from: string;
   path?: string;
+  file?: OpenedFile;
+}
+/**
+ * A file opened in an app, by an address only the host resolves.
+ */
+export interface OpenedFile {
+  name: string;
+  resourceUri: string;
 }
 /**
  * What the chips of a view hold from its last `ui/update-model-context`:
@@ -2855,6 +2882,26 @@ export interface Capabilities {
    */
   tools?: string[];
   skills?: PackagePath[];
+  /**
+   * The events the app's backend publishes with `ctx.events.publish`,
+   * which other apps hear through an `event` trigger. Each is a
+   * consent fact.
+   *
+   * @minItems 1
+   */
+  events?: EventOffer[];
+}
+/**
+ * An event an app offers: its name, what it means, and the JSON Schema
+ * of the data each one carries, which the platform holds every publish
+ * to.
+ */
+export interface EventOffer {
+  name: string;
+  description: string;
+  data: {
+    [k: string]: unknown;
+  };
 }
 export interface AskDeclaration {
   kind: string;
@@ -3541,13 +3588,14 @@ export interface CompletionOptions {
 }
 /**
  * One entry of the catalogue, seen from the calling app: a tool another
- * app offers, a connector's tool, a skills folder, or a tool a
- * Marketplace listing promises.
+ * app offers, a connector's tool, a skills folder, an event an app
+ * offers, or a tool a Marketplace listing promises.
  */
 export interface CapabilityEntry {
   /**
    * `app:<id>/<name>`, also for a tool one of the app's MCP servers
-   * serves, or `connector:<id>/<tool>`.
+   * serves, `app:<id>/events:<name>` for an event, or
+   * `connector:<id>/<tool>`.
    */
   id: string;
   /**
@@ -3565,7 +3613,8 @@ export interface CapabilityEntry {
   icon?: ChatIconRole;
   description: string;
   /**
-   * Absent for a listing and for an app whose enable card is unanswered.
+   * A tool's input, or the data an event carries; absent for a
+   * listing and for an app whose enable card is unanswered.
    */
   parameters?: {
     [k: string]: unknown;
@@ -4221,13 +4270,6 @@ export interface FileOpened {
   file: OpenedFile;
 }
 /**
- * A file opened in an app, by an address only the host resolves.
- */
-export interface OpenedFile {
-  name: string;
-  resourceUri: string;
-}
-/**
  * What `POST /opens` answers when no enabled app opens the file.
  */
 export interface NoOpener {
@@ -4461,13 +4503,17 @@ export interface AccountDevice {
 /**
  * One block a view pushed with `ui/update-model-context`, as a chip of the
  * window that hosts the view: the app and the instance it came from, its
- * label, the block's `openai/title`, and the block.
+ * label, the block's `openai/title`, and the block. With `slot`, the
+ * chip is aimed at that `chat` or `composer` slot of its view alone: it
+ * shows on that slot's composer and rides only a message sent there, to
+ * a conversation of its app.
  */
 export interface ContextChip {
   id: string;
   app: string;
   instance: string;
   title?: string;
+  slot?: string;
   block: ContentBlock;
 }
 /**
@@ -4535,6 +4581,14 @@ export interface Session {
 export interface LastTurn {
   id: string;
   stopReason: StopReason;
+}
+/**
+ * A `chat` or `composer` slot of one view a window hosts: the view's
+ * instance and the slot's id.
+ */
+export interface ChipSlot {
+  instance: string;
+  id: string;
 }
 /**
  * The words of the reply a turn is writing now, as far as they were
@@ -4622,6 +4676,31 @@ export interface ShelfFolder {
 export interface FileOpenRequest {
   path: string;
   app?: string;
+}
+/**
+ * The body of `POST /opens/hand`: a view hands another app a file of a
+ * folder or a file its app holds, by its absolute path on the platform's
+ * machine, or an asset its app holds, to open in `surface`, or else in
+ * the app's view surface that opens its kind. It answers the surface and
+ * the file as that surface's view receives it. `POST /opens/hand/check`
+ * takes the same body and answers the same, and hands nothing.
+ */
+export interface HandRequest {
+  app: string;
+  surface?: string;
+  file?: string;
+  asset?: string;
+}
+/**
+ * The body of `POST /opens/asset`: an asset the person opens in an app
+ * whose view surface opens its kind, under the name the window shows it
+ * by. It answers the surface and the file as that surface's view receives
+ * it.
+ */
+export interface AssetOpen {
+  asset: string;
+  app: string;
+  name: string;
 }
 /**
  * The body of `POST /opens/system`: a file or a folder the person opens
@@ -4952,6 +5031,19 @@ export interface AppNotice {
   actions?: NoticeAction[];
 }
 /**
+ * A skill an app adds while it runs, with `ctx.skills.add`: its name, a
+ * lowercase kebab-case word of at most 64 characters; its title and its
+ * description, each one line; and the body of its `SKILL.md`, the
+ * instructions an agent reads. The app's own agents carry it, and the
+ * composer's `/` lists it, as they do the skills of its package.
+ */
+export interface AppSkill {
+  name: string;
+  title: string;
+  description: string;
+  body: string;
+}
+/**
  * The input of an app's mention tool: the words typed after `@`, empty
  * for none.
  */
@@ -5066,6 +5158,15 @@ export interface FolderFire {
   path: string;
   change: FolderChange;
   many?: true;
+}
+/**
+ * What an event trigger fires with: the app that published, its event,
+ * and the data, which matches the schema that app's offer names.
+ */
+export interface EventFire {
+  app: string;
+  event: string;
+  data: unknown;
 }
 /**
  * An alarm a backend sets with `ctx.alarms.set`: the time trigger it

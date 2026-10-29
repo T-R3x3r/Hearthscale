@@ -1,6 +1,6 @@
 ---
 title: Start the app from a hotkey, a time, a folder or an event
-description: Name the events that start your app's backend, a hotkey, a tray item, an alarm, a folder change, a program, a device or a call from a script, and hand what they bring to an agent.
+description: Name the events that start your app's backend, a hotkey, a tray item, an alarm, a folder change, a program, a device, another app's event or a call from a script, and hand what they bring to an agent.
 ---
 
 A trigger starts the app's backend when it is not running and calls the
@@ -16,6 +16,7 @@ as **Starts when you press CommandOrControl+Shift+Space in any program**.
   { "name": "reminder", "kind": "time" },
   { "name": "inbox", "kind": "folder" },
   { "name": "meeting", "kind": "device-in-use", "devices": ["microphone"] },
+  { "name": "saved", "kind": "event", "app": "notes", "event": "note-saved" },
   { "name": "webhook", "kind": "inbound" }
 ]
 ```
@@ -30,13 +31,17 @@ module.exports = {
     ctx.triggers.on('reminder', ({ alarm, data }) => remind(data));
     ctx.triggers.on('inbox', ({ root, path, change }) => file(root, path, change));
     ctx.triggers.on('meeting', ({ inUse }) => (inUse ? offerNotes() : null));
+    ctx.triggers.on('saved', ({ data }) => index(data.id));
     ctx.triggers.on('webhook', (data) => handle(data));
   },
 };
 ```
 
 The handler's second argument is `{ kind }`. Each trigger has a `name` of its
-own in the manifest, of lowercase letters, digits and dashes.
+own in the manifest, of lowercase letters, digits and dashes. While a
+stopped backend starts, it holds at most 256 of the events that start it;
+each one after those is dropped, and the app's log counts them once the
+backend runs.
 
 ## Kinds {#kinds}
 
@@ -50,12 +55,13 @@ own in the manifest, of lowercase letters, digits and dashes.
 | `program`       | `events`: `start`, `end`, `front`; `programs`: optional | A program starts, ends or comes to the front.                                   | `{ event, program }`                                              |
 | `device`        | `filters`: `{ vendorId, productId? }`                   | A USB or HID device that a filter names is connected or removed.                | `{ event: 'connected' \| 'removed', vendorId, productId, name? }` |
 | `system`        | `events`; `idleSeconds` with `idle` or `active`         | The computer goes idle, locks, sleeps, changes power or network.                | `{ event, power?, online? }`                                      |
+| `event`         | `app`, `event`: an event that app offers                | That app publishes the event. See [Another app's events](#event).               | `{ app, event, data }`                                            |
 | `inbound`       |                                                         | A program on this computer posts to its address. See [Inbound calls](#inbound). | The JSON body, or `null`                                          |
 
 Hotkeys, tray items, devices in use, programs, devices and system events
 work while the Hearthscale desktop app runs on the user's computer, as far
-as [its system lets it](#systems). Alarms, folder changes and inbound calls
-need only the platform. The app's settings page lists each trigger and says
+as [its system lets it](#systems). Alarms, folder changes, other apps'
+events and inbound calls need only the platform. The app's settings page lists each trigger and says
 when one is not active, and why.
 
 ### Hotkeys {#hotkeys}
@@ -98,16 +104,16 @@ input, and `active` when input comes back, both of which need
 
 ### What works on which system {#systems}
 
-| `kind`                      | Windows | macOS | Linux                                    |
-| --------------------------- | ------- | ----- | ---------------------------------------- |
-| `hotkey` without `hold`     | Yes     | Yes   | Yes                                      |
-| `hotkey` with `hold`        | Yes     | No    | No                                       |
-| `tray`                      | Yes     | Yes   | Yes                                      |
-| `device-in-use`             | Yes     | No    | No                                       |
-| `program`                   | Yes     | No    | No                                       |
-| `device`                    | Yes     | No    | No                                       |
-| `system`                    | Yes     | Yes   | Yes, but not `lock`, `unlock` or `power` |
-| `time`, `folder`, `inbound` | Yes     | Yes   | Yes                                      |
+| `kind`                               | Windows | macOS | Linux                                    |
+| ------------------------------------ | ------- | ----- | ---------------------------------------- |
+| `hotkey` without `hold`              | Yes     | Yes   | Yes                                      |
+| `hotkey` with `hold`                 | Yes     | No    | No                                       |
+| `tray`                               | Yes     | Yes   | Yes                                      |
+| `device-in-use`                      | Yes     | No    | No                                       |
+| `program`                            | Yes     | No    | No                                       |
+| `device`                             | Yes     | No    | No                                       |
+| `system`                             | Yes     | Yes   | Yes, but not `lock`, `unlock` or `power` |
+| `time`, `folder`, `event`, `inbound` | Yes     | Yes   | Yes                                      |
 
 Where a trigger does not work, the app's settings page shows it as not
 active, with the reason. A `system` trigger that names an event the system
@@ -211,6 +217,22 @@ not fire. `unwatch` with no place ends every watch of the trigger. An app
 keeps at most 64 watches.
 
 Writes the backend makes to a watched place fire the trigger too.
+
+## Another app's events {#event}
+
+An `event` trigger hears an event another app offers in
+[`capabilities.events`](/docs/developers/apps/capabilities#offer-events).
+`app` names that app by its id and `event` names the event. When the app
+publishes the event, the trigger starts your backend when it is stopped,
+and the handler gets `{ app, event, data }`, with `data` as the offer's
+schema describes it.
+
+The enable card lists the trigger, such as **Starts when Notes tells of its
+event "note-saved"**. The trigger hears nothing while that app is not
+installed, not switched on or cannot run; the app's settings page shows
+it as not active then. Find the events apps offer with
+[`ctx.capabilities.search`](/docs/developers/apps/capabilities#backend)
+or the agent's `tool_search`.
 
 ## Inbound calls {#inbound}
 

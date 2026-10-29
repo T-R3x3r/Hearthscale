@@ -32,7 +32,8 @@ pub(super) fn checked(trigger: &TriggerDeclaration, data: Value) -> Option<Check
         TriggerDeclaration::System { events, .. } => system(events, data),
         TriggerDeclaration::Inbound { .. }
         | TriggerDeclaration::Time { .. }
-        | TriggerDeclaration::Folder { .. } => return None,
+        | TriggerDeclaration::Folder { .. }
+        | TriggerDeclaration::Event { .. } => return None,
     })
 }
 

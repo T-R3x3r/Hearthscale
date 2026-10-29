@@ -1615,8 +1615,8 @@ impl Harness {
     }
 
     /// The skills an app's agent carries: the app's folders first, then the
-    /// person's own, then those other enabled apps offer to it, each where
-    /// the name is still free.
+    /// skills the app added while it ran, then the person's own, then those
+    /// other enabled apps offer to it, each where the name is still free.
     pub fn skills_of(&self, app: &str, agent: &AgentDefinition) -> Vec<SkillRow> {
         let on = |rows: Vec<SkillRow>| -> Vec<SkillRow> {
             rows.into_iter()
@@ -1633,6 +1633,10 @@ impl Harness {
                 )));
             }
         }
+        lists.push(on(scan_skills(
+            &self.config.app_skills.folder(app),
+            &SkillOrigin::App(app.to_string()),
+        )));
         lists.push(on(scan_skills(
             &self.config.data_root.join("skills"),
             &SkillOrigin::User,

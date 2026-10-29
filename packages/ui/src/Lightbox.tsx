@@ -32,7 +32,8 @@ export interface LightboxItem {
   /** Words under the caption, such as what a model read in the picture. */
   note?: ReactNode;
   onSave?: () => void;
-  onOpen?: () => void;
+  /** Opens the picture where its kind opens; `at` is the press. */
+  onOpen?: (at: HTMLElement) => void;
 }
 
 export interface LightboxProps {
@@ -176,8 +177,8 @@ export function Lightbox({ items, start, onClose }: LightboxProps) {
           <button
             type="button"
             className="hs-lightbox-button"
-            aria-label="Open in the system app"
-            onClick={item.onOpen}
+            aria-label="Open"
+            onClick={(e) => item.onOpen?.(e.currentTarget)}
           >
             <ExternalGlyph size={16} />
           </button>

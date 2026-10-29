@@ -674,8 +674,8 @@ export function Chat(props: ChatProps) {
           src: await source.assetUrl(m.asset),
           name,
           ...(source.saveAsset && { onSave: () => source.saveAsset?.(m.asset, name) }),
-          ...(source.canOpen?.(m.mediaType) && {
-            onOpen: () => source.openAsset?.(m.asset, name),
+          ...(source.canOpen?.(name, m.mediaType) && {
+            onOpen: (at: HTMLElement) => source.openAsset?.(m.asset, name, m.mediaType, at),
           }),
         };
       }),
@@ -1655,9 +1655,11 @@ function turnLinks(
     }
     return {
       picture: null,
-      open: () => {
+      open: (at: HTMLElement) => {
         if (match.mediaType.startsWith('audio/') && playAsset(match.asset)) return;
-        if (source.canOpen?.(match.mediaType)) source.openAsset?.(match.asset, label);
+        if (source.canOpen?.(label, match.mediaType)) {
+          source.openAsset?.(match.asset, label, match.mediaType, at);
+        }
       },
     };
   };

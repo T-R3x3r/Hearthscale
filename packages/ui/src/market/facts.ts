@@ -41,7 +41,7 @@ const USES_WORDS: Record<Uses, string> = {
   jobs: 'Makes pictures and media with your models',
   terminals: 'Opens terminals in folders you gave it',
   'files.open': 'Opens files in your other apps',
-  'surfaces.open': 'Opens apps beside itself',
+  'surfaces.open': 'Opens apps beside itself, and gives them its files to open',
   peers: 'Talks to itself on other computers, in rooms you open or join',
   index: 'Keeps text it can search, with your models, on this computer',
   'capture.microphone': 'Hears your microphone',
@@ -319,6 +319,12 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   if (offered.some((f) => f === 'skills' || f.startsWith('skills:'))) {
     lines.push('Offers skills to other apps');
   }
+  const offeredEvents = values('event', offered);
+  if (offeredEvents.length > 3) {
+    lines.push(`Tells other apps of ${offeredEvents.length} of its events`);
+  } else if (offeredEvents.length > 0) {
+    lines.push(`Tells other apps of its ${noun('event', offeredEvents)} ${quoted(offeredEvents)}`);
+  }
 
   for (const id of values('recommends')) {
     lines.push(`Works with ${nameOf(id)}, offered when you install`);
@@ -361,6 +367,10 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   for (const events of values('system', triggers)) {
     const what = events.split(',').map((e) => SYSTEM_EVENT_WORDS[e as SystemEvent] ?? e);
     lines.push(`Starts when ${either(what)}`);
+  }
+  for (const fact of values('event', triggers)) {
+    const [app = '', event = ''] = fact.split(':');
+    lines.push(`Starts when ${nameOf(app)} tells of its event "${event}"`);
   }
   return [...new Set(lines)];
 }

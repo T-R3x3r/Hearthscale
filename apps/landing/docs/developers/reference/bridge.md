@@ -29,20 +29,20 @@ same `call`, typed: each method's params in, its result out.
 
 ## Standard requests and host context {#what-the-host-offers}
 
-| Capability                          | What Hearthscale does                                                                                                                               |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools/call`                        | Runs a tool of the view's app. Click for a tool that changes something or reaches out. See [Call a tool from a view](/docs/developers/views#tools). |
-| `resources/read`                    | Reads an asset, an opened file or a resource of the app's MCP servers. See [Read files and assets](/docs/developers/views#resources).               |
-| `resources/subscribe`               | Watches an opened file. The view gets `notifications/resources/updated` when the file changes on disk.                                              |
-| `resources/unsubscribe`             | Stops watching an opened file.                                                                                                                      |
-| `ui/update-model-context`           | Shows chips above the composer. See [Add model context](/docs/developers/views/context#chips).                                                      |
-| `ui/message`                        | Sends a message as the user. Click to send. See [Send a message](/docs/developers/views/context#messages).                                          |
-| `ui/open-link`                      | Opens an `https:` address or a `hearthscale:` link. Click.                                                                                          |
-| `ui/request-display-mode`           | Moves a result's view into a tab and back. See [Show a tool result in a view](/docs/developers/views/display#result).                               |
-| `ui/download-file`                  | Saves the bytes the view sends. Click.                                                                                                              |
-| `sampling/createMessage`            | A text completion on the app's chat model, with `models` in `uses`.                                                                                 |
-| `ui/notifications/request-teardown` | Closes a view over other programs or at the tray icon. See [Views over other programs](/docs/developers/views/display#overlay).                     |
-| `openai/resources/write`            | Replaces an opened file's bytes, with `ifMatch` against its `etag`. See [Open files and links](/docs/developers/apps/files).                        |
+| Capability                          | What Hearthscale does                                                                                                                                                                  |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/call`                        | Runs a tool of the view's app. Click for a tool that changes something or reaches out. See [Call a tool from a view](/docs/developers/views#tools).                                    |
+| `resources/read`                    | Reads an asset, an opened file or a resource of the app's MCP servers. See [Read files and assets](/docs/developers/views#resources).                                                  |
+| `resources/subscribe`               | Watches an opened file. The view gets `notifications/resources/updated` when the file changes on disk.                                                                                 |
+| `resources/unsubscribe`             | Stops watching an opened file.                                                                                                                                                         |
+| `ui/update-model-context`           | Shows chips above the composer, or with `_meta["hearthscale/modelContext"]: { slot }` above that slot's composer alone. See [Add model context](/docs/developers/views/context#chips). |
+| `ui/message`                        | Sends a message as the user. Click to send. See [Send a message](/docs/developers/views/context#messages).                                                                             |
+| `ui/open-link`                      | Opens an `https:` address or a `hearthscale:` link. Click.                                                                                                                             |
+| `ui/request-display-mode`           | Moves a result's view into a tab and back. See [Show a tool result in a view](/docs/developers/views/display#result).                                                                  |
+| `ui/download-file`                  | Saves the bytes the view sends. Click.                                                                                                                                                 |
+| `sampling/createMessage`            | A text completion on the app's chat model, with `models` in `uses`.                                                                                                                    |
+| `ui/notifications/request-teardown` | Closes a view over other programs or at the tray icon. See [Views over other programs](/docs/developers/views/display#overlay).                                                        |
+| `openai/resources/write`            | Replaces an opened file's bytes, with `ifMatch` against its `etag`. See [Open files and links](/docs/developers/apps/files).                                                           |
 
 Experimental capabilities include `openai/modelContext`, `openai/message`,
 `openai/resource`, and `hearthscale.extensions`. `openai/files` needs
@@ -256,10 +256,10 @@ permission level. Lines enter the authority log. Output arrives as
 
 ## Open files and surfaces (`files.open`, `surfaces.open`) {#open}
 
-| Method                      | Needs           | Params                                        | Result |
-| --------------------------- | --------------- | --------------------------------------------- | ------ |
-| `openai/files/open`         | `files.open`    | `{ path }`. Click.                            | `{}`   |
-| `hearthscale/surfaces/open` | `surfaces.open` | `{ app?, surface?, session?, path? }`. Click. | `{}`   |
+| Method                      | Needs           | Params                                                       | Result |
+| --------------------------- | --------------- | ------------------------------------------------------------ | ------ |
+| `openai/files/open`         | `files.open`    | `{ path }`. Click.                                           | `{}`   |
+| `hearthscale/surfaces/open` | `surfaces.open` | `{ app?, surface?, session?, path?, file?, asset? }`. Click. | `{}`   |
 
 `openai/files/open` accepts absolute paths in granted files/folders, app data
 or project folders. Files use the default or sole matching app; otherwise
@@ -273,6 +273,10 @@ and Hearthscale data paths. App views refuse protected paths below Bypass.
 focused tile, or selects its existing tab. A `path` beginning with `/` becomes
 `openai/deepLink`, and needs `surface`. Use `session` without `surface` or
 `path` to open a conversation; opening a surface alone does not select one.
+`file`, an absolute path in a granted file or folder or the app's data
+folder, or `asset`, an asset the app holds, hands `app` the file and opens
+its view surface that opens the file's kind on it. See
+[Hand a file to another app](/docs/developers/apps/files#hand-off).
 
 See [Open files and links](/docs/developers/apps/files).
 

@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use apps::capabilities::Capabilities;
 use apps::catalogue::Catalogue;
+use apps::hands::{Handed, Hands};
 use apps::readers::Readers;
 use apps::settings::AppSettings;
 use apps::triggers::WatchPlace;
@@ -24,8 +25,8 @@ use contract::app::{Manifest, ModelKind, Placement, Schemed, SurfaceDeclaration,
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
 use contract::backend::{
-    AlarmRequest, AppListing, IndexDocument, ModelListing, NoticeAction, NoticeOpen, OpenedSession,
-    ProjectListing, SessionListing,
+    AlarmRequest, AppListing, AppSkill, IndexDocument, ModelListing, NoticeAction, NoticeOpen,
+    OpenedSession, ProjectListing, SessionListing,
 };
 use contract::catalogue::Mount;
 use contract::connectors::SchemedIcon;
@@ -40,7 +41,7 @@ use contract::session::{
 };
 use fence::Fence;
 use fence::relay::Relay;
-use harness::Harness;
+use harness::{AppSkills, Harness};
 use models::Models;
 use peers::Peers;
 use ports::LogLevel;
@@ -107,8 +108,13 @@ pub struct Deps {
     pub peers: Arc<Peers>,
     /// The notices the apps showed, whose buttons call them.
     pub notices: Arc<apps::notices::Notices>,
-    /// The triggers: the alarms and the folder watches a backend keeps.
+    /// The triggers: the alarms and the folder watches a backend keeps,
+    /// and the events it publishes to other apps.
     pub triggers: Arc<apps::triggers::Triggers>,
+    /// The skills the apps add while they run.
+    pub app_skills: Arc<AppSkills>,
+    /// The files and assets one app hands another.
+    pub hands: Arc<Hands>,
     pub emit: Emit,
     /// The harness, once it started: it runs the turns a backend's
     /// sessions post.
@@ -285,6 +291,15 @@ fn writes(call: Option<&RunningCall>, params: &Value) -> Result<(), String> {
         return Ok(());
     }
     mutating(call)
+}
+
+/// Refuses a request about skills from an app with no agent to carry them.
+fn with_agent(manifest: &Manifest) -> Result<(), String> {
+    if manifest.agent.is_some() {
+        Ok(())
+    } else {
+        Err(denied("the manifest declares no agent to carry skills"))
+    }
 }
 
 /// Refuses a request about accounts from an app whose manifest uses none.
@@ -524,6 +539,17 @@ fn saved_folder(hosts: &Weak<Hosts>, app: &str, save: &Value) -> Result<PathBuf,
 }
 
 impl Hosts {
+    /// The absolute path a mount handle and a path name, confined to the
+    /// backend's mounts; a file another app handed this one only while
+    /// that app still reaches it.
+    fn mounted(&self, running: &Running, params: &Value, write: bool) -> Result<PathBuf, String> {
+        let path = in_mount(running, params, write)?;
+        match self.options.deps.hands.refusal(&running.app, &path) {
+            Some(words) => Err(words),
+            None => Ok(path),
+        }
+    }
+
     /// One request of a running backend, made inside the call it names
     /// when it names one of this backend's.
     pub(crate) async fn handle(
@@ -609,7 +635,7 @@ impl Hosts {
                 Ok(Value::String(asset.id))
             }
             "assets.import" => {
-                let target = in_mount(running, &params, false)?;
+                let target = self.mounted(running, &params, false)?;
                 let bytes = std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
                 let name = str_of(&params, "path")?
                     .rsplit(['/', '\\'])
@@ -756,6 +782,39 @@ impl Hosts {
                 Ok(Value::Null)
             }
             "events.emit" => self.events_emit(running, &params),
+            "events.publish" => deps
+                .triggers
+                .publish(
+                    app,
+                    str_of(&params, "event")?,
+                    params.get("data").cloned().unwrap_or(Value::Null),
+                )
+                .map(|()| Value::Null),
+            "skills.add" => {
+                with_agent(manifest)?;
+                let skill: AppSkill = serde_json::from_value(params)
+                    .map_err(|e| format!("a skill is {{ name, title, description, body }}: {e}"))?;
+                deps.app_skills.add(app, &skill)?;
+                self.log(
+                    app,
+                    LogLevel::Info,
+                    &format!("added the skill {}", skill.name),
+                );
+                Ok(Value::Null)
+            }
+            "skills.remove" => {
+                with_agent(manifest)?;
+                let name = str_of(&params, "name")?;
+                let removed = deps.app_skills.remove(app, name)?;
+                if removed {
+                    self.log(app, LogLevel::Info, &format!("removed the skill {name}"));
+                }
+                Ok(Value::Bool(removed))
+            }
+            "skills.list" => {
+                with_agent(manifest)?;
+                serde_json::to_value(deps.app_skills.list(app)).map_err(|e| e.to_string())
+            }
             "notify" => {
                 needs(manifest, Uses::Notifications)?;
                 let title = str_of(&params, "title")?.to_string();
@@ -901,7 +960,8 @@ impl Hosts {
             "exec.run" => {
                 needs(manifest, Uses::Exec)?;
                 mutating(call)?;
-                let cwd = in_mount(running, params.get("cwd").unwrap_or(&Value::Null), false)?;
+                let cwd =
+                    self.mounted(running, params.get("cwd").unwrap_or(&Value::Null), false)?;
                 self.exec_run(running, &params, held.as_ref(), cwd)
             }
             "exec.wait" => self.exec_wait(running, str_of(&params, "run")?).await,
@@ -970,7 +1030,7 @@ impl Hosts {
             }
             "index.watch" => {
                 needs(manifest, Uses::Index)?;
-                let place = in_mount(running, &params, false)?;
+                let place = self.mounted(running, &params, false)?;
                 let path = params.get("path").and_then(Value::as_str).unwrap_or("");
                 deps.index
                     .watch(app, str_of(&params, "root")?, path, &place)?;
@@ -978,7 +1038,7 @@ impl Hosts {
             }
             "index.unwatch" => {
                 needs(manifest, Uses::Index)?;
-                let place = in_mount(running, &params, false)?;
+                let place = self.mounted(running, &params, false)?;
                 Ok(Value::Bool(deps.index.unwatch(app, &place)?))
             }
             "alarms.set" => {
@@ -995,7 +1055,7 @@ impl Hosts {
             }
             "triggers.watch" => {
                 let trigger = str_of(&params, "name")?;
-                let place = in_mount(running, &params, false)?;
+                let place = self.mounted(running, &params, false)?;
                 let root = str_of(&params, "root")?;
                 let mount = running
                     .mounts
@@ -1017,7 +1077,7 @@ impl Hosts {
             "triggers.unwatch" => {
                 let trigger = str_of(&params, "name")?;
                 let place = match params.get("root") {
-                    Some(_) => Some(in_mount(running, &params, false)?),
+                    Some(_) => Some(self.mounted(running, &params, false)?),
                     None => None,
                 };
                 Ok(Value::Bool(deps.triggers.unwatch(
@@ -1361,23 +1421,7 @@ impl Hosts {
                 };
                 serde_json::to_value(job).map_err(|e| e.to_string())
             }
-            "surfaces.show" => {
-                let Some(from) = call.and_then(|c| {
-                    c.context
-                        .authority_session
-                        .as_ref()
-                        .or(c.context.session.as_ref())
-                }) else {
-                    return Err(denied(
-                        "surfaces.show runs inside a conversation's tool call",
-                    ));
-                };
-                let surface = str_of(&params, "surface")?;
-                let path = view_path(&params)?;
-                deps.workspace
-                    .open(from, app, surface, path)
-                    .map(Value::String)
-            }
+            "surfaces.show" => self.surfaces_show(running, &params, call),
             "surface.command" => {
                 needs(manifest, Uses::Surface)?;
                 let Some(call) = call else {
@@ -1407,7 +1451,7 @@ impl Hosts {
                 }
             }
             "fs.read" => {
-                let target = in_mount(running, &params, false)?;
+                let target = self.mounted(running, &params, false)?;
                 use std::io::Read;
                 let file =
                     std::fs::File::open(&target).map_err(|e| node_words(&e, "open", &target))?;
@@ -1437,13 +1481,13 @@ impl Hosts {
                 Ok(json!({ "text": lines[start..end.max(start)].join("\n") }))
             }
             "fs.readBytes" => {
-                let target = in_mount(running, &params, false)?;
+                let target = self.mounted(running, &params, false)?;
                 let bytes = read_range(&target, params.get("range"))?;
                 Ok(json!({ "bytes": STANDARD.encode(bytes) }))
             }
             "fs.writeBytes" => {
                 writes(call, &params)?;
-                let target = in_mount(running, &params, true)?;
+                let target = self.mounted(running, &params, true)?;
                 let bytes = STANDARD
                     .decode(str_of(&params, "bytes")?)
                     .map_err(|_| "\"bytes\" is base64".to_string())?;
@@ -1451,7 +1495,7 @@ impl Hosts {
                 Ok(Value::Null)
             }
             "fs.stat" => {
-                let target = in_mount(running, &params, false)?;
+                let target = self.mounted(running, &params, false)?;
                 match std::fs::metadata(&target) {
                     Ok(meta) => Ok(json!({
                         "kind": if meta.is_dir() { "folder" } else { "file" },
@@ -1467,16 +1511,16 @@ impl Hosts {
             }
             "fs.mkdir" => {
                 writes(call, &params)?;
-                let target = in_mount(running, &params, true)?;
+                let target = self.mounted(running, &params, true)?;
                 std::fs::create_dir_all(&target).map_err(|e| node_words(&e, "mkdir", &target))?;
                 Ok(Value::Null)
             }
             "fs.rename" => {
                 writes(call, &params)?;
-                let from = in_mount(running, &params, true)?;
+                let from = self.mounted(running, &params, true)?;
                 let mut to = params.clone();
                 to["path"] = Value::String(str_of(&params, "to")?.to_string());
-                let to = in_mount(running, &to, true)?;
+                let to = self.mounted(running, &to, true)?;
                 if from == to || to.starts_with(&from) {
                     return Err(format!("{} cannot move into itself", from.display()));
                 }
@@ -1488,9 +1532,9 @@ impl Hosts {
             }
             "fs.remove" => {
                 writes(call, &params)?;
-                let target = in_mount(running, &params, true)?;
+                let target = self.mounted(running, &params, true)?;
                 let mount = json!({ "root": str_of(&params, "root")? });
-                if in_mount(running, &mount, true)? == target {
+                if self.mounted(running, &mount, true)? == target {
                     return Err("a mount itself is not removed".into());
                 }
                 let recursive = params.get("recursive").and_then(Value::as_bool) == Some(true);
@@ -1505,7 +1549,7 @@ impl Hosts {
                 Ok(Value::Null)
             }
             "fs.list" => {
-                let target = in_mount(running, &params, false)?;
+                let target = self.mounted(running, &params, false)?;
                 let entries =
                     std::fs::read_dir(&target).map_err(|e| node_words(&e, "scandir", &target))?;
                 let (mut dirs, mut files) = (Vec::new(), Vec::new());
@@ -1523,14 +1567,14 @@ impl Hosts {
             }
             "fs.write" => {
                 writes(call, &params)?;
-                let target = in_mount(running, &params, true)?;
+                let target = self.mounted(running, &params, true)?;
                 atomic_write(&target, str_of(&params, "text")?.as_bytes())
                     .map_err(|e| node_words(&e, "open", &target))?;
                 Ok(Value::Null)
             }
             "fs.edit" => {
                 writes(call, &params)?;
-                let target = in_mount(running, &params, true)?;
+                let target = self.mounted(running, &params, true)?;
                 let raw = std::fs::read_to_string(&target)
                     .map_err(|e| node_words(&e, "open", &target))?;
                 let (bom, text) = strip_bom(&raw);
@@ -1550,7 +1594,7 @@ impl Hosts {
             }
             "fs.export" => {
                 writes(call, &params)?;
-                let target = in_mount(running, &params, true)?;
+                let target = self.mounted(running, &params, true)?;
                 let id = str_of(&params, "asset")?;
                 if !app_holds(deps, app, id) {
                     return Err(format!("this app holds no asset {id}"));
@@ -1933,7 +1977,7 @@ impl Hosts {
             }
             None if answer.get("file").is_some() => {
                 needs(manifest, Uses::Roots)?;
-                in_mount(running, &answer["file"], true)?;
+                self.mounted(running, &answer["file"], true)?;
                 Some("file")
             }
             _ => {
@@ -1954,7 +1998,7 @@ impl Hosts {
             let text = match material.get("kind").and_then(Value::as_str) {
                 Some("text") => str_of(material, "text")?.to_string(),
                 Some("file") => {
-                    let target = in_mount(running, material, false)?;
+                    let target = self.mounted(running, material, false)?;
                     let bytes =
                         std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
                     if bytes.len() > READ_MAX_BYTES || bytes.contains(&0) {
@@ -2029,7 +2073,7 @@ impl Hosts {
                 Ok(())
             }
             Some("file") => {
-                let target = in_mount(running, &answer["file"], true)?;
+                let target = self.mounted(running, &answer["file"], true)?;
                 atomic_write(&target, end.text.as_bytes())
                     .map_err(|e| node_words(&e, "open", &target))
             }
@@ -2037,6 +2081,77 @@ impl Hosts {
         }
         .map_err(|words| denied(&words))?;
         Ok(json!({ "session": id, "text": end.text, "stopReason": end.stop_reason }))
+    }
+
+    /// Brings a surface to the front beside the conversation of a tool
+    /// call: one of this app's, or with `surfaces.open` another app's, at a
+    /// path inside a view, or on a file of this app's mounts or an asset it
+    /// holds, which it hands the surface's app once the window opens it. A
+    /// hand-off runs only inside a call a person's press started.
+    fn surfaces_show(
+        &self,
+        running: &Running,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        let manifest = &running.manifest;
+        let app = running.app.as_str();
+        let deps = &self.options.deps;
+        let Some(from) = call.and_then(|c| {
+            c.context
+                .authority_session
+                .as_ref()
+                .or(c.context.session.as_ref())
+        }) else {
+            return Err(denied(
+                "surfaces.show runs inside a conversation's tool call",
+            ));
+        };
+        let surface = str_of(params, "surface")?;
+        let to = maybe_str(params, "app")?.unwrap_or(app);
+        if to != app {
+            needs(manifest, Uses::SurfacesOpen)?;
+        }
+        let path = view_path(params)?;
+        let file = match params.get("file").filter(|f| !f.is_null()) {
+            Some(file) => Some(self.mounted(running, file, false)?),
+            None => None,
+        };
+        let handed = match (&file, maybe_str(params, "asset")?) {
+            (None, None) => None,
+            (Some(file), None) => Some(Handed::File(file)),
+            (None, Some(asset)) => Some(Handed::Asset(asset)),
+            (Some(_), Some(_)) => {
+                return Err("a surface opens on a file or an asset, not both".into());
+            }
+        };
+        let Some(handed) = handed else {
+            return deps
+                .workspace
+                .open(from, to, surface, path, None)
+                .map(Value::String);
+        };
+        if path.is_some() {
+            return Err("a view opens at a path or on a file, not both".into());
+        }
+        if !call.is_some_and(|c| c.flags.pressed) {
+            return Err(denied(
+                "a file or an asset is handed only inside a call a person's press started",
+            ));
+        }
+        let plan = deps
+            .hands
+            .plan(app, to, Some(surface), handed, &running.mounts)
+            .map_err(|refusal| refusal.message)?;
+        let words = deps.workspace.open(
+            from,
+            to,
+            &plan.opened.surface,
+            None,
+            Some(plan.opened.file.clone()),
+        )?;
+        deps.hands.make(plan).map_err(|refusal| refusal.message)?;
+        Ok(Value::String(words))
     }
 
     fn events_emit(&self, running: &Running, params: &Value) -> Answer {

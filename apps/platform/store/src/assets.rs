@@ -230,6 +230,19 @@ impl AssetStore {
         published
     }
 
+    /// Adds an owner's reference to an asset the store holds, under a
+    /// name, refused as a publication is when the owner would hold more
+    /// than its share.
+    pub fn share(&self, id: &str, owner: &AssetOwner, name: Option<&str>) -> Result<Asset> {
+        self.with_db(|db| {
+            let Some(held) = asset(db, id)? else {
+                return Err(Error::Message(format!("there is no asset {id}")));
+            };
+            self.admit(db, id, held.bytes, owner)?;
+            refer(db, id, held.bytes, &held.media_type, owner, name, true)
+        })
+    }
+
     /// Whether bytes of `size` with this id may be published for an owner:
     /// refused when the volume would fall under its floor or the owner
     /// would hold more than its share; answers whether the store holds

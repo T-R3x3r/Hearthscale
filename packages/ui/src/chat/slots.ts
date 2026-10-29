@@ -37,8 +37,9 @@ export interface SlotHost {
   /** Sends the view's `ui/message` to the conversation of its first
    *  `chat` or `composer` slot, or drafts its words there. */
   message(instance: string, message: ViewMessage): Promise<void>;
-  /** A new document of the view started and hears the host now. */
-  started(): void;
+  /** A new document of the view started and hears the host now; its
+   *  instance names it in the chips it aims at its slots. */
+  started(instance: string): void;
   /** Answers a `hearthscale/web/*` request on the tab's web page;
    *  `clicked` says whether a click inside the view started it. */
   web(

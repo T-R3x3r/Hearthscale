@@ -39,8 +39,11 @@ export interface MarkdownLinks {
   /** A web address or a `hearthscale:` link the reply links to. */
   open(href: string): void;
   /** A file of the reply's turn named by its name: a picture's address
-   *  and what opening it does, or null for no such file. */
-  file(name: string): { picture: string | Promise<string> | null; open(): void } | null;
+   *  and what opening it does at the press that opened it, or null for no
+   *  such file. */
+  file(
+    name: string,
+  ): { picture: string | Promise<string> | null; open(at: HTMLElement): void } | null;
 }
 
 function fenceText(children: ReactNode): string {
@@ -67,7 +70,7 @@ function FilePicture({
 }: {
   src: string | Promise<string>;
   alt: string;
-  onOpen: () => void;
+  onOpen: (at: HTMLElement) => void;
 }) {
   const [known, setKnown] = useState(typeof src === 'string' ? src : null);
   useEffect(() => {
@@ -84,7 +87,12 @@ function FilePicture({
     };
   }, [src]);
   return known ? (
-    <button type="button" className="hs-md-picture" aria-label={`Show ${alt}`} onClick={onOpen}>
+    <button
+      type="button"
+      className="hs-md-picture"
+      aria-label={`Show ${alt}`}
+      onClick={(e) => onOpen(e.currentTarget)}
+    >
       <img src={known} alt={alt} />
     </button>
   ) : null;
@@ -131,7 +139,7 @@ const PARTS: Components = {
         className="hs-md-link"
         onClick={(event) => {
           event.preventDefault();
-          if (file) file.open();
+          if (file) file.open(event.currentTarget);
           else if (linked) links.open(target);
         }}
       >

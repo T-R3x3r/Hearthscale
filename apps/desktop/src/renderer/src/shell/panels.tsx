@@ -1,7 +1,8 @@
 /**
  * What opens in the workspace's tabs and how it reaches the platform: the
- * person's browser and the links a reply or a view follows, the files the
- * person opens and the default app for each kind of file, the surfaces
+ * person's browser and the links a reply or a view follows, the files and
+ * the assets the person opens and the default app for each kind of file,
+ * the surfaces
  * apps place in a tab as the launcher offers
  * them, the window's web pages and the surface commands an agent drives
  * them with, the source of the views of hosted results and of view
@@ -9,6 +10,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClientError } from '@hearthscale/client';
+import { fileKind } from '@hearthscale/contract';
 import { textDraft, useScheme, type TerminalSource, type ViewSource } from '@hearthscale/ui';
 import { useViewAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
@@ -200,11 +202,32 @@ export function usePanels({
       return problemWords(e);
     }
   };
-  /** Where a file of this machine opens: the person's default for its
-   *  kind, else its one place, else none of its `places`, which the
-   *  person picks from. */
-  const placeOf = (path: string): { place: string | null; places: string[] } => {
-    const kind = kindOf(path);
+  /** Opens an asset in a place its kind opens: a tab of an app's view,
+   *  which then holds the asset, or the system's own app. Answers why it
+   *  did not open, or null. */
+  const openAssetIn = async (
+    asset: string,
+    name: string,
+    place: string,
+  ): Promise<string | null> => {
+    try {
+      if (place === SYSTEM_APP) {
+        return (await window.hearthscale.files.open(asset, name))
+          ? null
+          : 'the system app did not open it';
+      }
+      const opened = await client.opens.asset({ asset, app: place, name });
+      return workspaceRef.current.openSurface(opened.app, opened.surface, null, {
+        file: opened.file,
+      });
+    } catch (e) {
+      return problemWords(e);
+    }
+  };
+  /** Where a file of a kind opens: the person's default for the kind,
+   *  else its one place, else none of its `places`, which the person
+   *  picks from. */
+  const placeOf = (kind: string | null): { place: string | null; places: string[] } => {
     const places = placesOf(appsRef.current, kind);
     const held = kind === null ? undefined : fileDefaultsRef.current?.[kind];
     if (held !== undefined && places.includes(held)) return { place: held, places };
@@ -219,7 +242,7 @@ export function usePanels({
     session: string | null,
     choose: () => void,
   ): Promise<string | null> => {
-    const { place, places } = placeOf(path);
+    const { place, places } = placeOf(kindOf(path));
     if (place !== null) return openFileIn(path, session, place);
     if (places.length === 0) return 'the system runs a file of this kind, so it does not open here';
     choose();
@@ -231,6 +254,17 @@ export function usePanels({
     void openFile(path, session, () =>
       menus.openAt('open-with', JSON.stringify({ path, session }), at),
     ).then(notifyRefusal);
+  };
+  /** Opens an asset the person pressed Open for, by the same rules as a
+   *  file of its kind; where the menu of its places opens, it opens at
+   *  the press. */
+  const openAssetAt = (asset: string, name: string, mediaType: string, at: HTMLElement) => {
+    const { place, places } = placeOf(fileKind(name, mediaType));
+    if (place !== null) {
+      void openAssetIn(asset, name, place).then(notifyRefusal);
+    } else if (places.length > 0) {
+      menus.openAt('open-with', JSON.stringify({ asset, name, mediaType }), at);
+    }
   };
   /** The app that shows a file a turn changed: the one that shows its
    *  change while `repo`, the repository whose working tree holds it, is
@@ -246,7 +280,7 @@ export function usePanels({
         ? `Open in ${shower.app.manifest.name}`
         : `Open the change in ${shower.app.manifest.name}`;
     }
-    const { place, places } = placeOf(path);
+    const { place, places } = placeOf(kindOf(path));
     if (place === SYSTEM_APP) return 'Open in the system app';
     if (place !== null) {
       return `Open in ${appsRef.current.find((a) => a.id === place)?.manifest.name ?? place}`;
@@ -293,6 +327,7 @@ export function usePanels({
     scheme,
     openLink,
     openFile: openFileAt,
+    openAsset: openAssetAt,
     changedWords,
     openChanged,
     openSettings,
@@ -478,6 +513,7 @@ export function usePanels({
     fileDefaults,
     setFileDefault,
     openFileIn,
+    openAssetIn,
     webPages,
     hiddenTabs,
     drivenTabs,

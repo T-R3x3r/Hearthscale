@@ -3,7 +3,8 @@
 //! program, a device and a system event, and fires them here with the data
 //! of their kind; the platform itself fires an inbound trigger, which
 //! answers on the local API at `/inbound/<secret>`, the alarms of a time
-//! trigger and the changes of a folder trigger's watches. A hotkey's keys
+//! trigger, the changes of a folder trigger's watches and the events
+//! other apps publish to an event trigger. A hotkey's keys
 //! are the ones the person set, or else the declared ones. When two
 //! triggers of enabled apps hold the same keys, the one that held them
 //! first keeps them while it still holds them, and the other is taken.
@@ -16,11 +17,13 @@
 mod alarms;
 mod fired;
 mod folders;
+mod published;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, Weak};
+use std::time::Instant;
 
 use authority::Error;
 use authority::http::refused;
@@ -81,6 +84,9 @@ pub struct Triggers {
     kept: Mutex<Kept>,
     alarms: alarms::Alarms,
     folders: folders::Folders,
+    /// When each app's second of publishing began, and how many events it
+    /// published in it.
+    published: Mutex<HashMap<String, (Instant, u32)>>,
     me: Weak<Triggers>,
 }
 
@@ -182,6 +188,7 @@ impl Triggers {
             kept: Mutex::new(kept),
             alarms,
             folders,
+            published: Mutex::new(HashMap::new()),
             me: me.clone(),
         })
     }
@@ -199,6 +206,10 @@ impl Triggers {
 
     fn kept(&self) -> MutexGuard<'_, Kept> {
         self.kept.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn published(&self) -> MutexGuard<'_, HashMap<String, (Instant, u32)>> {
+        self.published.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn warn(&self, app: &str, words: &str) {

@@ -108,6 +108,29 @@ pub fn media_type_of(name: &str) -> &'static str {
         .map_or("application/octet-stream", |(_, t)| t)
 }
 
+/// The kind of a file a view surface's `opens` names: the extension of
+/// its name, else the first extension of its media type, its parameters
+/// dropped; empty with neither. The client reads a kind by the same rule.
+pub fn kind_of(name: &str, media_type: &str) -> String {
+    let named = extension_of(name);
+    if !named.is_empty() {
+        return named;
+    }
+    extension_for(media_type)
+        .map(String::from)
+        .unwrap_or_default()
+}
+
+/// The first extension the kinds name for a media type, with its dot;
+/// none for a type they do not name.
+fn extension_for(media_type: &str) -> Option<&'static str> {
+    let bare = media_type.split(';').next().unwrap_or_default().trim();
+    KINDS
+        .iter()
+        .find(|(_, t)| t.eq_ignore_ascii_case(bare))
+        .map(|(e, _)| *e)
+}
+
 /// The picture formats a vision model reads. Any other attachment, a BMP
 /// included, is a file the model opens with the read tool.
 pub fn is_image(media_type: &str) -> bool {

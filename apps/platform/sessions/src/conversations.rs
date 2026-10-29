@@ -25,7 +25,7 @@ use contract::session::{
     AgentPart, AgentStop, ConversationImport, EntryBody, ImportedRole, MentionItem, MountMode,
     PostedMessage, RootKind, SessionRoot, UserPart,
 };
-use contract::session::{Session, SessionRecord};
+use contract::session::{ChipSlot, Session, SessionRecord};
 use contract::surface::ErrorCode;
 use harness::{Posted, file_root, folder_root, is_absolute, resolve_in, writable_holder};
 use ports::CancellationToken;
@@ -180,11 +180,17 @@ impl Sessions {
         Ok(summary)
     }
 
-    /// The chips the calling window holds, as parts of the message it
-    /// sends to a session; they ride that message.
-    fn chips_for(&self, caller: &Caller, session: &str) -> Result<Vec<UserPart>, Error> {
+    /// The chips the calling window holds that ride the message it sends
+    /// to a session: every chip aimed at no slot, and those aimed at the
+    /// slot the message is sent from.
+    fn chips_for(
+        &self,
+        caller: &Caller,
+        session: &str,
+        slot: Option<&ChipSlot>,
+    ) -> Result<Vec<UserPart>, Error> {
         self.contexts
-            .take(&caller.attachment.id, session)
+            .take(&caller.attachment.id, session, slot)
             .map_err(Error::Failed)
     }
 
@@ -576,7 +582,7 @@ async fn create(
         session: id.clone(),
     });
     if let Some(mut parts) = parts {
-        parts.extend(s.chips_for(&caller, &id)?);
+        parts.extend(s.chips_for(&caller, &id, None)?);
         s.harness
             .post(&id, PostedMessage { parts, by, origin })
             .map_err(Error::Failed)?;
@@ -909,8 +915,15 @@ async fn events(
                 }
             }
             // The chips the window holds ride the message it sends.
+            let slot =
+                match event.get("slot") {
+                    None | Some(Value::Null) => None,
+                    Some(slot) => Some(serde_json::from_value::<ChipSlot>(slot.clone()).map_err(
+                        |_| Error::refused(ErrorCode::Invalid, "slot is { instance, id }"),
+                    )?),
+                };
             let mut parts = parts;
-            parts.extend(s.chips_for(&caller, &id)?);
+            parts.extend(s.chips_for(&caller, &id, slot.as_ref())?);
             let posted = s
                 .harness
                 .post(&id, PostedMessage { parts, by, origin })

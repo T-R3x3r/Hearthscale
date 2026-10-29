@@ -60,7 +60,10 @@ pub struct ContentBlock {
 
 /// One block a view pushed with `ui/update-model-context`, as a chip of the
 /// window that hosts the view: the app and the instance it came from, its
-/// label, the block's `openai/title`, and the block.
+/// label, the block's `openai/title`, and the block. With `slot`, the
+/// chip is aimed at that `chat` or `composer` slot of its view alone: it
+/// shows on that slot's composer and rides only a message sent there, to
+/// a conversation of its app.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct ContextChip {
@@ -68,6 +71,7 @@ pub struct ContextChip {
     pub app: String,
     pub instance: String,
     pub title: Option<String>,
+    pub slot: Option<String>,
     pub block: ContentBlock,
 }
 

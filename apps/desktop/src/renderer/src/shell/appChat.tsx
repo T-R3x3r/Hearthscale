@@ -3,10 +3,12 @@
  * slot an app's view reserved: the transcript and the composer, or the
  * composer alone. Its composer docks the requests of its conversation,
  * shows the model picker, the load of its model and the app's level in
- * its footer, and the context chips of the window's views on its shelf.
+ * its footer, and on its shelf the context chips of the window's views
+ * that aim at no slot, with those the slot's own view aims at it.
  */
-import type { AppRecord, Ask } from '@hearthscale/contract';
-import { Chat, ModelPicker, PermissionLevelControl } from '@hearthscale/ui';
+import { useMemo } from 'react';
+import type { AppRecord, Ask, ChipSlot } from '@hearthscale/contract';
+import { Chat, ModelPicker, PermissionLevelControl, type ChatSource } from '@hearthscale/ui';
 import { useAppearance } from '../appearance.tsx';
 import { useShell } from './context.ts';
 import { keyOf } from './memory.ts';
@@ -18,6 +20,7 @@ export function AppChat({
   session,
   project,
   layout = 'chat',
+  slot,
   current,
   onSession,
   onOpenSession,
@@ -32,6 +35,9 @@ export function AppChat({
   session: string | null;
   project?: string;
   layout?: 'chat' | 'composer';
+  /** The view's slot the chat lies in, whose aimed chips it shows and
+   *  sends. */
+  slot?: ChipSlot;
   /** The chat lies where the person works now: its composer may take the
    *  keyboard focus. */
   current: boolean;
@@ -63,10 +69,27 @@ export function AppChat({
         ? rows.find((s) => s.id === forkSource)?.title
         : undefined;
   const refused = composer.refusedIn(app.id, session);
+  const aimed = (c: { instance: string; slot?: string }) =>
+    c.slot === undefined || (c.instance === slot?.instance && c.slot === slot.id);
+  const context = useMemo(
+    () => ({ ...chat.context, chips: chat.context.chips.filter(aimed) }),
+    [chat.context, slot?.instance, slot?.id],
+  );
+  const source = useMemo<ChatSource>(
+    () =>
+      slot
+        ? {
+            ...chat.source,
+            post: (id, event) =>
+              chat.source.post(id, event.type === 'user.message' ? { ...event, slot } : event),
+          }
+        : chat.source,
+    [chat.source, slot?.instance, slot?.id],
+  );
   return (
     <Chat
       sessionId={session}
-      source={chat.source}
+      source={source}
       ensureSession={async () => {
         const made = await memory.createSession(app.id, fresh ?? undefined);
         await onSession(made);
@@ -81,7 +104,7 @@ export function AppChat({
       quiet={!current}
       shelf={held.shelf ?? []}
       onShelfChange={(items) => memory.patchShelfOf(key, () => items)}
-      context={chat.context}
+      context={context}
       {...(docked.dock && { dock: docked.dock })}
       answering={docked.answering}
       {...(docked.answerText && { answerText: docked.answerText })}

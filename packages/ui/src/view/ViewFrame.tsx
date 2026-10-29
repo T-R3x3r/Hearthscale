@@ -11,6 +11,7 @@ import {
   type Content,
   type DisplayMode,
   type HearthscaleHostCapability,
+  type ModelContextOptions,
   type ModelContextState,
   type OpenedFile,
   type ViewAppearance,
@@ -173,13 +174,15 @@ export interface ViewSource {
   unsubscribe(instance: string, uri: string): Promise<void>;
   /** Hears each change of a file the view watches. */
   onResourceUpdated(instance: string, fn: (uri: string) => void): () => void;
-  /** The view's context: its blocks become chips of the window;
-   *  `activation` is whether a click inside the view started it. */
+  /** The view's context: its blocks become chips of the window, aimed at
+   *  one of its slots when the update names one; `activation` is whether
+   *  a click inside the view started it. */
   context(
     instance: string,
     update: {
       content: object[];
       structuredContent?: Record<string, unknown>;
+      slot?: string;
       activation: boolean;
     },
   ): Promise<{ updateId: string; state: ModelContextState | null }>;
@@ -685,6 +688,9 @@ export function ViewFrame({
     const frame = frameRef.current;
     if (!minted || !frame?.contentWindow) return;
     let disposed = false;
+    /** The `chat` and `composer` slots the view reserves now, which its
+     *  context may aim at. */
+    let talking: string[] = [];
     const { instance, policy, uses } = minted;
     const permissions = sdkPermissions(policy);
     started.current = latest.current.widgetState?.value ?? null;
@@ -791,9 +797,10 @@ export function ViewFrame({
       }));
     bridge.oninitialized = () => {
       if (disposed) return;
+      talking = [];
       latest.current.slots?.place([], false);
       latest.current.slots?.cover(false);
-      latest.current.slots?.started();
+      latest.current.slots?.started(instance);
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
         if (rendered) await bridge.sendToolResult(mcpResult(rendered.result));
@@ -872,6 +879,9 @@ export function ViewFrame({
           if (!latest.current.slots) throw new Error('only a view that fills a tab reserves slots');
           const reserved = readSlots(params);
           if (typeof reserved === 'string') throw new Error(reserved);
+          talking = reserved
+            .filter((slot) => slot.kind === 'chat' || slot.kind === 'composer')
+            .map((slot) => slot.id);
           latest.current.slots.place(reserved, params.animate === true);
           return {};
         }
@@ -980,9 +990,16 @@ export function ViewFrame({
       throw new Error(`the host answers no ${request.method}`);
     };
     bridge.onupdatemodelcontext = async (params, extra) => {
+      const options = (extra._meta?.['hearthscale/modelContext'] ?? {}) as ModelContextOptions;
+      if (options.slot !== undefined && !talking.includes(options.slot as string)) {
+        throw new Error(
+          `the view reserves no chat or composer slot "${String(options.slot)}" to aim its context at`,
+        );
+      }
       const answer = await latest.current.source.context(instance, {
         content: (params.content ?? []) as object[],
         ...(params.structuredContent && { structuredContent: params.structuredContent }),
+        ...(options.slot !== undefined && { slot: options.slot }),
         activation: clicked(extra._meta),
       });
       if (!disposed) setModelContext(answer.state);

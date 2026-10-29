@@ -183,6 +183,7 @@ fn opens(method: &Method, path: &str) -> Option<Opens> {
         ("GET" | "POST", ["apps", _, "rooms"]) => Uses::Peers,
         ("DELETE", ["apps", _, "rooms", _]) => Uses::Peers,
         ("POST", ["apps", _, "rooms", _, "messages"]) => Uses::Peers,
+        ("POST", ["opens", "hand"] | ["opens", "hand", "check"]) => Uses::SurfacesOpen,
         _ => return None,
     }))
 }

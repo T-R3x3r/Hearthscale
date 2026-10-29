@@ -3,6 +3,7 @@
 //! compaction, skills, memory, helpers, budgets and the core tools. It
 //! sees the platform only through the ports.
 
+mod app_skills;
 mod budget;
 mod compaction;
 mod dispatch;
@@ -30,6 +31,7 @@ use ports::Ports;
 use ports::contract::events::PlatformEvent;
 use ports::contract::session::{Entry, EntryBody};
 
+pub use crate::app_skills::AppSkills;
 pub use crate::dispatch::{CallSession, Invocation, Settled};
 pub use crate::memory::Memory;
 pub use crate::roots::{
@@ -56,6 +58,8 @@ pub struct Config {
     pub deny_read: Vec<PathBuf>,
     /// This daemon's boot, named as the executor of every call it runs.
     pub instance_id: String,
+    /// The skills the apps add while they run.
+    pub app_skills: Arc<AppSkills>,
 }
 
 pub struct Harness {
@@ -109,6 +113,10 @@ impl Harness {
 
     pub fn skill_switches(&self) -> &SkillSwitches {
         &self.switches
+    }
+
+    pub fn app_skills(&self) -> &AppSkills {
+        &self.config.app_skills
     }
 
     fn this(&self) -> Arc<Harness> {

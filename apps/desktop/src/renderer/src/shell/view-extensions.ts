@@ -4,7 +4,8 @@
  * of its own, which the platform answers as the view's app on the routes
  * its app's `uses` opens; the window itself does what only it can (the
  * system's picker, the sheet the person pastes a room's ticket in, a
- * surface, a conversation, a file, or a folder of the view's app it shows)
+ * surface, one on a file or an asset the view's app hands its app, a
+ * conversation, a file, or a folder of the view's app it shows)
  * and tells the view what moved: its app's conversations, projects,
  * events, jobs and rooms, and its own completions and terminals.
  */
@@ -15,6 +16,7 @@ import {
   type CardState,
   type CompletionRequest,
   type DbParams,
+  type OpenedFile,
   type PlatformEvent,
   type Priority,
   type Session,
@@ -36,7 +38,7 @@ interface ExtensionWindow {
     app: string,
     surface: string,
     near: string | null,
-    at?: { path?: string },
+    at?: { path?: string; file?: OpenedFile },
   ): string | null;
   /** Opens a file in the person's default for its kind or in its one
    *  place, or lets the person pick among its places; answers why it did
@@ -474,9 +476,14 @@ export function viewExtensions(
         case 'hearthscale/surfaces/open': {
           const session = maybeText(params, 'session');
           const path = maybeText(params, 'path');
-          if (params.surface === undefined) {
+          const file = maybeText(params, 'file');
+          const asset = maybeText(params, 'asset');
+          const handed = file !== undefined || asset !== undefined;
+          if (params.surface === undefined && !handed) {
             if (session === undefined || path !== undefined) {
-              throw new Error('"surface" names what opens; only a conversation opens without one');
+              throw new Error(
+                '"surface" names what opens; only a conversation, a file and an asset open without one',
+              );
             }
             const owner = await appOfSession(session);
             if (owner === null) throw new Error(`there is no conversation "${session}"`);
@@ -492,6 +499,25 @@ export function viewExtensions(
           }
           const app = maybeText(params, 'app') ?? view.app;
           if (path !== undefined && !path.startsWith('/')) throw new Error('"path" starts with /');
+          if (handed) {
+            if (path !== undefined)
+              throw new Error('a view opens at a path or on a file, not both');
+            const request = {
+              app,
+              ...(params.surface !== undefined && { surface: text(params, 'surface') }),
+              ...(file !== undefined && { file }),
+              ...(asset !== undefined && { asset }),
+            };
+            // The surface opens first, so a hand-off whose surface does not
+            // open leaves nothing handed.
+            const opened = await own.opens.check(request);
+            const refused = host.openSurface(opened.app, opened.surface, view.session ?? null, {
+              file: opened.file,
+            });
+            if (refused) throw new Error(refused);
+            await own.opens.hand(request);
+            return {};
+          }
           const refused = host.openSurface(
             app,
             text(params, 'surface'),

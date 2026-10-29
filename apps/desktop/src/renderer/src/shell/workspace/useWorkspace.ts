@@ -610,17 +610,16 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     });
     return null;
   };
-  // An agent's workspace_open opens beside the conversation that asked.
+  // An agent's workspace_open and a backend's surfaces.show open beside
+  // the conversation that asked.
   useEffect(
     () =>
       subscribeTurn((event) => {
         if (event.type === 'workspace.open') {
-          openSurface.current(
-            event.open.app,
-            event.open.surface,
-            event.open.from,
-            event.open.path !== undefined ? { path: event.open.path } : {},
-          );
+          openSurface.current(event.open.app, event.open.surface, event.open.from, {
+            ...(event.open.path !== undefined && { path: event.open.path }),
+            ...(event.open.file !== undefined && { file: event.open.file }),
+          });
         }
       }),
     [subscribeTurn],

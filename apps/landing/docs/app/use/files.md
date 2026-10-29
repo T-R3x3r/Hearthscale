@@ -42,9 +42,9 @@ description from this computer's picture model. **Read by** below the
 attachment opens the description; a failure explains why none was made.
 Choose a vision model when image detail matters.
 
-Generated pictures offer **Save**, **Copy the picture** and **Open in the
-system app** on hover. Audio appears in a player; audio and transcripts have
-**Save** buttons.
+Generated pictures offer **Save**, **Copy the picture** and **Open** on
+hover. **Open** works as for an attachment: see [Open a file](#open). Audio
+appears in a player; audio and transcripts have **Save** buttons.
 
 ### View a picture full size {#lightbox}
 
@@ -55,7 +55,7 @@ out and fit. **Escape** closes it.
 For an attached picture, **Read the picture again** makes a fresh description.
 
 :::figure{caption="A picture you sent, in the lightbox: its name, what the picture model read, and the buttons to save, open and close it."}
-![A drawing of a balcony with pots of tomatoes, basil and lettuce shown large over the Hearthscale window, with its name balcony.png under it, what the picture model read and Read the picture again, and Save, Open in the system app and Close at the top right.](/docs/images/lightbox-light.jpg)
+![A drawing of a balcony with pots of tomatoes, basil and lettuce shown large over the Hearthscale window, with its name balcony.png under it, what the picture model read and Read the picture again, and Save, Open and Close at the top right.](/docs/images/lightbox-light.jpg)
 :::
 
 ## Open the files an agent changed {#output}
@@ -70,9 +70,10 @@ transcript's reason if reading fails.
 
 ## Open a file {#open}
 
-Hover over an attachment and choose **Open**. A supporting app opens it in
-a tab; otherwise documents, pictures, audio and video can open in your system's
-default program. This system option cannot open programs, scripts or web pages.
+Hover over an attachment or a file an agent made and choose **Open**. A
+supporting app opens it in a tab and keeps a copy of it; otherwise documents,
+pictures, audio and video can open in your system's default program. This
+system option cannot open programs, scripts or web pages.
 
 When several apps support a type, **Always use this app for** saves your
 choice. Change it in [Settings → General](/docs/app/settings#files).

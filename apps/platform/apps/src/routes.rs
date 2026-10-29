@@ -3,7 +3,8 @@
 //! dev-link with its card; an app's environment and the package files it
 //! serves; its settings and the calls the shell makes of its tools; the
 //! capability calls of a window; projects, readers, the Marketplace, the
-//! composer's `@` list and the files and links a window opens. A dev-link
+//! composer's `@` list, the files and links a window opens, and the files
+//! and assets a view hands another app. A dev-link
 //! is a person's act from the CLI: the first link of a path raises the
 //! `app.dev` card, answered on any window or by the command itself; a path
 //! linked before links again without one. A window's device pick for an
@@ -24,7 +25,7 @@ use consent::asks::Asks;
 use contract::app::{AppState, EnvironmentKind};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::Right;
-use contract::catalogue::AppEnvironment;
+use contract::catalogue::{AppEnvironment, AssetOpen, HandRequest};
 use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
 use contract::session::{
@@ -48,6 +49,7 @@ use crate::backends::Backends;
 use crate::calls::AppCalls;
 use crate::capabilities::Capabilities;
 use crate::catalogue::Catalogue;
+use crate::hands::{Handed, Hands, Plan};
 use crate::market::Market;
 use crate::mcp::Mcp;
 use crate::opens::Opens;
@@ -75,6 +77,7 @@ pub struct Apps {
     pub readers: Arc<Readers>,
     pub market: Arc<Market>,
     pub opens: Arc<Opens>,
+    pub hands: Arc<Hands>,
     pub models: Arc<models::Models>,
     pub store: Arc<SessionStore>,
     pub assets: Arc<AssetStore>,
@@ -118,6 +121,9 @@ pub fn routes(apps: Arc<Apps>) -> Router {
         .route("/opens/link", post(link))
         .route("/opens/picked", post(picked))
         .route("/opens/system", post(system))
+        .route("/opens/hand", post(hand))
+        .route("/opens/hand/check", post(hand_check))
+        .route("/opens/asset", post(open_asset))
         .with_state(apps)
 }
 
@@ -831,6 +837,81 @@ async fn picked(State(apps): State<Shared>, body: Bytes) -> Response {
 async fn system(State(apps): State<Shared>, body: Bytes) -> Response {
     let body = body_of(&body);
     answer(apps.opens.system(&body))
+}
+
+/// `POST /opens/hand`: a view hands another app a file or an asset its
+/// own app holds, to open in a view surface of that app.
+async fn hand(
+    State(apps): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    answer(planned(&apps, &caller, &body).and_then(|plan| apps.hands.make(plan)))
+}
+
+/// `POST /opens/hand/check`: what `POST /opens/hand` would open, with
+/// nothing handed, so the window opens the surface before the hand-off
+/// is made.
+async fn hand_check(
+    State(apps): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    answer(planned(&apps, &caller, &body).map(|plan| plan.opened))
+}
+
+/// The hand-off a view's request plans, from its own app.
+fn planned(apps: &Apps, caller: &Caller, body: &[u8]) -> Result<Plan, Refusal> {
+    let Some(view) = &caller.view else {
+        return Err(Refusal::new(
+            ErrorCode::Scope,
+            "a view hands a file or an asset of its own app",
+        ));
+    };
+    let request: HandRequest = serde_json::from_slice(body).map_err(|_| {
+        Refusal::new(
+            ErrorCode::Invalid,
+            "the body is { app, surface?, file?, asset? }",
+        )
+    })?;
+    let handed = match (&request.file, &request.asset) {
+        (Some(file), None) if std::path::Path::new(file).is_absolute() => {
+            Handed::File(std::path::Path::new(file))
+        }
+        (None, Some(asset)) => Handed::Asset(asset),
+        _ => {
+            return Err(Refusal::new(
+                ErrorCode::Invalid,
+                "a hand-off names a file by its absolute path, or an asset",
+            ));
+        }
+    };
+    apps.hands.plan(
+        &view.app,
+        &request.app,
+        request.surface.as_deref(),
+        handed,
+        &apps.backends.mounts_of(&view.app),
+    )
+}
+
+/// `POST /opens/asset`: the person opens an asset in an app whose view
+/// opens its kind.
+async fn open_asset(
+    State(apps): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    if caller.view.is_some() {
+        return refused(
+            ErrorCode::Scope,
+            "a view hands an asset with POST /opens/hand",
+        );
+    }
+    match serde_json::from_slice::<AssetOpen>(&body) {
+        Ok(open) => answer(apps.hands.asset(&open.asset, &open.name, &open.app)),
+        Err(_) => refused(ErrorCode::Invalid, "the body is { asset, app, name }"),
+    }
 }
 
 /// A file of the kit with its type and a tag of its content, checked again

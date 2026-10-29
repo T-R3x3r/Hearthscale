@@ -97,6 +97,12 @@ fn words(entry: &AuthorityEntry) -> String {
             word(&grant.right),
             grant.subject
         ),
+        AuthorityAct::GrantEnded { grant, reason } => format!(
+            "{at} {by} ended {} {} on {}: {reason}",
+            grant.principal.words(),
+            word(&grant.right),
+            grant.subject
+        ),
         AuthorityAct::LevelSet { app, label, .. } => {
             let of = app.as_ref().map(|a| format!("of {a} ")).unwrap_or_default();
             format!("{at} {by} set the level {of}to {label}")

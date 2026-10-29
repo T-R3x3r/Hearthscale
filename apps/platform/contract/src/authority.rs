@@ -141,6 +141,11 @@ pub enum AuthorityAct {
     GrantAdded { grant: Grant },
     #[serde(rename = "grant.revoked")]
     GrantRevoked { grant: Grant },
+    /// A grant the platform ended on its own, with the reason in words,
+    /// such as a file one app handed another that the first no longer
+    /// reaches.
+    #[serde(rename = "grant.ended")]
+    GrantEnded { grant: Grant, reason: String },
     #[serde(rename = "level.set")]
     LevelSet {
         app: Option<String>,

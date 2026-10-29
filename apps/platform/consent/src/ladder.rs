@@ -67,6 +67,9 @@ pub struct LadderOptions {
     pub deny_read: Vec<PathBuf>,
     /// Paths no tool may write into below Bypass all permissions.
     pub deny_write: Vec<PathBuf>,
+    /// Whether a grant reaches its subject now: false for a file another
+    /// app handed the grant's app once that app no longer reaches it.
+    pub reachable: Box<dyn Fn(&Grant) -> bool + Send + Sync>,
 }
 
 pub struct Ladder {
@@ -955,6 +958,9 @@ impl Policy for Ladder {
         self.options
             .grants
             .for_principal(principal, authority_session)
+            .into_iter()
+            .filter(|grant| (self.options.reachable)(grant))
+            .collect()
     }
 }
 

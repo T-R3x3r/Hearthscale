@@ -6,7 +6,8 @@
 //! Only a view of the app a file was opened in reaches it. A read answers
 //! the bytes as text, or as a base64 blob for a file with a NUL byte or
 //! when the view asks for one, with an ETag of the bytes. A write replaces
-//! the bytes while the file on disk still has the ETag the view names. A
+//! the bytes while the file on disk still has the ETag the view names; a
+//! file another app handed the view's app is read and never written. A
 //! view that subscribes hears of every other change of the bytes as
 //! `view.resource.updated`, until it unsubscribes or its window releases
 //! it or ends. A call the view makes to its app's MCP server carries the
@@ -17,7 +18,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
-use apps::opens::{FILE_SCHEME, Opens};
+use apps::hands::Hands;
+use apps::opens::{ASSET_SCHEME, FILE_SCHEME, Opened, Opens};
 use authority::http::{body_of, fault, refused};
 use authority::principals::{Caller, Refusal};
 use authority::tokens::{Attachments, ViewInstance};
@@ -43,9 +45,6 @@ use crate::contexts::BASE64;
 use crate::messages::owner_of;
 use crate::{Emit, Shared};
 
-/// The scheme of an asset's address in a view's `resources/read`.
-const ASSET_SCHEME: &str = "hearthscale-asset://";
-
 /// The most bytes one write may carry.
 const WRITE_BYTES: usize = 64 * 1024 * 1024;
 
@@ -64,6 +63,7 @@ struct Watched {
 /// The files a person opened in an app, as the app's views reach them.
 pub struct OpenedFiles {
     opens: Arc<Opens>,
+    hands: Arc<Hands>,
     attachments: Arc<Attachments>,
     emit: Emit,
     watched: Mutex<HashMap<String, Watched>>,
@@ -94,9 +94,15 @@ fn write_keeping_mode(file: &Path, bytes: &[u8], held: &std::fs::Metadata) -> st
 }
 
 impl OpenedFiles {
-    pub fn new(opens: Arc<Opens>, attachments: Arc<Attachments>, emit: Emit) -> Arc<OpenedFiles> {
+    pub fn new(
+        opens: Arc<Opens>,
+        hands: Arc<Hands>,
+        attachments: Arc<Attachments>,
+        emit: Emit,
+    ) -> Arc<OpenedFiles> {
         Arc::new_cyclic(|me| OpenedFiles {
             opens,
+            hands,
             attachments,
             emit,
             watched: Mutex::new(HashMap::new()),
@@ -108,15 +114,29 @@ impl OpenedFiles {
         self.watched.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The file behind an opened file's address, for a view of `app`; a
+    /// file another app handed it only while that app still reaches it.
+    fn opened_of(&self, app: &str, uri: &str) -> Result<Opened, Refusal> {
+        let file = match self.opens.file_of(uri) {
+            Some(file) if file.app == app => file,
+            _ => {
+                return Err(Refusal::new(
+                    ErrorCode::NotFound,
+                    format!("{app} has no opened file {uri}"),
+                ));
+            }
+        };
+        if file.by.is_some()
+            && let Some(words) = self.hands.refusal(app, &file.path)
+        {
+            return Err(Refusal::new(ErrorCode::Refused, words));
+        }
+        Ok(file)
+    }
+
     /// The path behind an opened file's address, for a view of `app`.
     fn path_of(&self, app: &str, uri: &str) -> Result<PathBuf, Refusal> {
-        match self.opens.file_of(uri) {
-            Some(file) if file.app == app => Ok(file.path),
-            _ => Err(Refusal::new(
-                ErrorCode::NotFound,
-                format!("{app} has no opened file {uri}"),
-            )),
-        }
+        self.opened_of(app, uri).map(|file| file.path)
     }
 
     /// The path of the opened file a view's tool input names in
@@ -124,7 +144,7 @@ impl OpenedFiles {
     pub fn path_in(&self, app: &str, arguments: &str) -> Option<String> {
         let input: Value = serde_json::from_str(arguments).ok()?;
         let uri = input.get("file")?.get("resourceUri")?.as_str()?;
-        let opened = self.opens.file_of(uri).filter(|f| f.app == app)?;
+        let opened = self.opened_of(app, uri).ok()?;
         Some(opened.path.to_string_lossy().into_owned())
     }
 
@@ -143,14 +163,16 @@ impl OpenedFiles {
         uri: &str,
         meta: Option<&Map<String, Value>>,
     ) -> Result<Value, Refusal> {
-        let path = self.path_of(app, uri)?;
+        let opened = self.opened_of(app, uri)?;
+        let path = opened.path;
         let bytes = Self::read_bytes(&path)?;
         let asked = meta
             .and_then(|m| m.get("openai/resource"))
             .and_then(|r| r.get("representation"))
             .and_then(Value::as_str);
         let blob = asked == Some("blob") || (asked != Some("text") && bytes.contains(&0));
-        let writable = std::fs::metadata(&path).is_ok_and(|m| !m.permissions().readonly());
+        let writable = opened.by.is_none()
+            && std::fs::metadata(&path).is_ok_and(|m| !m.permissions().readonly());
         let mut content = Map::new();
         content.insert("uri".into(), json!(uri));
         content.insert(
@@ -178,7 +200,14 @@ impl OpenedFiles {
         if_match: Option<&str>,
         bytes: Vec<u8>,
     ) -> Result<ResourceWriteResult, Refusal> {
-        let path = self.path_of(&view.app, uri)?;
+        let opened = self.opened_of(&view.app, uri)?;
+        if opened.by.is_some() {
+            return Err(Refusal::new(
+                ErrorCode::Refused,
+                "another app handed this file to be read, so it is not written",
+            ));
+        }
+        let path = opened.path;
         if bytes.len() > WRITE_BYTES {
             return Ok(ResourceWriteResult::TooLarge {
                 max_bytes: WRITE_BYTES as u64,

@@ -1,6 +1,6 @@
 ---
 title: Open files and links
-description: Open the user's files in your app's views, read and write them, and open your app at an address with a deep link.
+description: Open the user's files in your app's views, read and write them, hand a file to another app, and open your app at an address with a deep link.
 ---
 
 Declare file handlers with `opens`, and use deep links to open a specific
@@ -29,6 +29,9 @@ after restart. Opening it again selects that tab.
 Users choose among eligible apps and safe system handlers, and can save a
 default in **Settings → General → Files**. The default clears if its app is
 removed, disabled, awaiting review, unavailable or drops the extension.
+The same choice opens a file of a conversation, such as an attachment or a
+picture a tool made, from its **Open** button; that app then holds the
+file as an asset of its own.
 
 The view and its startup tool receive `{ file: { name, resourceUri } }`
 (`FileInput`). The URI resolves only for the app's views. Startup tools must
@@ -115,10 +118,55 @@ Declare `surfaces.open`, then call `hearthscale/surfaces/open` on a click:
 
 - `surface` opens your app's or another app's surface. Its optional `path`
   starts with `/` and is not percent-encoded.
+- `file` or `asset` hands the other app a file. See [Hand a file to another app](#hand-off).
 - `session` opens a conversation in its app. Do not combine it with `surface`.
 - `path` without `surface` is invalid.
 
 Result views open beside their conversation; tab views open beside the focused tile.
+
+## Hand a file to another app {#hand-off}
+
+Open a file or an asset your app holds in another app's view, such as an
+attachment in a viewer. From a view, on a click:
+
+```javascript
+await call('hearthscale/surfaces/open', { app: 'viewer', file: '/Users/morgan/parts/bracket.stl' });
+await call('hearthscale/surfaces/open', { app: 'viewer', asset: picture });
+```
+
+From the backend, inside a call that a user's click started, with
+`surfaces.open` in `uses`:
+
+```javascript
+await ctx.surfaces.show('viewer', { app: 'viewer', file: { root: 'parts', path: 'bracket.stl' } });
+```
+
+`file` is a file inside a folder or file the user granted your app, or
+inside its data folder; `asset` is an asset your app holds. The file opens
+in the other app's view surface whose `opens` names its kind: the
+`surface` you name, or else its first. The kind is the extension of the
+file's name; for an asset, the extension of the name your app holds it by,
+else the first extension of its media type. The other app gets its own
+reference to the file:
+
+- A file of a folder or file the user granted: a grant to read that one
+  file. The user sees it under the app's **Permissions** and can take it
+  back. The grant lasts only while your app is switched on and holds a
+  grant that reaches the file, by its path and by its real path, outside
+  the folders that hold credentials. Hearthscale checks so on each read of
+  the file, and ends the grant, with the reason in the authority log, when
+  the user takes your app's grant back, switches your app off or removes
+  it. The file then no longer opens there.
+- A file of your app's data folder, which no other app is granted, and an
+  asset: an asset of the other app.
+
+The surface opens first, and the file is handed once it opens: a surface
+that does not open hands nothing. The view receives the file as
+`FileInput`, as for a file the user opened, and reads it with
+`resources/read`. It never writes it: `openai/resources/write` is refused
+and `writable` is `false`. A hand-off to an app whose view does not open the
+kind is refused with the reason, and so is one from a backend call that no
+click started.
 
 ## Show a turn's changed files {#changed}
 

@@ -1,15 +1,16 @@
 //! Apps: the manifest read and checked, the consent facts, the catalogue
 //! of installed folders and dev-links, the capability bus, settings,
 //! projects, readers, the Marketplace's client, the calls a window makes
-//! of the apps' tools, the files and links a window opens, the triggers
-//! that start a backend, the notices the apps showed, and the routes that
-//! reach them.
+//! of the apps' tools, the files and links a window opens, the files and
+//! assets one app hands another, the triggers that start a backend, the
+//! notices the apps showed, and the routes that reach them.
 
 mod agents;
 pub mod backends;
 pub mod calls;
 pub mod capabilities;
 pub mod catalogue;
+pub mod hands;
 mod issues;
 mod manifest;
 pub mod market;

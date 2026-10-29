@@ -225,10 +225,12 @@ type PartSlot = HostSlot & { kind: Exclude<HostSlotKind, 'web'> };
 
 /** The chat a view's messages go to: the conversation its first `chat`
  *  or `composer` slot shows, null for a new one, the project a new one is
- *  born in, and the move of that slot to another conversation. */
+ *  born in, that slot's id, and the move of that slot to another
+ *  conversation. */
 interface Talk {
   session: string | null;
   project?: string;
+  slot: string;
   move(session: string): void;
 }
 
@@ -237,6 +239,7 @@ interface Talk {
 function SlotLayer({
   tab,
   app,
+  instance,
   slots,
   animate,
   tell,
@@ -245,6 +248,9 @@ function SlotLayer({
 }: {
   tab: string;
   app: AppRecord;
+  /** The view's instance, which names it in the chips it aims at its
+   *  slots; null before its document starts. */
+  instance: string | null;
   slots: PartSlot[];
   /** Whether the parts glide to the places of the last report. */
   animate: boolean;
@@ -332,6 +338,7 @@ function SlotLayer({
     ? {
         session: sessionOf(talking),
         ...(talking.project && { project: talking.project }),
+        slot: talking.id,
         move: (session) => moveTo(talking, session),
       }
     : null;
@@ -394,6 +401,7 @@ function SlotLayer({
               session={session}
               {...(slot.project && { project: slot.project })}
               layout={slot.kind}
+              {...(instance !== null && { slot: { instance, id: slot.id } })}
               current={current}
               onSession={async (made) => {
                 // The tab shows the new conversation, and the platform
@@ -442,6 +450,7 @@ export function ViewTab({
 }) {
   const { panels, memory, workspace, modals } = useShell();
   const [slots, setSlots] = useState<HostSlot[]>([]);
+  const [instance, setInstance] = useState<string | null>(null);
   const [animate, setAnimate] = useState(false);
   const [covered, setCovered] = useState(false);
   const listeners = useRef(new Set<(note: HostSlotNotification) => void>());
@@ -483,6 +492,7 @@ export function ViewTab({
       content: said.content,
       activation: true,
       session,
+      slot: chat.slot,
     });
   };
   const host = useMemo<SlotHost>(
@@ -493,7 +503,10 @@ export function ViewTab({
         pageRef.current.tellState();
       },
       cover: setCovered,
-      started: () => pageRef.current.started(),
+      started: (started) => {
+        setInstance(started);
+        pageRef.current.started();
+      },
       focus: (id) =>
         layer.current
           ?.querySelector<HTMLElement>(`[data-slot="${CSS.escape(id)}"] [contenteditable="true"]`)
@@ -537,6 +550,7 @@ export function ViewTab({
       <SlotLayer
         tab={tab}
         app={app}
+        instance={instance}
         slots={slots.filter((s): s is PartSlot => s.kind !== 'web')}
         animate={animate}
         tell={tell}

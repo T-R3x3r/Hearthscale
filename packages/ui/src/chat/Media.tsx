@@ -140,11 +140,11 @@ function ChatImage({
             {copied ? <DoneGlyph size={14} /> : <CopyGlyph size={14} />}
           </button>
         )}
-        {source.canOpen?.(item.mediaType) && (
+        {source.canOpen?.(name, item.mediaType) && (
           <button
             type="button"
-            aria-label="Open in the system app"
-            onClick={() => source.openAsset?.(item.asset, name)}
+            aria-label="Open"
+            onClick={(e) => source.openAsset?.(item.asset, name, item.mediaType, e.currentTarget)}
           >
             <ExternalGlyph size={14} />
           </button>

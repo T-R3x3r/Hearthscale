@@ -115,6 +115,16 @@ export function extensionsFor(accept: string[]): string[] {
   return [...new Set([...listed, ...typed])].map((extension) => extension.slice(1));
 }
 
+/** The kind of a file a view surface's `opens` names: the extension of
+ *  its name, else the first extension of its media type, its parameters
+ *  dropped; null with neither. The daemon reads a kind by the same rule. */
+export function fileKind(name: string, mediaType: string): string | null {
+  const named = extensionOf(name);
+  if (named) return named;
+  const bare = mediaType.split(';')[0]!.trim().toLowerCase();
+  return Object.entries(KINDS).find(([, kind]) => kind.type === bare)?.[0] ?? null;
+}
+
 /** The media type of a file by its name or its path. */
 export function mediaTypeOf(name: string): string {
   return KINDS[extensionOf(name)]?.type ?? 'application/octet-stream';

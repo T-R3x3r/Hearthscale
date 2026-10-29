@@ -637,9 +637,43 @@
           "items": {
             "$ref": "#/definitions/PackagePath"
           }
+        },
+        "events": {
+          "description": "The events the app's backend publishes with `ctx.events.publish`,\nwhich other apps hear through an `event` trigger. Each is a\nconsent fact.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/EventOffer"
+          },
+          "minItems": 1
         }
       },
       "additionalProperties": false
+    },
+    "EventOffer": {
+      "description": "An event an app offers: its name, what it means, and the JSON Schema\nof the data each one carries, which the platform holds every publish\nto.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "errorMessage": "must be lowercase kebab-case, such as note-saved"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "data"
+      ]
     },
     "AskDeclaration": {
       "type": "object",
@@ -839,7 +873,7 @@
       ]
     },
     "TriggerDeclaration": {
-      "description": "An event that starts the app's backend. The person's desktop client\nfires a hotkey, a tray item, a device in use, a program, a device and\na system event; the platform fires a time and a folder.",
+      "description": "An event that starts the app's backend. The person's desktop client\nfires a hotkey, a tray item, a device in use, a program, a device and\na system event; the platform fires a time, a folder and another app's\nevent.",
       "oneOf": [
         {
           "description": "A combination of keys pressed in any program. `keys` are the keys\nit starts with, which the person may change; without them the\nhotkey has none until the person sets some. A `hold` hotkey fires\nwhen the keys go down and again when they come up.",
@@ -1068,6 +1102,37 @@
             "kind",
             "name",
             "events"
+          ]
+        },
+        {
+          "description": "An event another app offers in `capabilities.events` and\npublishes, while that app is installed and enabled.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "app": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "errorMessage": "must be lowercase kebab-case without an underscore"
+            },
+            "event": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "errorMessage": "must be lowercase kebab-case, such as note-saved"
+            },
+            "kind": {
+              "type": "string",
+              "const": "event"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "app",
+            "event"
           ]
         }
       ]

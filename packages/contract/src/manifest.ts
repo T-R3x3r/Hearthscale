@@ -46,6 +46,9 @@ export const MANIFEST_API = 6;
  *  underscore. */
 export const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
+/** The words of an event name that is not lowercase kebab-case. */
+const EVENT_WORDS = 'must be lowercase kebab-case, such as note-saved';
+
 /** A tool name may keep an underscore: third-party MCP tool names use it. */
 const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
@@ -796,6 +799,19 @@ const manifestSchema = exactly<Manifest>()(
          *  app's MCP servers serve. */
         tools: z.array(z.string().regex(HOST_TOOL_PATTERN)).exactOptional(),
         skills: z.array(packagePath).exactOptional(),
+        /** The events the app's backend publishes with
+         *  `ctx.events.publish`, which other apps hear through an `event`
+         *  trigger. Each is a consent fact. */
+        events: z
+          .array(
+            z.strictObject({
+              name: z.string().regex(APP_ID_PATTERN, EVENT_WORDS),
+              description: z.string().min(1).max(300),
+              data: jsonSchema,
+            }),
+          )
+          .min(1)
+          .exactOptional(),
       })
       .exactOptional(),
     /** The questions the app's backend raises from inside a tool call, by
@@ -879,6 +895,14 @@ const manifestSchema = exactly<Manifest>()(
               )
               .min(1),
             idleSeconds: z.number().int().min(1).max(86400).exactOptional(),
+          }),
+          z.strictObject({
+            kind: z.literal('event'),
+            name: z.string().regex(APP_ID_PATTERN),
+            app: z
+              .string()
+              .regex(APP_ID_PATTERN, 'must be lowercase kebab-case without an underscore'),
+            event: z.string().regex(APP_ID_PATTERN, EVENT_WORDS),
           }),
         ]),
       )
@@ -979,6 +1003,27 @@ function crossChecks(m: Manifest): string[] {
         `"capabilities.tools" offers "${name}", whose name ${m.id}_${name} is a core tool's`,
       );
     }
+  }
+  const events = m.capabilities?.events ?? [];
+  problems.push(
+    ...twice(
+      events.map((e) => e.name),
+      '"capabilities.events"',
+    ),
+  );
+  for (const event of events) {
+    if (own.has(event.name) || (m.capabilities?.tools ?? []).includes(event.name)) {
+      problems.push(`event "${event.name}" takes the name of one of the app's tools`);
+    }
+    const data = schemaError(event.data);
+    if (data) {
+      problems.push(`event "${event.name}" declares a "data" that does not compile: ${data}`);
+    }
+  }
+  if (events.length > 0 && m.environment === undefined) {
+    problems.push(
+      '"capabilities.events" needs an "environment" for the backend that publishes them',
+    );
   }
   if ((m.tools?.length ?? 0) > 0 && m.environment === undefined) {
     problems.push('"tools" needs an "environment" for the backend that implements them');
@@ -1862,6 +1907,9 @@ export function declaredFacts(manifest: Manifest): string[] {
   for (const tool of manifest.tools ?? []) facts.push(toolFact(tool));
   for (const name of manifest.capabilities?.tools ?? []) facts.push(`capability:tool:${name}`);
   if ((manifest.capabilities?.skills ?? []).length > 0) facts.push('capability:skills');
+  for (const event of manifest.capabilities?.events ?? []) {
+    facts.push(`capability:event:${event.name}`);
+  }
   for (const id of manifest.recommends ?? []) facts.push(`recommends:${id}`);
   for (const format of manifest.formats ?? []) {
     for (const extension of format.extensions) facts.push(`format:${extension}`);
@@ -1914,6 +1962,8 @@ function triggerFact(trigger: NonNullable<Manifest['triggers']>[number]): string
       return `trigger:device:${trigger.filters.map(filterWords).join(',')}`;
     case 'system':
       return `trigger:system:${trigger.events.join(',')}`;
+    case 'event':
+      return `trigger:event:${trigger.app}:${trigger.event}`;
   }
 }
 

@@ -19,6 +19,7 @@ import type {
   AskAnswer,
   AskPreviewRequest,
   Asset,
+  AssetOpen,
   AttachedHello,
   AuthorityEntry,
   CapabilityEntry,
@@ -46,8 +47,10 @@ import type {
   DictationOpened,
   Entry,
   FileOpen,
+  FileOpened,
   FileOpenRequest,
   FoundFiles,
+  HandRequest,
   FsListing,
   FsRead,
   Grant,
@@ -610,13 +613,15 @@ export interface Client {
     subscribe(instance: string, uri: string): Promise<void>;
     unsubscribe(instance: string, uri: string): Promise<void>;
     /** A hosted view's `ui/update-model-context`: its blocks become chips
-     *  of this window, in place of the ones it pushed before; `activation`
-     *  is whether a click inside the view started it. */
+     *  of this window, in place of the ones it pushed before, aimed at the
+     *  view's `slot` when it names one; `activation` is whether a click
+     *  inside the view started it. */
     context(
       instance: string,
       update: {
         content: object[];
         structuredContent?: Record<string, unknown>;
+        slot?: string;
         activation: boolean;
       },
     ): Promise<{ updateId: string; state: ModelContextState | null }>;
@@ -637,6 +642,8 @@ export interface Client {
         /** For a view that fills a tab: the conversation of its app the
          *  message goes to, which the window shows in the view's slot. */
         session?: string;
+        /** The id of that slot, whose aimed chips the message carries. */
+        slot?: string;
       },
     ): Promise<{ session: string } | { draft: string }>;
     /** A hosted view's `hearthscale/ui/upload-file`: the asset its bytes
@@ -693,6 +700,14 @@ export interface Client {
     /** Checks a file or a folder the window opens in the system's own
      *  program; refused in words for a path in the deny-read set. */
     system(body: SystemOpen): Promise<void>;
+    /** What a view's hand-off would open, with nothing handed yet. */
+    check(request: HandRequest): Promise<FileOpened>;
+    /** A view hands another app a file or an asset its own app holds: the
+     *  view surface that opens it, and the file as that view receives it. */
+    hand(request: HandRequest): Promise<FileOpened>;
+    /** The person opens an asset, under the name the window shows it by, in
+     *  an app whose view opens its kind. */
+    asset(body: AssetOpen): Promise<FileOpened>;
   };
   /**
    * The event stream from `after`, following the daemon across drops. A
@@ -1115,6 +1130,9 @@ export function connect(
       link: (url) => call('POST', '/opens/link', { url }),
       picked: (body) => call('POST', '/opens/picked', body),
       system: (body) => act('POST', '/opens/system', body),
+      check: (request) => call('POST', '/opens/hand/check', request),
+      hand: (request) => call('POST', '/opens/hand', request),
+      asset: (body) => call('POST', '/opens/asset', body),
     },
     events: (after, signal) => follow(transport, after, signal),
   };

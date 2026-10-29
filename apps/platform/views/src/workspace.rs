@@ -18,7 +18,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use contract::app::{AppState, Manifest, Placement, SurfaceDeclaration};
-use contract::catalogue::ManifestKind;
+use contract::catalogue::{ManifestKind, OpenedFile};
 use contract::events::{
     PlatformEvent, WorkspaceOpen, WorkspaceReport, WorkspaceTab, WorkspaceTile,
 };
@@ -348,6 +348,7 @@ impl ports::workspace::Workspace for Workspaces {
         app: &str,
         surface: &str,
         path: Option<&str>,
+        file: Option<OpenedFile>,
     ) -> Result<String, String> {
         let Some((attachment, _)) = self.window_of(from, |id| self.attachments.has_stream(id))
         else {
@@ -366,9 +367,9 @@ impl ports::workspace::Workspace for Workspaces {
         if let Some(refused) = self.catalogue.runnable(app) {
             return Err(format!("{refused}. {}", self.openable()));
         }
-        if path.is_some() && matches!(declared, SurfaceDeclaration::Web(_)) {
+        if (path.is_some() || file.is_some()) && matches!(declared, SurfaceDeclaration::Web(_)) {
             return Err(format!(
-                "\"{}\" is a web page, which opens on no address",
+                "\"{}\" is a web page, which opens on no address and no file",
                 title_of(declared)
             ));
         }
@@ -379,6 +380,7 @@ impl ports::workspace::Workspace for Workspaces {
                 surface: surface.to_string(),
                 from: from.to_string(),
                 path: path.map(String::from),
+                file,
             },
         });
         Ok(format!(

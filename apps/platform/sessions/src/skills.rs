@@ -1,8 +1,8 @@
 //! The skills route: every skill this machine holds, the person's own
-//! folder and each enabled app's, with the names two folders claim and
-//! whether each is on; or, for the composer's target, exactly the skills
-//! its agent carries. One skill, by its owner and name, is read whole or
-//! switched on or off.
+//! folder and each enabled app's, those it added while it ran among them,
+//! with the names two folders claim and whether each is on; or, for the
+//! composer's target, exactly the skills its agent carries. One skill, by
+//! its owner and name, is read whole or switched on or off.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -30,7 +30,8 @@ pub fn routes() -> Router<Shared> {
 }
 
 impl Sessions {
-    /// Every skills folder an app's manifest names, once each.
+    /// Every skills folder an app's manifest names, once each, and the
+    /// folder of the skills it added while it ran.
     fn app_skill_folders(&self, id: &str) -> Vec<PathBuf> {
         let (Some(record), Some(dir)) = (self.catalogue.record(id), self.catalogue.dir_of(id))
         else {
@@ -55,7 +56,11 @@ impl Sessions {
                 folders.push(folder.0.clone());
             }
         }
-        folders.into_iter().map(|f| dir.join(f)).collect()
+        folders
+            .into_iter()
+            .map(|f| dir.join(f))
+            .chain([self.harness.app_skills().folder(id)])
+            .collect()
     }
 
     /// Every skill folder's rows, each app's before the person's, as set.

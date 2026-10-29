@@ -141,6 +141,7 @@ pub struct CompletionRequest {
 pub enum CapabilityKind {
     Tool,
     Skills,
+    Event,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -154,14 +155,15 @@ pub enum CapabilityState {
 }
 
 /// One entry of the catalogue, seen from the calling app: a tool another
-/// app offers, a connector's tool, a skills folder, or a tool a
-/// Marketplace listing promises.
+/// app offers, a connector's tool, a skills folder, an event an app
+/// offers, or a tool a Marketplace listing promises.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CapabilityEntry {
     /// `app:<id>/<name>`, also for a tool one of the app's MCP servers
-    /// serves, or `connector:<id>/<tool>`.
+    /// serves, `app:<id>/events:<name>` for an event, or
+    /// `connector:<id>/<tool>`.
     pub id: String,
     /// The name the model uses: `<source>_<name>`, with an MCP tool name
     /// made one a model API takes.
@@ -173,7 +175,8 @@ pub struct CapabilityEntry {
     /// The transcript mark an app's manifest names for the tool.
     pub icon: Option<ChatIconRole>,
     pub description: String,
-    /// Absent for a listing and for an app whose enable card is unanswered.
+    /// A tool's input, or the data an event carries; absent for a
+    /// listing and for an app whose enable card is unanswered.
     pub parameters: Option<JsonSchemaObject>,
     /// The object schema of the tool's structured result, when it declares
     /// one.

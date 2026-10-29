@@ -1115,7 +1115,27 @@ pub struct Capabilities {
     #[schemars(inner(regex(pattern = HOST_TOOL)))]
     pub tools: Option<Vec<String>>,
     pub skills: Option<Vec<PackagePath>>,
+    /// The events the app's backend publishes with `ctx.events.publish`,
+    /// which other apps hear through an `event` trigger. Each is a
+    /// consent fact.
+    #[schemars(length(min = 1))]
+    pub events: Option<Vec<EventOffer>>,
 }
+
+/// An event an app offers: its name, what it means, and the JSON Schema
+/// of the data each one carries, which the platform holds every publish
+/// to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EventOffer {
+    #[schemars(regex(pattern = APP_ID), extend("errorMessage" = EVENT_WORDS))]
+    pub name: String,
+    #[schemars(length(min = 1, max = 300))]
+    pub description: String,
+    pub data: JsonSchemaObject,
+}
+
+const EVENT_WORDS: &str = "must be lowercase kebab-case, such as note-saved";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1155,7 +1175,8 @@ const DEVICE_NAME_WORDS: &str = "holds a control character";
 
 /// An event that starts the app's backend. The person's desktop client
 /// fires a hotkey, a tray item, a device in use, a program, a device and
-/// a system event; the platform fires a time and a folder.
+/// a system event; the platform fires a time, a folder and another app's
+/// event.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(
@@ -1233,6 +1254,16 @@ pub enum TriggerDeclaration {
         events: Vec<SystemEvent>,
         #[schemars(range(min = 1, max = 86400))]
         idle_seconds: Option<u32>,
+    },
+    /// An event another app offers in `capabilities.events` and
+    /// publishes, while that app is installed and enabled.
+    Event {
+        #[schemars(regex(pattern = APP_ID))]
+        name: String,
+        #[schemars(regex(pattern = APP_ID), extend("errorMessage" = ID_WORDS))]
+        app: String,
+        #[schemars(regex(pattern = APP_ID), extend("errorMessage" = EVENT_WORDS))]
+        event: String,
     },
 }
 
@@ -1371,7 +1402,8 @@ impl TriggerDeclaration {
             | TriggerDeclaration::DeviceInUse { name, .. }
             | TriggerDeclaration::Program { name, .. }
             | TriggerDeclaration::Device { name, .. }
-            | TriggerDeclaration::System { name, .. } => name,
+            | TriggerDeclaration::System { name, .. }
+            | TriggerDeclaration::Event { name, .. } => name,
         }
     }
 
@@ -1387,6 +1419,7 @@ impl TriggerDeclaration {
             TriggerDeclaration::Program { .. } => "program",
             TriggerDeclaration::Device { .. } => "device",
             TriggerDeclaration::System { .. } => "system",
+            TriggerDeclaration::Event { .. } => "event",
         }
     }
 }
@@ -1485,6 +1518,15 @@ pub struct FolderFire {
     pub path: String,
     pub change: FolderChange,
     pub many: Option<True>,
+}
+
+/// What an event trigger fires with: the app that published, its event,
+/// and the data, which matches the schema that app's offer names.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct EventFire {
+    pub app: String,
+    pub event: String,
+    pub data: Value,
 }
 
 /// How a path changed: `created`, made or moved in; `changed`; or

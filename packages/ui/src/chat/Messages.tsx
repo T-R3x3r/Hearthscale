@@ -356,8 +356,8 @@ export function UserRow(props: UserRowProps) {
           src: await source.assetUrl(p.asset),
           name: p.name,
           ...(source.saveAsset && { onSave: () => source.saveAsset?.(p.asset, p.name) }),
-          ...(source.canOpen?.(p.mediaType) && {
-            onOpen: () => source.openAsset?.(p.asset, p.name),
+          ...(source.canOpen?.(p.name, p.mediaType) && {
+            onOpen: (at: HTMLElement) => source.openAsset?.(p.asset, p.name, p.mediaType, at),
           }),
           ...(described.has(p.asset) && { note: <DescriptionNote asset={p.asset} /> }),
         };
@@ -410,8 +410,13 @@ export function UserRow(props: UserRowProps) {
                   {f.name}
                   {tip}
                 </span>
-                {source.canOpen?.(f.mediaType) && (
-                  <Action label="Open" onClick={() => source.openAsset?.(f.asset, f.name)}>
+                {source.canOpen?.(f.name, f.mediaType) && (
+                  <Action
+                    label="Open"
+                    onClick={(e) =>
+                      source.openAsset?.(f.asset, f.name, f.mediaType, e.currentTarget)
+                    }
+                  >
                     <ExternalGlyph size={13} />
                   </Action>
                 )}
