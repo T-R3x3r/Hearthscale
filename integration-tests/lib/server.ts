@@ -1,0 +1,743 @@
+/**
+ * The Hearthscale Server for one test file: the release build of
+ * `apps/inference` running `hearthd run` on a data root of its own, reached
+ * over loopback with the install's token, and stopped with every process it
+ * started. A test's root is seeded from the suite's cache, which
+ * `npm run server-cache` fills through the Server's own routes: the
+ * runtimes and the models arrive as hard links of the cache's files, the
+ * records the Server rewrites as copies, so a run never writes into the
+ * cache. The update stamps of every runtime source, the model identities
+ * and the usage data switch are written before the start, so a run reads
+ * neither GitHub nor Hugging Face and records no usage event.
+ *
+ * Every Server runs the one program in `.cache/server/bin`, so Windows
+ * Firewall asks about it once. The roots live beside the cache, on its
+ * drive, because a hard link cannot cross drives. The Server binds
+ * `127.0.0.1:7283`, the one port the platform and the desktop tests
+ * expect free, so this suite runs alone.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import {
+  copyFile,
+  link,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { assertBuilt, endTree, removeTree, repo } from './repo.ts';
+import { CLOSED_URL, keyring } from './daemon.ts';
+import {
+  INFERENCE_FOLDER,
+  INFERENCE_TOKEN_ACCOUNT,
+  INFERENCE_TOKEN_SERVICE,
+  LOOPBACK_PORT,
+  type CatalogModel,
+  type InstallPlan,
+  type ModelCatalog,
+  type RenderRequest,
+  type RenderState,
+  type RuntimeSpec,
+} from '../../packages/contract/src/index.ts';
+
+const inference = join(repo, 'apps', 'inference');
+
+/** The suite's cache: the cache Server's roots and what it holds. */
+export const CACHE = join(repo, 'integration-tests', '.cache', 'server');
+const RUNS = join(repo, 'integration-tests', '.cache', 'runs');
+/** The cache Server's own root: the runtimes this computer installs by
+ *  default and every model the tests run. */
+export const CURRENT = join(CACHE, 'current');
+/** A second root, seeded from `CURRENT`, whose whisper.cpp runs the build
+ *  before the engine set's. */
+export const OLDER = join(CACHE, 'older');
+const MANIFEST = join(CACHE, 'cache.json');
+
+export const BASE = `http://127.0.0.1:${LOOPBACK_PORT}`;
+
+/** The Server's folder under the root that `LOCALAPPDATA` names. */
+export const dataOf = (root: string) => join(root, 'Hearthscale', INFERENCE_FOLDER);
+
+const program = () => {
+  const path = join(inference, 'target', 'release', 'hearthd.exe');
+  assertBuilt(path, 'cargo build --release -p hearthd --bin hearthd in apps/inference');
+  return path;
+};
+
+const digest = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+/** The checkout's engine set and catalogue, as the Server's build reads them. */
+export const ENGINE_SET = join(inference, 'engine-set.json');
+export const CATALOGUE = join(inference, 'catalog.json');
+export const catalogue = (): { catalogVersion: string; models: { id: string; source: { type: string; repo: string } }[] } =>
+  JSON.parse(readFileSync(CATALOGUE, 'utf8'));
+export const engineSet = (): { engines: EngineRecord[] } => JSON.parse(readFileSync(ENGINE_SET, 'utf8'));
+
+export type ModelKind =
+  | 'chat'
+  | 'embedding'
+  | 'transcription'
+  | 'diarization'
+  | 'separation'
+  | 'upscale'
+  | 'speech'
+  | 'image'
+  | 'music';
+
+/** What `npm run server-cache` filled the cache with. */
+export interface Cache {
+  made: string;
+  /** The digests of the engine set and the catalogue it was filled for. */
+  engineSet: string;
+  catalog: string;
+  /** The model id of each kind. */
+  models: Record<ModelKind, string>;
+  /** whisper.cpp's two builds by selection name: the engine set's, which
+   *  `CURRENT` runs, and the one before it, which `OLDER` runs. */
+  whisper: { newer: string; older: string };
+  /** Every release source the Server reads for newer builds, as
+   *  `updates.json` keys them. */
+  sources: string[];
+}
+
+export function writeCache(cache: Cache): Promise<void> {
+  return writeFile(MANIFEST, `${JSON.stringify(cache, null, 2)}\n`);
+}
+
+export const engineSetDigest = () => digest(ENGINE_SET);
+export const catalogueDigest = () => digest(CATALOGUE);
+
+/** The cache, refused in words where it was never filled or was filled
+ *  for another engine set or catalogue. */
+export function readCache(): Cache {
+  let cache: Cache;
+  try {
+    cache = JSON.parse(readFileSync(MANIFEST, 'utf8'));
+  } catch {
+    throw new Error(`${MANIFEST} is missing; fill it with \`npm run server-cache\` first`);
+  }
+  if (cache.engineSet !== engineSetDigest() || cache.catalog !== catalogueDigest()) {
+    throw new Error(
+      'the Server cache was filled for another engine set or catalogue; fill it again with `npm run server-cache`',
+    );
+  }
+  return cache;
+}
+
+/** One build as `engines.json` records it. */
+export interface EngineRecord {
+  name: string;
+  engine: string;
+  build: string;
+  repo: string;
+  path: string;
+  default: boolean;
+  platform: string;
+  cpu: { arch: string };
+  assets: { url: string; sha256: string; bytes: number }[];
+  [field: string]: unknown;
+}
+
+/** `engines/engines.json`: the installed builds and each family's. */
+export interface EnginesFile {
+  installed: EngineRecord[];
+  selected: Record<string, string>;
+  wanted: string[];
+  forks: Record<string, string[]>;
+}
+
+export const selection = (spec: { name: string; build: string }) => `${spec.name}@${spec.build}`;
+
+/** A build as `GET /local/engines` lists it. */
+export interface RuntimeRow extends RuntimeSpec {
+  path: string;
+  installed: boolean;
+  fetchBytes: number;
+  status: { state: string; reason?: string };
+  installing?: { receivedBytes: number; totalBytes: number; phase: string | null };
+  installError?: string;
+  unused: boolean;
+  installedBytes: number;
+}
+
+export interface RuntimeUpdate {
+  from: string;
+  to: string;
+  build: string;
+  unseen: boolean;
+  installing: boolean;
+  error?: string;
+}
+
+/** `GET /local/engines`. */
+export interface Runtimes {
+  engines: RuntimeRow[];
+  selected: Record<string, string>;
+  upstream: Record<string, string>;
+  forks: Record<string, string[]>;
+  updates: Record<string, RuntimeUpdate>;
+  switches: Record<string, { to: string; update: boolean; switching: boolean }>;
+}
+
+/** What a media job takes or took, in MiB, as the measurement record
+ *  states it. */
+export interface Took {
+  graphicsMib?: number;
+  residentMib: number;
+  commitMib?: number;
+}
+
+/** One line of `measurements.jsonl`. */
+export type Measurement =
+  | {
+      kind: 'load';
+      at: number;
+      model: string;
+      build: string;
+      context: number | null;
+      seconds: number;
+      ok: boolean;
+      planned: Record<string, unknown>;
+      measured: Record<string, unknown> | null;
+      baseMib: number | null;
+    }
+  | { kind: 'completion'; at: number; model: string; promptTokens: number; answerTokens: number }
+  | {
+      kind: 'job';
+      at: number;
+      job: string;
+      model: string;
+      build: string;
+      units: number;
+      tiled: boolean;
+      seconds: number;
+      ok: boolean;
+      planned: Took;
+      measured: Took | null;
+    };
+
+/** An answer as it came. */
+export interface Answer {
+  status: number;
+  type: string;
+  text: string;
+  body: unknown;
+  bytes: Buffer;
+}
+
+/** The error body every refusal of the Server carries. */
+export function errorOf(answer: Answer): { code: string; message: string } {
+  const error = (answer.body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  if (typeof error?.code !== 'string' || typeof error.message !== 'string') {
+    throw new Error(`answer ${answer.status} carries no error body: ${answer.text.slice(0, 300)}`);
+  }
+  return { code: error.code, message: error.message };
+}
+
+/** The words of the memory broker where it refused a load or a job for
+ *  the memory this computer has, or stopped a job that held more: every
+ *  such answer tells the person to choose a smaller model or to let a
+ *  model kept loaded go. */
+export const MEMORY_WORDS = /choose a smaller model|Let one of them unload/;
+
+/** Whether a job, a load or a request ended refused for the memory this
+ *  computer has free now, which the broker documents as the outcome where
+ *  it cannot hold the work; the test reports the words as a diagnostic
+ *  and checks no more of the work. Any other failure is the test's to
+ *  judge. */
+export function refusedForMemory(
+  t: { diagnostic(message: string): void },
+  outcome: RenderState | Answer,
+): boolean {
+  const words =
+    'state' in outcome
+      ? outcome.state === 'failed'
+        ? outcome.error
+        : undefined
+      : outcome.status === 409 && (outcome.body as { error?: { code?: string } } | null)?.error?.code === 'model_unavailable'
+        ? errorOf(outcome).message
+        : undefined;
+  if (words === undefined || !MEMORY_WORDS.test(words)) return false;
+  t.diagnostic(`refused for this computer's memory: ${words}`);
+  return true;
+}
+
+/** An asset field of a render request. */
+export const asset = (mediaType: string, bytes: Buffer) => ({
+  mediaType,
+  data: bytes.toString('base64'),
+});
+
+/** A text as a regular expression matches it, character for character. */
+export const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Polls until the probe answers a value. */
+export async function until<T>(
+  probe: () => Promise<T | undefined> | T | undefined,
+  what: () => string,
+  ms = 60_000,
+): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await probe();
+    if (value !== undefined) return value;
+    if (Date.now() > end) throw new Error(`timed out after ${ms} ms waiting for ${what()}`);
+    await sleep(200);
+  }
+}
+
+/** Fails in words where another program holds the Server's port. */
+async function assertPortFree(): Promise<void> {
+  const probe = createServer();
+  await new Promise<void>((done, fail) => {
+    probe.once('error', (e: NodeJS.ErrnoException) =>
+      fail(
+        e.code === 'EADDRINUSE'
+          ? new Error(
+              `port ${LOOPBACK_PORT} is in use: quit the Hearthscale Server and every test that holds the port before the Server tests`,
+            )
+          : e,
+      ),
+    );
+    probe.listen(LOOPBACK_PORT, '127.0.0.1', () => done());
+  });
+  await new Promise<void>((done) => probe.close(() => done()));
+}
+
+/** Copies a folder as hard links of its files, the records the Server
+ *  rewrites (`*.json`) as copies of their own. */
+export async function linkTree(from: string, to: string): Promise<void> {
+  await mkdir(to, { recursive: true });
+  for (const entry of await readdir(from, { withFileTypes: true })) {
+    const source = join(from, entry.name);
+    const target = join(to, entry.name);
+    if (entry.isDirectory()) await linkTree(source, target);
+    else if (entry.name.endsWith('.json')) await copyFile(source, target);
+    else await link(source, target);
+  }
+}
+
+/** Replaces a file of a root with new bytes, never writing through a hard
+ *  link into the cache. */
+export async function replaceFile(path: string, bytes: Buffer | string): Promise<void> {
+  await rm(path, { force: true });
+  await writeFile(path, bytes);
+}
+
+export const readJson = async <T>(path: string): Promise<T> =>
+  JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, '')) as T;
+
+export const writeJson = (path: string, value: unknown) =>
+  replaceFile(path, `${JSON.stringify(value, null, 2)}\n`);
+
+/** The Server's runtime records under a root. */
+export const enginesOf = (root: string) => join(dataOf(root), 'engines');
+
+/** A cache root's record of one build, by selection name. */
+export async function cachedRecord(root: string, name: string): Promise<EngineRecord> {
+  const file = await readJson<EnginesFile>(join(enginesOf(root), 'engines.json'));
+  const record = file.installed.find((r) => selection(r) === name);
+  if (!record) throw new Error(`${root} records no build ${name}`);
+  return record;
+}
+
+/** Each release source stamped as read now, so the Server reads none of
+ *  them at its start. */
+async function writeStamps(engines: string, sources: string[]): Promise<void> {
+  const now = Math.floor(Date.now() / 1000);
+  const keys = new Set(sources);
+  for (const spec of engineSet().engines) keys.add(`${spec.engine} ${spec.repo}`);
+  await writeJson(join(engines, 'updates.json'), {
+    read: Object.fromEntries([...keys].map((key) => [key, now])),
+    noticed: {},
+    unseen: [],
+  });
+}
+
+/** Every Hugging Face repository the library names, the catalogue's
+ *  rows absent from disk included, as resolved now, so the Server's start
+ *  asks the Hub for none. */
+async function writeIdentities(data: string, models: string[]): Promise<void> {
+  type Cached = { identity: { publisher: string; repository: string | null }; checked_at: number };
+  let known: Record<string, Cached> = {};
+  try {
+    known = await readJson(join(dataOf(CURRENT), 'model-identities.json'));
+  } catch {
+    // The cache Server resolved none.
+  }
+  const repos = new Set(
+    catalogue()
+      .models.filter((m) => m.source.type === 'huggingface')
+      .map((m) => m.source.repo),
+  );
+  for (const id of models) {
+    const record = await readJson<{ source: { type: string; repo: string } }>(
+      join(data, 'models', ...id.split('/'), 'model.json'),
+    );
+    if (record.source.type === 'huggingface') repos.add(record.source.repo);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  await writeJson(
+    join(data, 'model-identities.json'),
+    Object.fromEntries(
+      [...repos].map((repo) => [
+        repo,
+        {
+          identity: known[repo]?.identity ?? { publisher: repo.split('/')[0]!, repository: repo },
+          checked_at: now,
+        },
+      ]),
+    ),
+  );
+}
+
+/** The usage data switch off before the Server reads its record, as the
+ *  desktop client leaves it, so the Server records and sends nothing. */
+async function quiet(data: string): Promise<void> {
+  await mkdir(join(data, 'telemetry'), { recursive: true });
+  await writeJson(join(data, 'telemetry', 'client-switch.json'), { on: false });
+}
+
+/** Seeds a root: the runtimes a cache root records, the models of
+ *  `CURRENT` named, fresh update stamps and identities. */
+export async function seedRoot(
+  root: string,
+  from: { runtimes: string; models: string[]; sources: string[] },
+): Promise<void> {
+  const data = dataOf(root);
+  const engines = enginesOf(root);
+  const cached = enginesOf(from.runtimes);
+  await mkdir(engines, { recursive: true });
+  const record = await readJson<EnginesFile>(join(cached, 'engines.json'));
+  for (const spec of record.installed) await linkTree(join(cached, spec.path), join(engines, spec.path));
+  await copyFile(join(cached, 'engines.json'), join(engines, 'engines.json'));
+  await writeStamps(engines, from.sources);
+  for (const id of from.models) {
+    const path = id.split('/');
+    await linkTree(join(dataOf(CURRENT), 'models', ...path), join(data, 'models', ...path));
+  }
+  await writeIdentities(data, from.models);
+}
+
+/** Where every Server of the suite runs from, the cache's included: one
+ *  path, so Windows Firewall asks about the program once, when it first
+ *  listens on the network. */
+const BIN = join(CACHE, 'bin');
+
+/** Whether two files hold the same bytes. */
+async function same(a: string, b: string): Promise<boolean> {
+  const [x, y] = await Promise.all([stat(a, { bigint: true }), stat(b, { bigint: true })]);
+  if (x.dev === y.dev && x.ino === y.ino) return true;
+  if (x.size !== y.size) return false;
+  const [p, q] = await Promise.all([readFile(a), readFile(b)]);
+  return p.equals(q);
+}
+
+/** The program in `BIN`, beside the catalogue the Server reads from its
+ *  own folder: a hard link of the release build, linked again only where
+ *  the build's bytes differ from the program there. */
+async function placeProgram(): Promise<string> {
+  await mkdir(BIN, { recursive: true });
+  const exe = join(BIN, 'hearthd.exe');
+  const build = program();
+  if (!existsSync(exe) || !(await same(build, exe))) {
+    await rm(exe, { force: true });
+    try {
+      await link(build, exe);
+    } catch (e) {
+      throw new Error(
+        `the Server's build cannot be linked into ${BIN}; the checkout and its target folder must be on one drive: ${String(e)}`,
+      );
+    }
+  }
+  const catalog = join(BIN, 'catalog.json');
+  if (!existsSync(catalog) || !(await same(CATALOGUE, catalog))) await copyFile(CATALOGUE, catalog);
+  return exe;
+}
+
+/** One frame of an event stream, as its data line reads. */
+export type Frame = { type: string; [field: string]: unknown };
+
+/** An event stream read while a test runs. */
+export interface Watch {
+  frames: Frame[];
+  stop(): Promise<void>;
+}
+
+export class Server {
+  /** The root `LOCALAPPDATA` names for the Server. */
+  readonly root: string;
+  /** `<root>/Hearthscale/inference`. */
+  readonly data: string;
+  readonly engines: string;
+  token = '';
+  /** Everything the Server printed since its last start. */
+  output: string[] = [];
+  private child: ChildProcess | null = null;
+
+  constructor(
+    root: string,
+    private readonly removeOnStop: boolean,
+  ) {
+    this.root = root;
+    this.data = dataOf(root);
+    this.engines = enginesOf(root);
+  }
+
+  /** Starts `hearthd run` on the root and waits until it answers its
+   *  health with the install's token. */
+  async launch(): Promise<void> {
+    await assertPortFree();
+    const exe = await placeProgram();
+    await quiet(this.data);
+    this.output = [];
+    const child = spawn(exe, ['run'], {
+      cwd: this.root,
+      env: { ...process.env, LOCALAPPDATA: this.root, HEARTHSCALE_API: CLOSED_URL },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    this.child = child;
+    child.stdout!.on('data', (chunk: Buffer) => this.output.push(chunk.toString('utf8')));
+    child.stderr!.on('data', (chunk: Buffer) => this.output.push(chunk.toString('utf8')));
+    const end = Date.now() + 180_000;
+    for (;;) {
+      if (child.exitCode !== null) {
+        throw new Error(`hearthd exited with ${child.exitCode} before it answered:\n${this.printed()}`);
+      }
+      const token = new keyring.Entry(INFERENCE_TOKEN_SERVICE, INFERENCE_TOKEN_ACCOUNT).getPassword();
+      if (token) {
+        const answer = await fetch(`${BASE}/control/health`, {
+          headers: { authorization: `Bearer ${token}` },
+        }).catch(() => null);
+        if (answer?.ok) {
+          this.token = token;
+          return;
+        }
+      }
+      if (Date.now() > end) {
+        await endTree(child);
+        throw new Error(`hearthd did not answer its health in 180 s:\n${this.printed()}`);
+      }
+      await sleep(250);
+    }
+  }
+
+  /** What the Server printed, without its colours. */
+  printed(): string {
+    return this.output.join('').replace(/\x1b\[[0-9;]*m/g, '');
+  }
+
+  /** The Server's log file, as it stands. */
+  async log(): Promise<string> {
+    return readFile(join(this.data, 'logs', 'hearthd.log'), 'utf8').catch(() => '');
+  }
+
+  /** Every line of the measurement record, oldest first. */
+  async measurements(): Promise<Measurement[]> {
+    const text = await readFile(join(this.data, 'measurements.jsonl'), 'utf8').catch(() => '');
+    return text
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Measurement);
+  }
+
+  /** Asks the Server to quit, ends what is left of its process tree, and
+   *  removes the root unless `keep` asks to start it again. */
+  async stop(options: { keep?: boolean } = {}): Promise<void> {
+    const child = this.child;
+    this.child = null;
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise<void>((done) => child.once('exit', () => done()));
+      const asked =
+        this.token !== '' &&
+        (await this.raw('POST', '/local/quit').catch(() => null))?.status === 204;
+      const quit =
+        asked && (await Promise.race([exited.then(() => true), sleep(30_000).then(() => false)]));
+      if (!quit) await endTree(child);
+    }
+    if (this.removeOnStop && !options.keep) await removeTree(this.root);
+  }
+
+  /** Stops the Server keeping its root, lets `stage` change the root, and
+   *  starts it again. */
+  async restart(stage?: () => Promise<void> | void): Promise<void> {
+    await this.stop({ keep: true });
+    await stage?.();
+    await this.launch();
+  }
+
+  /** One request with the install's token, or with `token` where it names
+   *  another (null sends none). `body` goes as JSON, except bytes and text,
+   *  which go as they are under `type`, and a form, which goes as its
+   *  multipart encoding. */
+  async raw(
+    method: string,
+    path: string,
+    body?: unknown,
+    options: { token?: string | null; type?: string; signal?: AbortSignal } = {},
+  ): Promise<Answer> {
+    const token = options.token === undefined ? this.token : options.token;
+    const form = body instanceof FormData;
+    const verbatim = body instanceof Uint8Array || typeof body === 'string';
+    const headers: Record<string, string> = {};
+    if (token) headers.authorization = `Bearer ${token}`;
+    if (body !== undefined && !form) headers['content-type'] = options.type ?? 'application/json';
+    const res = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      ...(body !== undefined && {
+        body: form || verbatim ? (body as BodyInit) : JSON.stringify(body),
+      }),
+      ...(options.signal && { signal: options.signal }),
+    });
+    const raw = Buffer.from(await res.arrayBuffer());
+    const type = res.headers.get('content-type') ?? '';
+    const text = type.startsWith('application/json') || type.startsWith('text/') ? raw.toString('utf8') : '';
+    let parsed: unknown = null;
+    if (type.startsWith('application/json') && text) parsed = JSON.parse(text);
+    return { status: res.status, type, text, body: parsed, bytes: raw };
+  }
+
+  /** The JSON of a request that must succeed; a refusal throws its words. */
+  async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const answer = await this.raw(method, path, body);
+    if (answer.status >= 300) {
+      throw new Error(`${method} ${path} answered ${answer.status}: ${answer.text.slice(0, 500)}`);
+    }
+    return answer.body as T;
+  }
+
+  get = <T>(path: string) => this.call<T>('GET', path);
+  post = <T>(path: string, body?: unknown) => this.call<T>('POST', path, body);
+
+  catalogue = () => this.get<ModelCatalog>('/control/models');
+
+  async row(id: string): Promise<CatalogModel> {
+    const row = (await this.catalogue()).models.find((m) => m.id === id);
+    if (!row) throw new Error(`the catalogue has no row ${id}`);
+    return row;
+  }
+
+  runtimes = () => this.get<Runtimes>('/local/engines');
+
+  async plans(plane: 'local' | 'control' = 'local'): Promise<InstallPlan[]> {
+    return (await this.get<{ plans: InstallPlan[] }>(`/${plane}/plans`)).plans;
+  }
+
+  /** Queues a media job and answers its id. */
+  async submit(request: RenderRequest): Promise<string> {
+    return (await this.post<{ jobId: string }>('/control/renders', request)).jobId;
+  }
+
+  job = (id: string) => this.get<RenderState>(`/control/renders/${id}`);
+
+  /** Polls a job until it has ended. */
+  async ended(id: string, ms = 600_000): Promise<RenderState> {
+    return until(
+      async () => {
+        const state = await this.job(id);
+        return ['completed', 'failed', 'cancelled'].includes(state.state) ? state : undefined;
+      },
+      () => `job ${id} to end`,
+      ms,
+    );
+  }
+
+  /** One output of a completed job, which the Server hands over once. */
+  take = (id: string, index: number) => this.raw('GET', `/control/renders/${id}/outputs/${index}`);
+
+  /** Reads an event stream from the moment it answers until `stop`. */
+  async watch(path: '/control/events' | '/local/events'): Promise<Watch> {
+    const controller = new AbortController();
+    const frames: Frame[] = [];
+    const res = await fetch(`${BASE}${path}`, {
+      headers: { authorization: `Bearer ${this.token}` },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+    const reading = (async () => {
+      try {
+        const reader = res.body!.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let cut;
+          while ((cut = buffer.indexOf('\n\n')) !== -1) {
+            const event = buffer.slice(0, cut);
+            buffer = buffer.slice(cut + 2);
+            const data = event
+              .split('\n')
+              .filter((line) => line.startsWith('data:'))
+              .map((line) => line.slice(5).trimStart())
+              .join('\n');
+            if (data) frames.push(JSON.parse(data) as Frame);
+          }
+        }
+      } catch {
+        // Aborted at stop.
+      }
+    })();
+    return {
+      frames,
+      stop: async () => {
+        await sleep(300);
+        controller.abort();
+        await reading;
+      },
+    };
+  }
+}
+
+export interface StartOptions {
+  /** The cache root whose runtimes the root holds: `current`, the engine
+   *  set's builds, or `older`, whose whisper.cpp runs the build before. */
+  runtimes?: 'current' | 'older';
+  /** The cached models the root holds, by kind; every one when absent. */
+  models?: ModelKind[];
+  /** Changes the seeded root before the Server's first start. */
+  stage?: (server: Server, cache: Cache) => Promise<void> | void;
+}
+
+/** A Server on a fresh root seeded from the cache, for one test file. */
+export async function startServer(
+  options: StartOptions = {},
+): Promise<{ server: Server; cache: Cache }> {
+  const cache = readCache();
+  await mkdir(RUNS, { recursive: true });
+  const root = await mkdtemp(join(RUNS, 'run-'));
+  const server = new Server(root, true);
+  try {
+    const kinds = options.models ?? (Object.keys(cache.models) as ModelKind[]);
+    await seedRoot(root, {
+      runtimes: options.runtimes === 'older' ? OLDER : CURRENT,
+      models: kinds.map((kind) => cache.models[kind]),
+      sources: cache.sources,
+    });
+    await options.stage?.(server, cache);
+    await server.launch();
+    return { server, cache };
+  } catch (e) {
+    await server.stop();
+    throw e;
+  }
+}
+
+/** A Server on a root of its own that stays when it stops: the cache's. */
+export async function openServer(root: string): Promise<Server> {
+  const server = new Server(root, false);
+  await server.launch();
+  return server;
+}

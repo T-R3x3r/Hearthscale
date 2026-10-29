@@ -16,5 +16,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["lib", "tests"]
+  "include": ["lib", "tests", "server-cache.ts"]
 }

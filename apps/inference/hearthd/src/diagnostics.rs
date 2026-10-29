@@ -318,10 +318,24 @@ pub async fn audit(mut req: Request, next: Next) -> Response {
             let bytes = match axum::body::to_bytes(body, crate::server::MAX_REQUEST_BYTES).await {
                 Ok(bytes) => bytes,
                 Err(e) => {
-                    return crate::server::error(
-                        axum::http::StatusCode::PAYLOAD_TOO_LARGE,
-                        e.into(),
-                    )
+                    let e = e.into_inner();
+                    return if e.is::<http_body_util::LengthLimitError>() {
+                        crate::server::error(
+                            axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                            crate::fail::fail(
+                                "invalid_request",
+                                format!(
+                                    "The request is larger than the Server takes: a file it carries holds at most {} MiB. Send a smaller file.",
+                                    crate::audio::MAX_AUDIO_BYTES / (1024 * 1024)
+                                ),
+                            ),
+                        )
+                    } else {
+                        crate::server::error(
+                            axum::http::StatusCode::BAD_REQUEST,
+                            anyhow::anyhow!("the request's body could not be read: {e}"),
+                        )
+                    };
                 }
             };
             if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {

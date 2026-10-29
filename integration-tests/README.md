@@ -1,9 +1,9 @@
 # Integration tests
 
-Tests of the `hearthp` platform daemon and the desktop client, run against
-the built programs of this checkout. No build, workspace or script of the
-repository uses this folder: it has its own `package.json`, installed with
-npm, and deleting it breaks nothing.
+Tests of the `hearthp` platform daemon, the desktop client and the `hearthd`
+inference Server, run against the built programs of this checkout. No
+build, workspace or script of the repository uses this folder: it has its
+own `package.json`, installed with npm, and deleting it breaks nothing.
 
 ## Running
 
@@ -54,6 +54,7 @@ npm install
 npm test                 # everything, one file at a time
 npm run test:platform    # the daemon only
 npm run test:desktop     # the desktop client only
+npm run test:server      # the inference Server only
 npm run typecheck
 ```
 
@@ -82,3 +83,44 @@ is needed because the client's source uses parameter properties.
 The tests use the real Windows sandbox, the real keychain and real
 processes; they need no network and no model on the machine. They do not
 touch the data root the desktop client uses day to day.
+
+## The Server suite
+
+`tests/server/` runs the Server's release build,
+`apps/inference/target/release/hearthd.exe`
+(`cargo build --release -p hearthd --bin hearthd` in `apps/inference`), on
+real runtimes and small models. Those come from a cache the Server fills
+through its own routes, once, with the network:
+
+```
+npm run server-cache
+```
+
+It downloads about 5.1 GB into `.cache/server/`: the runtimes this
+computer takes by default, a second build of whisper.cpp for the update
+cases, and Qwen3 0.6B, Qwen3 Embedding 0.6B, whisper tiny.en, Sortformer,
+HTDemucs, Real-ESRGAN, the Amy voice, Stable Diffusion 1.5 in 4 bits and
+Stable Audio 3 Small. A run refuses a cache filled for another engine set
+or catalogue; fill it again then.
+
+- Every Server, the cache's too, runs one program:
+  `.cache/server/bin/hearthd.exe`, a hard link of the build with the
+  catalogue beside it, linked again only when the build's bytes differ.
+  The path never changes, so Windows Firewall asks about the Server once,
+  the first time it listens on the network.
+- `lib/server.ts` starts `hearthd run` with `LOCALAPPDATA` on a fresh root
+  beside the cache, seeded with hard links of the cache's runtimes and
+  models. It stamps every runtime source as read and every model's identity as
+  resolved, and turns the usage data switch off before the start, so a run
+  reads neither GitHub nor Hugging Face and sends no usage event. The
+  Server's iroh endpoint still reaches its relays and announces itself on
+  the local network at start; no test depends on it.
+- The token is the keychain's one inference token, which the person's own
+  Server shares; the tests read it and never change it.
+- Jobs and loads meet the real memory broker. Where the memory free at the
+  moment cannot hold one, the test checks the broker's refusal in its
+  words and reports it as a diagnostic.
+
+The Server binds `127.0.0.1:7283`, which the platform and desktop tests
+expect free, so quit the Hearthscale Server, and never run this suite
+beside another.

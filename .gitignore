@@ -27,6 +27,7 @@ build-output/
 coverage/
 playwright-report/
 test-results/
+integration-tests/.cache/
 
 # Rust / Cargo / Tauri
 target/
