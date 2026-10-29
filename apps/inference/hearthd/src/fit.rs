@@ -320,6 +320,7 @@ impl Estimate {
             growth_mib: 0,
             weights_mib: load.weights_mib,
             commit_mib: None,
+            weights_in_host: false,
         }
     }
 }
@@ -355,11 +356,7 @@ pub fn plan(
 ) -> Plan {
     let need = estimate.need(load);
     let given = |id: &str| budget.get(id).copied().unwrap_or(0);
-    let spill: u64 = need
-        .devices
-        .iter()
-        .map(|(id, mib)| mib.saturating_sub(given(id)))
-        .sum();
+    let spill = need.spill_mib(budget);
     // Experts left in system memory cross to the device once per physical
     // batch while a prompt is read, so a larger batch reads a prompt
     // several times faster. Its compute buffers take at most a quarter of

@@ -292,7 +292,7 @@ impl Input {
     /// text a speech job speaks.
     pub fn size(&self, prompt: &str) -> (u64, String) {
         match self {
-            Input::Image(image) => image_size(image.width, image.height),
+            Input::Image(image) => image.size(),
             Input::Music { config, .. } => crate::music::size(config),
             Input::Speech { .. } => text_size(prompt.chars().count() as u64),
             Input::Transcription { seconds, .. } | Input::Diarization { seconds, .. } => {
@@ -336,13 +336,32 @@ pub struct ImageInput {
     pub count: u32,
     /// The picture the job starts from, where it starts from one.
     pub init: Option<crate::sd::Init>,
+    /// The pictures the prompt refers to, in their order.
+    pub references: Vec<crate::sd::Picture>,
     pub cfg_scale: Option<f64>,
+    pub image_cfg_scale: Option<f64>,
     pub sampler: Option<String>,
     pub scheduler: Option<String>,
     pub offload_to_cpu: bool,
     pub clip_on_cpu: bool,
     pub vae_on_cpu: bool,
     pub vae_tiling: bool,
+}
+
+impl ImageInput {
+    /// The pixels the job's network attends to, and the request in words:
+    /// the picture's own, and each reference's, which the engine reads at
+    /// most at the picture's size.
+    fn size(&self) -> (u64, String) {
+        let (pixels, picture) = image_size(self.width, self.height);
+        let references = self.references.len() as u64;
+        let about = match references {
+            0 => picture,
+            1 => format!("{picture} from a reference picture"),
+            n => format!("{picture} from {n} reference pictures"),
+        };
+        (pixels * (1 + references), about)
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]

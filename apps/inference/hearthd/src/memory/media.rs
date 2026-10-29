@@ -18,9 +18,13 @@
 //! takes the most its jobs held on the family's other builds, else its
 //! weights and the most that the build's other models of the kind held
 //! beyond theirs at the request's size, by the same growth; the first job
-//! of a build plans its weights, on the graphics device where it computes
-//! there, and the bytes the build's files hold on disk in system memory,
-//! and commits what it holds.
+//! of a build plans its weights and the bytes the build's files hold on
+//! disk in system memory, its weights on the graphics device too where it
+//! computes there, and commits what it holds. A runtime reads its weights
+//! through system memory, and one whose part of the device is short of
+//! them and the work it computes beside them keeps them there and moves
+//! each part to the device as it computes, so a part of the device the
+//! broker does not give adds nothing to that first plan's system memory.
 //!
 //! One job cannot show which part of what it held grows with its request,
 //! so the growth past the sizes measured comes only from two sizes: the
@@ -143,6 +147,9 @@ struct Takes {
     system_mib: u64,
     /// What it commits, where earlier jobs measured it.
     commit_mib: Option<u64>,
+    /// Whether `system_mib` holds the weights `graphics_mib` plans on the
+    /// device too.
+    weights_in_host: bool,
 }
 
 /// One plan.
@@ -206,6 +213,7 @@ fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
         None => (BTreeMap::new(), takes.graphics_mib + takes.system_mib),
     };
     let need = Need {
+        weights_in_host: takes.weights_in_host,
         devices,
         host_mib,
         growth_mib: 0,
@@ -222,9 +230,10 @@ fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
 
 /// What the job takes, from its own model's jobs on the build, else the
 /// most its model's jobs held on the family's other builds, else from the
-/// build's other models of the kind, else its weights and, in system
-/// memory, the build's files; never less than a job of its size or less
-/// that was stopped held.
+/// build's other models of the kind, else its weights and the build's
+/// files in system memory with its weights on the device too where it
+/// computes there; never less than a job of its size or less that was
+/// stopped held.
 fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     let kind = request.kind.name();
     let key = |model: &str, tiled: bool| Key {
@@ -318,14 +327,23 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         let held = stopped.iter().filter_map(read).max();
         planned.max(held)
     };
-    let total = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.resident_mib))
-        .unwrap_or(inputs.weights_mib + inputs.build_mib);
+    let on_device = request.kind.on_device() && inputs.device.is_some();
+    let Some(total) = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.resident_mib))
+    else {
+        return Takes {
+            graphics_mib: if on_device { inputs.weights_mib } else { 0 },
+            system_mib: inputs.weights_mib + inputs.build_mib,
+            commit_mib: None,
+            weights_in_host: on_device,
+        };
+    };
     let commit_mib = estimate(|took| took.commit_mib);
     if !request.kind.on_device() {
         return Takes {
             graphics_mib: 0,
             system_mib: total,
             commit_mib,
+            weights_in_host: false,
         };
     }
     let graphics = estimate(|took| took.graphics_mib)
@@ -335,6 +353,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         graphics_mib: graphics,
         system_mib: total - graphics,
         commit_mib,
+        weights_in_host: false,
     }
 }
 
@@ -419,7 +438,7 @@ pub fn memory(
             let wanted: u64 = planned.need.devices.values().sum();
             (
                 given.min(wanted),
-                planned.need.host_mib + wanted.saturating_sub(given),
+                planned.need.host_mib + planned.need.spill_mib(budget),
                 true,
             )
         }

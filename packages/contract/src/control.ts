@@ -174,9 +174,10 @@ export interface CatalogModel {
 }
 
 /** A job kind a model runs: the JSON Schema (draft-07) of its input, every
- *  object of it closed. A property of `"format": "asset"` names a file by
- *  its asset id on the app's side, `contentMediaType` saying what it
- *  takes; it reaches the Server as a `RenderAsset` in the same place. */
+ *  object of it closed. A property of `"format": "asset"`, alone or as the
+ *  items of an array, names a file by its asset id on the app's side,
+ *  `contentMediaType` saying what it takes; it reaches the Server as a
+ *  `RenderAsset` in the same place. */
 export interface JobSpec {
   input: Record<string, unknown>;
 }

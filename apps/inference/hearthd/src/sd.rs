@@ -30,6 +30,10 @@ const PROMPT_CHARS: u32 = 4096;
 /// The most pictures one job draws.
 const MOST_PICTURES: u32 = 4;
 
+/// The most reference pictures one job reads: the engine sets no limit,
+/// and ten is the most a model it runs is made to read.
+const MOST_REFERENCES: u32 = 10;
+
 /// How far a job moves from the picture it starts from, where it states
 /// no strength.
 const STRENGTH: f64 = 0.75;
@@ -101,7 +105,37 @@ pub fn input(model: &ModelRecord, published: &Published) -> Option<Value> {
             needs.insert("mask".into(), json!(["image"]));
         }
     }
+    // The complete checkpoints the Server takes are UNets of SD 1.x, 2.x
+    // and XL, which have no reference input. A diffusion network loaded
+    // beside its encoders takes references; its weights decide whether it
+    // follows them.
+    if supports("ref-image") && separate(model.files.iter().map(|file| file.part.as_str())) {
+        properties.insert(
+            "references".into(),
+            json!({
+                "type": "array",
+                "items": asset("image/*", "A PNG or JPEG picture."),
+                "minItems": 1,
+                "maxItems": MOST_REFERENCES,
+                "description": "Pictures the prompt refers to: a picture to change as the prompt says, or the people, things and styles to draw from. A model made for editing follows them.",
+            }),
+        );
+        if supports("img-cfg-scale") {
+            properties.insert(
+                "imageGuidance".into(),
+                json!({ "type": "number", "minimum": 0, "maximum": 100, "description": "How closely the picture keeps to its references." }),
+            );
+            needs.insert("imageGuidance".into(), json!(["references"]));
+        }
+    }
     Some(object(properties, &["prompt"], needs))
+}
+
+/// Whether a model's parts are a diffusion network the engine loads
+/// beside its own encoders, as `--diffusion-model`, rather than a complete
+/// checkpoint.
+fn separate<'a>(mut parts: impl Iterator<Item = &'a str>) -> bool {
+    parts.any(|part| part == "diffusion_model")
 }
 
 /// An image job's input, as the adapter's schema states it.
@@ -121,6 +155,8 @@ struct ImageJob {
     image: Option<Asset>,
     strength: Option<f64>,
     mask: Option<Asset>,
+    references: Option<Vec<Asset>>,
+    image_guidance: Option<f64>,
 }
 
 pub fn queue<'a>(
@@ -188,6 +224,12 @@ async fn submit(
         }),
         None => None,
     };
+    let references = job
+        .references
+        .iter()
+        .flatten()
+        .map(Picture::of)
+        .collect::<Result<Vec<_>>>()?;
     let (width, height) = config.size();
     let seed = config
         .seed
@@ -216,7 +258,9 @@ async fn submit(
             seed,
             count,
             init,
+            references,
             cfg_scale: config.cfg_scale,
+            image_cfg_scale: job.image_guidance,
             sampler: config.sampler,
             scheduler: config.scheduler,
             offload_to_cpu: config.offload_to_cpu.unwrap_or(false),
@@ -471,7 +515,7 @@ pub fn generate(
     std::fs::create_dir(&pictures)?;
     let input = &args.input;
     let mut command = std::process::Command::new(&args.exe);
-    let weight_arg = if args.files.iter().any(|(part, _)| part == "diffusion_model") {
+    let weight_arg = if separate(args.files.iter().map(|(part, _)| part.as_str())) {
         "--diffusion-model"
     } else {
         "-m"
@@ -544,6 +588,17 @@ pub fn generate(
                 .arg("--mask")
                 .arg(mask.write(folder.path(), "mask")?);
         }
+    }
+    // The engine reads references as the model's family takes them, the
+    // positions of several included; `--increase-ref-index` would put
+    // every family on increasing positions.
+    for (n, reference) in input.references.iter().enumerate() {
+        command
+            .arg("--ref-image")
+            .arg(reference.write(folder.path(), &format!("reference-{}", n + 1))?);
+    }
+    if let Some(scale) = input.image_cfg_scale {
+        command.arg("--img-cfg-scale").arg(scale.to_string());
     }
     if input.count > 1 {
         command.arg("--batch-count").arg(input.count.to_string());

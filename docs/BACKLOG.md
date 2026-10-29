@@ -255,6 +255,13 @@ person's decision or on a step outside the repository.
   model's edge from.
 - **A LoRA adapter's scale, and more than one adapter.** A model loads with
   one adapter at its full weight.
+- **The vision part of an edit model's encoder.** No companion role carries
+  the Qwen2.5-VL vision projector stable-diffusion.cpp takes as
+  `--llm_vision`, so Qwen-Image-Edit with a GGUF text encoder passes its
+  references to the diffusion model alone.
+- **Model arguments of an image model.** No model setting carries
+  stable-diffusion.cpp's `--model-args`, and Qwen-Image-Edit 2511 edits
+  poorly without `qwen_image_zero_cond_t=true`.
 - **Separation at other sample rates.** A separation job takes a 44.1 kHz
   WAV only, so the 16 kHz speech separators audio.cpp runs, such as
   MossFormer2 and TF-GridNet, are refused.

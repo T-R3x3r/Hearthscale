@@ -101,9 +101,9 @@ pub struct RenderRequest {
 }
 
 /// A job kind a model runs: the JSON Schema of its input. A property of
-/// `"format": "asset"` names a file by its asset id on the app's side,
-/// `contentMediaType` saying what it takes; it reaches the Server as an
-/// `Asset` in the same place.
+/// `"format": "asset"`, alone or as the items of an array, names a file by
+/// its asset id on the app's side, `contentMediaType` saying what it takes;
+/// it reaches the Server as an `Asset` in the same place.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct JobSpec {
     pub input: serde_json::Value,

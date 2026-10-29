@@ -217,12 +217,13 @@ pub fn drivers() -> std::collections::HashMap<String, String> {
 /// takes room in the system's commit, and the two are weighed apart.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Peak {
-    /// On its graphics devices, as read while it ran; none where the
-    /// system names no process's graphics memory.
+    /// In its graphics devices' own memory, as read while it ran; none
+    /// where the system names no process's graphics memory, as on Linux
+    /// and on a Mac.
     pub graphics_mib: Option<u64>,
-    /// The system memory it touched: on Windows its working set and the
-    /// system memory its graphics devices use for it, on Linux its
-    /// resident memory. None on a Mac.
+    /// The system memory it touched: its working set on Windows, its
+    /// resident memory on Linux, either of which holds the buffers it
+    /// shares with a graphics device once. None on a Mac.
     pub resident_mib: Option<u64>,
     /// What it committed, its graphics memory included, which Windows
     /// charges to the commit too. None off Windows.
@@ -253,10 +254,6 @@ pub struct Watch {
     /// The system's own peaks as the last reading saw them: Linux drops
     /// them once the process is gone.
     peaked: Peak,
-    /// The system memory the graphics devices use for the process, as the
-    /// last sample read it and at its most.
-    shared_mib: u64,
-    shared_peak_mib: u64,
 }
 
 impl Watch {
@@ -266,23 +263,19 @@ impl Watch {
             held: Peak::default(),
             now: Peak::default(),
             peaked: Peak::default(),
-            shared_mib: 0,
-            shared_peak_mib: 0,
         }
     }
 
     pub fn sample(&mut self, child: &std::process::Child) {
-        let (dedicated, shared) = platform::graphics_of(self.pid);
+        let dedicated = platform::graphics_of(self.pid);
         self.now.graphics_mib = dedicated;
         self.held.graphics_mib = self.held.graphics_mib.max(dedicated);
-        self.shared_mib = shared.unwrap_or(0);
-        self.shared_peak_mib = self.shared_peak_mib.max(self.shared_mib);
         self.count(child);
     }
 
     pub fn count(&mut self, child: &std::process::Child) {
         if let Some(counters) = platform::counters_of(child) {
-            self.now.resident_mib = counters.now.resident_mib.map(|mib| mib + self.shared_mib);
+            self.now.resident_mib = counters.now.resident_mib;
             self.now.commit_mib = counters.now.commit_mib;
             self.held.resident_mib = self.held.resident_mib.max(self.now.resident_mib);
             self.held.commit_mib = self.held.commit_mib.max(self.now.commit_mib);
@@ -302,14 +295,12 @@ impl Watch {
 
     /// The most it held: the system's own peaks of its working set and its
     /// commit, as it keeps them once the process has exited or as the last
-    /// reading saw them, with the most system memory its graphics devices
-    /// used for it, and never less than a reading saw.
+    /// reading saw them, and never less than a reading saw.
     pub fn peak(&self, child: &std::process::Child) -> Peak {
         let kept = platform::counters_of(child).map_or(self.peaked, |c| c.peak);
-        let touched = kept.resident_mib.map(|mib| mib + self.shared_peak_mib);
         Peak {
             graphics_mib: self.held.graphics_mib,
-            resident_mib: self.held.resident_mib.max(touched),
+            resident_mib: self.held.resident_mib.max(kept.resident_mib),
             commit_mib: self.held.commit_mib.max(kept.commit_mib),
         }
     }
@@ -542,25 +533,21 @@ mod platform {
             .collect()
     }
 
-    /// Graphics memory one process holds now, in MiB: on its devices, and
-    /// in system memory the devices use for it, as a device that spills
-    /// out of its own memory and an integrated device do. None where the
-    /// counters name no graphics memory of it.
-    pub fn graphics_of(pid: u32) -> (Option<u64>, Option<u64>) {
+    /// What one process holds now in its graphics devices' own memory, in
+    /// MiB; none where the counters name none of it. The system memory a
+    /// device uses for the process, its shared usage, is left out: the
+    /// buffers the process maps there are in its working set already.
+    pub fn graphics_of(pid: u32) -> Option<u64> {
         let prefix = format!("pid_{pid}_");
-        let readings = counters(&[
-            "\\GPU Process Memory(*)\\Dedicated Usage",
-            "\\GPU Process Memory(*)\\Shared Usage",
-        ]);
-        let mut held = readings.into_iter().map(|reading| {
-            let mine: Vec<u64> = reading
-                .into_iter()
-                .filter(|(instance, _)| instance.starts_with(&prefix))
-                .map(|(_, bytes)| bytes)
-                .collect();
-            (!mine.is_empty()).then(|| mine.iter().sum::<u64>() / MIB)
-        });
-        (held.next().flatten(), held.next().flatten())
+        let reading = counters(&["\\GPU Process Memory(*)\\Dedicated Usage"])
+            .into_iter()
+            .next()?;
+        let mine: Vec<u64> = reading
+            .into_iter()
+            .filter(|(instance, _)| instance.starts_with(&prefix))
+            .map(|(_, bytes)| bytes)
+            .collect();
+        (!mine.is_empty()).then(|| mine.iter().sum::<u64>() / MIB)
     }
 
     /// A process's working set and commit, now and at their most, which
@@ -866,8 +853,8 @@ mod platform {
         HashMap::new()
     }
 
-    pub fn graphics_of(_pid: u32) -> (Option<u64>, Option<u64>) {
-        (None, None)
+    pub fn graphics_of(_pid: u32) -> Option<u64> {
+        None
     }
 
     /// A process's resident memory now and at its most, as the kernel keeps
@@ -946,8 +933,8 @@ mod platform {
         HashMap::new()
     }
 
-    pub fn graphics_of(_pid: u32) -> (Option<u64>, Option<u64>) {
-        (None, None)
+    pub fn graphics_of(_pid: u32) -> Option<u64> {
+        None
     }
 
     /// macOS names no figure of one process's memory: each reading is

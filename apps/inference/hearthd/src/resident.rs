@@ -401,6 +401,7 @@ pub fn needs_of(state: &AppState, model: &ModelRecord) -> Result<(Vec<Need>, Str
         growth_mib: 0,
         weights_mib,
         commit_mib: None,
+        weights_in_host: false,
     };
     let needs = match device {
         Some(device) => vec![
@@ -410,6 +411,7 @@ pub fn needs_of(state: &AppState, model: &ModelRecord) -> Result<(Vec<Need>, Str
                 growth_mib: 0,
                 weights_mib,
                 commit_mib: None,
+                weights_in_host: false,
             },
             in_system,
         ],

@@ -3,8 +3,8 @@
 //! states the input a model takes as a JSON Schema, refined for that model
 //! from what the selected build of its runtime publishes or its own spec
 //! states, and queues a job of an input that fits it. Every object of a
-//! schema is closed, and a property of `"format": "asset"` arrives as an
-//! `Asset` in the same place.
+//! schema is closed, and a property of `"format": "asset"`, alone or as
+//! the items of an array, arrives as an `Asset` in the same place.
 
 use std::collections::BTreeMap;
 
@@ -133,7 +133,8 @@ pub async fn submit(
 }
 
 /// Refuses an input that does not fit the schema of the model `label`
-/// names, naming up to five of its problems.
+/// names, naming up to five of its problems. A problem names the field it
+/// is at in the place of the field's value, which can be a file's bytes.
 fn check(schema: &Value, input: &Value, kind: &str, label: &str) -> Result<()> {
     let validator = jsonschema::draft7::new(&wire(schema))
         .map_err(|e| anyhow::anyhow!("the {kind} input schema does not compile: {e}"))?;
@@ -141,8 +142,8 @@ fn check(schema: &Value, input: &Value, kind: &str, label: &str) -> Result<()> {
         .iter_errors(input)
         .take(5)
         .map(|error| match error.instance_path().as_str() {
-            "" => error.to_string(),
-            at => format!("{at}: {error}"),
+            "" => error.masked_with("the input").to_string(),
+            at => format!("{at}: {}", error.masked_with("the value")),
         })
         .collect();
     if problems.is_empty() {

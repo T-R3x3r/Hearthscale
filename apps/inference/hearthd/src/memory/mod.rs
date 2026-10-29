@@ -146,6 +146,24 @@ pub struct Need {
     /// touches. None counts what it holds in system memory and on the
     /// graphics devices.
     pub commit_mib: Option<u64>,
+    /// Whether `host_mib` holds the weights the devices are planned with
+    /// too, so what a device does not give adds nothing to system memory.
+    pub weights_in_host: bool,
+}
+
+impl Need {
+    /// What the devices leave to system memory under a budget: what each
+    /// is planned with beyond what it gives, none where system memory
+    /// holds the weights already.
+    pub fn spill_mib(&self, budget: &BTreeMap<String, u64>) -> u64 {
+        if self.weights_in_host {
+            return 0;
+        }
+        self.devices
+            .iter()
+            .map(|(device, mib)| mib.saturating_sub(budget.get(device).copied().unwrap_or(0)))
+            .sum()
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -778,19 +796,19 @@ impl Pools<'_> {
 
     /// System memory a load takes under a budget: what stays there anyway,
     /// what it may still fill, what the devices leave to it, and a unified
-    /// device's own part.
+    /// device's own part where system memory does not hold the weights
+    /// already.
     fn system_need(&self, need: &Need, budget: &BTreeMap<String, u64>) -> u64 {
+        let unified: u64 = need
+            .devices
+            .keys()
+            .filter(|device| self.snapshot.device(device).is_some_and(|d| d.unified))
+            .map(|device| budget.get(device).copied().unwrap_or(0))
+            .sum();
         need.host_mib
             + need.growth_mib
-            + need
-                .devices
-                .iter()
-                .map(|(device, mib)| {
-                    let given = budget.get(device).copied().unwrap_or(0);
-                    let unified = self.snapshot.device(device).is_some_and(|d| d.unified);
-                    mib.saturating_sub(given) + if unified { given } else { 0 }
-                })
-                .sum::<u64>()
+            + need.spill_mib(budget)
+            + if need.weights_in_host { 0 } else { unified }
     }
 
     /// What a load charges to the system's commit under a budget: what it

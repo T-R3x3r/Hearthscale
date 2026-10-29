@@ -129,6 +129,14 @@ MiniMax-Music3's component directory is one model; a component GGUF with
 no spec of its own takes the spec of the GGUF beside it that names it. The
 record keeps the spec, so a catalogue row carries it too.
 
+A stable-diffusion.cpp image model's schema offers `references` by how it
+loads, not by its family (`sd.rs`): an edit model and the text-to-image
+model of its family (FLUX.1 Kontext and dev, Qwen-Image-Edit and
+Qwen-Image) have the same tensors and metadata, and the engine gives both
+one version. Each reference is one `--ref-image`; the engine places
+several as the family takes them, and `--increase-ref-index` would force
+increasing positions on every family.
+
 A transcription stream (`streams.rs`) on a model that streams goes to its
 resident engine's realtime WebSocket, which says what it heard as words
 come; on any other model the Server cuts the sound at pauses and
@@ -227,11 +235,15 @@ Sortformer 1.7 GB and 0.2 GB), and memory it never touches takes neither
 RAM nor page file, so a job is weighed on two figures: what it touches
 against the memory free, and what it commits against what the system can
 still commit. `job.rs` reads each job's process every 100 ms: on Windows
-its working set with the system memory its graphics devices use for it
-(the counters' shared usage), its commit (graphics memory included) and
-its graphics memory, and at its end the system's own peaks of the first
-two; on Linux its resident memory, and the kernel's peak on every 25 ms
-pass, since a zombie's status names no memory. The measurement record keeps what the latest job of
+its working set, its commit (graphics memory included) and its graphics
+cards' own (dedicated) memory, and at its end the system's own peaks of
+the first two; on Linux its resident memory, and the kernel's peak on
+every 25 ms pass, since a zombie's status names no memory; on a Mac
+nothing. The working set and the resident memory hold the buffers a
+runtime shares with its graphics card once, so the card's shared usage is
+not added: a stable-diffusion.cpp job with 4.3 GB of weights in Vulkan
+host memory shows that 4.3 GB as shared usage and inside a 4.4 GB working
+set. The measurement record keeps what the latest job of
 each request size held, by build, model and whether an image was drawn in
 tiles. The plan for a request is what a job of that size held; between
 two sizes, for an image the line through them and otherwise what the
@@ -242,8 +254,14 @@ none shows: one job cannot show which part of what it held grows with its
 request. A model with no measured job on its build takes the most its
 jobs held on the family's other builds, else its weights and the most the
 build's other models held beyond theirs; a build's first job plans its
-weights, and in system memory the bytes the build's files hold on disk,
-and commits what it holds. Where the whole picture does not get the
+weights and the bytes the build's files hold on disk in system memory, its
+weights on the graphics device too where it computes there, and commits
+what it holds. A runtime reads its weights through system memory, and one
+given less of the device than its weights and its work keeps them there
+(stable-diffusion.cpp's `--auto-fit` keeps every part whose weights and
+work reserve do not fit in system memory and moves it in as it computes),
+so a first job's system memory is its weights whatever the device gives
+(`Need::weights_in_host`). Where the whole picture does not get the
 graphics memory it needs now, the plan draws it in tiles; past that the
 job is refused before its process starts, in the words of a language
 model's load. While a job runs within its plan it runs on. Past its plan,

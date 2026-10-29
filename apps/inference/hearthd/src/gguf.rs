@@ -446,6 +446,7 @@ pub fn quantization(file_type: Option<u32>) -> Option<&'static str> {
 pub(crate) enum ImageLayout {
     Complete,
     Flux,
+    Flux2,
     Sd3,
     QwenImage,
 }
@@ -457,6 +458,7 @@ impl ImageLayout {
         match self {
             ImageLayout::Complete => &[],
             ImageLayout::Flux => &["vae", "clip_l", "t5xxl"],
+            ImageLayout::Flux2 => &["vae", "llm"],
             ImageLayout::Sd3 => &["vae", "clip_l", "clip_g", "t5xxl"],
             ImageLayout::QwenImage => &["vae", "llm"],
         }
@@ -556,7 +558,10 @@ fn image_layout_reader(reader: &mut impl Read) -> Result<ImageLayout> {
     {
         return Ok(ImageLayout::Flux);
     }
-    bail!("GGUF tensor layout is not a complete SD1/SD2/SDXL text-to-image checkpoint or supported separate Flux/SD3 model. Required components cannot be determined safely")
+    if flux && flux2 && flux_input == Some(128) && !vae && clip_width.is_none() && !second_clip {
+        return Ok(ImageLayout::Flux2);
+    }
+    bail!("GGUF tensor layout is not a complete SD1/SD2/SDXL text-to-image checkpoint or supported separate Flux/Flux.2/SD3/Qwen Image model. Required components cannot be determined safely")
 }
 
 /// What a GGUF's metadata states ahead of its tensor directory: its

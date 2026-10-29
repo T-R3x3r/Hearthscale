@@ -40,8 +40,12 @@ const JOBS: Record<ModelKind, string[]> = {
   upscale: ['upscale'],
   speech: ['speech'],
   image: ['image'],
+  edit: ['image'],
   music: ['music'],
 };
+
+/** The role of each cached model's row, where it is not its kind. */
+const ROLES: Partial<Record<ModelKind, string>> = { edit: 'image' };
 
 interface Host {
   endpointId: string;
@@ -164,7 +168,7 @@ describe('what the Server says of itself', () => {
       assert.deepEqual(Object.keys(row.jobs).sort(), JOBS[kind], id);
       assert.equal(row.location, 'device');
       assert.ok(row.label.length > 0);
-      if (kind !== 'chat') assert.equal(row.role, kind);
+      if (kind !== 'chat') assert.equal(row.role, ROLES[kind] ?? kind);
     }
     const curated = catalogue().models.find((m) => !Object.values(cache.models).includes(m.id))!;
     const absent = document.models.find((m) => m.id === curated.id)!;

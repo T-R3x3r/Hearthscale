@@ -84,16 +84,21 @@ export const catalogue = (): {
 export const engineSet = (): { engines: EngineRecord[] } =>
   JSON.parse(readFileSync(ENGINE_SET, 'utf8'));
 
-export type ModelKind =
-  | 'chat'
-  | 'embedding'
-  | 'transcription'
-  | 'diarization'
-  | 'separation'
-  | 'upscale'
-  | 'speech'
-  | 'image'
-  | 'music';
+/** The models the cache holds, by the work each is there for: one of each
+ *  job kind, and `edit`, an image model that reads reference pictures. */
+const MODEL_KINDS = [
+  'chat',
+  'embedding',
+  'transcription',
+  'diarization',
+  'separation',
+  'upscale',
+  'speech',
+  'image',
+  'edit',
+  'music',
+] as const;
+export type ModelKind = (typeof MODEL_KINDS)[number];
 
 /** What `npm run server-cache` filled the cache with. */
 export interface Cache {
@@ -118,8 +123,8 @@ export function writeCache(cache: Cache): Promise<void> {
 export const engineSetDigest = () => digest(ENGINE_SET);
 export const catalogueDigest = () => digest(CATALOGUE);
 
-/** The cache, refused in words where it was never filled or was filled
- *  for another engine set or catalogue. */
+/** The cache, refused in words where it was never filled, was filled for
+ *  another engine set or catalogue, or holds no model of a kind. */
 export function readCache(): Cache {
   let cache: Cache;
   try {
@@ -130,6 +135,12 @@ export function readCache(): Cache {
   if (cache.engineSet !== engineSetDigest() || cache.catalog !== catalogueDigest()) {
     throw new Error(
       'the Server cache was filled for another engine set or catalogue; fill it again with `npm run server-cache`',
+    );
+  }
+  const absent = MODEL_KINDS.filter((kind) => !cache.models[kind]);
+  if (absent.length > 0) {
+    throw new Error(
+      `the Server cache holds no ${absent.join(' or ')} model; fill it again with \`npm run server-cache\``,
     );
   }
   return cache;

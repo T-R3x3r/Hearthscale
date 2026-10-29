@@ -57,23 +57,58 @@ schema of the model that runs the job, and refuses one that does not match.
 An embedding takes `{ texts }`, from 1 to 256 texts, on every embedding
 model. The inputs of the first other kinds:
 
-| Kind            | Input                                                                                                                                                                                     | Outputs                                                       |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, and `mask`. | `image-1.png` and on; `data.seeds`, the seed of each picture. |
-| `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                       | `music.wav`, or `music-1.wav` and on for more than one.       |
-| `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                               | `speech.wav`.                                                 |
-| `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                              | `transcript.txt`; `data.segments` where the model times them. |
-| `separation`    | `audio`, a 44.1 kHz recording, and `stems`, the names of the stems to keep; every stem without it.                                                                                        | One WAV per stem, such as `vocals.wav`.                       |
-| `upscale`       | `image`.                                                                                                                                                                                  | `image.png`.                                                  |
-| `diarization`   | `audio`.                                                                                                                                                                                  | No file; `data.turns`, each `{ start, end, speaker }`.        |
-| `embedding`     | `texts`.                                                                                                                                                                                  | `embeddings.json`, one vector per text, in order.             |
+| Kind            | Input                                                                                                                                                                                                                                       | Outputs                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, `mask`, and [`references`](#references) with `imageGuidance`. | `image-1.png` and on; `data.seeds`, the seed of each picture. |
+| `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                                                                         | `music.wav`, or `music-1.wav` and on for more than one.       |
+| `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                                                                                 | `speech.wav`.                                                 |
+| `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                                                                                | `transcript.txt`; `data.segments` where the model times them. |
+| `separation`    | `audio`, a 44.1 kHz recording, and `stems`, the names of the stems to keep; every stem without it.                                                                                                                                          | One WAV per stem, such as `vocals.wav`.                       |
+| `upscale`       | `image`.                                                                                                                                                                                                                                    | `image.png`.                                                  |
+| `diarization`   | `audio`.                                                                                                                                                                                                                                    | No file; `data.turns`, each `{ start, end, speaker }`.        |
+| `embedding`     | `texts`.                                                                                                                                                                                                                                    | `embeddings.json`, one vector per text, in order.             |
 
 A field of `"format": "asset"` takes the id of an asset your app holds, or
 a conversation of your app holds, such as a picture to change or a
-recording to transcribe. Its `contentMediaType`, such as `image/*`, names
-what it takes; an asset of another type is refused. A recording to
-transcribe or to diarize is a mono, 16-bit PCM WAV of at most 25 MiB; a
-recording to separate is a 44.1 kHz PCM WAV of at most 25 MiB.
+recording to transcribe. An array of them, such as `references`, takes a
+list of ids. Its `contentMediaType`, such as `image/*`, names what it
+takes; an asset of another type is refused. A recording to transcribe or
+to diarize is a mono, 16-bit PCM WAV of at most 25 MiB; a recording to
+separate is a 44.1 kHz PCM WAV of at most 25 MiB.
+
+### Make a picture from pictures {#references}
+
+An image model that reads reference pictures has `references` in its
+schema: 1 to 10 PNG or JPEG pictures. The prompt says what to do with
+them: change one picture, or draw the people, things and styles of
+several in a new one.
+
+```javascript
+const job = await ctx.jobs.submit({
+  kind: 'image',
+  model: card.id,
+  input: {
+    prompt: 'Make the sky a stormy evening, keep everything else',
+    references: [photo],
+    width: 1024,
+    height: 768,
+  },
+});
+```
+
+`imageGuidance` sets how closely the picture keeps to its references,
+where the model takes it. Each reference costs about as much memory and
+time as the picture the job draws.
+
+The schema offers `references` on every model that loads as a separate
+diffusion model beside its encoders, but only a model made for editing
+follows them. FLUX.1 Kontext, FLUX.2 and Qwen-Image-Edit models do. A
+text-to-image model such as FLUX.1 dev, Qwen-Image or Z-Image Turbo reads
+the pictures but was not trained on them, and Stable Diffusion 3 ignores
+them. Hearthscale cannot tell an edit model from a text-to-image model of
+the same family by its files, so let the user pick the model, or name an
+edit model's card. A complete Stable Diffusion 1.x, 2.x or XL checkpoint
+reads no references, and its schema has none.
 
 ## Follow a job {#follow-it}
 

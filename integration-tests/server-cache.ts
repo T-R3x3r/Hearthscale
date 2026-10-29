@@ -12,9 +12,10 @@
  * - `cache.json`: the model of each kind, the two whisper.cpp builds, the
  *   release sources, and the engine set and catalogue it was filled for.
  *
- * It reads GitHub and Hugging Face and downloads about 5.1 GB on its first
- * run; a later run downloads only what the engine set or the catalogue
- * moved. No other Server may run on this computer meanwhile.
+ * It reads GitHub and Hugging Face and downloads about 10.4 GB on its first
+ * run; a later run downloads only what the engine set, the catalogue or
+ * the models below moved. No other Server may run on this computer
+ * meanwhile.
  *
  *   npm run server-cache
  */
@@ -41,14 +42,16 @@ import {
 import type { CatalogModel, HealthStatus } from '../packages/contract/src/index.ts';
 
 /** Each model the tests run, and how the Server is asked for it: a row of
- *  its catalogue, a Hugging Face file, or one of its curated speech packs.
- *  The image and the music model are the smallest the Server runs: the
- *  4-bit GGUF of Stable Diffusion 1.5 and the catalogue's Stable Audio 3
- *  Small. */
+ *  its catalogue, a Hugging Face file with the companions it loads beside
+ *  it, or one of its curated speech packs. The image and the music model
+ *  are the smallest the Server runs: the 4-bit GGUF of Stable Diffusion 1.5
+ *  and the catalogue's Stable Audio 3 Small. The edit model is the
+ *  smallest that follows reference pictures: FLUX.2 klein 4B in 4 bits,
+ *  with Qwen3 4B as its text encoder and the FLUX.2 VAE, about 5.3 GB. */
 const MODELS: {
   kind: ModelKind;
   catalogue?: string;
-  hf?: { repo: string; file: string };
+  hf?: { repo: string; file: string; companions?: { role: string; repo: string; file: string }[] };
   pack?: string;
 }[] = [
   { kind: 'chat', catalogue: 'hearthscale/qwen3-0.6b' },
@@ -63,6 +66,21 @@ const MODELS: {
     hf: {
       repo: 'second-state/stable-diffusion-v1-5-GGUF',
       file: 'stable-diffusion-v1-5-pruned-emaonly-Q4_0.gguf',
+    },
+  },
+  {
+    kind: 'edit',
+    hf: {
+      repo: 'leejet/FLUX.2-klein-4B-GGUF',
+      file: 'flux-2-klein-4b-Q4_0.gguf',
+      companions: [
+        { role: 'llm', repo: 'unsloth/Qwen3-4B-GGUF', file: 'Qwen3-4B-Q4_K_M.gguf' },
+        {
+          role: 'vae',
+          repo: 'Comfy-Org/Flux-2-Klein-4B',
+          file: 'split_files/vae/flux2-vae.safetensors',
+        },
+      ],
     },
   },
   { kind: 'music', catalogue: 'audio-cpp/stable-audio-3-small-music' },

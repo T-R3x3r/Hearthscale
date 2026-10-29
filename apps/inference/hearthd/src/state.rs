@@ -4316,16 +4316,11 @@ fn busy(label: &str, active: u32, action: &str) -> String {
 }
 
 /// What a granted need holds: the budget on each device, and in system
-/// memory the need's own and what its devices did not get.
+/// memory the need's own and what its devices leave to it.
 fn granted(need: &crate::memory::Need, budget: &BTreeMap<String, u64>) -> Claim {
-    let spill: u64 = need
-        .devices
-        .iter()
-        .map(|(device, mib)| mib.saturating_sub(budget.get(device).copied().unwrap_or(0)))
-        .sum();
     Claim {
         devices: budget.clone(),
-        host_mib: need.host_mib + spill,
+        host_mib: need.host_mib + need.spill_mib(budget),
         growth_mib: 0,
         measured: false,
     }

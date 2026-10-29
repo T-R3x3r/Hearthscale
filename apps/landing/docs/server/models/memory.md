@@ -82,9 +82,12 @@ and job.
 
 A model's first job on a runtime build uses, in this order, the model's
 jobs on other builds of the runtime, then the jobs of the build's other
-models, then the size of its files. The Server can draw images in tiles to
-reduce graphics memory. Jobs that still cannot fit are refused before
-starting.
+models, then the size of its files. With nothing measured, a job that runs
+on the graphics card counts its files in system memory as well as on the
+card, because a runtime reads its weights through system memory and keeps
+them there when the card cannot hold them beside its work. The Server can
+draw images in tiles to reduce graphics memory. Jobs that still cannot fit
+wait for busy models or are refused before starting.
 
 A job that grows past its estimate is stopped in three cases:
 

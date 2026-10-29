@@ -160,7 +160,7 @@ pub fn generate_tool(cards: &[JobCard]) -> Tool {
                     "description": "The model to run on; absent, the one set for the kind.",
                 },
                 "input": {
-                    "description": "The input of the kind on the model, in the shape the kind's entry names. A field of format \"asset\" takes the id of an asset of this conversation.",
+                    "description": "The input of the kind on the model, in the shape the kind's entry names. A field of format \"asset\", and each item of an array of them, takes the id of an asset of this conversation.",
                     "oneOf": shapes(cards),
                 },
             },

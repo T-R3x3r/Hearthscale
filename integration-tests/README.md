@@ -113,12 +113,14 @@ through its own routes, once, with the network:
 npm run server-cache
 ```
 
-It downloads about 5.1 GB into `.cache/server/`: the runtimes this
+It downloads about 10.4 GB into `.cache/server/`: the runtimes this
 computer takes by default, a second build of whisper.cpp for the update
 cases, and Qwen3 0.6B, Qwen3 Embedding 0.6B, whisper tiny.en, Sortformer,
-HTDemucs, Real-ESRGAN, the Amy voice, Stable Diffusion 1.5 in 4 bits and
-Stable Audio 3 Small. A run refuses a cache filled for another engine set
-or catalogue; fill it again then.
+HTDemucs, Real-ESRGAN, the Amy voice, Stable Diffusion 1.5 in 4 bits,
+FLUX.2 klein 4B in 4 bits with Qwen3 4B and its VAE (5.3 GB, for the
+reference pictures) and Stable Audio 3 Small. A run refuses a cache filled
+for another engine set or catalogue, or one that lacks a model the tests
+run; fill it again then.
 
 - Every Server, the cache's too, runs one program:
   `.cache/server/bin/hearthd.exe`, a hard link of the build with the
