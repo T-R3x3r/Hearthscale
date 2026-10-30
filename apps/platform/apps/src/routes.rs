@@ -1014,7 +1014,8 @@ fn tagged(bytes: Vec<u8>, name: &str, asked: &HeaderMap) -> Response {
 /// The fixed names an app's package serves: its icons and the files under
 /// `assets`, streamed from the disk with byte ranges and the conditional
 /// requests a cache makes, so a large sound or picture plays and seeks
-/// without being read whole.
+/// without being read whole. A cache asks again at every load, as the
+/// file under a name changes whenever the package does.
 async fn file(
     State(catalogue): State<Arc<Catalogue>>,
     Path((id, name)): Path<(String, String)>,
@@ -1032,7 +1033,13 @@ async fn file(
         return refused(ErrorCode::NotFound, "no such file");
     };
     match ServeFile::new(path).try_call(request).await {
-        Ok(served) => served.map(Body::new),
+        Ok(served) => {
+            let mut response = served.map(Body::new);
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+            response
+        }
         Err(e) => fault(e.to_string()),
     }
 }

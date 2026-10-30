@@ -7,7 +7,8 @@
  * what `max_tokens` a request carries by provider location; the round and
  * token budgets of a turn; a message posted while a turn runs; interrupts;
  * manual and automatic compaction and what the model is sent after a fold;
- * and the title step.
+ * the title step; and an answer the model wraps in the tags of its turn's
+ * block.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -1243,4 +1244,52 @@ test('every entry a turn appends reaches the event stream', async () => {
     .filter((e) => e.seq >= firstSeq && !streamed.has(e.id))
     .map((e) => e.type);
   assert.deepEqual(missing, [], 'the entries the stream never carried');
+});
+
+test("an answer wrapped in its own turn block's tags is logged and sent back without them, and every other text stays as the model wrote it", async () => {
+  /** The nonce of the turn block a turn's request carries, if any. */
+  const nonceOf = (r: ChatRequest) =>
+    r.response_format
+      ? undefined
+      : /<turn nonce="([0-9a-f]{12})">/.exec(contentOf(r.messages.at(-1)!))?.[1];
+  /** A nonce that is not this one. */
+  const other = (nonce: string) => (nonce[0] === '0' ? '1' : '0') + nonce.slice(1);
+  let answer = (nonce: string) => `<turn nonce="${nonce}">\nThe sky is blue.\n</turn>`;
+  model.respond((r) => {
+    const nonce = nonceOf(r);
+    return nonce === undefined ? undefined : { text: answer(nonce) };
+  });
+  try {
+    const wrapped = await session('plain');
+    const first = newestTurn(await turn(wrapped.id, 'What colour is the sky?'));
+    assert.deepEqual(only(first, 'agent.message').parts, [
+      { kind: 'text', text: 'The sky is blue.' },
+    ]);
+    model.queue({ text: 'At night it is dark.' });
+    await turn(wrapped.id, 'And at night?');
+    const history = model.turnRequests.at(-1)!.messages.filter((m) => m.role === 'assistant');
+    assert.deepEqual(
+      history.map(contentOf),
+      ['The sky is blue.'],
+      'the model reads its earlier answer without the tags',
+    );
+
+    const cases: [string, (nonce: string) => string][] = [
+      [
+        "another nonce's tags",
+        (nonce) => `<turn nonce="${other(nonce)}">\nThe sky is blue.\n</turn>`,
+      ],
+      ['the tags inside the answer', (nonce) => `It reads <turn nonce="${nonce}"> and </turn>.`],
+      ['a closing tag alone', () => 'The sky is blue.\n</turn>'],
+    ];
+    for (const [what, written] of cases) {
+      const s = await session('plain');
+      let sent = '';
+      answer = (nonce) => (sent = written(nonce));
+      const entries = newestTurn(await turn(s.id, 'What colour is the sky?'));
+      assert.equal(textOf(only(entries, 'agent.message')), sent, `${what} stay as written`);
+    }
+  } finally {
+    model.respond(null);
+  }
 });

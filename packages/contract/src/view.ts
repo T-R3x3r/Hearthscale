@@ -519,6 +519,9 @@ export interface ViewHostMethods {
   };
   /** Closes the modal the calling view is in. */
   'hearthscale/ui/close-modal': { params: Empty; result: Empty };
+  /** Opens Settings in the window at the calling view's own app's page,
+   *  under Apps, on a click inside the view. */
+  'hearthscale/ui/open-settings': { params: Empty; result: Empty };
   /** Keeps a JSON value for this view's tab, which the host gives back in
    *  `hearthscale/widgetState`; it never reaches a model. The value takes
    *  at most 65,536 UTF-16 code units as JSON text. */

@@ -72,6 +72,24 @@ app.onhostcontextchanged = (changed) => {
 Apps without declared settings have no settings host context, and backend
 `get()` rejects.
 
+## Open your app's settings page {#open}
+
+Your app's page in **Settings → Apps** shows its settings, its models, its
+triggers and its permission level. To send the user there from a view, call
+`hearthscale/ui/open-settings` on a click, with the `call` helper from
+[Connect to Hearthscale](/docs/developers/views#connect):
+
+```javascript title="views/main.js"
+document.querySelector('.settings').addEventListener('click', () => {
+  void call('hearthscale/ui/open-settings');
+});
+```
+
+Settings opens in the window at your app's page, as it does when the user
+opens it. The request takes no params and opens only your app's page; a
+request with params is refused. It needs no `uses` entry, and it is refused
+without a recent click or key press inside the view.
+
 ## Add your app's items to the @ list {#mentions}
 
 ```json title="app.json"

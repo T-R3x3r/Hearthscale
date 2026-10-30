@@ -94,9 +94,15 @@ No `uses` entry is needed; placement restrictions apply.
 | `hearthscale/ui/set-tab`          | `{ title?, icon? }`                                   | `{}`                      |
 | `hearthscale/ui/open-modal`       | `{ surface, input? }`. Click.                         | `{}`                      |
 | `hearthscale/ui/close-modal`      | `{}`                                                  | `{}`                      |
+| `hearthscale/ui/open-settings`    | `{}`. Click.                                          | `{}`                      |
 | `hearthscale/ui/set-widget-state` | `{ state }`, at most 65,536 UTF-16 code units as JSON | `{}`                      |
 | `hearthscale/ui/select-files`     | `{ accept?, multiple? }`. Click.                      | `{ files: OpenedFile[] }` |
 | `hearthscale/ui/upload-file`      | `{ name, mediaType, blob }`, `blob` a `Blob`          | `{ asset }`               |
+
+`hearthscale/ui/open-settings` opens Settings at your app's own page under
+**Apps**, in the window. A request with params is refused, so it opens no
+other app's page. See
+[Open your app's settings page](/docs/developers/apps/settings#open).
 
 Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and
 `hearthscale/ui/slot-session` (`{ id, session }`; `null` for a new conversation).

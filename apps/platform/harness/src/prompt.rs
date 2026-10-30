@@ -284,10 +284,28 @@ pub fn turn_block(facts: &[String]) -> String {
     let mut block = vec!["turn"];
     block.extend(facts.iter().map(String::as_str));
     format!(
-        "\n\n<turn nonce=\"{}\">\n{}\n</turn>",
+        "\n\n<turn nonce=\"{}\">\n{}\n{TURN_CLOSE}",
         nonce(&block),
         facts.join("\n")
     )
+}
+
+/// The tag that ends a turn block.
+const TURN_CLOSE: &str = "</turn>";
+
+/// An answer without the wrapper of its turn's block that a model copied
+/// around it: the block's own opening tag, nonce and all, at the start of
+/// the answer, and after it `</turn>` at the end. An answer that does not
+/// start with that tag stays as it is.
+pub fn unwrapped<'a>(answer: &'a str, block: &str) -> &'a str {
+    let Some(opening) = js::trim_start(block).lines().next() else {
+        return answer;
+    };
+    let Some(inner) = js::trim_start(answer).strip_prefix(opening) else {
+        return answer;
+    };
+    let inner = js::trim(inner);
+    inner.strip_suffix(TURN_CLOSE).map_or(inner, js::trim_end)
 }
 
 /// The date fact, as the block carries it: the day and its weekday where

@@ -214,6 +214,8 @@ export interface ViewSource {
   /** Opens a web address or a `hearthscale:` link a view links to; `from`
    *  is the view's app. */
   openLink(url: string, from: string): void;
+  /** Opens Settings at the page of the view's app. */
+  openSettings(app: string): void;
   /** The address a model's publisher picture loads from, followed by the
    *  Server's id, `/` and the publisher. */
   publishers: string;
@@ -625,13 +627,14 @@ function downloadOf(content: unknown): ViewDownload {
  * through the source the shell fills. The view sees the tool's input and
  * result, the tools of its app that its views may call, the resources the
  * platform lets it read, and what its chips hold; it pushes context, sends
- * or drafts a message, saves a file, opens an `https:` page or a
- * `hearthscale:` link, names its tab, and calls the extensions its app
- * names in `uses`. A call
+ * or drafts a message, saves a file, opens an `https:` page, a
+ * `hearthscale:` link or its app's page in Settings, names its tab, and
+ * calls the extensions its app names in `uses`. A call
  * that changes something or reaches out, a message that is sent, a file
- * that is saved, a `hearthscale:` link and an extension call that sends,
- * deletes, opens, reads Hugging Face or installs a model need a click
- * inside the view, which the proxy reports from its own user activation.
+ * that is saved, a `hearthscale:` link, Settings and an extension call
+ * that sends, deletes, opens, reads Hugging Face or installs a model need
+ * a click inside the view, which the proxy reports from its own user
+ * activation.
  * A view that renders a result shows the host's bar over it under its
  * result and in a modal; the view and the
  * bar's presses ask its display host to move it into a tab of its own or
@@ -961,8 +964,8 @@ export function ViewFrame({
       );
     // Every request the SDK has no handler of its own for: a saved file,
     // whose embedded resource may hold a `Blob` the SDK's schema does not
-    // take, the slots, the focus and the name of the tab, modals, picked
-    // and uploaded files, saved state, the watches and writes of
+    // take, the slots, the focus and the name of the tab, modals, Settings,
+    // picked and uploaded files, saved state, the watches and writes of
     // resources, the tab's web page and the `hearthscale/*` extensions.
     protocolOf(bridge).fallbackRequestHandler = async (request) => {
       const params = (request.params ?? {}) as Record<string, unknown>;
@@ -1025,6 +1028,14 @@ export function ViewFrame({
           if (!latest.current.modal?.close) throw new Error('this view is in no modal');
           latest.current.modal.close();
           return {};
+        case 'hearthscale/ui/open-settings': {
+          const { _meta: meta, ...named } = params;
+          if (Object.keys(named).length > 0)
+            throw new Error("the request takes no params: Settings opens at the view's own app");
+          if (!clicked(meta)) throw new Error('Settings opens on a click inside the view');
+          live.openSettings(target.app);
+          return {};
+        }
         case 'hearthscale/ui/select-files': {
           if (!clicked(params._meta))
             throw new Error('the picker opens on a click inside the view');

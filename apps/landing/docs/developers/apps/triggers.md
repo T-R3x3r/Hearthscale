@@ -156,7 +156,8 @@ app's hotkey holds them; then `takenBy` names that app.
 each time the keys of any of your app's hotkeys move, while the backend
 runs. A stopped backend hears no change, so the view reads the keys again
 each time it opens. The user records keys on the app's page in
-**Settings → Apps**, under the app's triggers.
+**Settings → Apps**, under the app's triggers. A view opens that page with
+[`hearthscale/ui/open-settings`](/docs/developers/apps/settings#open).
 
 ### Programs, devices and the computer {#events}
 

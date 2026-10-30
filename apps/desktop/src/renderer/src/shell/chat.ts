@@ -133,8 +133,8 @@ export function useChat({
       appIcon: async (app) => {
         const record = chatLive.current.apps.find((a) => a.id === app);
         const icon = record?.manifest.icon;
-        if (!record || !icon) return null;
-        return appPicture(app, record.manifest.version, perScheme(icon)[chatLive.current.scheme]);
+        if (!record?.content || !icon) return null;
+        return appPicture(app, record.content, perScheme(icon)[chatLive.current.scheme]);
       },
       fileIcon: (path) => window.hearthscale.files.icon(path),
       modelLabel: (card) =>

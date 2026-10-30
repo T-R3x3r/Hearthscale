@@ -3239,6 +3239,13 @@ export interface AppRecord {
    */
   revision: string;
   /**
+   * A stamp of the files the package runs and serves, its manifest, its
+   * backend, its views, its assets and its icons, by their sizes and
+   * times: it moves whenever one of them changes. Null while the folder
+   * does not read.
+   */
+  content: string | null;
+  /**
    * Whether the folder is a developer's dev-link, and where it is.
    */
   dev: boolean;

@@ -265,13 +265,20 @@ interface Talk {
   move(session: string): void;
 }
 
+/** The chat of the slots the layer drew last, null where they hold none,
+ *  and the view's placement it drew them from. */
+interface Drawn {
+  placement: HostSlot[];
+  chat: Talk | null;
+}
+
 /** The parts the shell draws over one view's slots: over the view, but for
  *  the chats and the composers while the view covers them. */
 function SlotLayer({
   tab,
   app,
   instance,
-  slots,
+  placement,
   animate,
   tell,
   layer,
@@ -282,14 +289,19 @@ function SlotLayer({
   /** The view's instance, which names it in the chips it aims at its
    *  slots; null before its document starts. */
   instance: string | null;
-  slots: PartSlot[];
+  /** The slots the view placed, the web page's among them. */
+  placement: HostSlot[];
   /** Whether the parts glide to the places of the last report. */
   animate: boolean;
   tell: (note: HostSlotNotification) => void;
   layer: RefObject<HTMLDivElement | null>;
-  talk: RefObject<Talk | null>;
+  talk: RefObject<Drawn>;
 }) {
   const { asks, workspace, sessions } = useShell();
+  const slots = useMemo(
+    () => placement.filter((s): s is PartSlot => s.kind !== 'web'),
+    [placement],
+  );
   const [box, setBox] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const el = layer.current;
@@ -379,14 +391,17 @@ function SlotLayer({
   const shownWords = shown.join(' ');
   const docks = drawn.some((slot) => slot.kind !== 'terminal' && slot.kind !== 'model');
   const talking = drawn.find((slot) => slot.kind === 'chat' || slot.kind === 'composer');
-  talk.current = talking
-    ? {
-        session: sessionOf(talking),
-        ...(talking.project && { project: talking.project }),
-        slot: talking.id,
-        move: (session) => moveTo(talking, session),
-      }
-    : null;
+  talk.current = {
+    placement,
+    chat: talking
+      ? {
+          session: sessionOf(talking),
+          ...(talking.project && { project: talking.project }),
+          slot: talking.id,
+          move: (session) => moveTo(talking, session),
+        }
+      : null,
+  };
   useEffect(() => {
     asks.reportPage(tab, { app: app.id, sessions: shown, docks });
   }, [tab, app.id, shownWords, docks]);
@@ -509,6 +524,9 @@ export function ViewTab({
 }) {
   const { panels, memory, workspace, modals } = useShell();
   const [slots, setSlots] = useState<HostSlot[]>([]);
+  /** The slots the view placed last, which `slots` holds from the next
+   *  draw on. */
+  const placed = useRef(slots);
   const [instance, setInstance] = useState<string | null>(null);
   const [animate, setAnimate] = useState(false);
   const [covered, setCovered] = useState(false);
@@ -520,16 +538,29 @@ export function ViewTab({
   const page = useTabPage({ tab, app, surface, tell, history });
   const pageRef = useRef(page);
   pageRef.current = page;
-  const talk = useRef<Talk | null>(null);
+  const talk = useRef<Drawn>({ placement: slots, chat: null });
+  /** What waits for the layer to draw the slots the view placed last. */
+  const drawing = useRef<(() => void)[]>([]);
+  useLayoutEffect(() => {
+    for (const done of drawing.current.splice(0)) done();
+  }, [slots]);
+  /** The chat of the slots the view placed last, once the layer has drawn
+   *  them; `hearthscale/ui/slots` answers the view before the draw. */
+  const drawnChat = async (): Promise<Talk | null> => {
+    while (talk.current.placement !== placed.current) {
+      await new Promise<void>((done) => drawing.current.push(done));
+    }
+    return talk.current.chat;
+  };
   const live = useRef({ tab, app, memory, workspace, views: panels.views });
   live.current = { tab, app, memory, workspace, views: panels.views };
-  /** A message of the view: drafted in the composer of its slot's
-   *  conversation, else of the conversation on screen; sent, on a click
-   *  in the view, to its slot's conversation, or to a new one of its app
-   *  that the slot then shows. */
+  /** A message of the view, once the slots it placed last are drawn:
+   *  drafted in the composer of its slot's conversation, else of the
+   *  conversation on screen; sent, on a click in the view, to its slot's
+   *  conversation, or to a new one of its app that the slot then shows. */
   const message = async (instance: string, said: ViewMessage) => {
+    const chat = await drawnChat();
     const { app: record, memory: kept, views } = live.current;
-    const chat = talk.current;
     if (said.send === false) {
       const answer = await client.views.message(instance, said);
       const draft = 'draft' in answer ? answer.draft : '';
@@ -558,7 +589,10 @@ export function ViewTab({
     () => ({
       place: (next, glide) => {
         setAnimate(glide);
-        setSlots((held) => (JSON.stringify(held) === JSON.stringify(next) ? held : next));
+        if (JSON.stringify(placed.current) !== JSON.stringify(next)) {
+          placed.current = next;
+          setSlots(next);
+        }
         pageRef.current.tellState();
       },
       cover: setCovered,
@@ -610,7 +644,7 @@ export function ViewTab({
         tab={tab}
         app={app}
         instance={instance}
-        slots={slots.filter((s): s is PartSlot => s.kind !== 'web')}
+        placement={slots}
         animate={animate}
         tell={tell}
         layer={layer}

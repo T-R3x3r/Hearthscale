@@ -23,6 +23,7 @@ use ports::contract::session::{
 use ports::sessions::AppendOptions;
 
 use crate::Harness;
+use crate::prompt::unwrapped;
 use crate::turn::ActiveTurn;
 
 /// A turn the harness continues once the platform serves, on the session
@@ -102,11 +103,14 @@ impl Harness {
             return Ok(Recovered::Nothing);
         };
         let origin = started.origin;
-        let (model, provider) = match &started.body {
+        let (model, provider, block) = match &started.body {
             EntryBody::TurnStarted {
-                model, provider, ..
-            } => (model.clone(), provider.clone()),
-            _ => (String::new(), String::new()),
+                model,
+                provider,
+                block,
+                ..
+            } => (model.clone(), provider.clone(), block.clone()),
+            _ => (String::new(), String::new(), None),
         };
         let append = |body: EntryBody, fsync: bool| {
             sessions
@@ -309,6 +313,10 @@ impl Harness {
             .filter(|reply| reply.turn == turn)
             .map(|reply| reply.text)
             .unwrap_or_default();
+        let kept = block
+            .as_ref()
+            .map_or(kept.as_str(), |block| unwrapped(&kept, &block.text))
+            .to_string();
         append(
             EntryBody::AgentMessage {
                 parent: leaf()?,

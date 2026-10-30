@@ -61,7 +61,7 @@ use crate::compaction::{
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
 use crate::projection::{FoldMark, in_view};
-use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, sha256, turn_block};
+use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, sha256, turn_block, unwrapped};
 use crate::recovery::Resumed;
 use crate::roots::{file_root, folder_root, project_root, resolved, root_words, writable_holder};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
@@ -2199,6 +2199,20 @@ impl Harness {
         let block = started_by
             .filter(|_| !block.is_empty())
             .map(|after| TurnBlock { after, text: block });
+        // The block of this turn, whose wrapper a model may copy around its
+        // answer: the one this start records, or for a turn it resumes, the
+        // one recorded when that turn began.
+        let wrapper = match &resume {
+            None => block.as_ref().map(|b| b.text.clone()),
+            Some(resumed) => state.entries.iter().find_map(|e| match &e.body {
+                EntryBody::TurnStarted {
+                    turn,
+                    block: Some(b),
+                    ..
+                } if turn == resumed => Some(b.text.clone()),
+                _ => None,
+            }),
+        };
         let mut batch: Option<Vec<Pending>> = None;
         match &resume {
             None => {
@@ -2455,10 +2469,13 @@ impl Harness {
                         arguments: c.arguments.clone(),
                     })
                     .collect();
+                let answer = wrapper.as_deref().map_or(outcome.text.as_str(), |block| {
+                    unwrapped(&outcome.text, block)
+                });
                 let mut parts = Vec::new();
                 let reasoned = !js::trim(&outcome.reasoning).is_empty();
                 if reasoned
-                    && outcome.text.is_empty()
+                    && answer.is_empty()
                     && tool_calls.is_empty()
                     && matches!(outcome.stop, AgentStop::EndTurn | AgentStop::Length)
                 {
@@ -2475,9 +2492,9 @@ impl Harness {
                             text: outcome.reasoning.clone(),
                         });
                     }
-                    if !outcome.text.is_empty() {
+                    if !answer.is_empty() {
                         parts.push(AgentPart::Text {
-                            text: outcome.text.clone(),
+                            text: answer.to_string(),
                             reasoning: None,
                         });
                     }

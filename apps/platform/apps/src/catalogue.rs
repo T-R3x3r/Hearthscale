@@ -371,6 +371,7 @@ impl Catalogue {
             available: held.error.is_none() && unavailable.is_none(),
             reason,
             revision: revision_of(held),
+            content: held.signature.as_ref().map(|s| s.code.clone()),
             dev: held.dev.is_some(),
             dev_path: held.dev.as_ref().map(|d| d.path.clone()),
             attached_to,

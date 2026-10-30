@@ -289,8 +289,8 @@ function useDeviceLibrary(read: boolean): {
 }
 
 /** A picture out of an app's own package, in the card's picture band. */
-function AppPicture({ app, version, name }: { app: string; version: string; name: string }) {
-  const src = useAppPicture(app, version, name);
+function AppPicture({ app, content, name }: { app: string; content: string | null; name: string }) {
+  const src = useAppPicture(app, content, name);
   return src ? (
     <img
       src={src}
@@ -396,7 +396,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
 
   const cards: WalkthroughCard[] = intro.cards.map((card, at) => ({
     ...(card.image && {
-      image: <AppPicture app={id} version={app.manifest.version} name={card.image} />,
+      image: <AppPicture app={id} content={app.content} name={card.image} />,
     }),
     title: card.title,
     ...(card.text && { text: card.text }),

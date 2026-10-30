@@ -15,7 +15,7 @@ function roleOf(app: AppRecord) {
 export function AppMark({ app, size }: { app: AppRecord; size: number }) {
   const scheme = useScheme();
   const icon = app.manifest.icon;
-  const src = useAppPicture(app.id, app.manifest.version, icon ? perScheme(icon)[scheme] : null);
+  const src = useAppPicture(app.id, app.content, icon ? perScheme(icon)[scheme] : null);
   return <AppIcon src={src} size={size} role={roleOf(app)} />;
 }
 
@@ -30,7 +30,7 @@ export function SurfaceMark({
 }) {
   const scheme = useScheme();
   const icon = app.manifest.surfaces?.find((s) => s.id === surface)?.icon;
-  const src = useAppPicture(app.id, app.manifest.version, icon ? perScheme(icon)[scheme] : null);
+  const src = useAppPicture(app.id, app.content, icon ? perScheme(icon)[scheme] : null);
   return icon ? (
     <AppIcon src={src} size={size} role={roleOf(app)} />
   ) : (

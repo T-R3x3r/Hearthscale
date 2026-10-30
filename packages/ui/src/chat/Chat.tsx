@@ -229,7 +229,7 @@ function heldRowsOf(list: HTMLElement, selection: Selection, rows: TimelineRow[]
 
 /** @category Chat */
 export function Chat(props: ChatProps) {
-  const { sessionId, source, records } = props;
+  const { sessionId, source, records, layout } = props;
   const [path, setPath] = useState<Entry[]>([]);
   const [tree, setTree] = useState<Entry[]>([]);
   /** The session whose entries `path` and `tree` hold. */
@@ -886,7 +886,9 @@ export function Chat(props: ChatProps) {
   // Late content, a picture arriving or a view growing, moves the end, and
   // so does a viewport that grows or shrinks. A viewport that a split or a
   // resize changes keeps an end that showed in view: an anchored prompt
-  // whose rows fitted lets go of its place and follows the end.
+  // whose rows fitted lets go of its place and follows the end. This
+  // effect and the two after it bind to the elements of the layout on
+  // screen, and bind again to the new ones when the layout changes.
   useEffect(() => {
     const content = contentRef.current;
     const vp = viewportRef.current;
@@ -901,7 +903,7 @@ export function Chat(props: ChatProps) {
     observer.observe(content);
     observer.observe(vp);
     return () => observer.disconnect();
-  }, [place, restored]);
+  }, [place, restored, layout]);
 
   // The room under the last row is the composer's height, which grows with
   // its drawers, a docked card and a longer draft.
@@ -916,7 +918,7 @@ export function Chat(props: ChatProps) {
     });
     observer.observe(box);
     return () => observer.disconnect();
-  }, [place, restored]);
+  }, [place, restored, layout]);
 
   // Following stops only on a gesture that moves the view away from the
   // end: a wheel up in the transcript itself, a press on its scroll bar,
@@ -966,7 +968,7 @@ export function Chat(props: ChatProps) {
       vp.removeEventListener('keydown', onKey);
       vp.removeEventListener('scroll', onScroll);
     };
-  }, [saveRecord, restored]);
+  }, [saveRecord, restored, layout]);
   const openRef = useRef(open);
   openRef.current = open;
 
@@ -1351,7 +1353,7 @@ export function Chat(props: ChatProps) {
 
   // Alone, or over an empty transcript it covers, the composer shows the
   // failure on its shelf, where the transcript would show it otherwise.
-  const failureOnShelf = props.layout === 'composer' || empty;
+  const failureOnShelf = layout === 'composer' || empty;
   const refusedHere = [
     ...(props.levelRefused ? [props.levelRefused] : []),
     ...(failureOnShelf && failure ? [failure] : []),
@@ -1397,7 +1399,7 @@ export function Chat(props: ChatProps) {
     <Lightbox items={lightbox.items} start={lightbox.start} onClose={() => setLightbox(null)} />
   );
 
-  if (props.layout === 'composer') {
+  if (layout === 'composer') {
     return (
       <ChatRuntimeContext.Provider value={runtime}>
         <div className="hs-chat" data-layout="composer">

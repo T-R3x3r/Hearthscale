@@ -34,6 +34,7 @@ import {
 import { writeComposer } from './records.ts';
 import { useRegion } from './region.ts';
 import type { SessionsState } from './sessions.tsx';
+import { appPage } from './settings/corePages.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
 import type { TicketsState } from './rooms.tsx';
 import { viewExtensions } from './view-extensions.ts';
@@ -477,8 +478,9 @@ export function usePanels({
   // A result's view, and a view surface in a tab, is hosted on this
   // window's attachment: the document from the daemon, an instance per
   // hosted result or tab, its app's tools on a click inside, its context
-  // as chips of this window, its app's settings, its messages, a draft in
-  // the composer, the files it hands over to save, and its extensions.
+  // as chips of this window, its app's settings and their page, its
+  // messages, a draft in the composer, the files it hands over to save,
+  // and its extensions.
   const views = useMemo<ViewSource>(
     () => ({
       proxyUrl: viewProxyUrl,
@@ -524,6 +526,7 @@ export function usePanels({
         (await sendOver<DownloadEnd>({ type: 'hs:view:download', name: file.name }, file.blob))
           .saved,
       openLink: (url, from) => chatLive.current.openLink(url, from),
+      openSettings: (app) => chatLive.current.openSettings(appPage(app)),
       publishers: daemonUrl ? `${daemonUrl}${PUBLISHERS_PATH}` : '',
       extensions,
       appearance: viewAppearance,
