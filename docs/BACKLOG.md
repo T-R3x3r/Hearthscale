@@ -99,6 +99,21 @@ person's decision or on a step outside the repository.
   turn is written beside the log, with a sync, while the harness holds the
   guard of every conversation's turn; a lock for each conversation would
   let the others go on.
+- **The companions of a FLUX.2 repository in the Server's listing.** The
+  Server's listing of `leejet/FLUX.2-klein-4B-GGUF` gives the `vae` and
+  `llm` roles no files to choose, so the Server window's Explore and an app
+  cannot learn which files to install with the model; an app names them in
+  its introduction card's `download`.
+- **A library row's source.** A library row names no repository or file,
+  so an introduction card offers Download for a Hugging Face file the
+  Server already holds; the press installs nothing new.
+- **The labels of Hugging Face installs.** A model installed from Hugging
+  Face takes its label from the repository's name in lower case ("sd
+  turbo", "stable diffusion v1 5"), and a picker lists a catalogue card
+  beside an installed copy of the same model.
+- **The progress of a long chat request.** A completion that waits behind
+  other work, or runs long on a model half on the CPU, gives the app no
+  queue position and no progress to show.
 
 ## The release
 
@@ -281,6 +296,23 @@ person's decision or on a step outside the repository.
   `LiveTerminal` and others) are not in the map, and the remote design
   project is behind the tree; the upload needs an interactive
   `/design-login`.
+- **Tab into a model slot's picker.** The picker of a `model` slot lives in
+  the shell's layer over the view, so Tab from the view's controls skips it.
+- **A narrow composer's menus.** In a narrow chat slot the composer cuts
+  its model menus ("Q…", "2 mor…") instead of folding them into one.
+- **A model slot's picker at the row's height.** The picker draws 26 px
+  high in a `model` slot, while an app's row of controls is `--h-ctl`.
+- **Brush and expand marks for introduction rows.** The transcript icons
+  an introduction row names have no brush and no expand mark.
+- **A multiline field in the kit.** The kit has no multiline text field, so
+  an app uses a raw `textarea` that shows the browser's resize grip.
+- **Words written for the model on an app's settings page.** Settings ›
+  Apps shows the descriptions of an app's tools and skills written for the
+  model, and a transcription model by its file name ("sherpa onnx whisper
+  tiny.en tiny.en encoder.int8").
+- **Generated conversation titles.** A generated title is in title case
+  ("Drums Volume"), and a rail tab takes the title of its chat slot's
+  conversation unless the view names the tab.
 
 ## Code and tooling
 
@@ -293,6 +325,8 @@ person's decision or on a step outside the repository.
 - **The Windows sandbox without a helper executable.** The fence starts
   every fenced command through `srt-win.exe`; the platform calls the system
   itself in its place, and no copy of the helper is placed.
+- **mermaid in the app UI kit.** `npm audit` reports three low findings
+  from the `mermaid` that `@hearthscale/app-ui` depends on.
 
 ## Site, documentation and Marketplace
 
@@ -342,6 +376,20 @@ person's decision or on a step outside the repository.
 - **Small labels in the interface face.** A changed file's line counts and
   a code block's language label stand in the mono face; whether they move
   to the interface face is a change of look.
+- **The approval card of an app's tool.** The card shows the tool's raw
+  input (ids, "volume: 0.9") and names the app twice; a title and a plain
+  summary, with the raw input behind a disclosure, change what the person
+  approves.
+- **Selection and hover in the light scheme.** `--selection` equals `--hov`
+  in the light scheme, so a selected row or a pressed toggle looks like a
+  hovered one; telling them apart is a change of look.
+- **The empty chat's heading and placeholder.** The empty chat's headings
+  are questions ("What's on your mind?") and change between slots, and the
+  composer's placeholder is an instruction.
+- **An introduction card that follows its content.** The card has a fixed
+  height and a 2:1 picture box, so a text-only card leaves up to 351 px
+  blank, a wider picture shows bands, and three rows under a picture run
+  past the buttons; a card that follows its content is a change of look.
 - **Hearthscale over the data root of 0.1.0.** The platform refuses the
   folder, and the client shows the reason and closes at every start until
   the person moves or deletes the folder by hand; whether the client moves
