@@ -246,13 +246,25 @@ with **Show introduction** in the app's settings. To word the cards, see
 | `version` | Required. A positive integer. Increase it to show the cards again.                       |
 | `cards`   | Required. One or more cards, in the order they show. Each card accepts the fields below. |
 
-| Card field | Value                                                                                                                                                                                                                             |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`    | Required. The card's heading.                                                                                                                                                                                                     |
-| `text`     | A paragraph under the heading.                                                                                                                                                                                                    |
-| `image`    | A picture from your package: `icon.svg`, `icon.png` or a file under `assets/`. If the package does not hold the file, the build stops.                                                                                            |
-| `rows`     | Rows with three required fields, `{ icon, title, text }`, where `icon` is one of the [transcript icons](#chat-icons).                                                                                                             |
-| `download` | A model the user can download from the card, by the id this computer's Server lists it under, such as `hearthscale/qwen3-4b`. If the Server does not offer it, the card shows "This computer's engine does not offer this model." |
+| Card field | Value                                                                                                                                                                                                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`    | Required. The card's heading.                                                                                                                                                                                                                                                                                                                          |
+| `text`     | A paragraph under the heading.                                                                                                                                                                                                                                                                                                                         |
+| `image`    | A picture from your package: `icon.svg`, `icon.png` or a file under `assets/`. If the package does not hold the file, the build stops.                                                                                                                                                                                                                 |
+| `rows`     | Rows with three required fields, `{ icon, title, text }`, where `icon` is one of the [transcript icons](#chat-icons).                                                                                                                                                                                                                                  |
+| `download` | A model the user can download from the card: the id this computer's Server lists it under, such as `hearthscale/qwen3-4b`, or a Hugging Face file. As [every model installed for your app](/docs/developers/apps/models#effective), it becomes the app's model of its kind once ready, if `models` or your agent names that kind and the app has none. |
+
+If the Server does not offer a model by its id, the card shows "This
+computer's engine does not offer this model." A Hugging Face file takes the
+fields [`ctx.models.install`](/docs/developers/apps/models#install) takes for
+one, without `server`. It installs on this computer's Server for your app when
+the user clicks **Download** on the card, with no other card, and the card
+shows its progress. If the Server cannot install the file, the card shows the
+Server's reason.
+
+```json title="app.json"
+"download": { "kind": "image", "repo": "<owner>/<name>", "file": "<file>.gguf" }
+```
 
 ## Transcript icons {#chat-icons}
 

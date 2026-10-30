@@ -1,13 +1,13 @@
 /**
  * The values and words of the session API beside its types, which
  * `platform.ts` holds: the API major, the bound on a daemon's close, the
- * names of the permission levels, and the words a surface shows for a
- * load, a read and the bypass warning.
+ * names of the permission levels, the words a surface shows for a load, a
+ * read and the bypass warning, and the Discover task of a kind of model.
  *
  * This file stays free of Node imports: browser renderers import it
  * directly.
  */
-import type { Entry, PermissionLevel } from './platform.ts';
+import type { DiscoverTask, Entry, ModelKind, PermissionLevel } from './platform.ts';
 
 /** The session API major. */
 export const PLATFORM_API = 3;
@@ -46,6 +46,31 @@ export function bypassWarning(app: string): { title: string; body: string } {
     title: `Bypass all permissions for ${app}?`,
     body: `${app}'s agent runs every command, and its backend every program, with no sandbox and no checks. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it. Use this only with an app and a model you trust.`,
   };
+}
+
+/** The Discover task that lists models of a kind: a kind whose word is a
+ *  task's is that task, and `chat`, `utility` and `vision` are `text`;
+ *  null for a kind no task lists, such as `upscale` or a kind a runtime
+ *  adds. */
+export function discoverTask(kind: ModelKind): DiscoverTask | null {
+  switch (kind) {
+    case 'chat':
+    case 'utility':
+    case 'vision':
+    case 'text':
+      return 'text';
+    case 'image':
+    case 'transcription':
+    case 'diarization':
+    case 'separation':
+    case 'speech':
+    case 'music':
+    case 'embedding':
+    case 'rerank':
+      return kind;
+    default:
+      return null;
+  }
 }
 
 /** Whether an entry is a node of the branch tree. */

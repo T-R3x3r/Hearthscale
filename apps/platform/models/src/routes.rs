@@ -335,7 +335,10 @@ async fn set_app_card(
         return refused(ErrorCode::Invalid, "card is an id or null");
     };
     match models.registry.set_app_card(&app, &model, card) {
-        Ok(apps) => Json(apps).into_response(),
+        Ok(apps) => {
+            models.registry.tell_chosen(&app, &model);
+            Json(apps).into_response()
+        }
         Err(error) => unchanged(&models, &method, &uri, error),
     }
 }

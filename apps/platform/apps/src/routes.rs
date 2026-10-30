@@ -360,30 +360,47 @@ async fn pick_device(
     Json(DevicePicked { device }).into_response()
 }
 
-/// A model a view of the app asks to install, after the window that frames
-/// it saw a press inside it, on the card at every level a backend's ask
-/// raises: a card a Hearthscale Server lists, or a file of a Hugging Face
-/// repository. Only a view of the app asks here. The answer is the card
-/// the model installs as, or null where the person declined. The install
-/// runs on a task of its own: a window that stops waiting closes the card,
-/// and the task still drops the plan the Server prepared.
+/// A model to install for the app: a card a Hearthscale Server lists, or a
+/// file of a Hugging Face repository. A view of the app asks, after the
+/// window that frames it saw a press inside it, on the card at every level
+/// a backend's ask raises, and the answer is the card the model installs
+/// as, or null where the person declined. The window's own call is the
+/// person's press in the window, so it installs with no card, and a model
+/// that is there or on its way answers its card. A model installed either
+/// way becomes the app's model of its kind once ready, where the app has
+/// none. The install runs on a task of its own: a window that stops
+/// waiting closes the card, and the task still drops the plan the Server
+/// prepared.
 async fn install_model(
     State(apps): State<Shared>,
     Extension(caller): Extension<Caller>,
     Path(Named { id }): Path<Named>,
     body: Bytes,
 ) -> Response {
-    if !caller.view.as_ref().is_some_and(|view| view.app == id) {
-        return refused(
-            ErrorCode::Scope,
-            "only a view of the app asks to install a model for it",
-        );
+    if let Err(no) = caller.own_app(&id) {
+        return no.into_response();
+    }
+    if apps.catalogue.record(&id).is_none() {
+        return not_found(&id);
     }
     let request: ModelInstall = match serde_json::from_slice(&body) {
         Ok(request) => request,
         Err(e) => return refused(ErrorCode::Invalid, e.to_string()),
     };
     let artifact = apps.market.listed_archive(&id);
+    if caller.view.is_none() {
+        let installer = apps.models.clone();
+        let installing = tokio::spawn(async move {
+            installer
+                .install_pressed(&id, &request.target, artifact)
+                .await
+        });
+        return match installing.await {
+            Ok(Ok(card)) => Json(ModelInstalled { card: Some(card) }).into_response(),
+            Ok(Err(words)) => refused(ErrorCode::Refused, words),
+            Err(e) => fault(e),
+        };
+    }
     let signal = CancellationToken::new();
     let _closes = signal.clone().drop_guard();
     let asks = apps.asks.clone();

@@ -82,9 +82,9 @@ export function useComposer({
     levelRefused?.app === app && levelRefused.session === session ? levelRefused.words : undefined;
 
   /** The models a chat of an app on one of its conversations runs, one
-   *  entry per kind: its agent's, and each kind its manifest names. The
-   *  agent's kind reads the conversation, or the new one's own pick kept
-   *  under `key`; every other kind reads the app's own. */
+   *  entry per kind: its agent's first, then each kind its manifest
+   *  names. The agent's kind reads the conversation, or the new one's own
+   *  pick kept under `key`; every other kind reads the app's own. */
   const modelsOf = (app: AppRecord, session: string | null, key: string): ChatModels => {
     const agentKind = app.manifest.agent?.model.kind;
     const row = session ? rows.find((s) => s.id === session) : undefined;
@@ -126,13 +126,17 @@ export function useComposer({
     };
   };
 
-  /** The kinds of model an app runs: its agent's, and each kind its
-   *  manifest names. */
+  /** The kinds of model an app runs: its agent's first, whose picker sets
+   *  the conversation's model, then each kind its manifest names, in its
+   *  order. */
   const kindsOf = (app: AppRecord): ModelKind[] => {
-    const kinds = new Set<ModelKind>(Object.keys(app.manifest.models ?? {}) as ModelKind[]);
     const agentKind = app.manifest.agent?.model.kind;
-    if (agentKind) kinds.add(agentKind);
-    return [...kinds];
+    return [
+      ...new Set<ModelKind>([
+        ...(agentKind ? [agentKind] : []),
+        ...(Object.keys(app.manifest.models ?? {}) as ModelKind[]),
+      ]),
+    ];
   };
 
   /** The picker's entry of one kind of an app: the card `chosen` names, or

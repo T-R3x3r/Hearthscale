@@ -7,7 +7,8 @@
  * no Server, a search that is none or names draft weights, a repository
  * that is not `<owner>/<name>` and a target that is neither form; the same
  * refusals through a view's own routes, where an install answers only a
- * view of its app; and no card opened by any of them. The view routes
+ * view of its app; the window's own install, which asks nothing; and no
+ * card opened by any of them. The view routes
  * check no press themselves: the window that frames a view lets a Discover
  * or an install through only on a click inside it (`needsClick`). With a
  * Server that answers, `tests/server/09-app-installs` runs the rest.
@@ -40,7 +41,7 @@ const DISCOVER_PRESS =
 const INSTALL_PRESS =
   "capability.denied: a model is installed only inside a call a person's press started";
 const TARGET = '"target" is a card id, or { server, kind, repo, file, projector?, companions? }';
-const VIEW_ONLY = 'only a view of the app asks to install a model for it';
+const OWN_ONLY = 'a view reaches its own app only';
 const notRepository = (repo: string) =>
   `"${repo}" is not a Hugging Face repository, <owner>/<name>`;
 
@@ -265,8 +266,7 @@ test('a view reaches the Servers, their Discover and an install through its own 
     400,
     'invalid',
   );
-  await refused(view.client.apps.installModel('plain', HUB), 403, 'scope', VIEW_ONLY);
-  await refused(daemon.client.apps.installModel('installer', HUB), 403, 'scope', VIEW_ONLY);
+  await refused(view.client.apps.installModel('plain', HUB), 403, 'scope', OWN_ONLY);
 
   const plain = await hostView(daemon, 'plain');
   const unnamed = 'the app does not name "models" in "uses"';
@@ -278,5 +278,28 @@ test('a view reaches the Servers, their Discover and an install through its own 
     unnamed,
   );
   await refused(plain.client.apps.installModel('plain', HUB), 403, 'refused', unnamed);
+  assert.deepEqual(await daemon.client.asks.list(), [], 'no card opened');
+});
+
+test('the window’s own install for an app, the press of an introduction card, opens no card, and is refused in words for a Server that does not answer or is none, and for an app that is not there', async () => {
+  await refused(daemon.client.apps.installModel('installer', HUB), 403, 'refused', AWAY);
+  await refused(
+    daemon.client.apps.installModel('installer', { ...HUB, server: 'local-fake' }),
+    403,
+    'refused',
+    'no Hearthscale Server "local-fake"',
+  );
+  await refused(
+    daemon.client.apps.installModel('installer', 'local-fake/model-a'),
+    403,
+    'refused',
+    'model-a is served by Local Fake, which installs its models itself',
+  );
+  await refused(
+    daemon.client.apps.installModel('nobody', HUB),
+    404,
+    'not-found',
+    'no app "nobody"',
+  );
   assert.deepEqual(await daemon.client.asks.list(), [], 'no card opened');
 });

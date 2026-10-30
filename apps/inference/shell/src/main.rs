@@ -33,30 +33,48 @@ fn inference_token() -> Result<String, String> {
     hearthd::token::token().map_err(|e| e.to_string())
 }
 
-/// The model whose settings the window was last asked to show, until the
-/// dashboard takes it.
-struct ShownModel(Mutex<Option<String>>);
-
-/// The model named after `--model` among a launch's arguments.
-fn model_arg(args: &[String]) -> Option<String> {
-    let at = args.iter().position(|a| a == "--model")?;
-    args.get(at + 1).cloned()
+/// Where the window was asked to open: one model's settings, the Runtime
+/// page, or the Explore page at one Discover task.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Shown {
+    Model(String),
+    Runtime,
+    Explore(String),
 }
 
-/// Hands the dashboard the model a launch asked it to show, once.
+/// What the window was last asked to show, until the dashboard takes it.
+struct ShownTarget(Mutex<Option<Shown>>);
+
+/// What a launch's arguments ask the window to show: the model after
+/// `--model`, the task after `--explore`, or the Runtime page with
+/// `--runtime`.
+fn shown_arg(args: &[String]) -> Option<Shown> {
+    let after = |flag: &str| {
+        let at = args.iter().position(|a| a == flag)?;
+        args.get(at + 1).cloned()
+    };
+    after("--model")
+        .map(Shown::Model)
+        .or_else(|| after("--explore").map(Shown::Explore))
+        .or_else(|| {
+            args.iter()
+                .any(|a| a == "--runtime")
+                .then_some(Shown::Runtime)
+        })
+}
+
+/// Hands the dashboard what the window was last asked to show, once.
 #[tauri::command]
-fn take_shown_model(shown: tauri::State<ShownModel>) -> Option<String> {
+fn take_shown(shown: tauri::State<ShownTarget>) -> Option<Shown> {
     shown.0.lock().unwrap().take()
 }
 
-/// Whether the launch that started the window asked for the Runtime page
-/// with `--runtime`, until the dashboard takes it.
-struct ShownRuntime(Mutex<bool>);
-
-/// Hands the dashboard whether the launch asked for the Runtime page, once.
-#[tauri::command]
-fn take_shown_runtime(shown: tauri::State<ShownRuntime>) -> bool {
-    std::mem::take(&mut *shown.0.lock().unwrap())
+/// Shows the window at a target, and tells the dashboard to take it.
+fn show_at(app: &AppHandle, shown: Shown) {
+    *app.state::<ShownTarget>().0.lock().unwrap() = Some(shown);
+    let _ = app.emit("show", ());
+    show_window(app);
 }
 
 #[tauri::command]
@@ -86,24 +104,18 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let no_tray = args.iter().any(|a| a == "--no-tray");
     let show = args.iter().any(|a| a == "--show");
-    let shown = if show { model_arg(&args) } else { None };
-    let runtime = show && args.iter().any(|a| a == "--runtime");
+    let shown = if show { shown_arg(&args) } else { None };
     let start_stopped = args.iter().any(|a| a == "--start-stopped");
     let automatic = args.iter().any(|a| a == "--automatic");
 
     tauri::Builder::default()
-        .manage(ShownModel(Mutex::new(shown)))
-        .manage(ShownRuntime(Mutex::new(runtime)))
+        .manage(ShownTarget(Mutex::new(shown)))
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if argv.iter().any(|a| a == "--show") {
-                if let Some(model) = model_arg(&argv) {
-                    *app.state::<ShownModel>().0.lock().unwrap() = Some(model);
-                    let _ = app.emit("show-model", ());
+                match shown_arg(&argv) {
+                    Some(shown) => show_at(app, shown),
+                    None => show_window(app),
                 }
-                if argv.iter().any(|a| a == "--runtime") {
-                    let _ = app.emit("show-runtime", ());
-                }
-                show_window(app);
             }
             if argv.iter().any(|a| a == "--automatic") {
                 if let Some(host) = app.try_state::<Arc<lifecycle::Lifecycle>>() {
@@ -113,8 +125,7 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             inference_token,
-            take_shown_model,
-            take_shown_runtime,
+            take_shown,
             pick_model_file,
             lifecycle::server_status,
             lifecycle::start_server,
@@ -244,10 +255,7 @@ async fn answer_knocks(state: hearthd::state::SharedState) {
 fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     match event.id.as_ref() {
         "open" => show_window(app),
-        id if id.starts_with("runtime-update-") => {
-            show_window(app);
-            let _ = app.emit("show-runtime", ());
-        }
+        id if id.starts_with("runtime-update-") => show_at(app, Shown::Runtime),
         "quit" => {
             app.state::<Arc<lifecycle::Lifecycle>>().exit();
         }

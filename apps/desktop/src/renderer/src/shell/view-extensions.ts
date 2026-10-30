@@ -197,6 +197,11 @@ export function viewExtensions(
         case 'model.download':
           if (names('models')) tell('hearthscale/models/download', { download: event.download });
           return;
+        case 'model.chosen':
+          if (names('models') && event.app === view.app) {
+            tell('hearthscale/models/chosen', { kind: event.kind, chosen: event.chosen });
+          }
+          return;
         case 'peers.changed':
           if (names('peers') && event.room.app === view.app) {
             tell('hearthscale/peers/changed', { room: event.room });

@@ -1,6 +1,7 @@
 /**
  * Apps as the person and the developer manage them: the dev-link and its
- * `app.dev` card, the manifest refusals the daemon names, the list and
+ * `app.dev` card, the manifest refusals the daemon names, the two forms of
+ * an introduction card's download, the list and
  * one record, a folder found in the apps folder and its enable, disable
  * with the turns it ends, headless apps attached and detached, remove
  * with its leftovers and the connectors it detaches, an app's
@@ -367,6 +368,35 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
       manifest: { ...base, id: 'agents-alone', agents: { helper: agent } },
       message: 'app.json: "agents" needs a default "agent" beside it',
     },
+    {
+      folder: 'download-no-file',
+      manifest: {
+        ...base,
+        id: 'download-no-file',
+        onboarding: {
+          version: 1,
+          cards: [{ title: 'A model', download: { kind: 'image', repo: 'owner/name' } }],
+        },
+      },
+      message: 'app.json: "onboarding.cards.0.download" Invalid input',
+    },
+    {
+      folder: 'download-server',
+      manifest: {
+        ...base,
+        id: 'download-server',
+        onboarding: {
+          version: 1,
+          cards: [
+            {
+              title: 'A model',
+              download: { server: 'hearthd', kind: 'image', repo: 'owner/name', file: 'm.gguf' },
+            },
+          ],
+        },
+      },
+      message: 'app.json: "onboarding.cards.0.download" Invalid input',
+    },
   ];
   for (const { folder, manifest, message } of cases) {
     const dir = join(daemon.scratch, 'refused', folder);
@@ -422,6 +452,41 @@ test('a manifest that names a prompt file the folder lacks is refused at the lin
     false,
     'the app is not linked',
   );
+});
+
+test('an introduction card downloads a model this computer’s Server lists, by its id, or a file of a Hugging Face repository, and the record keeps both', async () => {
+  const onboarding = {
+    version: 1,
+    cards: [
+      { title: 'A model the Server lists', download: 'hearthscale/qwen3-4b' },
+      {
+        title: 'A file of Hugging Face',
+        download: {
+          kind: 'image',
+          repo: 'owner/name',
+          file: 'model-Q4_K.gguf',
+          projector: 'mmproj.gguf',
+          companions: [{ role: 'vae', repo: 'owner/vae', file: 'vae.safetensors' }],
+        },
+      },
+      { title: 'A file alone', download: { kind: 'chat', repo: 'owner/name', file: 'chat.gguf' } },
+    ],
+  };
+  await linkApp(
+    daemon,
+    await writeApp(
+      daemon,
+      {
+        id: 'introduced',
+        name: 'Introduced',
+        version: '1.0.0',
+        description: 'An app whose introduction downloads its models.',
+        onboarding,
+      },
+      {},
+    ),
+  );
+  assert.deepEqual((await daemon.client.apps.get('introduced')).manifest.onboarding, onboarding);
 });
 
 // ---- The catalogue -----------------------------------------------------------

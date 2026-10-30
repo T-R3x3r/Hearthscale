@@ -270,6 +270,31 @@ describe('music, pictures and stems', () => {
     const header = readWav(await takeOnce(done.id, 0));
     assert.ok(header.seconds > 0 && header.seconds <= 3.5, `${header.seconds} s of music`);
   });
+
+  test('a music clip longer than its model makes at once is refused in words before it queues', async () => {
+    const row = await server.row(cache.models.music);
+    const { seconds, audio } = (
+      row.jobs.music!.input as {
+        properties: Record<string, { maximum?: number; description?: string }>;
+      }
+    ).properties;
+    const longest = seconds!.maximum!;
+    const window = audio?.description?.match(/at most (\d+) seconds/)?.[1];
+    if (window) assert.equal(Math.floor(longest), Number(window), 'the length ends at the window');
+    const answer = await server.raw('POST', '/control/renders', {
+      kind: 'music',
+      model: cache.models.music,
+      input: { prompt: 'calm piano melody, 90 bpm', seconds: longest + 1 },
+      priority: 'interactive',
+    });
+    assert.equal(answer.status, 400);
+    const { code, message } = errorOf(answer);
+    assert.equal(code, 'invalid_request');
+    assert.ok(
+      message.startsWith(`The music job's input does not fit ${row.label}: /seconds: `),
+      message,
+    );
+  });
 });
 
 describe('jobs the Server cannot take', () => {

@@ -8,8 +8,10 @@
  * with `--start-stopped` too while Start Server automatically is off; a
  * Server that lists none leaves a plain rung; a health answer without
  * the list is an older Server, named on the rung, on its dot and on the
- * This device row of Settings, Providers; and a port that answers as
- * another program opens nothing on a press.
+ * This device row of Settings, Providers; Get more models in an app's
+ * model picker opens the window at its Explore page at the task of the
+ * picker's kind; and a port that answers as another program opens nothing
+ * on a press.
  *
  * The client starts the Server program from its resources tree,
  * `apps/desktop/resources/inference`. For this file a stub stands there:
@@ -41,6 +43,7 @@ import {
   visible,
   type Desktop,
 } from '../../lib/desktop.ts';
+import { linkApp, writeApp } from '../../lib/fixtures.ts';
 import { desktopDir, removeTree } from '../../lib/repo.ts';
 
 /** The Server program a development run of the client starts. */
@@ -266,6 +269,16 @@ before(async () => {
     runtimeUpdates: ['llama.cpp', 'nemo-speech'],
   };
   daemon = await startDaemon();
+  await linkApp(
+    daemon,
+    await writeApp(daemon, {
+      id: 'explorer',
+      name: 'Explorer',
+      version: '1.0.0',
+      description: 'An app that runs an image model.',
+      models: { image: { required: false } },
+    }),
+  );
   desktop = await launchDesktop({ dataRoot: daemon.dataRoot, engine });
 });
 
@@ -326,6 +339,25 @@ test('once the person has seen every new build, the rung is plain and opens the 
   await rungSays(page, 'Server');
   assert.deepEqual(await dots(page), { rung: 0, ladder: 0 });
   assert.deepEqual(await pressRung(page), ['--show']);
+});
+
+test('Get more models, last in an app’s model picker, opens the Server window at its Explore page at the task of the picker’s kind', async () => {
+  assert.ok(desktop);
+  const page = desktop.page;
+  await openSettings(page, 'Explorer');
+  const trigger = page.locator('[data-row="model-image"] .hs-model-trigger');
+  await visible(page, trigger, 'the picker of the app’s image model');
+  await trigger.click();
+  const more = page.locator('.hs-mitem', { hasText: 'Get more models' });
+  await visible(page, more, 'Get more models');
+  const before = (await starts()).length;
+  await more.click();
+  const start = await until(page, 'the press to start the Server program', async () => {
+    const now = await starts();
+    return now.length > before ? now : null;
+  });
+  assert.equal(start.length, before + 1, 'one press, one start');
+  assert.deepEqual(start.at(-1), ['--show', '--explore', 'image']);
 });
 
 test('a health answer without the list of new builds is an older Server, on the rung and in Settings', async () => {

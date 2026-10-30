@@ -785,7 +785,7 @@ async fn boot(
     sensors.set_backends(hosts.clone());
     triggers.start(hosts.clone());
     started.reactions = Some(react(
-        &events, &hosts, &catalogue, &store, &mcp, &index, &triggers,
+        &events, &hosts, &catalogue, &store, &mcp, &index, &triggers, &models,
     ));
     let ports = Ports {
         log: log.clone(),
@@ -1082,13 +1082,16 @@ fn enabled_apps(catalogue: &Catalogue) -> Vec<String> {
 /// becomes a service, or comes back, is started; a change of the set of
 /// enabled apps reaches every running backend; every move of a job
 /// reaches the backend of the app that owns it; a model download's
-/// progress and its end reach every running backend that names `models`;
-/// a conversation an app started tells that app when a turn of it ends; a
-/// change of a grant or an app brings the index's watches in line, and a
-/// change of a provider or a role indexes again what a new embedding card
-/// covers; a change of the triggers or the apps tells each backend whose
-/// hotkeys moved their keys now. The work runs on tasks of its own, because a store emits while
-/// it holds its lock.
+/// progress and its end reach every running backend that names `models`,
+/// and a change of an app's model of a kind reaches that app's backend
+/// where it names `models`; a conversation an app started tells that app
+/// when a turn of it ends; a change of a grant or an app brings the
+/// index's watches in line, and a change of a provider or a role indexes
+/// again what a new embedding card covers; a change of an app settles the
+/// models waiting to become an app's own; a change of the triggers or the
+/// apps tells each backend whose hotkeys moved their keys now. The work
+/// runs on tasks of its own, because a store emits while it holds its lock.
+#[allow(clippy::too_many_arguments)]
 fn react(
     events: &Arc<EventBus>,
     hosts: &Arc<Hosts>,
@@ -1097,6 +1100,7 @@ fn react(
     mcp: &Arc<Mcp>,
     index: &Arc<Index>,
     triggers: &Arc<Triggers>,
+    models: &Arc<Models>,
 ) -> Subscription {
     let index = index.clone();
     let triggers = triggers.clone();
@@ -1104,6 +1108,7 @@ fn react(
     let mcp = mcp.clone();
     let catalogue = catalogue.clone();
     let store = store.clone();
+    let models = models.clone();
     let enabled = Arc::new(Mutex::new(enabled_apps(&catalogue)));
     events.subscribe(move |event| match &**event {
         PlatformEvent::GrantChanged => {
@@ -1126,6 +1131,14 @@ fn react(
                 Uses::Models,
                 "models.download",
                 &json!({ "download": download }),
+            );
+        }
+        PlatformEvent::Models(ModelEvent::Chosen { app, kind, chosen }) => {
+            hosts.event_of_using(
+                app,
+                Uses::Models,
+                "models.chosen",
+                json!({ "kind": kind, "chosen": chosen }),
             );
         }
         PlatformEvent::SettingsChanged { app, values } => {
@@ -1164,6 +1177,8 @@ fn react(
             tokio::spawn(async move { servers.apps_changed().await });
             let index = index.clone();
             tokio::spawn(async move { index.refresh() });
+            let waiting = models.clone();
+            tokio::spawn(async move { waiting.apps_changed().await });
             let hosts = hosts.clone();
             let catalogue = catalogue.clone();
             let enabled = enabled.clone();

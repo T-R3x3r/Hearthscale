@@ -68,7 +68,8 @@ the change.
 - **Session** (`src/session.ts`): the values and words beside the
   platform's types: `PLATFORM_API`, the bound on a daemon's close, the
   names of the levels, the words of a load, a read and the bypass warning,
-  and `isTreeEntry`.
+  `discoverTask`, the Discover task that lists models of a kind, and
+  `isTreeEntry`.
 - **Manifest** (`src/manifest.ts`): the manifest's rules in TypeScript, for
   the Marketplace's scan in `apps/api` and the store: the zod parser
   (`parseManifest`), the package problems a build reports

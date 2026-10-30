@@ -8,11 +8,19 @@
  * the model in use is checked. A model this computer's Server has not
  * downloaded is downloaded from its row, and one a paired Server has not
  * is asked of that Server, which installs it once the person there
- * approves. Where a kind can go back to the default model, a row below
- * the list does that.
+ * approves. Below the list, a row gives a kind back to the default model
+ * where it can go back, and the last row opens the Server window's
+ * Explore page at the task that lists models of the kind, where one does.
  */
 import { useMemo, useState } from 'react';
-import type { CardState, ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
+import {
+  discoverTask,
+  type CardState,
+  type DiscoverTask,
+  type ModelCard,
+  type ModelKind,
+  type ProviderSummary,
+} from '@hearthscale/contract';
 import { ModelAvatar } from './ModelAvatar.js';
 import { ModelMemory } from './ModelFit.js';
 import { percentWords } from './chat/tool-words.js';
@@ -48,6 +56,9 @@ export interface ModelPickerProps {
   /** Starts the download of a card this computer's Server has not
    *  downloaded, or asks a paired Server for a card it has not. */
   onDownload?: (card: string) => void;
+  /** Opens this computer's Server window at its Explore page, at a task;
+   *  the picker offers it for a kind that `discoverTask` gives a task. */
+  onExplore?: (task: DiscoverTask) => void;
 }
 
 /** What every page calls a kind of model, or the utility role: its word
@@ -247,12 +258,14 @@ export function ModelPicker({
   onPick,
   onDefault,
   onDownload,
+  onExplore,
 }: ModelPickerProps) {
   const [open, setOpen] = useState<{ kind: ModelKind; anchor: MenuAnchor } | null>(null);
   const [more, setMore] = useState<MenuAnchor | null>(null);
   const own = kinds.slice(0, kinds.length > 2 ? 1 : 2);
   const shared = kinds.slice(own.length);
   const entry = open ? kinds.find((k) => k.kind === open.kind) : undefined;
+  const task = onExplore && entry ? discoverTask(entry.kind) : null;
   const press = (kind: ModelKind, element: HTMLElement) =>
     setOpen(open?.kind === kind ? null : { kind, anchor: { key: kind, element } });
   return (
@@ -323,17 +336,24 @@ export function ModelPicker({
             }}
             onDownload={onDownload}
           />
+          {(onDefault || task) && <MDivider />}
           {onDefault && (
-            <>
-              <MDivider />
-              <MItem
-                label="Use the default model"
-                onClick={() => {
-                  setOpen(null);
-                  onDefault(entry.kind);
-                }}
-              />
-            </>
+            <MItem
+              label="Use the default model"
+              onClick={() => {
+                setOpen(null);
+                onDefault(entry.kind);
+              }}
+            />
+          )}
+          {onExplore && task && (
+            <MItem
+              label="Get more models"
+              onClick={() => {
+                setOpen(null);
+                onExplore(task);
+              }}
+            />
           )}
         </MenuSurface>
       )}

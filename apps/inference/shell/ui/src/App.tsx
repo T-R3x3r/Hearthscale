@@ -23,19 +23,17 @@ import {
   SettingsBreadcrumbs,
   SidebarAction,
 } from '@hearthscale/ui';
-import type { CatalogModel, InstallPlan, ModelCatalog } from '@hearthscale/contract';
+import type { CatalogModel, HubTask, InstallPlan, ModelCatalog } from '@hearthscale/contract';
 import {
   ContractMismatch,
   get,
   reconnect,
   subscribe,
   onServerState,
-  onShowModel,
-  onShowRuntime,
-  takeShownRuntime,
+  onShow,
   serverStatus,
   setServerRunning,
-  takeShownModel,
+  takeShown,
   type ServerState,
 } from './daemon.ts';
 import { TitleBar } from './TitleBar.tsx';
@@ -102,41 +100,41 @@ export function App() {
   const [settings, setSettings] = useState<DaemonSettings | null>(null);
   const [page, setPage] = useState<string>('models');
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  /** The task the Explore page opens at, and how many times a launch
+   *  opened it at one, which starts the page again. */
+  const [explore, setExplore] = useState<{ task: HubTask; shown: number }>({
+    task: 'all',
+    shown: 0,
+  });
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const navigate = (next: string) => {
     setSelectedModelId(null);
     setPage(next);
+    setExplore((held) => ({ ...held, task: 'all' }));
   };
   const openModelSettings = (id: string) => {
     setPage('models');
     setSelectedModelId(id);
   };
-  // A launch that names a model opens the window at its settings: the
+  const openExplore = (task: HubTask) => {
+    setSelectedModelId(null);
+    setPage('explore');
+    setExplore((held) => ({ task, shown: held.shown + 1 }));
+  };
+  // A launch or the tray that names a target opens the window there: the
   // launch that started this window, and every later one while it runs.
   useEffect(() => {
     let active = true;
     let stop: (() => void) | undefined;
     const take = () =>
-      void takeShownModel().then((id) => {
-        if (active && id) openModelSettings(id);
+      void takeShown().then((shown) => {
+        if (!active || !shown) return;
+        if (shown === 'runtime') navigate('runtime');
+        else if ('model' in shown) openModelSettings(shown.model);
+        else openExplore(shown.explore);
       });
     take();
-    void onShowModel(take).then((unlisten) => {
-      if (active) stop = unlisten;
-      else unlisten();
-    });
-    return () => {
-      active = false;
-      stop?.();
-    };
-  }, []);
-  useEffect(() => {
-    let active = true;
-    let stop: (() => void) | undefined;
-    void takeShownRuntime().then((runtime) => {
-      if (active && runtime) navigate('runtime');
-    });
-    void onShowRuntime(() => navigate('runtime')).then((unlisten) => {
+    void onShow(take).then((unlisten) => {
       if (active) stop = unlisten;
       else unlisten();
     });
@@ -440,6 +438,8 @@ export function App() {
               />
             ) : page === 'explore' && host && settings && !stopped ? (
               <ExplorePage
+                key={explore.shown}
+                task={explore.task}
                 host={host}
                 models={models}
                 plans={plans}

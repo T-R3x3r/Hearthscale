@@ -25,7 +25,10 @@ Types are in `@hearthscale/app`: `ViewHostMethods`, `ViewExtensionMethods`,
 `ViewMethods` (both together), `HostCall`, `ViewExtensionNotification` and
 `ViewHostContext`. In a view you bundle, `hostCall(app)` from
 `@hearthscale/app/view` gives the same `call`, typed for every method on this
-page: each method's params in, its result out.
+page: each method's params in, its result out. It also types
+`ui/update-model-context`, `ui/message` and `ui/download-file` with the
+Hearthscale fields that the library's own methods refuse
+(`ViewStandardMethods`).
 **Click** below means a recent click or key press inside the view is required.
 
 ## Standard requests and host context {#what-the-host-offers}
@@ -275,8 +278,11 @@ own app. `servers`, `discover` and `repository` answer as
 [`ctx.models.install`](/docs/developers/apps/models#install) takes and shows
 the same card at every level. Downloads arrive as
 `hearthscale/models/download` (`{ download }`), as
-[`on('download')`](/docs/developers/apps/models#follow) hears them.
-`models` also enables MCP `sampling/createMessage`.
+[`on('download')`](/docs/developers/apps/models#follow) hears them. When
+your app's model of a kind changes, `hearthscale/models/chosen`
+(`{ kind, chosen }`) arrives, as
+[`on('chosen')`](/docs/developers/apps/models#chosen) hears it. `models`
+also enables MCP `sampling/createMessage`.
 
 ## Jobs (`jobs`) {#jobs}
 

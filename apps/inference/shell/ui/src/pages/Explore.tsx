@@ -418,6 +418,7 @@ function PackDetail({
 }
 
 export function ExplorePage({
+  task: openedAt,
   models,
   plans,
   host,
@@ -426,6 +427,8 @@ export function ExplorePage({
   onChanged,
   onDownloadFailure,
 }: {
+  /** The task the page opens at. */
+  task: HubTask;
   models: CatalogModel[];
   plans: InstallPlan[];
   host: Host;
@@ -443,7 +446,7 @@ export function ExplorePage({
   const [token, setToken] = useState('');
   const [tokenSaved, setTokenSaved] = useState(false);
   const [tokenRevision, setTokenRevision] = useState(0);
-  const [task, setTask] = useState<HubTask | 'speech-packs'>('all');
+  const [task, setTask] = useState<HubTask | 'speech-packs'>(openedAt);
   const [showToken, setShowToken] = useState(false);
   const [savingToken, setSavingToken] = useState(false);
   const [packs, setPacks] = useState<ModelPack[]>([]);

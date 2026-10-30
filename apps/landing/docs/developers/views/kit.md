@@ -195,7 +195,7 @@ The diagram and chart libraries add several megabytes to your view's bundle.
 
 ## Show a toast or a popover {#toasts-and-popovers}
 
-`Toast` shows a short line at the bottom of the view with at most one action, such as **Undo**. It closes after `duration` milliseconds, 6000 if you don't set it, and waits while the pointer or the focus is on it. Show one at a time.
+`Toast` shows a short line at the bottom of the view with at most one action, such as **Undo**. It closes after `duration` milliseconds, 6000 if you don't set it, and waits while the pointer or the focus is on it. Show one at a time. If your view has a composer or a bar at its bottom, pass `above`, a ref to that element, and the toast sits centred above it.
 
 `Popover` opens a small panel beside an element, such as a form for one row. It takes the focus and keeps it inside, and it closes on Escape, on a click outside and when the window loses the focus. Mark the control that should take the focus first with `data-autofocus`.
 

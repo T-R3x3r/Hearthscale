@@ -14,7 +14,10 @@ import type {
   AccountState,
   AppRecord,
   CatalogModel,
+  HubFile,
+  HubListing,
   ModelCatalog,
+  OnboardingDownload,
   SandboxReport,
 } from '@hearthscale/contract';
 import {
@@ -177,6 +180,40 @@ function ModelRow({
 /** The card id a library row pulls under. */
 const cardOf = (model: CatalogModel): string => `${model.provider}/${model.id}`;
 
+/** This computer's own Server, by its id; the platform always lists it. */
+async function localServer(): Promise<string> {
+  return (await client.models.servers()).find((server) => server.here)!.id;
+}
+
+/** What the row of a Hugging Face file says before its press, as a library
+ *  row says it: the kind, and every byte the press installs by the
+ *  Server's listing of the repository, the file with its shards and its
+ *  one projector, the projector it names among several and each companion
+ *  it names; then the Server's words where it cannot install the file. A
+ *  part the listing does not hold leaves the size out. */
+function hubWords(listing: HubListing, file: HubFile): string {
+  const candidate = listing.candidates.find((c) => c.path === file.file);
+  const choices = candidate ? [...candidate.requires, ...candidate.offers] : [];
+  const projector =
+    file.projector && candidate && candidate.projectorOptions.length > 0
+      ? candidate.projectorOptions.find((p) => p.path === file.projector)?.sizeBytes
+      : 0;
+  const parts = [
+    candidate?.sizeBytes,
+    projector,
+    ...(file.companions ?? []).map(
+      (companion) =>
+        choices
+          .find((need) => need.role === companion.role)
+          ?.options.find((o) => o.repo === companion.repo && o.path === companion.file)?.sizeBytes,
+    ),
+  ];
+  const size = parts.every((part): part is number => part !== undefined)
+    ? `, ${sizeWords(parts.reduce((sum, part) => sum + part, 0))}`
+    : '';
+  return `${file.kind}${size}${candidate?.reason ? `. ${candidate.reason}` : ''}`;
+}
+
 /** This computer's model library while `read` holds, and the share of
  *  each file a download has, kept from the residency frames by card id.
  *  A download's finish arrives on a residency frame, so every frame that
@@ -240,62 +277,124 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   const wanted = (intro?.cards ?? []).some((card) => card.download);
   const { library, problem: libraryProblem, pulling, retry } = useDeviceLibrary(wanted);
   const [pullProblem, setPullProblem] = useState<string | null>(null);
+  /** The installs pressed, by card: null while the install is planned,
+   *  then the card the model installs as. */
+  const [installs, setInstalls] = useState<Record<number, string | null>>({});
+  /** What each Hugging Face row says before its press, by card, read once
+   *  the card shows: `hubWords`, or the Server's words why its listing did
+   *  not read. */
+  const [hubSubs, setHubSubs] = useState<Record<number, string>>({});
+  const shown = intro?.cards[index]?.download;
+  useEffect(() => {
+    if (!shown || typeof shown === 'string' || index in hubSubs) return;
+    let live = true;
+    void (async () => {
+      try {
+        const listing = await client.models.repository(await localServer(), shown.repo);
+        if (live) setHubSubs((held) => ({ ...held, [index]: hubWords(listing, shown) }));
+      } catch (e) {
+        if (live) setHubSubs((held) => ({ ...held, [index]: engineWords(e) }));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [index, shown]);
 
   if (!intro) return null;
 
-  const download = (model: CatalogModel) => {
+  /** Installs a card's model on this computer's Server for the app, a
+   *  library row by its card or a Hugging Face file, and reads the
+   *  library again once the Server took it. */
+  const install = async (at: number, target: string | HubFile) => {
     setPullProblem(null);
-    void client.models.pull(cardOf(model)).catch((e: unknown) => setPullProblem(engineWords(e)));
+    setInstalls((held) => ({ ...held, [at]: null }));
+    try {
+      const { card } = await client.apps.installModel(
+        id,
+        typeof target === 'string' ? target : { ...target, server: await localServer() },
+      );
+      setInstalls((held) => ({ ...held, [at]: card }));
+      retry();
+    } catch (e) {
+      setInstalls(({ [at]: _failed, ...rest }) => rest);
+      setPullProblem(engineWords(e));
+    }
   };
   const problem = pullProblem ?? libraryProblem;
 
-  const cards: WalkthroughCard[] = intro.cards.map((card) => {
-    const model = card.download
-      ? (library?.models.find((m) => m.id === card.download) ?? null)
-      : null;
-    return {
-      ...(card.image && {
-        image: <AppPicture app={id} version={app.manifest.version} name={card.image} />,
-      }),
-      title: card.title,
-      ...(card.text && { text: card.text }),
-      ...(card.rows && {
-        rows: card.rows.map((row) => ({
-          icon: <ChatIcon name={row.icon} size={22} />,
-          title: row.title,
-          text: row.text,
-        })),
-      }),
-      ...(card.download && {
-        body: (
-          <>
-            {model ? (
-              <ModelRow
-                model={model}
-                fraction={pulling[cardOf(model)]}
-                onDownload={() => download(model)}
-              />
-            ) : (
-              <InfoRow
-                title={card.download}
-                sub="This computer's engine does not offer this model."
-                value={null}
-              />
-            )}
-            {problem && (
-              <Retry
-                message={problem}
-                onRetry={() => {
-                  setPullProblem(null);
-                  retry();
-                }}
-              />
-            )}
-          </>
-        ),
-      }),
-    };
-  });
+  /** The row of a card's download: the library's row of the model, or, for
+   *  a Hugging Face file the library does not list yet, its file. */
+  const downloadRow = (at: number, want: OnboardingDownload) => {
+    if (typeof want === 'string') {
+      const model = library?.models.find((m) => m.id === want) ?? null;
+      return model ? (
+        <ModelRow
+          model={model}
+          fraction={pulling[cardOf(model)] ?? (installs[at] === null ? 0 : undefined)}
+          onDownload={() => void install(at, cardOf(model))}
+        />
+      ) : (
+        <InfoRow
+          title={want}
+          sub="This computer's engine does not offer this model."
+          value={null}
+        />
+      );
+    }
+    const card = installs[at];
+    const model = card ? (library?.models.find((m) => cardOf(m) === card) ?? null) : null;
+    return model ? (
+      <ModelRow
+        model={model}
+        fraction={pulling[cardOf(model)]}
+        onDownload={() => void install(at, want)}
+      />
+    ) : (
+      <InfoRow
+        title={want.file.split('/').pop() ?? want.file}
+        sub={hubSubs[at] ?? want.kind}
+        value={
+          at in installs ? (
+            'Downloading'
+          ) : (
+            <SettingsButton strong label="Download" onClick={() => void install(at, want)} />
+          )
+        }
+      />
+    );
+  };
+
+  const cards: WalkthroughCard[] = intro.cards.map((card, at) => ({
+    ...(card.image && {
+      image: <AppPicture app={id} version={app.manifest.version} name={card.image} />,
+    }),
+    title: card.title,
+    ...(card.text && { text: card.text }),
+    ...(card.rows && {
+      rows: card.rows.map((row) => ({
+        icon: <ChatIcon name={row.icon} size={22} />,
+        title: row.title,
+        text: row.text,
+      })),
+    }),
+    ...(card.download && {
+      body: (
+        <>
+          {downloadRow(at, card.download)}
+          {problem && (
+            <Retry
+              message={problem}
+              onRetry={() => {
+                setPullProblem(null);
+                retry();
+              }}
+            />
+          )}
+        </>
+      ),
+    }),
+  }));
 
   return (
     <Walkthrough

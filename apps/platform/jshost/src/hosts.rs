@@ -922,6 +922,18 @@ impl Hosts {
         }
     }
 
+    /// Tells an app's running backend an event where its manifest names
+    /// `uses`; a stopped one has nothing to hear.
+    pub fn event_of_using(&self, app: &str, uses: Uses, name: &str, data: Value) {
+        let running = locked(&self.running)
+            .get(app)
+            .filter(|one| one.manifest.uses.iter().flatten().any(|u| *u == uses))
+            .cloned();
+        if let Some(one) = running {
+            one.isolate.event(name, data);
+        }
+    }
+
     pub async fn stop(&self, app: &str, reason: &str) {
         let Some(running) = locked(&self.running).get(app).cloned() else {
             return;

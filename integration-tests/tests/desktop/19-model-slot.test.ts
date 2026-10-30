@@ -1,9 +1,11 @@
 /**
  * A view's model slot: the view places a slot for a kind of model its app
  * runs, and the shell draws its own model picker there with the app's
- * models of that kind. A pick sets the app's model of that kind, the
- * choice the platform's models answer names, and the slot follows that
- * choice when it changes elsewhere.
+ * models of that kind, and last, below a divider, Get more models. A pick
+ * sets the app's model of that kind, the choice the platform's models
+ * answer names, and the view hears it as `hearthscale/models/chosen`; the
+ * slot follows that choice when it changes elsewhere, and the view hears
+ * that change too.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,21 +14,26 @@ import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import { linkApp, writeApp } from '../../lib/fixtures.ts';
 import { FakeProvider } from '../../lib/providers.ts';
 import { until as listed } from '../../lib/extensions.ts';
-import { launchDesktop, until, visible, type Desktop } from '../../lib/desktop.ts';
+import { launchDesktop, until, viewFrame, visible, type Desktop } from '../../lib/desktop.ts';
 
 let daemon: Daemon;
 let desktop: Desktop;
 const fake = new FakeProvider(['m-a', 'm-b']);
 
 /** The view of the chooser app: a model slot for its chat models across
- *  the top of the page. */
+ *  the top of the page, and every choice of the app's model it hears, in
+ *  `window.heard`. */
 const CHOOSER_PAGE = `import {
   App,
   McpUiMessageResultSchema as Answer,
   PostMessageTransport,
 } from '@modelcontextprotocol/ext-apps';
 
+window.heard = [];
 const app = new App({ name: 'Chooser', version: '1.0.0' }, {}, { autoResize: false });
+app.fallbackNotificationHandler = async ({ method, params }) => {
+  if (method === 'hearthscale/models/chosen') window.heard.push(params);
+};
 await app.connect(new PostMessageTransport(window.parent, window.parent));
 await app.request(
   {
@@ -76,6 +83,7 @@ before(async () => {
         version: '1.0.0',
         description: 'An app whose view lets the person choose its chat model.',
         environment: { kind: 'process' },
+        uses: ['models'],
         models: { chat: { required: false } },
         surfaces: [
           {
@@ -100,7 +108,7 @@ after(async () => {
   await fake.close();
 });
 
-test('a view’s model slot shows the shell’s picker on the app’s model, a pick sets the app’s model of that kind, and the slot follows a change made elsewhere', async () => {
+test('a view’s model slot shows the shell’s picker on the app’s model, ending with Get more models; a pick sets the app’s model of that kind, the slot follows a change made elsewhere, and the view hears both', async () => {
   const page = desktop.page;
   const plate = page.locator('.hs-rail-plate[aria-label="chooser"]');
   await until(page, 'the chooser plate', async () => ((await plate.count()) === 1 ? true : null));
@@ -118,6 +126,18 @@ test('a view’s model slot shows the shell’s picker on the app’s model, a p
     (await page.locator('.hs-picker-row').allInnerTexts()).some((t) => t.includes('m-a')),
     'the picker lists the app’s models of the kind',
   );
+  assert.deepEqual(
+    (await page.locator('.hs-mitem').allInnerTexts()).map((t) => t.trim()),
+    ['Get more models'],
+    'the picker ends with Get more models',
+  );
+  assert.equal(
+    await page.locator('.hs-menu-divider + .hs-mitem').innerText(),
+    'Get more models',
+    'below a divider',
+  );
+  const view = await viewFrame(page, 'chooser');
+  const heard = () => view.evaluate(() => (window as unknown as { heard: unknown[] }).heard);
   await row.click();
   await until(page, 'the pick to set the app’s model', async () =>
     (await chosen()) === 'slot-fake/m-b' ? true : null,
@@ -127,9 +147,22 @@ test('a view’s model slot shows the shell’s picker on the app’s model, a p
   await until(page, 'the trigger to show the pick', async () =>
     (await trigger.innerText()).includes('m-b') ? true : null,
   );
+  await until(page, 'the view to hear the pick', async () =>
+    (await heard()).length === 1 ? true : null,
+  );
+  assert.deepEqual(await heard(), [
+    { kind: 'chat', chosen: { card: 'slot-fake/m-b', source: 'app' } },
+  ]);
 
   await daemon.client.models.setAppCard('chooser', 'chat', 'slot-fake/m-a');
   await until(page, 'the slot to follow the choice made elsewhere', async () =>
     (await trigger.innerText()).includes('m-a') ? true : null,
   );
+  await until(page, 'the view to hear the choice made elsewhere', async () =>
+    (await heard()).length === 2 ? true : null,
+  );
+  assert.deepEqual((await heard())[1], {
+    kind: 'chat',
+    chosen: { card: 'slot-fake/m-a', source: 'app' },
+  });
 });

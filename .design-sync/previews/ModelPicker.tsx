@@ -51,18 +51,17 @@ export function Header() {
         kinds={[
           {
             kind: 'chat',
-            current: { card: bonsai, automatic: true },
-            automatic: bonsai,
+            current: { card: bonsai },
             cards: [bonsai, qwen],
           },
           {
             kind: 'music',
-            current: { card: music, automatic: false },
-            automatic: music,
+            current: { card: music },
             cards: [music],
           },
         ]}
         onPick={() => undefined}
+        onExplore={() => undefined}
       />
     </div>
   );
@@ -79,7 +78,6 @@ export function Starting() {
           {
             kind: 'chat',
             current: { card: null, reason: 'The Server is starting' },
-            automatic: null,
             cards: [],
           },
         ]}

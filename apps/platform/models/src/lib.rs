@@ -197,6 +197,12 @@ impl Models {
         self.registry.effective_chat(app, agent, session_model)
     }
 
+    /// Settles the models waiting to become an app's own once the set of
+    /// enabled apps moved.
+    pub async fn apps_changed(&self) {
+        self.registry.apps_changed().await;
+    }
+
     /// Clears every card an app chose, when what it left goes.
     pub fn forget_app(&self, app: &str) -> Result<(), String> {
         self.registry.forget_app(app).map_err(|e| match e {
@@ -274,7 +280,9 @@ impl Models {
     /// model installs as once it is allowed, and none where the person
     /// declined; a model that cannot be installed, does not fit the kind
     /// asked, is there or is on its way, or a Server that refuses, is
-    /// refused in words.
+    /// refused in words. A model the person allowed becomes the app's
+    /// model of its kind once it is ready, where the app names the kind and
+    /// has no model of it of its own.
     pub async fn install<Asked>(
         &self,
         app: &str,
@@ -285,28 +293,64 @@ impl Models {
     where
         Asked: std::future::Future<Output = bool>,
     {
-        let _installing = self.begin_install(app, target)?;
-        let plan = self.registry.prepare_install(app, target, artifact).await?;
-        let refusal = match plan.misfit() {
-            Some(words) => Some(words.to_string()),
-            None if plan.prepared() => self.registry.installed(plan.card()),
-            None => None,
-        };
-        if let Some(words) = refusal {
-            if plan.prepared() {
-                self.discard(&plan).await;
-            }
-            return Err(words);
-        }
+        let (_installing, plan) = self.plan_install(app, target, artifact).await?;
         if !plan.prepared() {
             return Ok(Some(plan.card().to_string()));
+        }
+        if let Some(words) = self.registry.installed(plan.card()) {
+            self.discard(&plan).await;
+            return Err(words);
         }
         if !ask(plan.shown()).await {
             self.discard(&plan).await;
             return Ok(None);
         }
         self.registry.commit_install(&plan).await?;
+        self.registry.adopt_when_ready(app, plan.card());
         Ok(Some(plan.card().to_string()))
+    }
+
+    /// Installs a model on a Hearthscale Server for an app at a press in
+    /// the person's own window, which is their yes, so no card asks: as
+    /// `install` does, except that a model that is there or on its way
+    /// answers its card, and becomes the app's model as one the person
+    /// allowed does.
+    pub async fn install_pressed(
+        &self,
+        app: &str,
+        target: &InstallTarget,
+        artifact: Option<String>,
+    ) -> Result<String, String> {
+        let (_installing, plan) = self.plan_install(app, target, artifact).await?;
+        if plan.prepared() {
+            if self.registry.installed(plan.card()).is_some() {
+                self.discard(&plan).await;
+            } else {
+                self.registry.commit_install(&plan).await?;
+            }
+        }
+        self.registry.adopt_when_ready(app, plan.card());
+        Ok(plan.card().to_string())
+    }
+
+    /// Plans an app's install of a target, held while it waits for an
+    /// answer; a model that does not fit the kind asked is refused in
+    /// words, and its plan dropped.
+    async fn plan_install(
+        &self,
+        app: &str,
+        target: &InstallTarget,
+        artifact: Option<String>,
+    ) -> Result<(Installing<'_>, registry::InstallPlan), String> {
+        let installing = self.begin_install(app, target)?;
+        let plan = self.registry.prepare_install(app, target, artifact).await?;
+        if let Some(words) = plan.misfit().map(str::to_string) {
+            if plan.prepared() {
+                self.discard(&plan).await;
+            }
+            return Err(words);
+        }
+        Ok((installing, plan))
     }
 
     /// Holds an app's install of a target while it waits for an answer;

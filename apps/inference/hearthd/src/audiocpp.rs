@@ -34,11 +34,11 @@ pub const SEPARATION_RATE: u32 = 44100;
 /// its model holds.
 pub const PLANNED_SONG_SECONDS: u64 = 300;
 
-/// The longest recording a model of the family reads as a source, in
-/// seconds, where its weights state one: the samples its embedded
+/// The longest audio a model of the family makes or reads as a source at
+/// once, in seconds, where its weights state one: the samples its embedded
 /// `model_config.json` makes at once, at its rate. A model that states
-/// none reads a source of any length.
-pub fn longest_source(model: &ModelRecord) -> Result<Option<f64>> {
+/// none takes a clip and a source of any length.
+pub fn window_seconds(model: &ModelRecord) -> Result<Option<f64>> {
     #[derive(Deserialize)]
     struct Config {
         sample_size: Option<u64>,
@@ -333,24 +333,30 @@ pub fn music_input(
         "prompt".into(),
         json!({ "type": "string", "minLength": 1, "maxLength": LONGEST_TEXT_BYTES, "description": description }),
     );
+    // The weights state the model's window once they are on disk.
+    let window = if library::present(model) {
+        window_seconds(model).unwrap_or_else(|e| {
+            tracing::warn!("{}: its window cannot be read: {e:#}", model.id);
+            None
+        })
+    } else {
+        None
+    };
     if let Some(duration) = spec.request.iter().find(|o| o.name == "duration_sec") {
-        let mut seconds = json!({ "type": "number", "minimum": 1, "maximum": LONGEST_SECONDS, "description": "The longest the music may run, in seconds." });
+        let longest = window.map_or(LONGEST_SECONDS, |window| window.min(LONGEST_SECONDS));
+        let mut seconds = json!({ "type": "number", "minimum": 1, "maximum": longest, "description": "The longest the music may run, in seconds." });
         if let Some(default) = duration
             .default
             .as_ref()
             .and_then(Value::as_f64)
-            .filter(|value| (1.0..=LONGEST_SECONDS).contains(value))
+            .filter(|value| (1.0..=longest).contains(value))
         {
             seconds["default"] = json!(default);
         }
         properties.insert("seconds".into(), seconds);
     }
     if spec.tasks.iter().any(|task| task == "edit") {
-        let longest = longest_source(model).unwrap_or_else(|e| {
-            tracing::warn!("{}: the longest source cannot be read: {e:#}", model.id);
-            None
-        });
-        let description = match longest {
+        let description = match window {
             Some(seconds) => format!(
                 "A WAV recording the music starts from or changes, of at most {} seconds.",
                 seconds.floor()
@@ -545,12 +551,12 @@ async fn submit(
         seconds = Some(wav.seconds());
     }
     if let (Kind::Music, Some(wav)) = (kind, wav) {
-        if let Some(longest) = longest_source(&model)? {
-            if wav.seconds() > longest {
+        if let Some(window) = window_seconds(&model)? {
+            if wav.seconds() > window {
                 return Err(invalid(format!(
                     "{} reads a recording of at most {} seconds, and this one is {}. Send a shorter recording.",
                     state.label(&model),
-                    longest.floor(),
+                    window.floor(),
                     wav.seconds().ceil()
                 )));
             }

@@ -13,6 +13,7 @@ use serde_with::skip_serializing_none;
 use crate::accounts::{AccountNeed, AccountProvider};
 use crate::backend::OAuthEndpoints;
 use crate::manifest::ChatIconRole;
+use crate::models::HubFile;
 use crate::schema::{JsNumber, True};
 use crate::sensors::Sensor;
 
@@ -1723,9 +1724,17 @@ pub struct OnboardingCard {
     pub text: Option<String>,
     pub image: Option<ServedPicture>,
     pub rows: Option<Vec<OnboardingRow>>,
-    /// A model this computer's engine can pull, by the id its device row
-    /// gives it.
-    pub download: Option<String>,
+    pub download: Option<OnboardingDownload>,
+}
+
+/// The model an introduction card downloads on this computer's Server: one
+/// its catalogue lists, by the id its device row gives it, or a file of a
+/// Hugging Face repository.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum OnboardingDownload {
+    Model(String),
+    Hub(HubFile),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

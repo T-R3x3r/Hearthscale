@@ -12,7 +12,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LOOPBACK_PORT, type HealthStatus } from '@hearthscale/contract';
+import {
+  discoverTask,
+  LOOPBACK_PORT,
+  type DiscoverTask,
+  type HealthStatus,
+} from '@hearthscale/contract';
 import { inferenceDataRoot } from './data-root.ts';
 import { readInferenceToken } from './inference-token.ts';
 import { platform } from './platform/index.ts';
@@ -72,15 +77,20 @@ export type ServerAppState =
   | { kind: 'conflict'; reason: string }
   | { kind: 'stopped'; exit: ServerExit | null };
 
-/** Where the Server window opens: one model's settings, or the Runtime
- *  page. */
-export type ServerTarget = { model: string } | { page: 'runtime' };
+/** Where the Server window opens: one model's settings, the Runtime page,
+ *  or the Explore page at one Discover task. */
+export type ServerTarget = { model: string } | { page: 'runtime' } | { explore: DiscoverTask };
 
-/** The target a renderer named, where it is one. */
+/** The target a renderer named, where it is one. A Discover task is the
+ *  task of the kind of its own word. */
 export function serverTarget(target: unknown): ServerTarget | undefined {
   if (typeof target !== 'object' || target === null) return undefined;
   if ('model' in target && typeof target.model === 'string') return { model: target.model };
   if ('page' in target && target.page === 'runtime') return { page: 'runtime' };
+  if ('explore' in target && typeof target.explore === 'string') {
+    const task = discoverTask(target.explore);
+    if (task === target.explore) return { explore: task };
+  }
   return undefined;
 }
 
@@ -204,13 +214,15 @@ export class ServerApp {
 
   /** Brings the Server window up: the running Server's, whoever started
    *  it, or a Server launched to show it; at one model's settings when a
-   *  model of its library is named, or at its Runtime page. */
+   *  model of its library is named, at its Runtime page, or at its
+   *  Explore page at a task. */
   show(target?: ServerTarget): void {
     if (this.quitting) return;
     const shown = [
       '--show',
       ...(target && 'model' in target ? ['--model', target.model] : []),
       ...(target && 'page' in target ? ['--runtime'] : []),
+      ...(target && 'explore' in target ? ['--explore', target.explore] : []),
     ];
     if (this.child || this.state.kind === 'attached' || this.state.kind === 'older') {
       this.showWindow(shown);

@@ -708,6 +708,7 @@ function ModelSection({
                   providers={models.providers}
                   onPick={(_kind, picked) => pick(kind, picked)}
                   {...(models.apps[app.id]?.[kind] && { onDefault: () => pick(kind, null) })}
+                  onExplore={(task) => window.hearthscale.showServer({ explore: task })}
                 />
               }
             />,

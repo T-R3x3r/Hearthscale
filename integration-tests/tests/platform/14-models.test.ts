@@ -10,7 +10,9 @@
  * completions on a named card, the app's card and the role, with a
  * failing provider and an abort; and jobs on a named card or the app's,
  * with their progress, outputs, failures, cancels and refusals, and a
- * backend's job that writes its outputs into its data folder.
+ * backend's job that writes its outputs into its data folder; and the
+ * person's choice of an app's model, which the event stream and the app's
+ * backend hear.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +24,7 @@ import { startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import { closedPort, FakeProvider } from '../../lib/providers.ts';
 import { keychainValue } from '../../lib/extensions.ts';
-import { refused } from '../../lib/sessions.ts';
+import { Recorder, refused } from '../../lib/sessions.ts';
 import { hostView } from '../../lib/workspace.ts';
 import type { Client } from '../../../packages/client/src/index.ts';
 import type {
@@ -1606,6 +1608,7 @@ describe('jobs', () => {
  *  for until it ends. */
 const MAKER = `'use strict';
 let ctx;
+const heard = [];
 const settled = async (job) => {
   while (job.status === 'queued' || job.status === 'running') {
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1623,10 +1626,12 @@ const attempt = async (fn) => {
 module.exports = {
   activate(context) {
     ctx = context;
+    ctx.models.on('chosen', (choice) => heard.push(choice));
   },
   tools: {
     cards: (params) => attempt(() => ctx.models.list(params)),
     make: (params) => attempt(async () => settled(await ctx.jobs.submit(params.request))),
+    chosen: () => ({ ok: heard.splice(0) }),
   },
 };
 `;
@@ -1654,8 +1659,8 @@ describe('a backend’s models and jobs', () => {
           description: 'A backend that runs jobs.',
           environment: { kind: 'process' },
           uses: ['models', 'jobs'],
-          tools: [tool('cards'), tool('make')],
-          capabilities: { tools: ['cards', 'make'] },
+          tools: [tool('cards'), tool('make'), tool('chosen')],
+          capabilities: { tools: ['cards', 'make', 'chosen'] },
         },
         { 'backend.js': MAKER },
       ),
@@ -1699,6 +1704,72 @@ describe('a backend’s models and jobs', () => {
     });
     assert.deepEqual(await call('cards', { kind: 'Image!' }), { error: '"kind" is a kind word' });
     await clearChoices(daemon);
+  });
+
+  test('the person’s choice of the app’s model of a kind reaches the event stream and the running backend, with what list answers in chosen; a refused choice tells nothing', async () => {
+    await clearChoices(daemon);
+    // The call starts the backend, which hears only while it runs, and
+    // empties what it heard so far.
+    await call('chosen', {});
+    const choiceNow = async () =>
+      ((await call('cards', { kind: 'embedding' })).ok as ModelList).chosen.embedding;
+    const heard = (what: string) =>
+      until(
+        async () => {
+          const got = (await call('chosen', {})).ok as unknown[];
+          return got.length > 0 ? got : undefined;
+        },
+        () => what,
+      );
+    const recorder = await Recorder.open(daemon);
+    try {
+      const told = (mark: number) =>
+        recorder.waitFor((e) => e.type === 'model.chosen' && e.app === 'maker', mark);
+
+      let mark = recorder.events.length;
+      await daemon.client.models.setAppCard('maker', 'embedding', 'ollama/embed-b:latest');
+      const picked = { card: 'ollama/embed-b:latest', source: 'app' };
+      assert.deepEqual(await choiceNow(), picked);
+      assert.deepEqual(await told(mark), {
+        type: 'model.chosen',
+        app: 'maker',
+        kind: 'embedding',
+        chosen: picked,
+      });
+      assert.deepEqual(await heard('the backend to hear the pick'), [
+        { kind: 'embedding', chosen: picked },
+      ]);
+
+      mark = recorder.events.length;
+      await daemon.client.models.setAppCard('maker', 'embedding', null);
+      const fallen = await choiceNow();
+      assert.notDeepEqual(fallen, picked, 'the kind is the default’s again');
+      assert.deepEqual(await told(mark), {
+        type: 'model.chosen',
+        app: 'maker',
+        kind: 'embedding',
+        chosen: fallen,
+      });
+      assert.deepEqual(await heard('the backend to hear the default'), [
+        { kind: 'embedding', chosen: fallen },
+      ]);
+
+      mark = await recorder.sync();
+      await refused(
+        daemon.client.models.setAppCard('maker', 'embedding', 'local-fake/model-a'),
+        400,
+        'invalid',
+      );
+      const after = await recorder.sync();
+      assert.deepEqual(
+        recorder.events.slice(mark, after).filter((e) => e.type === 'model.chosen'),
+        [],
+        'a refused choice tells nothing',
+      );
+      assert.deepEqual((await call('chosen', {})).ok, []);
+    } finally {
+      await recorder.close();
+    }
   });
 
   test('a job a backend submits runs on the card it names and writes its outputs into a folder of its data mount', async () => {

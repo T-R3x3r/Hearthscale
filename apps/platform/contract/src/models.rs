@@ -747,6 +747,19 @@ pub struct HubInstall {
     pub companions: Option<Vec<HubCompanion>>,
 }
 
+/// A file of a Hugging Face repository that an app's introduction card
+/// installs on this computer's Server: a `HubInstall` without the Server.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HubFile {
+    pub kind: ModelKind,
+    pub repo: String,
+    pub file: String,
+    pub projector: Option<String>,
+    pub companions: Option<Vec<HubCompanion>>,
+}
+
 /// What an app asks to install on a Hearthscale Server: a card a Server
 /// lists and does not hold, by its id, or a file of a Hugging Face
 /// repository.
@@ -758,7 +771,8 @@ pub enum InstallTarget {
 }
 
 /// The body of `POST /apps/{id}/models/install`, which a window sends for
-/// a view of the app on a press inside it.
+/// a view of the app on a press inside it, or for itself on a press of
+/// its own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ModelInstall {
@@ -817,6 +831,17 @@ pub enum ModelEvent {
     /// hears it.
     #[serde(rename = "model.download")]
     Download { download: ModelDownload },
+    /// An app's model of a kind changed: the person chose it, gave the
+    /// kind back to the default, or a model installed for the app became
+    /// it once ready; `chosen` is what `ctx.models.list` answers for the
+    /// kind now. The app's running backend and its views that name
+    /// `models` hear it.
+    #[serde(rename = "model.chosen")]
+    Chosen {
+        app: String,
+        kind: ModelKind,
+        chosen: EffectiveModel,
+    },
 }
 
 /// The fields a person may write on a provider record.

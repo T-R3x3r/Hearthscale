@@ -2238,10 +2238,10 @@
     bottom var(--dur-slow) var(--ease-out);
 }
 
-/* While the view covers its tab's parts, the chats and the composers lie
-   under the view's frame and show through where the view draws nothing,
-   on the ground the frame draws otherwise; the terminal and the cards
-   stay above it. */
+/* While the view covers its tab's parts, the chats, the composers and the
+   model pickers lie under the view's frame and show through where the
+   view draws nothing, on the ground the frame draws otherwise; the
+   terminal and the cards stay above it. */
 .hs-main-view[data-covered='true'] {
   isolation: isolate;
   background: var(--win);
@@ -2251,7 +2251,8 @@
   background: transparent;
 }
 
-.hs-main-view[data-covered='true'] .hs-slot:is([data-kind='chat'], [data-kind='composer']) {
+.hs-main-view[data-covered='true']
+  .hs-slot:is([data-kind='chat'], [data-kind='composer'], [data-kind='model']) {
   z-index: -1;
 }
 
@@ -3907,6 +3908,11 @@ span.hs-chip[data-tone]:hover {
 .hs-chip:hover {
   background: var(--hov);
   color: var(--text);
+}
+.hs-chip[data-sel] {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space) * 1.25);
 }
 .hs-chip[data-sel='true'] {
   background: var(--hov);
@@ -6092,6 +6098,9 @@ html.hs-view .hs-tooltip {
   background: var(--accent-sheen), var(--accent-grad);
   box-shadow: var(--accent-bevel), var(--accent-glow);
 }
+.hs-button[data-variant='primary']:disabled {
+  box-shadow: var(--accent-bevel);
+}
 .hs-button[data-variant='primary']:hover:not(:disabled) {
   filter: brightness(1.05);
 }
@@ -6766,6 +6775,9 @@ html.hs-view-window-page > body {
   background: transparent;
   border: 0;
   border-radius: 0;
+}
+.hs-settings-card .hs-link-row:hover {
+  background: var(--hov);
 }
 .hs-settings-card > .hs-setrow:first-child {
   border-top-left-radius: calc(var(--r-card) - var(--bw));
@@ -7746,8 +7758,6 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-toolbar .hs-chip {
-  display: inline-flex;
-  align-items: center;
   height: var(--h-ctl);
   padding: 0 calc(var(--space) * 2.25);
   box-sizing: border-box;

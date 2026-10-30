@@ -135,6 +135,7 @@ function SlotModel({ app, kind }: { app: AppRecord; kind: ModelKind }) {
       asked={composer.asked}
       onPick={(_kind, card) => own.pick(card)}
       onDownload={composer.download}
+      onExplore={(task) => window.hearthscale.showServer({ explore: task })}
     />
   );
 }

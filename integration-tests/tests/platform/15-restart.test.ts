@@ -5,8 +5,9 @@
  * surviving a clean restart; the authority log and the sequence going
  * on; a dev-link waiting while the daemon runs without `--dev`; a turn cut
  * by a killed daemon and one parked on a card, each recovered at the next
- * boot; `fsck` on the stopped root; and the refusal of a folder of
- * another format.
+ * boot; the models waiting to become an app's own, settled by the first
+ * list after the boot; `fsck` on the stopped root; and the refusal of a
+ * folder of another format.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +26,7 @@ import {
   type StartOptions,
 } from '../../lib/daemon.ts';
 import { ScriptedModel } from '../../lib/model.ts';
-import { answerAsk, chatApp } from '../../lib/fixtures.ts';
+import { answerAsk, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { authorityFile, bootstrapOf, discoveryFile, exited, logLines } from '../../lib/attach.ts';
 import { runCli } from '../../lib/cli.ts';
 import { ofType, textOf, until } from '../../lib/sessions.ts';
@@ -482,6 +483,75 @@ test('a turn parked on a card at shutdown resumes on the same card after the res
     'the model is asked once more, after the card',
   );
   await daemon.client.levels.set('keeper', 'skip');
+});
+
+test('the models waiting to become an app’s own outlive a restart and settle by the lists after the boot: a ready one becomes the model of an app that names its kind, and of a disabled app once it is enabled again; one its provider no longer lists goes; one whose provider listed nothing since the yes waits until the app’s leftovers go', async () => {
+  await chatApp(daemon, 'adopter');
+  await chatApp(daemon, 'sleeper');
+  await daemon.client.apps.disable('sleeper');
+  await linkApp(
+    daemon,
+    await writeApp(daemon, {
+      id: 'painter',
+      name: 'Painter',
+      version: '1.0.0',
+      description: 'An app that names only an image model.',
+      models: { image: { required: false } },
+    }),
+  );
+  const sleeping = { card, app: 'sleeper', at: 1 };
+  // This computer's Server does not run in this suite, so it lists nothing.
+  const unlisted = { card: 'hearthd/owner/model', app: 'adopter', at: 1 };
+  await daemon.stop({ keep: true });
+  const file = join(dataRoot, 'providers.json');
+  const adopting = async () =>
+    (JSON.parse(await readFile(file, 'utf8')) as { adopting: unknown }).adopting;
+  const stored = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+  assert.deepEqual(stored.adopting, [], 'nothing waits before the test writes it');
+  // What the file holds when the platform quit while these models were on
+  // their way for the apps.
+  await writeFile(
+    file,
+    JSON.stringify(
+      {
+        ...stored,
+        adopting: [
+          { card, app: 'adopter', at: 1 },
+          sleeping,
+          { card, app: 'painter', at: 1 },
+          { card: `${providerId}/gone`, app: 'adopter', at: 1 },
+          unlisted,
+        ],
+      },
+      null,
+      2,
+    ),
+  );
+  daemon = await startDaemon({ dataRoot });
+  const models = await until(
+    () => daemon.client.models.list(),
+    (m) => m.apps.adopter?.chat === card,
+    'the ready model to become the chat model of the app',
+  );
+  assert.equal(models.apps.painter, undefined, 'an app that names no chat model gets none');
+  assert.equal(models.apps.sleeper, undefined, 'a disabled app gets none yet');
+  assert.deepEqual(
+    await adopting(),
+    [sleeping, unlisted],
+    'the model of the disabled app and the one no list came for wait; the one its provider no longer lists goes',
+  );
+
+  await daemon.client.apps.enable(await daemon.client.apps.get('sleeper'));
+  await until(
+    () => daemon.client.models.list(),
+    (m) => m.apps.sleeper?.chat === card,
+    'the app enabled again to take its ready model',
+  );
+  assert.deepEqual(await adopting(), [unlisted]);
+
+  await daemon.client.apps.remove('adopter');
+  await daemon.client.apps.removeLeftover('adopter');
+  assert.deepEqual(await adopting(), [], 'and the last goes with what its app left');
 });
 
 test('fsck checks and repairs a stopped data root, and the next boot reads the repair', async () => {

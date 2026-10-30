@@ -5,7 +5,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { CONTRACT_VERSION, type HelloResponse } from '@hearthscale/contract';
+import { CONTRACT_VERSION, type HelloResponse, type HubTask } from '@hearthscale/contract';
 
 export const BASE = 'http://127.0.0.1:7283';
 
@@ -29,26 +29,19 @@ export function setServerRunning(running: boolean): Promise<void> {
   return invoke(running ? 'start_server' : 'shutdown_server');
 }
 
-/** The model a launch asked the window to show, once; null when none. */
-export function takeShownModel(): Promise<string | null> {
-  return invoke<string | null>('take_shown_model');
+/** Where the window was asked to open: one model's settings, the Runtime
+ *  page, or the Explore page at one task. */
+export type Shown = { model: string } | 'runtime' | { explore: HubTask };
+
+/** What the window was last asked to show, once; null when nothing. */
+export function takeShown(): Promise<Shown | null> {
+  return invoke<Shown | null>('take_shown');
 }
 
-/** Calls back when a later launch asks the running window to show a model. */
-export function onShowModel(fn: () => void): Promise<() => void> {
-  return listen('show-model', () => fn());
-}
-
-/** Whether the launch that started the window asked for the Runtime page,
- *  once. */
-export function takeShownRuntime(): Promise<boolean> {
-  return invoke<boolean>('take_shown_runtime');
-}
-
-/** Calls back when the tray or a later launch asks the window to show the
- *  Runtime page. */
-export function onShowRuntime(fn: () => void): Promise<() => void> {
-  return listen('show-runtime', () => fn());
+/** Calls back when the tray or a later launch asks the running window to
+ *  show something. */
+export function onShow(fn: () => void): Promise<() => void> {
+  return listen('show', () => fn());
 }
 
 let bearer = '';

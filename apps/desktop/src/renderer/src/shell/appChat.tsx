@@ -125,6 +125,7 @@ export function AppChat({
               asked={chosen.asked}
               onPick={chosen.pick}
               onDownload={chosen.download}
+              onExplore={(task) => window.hearthscale.showServer({ explore: task })}
             />
           ),
         })}

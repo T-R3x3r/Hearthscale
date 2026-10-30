@@ -359,14 +359,33 @@ fn field<T: Default + serde::de::DeserializeOwned>(file: &Value, name: &str) -> 
     }
 }
 
-/// `<data>/providers.json`: only what a person authored. A record and an
-/// override keep every field and the order the file holds them in.
+/// A model installed for an app on the person's yes, which becomes the
+/// app's model of its kind once it is ready: its card, the app, and when
+/// the yes came, in milliseconds since the epoch.
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Adopting {
+    card: String,
+    app: String,
+    at: u64,
+}
+
+/// Where a model waiting to become an app's own stands.
+enum Standing {
+    Ready,
+    Waits,
+    Ended,
+}
+
+/// `<data>/providers.json`: only what a person authored, and the models
+/// their yes installs for an app that wait to become its own. A record and
+/// an override keep every field and the order the file holds them in.
 #[derive(Default, serde::Serialize)]
 struct ProvidersFile {
     providers: Vec<Map<String, Value>>,
     overrides: Map<String, Value>,
     roles: IndexMap<String, String>,
     apps: IndexMap<String, IndexMap<String, String>>,
+    adopting: Vec<Adopting>,
 }
 
 impl ProvidersFile {
@@ -377,6 +396,7 @@ impl ProvidersFile {
             overrides: field(&parsed, "overrides")?,
             roles: field(&parsed, "roles")?,
             apps: field(&parsed, "apps")?,
+            adopting: field(&parsed, "adopting")?,
         })
     }
 
@@ -393,6 +413,9 @@ struct State {
     /// None while a paired Server's dial has not answered an address.
     endpoint: Option<Endpoint>,
     cards: Vec<ModelCard>,
+    /// When the provider last answered its cards, in milliseconds since
+    /// the epoch; 0 before it has.
+    listed_at: u64,
     status: ProviderStatus,
     message: Option<String>,
     checked_at: u64,
@@ -1139,6 +1162,49 @@ impl Inner {
         }
     }
 
+    /// Where a model waiting to become an app's own stands by the cards its
+    /// provider lists. Ready where its card is, on a provider that is not a
+    /// paired Server. Ended where its provider is gone, or where the
+    /// provider listed its cards after the yes with this one absent, as a
+    /// cancelled or failed download leaves it, or missing, as a deleted
+    /// download from Hugging Face leaves it. Waiting while it downloads or
+    /// cannot run yet, as before its runtime is installed, while no list
+    /// came since the yes, and always on a paired Server, whose install
+    /// requests settle it.
+    fn standing(&self, held: &Adopting) -> Standing {
+        let Some(state) = self.states.get(provider_of(&held.card)) else {
+            return Standing::Ended;
+        };
+        if state.record.remote.is_some() {
+            return Standing::Waits;
+        }
+        let card = state
+            .cards
+            .iter()
+            .find(|c| c.id == held.card)
+            .map(|c| c.state);
+        match card {
+            Some(CardState::Ready) => Standing::Ready,
+            _ if state.listed_at <= held.at => Standing::Waits,
+            Some(CardState::Downloading | CardState::Unavailable) => Standing::Waits,
+            Some(CardState::Absent) | None => Standing::Ended,
+        }
+    }
+
+    /// An enabled app's choice of a kind, as `ctx.models.list` answers it
+    /// in `chosen`.
+    fn chosen(&self, app: &EnabledApp, kind: &str) -> EffectiveModel {
+        let agent = app.agent.as_ref().filter(|a| a.model.kind == *kind);
+        let tasks = tasks_of(app, kind);
+        let context = Context {
+            app: Some(&app.id),
+            tasks: &tasks,
+            agent,
+            session: None,
+        };
+        self.effective(Some(kind), context)
+    }
+
     /// One app's choice of a kind as the wire states it: the choice of
     /// `choose`, and every card that meets the need, in any state, in
     /// catalogue order.
@@ -1204,8 +1270,9 @@ pub struct Registry {
 
 impl Registry {
     /// Reads the file, derives this device's Server, attaches every record
-    /// the person wrote, probes them all and looks for the runtimes. A file
-    /// that does not read fails the start.
+    /// the person wrote, probes them all, looks for the runtimes and settles
+    /// the models waiting to become an app's own against what they listed.
+    /// A file that does not read fails the start.
     pub async fn start(options: RegistryOptions) -> Result<Arc<Registry>, String> {
         let path = options.data_root.join("providers.json");
         let file = match std::fs::read_to_string(&path) {
@@ -1262,6 +1329,7 @@ impl Registry {
         let ids: Vec<String> = registry.lock().states.keys().cloned().collect();
         join_all(ids.iter().map(|id| registry.probe(id))).await;
         registry.discover().await;
+        registry.settle_adopting();
         Ok(registry)
     }
 
@@ -1292,10 +1360,13 @@ impl Registry {
         matches!(self.options.secrets.get(&key_account(id)), Ok(Some(_)))
     }
 
+    /// Tells that a provider moved, and settles the models waiting to
+    /// become an app's own against the cards as they are now.
     fn changed(&self, provider: &str) {
         (self.options.emit)(ModelEvent::ProviderChanged {
             provider: provider.to_string(),
         });
+        self.settle_adopting();
     }
 
     fn write(&self, inner: &Inner) -> Result<(), Error> {
@@ -1335,6 +1406,7 @@ impl Registry {
             serial: self.serials.fetch_add(1, Ordering::Relaxed),
             endpoint,
             cards: Vec::new(),
+            listed_at: 0,
             status: ProviderStatus::Unreachable,
             message,
             checked_at: 0,
@@ -1559,15 +1631,7 @@ impl Registry {
         let chosen = kinds
             .into_iter()
             .map(|kind| {
-                let agent = app.agent.as_ref().filter(|a| a.model.kind == *kind);
-                let tasks = tasks_of(app, &kind);
-                let context = Context {
-                    app: Some(&app.id),
-                    tasks: &tasks,
-                    agent,
-                    session: None,
-                };
-                let choice = inner.effective(Some(kind.as_str()), context);
+                let choice = inner.chosen(app, &kind);
                 (kind, choice)
             })
             .collect();
@@ -1818,7 +1882,17 @@ impl Registry {
         kind: &ModelKind,
         card: Option<&str>,
     ) -> Result<IndexMap<String, AppCards>, Error> {
-        let mut inner = self.lock();
+        self.write_app_card(self.lock(), app, kind, card)
+    }
+
+    /// The write of `set_app_card`, under a lock the caller took.
+    fn write_app_card(
+        &self,
+        mut inner: MutexGuard<'_, Inner>,
+        app: &str,
+        kind: &ModelKind,
+        card: Option<&str>,
+    ) -> Result<IndexMap<String, AppCards>, Error> {
         let mut held = inner.file.apps.get(app).cloned().unwrap_or_default();
         let Some(card) = card else {
             let cleared = held.shift_remove(kind.as_str());
@@ -1851,7 +1925,274 @@ impl Registry {
         Ok(apps)
     }
 
-    /// Clears every card an app chose, with what it left behind.
+    /// Tells an enabled app's choice of a kind as it stands now, after it
+    /// was written; an app that is not enabled runs nothing that hears it.
+    pub fn tell_chosen(&self, app: &str, kind: &ModelKind) {
+        let Some(enabled) = self
+            .options
+            .apps
+            .enabled()
+            .into_iter()
+            .find(|a| a.id == app)
+        else {
+            return;
+        };
+        let chosen = self.lock().chosen(&enabled, kind.as_str());
+        (self.options.emit)(ModelEvent::Chosen {
+            app: app.to_string(),
+            kind: kind.clone(),
+            chosen,
+        });
+    }
+
+    /// Makes a card the app's model of the card's kind once the card is
+    /// ready, for a model installed for the app on the person's yes: at
+    /// once where it is ready now on a provider that is not a paired
+    /// Server, else on the file until it settles.
+    pub fn adopt_when_ready(&self, app: &str, card: &str) {
+        let (paired, ready) = {
+            let inner = self.lock();
+            let paired = inner
+                .states
+                .get(provider_of(card))
+                .is_some_and(|s| s.record.remote.is_some());
+            (
+                paired,
+                inner
+                    .card(card)
+                    .is_some_and(|c| c.state == CardState::Ready),
+            )
+        };
+        if !paired && ready && self.adopt(app, card) {
+            return;
+        }
+        {
+            let mut inner = self.lock();
+            if inner
+                .file
+                .adopting
+                .iter()
+                .any(|held| held.card == card && held.app == app)
+            {
+                return;
+            }
+            inner.file.adopting.push(Adopting {
+                card: card.to_string(),
+                app: app.to_string(),
+                at: now(),
+            });
+            self.write_adopting(&inner);
+        }
+        if let Some(registry) = self.me.upgrade().filter(|_| paired) {
+            let provider = provider_of(card).to_string();
+            tokio::spawn(async move { registry.settle_paired(&provider).await });
+        }
+    }
+
+    /// Writes the models waiting to become an app's own; a file that does
+    /// not take them leaves its words in the log.
+    fn write_adopting(&self, inner: &Inner) {
+        if let Err(Error::Refused(words) | Error::Failed(words)) = self.write(inner) {
+            self.options.log.write(
+                "models",
+                ports::LogLevel::Warn,
+                &format!("the models waiting to become an app's own were not written: {words}"),
+            );
+        }
+    }
+
+    /// Settles the models waiting to become an app's own against the cards
+    /// the providers list now, each as `standing` judges it. A ready card
+    /// becomes the model of an enabled app; one of an app that is not
+    /// enabled waits until the app is.
+    fn settle_adopting(&self) {
+        if self.lock().file.adopting.is_empty() {
+            return;
+        }
+        let enabled: Vec<String> = self
+            .options
+            .apps
+            .enabled()
+            .into_iter()
+            .map(|a| a.id)
+            .collect();
+        let mut inner = self.lock();
+        let before = inner.file.adopting.len();
+        let mut ready = Vec::new();
+        let mut kept = Vec::new();
+        for held in std::mem::take(&mut inner.file.adopting) {
+            match inner.standing(&held) {
+                Standing::Ready if enabled.contains(&held.app) => ready.push(held),
+                Standing::Ended => {}
+                Standing::Ready | Standing::Waits => kept.push(held),
+            }
+        }
+        inner.file.adopting = kept;
+        if inner.file.adopting.len() != before {
+            self.write_adopting(&inner);
+        }
+        drop(inner);
+        self.conclude(ready);
+    }
+
+    /// Settles the models waiting on a paired Server against the install
+    /// requests this computer made there, each by its newest request: one
+    /// whose request was declined, cancelled, failed or expired, or that no
+    /// request names any more, as once the person there deleted the model,
+    /// goes; one whose request is ready becomes the model of an enabled app
+    /// once the Server lists its card ready; any other waits. A Server that
+    /// does not answer settles nothing.
+    async fn settle_paired(&self, provider: &str) {
+        let waiting = self
+            .lock()
+            .file
+            .adopting
+            .iter()
+            .any(|held| provider_of(&held.card) == provider);
+        if !waiting {
+            return;
+        }
+        let Some(endpoint) = self.endpoint_of(provider) else {
+            return;
+        };
+        let Some(listed) = plans(&endpoint).await else {
+            return;
+        };
+        let mut newest: HashMap<String, PlanState> = HashMap::new();
+        for plan in listed.plans {
+            newest
+                .entry(format!("{provider}/{}", plan.model.id))
+                .or_insert(plan.state);
+        }
+        let enabled: Vec<String> = self
+            .options
+            .apps
+            .enabled()
+            .into_iter()
+            .map(|a| a.id)
+            .collect();
+        let mut inner = self.lock();
+        let before = inner.file.adopting.len();
+        let mut ready = Vec::new();
+        let mut kept = Vec::new();
+        for held in std::mem::take(&mut inner.file.adopting) {
+            if provider_of(&held.card) != provider {
+                kept.push(held);
+                continue;
+            }
+            match newest.get(&held.card) {
+                None
+                | Some(
+                    PlanState::Failed
+                    | PlanState::Cancelled
+                    | PlanState::Denied
+                    | PlanState::Expired,
+                ) => {}
+                Some(PlanState::Ready)
+                    if enabled.contains(&held.app)
+                        && inner
+                            .card(&held.card)
+                            .is_some_and(|c| c.state == CardState::Ready) =>
+                {
+                    ready.push(held)
+                }
+                Some(_) => kept.push(held),
+            }
+        }
+        inner.file.adopting = kept;
+        if inner.file.adopting.len() != before {
+            self.write_adopting(&inner);
+        }
+        drop(inner);
+        self.conclude(ready);
+    }
+
+    /// Settles the models waiting to become an app's own after the set of
+    /// enabled apps moved: an app enabled again takes a model that became
+    /// ready while it was not.
+    pub async fn apps_changed(&self) {
+        self.settle_adopting();
+        let paired: Vec<String> = {
+            let inner = self.lock();
+            inner
+                .states
+                .values()
+                .filter(|s| s.record.remote.is_some())
+                .map(|s| s.record.id.clone())
+                .filter(|id| {
+                    inner
+                        .file
+                        .adopting
+                        .iter()
+                        .any(|held| provider_of(&held.card) == id)
+                })
+                .collect()
+        };
+        for provider in paired {
+            self.settle_paired(&provider).await;
+        }
+    }
+
+    /// Adopts each ready card taken off the waiting list; one whose app is
+    /// no longer enabled goes back on it.
+    fn conclude(&self, ready: Vec<Adopting>) {
+        let back: Vec<Adopting> = ready
+            .into_iter()
+            .filter(|held| !self.adopt(&held.app, &held.card))
+            .collect();
+        if back.is_empty() {
+            return;
+        }
+        let mut inner = self.lock();
+        inner.file.adopting.extend(back);
+        self.write_adopting(&inner);
+    }
+
+    /// Makes a ready card an app's model of the card's kind, with the write
+    /// of a person's pick and its word, where the app's manifest names the
+    /// kind and the app has no model of the kind of its own. Answers
+    /// whether that settles the card: false while the app is not enabled
+    /// or no list holds the card.
+    fn adopt(&self, app: &str, card: &str) -> bool {
+        let Some(enabled) = self
+            .options
+            .apps
+            .enabled()
+            .into_iter()
+            .find(|a| a.id == app)
+        else {
+            return false;
+        };
+        let inner = self.lock();
+        let Some(kind) = inner.card(card).map(|c| c.kind.clone()) else {
+            return false;
+        };
+        let named = enabled.models.contains_key(&kind)
+            || enabled.agent.as_ref().is_some_and(|a| a.model.kind == kind);
+        let chosen = inner
+            .file
+            .apps
+            .get(app)
+            .is_some_and(|held| held.contains_key(kind.as_str()));
+        if !named || chosen {
+            return true;
+        }
+        match self.write_app_card(inner, app, &kind, Some(card)) {
+            Ok(_) => self.tell_chosen(app, &kind),
+            Err(Error::Refused(words) | Error::Failed(words)) => self.options.log.write(
+                "models",
+                ports::LogLevel::Warn,
+                &format!(
+                    "{card} did not become {app}'s {} model: {words}",
+                    kind.as_str()
+                ),
+            ),
+        }
+        true
+    }
+
+    /// Clears every card an app chose and every model waiting to become its
+    /// own, with what it left behind.
     pub fn forget_app(&self, app: &str) -> Result<(), Error> {
         let kinds: Vec<String> = self
             .lock()
@@ -1862,6 +2203,11 @@ impl Registry {
             .unwrap_or_default();
         for kind in kinds.iter().filter_map(|kind| ModelKind::parse(kind)) {
             self.set_app_card(app, &kind, None)?;
+        }
+        let mut inner = self.lock();
+        if inner.file.adopting.iter().any(|held| held.app == app) {
+            inner.file.adopting.retain(|held| held.app != app);
+            self.write(&inner)?;
         }
         Ok(())
     }
@@ -2737,6 +3083,7 @@ impl Registry {
                 state.endpoint = endpoint;
             }
             state.cards.clear();
+            state.listed_at = 0;
             state.vision_model = None;
             state.vision_rows.clear();
             state.checked_at = now();
@@ -2917,6 +3264,7 @@ impl Registry {
             match found {
                 Ok(cards) => {
                     s.cards = cards;
+                    s.listed_at = now();
                     s.status = ProviderStatus::Ready;
                     s.message = None;
                 }
@@ -2995,6 +3343,7 @@ impl LinkEvents for Sink {
         let moved = registry.with_state(&self.id, self.serial, |s| {
             let before = s.seen();
             s.cards = cards_of(&s.record.id, s.record.location(), catalog);
+            s.listed_at = now();
             s.recommended = recommended(&s.record.id, catalog);
             s.cramped = cramped(&s.record.id, catalog);
             s.vision_model = catalog.vision_model.clone();
@@ -3002,9 +3351,13 @@ impl LinkEvents for Sink {
             s.status = ProviderStatus::Ready;
             s.message = None;
             s.checked_at = now();
-            (s.seen() != before, s.ended_downloads(true))
+            (
+                s.seen() != before,
+                s.ended_downloads(true),
+                s.record.remote.is_some(),
+            )
         });
-        let Some((moved, ended)) = moved else {
+        let Some((moved, ended, paired)) = moved else {
             return;
         };
         for download in ended {
@@ -3015,6 +3368,9 @@ impl LinkEvents for Sink {
         }
         let (id, serial) = (self.id.clone(), self.serial);
         tokio::spawn(async move {
+            if paired {
+                registry.settle_paired(&id).await;
+            }
             if registry.identify(&id, serial).await || moved {
                 registry.changed(&id);
             }
@@ -3095,6 +3451,8 @@ impl LinkEvents for Sink {
             (registry.options.emit)(ModelEvent::InstallsChanged {
                 provider: self.id.clone(),
             });
+            let id = self.id.clone();
+            tokio::spawn(async move { registry.settle_paired(&id).await });
         }
     }
 }

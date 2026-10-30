@@ -1293,8 +1293,7 @@
           }
         },
         "download": {
-          "description": "A model this computer's engine can pull, by the id its device row\ngives it.",
-          "type": "string"
+          "$ref": "#/definitions/OnboardingDownload"
         }
       },
       "additionalProperties": false,
@@ -1320,6 +1319,68 @@
         "icon",
         "title",
         "text"
+      ]
+    },
+    "OnboardingDownload": {
+      "description": "The model an introduction card downloads on this computer's Server: one\nits catalogue lists, by the id its device row gives it, or a file of a\nHugging Face repository.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/HubFile"
+        }
+      ]
+    },
+    "HubFile": {
+      "description": "A file of a Hugging Face repository that an app's introduction card\ninstalls on this computer's Server: a `HubInstall` without the Server.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/definitions/ModelKind"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "projector": {
+          "type": "string"
+        },
+        "companions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HubCompanion"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "repo",
+        "file"
+      ]
+    },
+    "HubCompanion": {
+      "description": "The file that fills one companion role of a Hugging Face install: a\nweights file of any repository, as a candidate's `requires` offers it.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "repo",
+        "file"
       ]
     },
     "SurfaceDeclaration": {

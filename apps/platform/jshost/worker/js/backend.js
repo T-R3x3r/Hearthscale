@@ -415,7 +415,10 @@ function buildContext(params) {
     discover: (server, search) => rpc('models.discover', { ...search, server }),
     repository: (server, repo) => rpc('models.repository', { server, repo }),
     install: (target) => rpc('models.install', { target }),
-    on: (_event, fn) => onEvent('models.download', (d) => fn(d.download)),
+    on: (event, fn) =>
+      event === 'chosen'
+        ? onEvent('models.chosen', fn)
+        : onEvent('models.download', (d) => fn(d.download)),
     for: (app) => rpc('models.for', app ? { app } : {}),
     effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
     listen: async (options) => {

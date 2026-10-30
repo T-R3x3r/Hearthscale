@@ -137,7 +137,7 @@ Chips aimed at no slot persist after their view closes, including when the user 
 
 ### Add context for your own chat slot {#slot-context}
 
-A view in a tab that reserves a `chat` or `composer` [slot](/docs/developers/views/slots) can aim its context at that slot alone, so it reaches only your app's conversation there. Name the slot's `id` in `_meta["hearthscale/modelContext"]`. The library's `updateModelContext` takes no `_meta`, so send the request with the `call` helper from [Connect to Hearthscale](/docs/developers/views#connect):
+A view in a tab that reserves a `chat` or `composer` [slot](/docs/developers/views/slots) can aim its context at that slot alone, so it reaches only your app's conversation there. Name the slot's `id` in `_meta["hearthscale/modelContext"]`. The library's `updateModelContext` takes no `_meta`, so send the request with the `call` helper from [Connect to Hearthscale](/docs/developers/views#connect), or in TypeScript with `hostCall`, which types it:
 
 ```javascript
 await call('ui/update-model-context', {
@@ -163,7 +163,7 @@ await app.sendMessage({
 
 Text blocks without a title become the message text, and images without a title become attachments. Every other block becomes a chip, for example a block with an `openai/title`, a sound or a resource. The message includes the window's chips, as a message from the composer does.
 
-To choose where the message goes, or to leave it in the composer, give the request `_meta["openai/message"]`. The library's types for `sendMessage` and `app.request` have no `_meta` on this request, so send it with the `call` helper from [Connect to Hearthscale](/docs/developers/views#connect):
+To choose where the message goes, or to leave it in the composer, give the request `_meta["openai/message"]`. The library's types for `sendMessage` and `app.request` have no `_meta` on this request, so send it with the `call` helper from [Connect to Hearthscale](/docs/developers/views#connect), or in TypeScript with `hostCall`, which types it:
 
 ```javascript
 await call('ui/message', {
@@ -224,4 +224,4 @@ const { isError } = await call('ui/download-file', {
 });
 ```
 
-The file takes the last part of `uri` as its name. `blob` may be a `Blob`, which streams into the file the user picks, so a file of any size saves. The text and base64 forms of MCP Apps work too, up to 64 MiB; a larger one is refused with "a file handed over as text or in base64 holds at most 64 MiB; a larger one goes as a Blob". The answer is `{ isError: true }` when the user cancels the dialog or the file cannot be written. Send the request with `app.request`, as `call` does in [the view bridge](/docs/developers/reference/bridge), because the MCP Apps types take `blob` as a string.
+The file takes the last part of `uri` as its name. `blob` may be a `Blob`, which streams into the file the user picks, so a file of any size saves. The text and base64 forms of MCP Apps work too, up to 64 MiB; a larger one is refused with "a file handed over as text or in base64 holds at most 64 MiB; a larger one goes as a Blob". The answer is `{ isError: true }` when the user cancels the dialog or the file cannot be written. Send the request with `app.request`, as `call` does in [the view bridge](/docs/developers/reference/bridge), because the MCP Apps types take `blob` as a string. In TypeScript, `hostCall` types it with a `Blob`.

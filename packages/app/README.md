@@ -34,7 +34,8 @@ adds to the host context, and `ContentBlockMeta`, `ModelContextAnswer`,
 `ResourcePath` the `_meta` of the standard messages. `hostCall` of
 `@hearthscale/app/view` gives one typed call of every request a view sends
 beyond MCP Apps, the host methods and the extensions alike (`HostCall`,
-over `ViewMethods`):
+over `ViewMethods`), and of the MCP Apps requests that take Hearthscale's
+own fields (`ViewStandardMethods`; `ViewCall` covers both):
 
 ```ts
 import { App } from '@modelcontextprotocol/ext-apps';

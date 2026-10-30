@@ -168,8 +168,13 @@ kind with its publisher's picture, and on a press the models it may run, the
 ones a Server can download or install for it, the memory each takes and a
 download's progress. A pick sets your app's model of that kind, the choice
 your app's page in **Settings → Apps** shows, and the slot follows that choice
-wherever it changes. A model slot takes at least 120 pixels across and 24
-down. Read the choice with `hearthscale/models/list` or `ctx.models.effective`.
+wherever it changes. The last row, **Get more models**, opens the Server
+window's Explore page at the [`discover`](/docs/developers/apps/models#discover)
+task of the kind's own word, or `text` for `chat`; a kind no task lists, such
+as `upscale`, has no such row. A model slot takes at least 120 pixels across
+and 24 down. Read the choice with `hearthscale/models/list` or
+`ctx.models.effective`, and follow it with
+[`hearthscale/models/chosen`](/docs/developers/apps/models#chosen).
 
 ## Show the tab's web page (`web`) {#web}
 
@@ -178,10 +183,10 @@ Load the page with `hearthscale/web/navigate`. Views control it through
 
 ## Draw over a slot {#cover}
 
-Hearthscale draws the chat, the composer and the web page above your view,
-so a menu or a tooltip that your view opens near them would go under them.
-While it is open, call `hearthscale/ui/cover` with `{ covered: true }`, and
-with `{ covered: false }` when it closes:
+Hearthscale draws the chat, the composer, the model picker and the web page
+above your view, so a menu, a dialog or a tooltip that your view opens near
+them would go under them. While it is open, call `hearthscale/ui/cover` with
+`{ covered: true }`, and with `{ covered: false }` when it closes:
 
 ```javascript
 function setPopup(open) {

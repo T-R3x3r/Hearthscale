@@ -1005,6 +1005,12 @@ export type ModelEvent =
   | {
       download: ModelDownload;
       type: 'model.download';
+    }
+  | {
+      app: string;
+      kind: ModelKind;
+      chosen: EffectiveModel;
+      type: 'model.chosen';
     };
 /**
  * What a model card answers on, and what a job runs: a role word of
@@ -1020,6 +1026,27 @@ export type ModelKind = string;
 export type Priority = 'interactive' | 'batch';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type CardState = ('ready' | 'absent' | 'unavailable') | 'downloading';
+/**
+ * The card a request runs on, or the reason in words that none can.
+ */
+export type EffectiveModel =
+  | {
+      card: string;
+      source: ModelSource;
+    }
+  | {
+      card: null;
+      reason: string;
+    };
+/**
+ * Where a chosen card comes from: the session's own model, the card the
+ * person gave the app, the role of its kind, or, where none of them names
+ * one, the recommendation: an agent author's, else a Server's for its
+ * computer, else the first card its computer holds with room to spare. A
+ * utility role that names no card takes the chat choice under this last
+ * source.
+ */
+export type ModelSource = 'session' | 'app' | 'role' | 'recommended';
 /**
  * Every error body is `{ error, message }`; the codes are a closed list.
  */
@@ -1247,6 +1274,12 @@ export type Uses =
   | 'desktop.overlay'
   | 'input.controller'
   | 'system.state';
+/**
+ * The model an introduction card downloads on this computer's Server: one
+ * its catalogue lists, by the id its device row gives it, or a file of a
+ * Hugging Face repository.
+ */
+export type OnboardingDownload = string | HubFile;
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own
@@ -1509,27 +1542,6 @@ export type ProviderStatus = ('ready' | 'unreachable' | 'unauthenticated' | 'err
  */
 export type CompletionOption =
   'logprobs' | 'topLogprobs' | 'topK' | 'minP' | 'grammar' | 'stop' | 'seed';
-/**
- * The card a request runs on, or the reason in words that none can.
- */
-export type EffectiveModel =
-  | {
-      card: string;
-      source: ModelSource;
-    }
-  | {
-      card: null;
-      reason: string;
-    };
-/**
- * Where a chosen card comes from: the session's own model, the card the
- * person gave the app, the role of its kind, or, where none of them names
- * one, the recommendation: an agent author's, else a Server's for its
- * computer, else the first card its computer holds with room to spare. A
- * utility role that names no card takes the chat choice under this last
- * source.
- */
-export type ModelSource = 'session' | 'app' | 'role' | 'recommended';
 /**
  * One app's choice of a kind: the card a request runs on or the reason,
  * and the ids of every card of the kind that meets the app's need, in any
@@ -3042,16 +3054,32 @@ export interface OnboardingCard {
   text?: string;
   image?: ServedPicture;
   rows?: OnboardingRow[];
-  /**
-   * A model this computer's engine can pull, by the id its device row
-   * gives it.
-   */
-  download?: string;
+  download?: OnboardingDownload;
 }
 export interface OnboardingRow {
   icon: ChatIconRole;
   title: string;
   text: string;
+}
+/**
+ * A file of a Hugging Face repository that an app's introduction card
+ * installs on this computer's Server: a `HubInstall` without the Server.
+ */
+export interface HubFile {
+  kind: ModelKind;
+  repo: string;
+  file: string;
+  projector?: string;
+  companions?: HubCompanion[];
+}
+/**
+ * The file that fills one companion role of a Hugging Face install: a
+ * weights file of any repository, as a candidate's `requires` offers it.
+ */
+export interface HubCompanion {
+  role: string;
+  repo: string;
+  file: string;
 }
 /**
  * A right-click entry of the app's rail button: a call of one of the
@@ -3450,7 +3478,8 @@ export interface HubSearch {
 }
 /**
  * The body of `POST /apps/{id}/models/install`, which a window sends for
- * a view of the app on a press inside it.
+ * a view of the app on a press inside it, or for itself on a press of
+ * its own.
  */
 export interface ModelInstall {
   target: InstallTarget;
@@ -3470,15 +3499,6 @@ export interface HubInstall {
   file: string;
   projector?: string;
   companions?: HubCompanion[];
-}
-/**
- * The file that fills one companion role of a Hugging Face install: a
- * weights file of any repository, as a candidate's `requires` offers it.
- */
-export interface HubCompanion {
-  role: string;
-  repo: string;
-  file: string;
 }
 /**
  * The answer of an install an app asked for: the card the model installs

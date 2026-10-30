@@ -43,6 +43,7 @@ import type {
   CompletionRequest,
   DbChange,
   DbParams,
+  EffectiveModel,
   Entry,
   FsListing,
   FsRead,
@@ -477,10 +478,10 @@ export interface ViewHostMethods {
    *  its own layout, such as a sidebar it folds; without, they move at
    *  once. */
   'hearthscale/ui/slots': { params: { slots: HostSlot[]; animate?: boolean }; result: Empty };
-  /** Lays the tab's web page and the chat and the composer of the view's
-   *  slots under the view while `covered`, so a menu or a tip the view
-   *  draws over them shows above them; they show through where the view
-   *  draws nothing, and take no pointer. The terminal and the cards lie
+  /** Lays the tab's web page and the chat, the composer and the model
+   *  picker of the view's slots under the view while `covered`, so a menu,
+   *  a dialog or a tip the view draws over them shows above them; they
+   *  show through where the view draws nothing, and take no pointer. The terminal and the cards lie
    *  above the view however it is covered. A new document of the view
    *  starts uncovered. */
   'hearthscale/ui/cover': { params: { covered: boolean }; result: Empty };
@@ -1067,8 +1068,9 @@ export const VIEW_EXTENSION_METHODS: {
  *  names the extension in `uses`: a conversation of the app changed or
  *  went, a project of any app changed, the app's backend emitted an
  *  event, a completion or a terminal of the view moved, a model of a
- *  Server downloads or its download ended, a job of the app moved, a room
- *  of the app changed, ended or carried a message. */
+ *  Server downloads or its download ended, the app's model of a kind
+ *  changed, a job of the app moved, a room of the app changed, ended or
+ *  carried a message. */
 export type ViewExtensionNotification =
   | { method: 'hearthscale/sessions/changed'; params: { session: string } }
   | { method: 'hearthscale/sessions/deleted'; params: { id: string } }
@@ -1080,6 +1082,9 @@ export type ViewExtensionNotification =
     }
   | { method: 'hearthscale/models/delta'; params: { stream: string; delta: CompletionDelta } }
   | { method: 'hearthscale/models/download'; params: { download: ModelDownload } }
+  /** The app's choice of a kind as `hearthscale/models/list` answers it in
+   *  `chosen`. */
+  | { method: 'hearthscale/models/chosen'; params: { kind: ModelKind; chosen: EffectiveModel } }
   | { method: 'hearthscale/jobs/progress'; params: { job: Job } }
   | { method: 'hearthscale/terminals/frame'; params: { id: string; frame: TerminalFrame } }
   /** The app entered a room, or a member came to it or left it. */

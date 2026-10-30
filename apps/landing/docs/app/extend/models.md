@@ -22,6 +22,10 @@ To give an app its own model, choose one in the picker on the app's settings
 page. New conversations in that app then start with it. To go back to the
 default, choose **Use the default model** below the list in that picker.
 
+To find a model that is not in the list, choose **Get more models** at the
+end of the picker. The Server window opens at **Explore**, showing models of
+the picker's kind. See [Find models](/docs/server/models/explore).
+
 :::figure{caption="The model picker, with where each model runs and the memory it takes."}
 ![The model picker open above the composer of an Ash conversation, with one list of models: Qwen3 4B, checked, with This computer and the memory it takes, and Qwen3 0.6B, not downloaded, with Download.](/docs/images/model-picker-light.jpg)
 :::

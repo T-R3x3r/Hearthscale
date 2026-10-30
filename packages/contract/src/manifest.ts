@@ -741,9 +741,22 @@ const onboardingCardSchema = z.strictObject({
   rows: z
     .array(z.strictObject({ icon: z.enum(CHAT_ICON_NAMES), title: z.string(), text: z.string() }))
     .exactOptional(),
-  /** A model this computer's engine can pull, by the id its device row
-   *  gives it. */
-  download: z.string().exactOptional(),
+  /** A model this computer's Server lists, by the id its device row gives
+   *  it, or a file of a Hugging Face repository to install there. */
+  download: z
+    .union([
+      z.string(),
+      z.strictObject({
+        kind: z.string().regex(KIND_WORD_PATTERN, KIND_WORDS),
+        repo: z.string(),
+        file: z.string(),
+        projector: z.string().exactOptional(),
+        companions: z
+          .array(z.strictObject({ role: z.string(), repo: z.string(), file: z.string() }))
+          .exactOptional(),
+      }),
+    ])
+    .exactOptional(),
 });
 
 const manifestSchema = exactly<Manifest>()(

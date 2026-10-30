@@ -78,6 +78,14 @@ Selection uses the first configured choice:
 Hearthscale ships a list of recommended models for each kind of computer;
 the Server reads its computer's memory and recommends from that list.
 Explicit choices are never replaced; unavailable models return an explanation.
+A model installed for your app, from its
+[introduction card](/docs/developers/apps/manifest#onboarding) or with
+[`install`](#install) after the user's yes, becomes the app's model for its
+kind once it is ready, if `models` or your agent names that kind and the app
+has no model of it. A restart in between does not lose it, and a disabled
+app takes it once it is enabled again. An install that ends without the
+model, because it was declined, cancelled or failed, or the model was
+deleted, chooses nothing.
 
 A completion, a job or a transcription stream can also name the model it
 runs on, by its card id in `model`: any model of its kind the user can run
@@ -377,7 +385,9 @@ has no card yet. A model of another provider, one that is there or on its
 way, a file the Server does not run, a model that serves no app's
 requests, or a Server that does not answer or refuses the install, rejects
 with the reason. A model your app already asked for and the Server already
-took answers its card id at once, and the user sees nothing.
+took answers its card id at once, and the user sees nothing. Once the model
+is ready, it becomes your app's model of its kind, as [every model installed
+for your app](#effective) does.
 
 ## Follow a download {#follow}
 
@@ -401,6 +411,27 @@ needs more to run, with the reason. A view hears the same as
 `list({ state: 'downloading' })` when your backend or view starts: each
 card on its way has its `progress`. When the link to a Server drops while
 a download runs, the end of that download arrives once the link is back.
+
+### Follow the user's choice {#chosen}
+
+```javascript
+ctx.models.on('chosen', ({ kind, chosen }) => {
+  if (kind === 'image' && chosen.card !== null) showControlsOf(chosen.card);
+});
+```
+
+`ctx.models.on('chosen', fn)` hears `{ kind, chosen }` each time your
+app's model of a kind changes: the user chooses it in a
+[model slot](/docs/developers/views/slots#model), on your app's page in
+**Settings → Apps** or in a composer's picker of a kind other than your
+agent's, gives the kind back to the default, or a model installed for your
+app becomes it. The agent's picker in a composer sets that conversation's
+model, not your app's, so it sends nothing. `chosen` is what
+[`list`](#list) now answers in `chosen` for the kind: `{ card, source }`, or
+`{ card: null, reason }`. Read the card's `jobs` again to update controls
+that depend on its input. A view hears the same as
+`hearthscale/models/chosen`. Only a running backend whose app names
+`models` hears it.
 
 ## Run a job
 

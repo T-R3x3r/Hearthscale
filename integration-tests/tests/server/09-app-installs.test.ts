@@ -9,14 +9,18 @@
  * access too, answers null when the person declines and leaves no plan,
  * and answers the model's card when the person allows it, whose download
  * the event stream and the backend follow to `ready` under a plan of the
- * app's slot, and which the app's next install of it answers again with no
- * card; a model that is there, a file of another kind than the app names,
- * a file the Server does not run and one the repository does not publish
- * are refused in words; a catalogue row the Server lacks shows the same
- * card through a view's install route; and a download the Server makes
- * over the network shows its progress while it runs, in order and within
- * the file's size, before its end. Every download ends once, as `ready`,
- * and nothing of it follows the end.
+ * app's slot, which then becomes the app's model of its kind, and which
+ * the app's next install of it answers again with no card; a model that
+ * is there, a file of another kind than the app names, a file the Server
+ * does not run and one the repository does not publish are refused in
+ * words; the window's own install asks nothing, answers the card of a
+ * model that is there and of the plan the app holds, makes a ready model
+ * the app's model at once where the app has none and replaces no choice,
+ * and refuses a file of another kind; a catalogue row the
+ * Server lacks shows the same card through a view's install route; and a
+ * download the Server makes over the network shows its progress while it
+ * runs, in order and within the file's size, before its end. Every
+ * download ends once, as `ready`, and nothing of it follows the end.
  *
  * Every case that searches, lists a repository or installs a Hugging Face
  * file reads Hugging Face, so this file needs the network. The allowed
@@ -318,9 +322,14 @@ test('an install of a Hugging Face file shows one card at Full access too, with 
   assert.deepEqual(await daemon.client.asks.list(), []);
 });
 
-test('an install the person allows answers the model’s card, whose download the event stream and the backend follow to ready under a plan of the app’s slot', async () => {
+test('an install the person allows answers the model’s card, whose download the event stream and the backend follow to ready under a plan of the app’s slot, and which then becomes the app’s model of its kind', async () => {
   assert.ok(candidate, 'the listing ran');
   const card = `hearthd/${candidate.id}`;
+  assert.equal(
+    (await daemon.client.models.list()).apps.installer,
+    undefined,
+    'the app has no model of its own',
+  );
   const recorder = await Recorder.open(daemon);
   try {
     const mark = recorder.events.length;
@@ -328,6 +337,18 @@ test('an install the person allows answers the model’s card, whose download th
     await answerAsk(daemon, isInstallCard, { allow: true, option: 'install' }, 120_000);
     assert.deepEqual(await asking, { ok: card });
     await followed(recorder, card, mark, candidate.sizeBytes);
+
+    assert.deepEqual(
+      await recorder.waitFor((e) => e.type === 'model.chosen' && e.app === 'installer', mark),
+      {
+        type: 'model.chosen',
+        app: 'installer',
+        kind: 'chat',
+        chosen: { card, source: 'app' },
+      },
+      'the ready model becomes the app’s chat model',
+    );
+    assert.deepEqual((await daemon.client.models.list()).apps.installer, { chat: card });
 
     const ready = (await daemon.client.models.list()).cards.find((c) => c.id === card);
     assert.ok(ready, 'the model is a card of the Server');
@@ -373,6 +394,56 @@ test('a model that is there, a file of another kind than the app names, a file t
     error: `${HERE} refused: ${REPO} publishes no file named nope.gguf`,
   });
   assert.deepEqual(await daemon.client.asks.list(), []);
+});
+
+test('the window’s own install, the press of an introduction card, opens no card: a model that is there and the plan the app holds answer their card, a ready model becomes the app’s model of its kind at once where the app has none, no later one replaces it, and a file of another kind is refused in words', async () => {
+  assert.ok(candidate, 'the listing ran');
+  const card = `hearthd/${candidate.id}`;
+  const chat = `hearthd/${cache.models.chat}`;
+  await daemon.client.models.setAppCard('installer', 'chat', null);
+  const recorder = await Recorder.open(daemon);
+  try {
+    const mark = recorder.events.length;
+    assert.deepEqual(
+      await daemon.client.apps.installModel('installer', chat),
+      { card: chat },
+      'a model that is there answers its card',
+    );
+    assert.deepEqual(
+      (await daemon.client.models.list()).apps.installer,
+      { chat },
+      'and becomes the app’s model at once',
+    );
+    assert.deepEqual(
+      await recorder.waitFor((e) => e.type === 'model.chosen' && e.app === 'installer', mark),
+      {
+        type: 'model.chosen',
+        app: 'installer',
+        kind: 'chat',
+        chosen: { card: chat, source: 'app' },
+      },
+    );
+  } finally {
+    await recorder.close();
+  }
+  assert.deepEqual(await daemon.client.apps.installModel('installer', HUB), { card });
+  assert.deepEqual(
+    (await daemon.client.models.list()).apps.installer,
+    { chat },
+    'a later model replaces no choice',
+  );
+  await refused(
+    daemon.client.apps.installModel('installer', { ...HUB, kind: 'image' }),
+    403,
+    'refused',
+    /answers as chat, not image$/,
+  );
+  assert.deepEqual(
+    (await plansOfApp()).map((p) => p.owner),
+    [{ kind: 'app', app: 'installer', slot: 'chat' }],
+    'no plan is left beside the app’s own',
+  );
+  assert.deepEqual(await daemon.client.asks.list(), [], 'no card opened');
 });
 
 test('a catalogue row the Server lacks shows the same card through a view’s install route, and a decline answers null and leaves no plan', async () => {

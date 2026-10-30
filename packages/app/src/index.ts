@@ -782,11 +782,19 @@ export interface AppContext {
      *  once the person allowed it, and null where they declined; a Server
      *  on another computer installs it once the person there approves
      *  too. Another install of the same target while one waits is
-     *  refused. */
+     *  refused. Once ready, the model becomes this app's model of its
+     *  kind, where the app names the kind and has no model of it. */
     install(target: InstallTarget): Promise<string | null>;
     /** A model of a Server downloads, with what has arrived, or its
      *  download ended, with the state it left the card in. */
     on(event: 'download', fn: (download: ModelDownload) => void): () => void;
+    /** This app's model of a kind changed: the person chose it, gave the
+     *  kind back to the default, or a model installed for this app became
+     *  it once ready; the choice as `list` answers it in `chosen`. */
+    on(
+      event: 'chosen',
+      fn: (choice: { kind: ModelKind; chosen: EffectiveModel }) => void,
+    ): () => void;
     /** The chat cards an app's sessions may run on: this app's, or
      *  another app's under the `sessions.create` grant. */
     for(app?: string): Promise<ModelListing[]>;

@@ -173,6 +173,18 @@
   transform: translateX(-50%);
   max-width: calc(100vw - var(--space) * 8);
 }
+/* Above an element, the toast is centred within the element's width and
+   never wider than it. */
+.hs-toast-place[data-above='true'] {
+  display: flex;
+  justify-content: center;
+  transform: none;
+  max-width: none;
+}
+.hs-toast-place[data-above='true'] > .hs-toast {
+  min-width: 0;
+  max-width: 100%;
+}
 .hs-toast {
   display: flex;
   align-items: center;
