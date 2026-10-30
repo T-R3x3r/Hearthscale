@@ -114,6 +114,9 @@ person's decision or on a step outside the repository.
 - **The progress of a long chat request.** A completion that waits behind
   other work, or runs long on a model half on the CPU, gives the app no
   queue position and no progress to show.
+- **The region of a backend with no window.** `ctx.region()` rejects
+  until a window states the locale and time zone, so a backend's tool that
+  writes a day in words for a model cannot rely on it.
 
 ## The release
 
@@ -313,6 +316,9 @@ person's decision or on a step outside the repository.
 - **Generated conversation titles.** A generated title is in title case
   ("Drums Volume"), and a rail tab takes the title of its chat slot's
   conversation unless the view names the tab.
+- **Spelling marks in a search field.** `SettingsSearch` leaves the
+  browser's spell check on, so a typed search shows red lines, in Settings
+  and in a view that uses the kit's field.
 
 ## Code and tooling
 
