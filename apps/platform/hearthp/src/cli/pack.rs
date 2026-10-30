@@ -10,7 +10,9 @@
 //! the manifest's version, and every fact becomes public on the browse
 //! card.
 
+use std::collections::HashSet;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use apps::market::{ARCHIVE_BYTES, ARCHIVE_ENTRIES, THEME_BYTES, THEME_ENTRIES};
@@ -135,18 +137,29 @@ fn io_words(e: std::io::Error) -> String {
 /// for a neutral platform: it runs in an isolate with no Node built-ins,
 /// so one it imports fails the build. Mirrors the plain files. The build
 /// lands outside the project folder, always, and the folder itself stays
-/// in place across builds: a watcher on it keeps its handle.
-pub async fn build_package(source: &Path, out: &Path) -> Result<(), String> {
-    fs::create_dir_all(out).map_err(io_words)?;
-    for entry in fs::read_dir(out).map_err(io_words)? {
-        let path = entry.map_err(io_words)?.path();
-        let removed = if path.is_dir() {
-            fs::remove_dir_all(&path)
-        } else {
-            fs::remove_file(&path)
-        };
-        removed.map_err(io_words)?;
+/// in place across builds: a watcher on it keeps its handle. The build is
+/// made beside it and moved in file by file, so a file whose bytes did not
+/// change is not written; answers whether any file of `out` changed.
+pub async fn build_package(source: &Path, out: &Path) -> Result<bool, String> {
+    let mut staged = out.as_os_str().to_owned();
+    staged.push(".next");
+    let staged = PathBuf::from(staged);
+    let built = async {
+        stage(source, &staged).await?;
+        mirror(&staged, out)
     }
+    .await;
+    let _ = fs::remove_dir_all(&staged);
+    built
+}
+
+/// Builds the package into a folder of its own, made empty first.
+async fn stage(source: &Path, out: &Path) -> Result<(), String> {
+    match fs::remove_dir_all(out) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io_words(e)),
+        _ => {}
+    }
+    fs::create_dir_all(out).map_err(io_words)?;
     // Parsed for its errors here: a broken manifest stops the build.
     let text = fs::read_to_string(source.join("app.json")).map_err(io_words)?;
     let manifest = parse_manifest_text(&text)?;
@@ -169,6 +182,71 @@ pub async fn build_package(source: &Path, out: &Path) -> Result<(), String> {
         bundle(&source.join(backend), &out.join("backend.js")).await?;
     }
     Ok(())
+}
+
+/// Whether two files hold the same bytes; false where either cannot be
+/// read.
+fn same_bytes(a: &Path, b: &Path) -> bool {
+    let compare = || -> std::io::Result<bool> {
+        let (mut left, mut right) = (fs::File::open(a)?, fs::File::open(b)?);
+        if left.metadata()?.len() != right.metadata()?.len() {
+            return Ok(false);
+        }
+        let (mut one, mut two) = (vec![0; 1 << 16], vec![0; 1 << 16]);
+        loop {
+            let read = left.read(&mut one)?;
+            if read == 0 {
+                return Ok(true);
+            }
+            right.read_exact(&mut two[..read])?;
+            if one[..read] != two[..read] {
+                return Ok(false);
+            }
+        }
+    };
+    compare().unwrap_or(false)
+}
+
+/// Removes every folder under `dir` that holds no file; answers whether
+/// `dir` itself holds none.
+fn prune(dir: &Path) -> Result<bool, String> {
+    let mut empty = true;
+    for entry in fs::read_dir(dir).map_err(io_words)? {
+        let path = entry.map_err(io_words)?.path();
+        if path.is_dir() && prune(&path)? {
+            fs::remove_dir(&path).map_err(io_words)?;
+        } else {
+            empty = false;
+        }
+    }
+    Ok(empty)
+}
+
+/// Makes `out` hold what `staged` holds: a file `staged` lacks goes with
+/// the folders it leaves empty, and a file that is new or whose bytes
+/// differ is copied in. Answers whether anything in `out` changed.
+fn mirror(staged: &Path, out: &Path) -> Result<bool, String> {
+    fs::create_dir_all(out).map_err(io_words)?;
+    let mut wanted = Vec::new();
+    files_under(staged, "", &mut wanted)?;
+    let mut held = Vec::new();
+    files_under(out, "", &mut held)?;
+    let keep: HashSet<&String> = wanted.iter().collect();
+    let mut changed = false;
+    for name in held.iter().filter(|name| !keep.contains(name)) {
+        fs::remove_file(out.join(name)).map_err(io_words)?;
+        changed = true;
+    }
+    prune(out)?;
+    for name in &wanted {
+        let (from, to) = (staged.join(name), out.join(name));
+        if same_bytes(&from, &to) {
+            continue;
+        }
+        copy_tree(&from, &to).map_err(io_words)?;
+        changed = true;
+    }
+    Ok(changed)
 }
 
 /// A build folder under the OS temp path, keyed by the project path.
@@ -383,16 +461,19 @@ fn is_package(dir: &Path) -> bool {
     is_app(dir) || is_theme(dir)
 }
 
-/// The folders under a folder, hidden ones and `node_modules` passed over.
+/// Whether a part of a path in a project is one no package carries: a
+/// hidden name, such as `.git`, or `node_modules`.
+pub fn passed_over(name: &str) -> bool {
+    name.starts_with('.') || name == "node_modules"
+}
+
+/// The folders under a folder, the ones `passed_over` names left out.
 fn folders_under(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut folders = Vec::new();
     for entry in fs::read_dir(dir).map_err(io_words)? {
         let entry = entry.map_err(io_words)?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if entry.file_type().is_ok_and(|t| t.is_dir())
-            && !name.starts_with('.')
-            && name != "node_modules"
-        {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) && !passed_over(&name) {
             folders.push(entry.path());
         }
     }

@@ -283,15 +283,18 @@ impl Attachments {
     }
 
     /// Every view of an app ends, with the chips of the ones its windows
-    /// released: the app was disabled, updated or removed.
-    pub fn end_views_of(&self, app: &str) {
+    /// released: the app was disabled, updated or removed. Answers the
+    /// views that ended.
+    pub fn end_views_of(&self, app: &str) -> Vec<ViewInstance> {
         let mut state = self.lock();
-        state
-            .views
-            .retain(|_, view| view.app != app && view.host != app);
+        let (ended, kept): (HashMap<_, _>, HashMap<_, _>) = std::mem::take(&mut state.views)
+            .into_iter()
+            .partition(|(_, view)| view.app == app || view.host == app);
+        state.views = kept;
         state
             .released
             .retain(|_, released| released.app != app && released.host != app);
+        ended.into_values().collect()
     }
 
     /// Ends one attachment: its token answers `unauthorized` from now, and

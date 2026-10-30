@@ -57,7 +57,7 @@ read the tokens:
 | Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer`                                                                                      |
 | Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                                                            |
 | Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--link` (a link in text), `--capt` (caption symbols)                                                                                                                                  |
-| States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                                                       |
+| States       | `--hov` (`--hov-page` on a page, `--hov-plate` on a settings card), `--press` (a control pressed), `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                              |
 | Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the fill of a call to action only), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button)                                   |
 | Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent), `--mark-grad` (the mark's fade: the gold fill of everything but a call to action) |
 | Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                                                  |
@@ -364,6 +364,12 @@ colour.
   window with `palette.ts` until the shell's tokens are there to read.
 
 ## 4. House rules the components encode
+
+- **A model choice is the shell's picker.** An app's view draws no model
+  picker of its own: it places a `model` slot, and the shell draws its
+  `ModelPicker` there. A view's own list of the Server's models shows each
+  publisher with `ModelAvatar`, whose picture the host serves; nothing loads
+  pictures from Hugging Face.
 
 - **The gold is reserved.** The accent (`--accent`, `--accent-grad`) is for
   the mark, the primary action of a view (`<Button variant="primary">`: Send,

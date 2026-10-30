@@ -65,6 +65,7 @@ export {
 export { TimePicker, type PlainTime, type TimePickerProps } from './TimePicker.js';
 export { SWATCHES, SwatchPicker, type Swatch, type SwatchPickerProps } from './SwatchPicker.js';
 export { PersonMark, type PersonMarkProps } from './PersonMark.js';
+export { ModelAvatar, PublisherPicturesContext, type PublisherPictures } from './ModelAvatar.js';
 export { VirtualList, type VirtualListHandle, type VirtualListProps } from './VirtualList.js';
 export {
   PictureCompare,

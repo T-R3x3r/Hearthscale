@@ -24,14 +24,17 @@ fn now() -> u64 {
         .as_secs()
 }
 
+/// A Hub user, organisation or repository name: one safe path segment of
+/// ASCII letters, digits, `-`, `_` and `.`.
+pub(crate) fn valid_name(part: &str) -> bool {
+    crate::library::safe_segment(part)
+        && part
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_' | b'.'))
+}
+
 fn valid_repo(repo: &str) -> bool {
-    repo.split('/').count() == 2
-        && repo.split('/').all(|part| {
-            crate::library::safe_segment(part)
-                && part
-                    .bytes()
-                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_' | b'.'))
-        })
+    repo.split('/').count() == 2 && repo.split('/').all(valid_name)
 }
 
 fn cache() -> &'static Mutex<BTreeMap<String, Cached>> {

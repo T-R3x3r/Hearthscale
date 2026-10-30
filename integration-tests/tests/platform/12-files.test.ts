@@ -42,6 +42,7 @@ let model: ScriptedModel;
 
 const DENY_READ_WORDS =
   'This path holds credentials or another program’s secrets, so it is not opened.';
+const OWN_DATA_WORDS = 'This path holds Hearthscale’s own data, so it is not opened.';
 const OUTSIDE_WORDS = 'This path is outside the folders and files the person gave this app.';
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
@@ -144,23 +145,23 @@ test('fs.list answers a folder’s folders and files by name, without hidden ent
 test('fs.list and fs.read refuse the deny-read set in words, except at Bypass all permissions', async () => {
   const sessions = join(daemon.dataRoot, 'sessions');
   const authority = join(daemon.dataRoot, 'authority.jsonl');
-  await refused(daemon.client.fs.list(sessions, 'files'), 403, 'refused', DENY_READ_WORDS);
+  await refused(daemon.client.fs.list(sessions, 'files'), 403, 'refused', OWN_DATA_WORDS);
   await refused(
     daemon.client.fs.list(join(homedir(), '.ssh'), 'files'),
     403,
     'refused',
     DENY_READ_WORDS,
   );
-  await refused(daemon.client.fs.read(authority, 'files'), 403, 'refused', DENY_READ_WORDS);
+  await refused(daemon.client.fs.read(authority, 'files'), 403, 'refused', OWN_DATA_WORDS);
   await refused(
     daemon.client.fs.read(join(daemon.dataRoot, 'grants.json'), 'files'),
     403,
     'refused',
-    DENY_READ_WORDS,
+    OWN_DATA_WORDS,
   );
   const raw = await fetchRaw(`/fs/raw?path=${encodeURIComponent(authority)}&app=files`);
   assert.equal(raw.status, 403);
-  assert.deepEqual(raw.json, { error: 'refused', message: DENY_READ_WORDS });
+  assert.deepEqual(raw.json, { error: 'refused', message: OWN_DATA_WORDS });
   const ws = await daemon.client.fs.list(join(daemon.dataRoot, 'workspace'), 'files');
   assert.equal(ws.path, join(daemon.dataRoot, 'workspace'), 'the workspace is open to the panel');
 
@@ -171,11 +172,11 @@ test('fs.list and fs.read refuse the deny-read set in words, except at Bypass al
     const read = await daemon.client.fs.read(authority, 'files');
     assert.equal(read.binary, false);
     assert.match(read.text!, /"type":"surface\.registered"/);
-    await refused(daemon.client.fs.read(authority, 'other'), 403, 'refused', DENY_READ_WORDS);
+    await refused(daemon.client.fs.read(authority, 'other'), 403, 'refused', OWN_DATA_WORDS);
   } finally {
     await daemon.client.levels.set('files', null);
   }
-  await refused(daemon.client.fs.read(authority, 'files'), 403, 'refused', DENY_READ_WORDS);
+  await refused(daemon.client.fs.read(authority, 'files'), 403, 'refused', OWN_DATA_WORDS);
   assert.deepEqual(await daemon.client.asks.list(), [], 'no read of the panel raises a card');
 
   const view = await hostView(daemon, 'files');
@@ -192,6 +193,35 @@ test('fs.list and fs.read refuse the deny-read set in words, except at Bypass al
       403,
       'scope',
       'a view reaches its own app only',
+    );
+  }
+});
+
+test('the system’s own program opens an app’s own data folder and its files for that app, and refuses the rest of Hearthscale’s data in words true for it', async () => {
+  const run = join(daemon.dataRoot, 'app-data', 'files', 'pictures', 'run-1');
+  await mkdir(run, { recursive: true });
+  await writeFile(join(run, 'one.png'), PNG);
+  await mkdir(join(daemon.dataRoot, 'app-data', 'other'), { recursive: true });
+  await daemon.client.opens.system({ path: run, app: 'files' });
+  await daemon.client.opens.system({ path: join(run, 'one.png'), app: 'files' });
+  await refused(daemon.client.opens.system({ path: run }), 403, 'refused', OWN_DATA_WORDS);
+  await refused(
+    daemon.client.opens.system({ path: run, app: 'other' }),
+    403,
+    'refused',
+    OWN_DATA_WORDS,
+  );
+  for (const path of [
+    join(daemon.dataRoot, 'app-data', 'other'),
+    join(run, '..', '..', '..', 'other'),
+    join(daemon.dataRoot, 'authority.jsonl'),
+    join(daemon.dataRoot, 'sessions'),
+  ]) {
+    await refused(
+      daemon.client.opens.system({ path, app: 'files' }),
+      403,
+      'refused',
+      OWN_DATA_WORDS,
     );
   }
 });
@@ -484,7 +514,7 @@ test('the diff panel reads a folder outside every root with no card, and the den
   assert.deepEqual(await daemon.client.grants.list(), [], 'a read grants nothing');
 
   const sessions = join(daemon.dataRoot, 'sessions');
-  await refused(daemon.client.vcs.repo(sessions, 'files'), 403, 'refused', DENY_READ_WORDS);
+  await refused(daemon.client.vcs.repo(sessions, 'files'), 403, 'refused', OWN_DATA_WORDS);
   await daemon.client.levels.set('files', 'bypass');
   try {
     assert.equal(
@@ -492,7 +522,7 @@ test('the diff panel reads a folder outside every root with no card, and the den
       null,
       'at Bypass all permissions the deny-read set opens',
     );
-    await refused(daemon.client.vcs.repo(sessions, 'other'), 403, 'refused', DENY_READ_WORDS);
+    await refused(daemon.client.vcs.repo(sessions, 'other'), 403, 'refused', OWN_DATA_WORDS);
   } finally {
     await daemon.client.levels.set('files', null);
   }
@@ -648,7 +678,7 @@ test('a folder that is no repository, a missing folder and the deny-read set', a
     daemon.client.vcs.repo(join(daemon.dataRoot, 'sessions'), 'files'),
     403,
     'refused',
-    DENY_READ_WORDS,
+    OWN_DATA_WORDS,
   );
   assert.equal((await daemon.client.asks.list()).length, cards, 'the deny-read set raises no card');
 

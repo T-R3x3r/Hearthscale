@@ -4,7 +4,9 @@
  * refused before anything is sent; token probabilities only for a request
  * that asks; the card a completion, a job and a transcription stream name;
  * the Hugging Face tasks a manifest needs of a kind; the refusals of an
- * install request that no Server serves; untrusted parts fenced as data
+ * install request that no Server serves; the words a request reads when
+ * its provider does not answer, this computer's Server or another, with
+ * the cause in the log; untrusted parts fenced as data
  * with the rule at the head of the system message; and the priority the
  * platform gives the jobs a backend, a view, a press and a turn start.
  */
@@ -15,7 +17,7 @@ import { join } from 'node:path';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { PAGE_SURFACE, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { FakeProvider, OTHER_TOKEN, PIECE_LOGPROB, type ChatBody } from '../../lib/providers.ts';
-import { until } from '../../lib/extensions.ts';
+import { localLog, until } from '../../lib/extensions.ts';
 import { ofType, turnsDone } from '../../lib/sessions.ts';
 import { fencedBlocks, hostView } from '../../lib/workspace.ts';
 import type { CompletionDelta, Job } from '../../../packages/contract/src/index.ts';
@@ -336,6 +338,89 @@ test('a completion, a job and a stream run on the card they name, and a card of 
   });
   const unnamed = await call<Outcome>('asker', 'listen', { options: {} });
   assert.match(unnamed.error ?? '', /^No transcription model is set/);
+});
+
+test('a request whose provider does not answer reads words that name the provider, and the log keeps the cause', async () => {
+  // Nothing listens on the Server's port in this suite.
+  const server = 'This computer’s Hearthscale Server does not answer. Start it, then try again.';
+  assert.deepEqual(
+    await call<Outcome>('asker', 'submit', {
+      request: { kind: 'embedding', input: { texts: ['x'] }, model: 'hearthd/embedder' },
+    }),
+    { error: server },
+  );
+  assert.deepEqual(
+    await call<Outcome>('asker', 'listen', { options: { model: 'hearthd/whisper' } }),
+    { error: server },
+  );
+  const local = await complete({ messages: user('Is the Server there?'), model: 'hearthd/qwen' });
+  assert.deepEqual(local.last, { done: true, stop: 'error', error: server });
+
+  const gone = new FakeProvider(['g-1']);
+  await gone.start();
+  try {
+    await daemon.client.providers.create({
+      kind: 'openai-compatible',
+      label: 'Gone Fake',
+      baseUrl: gone.openai,
+      contextTokens: 8192,
+      tools: true,
+    });
+    await until('the provider to list its card', async () =>
+      (await daemon.client.models.list()).cards.some((c) => c.id === 'gone-fake/g-1') ? true : null,
+    );
+    await daemon.client.models.setAppCard('asker', 'chat', 'gone-fake/g-1');
+  } finally {
+    await gone.close();
+  }
+  const cut = await complete({ messages: user('Anyone there?'), model: 'gone-fake/g-1' });
+  assert.deepEqual(cut.last, {
+    done: true,
+    stop: 'error',
+    error: 'Gone Fake does not answer. Try again later.',
+  });
+  assert.match(
+    await localLog(daemon),
+    /\[models\] gone-fake does not answer: connect ECONNREFUSED 127\.0\.0\.1:\d+/,
+  );
+  const row = await daemon.client.providers.check('gone-fake');
+  assert.equal(row.status, 'unreachable');
+  assert.match(row.message ?? '', /^connect ECONNREFUSED/, 'the row keeps the cause');
+  const chosen = await complete({ messages: user('On the chosen card?') });
+  assert.ok(chosen.last && 'done' in chosen.last, JSON.stringify(chosen.last));
+  assert.match(
+    chosen.last.error ?? '',
+    /^The model chosen for asker, .+, is not available: Gone Fake does not answer\. Try again later\.$/,
+    'the app’s chosen card names its provider in plain words, with no second remedy',
+  );
+  await daemon.client.models.setAppCard('asker', 'chat', null);
+  await daemon.client.providers.remove('gone-fake');
+});
+
+test('a model publisher’s picture answers before any token, from the model’s Server, and in words where it cannot', async () => {
+  const at = (path: string) => fetch(`${daemon.url}/ui/publishers/${path}`);
+  const down = await at('hearthd/Qwen');
+  assert.deepEqual(
+    [down.status, await down.json()],
+    [
+      503,
+      {
+        error: 'unavailable',
+        message: 'This computer’s Hearthscale Server does not answer. Start it, then try again.',
+      },
+    ],
+    'this computer’s Server does not run in this suite',
+  );
+  const other = await at('local-fake/Qwen');
+  assert.deepEqual(
+    [other.status, await other.json()],
+    [503, { error: 'unavailable', message: 'no Hearthscale Server "local-fake"' }],
+  );
+  const misnamed = await at('hearthd/two%20words');
+  assert.deepEqual(
+    [misnamed.status, await misnamed.json()],
+    [400, { error: 'invalid', message: '"two words" names no publisher' }],
+  );
 });
 
 // ---- Task needs --------------------------------------------------------------------

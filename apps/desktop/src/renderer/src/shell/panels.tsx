@@ -26,6 +26,7 @@ import {
   dropKey,
   kindOf,
   placesOf,
+  PUBLISHERS_PATH,
   railSurface,
   showerOf,
   type PlatformState,
@@ -76,6 +77,7 @@ export function usePanels({
   tickets: TicketsState;
 }) {
   const { apps, catalogued, models, subscribeTurn } = platform;
+  const daemonUrl = platform.daemon?.kind === 'running' ? platform.daemon.url : null;
   const { selAppId, openSession } = sessions;
   const openSessionRef = useRef(openSession);
   openSessionRef.current = openSession;
@@ -184,15 +186,18 @@ export function usePanels({
   }, [catalogued, apps, fileDefaults]);
   /** Opens a file of this machine in a place its kind opens: a tab of an
    *  app's view beside the conversation, or the system's own app once the
-   *  platform has checked it. Answers why it did not open, or null. */
+   *  platform has checked it, which opens a file of the data folder of
+   *  `from`, the app whose view opens it. Answers why it did not open, or
+   *  null. */
   const openFileIn = async (
     path: string,
     session: string | null,
     place: string,
+    from?: string,
   ): Promise<string | null> => {
     try {
       if (place === SYSTEM_APP) {
-        await client.opens.system({ path });
+        await client.opens.system({ path, ...(from && { app: from }) });
         return (await window.hearthscale.openPath(path)) || null;
       }
       const opened = await client.opens.open({ path, app: place });
@@ -243,9 +248,10 @@ export function usePanels({
     path: string,
     session: string | null,
     choose: () => void,
+    from?: string,
   ): Promise<string | null> => {
     const { place, places } = placeOf(kindOf(path));
-    if (place !== null) return openFileIn(path, session, place);
+    if (place !== null) return openFileIn(path, session, place, from);
     if (places.length === 0) return 'the system runs a file of this kind, so it does not open here';
     choose();
     return null;
@@ -450,14 +456,19 @@ export function usePanels({
         subscribe: subscribeTurn,
         openSurface: (...args) => workspaceRef.current.openSurface(...args),
         openSession: (session) => openSessionRef.current(session),
-        openFile: (path, near) =>
-          openFile(path, near, () => {
-            // A view's open follows the person's click in it, so its frame
-            // holds the focus.
-            const frame = document.activeElement;
-            if (frame instanceof HTMLIFrameElement)
-              menus.openOver('open-with', JSON.stringify({ path, session: near }), frame);
-          }),
+        openFile: (path, near, from) =>
+          openFile(
+            path,
+            near,
+            () => {
+              // A view's open follows the person's click in it, so its
+              // frame holds the focus.
+              const frame = document.activeElement;
+              if (frame instanceof HTMLIFrameElement)
+                menus.openOver('open-with', JSON.stringify({ path, session: near, from }), frame);
+            },
+            from,
+          ),
         askTicket: tickets.ask,
       }),
     [subscribeTurn, tickets.ask],
@@ -489,6 +500,14 @@ export function usePanels({
         subscribeTurn((event) => {
           if (event.type === 'view.resource.updated' && event.instance === instance) fn(event.uri);
         }),
+      onEnded: (instance, fn) =>
+        subscribeTurn((event) => {
+          if (event.type === 'view.ended' && event.instance === instance) fn();
+        }),
+      onAppChanged: (app, fn) =>
+        subscribeTurn((event) => {
+          if (event.type === 'app.changed' && event.id === app) fn();
+        }),
       context: (instance, update) => client.views.context(instance, update),
       onContext: (instance, fn) =>
         subscribeTurn((event) => {
@@ -505,11 +524,12 @@ export function usePanels({
         (await sendOver<DownloadEnd>({ type: 'hs:view:download', name: file.name }, file.blob))
           .saved,
       openLink: (url, from) => chatLive.current.openLink(url, from),
+      publishers: daemonUrl ? `${daemonUrl}${PUBLISHERS_PATH}` : '',
       extensions,
       appearance: viewAppearance,
       region,
     }),
-    [viewAppearance, region, subscribeTurn, extensions],
+    [viewAppearance, region, subscribeTurn, extensions, daemonUrl],
   );
 
   return {

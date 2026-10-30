@@ -122,13 +122,14 @@ async fn loopback(
     events: &mut UnboundedReceiver<PlatformEvent>,
 ) -> Outcome {
     let issuer = printable(card.facts.issuer.as_deref().unwrap_or_default());
+    let question = format!("Sign {app} in to {issuer}?");
     let allow = tokio::select! {
         () = closed(client, &card.id, events) => {
             println!();
             println!("{app}'s sign-in card closed: a window answered it, or its time ran out");
             return Ok(ExitCode::FAILURE);
         }
-        allow = confirm(format!("Sign {app} in to {issuer}? [y/N] ")) => allow,
+        allow = confirm(&question) => allow,
     };
     if !allow {
         answer(client, &card.id, None).await?;

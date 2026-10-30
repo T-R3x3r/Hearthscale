@@ -363,6 +363,7 @@ async fn boot(
             let shells = terminals.clone();
             let windows = attachments.clone();
             let rooms = peers.clone();
+            let views_ended = events.clone();
             Box::new(move |id, change| {
                 let stops = stops.clone();
                 let fence = fence.clone();
@@ -371,6 +372,7 @@ async fn boot(
                 let shells = shells.clone();
                 let windows = windows.clone();
                 let rooms = rooms.clone();
+                let views_ended = views_ended.clone();
                 Box::pin(async move {
                     if change != AppChange::Prompt {
                         rooms.end_app(&id).await;
@@ -404,7 +406,12 @@ async fn boot(
                             mcp.app_stopped(&id).await;
                         }
                     }
-                    windows.end_views_of(&id);
+                    for view in windows.end_views_of(&id) {
+                        views_ended.emit(PlatformEvent::ViewEnded {
+                            to: view.attachment,
+                            instance: view.instance,
+                        });
+                    }
                 })
             })
         },
@@ -433,6 +440,7 @@ async fn boot(
             levels.clone(),
             grants.clone(),
             deny_read.clone(),
+            data_root.to_path_buf(),
             data_root.join("opens.json"),
         )
         .map_err(BootError::Failed)?,
@@ -888,7 +896,8 @@ async fn boot(
         catalogue.clone(),
         std::env::current_exe()?.with_file_name("ui"),
     )
-    .merge(apps::triggers::inbound_route(triggers.clone()));
+    .merge(apps::triggers::inbound_route(triggers.clone()))
+    .merge(models::open_routes(models.clone()));
     let (rejoining, members) = (peers.clone(), catalogue.clone());
     let emit = events.clone();
     // The routes a view reaches through the window that hosts it, which a

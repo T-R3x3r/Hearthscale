@@ -131,6 +131,10 @@ export function dropKey<T>(map: Record<string, T>, key: string): Record<string, 
   return rest;
 }
 
+/** The path under the daemon's address where a model's publisher picture
+ *  loads from, followed by the model's Server and the publisher. */
+export const PUBLISHERS_PATH = '/ui/publishers/';
+
 export function usePlatform() {
   const [apps, setCatalogue] = useState<AppRecord[]>([]);
   /** Whether the catalogue has been read; until then `apps` is empty for

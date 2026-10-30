@@ -84,9 +84,10 @@ const STEPS = {
   outbound: false,
 };
 
-/** A backend that logs each fire of its triggers and answers each step's
- *  value or its failure in words. */
-const backendOf = (names: string[]) => `'use strict';
+/** A backend that logs each fire of its triggers, and each move of its
+ *  hotkeys when it has one, and answers each step's value or its failure
+ *  in words. */
+const backendOf = (names: string[], hotkeys: boolean) => `'use strict';
 let ctx;
 const attempt = async (fn) => {
   try {
@@ -113,12 +114,17 @@ const run = (s) => {
       return ctx.fs.write(s.at, s.text);
     case 'hotkeys':
       return ctx.triggers.hotkeys.list();
-    case 'has':
-      return {
-        alarms: typeof ctx.alarms,
-        watch: typeof ctx.triggers.watch,
-        hotkeys: typeof ctx.triggers.hotkeys,
-      };
+    case 'has': {
+      const refusal = (fn) => fn().then(
+        () => null,
+        (e) => e.message,
+      );
+      return Promise.all([
+        refusal(() => ctx.alarms.list()),
+        refusal(() => ctx.triggers.unwatch('none')),
+        refusal(() => ctx.triggers.hotkeys.list()),
+      ]).then(([alarms, watch, hotkeys]) => ({ alarms, watch, hotkeys }));
+    }
     default:
       throw new Error('no step ' + s.op);
   }
@@ -127,9 +133,13 @@ module.exports = {
   activate(context) {
     ctx = context;
     ${hearing(names)}
-    ctx.triggers.hotkeys?.on('change', (hotkeys) => {
+    ${
+      hotkeys
+        ? `ctx.triggers.hotkeys.on('change', (hotkeys) => {
       void ctx.log('info', 'hotkeys ' + JSON.stringify(hotkeys));
-    });
+    });`
+        : ''
+    }
   },
   tools: {
     async steps(input) {
@@ -164,7 +174,13 @@ async function triggerApp(
         capabilities: { tools: ['steps'] },
         ...extra,
       },
-      { 'backend.js': backendOf(triggers.map((t) => String(t.name))), ...files },
+      {
+        'backend.js': backendOf(
+          triggers.map((t) => String(t.name)),
+          triggers.some((t) => t.kind === 'hotkey'),
+        ),
+        ...files,
+      },
     ),
   );
 }
@@ -370,7 +386,7 @@ test('the keys a person sets follow the manifest’s rules: a modifier, and no k
       environment: { kind: 'process' },
       triggers: [{ name: 'paste', kind: 'hotkey', keys: 'Control+V' }],
     },
-    { 'backend.js': backendOf(['paste']) },
+    { 'backend.js': backendOf(['paste'], true) },
   );
   await refused(
     daemon.client.apps.dev(dir),
@@ -469,7 +485,13 @@ test('a backend reads the keys of its hotkeys, declared or the person’s, none 
     { name: 'grab', takenBy: 'rival' },
   ];
   assert.deepEqual(await keyed([{ op: 'has' }, { op: 'hotkeys' }]), [
-    { ok: { alarms: 'undefined', watch: 'undefined', hotkeys: 'object' } },
+    {
+      ok: {
+        alarms: 'capability.denied: the manifest declares no time trigger',
+        watch: 'capability.denied: the manifest declares no folder trigger',
+        hotkeys: null,
+      },
+    },
     { ok: first },
   ]);
 
@@ -840,12 +862,26 @@ test('an alarm that names no time trigger, no time, a time without its offset, a
   );
   assert.deepEqual(outcomes.slice(8), [{ ok: false }, { ok: [] }], 'nothing was kept');
   assert.deepEqual(await clock([{ op: 'has' }]), [
-    { ok: { alarms: 'object', watch: 'undefined', hotkeys: 'undefined' } },
+    {
+      ok: {
+        alarms: null,
+        watch: 'capability.denied: the manifest declares no folder trigger',
+        hotkeys: 'capability.denied: the manifest declares no hotkey trigger',
+      },
+    },
   ]);
   assert.deepEqual(
     await inbox([{ op: 'has' }]),
-    [{ ok: { alarms: 'undefined', watch: 'function', hotkeys: 'undefined' } }],
-    'only an app with a time trigger has ctx.alarms, only one with a folder trigger can watch, and only one with a hotkey reads its keys',
+    [
+      {
+        ok: {
+          alarms: 'capability.denied: the manifest declares no time trigger',
+          watch: null,
+          hotkeys: 'capability.denied: the manifest declares no hotkey trigger',
+        },
+      },
+    ],
+    'only an app with a time trigger sets alarms, only one with a folder trigger watches, and only one with a hotkey reads its keys; the others are refused in words',
   );
 });
 

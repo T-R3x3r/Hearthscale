@@ -39,7 +39,7 @@
 use std::collections::BTreeMap;
 
 use super::probe::Snapshot;
-use super::{alone, amount, crowded_words, decide, Decision, Holder, Limits, Need};
+use super::{alone, amount, decide, Decision, Holder, Limits, Need};
 use crate::contract::MemoryPlan;
 use crate::measurements::{Record, Took};
 use crate::render::Kind;
@@ -217,7 +217,7 @@ fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
         Some((graphics_mib, system_mib))
             if matches!(
                 planned.decision,
-                Decision::Crowded { .. } | Decision::Refuse { .. }
+                Decision::Crowded(_) | Decision::Refuse { .. }
             ) =>
         {
             let least = Takes {
@@ -375,8 +375,12 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
             all_on_device: None,
         };
     }
+    // A job measured while the device had no room for its main weights
+    // held them in system memory; with room, the runtime puts them on the
+    // device, so the plan does too, and the broker leaves to system memory
+    // what the device does not give.
     let graphics = estimate(|took| took.graphics_mib)
-        .unwrap_or(inputs.weights_mib)
+        .map_or(inputs.weights_mib, |mib| mib.max(inputs.main_mib))
         .min(total);
     Takes {
         graphics_mib: graphics,
@@ -475,16 +479,13 @@ pub fn memory(
             let (graphics, system) = alone(snapshot, limits, &planned.need);
             (graphics, system, true)
         }
-        Decision::Crowded {
-            graphics_mib,
-            system_mib,
-            ..
-        } => (*graphics_mib, *system_mib, false),
+        Decision::Crowded(crowded) => (crowded.graphics_mib, crowded.system_mib, false),
         Decision::Refuse { .. } => {
             let (graphics, system) = alone(snapshot, limits, &planned.need);
             (graphics, system, false)
         }
     };
+    let about = format!("for {}", request.about);
     let words = match &planned.decision {
         Decision::Load { .. } | Decision::Wait { .. } => {
             let parts = if graphics_mib > 0 {
@@ -502,14 +503,24 @@ pub fn memory(
             } else {
                 ""
             };
-            format!("Takes {parts}, for {}.{tiles}", request.about)
+            let commits = match planned
+                .need
+                .commit_mib
+                .filter(|commit| *commit > graphics_mib + system_mib)
+            {
+                Some(commit) => format!(
+                    " Windows commits about {} for it, its graphics memory included.",
+                    amount(commit)
+                ),
+                None => String::new(),
+            };
+            let wait = match &planned.decision {
+                Decision::Wait { reason } => format!(" {reason}."),
+                _ => String::new(),
+            };
+            format!("Takes {parts}, {about}.{commits}{tiles}{wait}")
         }
-        Decision::Crowded {
-            need_mib,
-            free_mib,
-            commit,
-            ..
-        } => crowded_words(name, *need_mib, *free_mib, *commit, None),
+        Decision::Crowded(crowded) => crowded.words(name, &about),
         Decision::Refuse { reason } => reason.clone(),
     };
     MemoryPlan {

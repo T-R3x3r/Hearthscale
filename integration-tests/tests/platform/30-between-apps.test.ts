@@ -110,8 +110,17 @@ const run = (s) => {
       return ctx.fs.read(s.at);
     case 'show':
       return ctx.surfaces.show(s.surface, s.options);
-    case 'look':
-      return { events: ctx.events ? Object.keys(ctx.events).sort() : null, skills: typeof ctx.skills };
+    case 'look': {
+      const refusal = (fn) => fn().then(
+        () => null,
+        (e) => e.message,
+      );
+      return Promise.all([
+        refusal(() => ctx.events.emit({ name: 'look', data: null })),
+        refusal(() => ctx.events.publish('unknown', null)),
+        refusal(() => ctx.skills.list()),
+      ]).then(([emit, publish, skills]) => ({ emit, publish, skills }));
+    }
     default:
       throw new Error('no step ' + s.op);
   }
@@ -246,12 +255,24 @@ async function restartApp(app: string): Promise<void> {
 
 // ---- Event topics --------------------------------------------------------------
 
-test('an app that offers events has ctx.events.publish without any uses entry, and one that offers none has no ctx.events', async () => {
+test('an app that offers events publishes them without any uses entry, and one that offers none is refused in words', async () => {
   assert.deepEqual(await steps('notes', [{ op: 'look' }]), [
-    { ok: { events: ['publish'], skills: 'undefined' } },
+    {
+      ok: {
+        emit: 'capability.denied: the manifest does not use "events"',
+        publish: 'Notes offers no event "unknown"',
+        skills: 'capability.denied: the manifest declares no agent to carry skills',
+      },
+    },
   ]);
   assert.deepEqual(await steps('indexer', [{ op: 'look' }]), [
-    { ok: { events: null, skills: 'undefined' } },
+    {
+      ok: {
+        emit: 'capability.denied: the manifest does not use "events"',
+        publish: 'capability.denied: the manifest offers no event in "capabilities.events"',
+        skills: 'capability.denied: the manifest declares no agent to carry skills',
+      },
+    },
   ]);
 });
 
@@ -531,9 +552,15 @@ test('a name Windows keeps for a device, a name not in kebab-case and lines that
   );
 });
 
-test('a backend without an agent has no ctx.skills, and an app’s skills go when it is removed', async () => {
+test('a backend without an agent is refused ctx.skills in words, and an app’s skills go when it is removed', async () => {
   assert.deepEqual(await steps('notes', [{ op: 'look' }]), [
-    { ok: { events: ['publish'], skills: 'undefined' } },
+    {
+      ok: {
+        emit: 'capability.denied: the manifest does not use "events"',
+        publish: 'Notes offers no event "unknown"',
+        skills: 'capability.denied: the manifest declares no agent to carry skills',
+      },
+    },
   ]);
   assert.deepEqual(await recipes([{ op: 'add', skill: WEEKLY }]), [{ ok: null }]);
   assert.ok(existsSync(skillFolder()));

@@ -3,24 +3,25 @@ title: Endpoints
 description: The routes of the local API, and the options for chat, embeddings and reranking.
 ---
 
-| Method and path                                | Purpose                                                               |
-| ---------------------------------------------- | --------------------------------------------------------------------- |
-| `GET /v1/models`                               | List downloaded model ids, excluding draft weights and LoRA adapters. |
-| `POST /v1/chat/completions`                    | Chat, streamed or in one answer.                                      |
-| `POST /v1/embeddings`                          | Vectors from an embedding model.                                      |
-| `POST /v1/rerank`                              | Score documents against a query.                                      |
-| `POST /v1/images/generations`                  | Start an image job.                                                   |
-| `POST /control/uploads`                        | Send a file a media job reads.                                        |
-| `DELETE /control/uploads/{id}`                 | Delete a file no media job has taken.                                 |
-| `POST /control/renders`                        | Start a media job of any kind.                                        |
-| `GET /control/renders`                         | Your media jobs that have not ended.                                  |
-| `GET /control/renders/{jobId}`                 | A media job's state.                                                  |
-| `GET /control/renders/{jobId}/outputs/{index}` | One output of a completed media job.                                  |
-| `GET /control/renders/{jobId}/preview`         | A running media job's latest preview picture.                         |
-| `POST /control/renders/{jobId}/cancel`         | Cancel a media job.                                                   |
-| `POST /v1/audio/transcriptions`                | Transcribe a WAV file.                                                |
-| `POST /v1/audio/transcriptions/streams`        | Open a stream that transcribes sound as it comes.                     |
-| `POST /v1/audio/speech`                        | Speech or music as WAV audio.                                         |
+| Method and path                                | Purpose                                                                 |
+| ---------------------------------------------- | ----------------------------------------------------------------------- |
+| `GET /v1/models`                               | List downloaded model ids, excluding draft weights and LoRA adapters.   |
+| `GET /v1/publishers/{owner}/picture`           | The picture of a Hugging Face publisher, kept for 7 days; 404 for none. |
+| `POST /v1/chat/completions`                    | Chat, streamed or in one answer.                                        |
+| `POST /v1/embeddings`                          | Vectors from an embedding model.                                        |
+| `POST /v1/rerank`                              | Score documents against a query.                                        |
+| `POST /v1/images/generations`                  | Start an image job.                                                     |
+| `POST /control/uploads`                        | Send a file a media job reads.                                          |
+| `DELETE /control/uploads/{id}`                 | Delete a file no media job has taken.                                   |
+| `POST /control/renders`                        | Start a media job of any kind.                                          |
+| `GET /control/renders`                         | Your media jobs that have not ended.                                    |
+| `GET /control/renders/{jobId}`                 | A media job's state.                                                    |
+| `GET /control/renders/{jobId}/outputs/{index}` | One output of a completed media job.                                    |
+| `GET /control/renders/{jobId}/preview`         | A running media job's latest preview picture.                           |
+| `POST /control/renders/{jobId}/cancel`         | Cancel a media job.                                                     |
+| `POST /v1/audio/transcriptions`                | Transcribe a WAV file.                                                  |
+| `POST /v1/audio/transcriptions/streams`        | Open a stream that transcribes sound as it comes.                       |
+| `POST /v1/audio/speech`                        | Speech or music as WAV audio.                                           |
 
 Server does not support every route offered by other providers. If your application uses `/v1/responses`, switch it to Chat Completions mode.
 

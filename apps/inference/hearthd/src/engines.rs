@@ -1521,15 +1521,17 @@ fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) ->
                 values.insert("--auto-fit".to_owned(), choices);
             }
         }
+        // `--model-args` names the keys it supports in its help, as
+        // `Supports a, b (a note), c`.
+        if let Some(keys) = help_section(help, crate::model_settings::MODEL_ARGS)
+            .split_once("Supports ")
+            .map(|(_, rest)| model_arg_keys(rest))
+            .filter(|keys| !keys.is_empty())
+        {
+            values.insert(crate::model_settings::MODEL_ARGS.to_owned(), keys);
+        }
         for option in ["--sampling-method", "--scheduler"] {
-            let mut lines = help
-                .lines()
-                .skip_while(|line| line.split_whitespace().next() != Some(option));
-            let Some(first) = lines.next() else { continue };
-            let section = std::iter::once(first)
-                .chain(lines.take_while(|line| !line.trim_start().starts_with('-')))
-                .collect::<Vec<_>>()
-                .join(" ");
+            let section = help_section(help, option);
             let Some((_, rest)) = section.split_once('[') else {
                 continue;
             };
@@ -1553,6 +1555,49 @@ fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) ->
     survey.options = options.into_iter().collect();
     survey.values = values;
     Ok(())
+}
+
+/// The lines a help print gives one option, from its own to the next
+/// option's, as one line.
+fn help_section(help: &str, option: &str) -> String {
+    let mut lines = help
+        .lines()
+        .skip_while(|line| line.split_whitespace().next() != Some(option));
+    let Some(first) = lines.next() else {
+        return String::new();
+    };
+    std::iter::once(first)
+        .chain(lines.take_while(|line| !line.trim_start().starts_with('-')))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The keys of a list as `a, b (a note), c`, notes left out; none where
+/// an item is not one key of lowercase letters, digits and underscores.
+fn model_arg_keys(list: &str) -> Vec<String> {
+    let mut depth = 0u32;
+    let bare: String = list
+        .chars()
+        .filter(|ch| {
+            match ch {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ => return depth == 0,
+            }
+            false
+        })
+        .collect();
+    let keys: Vec<String> = bare.split(',').map(|key| key.trim().to_owned()).collect();
+    if keys.iter().all(|key| {
+        !key.is_empty()
+            && key
+                .bytes()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'_')
+    }) {
+        keys
+    } else {
+        Vec::new()
+    }
 }
 
 /// A GitHub repository as `owner/name`, each part of the characters

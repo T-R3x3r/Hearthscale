@@ -12,7 +12,8 @@ when enabling the app, then grant folders, connectors and tool access as needed.
 "uses": ["store", "roots"]
 ```
 
-An undeclared namespace is absent from `ctx`; view calls to it fail. The
+A call of an undeclared namespace rejects with `capability.denied` and the
+entry it needs, from `ctx` and from a view alike. The
 [Backend API](/docs/developers/reference/context) lists required namespaces
 beside each method, and the [View bridge](/docs/developers/reference/bridge)
 lists view requirements.

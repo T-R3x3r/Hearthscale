@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::{
-    adapters::{object, typed, Published},
+    adapters::{defaults, object, typed, Published},
     fail::fail,
     library::ModelRecord,
     render::{Input, Job, Made, Output, Priority},
@@ -105,8 +105,13 @@ pub fn size(config: &MusicConfig) -> (u64, String) {
 /// The longest description and lyrics, in bytes.
 pub(crate) const LONGEST_TEXT_BYTES: usize = 16000;
 
-/// The input of a music job on a model the Diffusers worker runs.
-pub fn input(model: &ModelRecord, _: &Published) -> Option<Value> {
+/// The input of a music job on a model the Diffusers worker runs, each
+/// field's default the model's saved settings.
+pub fn input(
+    model: &ModelRecord,
+    settings: &crate::model_settings::ModelSettings,
+    _: &Published,
+) -> Option<Value> {
     if model.role != "music" || model.engine != "diffusers" {
         return None;
     }
@@ -127,7 +132,16 @@ pub fn input(model: &ModelRecord, _: &Published) -> Option<Value> {
         "seed".into(),
         json!({ "type": "integer", "minimum": 0, "maximum": u32::MAX }),
     );
-    Some(object(properties, &["prompt"], Map::new()))
+    let mut schema = object(properties, &["prompt"], Map::new());
+    let music = &settings.music;
+    defaults(
+        &mut schema,
+        [
+            ("seconds", music.duration_seconds.map(|v| json!(v))),
+            ("seed", music.seed.map(|v| json!(v))),
+        ],
+    );
+    Some(schema)
 }
 
 /// A music job's input, as the adapter's schema states it.

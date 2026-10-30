@@ -687,6 +687,9 @@ pub struct HubCandidate {
     pub verifiable: bool,
     pub components: Vec<HubComponent>,
     pub requires: Vec<HubRequirement>,
+    /// The companion roles the model loads where a pull names a file for
+    /// them, which the repository does not supply.
+    pub offers: Vec<HubRequirement>,
     pub projector: bool,
     pub projector_options: Vec<HubProjector>,
     pub role: String,

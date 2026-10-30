@@ -13,6 +13,7 @@ controls the surrounding layout; Hearthscale draws and operates the slots.
 | `cards`    | The app's requests alone, for a view that has no composer.                                                 |
 | `terminal` | The user's live shell, in a folder the user gave the app.                                                  |
 | `web`      | The web page of the view's tab, on the app's browser storage. See [Web pages](/docs/developers/views/web). |
+| `model`    | Hearthscale's model picker for one kind of model your app runs.                                            |
 
 ## Reserve a slot
 
@@ -51,7 +52,7 @@ views, moved result views, modals and quick-action views cannot.
 ## Show a conversation (`chat`) {#chat}
 
 ```javascript
-let session = null;
+let session; // none named: a rail tab's chat shows the tab's conversation
 
 function placeChat() {
   return call('hearthscale/ui/slots', {
@@ -72,15 +73,18 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 A chat slot includes the transcript, composer and approval cards. Your app
 must declare an `agent`. Set `session` to one of its conversation IDs, or
 `null` for a new conversation. Missing or other apps' conversations leave it empty.
+Leave `session` out to show the tab's conversation in a rail tab's first chat
+slot, or a new one in any other slot.
 
 The first message creates the conversation, in `project` if supplied.
 `hearthscale/ui/slot-session` reports `{ id, session }`. Update the slot and
 save the ID in widget state. The same notification reports forks, helpers
 and conversations started by view messages.
 
-The rail tab's first chat slot follows the conversation opened by the shell.
-For a new conversation, keep `session: null` until its first message creates
-an ID. Selecting a conversation in the slot also updates the tab.
+In a rail tab, the first chat slot and the tab show one conversation. A
+`session` the slot names, or `null`, becomes the tab's. A conversation the
+user opens in the tab moves the slot, and your view hears it through
+`slot-session`. Selecting a conversation in the slot also updates the tab.
 
 Views receive no slot keystrokes. Declare `sessions` to list or read
 conversations through the [bridge](/docs/developers/reference/bridge#sessions).
@@ -142,6 +146,30 @@ To control a shell from view code, declare `terminals` and use the
 submitted line follow the app's level: Supervised asks, Auto reviews, Full
 access and Bypass allow. A folder grant permits opening without a check;
 apps with no agent require one. Input is buffered until a complete line is approved.
+
+## Let the user choose a model (`model`) {#model}
+
+```javascript
+await call('hearthscale/ui/slots', {
+  slots: [
+    {
+      id: 'pictures',
+      kind: 'model',
+      model: 'image',
+      insets: { left: 16, top: 12, right: 0, bottom: 0 },
+    },
+  ],
+});
+```
+
+`model` names a kind your manifest declares in `models`, or your agent's kind.
+Hearthscale draws its picker in the slot's top left: your app's model of that
+kind with its publisher's picture, and on a press the models it may run, the
+ones a Server can download or install for it, the memory each takes and a
+download's progress. A pick sets your app's model of that kind, the choice
+your app's page in **Settings → Apps** shows, and the slot follows that choice
+wherever it changes. A model slot takes at least 120 pixels across and 24
+down. Read the choice with `hearthscale/models/list` or `ctx.models.effective`.
 
 ## Show the tab's web page (`web`) {#web}
 

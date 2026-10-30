@@ -2274,6 +2274,13 @@
   top: 0;
 }
 
+/* A model slot holds the shell's picker of one kind, at its start. */
+.hs-slot[data-kind='model'] > .hs-slot-part {
+  top: 0;
+  flex-direction: row;
+  align-items: center;
+}
+
 .hs-chat[data-layout='composer'] {
   position: relative;
   inset: auto;
@@ -6060,6 +6067,20 @@ html.hs-view .hs-tooltip {
   background: var(--hov);
   color: var(--text);
 }
+.hs-button:is(
+    [data-variant='secondary'],
+    [data-variant='danger'],
+    [data-variant='ghost']
+  ):active:not(:disabled) {
+  background: var(--press);
+}
+.hs-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.hs-button:is([data-variant='secondary'], [data-variant='danger']):focus-visible {
+  box-shadow: var(--gloss-edge), var(--focus);
+}
 
 /* The accent as glass: a sheen over the top half, a bright rim, a glimmer
    line, and the accent's own glow beneath. */
@@ -6073,6 +6094,12 @@ html.hs-view .hs-tooltip {
 }
 .hs-button[data-variant='primary']:hover:not(:disabled) {
   filter: brightness(1.05);
+}
+.hs-button[data-variant='primary']:active:not(:disabled) {
+  filter: brightness(0.95);
+}
+.hs-button[data-variant='primary']:focus-visible {
+  box-shadow: var(--accent-bevel), var(--accent-glow), var(--focus);
 }
 .hs-button[data-variant='primary']::before {
   content: '';
@@ -6112,6 +6139,14 @@ html.hs-view .hs-tooltip {
 .hs-icon-button:hover:not(:disabled) {
   background: var(--hov);
   color: var(--text);
+}
+.hs-icon-button:active:not(:disabled) {
+  background: var(--press);
+  color: var(--text);
+}
+.hs-icon-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }
 .hs-icon-button:disabled {
   opacity: 0.4;
@@ -6719,6 +6754,7 @@ html.hs-view-window-page > body {
 }
 
 .hs-settings-card {
+  --hov: var(--hov-plate);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -9725,17 +9761,18 @@ a.hs-docs-card:hover {
 /* Settings: the Permissions page. */
 
 /* One choice of a few, all in sight: the chosen option wears the plate of
-   a pressed chip. The control is as tall as a button. */
+   a pressed chip. The control is as tall as a button, and every option is
+   as wide as the longest. */
 .hs-segmented {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: var(--gap-label);
   padding: var(--gap-label);
   border: var(--bw) solid var(--cardb);
   border-radius: var(--r-ctl);
 }
 .hs-segmented-option {
-  flex: 1;
-  min-width: 0;
   height: calc(var(--h-ctl) - 2 * var(--gap-label) - 2 * var(--bw));
   padding: var(--pad-ctl);
   border: var(--bw) solid transparent;

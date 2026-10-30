@@ -8,7 +8,7 @@
  * view that opens a file (`FileInput`). The host lists what
  * the view may call in `getHostCapabilities().experimental.hearthscale`.
  */
-import type { ViewExtensionMethod, ViewExtensionMethods } from '@hearthscale/contract';
+import type { ViewExtensionMethods, ViewHostMethods } from '@hearthscale/contract';
 
 export type {
   ContentBlockMeta,
@@ -28,10 +28,18 @@ export type {
   ViewHostMethods,
 } from '@hearthscale/contract';
 
-/** One extension call, typed by its method: the request's params in, its
- *  result out. A refusal rejects with the MCP SDK's `McpError`, whose
- *  message is `MCP error <code>: ` followed by the host's words. */
-export type ViewExtensionCall = <M extends ViewExtensionMethod>(
+/** Every request beyond MCP Apps a view sends its host: the methods every
+ *  view may call and the extensions its app's `uses` opens, each with its
+ *  params and its result. */
+export type ViewMethods = ViewHostMethods & ViewExtensionMethods;
+
+/** One request beyond MCP Apps, typed by its method: its params in, its
+ *  result out, the params left out where each of them is optional. A
+ *  refusal rejects with the MCP SDK's `McpError`, whose message is
+ *  `MCP error <code>: ` followed by the host's words. */
+export type HostCall = <M extends keyof ViewMethods>(
   method: M,
-  params: ViewExtensionMethods[M]['params'],
-) => Promise<ViewExtensionMethods[M]['result']>;
+  ...params: Record<never, never> extends ViewMethods[M]['params']
+    ? [params?: ViewMethods[M]['params']]
+    : [params: ViewMethods[M]['params']]
+) => Promise<ViewMethods[M]['result']>;

@@ -104,7 +104,9 @@ pub struct RenderRequest {
 /// `"format": "asset"`, alone or as the items of an array, names a file by
 /// its asset id on the app's side, `contentMediaType` saying what it takes
 /// and its description the limits the model sets on it; it reaches the
-/// Server as a `RenderUpload` in the same place.
+/// Server as a `RenderUpload` in the same place. A property's `default` is
+/// what the model's saved settings give a job that leaves it out, as an
+/// image model's picture size, steps and guidance.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct JobSpec {
     pub input: serde_json::Value,
@@ -258,6 +260,14 @@ pub fn deserialize_catalog_role<'de, D: serde::Deserializer<'de>>(
     Ok(role)
 }
 
+/// Resolved publisher identity, independent of the model architecture.
+/// `GET /v1/publishers/{owner}/picture` answers the picture of the Hub
+/// user or organisation `repository` names first: its bytes as
+/// `image/png`, `image/jpeg`, `image/webp`, `image/gif` or
+/// `image/svg+xml`, with `cache-control: max-age=86400`. A 404
+/// `invalid_request` says no picture is known for the owner, and a 400
+/// `invalid_request` refuses a name that is not one Hub path segment of
+/// ASCII letters, digits, `-`, `_` and `.`.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelIdentity {
@@ -337,10 +347,14 @@ pub struct MemoryPlan {
     /// ask where the memory free now holds no more; none for a media job.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_tokens: Option<u32>,
-    /// Whether a load can start now.
+    /// Whether the broker takes the load or the job now: it starts at
+    /// once, or once the busy models and jobs it waits for finish. It is
+    /// the check a load or a job meets as it starts, on the memory free
+    /// now, and the catalogue says it changed when it does.
     pub ready: bool,
-    /// The plan in words, or why the load cannot start now and what the
-    /// person closes or chooses.
+    /// The plan in words, or why the load cannot start now: the limit that
+    /// stops it, the system memory free or what Windows can still commit,
+    /// and what the person closes or changes.
     pub words: String,
 }
 

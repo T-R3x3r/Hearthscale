@@ -166,7 +166,7 @@ async fn diff(
         .map(String::from)
         .collect();
     for path in &paths {
-        refuse_denied(&resolve(&root.join(path)), &hidden)?;
+        refuse_denied(&resolve(&root.join(path)), &hidden, files.data_root())?;
     }
     let reader = Reader {
         fence: &files.fence,
@@ -196,7 +196,7 @@ async fn file(
             "path is not inside the repository",
         ));
     }
-    refuse_denied(&full, files.denied_for(&app))?;
+    refuse_denied(&full, files.denied_for(&app), files.data_root())?;
     let relative = full
         .components()
         .skip(root.components().count())

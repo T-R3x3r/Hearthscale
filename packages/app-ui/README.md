@@ -161,4 +161,8 @@ daemon serves them to every view as `/ui/*`, so the kit a view gets and the
 files this package publishes are one build.
 `npm pack --dry-run` lists what a publish ships. `remixicon` stays at 4.8.0
 here and in `@hearthscale/ui`: its later releases carry the Remix Icon License
-v1.0 in place of the Apache License 2.0.
+v1.0 in place of the Apache License 2.0. Every Tiptap package takes one exact
+version, here and in `@hearthscale/ui`, and they move together: a Tiptap
+package of one release reads the internals of another, so a range lets an
+app's install mix two releases, and `RichTextEditor` then breaks on Markdown
+headings.

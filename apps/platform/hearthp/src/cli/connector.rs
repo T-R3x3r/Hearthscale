@@ -50,12 +50,13 @@ async fn answer_in_terminal(
             continue;
         };
         let issuer = card.facts.issuer.clone().unwrap_or_default();
+        let question = format!("Sign in to {id} at {issuer}?");
         let allow = tokio::select! {
             () = cancel.cancelled() => {
                 println!();
                 return;
             }
-            allow = confirm(format!("Sign in to {id} at {issuer}? [y/N] ")) => allow,
+            allow = confirm(&question) => allow,
         };
         let _ = answer(&client, &card.id, allow.then_some("yes")).await;
         return;

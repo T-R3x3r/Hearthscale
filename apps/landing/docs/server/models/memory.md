@@ -23,8 +23,10 @@ Models not kept loaded unload after **Unload idle models after**, set in
 [Model defaults](/docs/server/runtime/defaults). The Server also unloads idle
 models to make room, considering their memory use and reload time.
 
-If busy models hold the memory, the request waits. If kept models hold it,
-the Server uses more system memory or asks you to allow one to unload.
+If busy models or jobs hold the memory, the request waits for them, but only
+where it fits once they finish; otherwise it is refused at once. If kept
+models hold it, the Server uses more system memory or asks you to allow one
+to unload.
 
 Hearthscale starts loading the selected model when you type or attach a file
 or folder, so it can be ready when you send.
@@ -34,18 +36,23 @@ or folder, so it can be ready when you send.
 Before loading, the Server estimates memory for the model, runtime and prompt
 cache at the requested context length. It reserves at least 2 GB and 10% of
 system memory for other programs. On Windows, the load must also fit what
-the system can still commit. This includes what the page files can still
-grow by, up to their largest size: no more than the computer's RAM in all,
-and never into the free space each disk keeps for other files, a tenth of
-the disk and at most 32 GiB.
+the system can still commit: Windows' commit limit, RAM and page file
+together, which counts graphics memory too. This includes what the page
+files can still grow by, up to their largest size: no more than the
+computer's RAM in all, and never into the free space each disk keeps for
+other files, a tenth of the disk and at most 32 GiB. The Server keeps 1 GB
+of what Windows can still commit for other programs: a program that cannot
+commit fails, it does not slow the computer.
 
 To make a model fit, the Server can unload idle models, put more of the model
 in system memory, wait for busy models or shorten the context. It never goes
 below a request's minimum context; automatic reductions also respect
 **Minimum automatic context**.
 
-If the model cannot fit, the refusal names the memory or configured limit and
-what to change. Check the estimate before loading in
+If the model cannot fit, the refusal names the limit that stops it and what
+to change: the system memory free, where closing other programs helps, or
+Windows' commit limit, where a larger page file helps too. Free space on the
+page file's disk, or set a larger size for it in Windows' settings. Check the estimate before loading in
 [My models](/docs/server/models/library#memory), the model's
 [Load settings](/docs/server/models/settings#load), or Hearthscale's model picker.
 Before a runtime build's first load, the estimate counts the size of the
@@ -107,7 +114,15 @@ A job that grows past its estimate is stopped in three cases:
 - The job uses more system memory than models may take beside the other
   models and jobs, within the limits in Model defaults.
 
-Later estimates account for what a stopped job used.
+A stopped job's use counts as the least a job of its size needs, until a
+job of that size runs to its end. A job that ran while the graphics card was
+full counts the model's main weights on the card, where the runtime puts
+them when the card has room.
+
+The estimate in My models and on a model's card is the check a job of that
+size meets as it starts. It changes when the memory free changes, when the
+Server's own models and jobs load or end, and when a job of the model is
+measured or stopped.
 
 In [Model defaults](/docs/server/runtime/defaults), **Run media and language
 models** controls image, music, separation and upscaling jobs:

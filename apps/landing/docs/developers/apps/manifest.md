@@ -238,7 +238,8 @@ Hearthscale handles PDF itself and ignores `.pdf` claims.
 
 Cards appear after enablement. **Done** saves their version; increase it to
 show them again. Unfinished cards reappear at startup. Users can reopen them
-with **Show introduction** in the app's settings.
+with **Show introduction** in the app's settings. To word the cards, see
+[The introduction](/docs/developers/views/design#introduction).
 
 | Field     | Value                                                                                    |
 | --------- | ---------------------------------------------------------------------------------------- |

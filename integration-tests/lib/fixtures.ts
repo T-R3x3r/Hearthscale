@@ -112,7 +112,9 @@ export async function chatApp(
 }
 
 /** The view of a chat app's rail surface: it places the shell's chat over
- *  the whole page, on the conversation the shell or the chat moves it to. */
+ *  the whole page, naming no conversation until the shell tells it the
+ *  one the chat shows, which is its tab's, and then the one the shell or
+ *  the chat moves it to. */
 const CHAT_PAGE = `import {
   App,
   McpUiMessageResultSchema as Answer,
@@ -120,7 +122,7 @@ const CHAT_PAGE = `import {
 } from '@modelcontextprotocol/ext-apps';
 
 const app = new App({ name: 'Chat page', version: '1.0.0' }, {}, { autoResize: false });
-let session = null;
+let session;
 const report = () =>
   app
     .request(

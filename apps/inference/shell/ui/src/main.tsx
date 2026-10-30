@@ -4,6 +4,7 @@ import { ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { App } from './App.tsx';
 import { get, loadToken } from './daemon.ts';
+import { ServerPictures } from './pictures.tsx';
 
 /** The colourway a scheme wears: its folder, and that scheme's sheet where
  *  the person's themes folder holds the folder. */
@@ -73,7 +74,9 @@ function Root() {
       }}
       style={{ height: '100vh' }}
     >
-      <App />
+      <ServerPictures>
+        <App />
+      </ServerPictures>
     </ThemeRoot>
   );
 }

@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,7 @@ use contract::session::{ToolCall, Usage};
 use http_body_util::BodyExt;
 use hyper::Method;
 use ports::models::PromptProgress;
+use ports::{Log, LogLevel};
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -63,6 +65,10 @@ pub struct ModelError {
     pub provider: String,
     /// Whether a retry before any token could reasonably succeed.
     pub transient: bool,
+    /// What the connection met, for a provider that did not answer, whose
+    /// `message` names the provider as the person knows it; the provider's
+    /// row states it.
+    pub cause: Option<String>,
 }
 
 impl ModelError {
@@ -72,7 +78,14 @@ impl ModelError {
             message: message.into(),
             provider: provider.to_string(),
             transient: false,
+            cause: None,
         }
+    }
+
+    /// What the provider's row states of the failure: what the connection
+    /// met, where it did not answer, else the message.
+    pub fn row_words(self) -> String {
+        self.cause.unwrap_or(self.message)
     }
 
     /// A provider that did not answer the connection or broke it off, which
@@ -118,9 +131,17 @@ pub struct Endpoint {
     http: Http,
     key: Key,
     token: Arc<Mutex<Option<Option<String>>>>,
+    /// What a request reads when the provider does not answer, naming it
+    /// as the person knows it.
+    away: String,
+    log: Arc<dyn Log>,
+    /// Whether the log holds the cause of the provider not answering since
+    /// it last answered, so an outage writes one line.
+    logged: Arc<AtomicBool>,
 }
 
 impl Endpoint {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         provider: &str,
         base: &str,
@@ -128,6 +149,8 @@ impl Endpoint {
         hearthd: bool,
         http: Http,
         key: Key,
+        away: String,
+        log: Arc<dyn Log>,
     ) -> Endpoint {
         Endpoint {
             provider: provider.to_string(),
@@ -137,6 +160,27 @@ impl Endpoint {
             http,
             key,
             token: Arc::new(Mutex::new(None)),
+            away,
+            log,
+            logged: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// A provider that did not answer the connection or broke it off: the
+    /// request reads the words that name the provider as the person knows
+    /// it, and the log keeps what the connection met, once until the
+    /// provider answers again.
+    pub fn away(&self, cause: &str) -> ModelError {
+        if !self.logged.swap(true, Ordering::Relaxed) {
+            self.log.write(
+                "models",
+                LogLevel::Warn,
+                &format!("{} does not answer: {cause}", self.provider),
+            );
+        }
+        ModelError {
+            cause: Some(cause.to_string()),
+            ..ModelError::unreachable(self.away.clone(), &self.provider)
         }
     }
 
@@ -289,8 +333,11 @@ pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelEr
     let sending = request(&endpoint.http, call.method, &url, &headers, body);
     match within(deadline, call.cancel, sending).await {
         Err(_) => Err(ModelError::cancelled(&endpoint.provider)),
-        Ok(Err(words)) => Err(ModelError::unreachable(words, &endpoint.provider)),
-        Ok(Ok(answer)) => Ok(answer.under(deadline)),
+        Ok(Err(words)) => Err(endpoint.away(&words)),
+        Ok(Ok(answer)) => {
+            endpoint.logged.store(false, Ordering::Relaxed);
+            Ok(answer.under(deadline))
+        }
     }
 }
 
@@ -322,7 +369,7 @@ pub async fn transcribe(
     );
     let answer = match within(None, Some(cancel), sending).await {
         Err(_) => return Err(ModelError::cancelled(&endpoint.provider)),
-        Ok(Err(words)) => return Err(ModelError::unreachable(words, &endpoint.provider)),
+        Ok(Err(words)) => return Err(endpoint.away(&words)),
         Ok(Ok(answer)) => answer,
     };
     if !answer.ok() {
@@ -330,7 +377,7 @@ pub async fn transcribe(
     }
     let body = body_json(answer, Some(cancel))
         .await
-        .map_err(|words| ModelError::unreachable(words, &endpoint.provider))?;
+        .map_err(|words| endpoint.away(&words))?;
     body.get("text")
         .and_then(Value::as_str)
         .map(|text| text.trim().to_string())
@@ -864,7 +911,7 @@ pub async fn stream_chat(
     );
     let answer = match idle.run(cancel, sending).await {
         Err(why) => return Err(ended(why, provider)),
-        Ok(Err(words)) => return Err(ModelError::unreachable(words, provider)),
+        Ok(Err(words)) => return Err(endpoint.away(&words)),
         Ok(Ok(answer)) => answer,
     };
     if !answer.ok() {
@@ -880,7 +927,7 @@ pub async fn stream_chat(
         let chunk = match idle.run(cancel, body.frame()).await {
             Err(why) => return Err(ended(why, provider)),
             Ok(None) => break,
-            Ok(Some(Err(e))) => return Err(ModelError::unreachable(transport_words(&e), provider)),
+            Ok(Some(Err(e))) => return Err(endpoint.away(&transport_words(&e))),
             Ok(Some(Ok(frame))) => match frame.into_data() {
                 Ok(chunk) => chunk,
                 Err(_) => continue,

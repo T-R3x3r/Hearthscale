@@ -37,6 +37,7 @@ import type {
   DiscoverTask,
   DeviceFire,
   EffectiveModel,
+  Entry,
   EventFire,
   FetchAnswer,
   FetchParams,
@@ -142,6 +143,7 @@ export type {
   DiscoverTask,
   DeviceFire,
   EffectiveModel,
+  Entry,
   EventFire,
   FetchAnswer,
   FetchParams,
@@ -335,8 +337,10 @@ export interface Run {
   on(event: 'output', fn: (output: string) => void): () => void;
 }
 
-/** What a backend reaches. A namespace the manifest's `uses` does not
- *  name is absent from this object. */
+/** What a backend reaches. Every member and method is present; a call
+ *  whose `uses` entry, trigger or manifest part is missing rejects, and a
+ *  hook (`on`, `register`) throws, with `capability.denied:` and the
+ *  words that name what is missing. */
 export interface AppContext {
   readonly app: { id: string; version: string };
   readonly api: number;
@@ -345,7 +349,8 @@ export interface AppContext {
   /** Aborts when the host is disposed. */
   readonly signal: AbortSignal;
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string): Promise<void>;
-  roots?: {
+  /** With `roots` in `uses`. */
+  roots: {
     list(): Promise<Mount[]>;
     /** Raises the folder card; the person's pick becomes a mount, which
      *  the request answers. The host restarts with it once its calls and
@@ -390,30 +395,32 @@ export interface AppContext {
     import(path: MountPath, mediaType: string): Promise<string>;
     release(id: string): Promise<void>;
   };
-  /** Present when `environment.network` names a host,
-   *  `environment.listen` a port, or `uses` names `net.ask`. */
-  net?: {
+  /** With a host in `environment.network`, a port in
+   *  `environment.listen`, `accounts`, or `net.ask` in `uses`. */
+  net: {
     fetch(params: FetchParams): Promise<FetchAnswer>;
     connect(host: string, port: number, tls: boolean): Promise<Connection>;
     /** Listens on a port `environment.listen` declares, on this
      *  computer's loopback. Each connection reaches `onConnection` before
-     *  its first bytes, so hooks set there hear them all. Present when
-     *  the manifest declares a port. */
-    listen?(port: number, onConnection: (connection: Connection) => void): Promise<Listener>;
+     *  its first bytes, so hooks set there hear them all. With a port in
+     *  `environment.listen`. */
+    listen(port: number, onConnection: (connection: Connection) => void): Promise<Listener>;
     /** Asks the person to let the backend reach a host they named in the
      *  app, `name[:port]`, on a card at every level, only inside a call a
      *  person's press started. With `tls`, the card shows the
      *  certificate the host presents on that port (443 by default) when
      *  no authority the system trusts signed it, and allowing the host
      *  trusts that certificate. Answers whether the person allowed it;
-     *  the backend reaches the host from then on. Present when `uses`
-     *  names `net.ask`. */
-    ask?(request: { host: string; purpose: string; tls?: boolean }): Promise<boolean>;
+     *  the backend reaches the host from then on. With `net.ask` in
+     *  `uses`. */
+    ask(request: { host: string; purpose: string; tls?: boolean }): Promise<boolean>;
   };
-  exec?: {
+  /** With `exec` in `uses`. */
+  exec: {
     run(argv: string[], cwd: MountPath, options?: { wall?: number }): Promise<Run>;
   };
-  surface?: {
+  /** With `surface` in `uses`. */
+  surface: {
     /** A tab command on the session's executor surface, from inside a
      *  body whose tool is declared outbound: on the page of the app's
      *  first surface placed in the rail or a tab, a `web` surface's own
@@ -421,7 +428,8 @@ export interface AppContext {
      *  runs from any body. Rejects with the error the window met. */
     command(op: SurfaceOp, args?: Record<string, unknown>): Promise<SurfaceAnswer>;
   };
-  store?: {
+  /** With `store` in `uses`. */
+  store: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
     delete(key: string): Promise<void>;
@@ -429,8 +437,8 @@ export interface AppContext {
   /** The app's SQLite database, with FTS5 and the JSON functions. Values
    *  are null, booleans (stored as 0 and 1), numbers, strings and bytes;
    *  parameters an array for `?` and `?N`, or an object for `:name`,
-   *  `@name` and `$name`. Present when `uses` names `db`. */
-  db?: {
+   *  `@name` and `$name`. With `db` in `uses`. */
+  db: {
     /** The rows one statement answers, each by column name. */
     query(sql: string, params?: StatementParams): Promise<Record<string, RowValue>[]>;
     /** Runs one statement with its parameters, or, with none, every
@@ -440,16 +448,17 @@ export interface AppContext {
      *  none does. */
     batch(statements: { sql: string; params?: StatementParams }[]): Promise<DbChange[]>;
   };
-  secrets?: {
+  /** With `secrets` in `uses`. */
+  secrets: {
     get(name: string): Promise<string | null>;
     set(name: string, value: string): Promise<void>;
     delete(name: string): Promise<void>;
   };
   /** The person's accounts of the kinds the manifest's `accounts` names,
    *  which Hearthscale holds: the app reads the credential of one the
-   *  person attached to it, never its sign-in. Present when the manifest
-   *  names `accounts`. */
-  accounts?: {
+   *  person attached to it, never its sign-in. With `accounts` in the
+   *  manifest. */
+  accounts: {
     /** The accounts the person attached to the app. */
     list(): Promise<AppAccount[]>;
     /** Asks the person for an account of a kind the manifest names, on a
@@ -466,18 +475,18 @@ export interface AppContext {
    *  `events` in `uses`; and the events it offers other apps in
    *  `capabilities.events`, which every enabled app whose `event` trigger
    *  names it hears. */
-  events?: {
-    emit?(event: AppEvent): Promise<void>;
+  events: {
+    emit(event: AppEvent): Promise<void>;
     /** Publishes an offered event; rejects with the words of a misfit
      *  when the data does not match the offer's schema, or is over 64 KiB
      *  as JSON. */
-    publish?(event: string, data: unknown): Promise<void>;
+    publish(event: string, data: unknown): Promise<void>;
   };
   /** With an agent in the manifest: the skills the app adds while it
    *  runs, such as the person's own recipes. The platform keeps them; the
    *  app's agents carry them and the composer's `/` lists them, as the
    *  skills of its package; they go when the app is removed. */
-  skills?: {
+  skills: {
     /** Adds a skill, or replaces the one of the same name. At most 100. */
     add(skill: AppSkill): Promise<void>;
     /** Answers whether there was a skill by that name. */
@@ -493,28 +502,28 @@ export interface AppContext {
    *  for a note over other programs and `roots` for a file, and comes
    *  back in the result. From inside a tool body, the
    *  tool must be declared `mutating`. */
-  handoff?(request: Handoff): Promise<{ session: string; text: string; stopReason: string }>;
+  handoff(request: Handoff): Promise<{ session: string; text: string; stopReason: string }>;
   /** With `triggers` in the manifest: each trigger's handler, called
    *  with the data its kind carries: `HotkeyFire`, `InUseFire`,
    *  `ProgramFire`, `DeviceFire`, `SystemFire`, `AlarmFire`, `FolderFire`
    *  or `EventFire`, the JSON body of an inbound call, or null for a tray
    *  item. A trigger starts the backend when it is not up. With a folder
    *  trigger, `watch` and `unwatch` name the places it hears. */
-  triggers?: {
+  triggers: {
     on(name: string, fn: (data: unknown, trigger: { kind: TriggerKind }) => void): () => void;
     /** Watches a place inside a mount, the `data` folder or a granted
      *  folder or file, for a folder trigger. The platform keeps the watch
      *  while the backend is stopped and across restarts, until the backend
      *  unwatches it, the grant goes, or the app is disabled or removed. */
-    watch?(name: string, at: { root: string; path?: string }): Promise<void>;
+    watch(name: string, at: { root: string; path?: string }): Promise<void>;
     /** Ends a folder trigger's watch of one place, or every watch of the
      *  trigger when no place is named. Answers whether any ended. */
-    unwatch?(name: string, at?: { root: string; path?: string }): Promise<boolean>;
+    unwatch(name: string, at?: { root: string; path?: string }): Promise<boolean>;
     /** With a hotkey trigger: the keys that fire each of the app's
      *  hotkeys now, the person's or else the declared ones, so the app
      *  can show them; `keys` is absent where none are set or another
      *  app's hotkey holds them, which `takenBy` names. */
-    hotkeys?: {
+    hotkeys: {
       list(): Promise<HotkeyState[]>;
       /** Hears a move of the keys of any of them, with every one as
        *  `list` answers it. */
@@ -525,7 +534,7 @@ export interface AppContext {
    *  fires at their time, starting the backend when it is stopped. A time
    *  missed while the computer slept or the platform was stopped fires
    *  once when it can. */
-  alarms?: {
+  alarms: {
     /** Sets an alarm; `at` is a `Date` or an ISO time with its offset,
      *  `every` repeats it that many minutes after each fire. */
     set(alarm: Omit<AlarmRequest, 'at'> & { at?: string | Date }): Promise<Alarm>;
@@ -534,7 +543,8 @@ export interface AppContext {
     /** The app's alarms, the soonest first. */
     list(): Promise<Alarm[]>;
   };
-  capture?: {
+  /** With the `capture.<source>` entry of each source in `uses`. */
+  capture: {
     /** The devices of a source the manifest's `uses` names: microphones,
      *  cameras, screens, the windows of other programs, or the programs
      *  that play sound. The ids hold while the person's window runs. */
@@ -578,28 +588,28 @@ export interface AppContext {
   /** Other programs on the person's computer: what they show, with
    *  `desktop.context`, and typing into the one in front, with
    *  `desktop.actions`. */
-  desktop?: {
-    context?(): Promise<DesktopContext>;
+  desktop: {
+    context(): Promise<DesktopContext>;
     /** Calls `on('change')` with each change from now on, and keeps the
      *  backend up. */
-    watch?(): Promise<void>;
-    unwatch?(): Promise<boolean>;
-    on?(event: 'change', fn: (context: DesktopContext) => void): () => void;
-    on?(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
+    watch(): Promise<void>;
+    unwatch(): Promise<boolean>;
+    on(event: 'change', fn: (context: DesktopContext) => void): () => void;
+    on(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
     /** Types the text into the focused field of the program in front. */
-    type?(text: string): Promise<void>;
+    type(text: string): Promise<void>;
     /** Pastes the text there through the clipboard, which it restores. */
-    paste?(text: string): Promise<void>;
+    paste(text: string): Promise<void>;
     /** Presses each combination in turn, such as `ctrl+a` or `enter`: a
      *  key with `ctrl`, `shift`, `alt` or `meta` before it. */
-    keys?(keys: string[]): Promise<void>;
+    keys(keys: string[]): Promise<void>;
   };
   /** With `input.controller`: the person's game controllers, read also
    *  while another program has the focus. The first hook of `change`
    *  watches them, which keeps the backend up, and the last one that goes
    *  ends the watch; a watch that ends or cannot start says why on
    *  `ended`. */
-  controllers?: {
+  controllers: {
     list(): Promise<Controller[]>;
     /** Runs a controller's strong and weak motors, each from 0 to 1, for
      *  `ms` milliseconds, up to 10000, in place of its last rumble. A
@@ -616,7 +626,7 @@ export interface AppContext {
    *  up; `change` hears each change but the idle time's, and `mediaKey`
    *  each media key the person presses, which still reaches the program it
    *  is meant for. The last hook that goes ends the watch. */
-  system?: {
+  system: {
     state(): Promise<SystemState>;
     on(event: 'change', fn: (state: SystemState) => void): () => void;
     on(event: 'mediaKey', fn: (press: MediaKeyPress) => void): () => void;
@@ -627,7 +637,7 @@ export interface AppContext {
    *  app's last. And the app's views its manifest places in `overlay`,
    *  each in a window of its own over the other programs that never takes
    *  the focus, up to 8 at once. */
-  overlay?: {
+  overlay: {
     show(note: OverlayNote): Promise<void>;
     hide(): Promise<void>;
     /** Shows a view surface over the other programs, and answers its id.
@@ -655,9 +665,9 @@ export interface AppContext {
      *  the platform again. */
     on(event: 'closed', fn: (closed: { overlay: string; reason: string }) => void): () => void;
   };
-  /** The shared index, where the app finds again what it put and the
-   *  text files of the places it watches. */
-  index?: {
+  /** With `index` in `uses`: the shared index, where the app finds again
+   *  what it put and the text files of the places it watches. */
+  index: {
     /** Puts a document in place of what was put under its source;
      *  answers how many passages it holds. */
     put(document: IndexDocument): Promise<number>;
@@ -674,11 +684,12 @@ export interface AppContext {
      *  was one. */
     unwatch(path: MountPath): Promise<boolean>;
   };
-  /** A system notification. A press opens `session` or the place `open`
-   *  names; a button with an `id` tells the backend through
-   *  `notifications.on('action')`, starting it when it is not up. */
-  notify?(notice: AppNotice): Promise<void>;
-  notifications?: {
+  /** With `notifications` in `uses`: a system notification. A press
+   *  opens `session` or the place `open` names; a button with an `id`
+   *  tells the backend through `notifications.on('action')`, starting it
+   *  when it is not up. */
+  notify(notice: AppNotice): Promise<void>;
+  notifications: {
     on(event: 'action', fn: (press: { id: string }) => void): () => void;
   };
   /** Drawn in the conversation at every level, from inside a tool body. */
@@ -706,7 +717,8 @@ export interface AppContext {
       options?: { app?: string; path?: string; file?: MountPath; asset?: string },
     ): Promise<string>;
   };
-  sessions?: {
+  /** With `sessions` in `uses`. */
+  sessions: {
     /** This app's sessions and the ones it started in other apps. */
     list(): Promise<SessionListing[]>;
     open(id: string): Promise<OpenedSession>;
@@ -733,7 +745,8 @@ export interface AppContext {
     /** Called with every setting's value when the person changed one. */
     on(event: 'changed', fn: (values: SettingValues) => void): () => void;
   };
-  models?: {
+  /** With `models` in `uses`. */
+  models: {
     /** One streaming completion on the usable chat card `model` names, or
      *  else on the card this app runs chat on, or the chat role; `format`
      *  asks for JSON against a schema, and `options` what the card's
@@ -790,7 +803,7 @@ export interface AppContext {
   };
   /** With `sessions.create`: the projects of an app this one may start
    *  conversations in. */
-  projects?: {
+  projects: {
     list(app?: string): Promise<ProjectListing[]>;
   };
   /** With `catalogue`: the bus. A search reads the catalogue, never
@@ -800,7 +813,7 @@ export interface AppContext {
    *  call, in its conversation and at its level, and ends with it; the
    *  signal cancels it earlier. A refused or failed call rejects with the
    *  words. */
-  capabilities?: {
+  capabilities: {
     search(queries: string | string[], limit?: number): Promise<string>;
     call(
       name: string,
@@ -810,13 +823,14 @@ export interface AppContext {
   };
   /** With `readers`: a reader for a format the manifest declares under
    *  `formats`; the read tool hands it the file's bytes. */
-  readers?: {
+  readers: {
     register(
       format: string,
       read: (bytes: Uint8Array, name: string) => Promise<string> | string,
     ): () => void;
   };
-  jobs?: {
+  /** With `jobs` in `uses`. */
+  jobs: {
     /** One job on the card `model` names, or else on the card this app
      *  runs the kind on, with the input the card takes for the kind; its
      *  outputs are written into the folder `save` names, or else kept as
@@ -830,7 +844,7 @@ export interface AppContext {
    *  room through a view of the app; a backend sends to the room's other
    *  members, hears their messages, and may leave. While the app is in a
    *  room, an event of it starts the backend when it is not up. */
-  peers?: {
+  peers: {
     list(): Promise<Room[]>;
     /** Sends `data`, at most 64 KiB as JSON, to every other
      *  member; inside a tool body, the tool is declared outbound. */

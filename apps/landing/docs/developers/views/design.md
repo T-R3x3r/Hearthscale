@@ -102,8 +102,11 @@ themselves. Never write a colour, and never write a dark-scheme rule.
   border, `--cardb` a field's border.
 - **Ink:** `--text` for primary text, `--mut` for secondary text, `--dim`
   for captions and marks only, never for sentences.
-- **States:** `--hov` under the pointer, `--selection` and
-  `--selection-ink` for a selected row or tile.
+- **States:** `--hov` under the pointer, `--press` while it presses,
+  `--selection` and `--selection-ink` for a selected row or tile. Inside
+  `hs-settings-content`, `--hov` is `--hov-page`, which shows on the window,
+  and on a `SettingsCard` it is `--hov-plate`, which shows on the card: the
+  kit's buttons and rows read `--hov`, so their hover shows on either.
 - **Status:** `--ok` for done, `--bad` for failed and refused, `--warn` for
   what needs attention, `--info` for progress, `--dim` for stopped.
 - **Accent:** the gold is reserved for one primary action per view area and
@@ -111,8 +114,9 @@ themselves. Never write a colour, and never write a dark-scheme rule.
 
 Things the user sorts by colour, such as calendars or tracks, take the
 [category palette](/docs/developers/views/kit#category-colours): a soft
-tint with `hs-tinted`, or a dot with `hs-swatch-dot`. A picture drawn for
-one scheme takes `hs-light-only` or `hs-dark-only`.
+tint with `hs-tinted`, or a dot with `hs-swatch-dot`, never a coloured
+stripe on one edge of a card. A picture drawn for one scheme takes
+`hs-light-only` or `hs-dark-only`.
 
 ### Corners, depth and motion {#shape}
 
@@ -135,8 +139,9 @@ motion, the duration tokens are 0, so a move that reads them becomes a cut.
 }
 ```
 
-A keyboard focus shows `box-shadow: var(--focus)` on buttons and rows. A
-text field shows no ring: its caret is the focus. Do not set
+A keyboard focus shows `box-shadow: var(--focus)` on buttons and rows, and
+a press shows `--press` on a button and an icon button; the kit's parts
+draw both. A text field shows no ring: its caret is the focus. Do not set
 `scrollbar-width` or `scrollbar-color`: either one drops the scrollbar the
 kit draws.
 
@@ -163,19 +168,30 @@ tokens.
 
 ### Words {#words}
 
-- A label names its action, such as **New note** or **Export song**.
-- A reason goes in a tooltip, such as why **Export** is off. Never in a
+Hearthscale's text is calm, plain, short, specific and sure of itself. It
+says what a thing does for the person, never how it works inside, and it
+never sells. Write every line of your app in that voice:
+
+- **Sentence case** everywhere: **Export song**, not **Export Song**.
+- **An action starts with a verb:** **New note**, **Export song**,
+  **Try again**.
+- **A field's label is a noun** that names what it holds: **Title**,
+  **Address**, **Lyrics**.
+- **A state is one or two words** in a `StatusWord`: **Ready**,
+  **Downloading**, **Waiting for you**, **Failed**, **Stopped**. Work under
+  way ends in an ellipsis: **Saving…**.
+- **A failure says what happened, then the one thing to do:** "The song
+  could not be saved. Try again."
+- **A reason goes in a tooltip,** such as why **Export** is off, never in a
   line under the action.
-- No subtexts under rows, menu items or headings, and no small eyebrow text
-  above a title.
-- No `·` between pieces of text. Use a comma, a label and its value, or
-  another row.
-- A state is one or two words in a `StatusWord`: **Ready**, **Downloading**,
-  **Waiting for you**, **Failed**, **Stopped**.
-- Plain words for people who know nothing about AI. Ids, schemas and
+- **One label, nothing under it:** no subtexts under rows, menu items or
+  headings, and no small eyebrow text above a title.
+- **No `·`** between pieces of text: use a comma, a label and its value,
+  or another row.
+- **Plain words** for people who know nothing about AI. Ids, schemas and
   technical detail stay out of sight.
-- No coloured stripe on one edge of a card. A coloured item is a soft tint
-  or a dot.
+
+A button that is off gives its reason in a tooltip:
 
 ```tsx
 const [song, setSong] = useState(null);
@@ -188,6 +204,79 @@ const why = tips('export', song ? undefined : 'Make a song first');
   </Button>
   {why.tip}
 </span>;
+```
+
+A question belongs only in the title of a confirmation, such as **Delete
+this note?**. Never write an exclamation mark or an emoji. These lines
+never appear; write the one beside them:
+
+| Instead of                                                                       | Write                                                          |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| **What goes in it?**, a field's label                                            | **Section notes**, with the placeholder "Decisions and owners" |
+| **Let's make your first song!**                                                  | **New song**                                                   |
+| **Ready to take notes?**                                                         | **No notes yet**, then **New note**                            |
+| **Get started by adding a calendar**                                             | **Add a calendar**                                             |
+| **Oops! Something went wrong.**                                                  | "The recording could not be saved. Try again."                 |
+| **Powerful AI-powered transcription**                                            | **Writes down every meeting**                                  |
+| **Seamless**, **effortless**, **magic**, **smart**, **supercharge**, **unleash** | Say what it does: **Splits a song into its parts**             |
+| **Simply drag a file here to quickly upload it**                                 | **Drop a recording here**                                      |
+| **Click the button below to start recording**                                    | **Record**                                                     |
+| **Your music, your way**                                                         | **Make songs from words**                                      |
+| **Ask the AI to write lyrics**                                                   | **Write lyrics**                                               |
+
+The last line holds for every task: name the task, not the model or the AI
+that does it.
+
+#### Fields and empty places {#fields}
+
+A field's label names its content. Its placeholder is an example of real
+content, not an instruction: **Title** with "Weekly planning", not "Enter a
+title here". A search field's placeholder names what it searches:
+"Search notes". Leave the placeholder out where no example helps.
+
+An empty place has one line that says what it holds, and the one action
+that fills it, in an `EmptyState`:
+
+| Instead of                                                               | Write                             |
+| ------------------------------------------------------------------------ | --------------------------------- |
+| "It looks like you don't have any recordings yet. Start your first one!" | **No recordings yet**, **Record** |
+
+#### Names for your app's own things {#names}
+
+Name a thing by what the person gets from it: **Weekly review**, not
+**Template 3** or **Recipe**. If your app keeps two kinds of one thing, the
+difference shows in their names, such as **Meeting types** and
+**My meeting types** for the ones that come with the app and the ones the
+person writes. A word you make up is explained where the person first sees
+it, in a row of the introduction or in a tooltip.
+
+#### The introduction {#introduction}
+
+The cards of the manifest's [`onboarding`](/docs/developers/apps/manifest#onboarding)
+introduce your app once it is enabled. Write three kinds of card, each with
+at most two short sentences: a title that is a short sentence, and a line of
+text. A row's title is a few words, with no full stop.
+
+1. What the app does, in one card.
+2. The app's main parts, as rows.
+3. What it is good for, with real examples, as rows.
+
+```json title="app.json"
+"onboarding": {
+  "version": 1,
+  "cards": [
+    { "title": "Notes of every meeting.", "text": "Meeting notes writes down what was said and keeps what was decided." },
+    { "title": "Every word, and who said it.", "rows": [
+      { "icon": "transcript", "title": "Live transcript", "text": "The words appear as people speak." },
+      { "icon": "speech", "title": "Who said what", "text": "Each line names its speaker." },
+      { "icon": "pen", "title": "Meeting types", "text": "Pick one, and the notes follow its sections." }
+    ] },
+    { "title": "Good for any call.", "rows": [
+      { "icon": "clock", "title": "Stand-ups", "text": "Who does what by Friday." },
+      { "icon": "search", "title": "Interviews", "text": "Every answer, with its question." }
+    ] }
+  ]
+}
 ```
 
 ## Lay out a view {#layout}
@@ -273,3 +362,16 @@ a wide tile, and check:
     stays in a readable column.
 12. Moves read `--dur` and `--ease-out`, and the keyboard focus shows on
     every button.
+13. A choice of the app's model is a
+    [model slot](/docs/developers/views/slots#model), not a picker of your
+    own.
+14. Every text is in sentence case: each action starts with a verb, each
+    field's label is a noun, and no label or placeholder is a question.
+15. No text holds an exclamation mark, an emoji, a hype word such as
+    "powerful" or "seamless", or a filler word such as "simply" or "just".
+16. Each placeholder is an example of real content, and each empty place
+    has one line and one action.
+17. Each word your app made up is explained where the person first sees
+    it.
+18. The introduction says what the app does, then its main parts, then
+    what it is good for, with at most two short sentences on each card.

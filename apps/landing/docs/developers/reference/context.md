@@ -11,10 +11,13 @@ Methods return promises except event subscriptions and `readers.register`
 (unsubscribe functions), and `models.complete` (an async iterable). Values are
 JSON, bytes are `Uint8Array`, and files use mount-relative paths.
 
-The **Needs** column names required `uses` entries. Undeclared members are
-absent. `assets.import` is always present: it reads the `data` mount with no
-entry, and a folder the user granted with `roots`. `net` is present when `environment.network` names a host,
-`environment.listen` a port or `uses` names `net.ask`, and a request reaches
+The **Needs** column names required `uses` entries. Every member is present.
+A call whose entry, trigger or manifest part is missing rejects, and a hook
+throws, with `capability.denied:` and the words that name what is missing,
+such as `capability.denied: the manifest does not use "db"`. `assets.import`
+reads the `data` mount with no entry, and a folder the user granted with
+`roots`. `net` needs a host in `environment.network`, a port in
+`environment.listen`, `accounts` or `net.ask` in `uses`, and a request reaches
 only a declared or granted host.
 
 ## Backend exports {#what-the-backend-exports}
@@ -76,12 +79,12 @@ except development-linked apps.
 | `ctx.fs.readBytes(path, range?)`                   |         | A file's bytes as a `Uint8Array`, or the bytes of `{ offset, length }`.                                                                                |
 | `ctx.fs.list(path)`                                |         | `{ dirs, files }` of a folder.                                                                                                                         |
 | `ctx.fs.stat(path)`                                |         | `{ kind, size, modified }`, `kind` being `file` or `folder`, or `null` if nothing is there.                                                            |
-| `ctx.fs.write(path, text)`, `edit(path, old, new)` |         | Writes a file, or replaces one occurrence of `old`, inside a read-write mount. `old` must occur exactly once.                                          |
-| `ctx.fs.writeBytes(path, bytes)`                   |         | Writes a file's bytes.                                                                                                                                 |
+| `ctx.fs.write(path, text)`, `edit(path, old, new)` |         | Writes a file, making the folders above it, or replaces one occurrence of `old`, inside a read-write mount. `old` must occur exactly once.             |
+| `ctx.fs.writeBytes(path, bytes)`                   |         | Writes a file's bytes, making the folders above it.                                                                                                    |
 | `ctx.fs.mkdir(path)`                               |         | Makes a folder and the folders above it.                                                                                                               |
 | `ctx.fs.rename(path, to)`                          |         | Moves a file or folder to the path `to` in the same mount.                                                                                             |
 | `ctx.fs.remove(path, { recursive? })`              |         | Removes a file, an empty folder, or with `recursive` a folder and its contents. A missing path is not an error.                                        |
-| `ctx.fs.export(asset, path)`                       |         | Copies an asset that the app or one of its conversations holds to a path inside a read-write mount.                                                    |
+| `ctx.fs.export(asset, path)`                       |         | Copies an asset that the app or one of its conversations holds to a path inside a read-write mount, making the folders above it.                       |
 
 `ctx.fs` reaches the app's data folder, the `data` mount, and the folders
 and files the user granted. Writes to `data` work from any tool; writes to
@@ -236,21 +239,20 @@ Missing effects or `uses` declarations fail with `capability.denied`.
 The SDK exports types for these APIs and the
 [view bridge](/docs/developers/reference/bridge). Imports are build-time only;
 the packaged module is empty. Tool inputs are `unknown`; cast them to their
-validated schema. Gated members are optional, so strict TypeScript uses
-`ctx.store!` when the manifest declares `store`.
+validated schema. Every member is typed as present.
 
-| Type                | What it types                                                                                                                |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `Manifest`          | The manifest, `app.json`.                                                                                                    |
-| `Backend`           | What `backend.ts` exports: `activate`, `deactivate` and `tools`.                                                             |
-| `AppContext`        | `ctx`. A part your manifest's `uses` does not name is absent, so its member is optional.                                     |
-| `ToolBody`          | One tool function: `(input, run) => answer`, where the answer is text, `Content[]`, a `ToolAnswer` or one structured object. |
-| `ToolRun`           | A tool function's `run`.                                                                                                     |
-| `CapabilityAnswer`  | What `ctx.capabilities.call` returns.                                                                                        |
-| `Connection`        | A [connection](#connections) from `ctx.net.connect` or `ctx.net.listen`.                                                     |
-| `Listener`          | What `ctx.net.listen` returns.                                                                                               |
-| `Run`               | A [run](#runs) from `ctx.exec.run`.                                                                                          |
-| `HostSlot`          | A slot a view reserves. See [Host slots](/docs/developers/views/slots).                                                      |
-| `ViewExtensionCall` | One call of the view bridge, typed by its method.                                                                            |
+| Type               | What it types                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `Manifest`         | The manifest, `app.json`.                                                                                                    |
+| `Backend`          | What `backend.ts` exports: `activate`, `deactivate` and `tools`.                                                             |
+| `AppContext`       | `ctx`. A call of a part your manifest does not name rejects with `capability.denied`.                                        |
+| `ToolBody`         | One tool function: `(input, run) => answer`, where the answer is text, `Content[]`, a `ToolAnswer` or one structured object. |
+| `ToolRun`          | A tool function's `run`.                                                                                                     |
+| `CapabilityAnswer` | What `ctx.capabilities.call` returns.                                                                                        |
+| `Connection`       | A [connection](#connections) from `ctx.net.connect` or `ctx.net.listen`.                                                     |
+| `Listener`         | What `ctx.net.listen` returns.                                                                                               |
+| `Run`              | A [run](#runs) from `ctx.exec.run`.                                                                                          |
+| `HostSlot`         | A slot a view reserves. See [Host slots](/docs/developers/views/slots).                                                      |
+| `HostCall`         | One call of the view bridge, typed by its method.                                                                            |
 
 Use indexed types for unnamed fields, such as `Job['status']` and `Mount['mode']`.

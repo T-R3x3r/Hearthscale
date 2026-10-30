@@ -575,6 +575,7 @@ pub fn load(catalog: &Catalog) -> Vec<ModelRecord> {
         }
     }
     for record in &mut rows {
+        with_family(record);
         if text_role(&record.role) && record.format == "gguf" && present(record) {
             match gguf_info(record) {
                 Ok(info) => enrich_capabilities(record, &info),
@@ -585,6 +586,22 @@ pub fn load(catalog: &Catalog) -> Vec<ModelRecord> {
         }
     }
     rows
+}
+
+/// Puts the image settings a present stable-diffusion.cpp image model's
+/// family starts from beneath its own defaults: the family is read from
+/// its main weights' header.
+pub fn with_family(record: &mut ModelRecord) {
+    if record.role != "image" || record.engine != crate::sd::ENGINE || !present(record) {
+        return;
+    }
+    let Some(weights) = weights_path(record) else {
+        return;
+    };
+    match crate::image_families::of_file(&weights) {
+        Ok(family) => record.defaults.image = family.settings().with(&record.defaults.image),
+        Err(error) => tracing::warn!(model = %record.id, "Reading the model's family: {error:#}"),
+    }
 }
 
 fn enrich_capabilities(record: &mut ModelRecord, info: &crate::gguf::GgufInfo) {

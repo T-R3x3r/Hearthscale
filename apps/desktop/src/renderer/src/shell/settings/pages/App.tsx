@@ -716,7 +716,7 @@ function ModelSection({
                 key={`${kind}/${c.id}`}
                 mark={
                   c.identity ? (
-                    <ModelAvatar identity={c.identity} size={20} />
+                    <ModelAvatar identity={c.identity} server={c.provider} size={20} />
                   ) : (
                     <DownloadGlyph size={14} />
                   )
@@ -743,7 +743,7 @@ function ModelSection({
                   key={`${kind}/${c.id}`}
                   mark={
                     c.identity ? (
-                      <ModelAvatar identity={c.identity} size={20} />
+                      <ModelAvatar identity={c.identity} server={c.provider} size={20} />
                     ) : (
                       <DownloadGlyph size={14} />
                     )

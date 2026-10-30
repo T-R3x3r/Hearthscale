@@ -27,6 +27,7 @@ The runtime build in use cannot read the model's file. Choose **Choose a build**
 If the memory cannot hold the model, the Server refuses the load before it starts. The message says what to do:
 
 - "Close other programs to free …": other programs hold the memory the model needs. Close some of them, or choose a smaller model.
+- "Windows' commit limit, RAM and page file together, leaves …": Windows cannot commit what the model needs. Close other programs, or give Windows a larger page file: free space on the page file's disk, or set a larger size in Windows' settings.
 - "more than the … limit in Model defaults allows": a limit you set in [Model defaults](/docs/server/runtime/defaults) stops the load. Raise the limit, or choose a smaller model.
 - "more than this computer can give models": the model is too large for this computer. Choose a smaller file of the same model, or a smaller model.
 - "Models kept loaded hold the memory it needs": let one of them unload in **Loaded**, then try again.

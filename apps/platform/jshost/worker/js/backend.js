@@ -1,6 +1,7 @@
 // The third part of an app backend's prelude, after the web-standard
 // globals: the console, the backend's `ctx`, built for each activation
-// from the namespaces its manifest's `uses` names, and the daemon's
+// with every member, each one the manifest does not open refusing its
+// calls in words, and the daemon's
 // requests (`activate`, `tool.execute`, `tool.cancel`, `reader.invoke`,
 // `dispose`). The backend's code is
 // `hearthscale:backend`: an ES module with a default export, or a
@@ -230,10 +231,52 @@ function runOf(id) {
   };
 }
 
-/** The context for one activation: only the namespaces `uses` allows
- *  exist on it. */
+/** The methods of a member that answer at once rather than a promise:
+ *  its hooks. */
+const HOOKS = new Set(['on', 'register']);
+
+/** The refusal of a call whose manifest entry is missing, in the words
+ *  the platform refuses it in. */
+const refusal = (missing) => new Error(`capability.denied: ${missing}`);
+
+/** A member's methods, as they are while `missing` is null; else each one
+ *  refusing in words that name what the manifest lacks: a method that
+ *  answers a promise rejects, a completion's stream rejects as it is
+ *  read, and a hook throws. */
+function gated(missing, methods) {
+  if (missing === null) return methods;
+  const refused = (name) => {
+    if (HOOKS.has(name))
+      return () => {
+        throw refusal(missing);
+      };
+    if (name === 'complete')
+      return () => ({
+        [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(refusal(missing)) }),
+      });
+    return () => Promise.reject(refusal(missing));
+  };
+  return Object.fromEntries(Object.keys(methods).map((name) => [name, refused(name)]));
+}
+
+/** The context for one activation. Every member and method is present;
+ *  one whose manifest entry, trigger or part is missing refuses each call
+ *  in words that name it. */
 function buildContext(params) {
   const uses = new Set(params.uses);
+  /** Null while `uses` names the entry; else the words of its absence. */
+  const using = (entry) => (uses.has(entry) ? null : `the manifest does not use "${entry}"`);
+  /** Null while the manifest declares a trigger of the kind; else the
+   *  words of its absence. */
+  const triggered = (kind) =>
+    params.triggers.some((t) => t.kind === kind)
+      ? null
+      : `the manifest declares no ${kind} trigger`;
+  const reaches =
+    params.environment.network.length > 0 ||
+    params.environment.listen.length > 0 ||
+    uses.has('net.ask') ||
+    params.accounts;
   const ctx = {
     app: { id: params.app, version: params.version },
     api: params.api,
@@ -259,174 +302,154 @@ function buildContext(params) {
       on: (_event, fn) => onEvent('settings.changed', (d) => fn(d.values)),
     },
   };
-  if (uses.has('store')) {
-    ctx.store = {
-      get: (key) => rpc('store.get', { key }),
-      set: (key, value) => rpc('store.set', { key, value }),
-      delete: (key) => rpc('store.delete', { key }),
-    };
-  }
-  if (uses.has('events') || params.publishes) {
-    ctx.events = {};
-    if (uses.has('events')) ctx.events.emit = (event) => rpc('events.emit', event);
-    if (params.publishes) {
-      ctx.events.publish = (event, data) => rpc('events.publish', { event, data: data ?? null });
-    }
-  }
-  if (params.agent) {
-    ctx.skills = {
-      add: (skill) => rpc('skills.add', skill),
-      remove: (name) => rpc('skills.remove', { name }),
-      list: () => rpc('skills.list', {}),
-    };
-  }
-  if ([...uses].some((u) => u.startsWith('capture.'))) {
-    ctx.capture = {
-      devices: (source) => rpc('capture.devices', { source }),
-      start: (source, options) => rpc('capture.start', { ...(options ?? {}), source }),
-      stop: (capture) => rpc('capture.stop', { capture }),
-      on: (event, fn) =>
-        event === 'chunk'
-          ? onEvent('capture.chunk', (d) =>
-              fn(
-                d.kind === 'audio'
-                  ? { ...d, pcm: fromBase64(d.pcm) }
-                  : { ...d, image: fromBase64(d.image) },
-              ),
-            )
-          : onEvent('capture.ended', (d) => fn(d)),
-    };
-  }
-  if (uses.has('desktop.context') || uses.has('desktop.actions')) {
-    ctx.desktop = {};
-    if (uses.has('desktop.context')) {
-      Object.assign(ctx.desktop, {
-        context: () => rpc('desktop.context', {}),
-        watch: () => rpc('desktop.watch', {}),
-        unwatch: () => rpc('desktop.unwatch', {}),
+  ctx.store = gated(using('store'), {
+    get: (key) => rpc('store.get', { key }),
+    set: (key, value) => rpc('store.set', { key, value }),
+    delete: (key) => rpc('store.delete', { key }),
+  });
+  ctx.events = {
+    ...gated(using('events'), { emit: (event) => rpc('events.emit', event) }),
+    ...gated(params.publishes ? null : 'the manifest offers no event in "capabilities.events"', {
+      publish: (event, data) => rpc('events.publish', { event, data: data ?? null }),
+    }),
+  };
+  ctx.skills = gated(params.agent ? null : 'the manifest declares no agent to carry skills', {
+    add: (skill) => rpc('skills.add', skill),
+    remove: (name) => rpc('skills.remove', { name }),
+    list: () => rpc('skills.list', {}),
+  });
+  // The platform refuses a source the manifest does not name in words that
+  // name its entry.
+  ctx.capture = {
+    devices: (source) => rpc('capture.devices', { source }),
+    start: (source, options) => rpc('capture.start', { ...(options ?? {}), source }),
+    ...gated(
+      [...uses].some((u) => u.startsWith('capture.'))
+        ? null
+        : 'the manifest does not use a "capture.*" entry',
+      {
+        stop: (capture) => rpc('capture.stop', { capture }),
         on: (event, fn) =>
-          onEvent(event === 'change' ? 'desktop.change' : 'desktop.ended', (d) => fn(d)),
-      });
-    }
-    if (uses.has('desktop.actions')) {
-      Object.assign(ctx.desktop, {
-        type: (text) => rpc('desktop.type', { text }),
-        paste: (text) => rpc('desktop.paste', { text }),
-        keys: (keys) => rpc('desktop.keys', { keys }),
-      });
-    }
-  }
-  if (uses.has('input.controller')) {
-    ctx.controllers = {
-      list: () => rpc('controllers.list', {}),
-      rumble: (controller, rumble) => rpc('controllers.rumble', { ...(rumble ?? {}), controller }),
-      on: watchedOn('controllers', { change: 'change' }),
-    };
-  }
-  if (uses.has('system.state')) {
-    ctx.system = {
-      state: () => rpc('system.state', {}),
-      on: watchedOn('system', { change: 'change', mediaKey: 'media-key' }),
-    };
-  }
-  if (uses.has('desktop.overlay')) {
-    ctx.overlay = {
-      show: (note) => rpc('overlay.show', note),
-      hide: () => rpc('overlay.hide', {}),
-      view: async (surface, options) =>
-        (await rpc('overlay.view', { ...(options ?? {}), surface })).overlay,
-      close: (overlay) => rpc('overlay.close', { overlay }),
-      on: (_event, fn) => onEvent('overlay.closed', (d) => fn(d)),
-    };
-  }
-  if (uses.has('sessions')) ctx.handoff = (request) => rpc('handoff', request);
-  if (params.triggers.length > 0) {
-    ctx.triggers = {
+          event === 'chunk'
+            ? onEvent('capture.chunk', (d) =>
+                fn(
+                  d.kind === 'audio'
+                    ? { ...d, pcm: fromBase64(d.pcm) }
+                    : { ...d, image: fromBase64(d.image) },
+                ),
+              )
+            : onEvent('capture.ended', (d) => fn(d)),
+      },
+    ),
+  };
+  ctx.desktop = {
+    ...gated(using('desktop.context'), {
+      context: () => rpc('desktop.context', {}),
+      watch: () => rpc('desktop.watch', {}),
+      unwatch: () => rpc('desktop.unwatch', {}),
+      on: (event, fn) =>
+        onEvent(event === 'change' ? 'desktop.change' : 'desktop.ended', (d) => fn(d)),
+    }),
+    ...gated(using('desktop.actions'), {
+      type: (text) => rpc('desktop.type', { text }),
+      paste: (text) => rpc('desktop.paste', { text }),
+      keys: (keys) => rpc('desktop.keys', { keys }),
+    }),
+  };
+  ctx.controllers = gated(using('input.controller'), {
+    list: () => rpc('controllers.list', {}),
+    rumble: (controller, rumble) => rpc('controllers.rumble', { ...(rumble ?? {}), controller }),
+    on: watchedOn('controllers', { change: 'change' }),
+  });
+  ctx.system = gated(using('system.state'), {
+    state: () => rpc('system.state', {}),
+    on: watchedOn('system', { change: 'change', mediaKey: 'media-key' }),
+  });
+  ctx.overlay = gated(using('desktop.overlay'), {
+    show: (note) => rpc('overlay.show', note),
+    hide: () => rpc('overlay.hide', {}),
+    view: async (surface, options) =>
+      (await rpc('overlay.view', { ...(options ?? {}), surface })).overlay,
+    close: (overlay) => rpc('overlay.close', { overlay }),
+    on: (_event, fn) => onEvent('overlay.closed', (d) => fn(d)),
+  });
+  ctx.handoff = gated(using('sessions'), {
+    handoff: (request) => rpc('handoff', request),
+  }).handoff;
+  ctx.triggers = {
+    ...gated(params.triggers.length > 0 ? null : 'the manifest declares no trigger', {
       on: (name, fn) =>
         onEvent('trigger', (d) => {
           if (d.name === name) fn(d.data, { kind: d.kind });
         }),
-    };
-  }
-  if (params.triggers.some((t) => t.kind === 'hotkey')) {
-    ctx.triggers.hotkeys = {
+    }),
+    ...gated(triggered('folder'), {
+      watch: (name, at) => rpc('triggers.watch', { ...at, name }),
+      unwatch: (name, at) => rpc('triggers.unwatch', { ...(at ?? {}), name }),
+    }),
+    hotkeys: gated(triggered('hotkey'), {
       list: () => rpc('triggers.hotkeys', {}),
       on: (_event, fn) => onEvent('triggers.hotkeys', (d) => fn(d.hotkeys)),
-    };
-  }
-  if (params.triggers.some((t) => t.kind === 'folder')) {
-    ctx.triggers.watch = (name, at) => rpc('triggers.watch', { ...at, name });
-    ctx.triggers.unwatch = (name, at) => rpc('triggers.unwatch', { ...(at ?? {}), name });
-  }
-  if (params.triggers.some((t) => t.kind === 'time')) {
-    ctx.alarms = {
-      set: (alarm) =>
-        rpc('alarms.set', {
-          ...alarm,
-          ...(alarm.at instanceof Date && { at: alarm.at.toISOString() }),
-        }),
-      clear: (id) => rpc('alarms.clear', { id }),
-      list: () => rpc('alarms.list', {}),
-    };
-  }
-  if (uses.has('index')) {
-    ctx.index = {
-      put: async (document) => (await rpc('index.put', { document })).passages,
-      remove: (source) => rpc('index.remove', { source }),
-      search: (query, limit) =>
-        rpc('index.search', { query, ...(limit !== undefined && { limit }) }),
-      watch: (at) => rpc('index.watch', at),
-      unwatch: (at) => rpc('index.unwatch', at),
-    };
-  }
-  if (uses.has('models')) {
-    ctx.models = {
-      complete: (request, signal) => completion(request, signal),
-      list: (options) => rpc('models.list', options ?? {}),
-      servers: () => rpc('models.servers', {}),
-      discover: (server, search) => rpc('models.discover', { ...search, server }),
-      repository: (server, repo) => rpc('models.repository', { server, repo }),
-      install: (target) => rpc('models.install', { target }),
-      on: (_event, fn) => onEvent('models.download', (d) => fn(d.download)),
-      for: (app) => rpc('models.for', app ? { app } : {}),
-      effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
-      listen: async (options) => {
-        const { stream } = await rpc('models.listen', options ?? {});
-        // Each part leaves after the one before it has reached the Server,
-        // so the Server hears the sound in the order it was written.
-        let sending = Promise.resolve();
-        return {
-          id: stream,
-          write: (pcm) => {
-            const body = { stream, pcm: toBase64(asBytes(pcm)) };
-            const sent = sending.then(() => rpc('models.listen.audio', body));
-            sending = sent.catch(() => {});
-            return sent;
-          },
-          end: () => rpc('models.listen.end', { stream }),
-          close: () => rpc('models.listen.close', { stream }),
-          on: (event, fn) =>
-            onEvent('listen.event', (d) => {
-              if (d.stream === stream && d.type === event) fn(d);
-            }),
-        };
-      },
-    };
-  }
-  if (uses.has('jobs')) {
-    ctx.jobs = {
-      submit: (request) => rpc('jobs.submit', request),
-      get: (id) => rpc('jobs.get', { id }),
-      cancel: (id) => rpc('jobs.cancel', { id }),
-      on: (_event, fn) => onEvent('job.progress', (d) => fn(d.job)),
-    };
-  }
-  if (uses.has('roots')) {
-    ctx.roots = {
-      list: () => rpc('roots.list', {}),
-      request: (purpose, shape) => rpc('roots.request', { purpose, shape }),
-    };
-  }
+    }),
+  };
+  ctx.alarms = gated(triggered('time'), {
+    set: (alarm) =>
+      rpc('alarms.set', {
+        ...alarm,
+        ...(alarm.at instanceof Date && { at: alarm.at.toISOString() }),
+      }),
+    clear: (id) => rpc('alarms.clear', { id }),
+    list: () => rpc('alarms.list', {}),
+  });
+  ctx.index = gated(using('index'), {
+    put: async (document) => (await rpc('index.put', { document })).passages,
+    remove: (source) => rpc('index.remove', { source }),
+    search: (query, limit) => rpc('index.search', { query, ...(limit !== undefined && { limit }) }),
+    watch: (at) => rpc('index.watch', at),
+    unwatch: (at) => rpc('index.unwatch', at),
+  });
+  ctx.models = gated(using('models'), {
+    complete: (request, signal) => completion(request, signal),
+    list: (options) => rpc('models.list', options ?? {}),
+    servers: () => rpc('models.servers', {}),
+    discover: (server, search) => rpc('models.discover', { ...search, server }),
+    repository: (server, repo) => rpc('models.repository', { server, repo }),
+    install: (target) => rpc('models.install', { target }),
+    on: (_event, fn) => onEvent('models.download', (d) => fn(d.download)),
+    for: (app) => rpc('models.for', app ? { app } : {}),
+    effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
+    listen: async (options) => {
+      const { stream } = await rpc('models.listen', options ?? {});
+      // Each part leaves after the one before it has reached the Server,
+      // so the Server hears the sound in the order it was written.
+      let sending = Promise.resolve();
+      return {
+        id: stream,
+        write: (pcm) => {
+          const body = { stream, pcm: toBase64(asBytes(pcm)) };
+          const sent = sending.then(() => rpc('models.listen.audio', body));
+          sending = sent.catch(() => {});
+          return sent;
+        },
+        end: () => rpc('models.listen.end', { stream }),
+        close: () => rpc('models.listen.close', { stream }),
+        on: (event, fn) =>
+          onEvent('listen.event', (d) => {
+            if (d.stream === stream && d.type === event) fn(d);
+          }),
+      };
+    },
+  });
+  ctx.jobs = gated(using('jobs'), {
+    submit: (request) => rpc('jobs.submit', request),
+    get: (id) => rpc('jobs.get', { id }),
+    cancel: (id) => rpc('jobs.cancel', { id }),
+    on: (_event, fn) => onEvent('job.progress', (d) => fn(d.job)),
+  });
+  ctx.roots = gated(using('roots'), {
+    list: () => rpc('roots.list', {}),
+    request: (purpose, shape) => rpc('roots.request', { purpose, shape }),
+  });
   ctx.fs = {
     read: async (at, options) => (await rpc('fs.read', { ...at, ...(options ?? {}) })).text,
     readBytes: async (at, range) =>
@@ -441,118 +464,106 @@ function buildContext(params) {
     remove: (at, options) => rpc('fs.remove', { ...at, ...(options ?? {}) }),
     export: (asset, at) => rpc('fs.export', { ...at, asset }),
   };
-  if (uses.has('db')) {
-    ctx.db = {
-      query: async (sql, params) =>
-        (await rpc('db.query', { sql, params: dbParams(params) })).map(dbRow),
-      exec: (sql, params) => rpc('db.exec', { sql, params: dbParams(params) }),
-      batch: (statements) =>
-        rpc('db.batch', {
-          statements: statements.map(({ sql, params }) => ({ sql, params: dbParams(params) })),
-        }),
-    };
-  }
-  if (
-    params.environment.network.length > 0 ||
-    params.environment.listen.length > 0 ||
-    uses.has('net.ask') ||
-    params.accounts
-  ) {
-    ctx.net = {
-      fetch: (request) => rpc('net.fetch', request),
-      connect: async (host, port, tls) => {
-        const answer = await rpc('net.connect', { host, port, tls });
-        return connectionOf(answer.conn, answer.state);
+  ctx.db = gated(using('db'), {
+    query: async (sql, params) =>
+      (await rpc('db.query', { sql, params: dbParams(params) })).map(dbRow),
+    exec: (sql, params) => rpc('db.exec', { sql, params: dbParams(params) }),
+    batch: (statements) =>
+      rpc('db.batch', {
+        statements: statements.map(({ sql, params }) => ({ sql, params: dbParams(params) })),
+      }),
+  });
+  ctx.net = {
+    ...gated(
+      reaches
+        ? null
+        : 'the manifest declares no host in "environment.network", no port in "environment.listen" and no "accounts", and does not use "net.ask"',
+      {
+        fetch: (request) => rpc('net.fetch', request),
+        connect: async (host, port, tls) => {
+          const answer = await rpc('net.connect', { host, port, tls });
+          return connectionOf(answer.conn, answer.state);
+        },
       },
-    };
-  }
-  if (uses.has('net.ask')) {
-    ctx.net.ask = (request) => rpc('net.ask', request);
-  }
-  if (params.accounts) {
-    ctx.accounts = {
-      list: () => rpc('accounts.list', {}),
-      add: (provider) => rpc('accounts.add', { provider }),
-      credential: (id) => rpc('accounts.credential', { id }),
-    };
-  }
-  if (params.environment.listen.length > 0) {
-    ctx.net.listen = (port, onConnection) => listenerOf(port, onConnection);
-  }
-  if (uses.has('exec')) {
-    ctx.exec = {
-      run: async (argv, cwd, options) => {
-        const answer = await rpc('exec.run', { argv, cwd, ...(options ?? {}) });
-        return runOf(answer.run);
-      },
-    };
-  }
-  if (uses.has('secrets')) {
-    ctx.secrets = {
-      get: (name) => rpc('secrets.get', { name }),
-      set: (name, value) => rpc('secrets.set', { name, value }),
-      delete: (name) => rpc('secrets.delete', { name }),
-    };
-  }
-
-  if (uses.has('notifications')) {
-    ctx.notify = (notice) => rpc('notify', notice);
-    ctx.notifications = {
-      on: (event, fn) => {
-        if (event !== 'action') throw new TypeError('ctx.notifications.on hears "action"');
-        return onEvent('notice.action', (d) => fn(d));
-      },
-    };
-  }
-  if (uses.has('sessions')) {
-    ctx.sessions = {
-      list: () => rpc('sessions.list', {}),
-      open: (id) => rpc('sessions.open', { id }),
-      create: (body) => rpc('sessions.create', body ?? {}),
-      send: (id, text) => rpc('sessions.send', { id, text }),
-      wait: (id) => rpc('sessions.wait', { id }),
-      on: (event, fn) =>
-        event === 'deleted'
-          ? onEvent('session.deleted', (d) => fn(d.id))
-          : onEvent('session.finished', fn),
-    };
-  }
-  if (uses.has('catalogue')) {
-    ctx.capabilities = {
-      search: (queries, limit) =>
-        rpc('capabilities.search', {
-          queries: Array.isArray(queries) ? queries : [queries],
-          ...(limit && { limit }),
-        }),
-      call: async (name, input, options) => {
-        const id = `c${nextCapabilityCall++}`;
-        const signal = options?.signal;
-        const cancel = () => void rpc('capabilities.cancel', { id }).catch(() => {});
-        signal?.addEventListener('abort', cancel, { once: true });
-        try {
-          const answer = await rpc('capabilities.call', { id, name, input: input ?? {} });
-          return {
-            text: answer.content
-              .map((part) =>
-                part.kind === 'text' ? part.text : part.kind === 'resource_link' ? part.uri : '',
-              )
-              .filter(Boolean)
-              .join('\n'),
-            ...(answer.structured && { structured: answer.structured }),
-            assets: answer.content
-              .filter((part) => part.kind === 'asset')
-              .map((part) => ({
-                id: part.asset,
-                mediaType: part.mediaType,
-                ...(part.name && { name: part.name }),
-              })),
-          };
-        } finally {
-          signal?.removeEventListener('abort', cancel);
-        }
-      },
-    };
-  }
+    ),
+    ...gated(
+      params.environment.listen.length > 0
+        ? null
+        : 'the manifest declares no port in "environment.listen"',
+      { listen: (port, onConnection) => listenerOf(port, onConnection) },
+    ),
+    ...gated(using('net.ask'), { ask: (request) => rpc('net.ask', request) }),
+  };
+  ctx.accounts = gated(params.accounts ? null : 'the manifest uses no accounts', {
+    list: () => rpc('accounts.list', {}),
+    add: (provider) => rpc('accounts.add', { provider }),
+    credential: (id) => rpc('accounts.credential', { id }),
+  });
+  ctx.exec = gated(using('exec'), {
+    run: async (argv, cwd, options) => {
+      const answer = await rpc('exec.run', { argv, cwd, ...(options ?? {}) });
+      return runOf(answer.run);
+    },
+  });
+  ctx.secrets = gated(using('secrets'), {
+    get: (name) => rpc('secrets.get', { name }),
+    set: (name, value) => rpc('secrets.set', { name, value }),
+    delete: (name) => rpc('secrets.delete', { name }),
+  });
+  ctx.notify = gated(using('notifications'), {
+    notify: (notice) => rpc('notify', notice),
+  }).notify;
+  ctx.notifications = gated(using('notifications'), {
+    on: (event, fn) => {
+      if (event !== 'action') throw new TypeError('ctx.notifications.on hears "action"');
+      return onEvent('notice.action', (d) => fn(d));
+    },
+  });
+  ctx.sessions = gated(using('sessions'), {
+    list: () => rpc('sessions.list', {}),
+    open: (id) => rpc('sessions.open', { id }),
+    create: (body) => rpc('sessions.create', body ?? {}),
+    send: (id, text) => rpc('sessions.send', { id, text }),
+    wait: (id) => rpc('sessions.wait', { id }),
+    on: (event, fn) =>
+      event === 'deleted'
+        ? onEvent('session.deleted', (d) => fn(d.id))
+        : onEvent('session.finished', fn),
+  });
+  ctx.capabilities = gated(using('catalogue'), {
+    search: (queries, limit) =>
+      rpc('capabilities.search', {
+        queries: Array.isArray(queries) ? queries : [queries],
+        ...(limit && { limit }),
+      }),
+    call: async (name, input, options) => {
+      const id = `c${nextCapabilityCall++}`;
+      const signal = options?.signal;
+      const cancel = () => void rpc('capabilities.cancel', { id }).catch(() => {});
+      signal?.addEventListener('abort', cancel, { once: true });
+      try {
+        const answer = await rpc('capabilities.call', { id, name, input: input ?? {} });
+        return {
+          text: answer.content
+            .map((part) =>
+              part.kind === 'text' ? part.text : part.kind === 'resource_link' ? part.uri : '',
+            )
+            .filter(Boolean)
+            .join('\n'),
+          ...(answer.structured && { structured: answer.structured }),
+          assets: answer.content
+            .filter((part) => part.kind === 'asset')
+            .map((part) => ({
+              id: part.asset,
+              mediaType: part.mediaType,
+              ...(part.name && { name: part.name }),
+            })),
+        };
+      } finally {
+        signal?.removeEventListener('abort', cancel);
+      }
+    },
+  });
   ctx.ask = (question) => rpc('ask', question);
   ctx.region = () => rpc('region', {});
   ctx.surfaces = {
@@ -568,41 +579,37 @@ function buildContext(params) {
       return rpc('surfaces.show', { ...(options ?? {}), surface });
     },
   };
-  if (uses.has('surface')) {
-    ctx.surface = { command: (op, args) => rpc('surface.command', { op, args: args ?? {} }) };
-  }
-  if (uses.has('sessions.create')) {
-    ctx.projects = { list: (app) => rpc('projects.list', app ? { app } : {}) };
-  }
-  if (uses.has('peers')) {
-    ctx.peers = {
-      list: () => rpc('peers.list', {}),
-      send: (room, data) => rpc('peers.send', { room, data }),
-      leave: (room) => rpc('peers.leave', { room }),
-      on: (event, fn) => {
-        switch (event) {
-          case 'message':
-            return onEvent('peers.message', fn);
-          case 'ended':
-            return onEvent('peers.ended', (d) => fn(d.room));
-          default:
-            return onEvent('peers.changed', (d) => fn(d.room));
-        }
-      },
-    };
-  }
-  if (uses.has('readers')) {
-    ctx.readers = {
-      register: (format, read) => {
-        readers.set(format, read);
-        void rpc('readers.register', { format });
-        return () => {
-          readers.delete(format);
-          void rpc('readers.unregister', { format });
-        };
-      },
-    };
-  }
+  ctx.surface = gated(using('surface'), {
+    command: (op, args) => rpc('surface.command', { op, args: args ?? {} }),
+  });
+  ctx.projects = gated(using('sessions.create'), {
+    list: (app) => rpc('projects.list', app ? { app } : {}),
+  });
+  ctx.peers = gated(using('peers'), {
+    list: () => rpc('peers.list', {}),
+    send: (room, data) => rpc('peers.send', { room, data }),
+    leave: (room) => rpc('peers.leave', { room }),
+    on: (event, fn) => {
+      switch (event) {
+        case 'message':
+          return onEvent('peers.message', fn);
+        case 'ended':
+          return onEvent('peers.ended', (d) => fn(d.room));
+        default:
+          return onEvent('peers.changed', (d) => fn(d.room));
+      }
+    },
+  });
+  ctx.readers = gated(using('readers'), {
+    register: (format, read) => {
+      readers.set(format, read);
+      void rpc('readers.register', { format });
+      return () => {
+        readers.delete(format);
+        void rpc('readers.unregister', { format });
+      };
+    },
+  });
   return ctx;
 }
 

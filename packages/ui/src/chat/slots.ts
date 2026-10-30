@@ -7,6 +7,7 @@
  */
 import {
   HOST_SLOT_KINDS,
+  type ModelKind,
   SLOT_HOLES_MAX,
   TAB_ICON_CHARS,
   TAB_TITLE_CHARS,
@@ -93,7 +94,10 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
   for (const [at, raw] of list.entries()) {
     const where = `slot ${at + 1}`;
     if (!raw || typeof raw !== 'object') return `${where} is not an object`;
-    const { id, kind, session, project, cwd, insets, holes } = raw as Record<string, unknown>;
+    const { id, kind, session, project, cwd, model, insets, holes } = raw as Record<
+      string,
+      unknown
+    >;
     if (typeof id !== 'string' || !id) return `${where} has no id`;
     if (seen.has(id)) return `${where} names the id "${id}" twice`;
     seen.add(id);
@@ -108,6 +112,10 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
     if (kind === 'terminal' && (typeof cwd !== 'string' || !cwd))
       return `${where} names the folder its shell starts in`;
     if (kind === 'web' && ++pages > 1) return `${where} is a second web slot`;
+    if (kind === 'model' && (typeof model !== 'string' || !model))
+      return `${where} names the kind of model it chooses`;
+    if (kind !== 'model' && model !== undefined)
+      return `${where} names a kind of model, which only a model slot chooses`;
     const edges = insets as Record<string, unknown> | null;
     if (!edges || !['left', 'top', 'right', 'bottom'].every((edge) => finite(edges[edge])))
       return `${where} needs its four insets in pixels`;
@@ -132,9 +140,10 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
     slots.push({
       id,
       kind: kind as HostSlotKind,
-      ...(typeof session === 'string' && { session }),
+      ...(session !== undefined && { session: session as string | null }),
       ...(typeof project === 'string' && { project }),
       ...(kind === 'terminal' && { cwd: cwd as string }),
+      ...(kind === 'model' && { model: model as ModelKind }),
       ...(Array.isArray(holes) &&
         holes.length > 0 && {
           holes: (holes as SlotHole[]).map(({ left, top, width, height }) => ({

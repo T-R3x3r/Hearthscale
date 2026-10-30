@@ -322,9 +322,11 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
     let mut classifier_outputs = None;
     for _ in 0..n_tensors {
         let name = string_of(r)?;
+        // A video model's GGUF keeps its patch embedding's five
+        // dimensions, which its runtime folds into ggml's four.
         let n_dims = u32_of(r)? as usize;
-        anyhow::ensure!((1..=4).contains(&n_dims), "Invalid GGUF tensor dimensions");
-        let mut dimensions = [0; 4];
+        anyhow::ensure!((1..=5).contains(&n_dims), "Invalid GGUF tensor dimensions");
+        let mut dimensions = [0; 5];
         let mut count = 1u64;
         for dimension in &mut dimensions[..n_dims] {
             *dimension = u64_of(r)?;
@@ -448,128 +450,10 @@ pub fn quantization(file_type: Option<u32>) -> Option<&'static str> {
     })
 }
 
-/// The tensor layouts stable-diffusion.cpp loads: one complete checkpoint,
-/// or diffusion weights that load beside separately supplied companions.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum ImageLayout {
-    Complete,
-    Flux,
-    Flux2,
-    Sd3,
-    QwenImage,
-}
-
-impl ImageLayout {
-    /// The companion roles the layout loads beside its diffusion weights,
-    /// in sd-cli's vocabulary.
-    pub(crate) fn companions(self) -> &'static [&'static str] {
-        match self {
-            ImageLayout::Complete => &[],
-            ImageLayout::Flux => &["vae", "clip_l", "t5xxl"],
-            ImageLayout::Flux2 => &["vae", "llm"],
-            ImageLayout::Sd3 => &["vae", "clip_l", "clip_g", "t5xxl"],
-            ImageLayout::QwenImage => &["vae", "llm"],
-        }
-    }
-}
-
-/// Reads the tensor directory only. Component signatures match sd.cpp's
-/// model loader; filenames and optional architecture metadata do not
-/// distinguish complete checkpoints from diffusion-only weights.
-pub(crate) fn image_layout(bytes: &[u8]) -> Result<ImageLayout> {
-    image_layout_reader(&mut std::io::Cursor::new(bytes))
-}
-
-pub(crate) fn image_layout_file(path: &Path) -> Result<ImageLayout> {
-    image_layout_reader(&mut BufReader::new(std::fs::File::open(path)?))
-}
-
-fn image_layout_reader(reader: &mut impl Read) -> Result<ImageLayout> {
-    let mut input_channels = None;
-    let mut clip_width = None;
-    let mut cross_attention_width = None;
-    let mut second_clip = false;
-    let mut vae = false;
-    let mut flux = false;
-    let mut flux2 = false;
-    let mut sd3 = false;
-    let mut qwen_text = false;
-    let mut qwen_modulation = false;
-    let mut qwen_last_block = false;
-    let mut flux_input = None;
-    let mut flux_context = None;
-    inspect_reader(reader, |name, dimensions| {
-        if matches!(
-            name,
-            "model.diffusion_model.input_blocks.0.0.weight" | "unet.conv_in.weight"
-        ) {
-            input_channels = dimensions.get(2).copied();
-        }
-        if matches!(name,
-            "cond_stage_model.transformer.text_model.embeddings.token_embedding.weight" |
-            "cond_stage_model.model.token_embedding.weight" |
-            "text_model.embeddings.token_embedding.weight" |
-            "te.text_model.embeddings.token_embedding.weight" |
-            "conditioner.embedders.0.model.token_embedding.weight" |
-            "conditioner.embedders.0.transformer.text_model.embeddings.token_embedding.weight"
-        ) {
-            clip_width = dimensions.first().copied();
-        }
-        second_clip |= name.starts_with("conditioner.embedders.1.")
-            || name.starts_with("cond_stage_model.1.")
-            || name.starts_with("te.1.");
-        vae |= matches!(
-            name,
-            "first_stage_model.decoder.conv_in.weight" | "vae.decoder.conv_in.weight"
-        );
-        let diffusion = name.strip_prefix("model.diffusion_model.").unwrap_or(name);
-        if name.ends_with(".attn2.to_k.weight")
-            && (name.starts_with("model.diffusion_model.") || name.starts_with("unet."))
-        {
-            cross_attention_width = dimensions.first().copied();
-        }
-        qwen_text |= diffusion == "txt_in.in_layer.weight" && dimensions.first() == Some(&4096);
-        qwen_modulation |= diffusion == "modulation.1.weight";
-        qwen_last_block |= diffusion.starts_with("transformer_blocks.31.");
-        flux |= diffusion.starts_with("double_blocks.")
-            || diffusion.starts_with("single_transformer_blocks.");
-        flux2 |= diffusion == "double_stream_modulation_img.lin.weight";
-        sd3 |= diffusion.starts_with("joint_blocks.");
-        if diffusion == "img_in.weight" {
-            flux_input = dimensions.first().copied();
-        }
-        if matches!(diffusion, "txt_in.weight" | "context_embedder.weight") {
-            flux_context = dimensions.first().copied();
-        }
-    })?;
-    let complete_encoder = match cross_attention_width {
-        Some(768 | 1024) => clip_width == cross_attention_width,
-        Some(2048) => clip_width == Some(768) && second_clip,
-        _ => false,
-    };
-    if input_channels == Some(4) && vae && complete_encoder {
-        return Ok(ImageLayout::Complete);
-    }
-    if sd3 && !vae && clip_width.is_none() && !second_clip {
-        return Ok(ImageLayout::Sd3);
-    }
-    if qwen_text && qwen_modulation && qwen_last_block && flux_input == Some(64) {
-        return Ok(ImageLayout::QwenImage);
-    }
-    if flux
-        && !flux2
-        && flux_input == Some(64)
-        && flux_context == Some(4096)
-        && !vae
-        && clip_width.is_none()
-        && !second_clip
-    {
-        return Ok(ImageLayout::Flux);
-    }
-    if flux && flux2 && flux_input == Some(128) && !vae && clip_width.is_none() && !second_clip {
-        return Ok(ImageLayout::Flux2);
-    }
-    bail!("GGUF tensor layout is not a complete SD1/SD2/SDXL text-to-image checkpoint or supported separate Flux/Flux.2/SD3/Qwen Image model. Required components cannot be determined safely")
+/// Walks a GGUF's tensor directory: `each` takes every tensor's name and
+/// its dimensions, innermost first.
+pub(crate) fn tensors(reader: &mut impl Read, each: impl FnMut(&str, &[u64])) -> Result<()> {
+    inspect_reader(reader, each).map(|_| ())
 }
 
 /// What a GGUF's metadata states ahead of its tensor directory: its

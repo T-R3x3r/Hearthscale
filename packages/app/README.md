@@ -31,17 +31,19 @@ as requests of its MCP Apps `App`, and hears the host's notifications
 `app.fallbackNotificationHandler`. `ViewHostContext` types the keys the host
 adds to the host context, and `ContentBlockMeta`, `ModelContextAnswer`,
 `MessageOptions`, `ResourceReadOptions`, `ResourceVersion` and
-`ResourcePath` the `_meta` of the standard messages. `extensionCall` of
-`@hearthscale/app/view` gives the typed call of the extensions
-(`ViewExtensionCall`):
+`ResourcePath` the `_meta` of the standard messages. `hostCall` of
+`@hearthscale/app/view` gives one typed call of every request a view sends
+beyond MCP Apps, the host methods and the extensions alike (`HostCall`,
+over `ViewMethods`):
 
 ```ts
 import { App } from '@modelcontextprotocol/ext-apps';
-import { extensionCall } from '@hearthscale/app/view';
+import { hostCall } from '@hearthscale/app/view';
 
 const app = new App({ name: 'Inbox', version: '1.0.0' }, {});
-const call = extensionCall(app);
-const { sessions } = await call('hearthscale/sessions/list', {});
+const call = hostCall(app);
+const { sessions } = await call('hearthscale/sessions/list');
+await call('hearthscale/ui/set-tab', { title: 'Inbox' });
 ```
 
 A view keeps a JSON value for its next load with

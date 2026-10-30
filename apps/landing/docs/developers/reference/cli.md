@@ -57,7 +57,9 @@ rebuilt
 hello-hearthscale: enabled
 ```
 
-`dev` builds the folder into your temp directory, asks once, and links the build. The first link of a path also shows a card in the desktop window, and the first answer counts. If a rebuild fails, the command prints `build failed: <reason>` and keeps watching.
+`dev` builds the folder into your temp directory, asks once, and links the build. The first link of a path also shows a card in the desktop window, and the first answer counts. When standard input is not a terminal, as for a command an agent or a script runs, `dev` prints `Link <folder> as an app on this daemon? Answer its card in a window.` and waits for the card. If a rebuild fails, the command prints `build failed: <reason>` and keeps watching.
+
+A change of a file's content or name rebuilds, except in hidden folders, such as `.git`, and `node_modules`. `rebuilt` prints only when the build changed a file of the package; a build that changes nothing writes nothing, so the app is not linked again. The `app login` and `connector login` questions follow the same rule: with no terminal, the card waits for a window.
 
 `dev` needs a daemon started with `--dev`, which the development desktop starts. Any other daemon refuses with `the daemon refused the link: the daemon was not started with --dev`. See [Develop and debug](/docs/developers/start/workflow).
 

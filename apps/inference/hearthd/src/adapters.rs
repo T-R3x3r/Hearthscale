@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value};
 use crate::contract::{JobSpec, RenderUpload};
 use crate::fail::fail;
 use crate::library::ModelRecord;
+use crate::model_settings::ModelSettings;
 use crate::render::{Kind, Priority};
 use crate::state::SharedState;
 
@@ -38,9 +39,9 @@ impl Published {
     }
 }
 
-/// The schema of a model's input for one kind of job, or none where the
-/// model runs no job of that kind.
-type Input = fn(&ModelRecord, &Published) -> Option<Value>;
+/// The schema of a model's input for one kind of job, under the model's
+/// resolved settings, or none where the model runs no job of that kind.
+type Input = fn(&ModelRecord, &ModelSettings, &Published) -> Option<Value>;
 
 /// Queues a job of an input that fits the model's schema, for the
 /// requester the channel names.
@@ -96,12 +97,17 @@ pub const ADAPTERS: [Adapter; 8] = [
     },
 ];
 
-/// The kinds of job a model runs, each with its input schema.
-pub fn jobs(model: &ModelRecord, published: &Published) -> BTreeMap<String, JobSpec> {
+/// The kinds of job a model runs, each with its input schema under the
+/// model's resolved settings.
+pub fn jobs(
+    model: &ModelRecord,
+    settings: &ModelSettings,
+    published: &Published,
+) -> BTreeMap<String, JobSpec> {
     ADAPTERS
         .iter()
         .filter_map(|adapter| {
-            let input = (adapter.input)(model, published)?;
+            let input = (adapter.input)(model, settings, published)?;
             Some((adapter.kind.name().to_owned(), JobSpec { input }))
         })
         .collect()
@@ -125,10 +131,11 @@ pub async fn submit(
         .model(model_id)
         .ok_or_else(|| fail("model_unknown", format!("no model named {model_id}")))?;
     let published = Published::of(&state.engines.lock().unwrap(), &model.engine);
+    let settings = state.resolved_settings(&model);
     let (adapter, schema) = ADAPTERS
         .iter()
         .filter(|adapter| adapter.kind.name() == kind)
-        .find_map(|adapter| Some((adapter, (adapter.input)(&model, &published)?)))
+        .find_map(|adapter| Some((adapter, (adapter.input)(&model, &settings, &published)?)))
         .ok_or_else(|| invalid(format!("{} runs no {kind} jobs", state.label(&model))))?;
     check(&schema, &input, kind, &state.label(&model))?;
     let mut named = Vec::new();
@@ -250,6 +257,27 @@ pub fn object(
         schema["dependencies"] = Value::Object(needs);
     }
     schema
+}
+
+/// Gives each field of a schema the value the model's saved settings state
+/// for it as its `default`, which is what a job takes where its input
+/// leaves the field out. A value the field's own schema refuses, and a
+/// field the schema does not have, are left out.
+pub fn defaults<'a>(
+    schema: &mut Value,
+    values: impl IntoIterator<Item = (&'a str, Option<Value>)>,
+) {
+    let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for (field, value) in values {
+        let (Some(value), Some(property)) = (value, properties.get_mut(field)) else {
+            continue;
+        };
+        if jsonschema::draft7::is_valid(property, &value) {
+            property["default"] = value;
+        }
+    }
 }
 
 /// A file field: an asset id on the app's side, of the media types

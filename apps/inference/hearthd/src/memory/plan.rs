@@ -6,9 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::probe::Snapshot;
-use super::{
-    amount, crowded_words, decide, grouped, headroom, unlimited, Decision, Holder, Limits, Need,
-};
+use super::{amount, decide, grouped, headroom, unlimited, Decision, Holder, Limits, Need};
 use crate::fit::{Estimate, Load};
 
 /// What a plan weighs besides the estimate.
@@ -214,17 +212,19 @@ pub fn words(name: &str, planned: &Planned, takes: &Takes, asked: Option<u32>) -
             } else {
                 String::new()
             };
+            let wait = match &planned.decision {
+                Decision::Wait { reason } => format!(" {reason}."),
+                _ => String::new(),
+            };
             format!(
-                "Takes {}: {parts}, at {context}.{growth}",
+                "Takes {}: {parts}, at {context}.{growth}{wait}",
                 amount(takes.graphics_mib + takes.system_mib)
             )
         }
-        Decision::Crowded {
-            need_mib,
-            free_mib,
-            commit,
-            ..
-        } => crowded_words(name, *need_mib, *free_mib, *commit, None),
+        Decision::Crowded(crowded) => crowded.words(
+            name,
+            &format!("at {} tokens of context", grouped(planned.context.into())),
+        ),
         Decision::Refuse { reason } => reason.clone(),
     }
 }

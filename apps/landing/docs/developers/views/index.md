@@ -64,6 +64,13 @@ preserves all response fields.
 Rejected requests throw `McpError` with `MCP error <code>: <reason>`.
 Show the reason to the user.
 
+A view that reloads itself with `location.reload()` connects again as a new
+document: what the old one started, such as completions, terminal streams and
+file watches, ends, and the new one starts with no slots, uncovered, with the
+tool's input and result and the state it saved last. When your app changes,
+from a `hearthscale dev` rebuild, an update or a reinstall, Hearthscale loads
+each open view again in its place.
+
 ## Match Hearthscale's appearance {#look}
 
 Use the kit's `hs-*` classes and tokens. App settings are available in
@@ -211,4 +218,6 @@ inside Hearthscale. Other schemes are refused.
 
 Views cannot reach undeclared hosts, run `eval` or `new Function`, read slot
 keystrokes, or cover or click approval cards. WebAssembly and `blob:` workers
-are allowed. See [Network and devices](/docs/developers/views/context).
+are allowed. Forms submit: your `submit` handler runs, and the frame never
+navigates, so handle the form in the handler, such as React's `onSubmit`. See
+[Network and devices](/docs/developers/views/context).

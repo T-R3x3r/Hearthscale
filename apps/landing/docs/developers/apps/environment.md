@@ -76,8 +76,8 @@ Use names or IPv4 addresses without schemes or paths. Local and private
 network hosts require explicit entries; wildcards do not grant them.
 
 `ctx.net` uses Hearthscale's relay. Calls inside tools require `outbound: true`.
-Without a declared or granted host, a declared port or `net.ask` in `uses`, the
-namespace is absent. The relay always refuses the platform's own port.
+Without a declared or granted host, a declared port or `net.ask` in `uses`, its
+calls reject with `capability.denied`. The relay always refuses the platform's own port.
 
 ## Reach a server the user names {#hosts-the-user-names}
 

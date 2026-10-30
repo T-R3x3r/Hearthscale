@@ -12,11 +12,11 @@ use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::adapters::{asset, object, typed, Published};
+use crate::adapters::{asset, defaults, object, typed, Published};
 use crate::fail::fail;
 use crate::library::ModelRecord;
 use crate::memory::probe::Peak;
-use crate::model_settings::ImageConfig;
+use crate::model_settings::{ImageConfig, ModelSettings};
 use crate::render::{ImageInput, Input, Job, Made, Output, Priority};
 use crate::state::SharedState;
 use crate::uploads::Asset;
@@ -38,9 +38,14 @@ const MOST_REFERENCES: u32 = 10;
 /// no strength.
 const STRENGTH: f64 = 0.75;
 
-/// The input of an image job on a model of the family. The fields the
-/// selected build has no option for are left out.
-pub fn input(model: &ModelRecord, published: &Published) -> Option<Value> {
+/// The input of an image job on a model of the family, each field's
+/// default the model's saved settings. The fields the selected build has
+/// no option for are left out.
+pub fn input(
+    model: &ModelRecord,
+    settings: &ModelSettings,
+    published: &Published,
+) -> Option<Value> {
     if model.role != "image" || model.engine != ENGINE {
         return None;
     }
@@ -129,7 +134,28 @@ pub fn input(model: &ModelRecord, published: &Published) -> Option<Value> {
             needs.insert("imageGuidance".into(), json!(["references"]));
         }
     }
-    Some(object(properties, &["prompt"], needs))
+    let mut schema = object(properties, &["prompt"], needs);
+    let image = &settings.image;
+    defaults(
+        &mut schema,
+        [
+            ("width", image.width.map(|v| json!(v))),
+            ("height", image.height.map(|v| json!(v))),
+            ("steps", image.steps.map(|v| json!(v))),
+            ("guidance", image.cfg_scale.map(|v| json!(v))),
+            (
+                "seed",
+                image.seed.filter(|seed| *seed >= 0).map(|v| json!(v)),
+            ),
+            (
+                "negativePrompt",
+                image.negative_prompt.clone().map(Value::from),
+            ),
+            ("sampler", image.sampler.clone().map(Value::from)),
+            ("scheduler", image.scheduler.clone().map(Value::from)),
+        ],
+    );
+    Some(schema)
 }
 
 /// Whether a model's parts are a diffusion network the engine loads
@@ -231,7 +257,15 @@ async fn submit(
         .flatten()
         .map(Picture::of)
         .collect::<Result<Vec<_>>>()?;
-    let (width, height) = config.size();
+    let label = state.label(&model);
+    let (Some((width, height)), Some(steps)) = (config.size(), config.steps) else {
+        return Err(fail(
+            "invalid_request",
+            format!(
+                "{label} states no picture size or steps: send width, height and steps, or set them in its settings"
+            ),
+        ));
+    };
     let seed = config
         .seed
         .filter(|seed| *seed >= 0)
@@ -255,7 +289,7 @@ async fn submit(
             negative: config.negative_prompt.unwrap_or_default(),
             width,
             height,
-            steps: config.steps.unwrap_or(20),
+            steps,
             seed,
             count,
             init,
@@ -268,6 +302,7 @@ async fn submit(
             clip_on_cpu: config.clip_on_cpu.unwrap_or(false),
             vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
             vae_tiling: config.vae_tiling.unwrap_or(false),
+            model_args: config.model_args.unwrap_or_default(),
         }),
         priority,
     ))
@@ -278,7 +313,11 @@ pub const PLANNED_SIDE: u32 = 1024;
 
 /// The input of an upscale job on an ESRGAN model of the family, where the
 /// selected build enlarges pictures.
-pub fn upscale_input(model: &ModelRecord, published: &Published) -> Option<Value> {
+pub fn upscale_input(
+    model: &ModelRecord,
+    _: &ModelSettings,
+    published: &Published,
+) -> Option<Value> {
     if model.role != "upscale"
         || model.engine != ENGINE
         || !crate::load::supports(&published.options, "upscale-model")
@@ -554,6 +593,10 @@ pub fn generate(
             "t5xxl" => "--t5xxl",
             "vae" => "--vae",
             "llm" => "--llm",
+            "tokenizer" => "--tokenizer",
+            // The encoder reads reference pictures through its vision
+            // part, which it loads only where a job has some.
+            "llm_vision" if !input.references.is_empty() => "--llm_vision",
             _ => continue,
         };
         command.arg(option).arg(path);
@@ -574,6 +617,16 @@ pub fn generate(
         if enabled {
             command.arg(option);
         }
+    }
+    if !input.model_args.is_empty() {
+        let list: Vec<String> = input
+            .model_args
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect();
+        command
+            .arg(crate::model_settings::MODEL_ARGS)
+            .arg(list.join(","));
     }
     let placements: Vec<&str> = [(input.clip_on_cpu, "te=cpu"), (input.vae_on_cpu, "vae=cpu")]
         .into_iter()

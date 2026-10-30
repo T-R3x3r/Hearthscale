@@ -2,7 +2,8 @@
  * What each chat on screen runs on and at: the model of each kind its app
  * uses, the picker's choices for its conversation, the words of a model
  * still loading, and the app's permission level with a change the
- * platform refused.
+ * platform refused; and the app's own model of a kind, which a view's
+ * model slot chooses.
  */
 import { useEffect, useState } from 'react';
 import {
@@ -109,50 +110,90 @@ export function useComposer({
       } else if (kind === agentKind) {
         setMemory((m) => ({ ...m, [key]: { ...m[key], model: card } }));
       } else {
-        void client.models
-          .setAppCard(app.id, kind, card)
-          .then(() => {
-            settingChanged({ setting: 'app_model', value: 'chosen' });
-            return refreshModels();
-          })
-          .catch(() => {});
+        pickForApp(app, kind, card);
       }
-    };
-    const download = (card: string) => {
-      const provider = models?.cards.find((c) => c.id === card)?.provider;
-      const paired =
-        models !== null && provider !== undefined && pairedServers(models.providers).has(provider);
-      void (paired ? ask(card) : client.models.pull(card)).catch(() => {});
     };
     if (app.state !== 'enabled' || !models)
       return { kinds: [], pick, download, asked, ...(waiting && { waiting }) };
-    const kinds = new Set<ModelKind>(Object.keys(app.manifest.models ?? {}) as ModelKind[]);
-    if (agentKind) kinds.add(agentKind);
-    const cardOf = (id: string | null | undefined) =>
-      id ? (models.cards.find((c) => c.id === id) ?? null) : null;
     return {
-      kinds: [...kinds].map((kind) => {
-        const own = models.appEffective[app.id]?.[kind];
-        const chosen: EffectiveModel | undefined = kind === agentKind ? effective : own;
-        const card = cardOf(chosen?.card);
-        return {
-          kind,
-          current: card
-            ? { card }
-            : {
-                card: null,
-                reason: chosen && chosen.card === null ? chosen.reason : 'No provider serves one',
-              },
-          cards: (own?.candidates ?? []).flatMap((id) => cardOf(id) ?? []),
-        };
-      }),
+      kinds: kindsOf(app).map((kind) =>
+        entryOf(app, kind, kind === agentKind ? effective : models.appEffective[app.id]?.[kind]),
+      ),
       pick,
       download,
       asked,
       ...(waiting && { waiting }),
     };
   };
-  return { setAppLevel, refusedIn, modelsOf };
+
+  /** The kinds of model an app runs: its agent's, and each kind its
+   *  manifest names. */
+  const kindsOf = (app: AppRecord): ModelKind[] => {
+    const kinds = new Set<ModelKind>(Object.keys(app.manifest.models ?? {}) as ModelKind[]);
+    const agentKind = app.manifest.agent?.model.kind;
+    if (agentKind) kinds.add(agentKind);
+    return [...kinds];
+  };
+
+  /** The picker's entry of one kind of an app: the card `chosen` names, or
+   *  why none runs, and the app's candidates. */
+  const entryOf = (
+    app: AppRecord,
+    kind: ModelKind,
+    chosen: EffectiveModel | undefined,
+  ): ModelPickerKind => {
+    const cardOf = (id: string | null | undefined) =>
+      id ? (models?.cards.find((c) => c.id === id) ?? null) : null;
+    const card = cardOf(chosen?.card);
+    return {
+      kind,
+      current: card
+        ? { card }
+        : {
+            card: null,
+            reason: chosen && chosen.card === null ? chosen.reason : 'No provider serves one',
+          },
+      cards: (models?.appEffective[app.id]?.[kind]?.candidates ?? []).flatMap(
+        (id) => cardOf(id) ?? [],
+      ),
+    };
+  };
+
+  /** Sets the app's own model of a kind, as its page in Settings does. */
+  const pickForApp = (app: AppRecord, kind: ModelKind, card: string) => {
+    void client.models
+      .setAppCard(app.id, kind, card)
+      .then(() => {
+        settingChanged({ setting: 'app_model', value: 'chosen' });
+        return refreshModels();
+      })
+      .catch(() => {});
+  };
+
+  /** Downloads a card this computer's Server has not downloaded, or asks a
+   *  paired Server for a card it has not. */
+  const download = (card: string) => {
+    const provider = models?.cards.find((c) => c.id === card)?.provider;
+    const paired =
+      models !== null && provider !== undefined && pairedServers(models.providers).has(provider);
+    void (paired ? ask(card) : client.models.pull(card)).catch(() => {});
+  };
+
+  /** The app's own model of a kind, as a view's model slot shows and sets
+   *  it; null for an app that is not enabled, before the models are read,
+   *  and for a kind the app does not run. */
+  const appModelOf = (
+    app: AppRecord,
+    kind: ModelKind,
+  ): { entry: ModelPickerKind; pick(card: string): void } | null => {
+    if (app.state !== 'enabled' || !models || !kindsOf(app).includes(kind)) return null;
+    return {
+      entry: entryOf(app, kind, models.appEffective[app.id]?.[kind]),
+      pick: (card) => pickForApp(app, kind, card),
+    };
+  };
+
+  return { setAppLevel, refusedIn, modelsOf, appModelOf, download, asked };
 }
 
 export type ComposerState = ReturnType<typeof useComposer>;

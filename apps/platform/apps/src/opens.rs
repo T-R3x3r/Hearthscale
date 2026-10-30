@@ -29,7 +29,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use toolkit::files::atomic_write;
-use toolkit::paths::{reaches_any, resolve, same_path};
+use toolkit::paths::{denied_words, is_within, reaches_any, resolve, same_path};
 use uuid::Uuid;
 
 use crate::catalogue::Catalogue;
@@ -39,10 +39,6 @@ pub const FILE_SCHEME: &str = "hearthscale-file://";
 
 /// The scheme of an asset's address in a view's `resources/read`.
 pub const ASSET_SCHEME: &str = "hearthscale-asset://";
-
-/// The refusal of a path in the deny-read set.
-const DENY_READ_WORDS: &str =
-    "This path holds credentials or another program’s secrets, so it is not opened.";
 
 const NOT_A_FILE: &str = "This is a folder, not a file.";
 
@@ -60,6 +56,9 @@ pub struct Opens {
     levels: Arc<LevelStore>,
     grants: Arc<GrantStore>,
     deny_read: Vec<PathBuf>,
+    /// The platform's data root, whose `app-data` holds each app's data
+    /// folder.
+    data_root: PathBuf,
     file: PathBuf,
     /// The files opened in apps, by the id in their address; one app
     /// opening one path keeps one address.
@@ -120,6 +119,7 @@ impl Opens {
         levels: Arc<LevelStore>,
         grants: Arc<GrantStore>,
         deny_read: Vec<PathBuf>,
+        data_root: PathBuf,
         file: PathBuf,
     ) -> Result<Opens, String> {
         let mut files: IndexMap<String, Opened> = match fs::read_to_string(&file) {
@@ -133,6 +133,7 @@ impl Opens {
             levels,
             grants,
             deny_read,
+            data_root,
             file,
             files: Mutex::new(files),
         })
@@ -172,16 +173,31 @@ impl Opens {
         })
     }
 
-    /// Refuses a path in the deny-read set an app reads under, as written
-    /// or by its real path: none at Bypass all permissions.
-    pub(crate) fn refuse_denied(&self, app: &str, path: &Path) -> Result<(), Refusal> {
-        if self.levels.level_for(app) == PermissionLevel::Bypass {
-            return Ok(());
-        }
+    /// Whether a path lies in an app's own data folder, as written and by
+    /// its real path.
+    fn own_data(&self, app: &str, path: &Path) -> bool {
+        is_within(path, &self.data_root.join("app-data").join(app))
+    }
+
+    /// Refuses a path of the deny-read set, as written or by its real path,
+    /// in words true for it.
+    fn refuse_listed(&self, path: &Path) -> Result<(), Refusal> {
         if reaches_any(path, &self.deny_read) {
-            return Err(Refusal::new(ErrorCode::Refused, DENY_READ_WORDS));
+            return Err(Refusal::new(
+                ErrorCode::Refused,
+                denied_words(path, &self.data_root),
+            ));
         }
         Ok(())
+    }
+
+    /// Refuses a path in the deny-read set an app reads under: none at
+    /// Bypass all permissions, and none in the app's own data folder.
+    pub(crate) fn refuse_denied(&self, app: &str, path: &Path) -> Result<(), Refusal> {
+        if self.levels.level_for(app) == PermissionLevel::Bypass || self.own_data(app, path) {
+            return Ok(());
+        }
+        self.refuse_listed(path)
     }
 
     /// A path that names a file, or the refusal in words.
@@ -272,18 +288,24 @@ impl Opens {
 
     /// A file or a folder a window opens in the system's own program: one
     /// that exists, outside the deny-read set as written and by its real
-    /// path.
+    /// path, or inside the own data folder of the app whose view opens it.
     pub fn system(&self, body: &Value) -> Result<(), Refusal> {
+        let words = "the body is { path, app? } with an absolute path";
         let path = match body.get("path") {
             Some(Value::String(path)) if body.is_object() && is_absolute(path) => path.clone(),
-            _ => return Err(invalid("the body is { path } with an absolute path")),
+            _ => return Err(invalid(words)),
+        };
+        let app = match body.get("app") {
+            None => None,
+            Some(Value::String(app)) => Some(app.as_str()),
+            Some(_) => return Err(invalid(words)),
         };
         let path = resolve(Path::new(&path));
         std::fs::metadata(&path).map_err(|e| invalid(read_words(&e)))?;
-        if reaches_any(&path, &self.deny_read) {
-            return Err(Refusal::new(ErrorCode::Refused, DENY_READ_WORDS));
+        if app.is_some_and(|app| self.own_data(app, &path)) {
+            return Ok(());
         }
-        Ok(())
+        self.refuse_listed(&path)
     }
 
     /// Files the person picked for an app, each as a file opened in that

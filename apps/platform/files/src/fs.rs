@@ -207,7 +207,7 @@ async fn find(State(files): State<Shared>, RawQuery(query): RawQuery) -> Answer 
     roots.extend(attached.into_iter().filter(|r| r.kind == RootKind::Folder));
     for raw in query.all("folder") {
         let path = resolve(Path::new(raw));
-        refuse_denied(&path, files.denied_for(&app))?;
+        refuse_denied(&path, files.denied_for(&app), files.data_root())?;
         let path = path.to_string_lossy().into_owned();
         roots.push(SessionRoot {
             handle: folder_handle(&path),

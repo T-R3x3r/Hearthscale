@@ -146,7 +146,7 @@ async fn relay_events(
     loop {
         let frame = match body.frame().await {
             None => return Err("the Server ended the stream before it was done".into()),
-            Some(Err(e)) => return Err(transport_words(&e)),
+            Some(Err(e)) => return Err(endpoint.away(&transport_words(&e)).message),
             Some(Ok(frame)) => frame,
         };
         let Ok(chunk) = frame.into_data() else {

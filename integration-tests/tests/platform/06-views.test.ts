@@ -20,7 +20,7 @@ import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { PAGE_SURFACE, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { platformProgram } from '../../lib/repo.ts';
-import { attach, authorityMark, authoritySince } from '../../lib/attach.ts';
+import { attach, authorityMark, authoritySince, openStream } from '../../lib/attach.ts';
 import { BRIDGE, until } from '../../lib/extensions.ts';
 import { ofType } from '../../lib/sessions.ts';
 import { hostView } from '../../lib/workspace.ts';
@@ -651,7 +651,7 @@ test('a declared tool with no body, or a body with no declaration, fails the act
   }
 });
 
-test('uses decides the namespaces a backend reaches, and a tool body is held to its declared flags', async () => {
+test('every namespace is on ctx, one the manifest does not open refuses each call in words that name the entry, and a tool body is held to its declared flags', async () => {
   const quiet = { input: { type: 'object', properties: {} }, outbound: false };
   await linkApp(
     daemon,
@@ -693,11 +693,43 @@ module.exports = {
   tools: {
     async look() {
       const namespaces = {};
-      for (const name of ['secrets', 'notify', 'exec', 'capabilities', 'surface', 'readers', 'net', 'projects', 'sessions', 'fs', 'roots']) {
+      for (const name of ['secrets', 'notify', 'exec', 'capabilities', 'surface', 'readers', 'net', 'projects', 'sessions', 'fs', 'roots', 'db', 'events', 'models', 'jobs', 'capture', 'alarms', 'triggers', 'skills', 'accounts']) {
         namespaces[name] = typeof ctx[name];
       }
+      const hook = (fn) => {
+        try {
+          fn();
+          return { ok: null };
+        } catch (e) {
+          return { error: e.message };
+        }
+      };
+      const refused = {
+        secrets: await attempt(() => ctx.secrets.get('key')),
+        notify: await attempt(() => ctx.notify({ title: 'Hi', body: 'There' })),
+        db: await attempt(() => ctx.db.query('SELECT 1')),
+        emit: await attempt(() => ctx.events.emit({ name: 'moved', data: null })),
+        publish: await attempt(() => ctx.events.publish('moved', null)),
+        models: await attempt(() => ctx.models.list()),
+        complete: await attempt(async () => {
+          for await (const _ of ctx.models.complete({ messages: [] })) break;
+        }),
+        jobs: await attempt(() => ctx.jobs.get('job')),
+        jobsOn: hook(() => ctx.jobs.on('progress', () => {})),
+        capture: await attempt(() => ctx.capture.devices('microphone')),
+        captureOn: hook(() => ctx.capture.on('chunk', () => {})),
+        alarms: await attempt(() => ctx.alarms.list()),
+        triggers: hook(() => ctx.triggers.on('wake', () => {})),
+        watch: await attempt(() => ctx.triggers.watch('wake', { root: 'data' })),
+        hotkeys: await attempt(() => ctx.triggers.hotkeys.list()),
+        accounts: await attempt(() => ctx.accounts.list()),
+        fetch: await attempt(() => ctx.net.fetch({ url: 'https://example.com/' })),
+        listen: await attempt(() => ctx.net.listen(4100, () => {})),
+        readers: hook(() => ctx.readers.register('notes', () => '')),
+      };
       return {
         namespaces,
+        refused,
         list: await attempt(() => ctx.sessions.list()),
         create: await attempt(() => ctx.sessions.create({ title: 'From a reading tool' })),
         write: await attempt(() => ctx.fs.write({ root: 'data', path: 'note.txt' }, 'from look')),
@@ -734,17 +766,54 @@ module.exports = {
   const { list, ...seen } = look.structured!;
   assert.deepEqual(seen, {
     namespaces: {
-      secrets: 'undefined',
-      notify: 'undefined',
-      exec: 'undefined',
-      capabilities: 'undefined',
-      surface: 'undefined',
-      readers: 'undefined',
-      net: 'undefined',
-      projects: 'undefined',
+      secrets: 'object',
+      notify: 'function',
+      exec: 'object',
+      capabilities: 'object',
+      surface: 'object',
+      readers: 'object',
+      net: 'object',
+      projects: 'object',
       sessions: 'object',
       fs: 'object',
       roots: 'object',
+      db: 'object',
+      events: 'object',
+      models: 'object',
+      jobs: 'object',
+      capture: 'object',
+      alarms: 'object',
+      triggers: 'object',
+      skills: 'object',
+      accounts: 'object',
+    },
+    refused: {
+      secrets: { error: 'capability.denied: the manifest does not use "secrets"' },
+      notify: { error: 'capability.denied: the manifest does not use "notifications"' },
+      db: { error: 'capability.denied: the manifest does not use "db"' },
+      emit: { error: 'capability.denied: the manifest does not use "events"' },
+      publish: {
+        error: 'capability.denied: the manifest offers no event in "capabilities.events"',
+      },
+      models: { error: 'capability.denied: the manifest does not use "models"' },
+      complete: { error: 'capability.denied: the manifest does not use "models"' },
+      jobs: { error: 'capability.denied: the manifest does not use "jobs"' },
+      jobsOn: { error: 'capability.denied: the manifest does not use "jobs"' },
+      capture: { error: 'capability.denied: the manifest does not use "capture.microphone"' },
+      captureOn: { error: 'capability.denied: the manifest does not use a "capture.*" entry' },
+      alarms: { error: 'capability.denied: the manifest declares no time trigger' },
+      triggers: { error: 'capability.denied: the manifest declares no trigger' },
+      watch: { error: 'capability.denied: the manifest declares no folder trigger' },
+      hotkeys: { error: 'capability.denied: the manifest declares no hotkey trigger' },
+      accounts: { error: 'capability.denied: the manifest uses no accounts' },
+      fetch: {
+        error:
+          'capability.denied: the manifest declares no host in "environment.network", no port in "environment.listen" and no "accounts", and does not use "net.ask"',
+      },
+      listen: {
+        error: 'capability.denied: the manifest declares no port in "environment.listen"',
+      },
+      readers: { error: 'capability.denied: the manifest does not use "readers"' },
     },
     create: { error: 'capability.denied: this tool is not declared mutating' },
     write: { ok: null },
@@ -1603,4 +1672,67 @@ test('a host with no call stops after the idle minute', async () => {
     async () => (await daemon.client.apps.environment('viewer')).host === undefined,
     90_000,
   );
+});
+
+test('a change of an app’s code ends the views windows host of it, and only the window that hosts one hears it end; a prompt edit ends none', async () => {
+  const dir = await writeApp(
+    daemon,
+    {
+      id: 'ender',
+      name: 'Ender',
+      version: '1.0.0',
+      description: 'An app whose views end when its code changes.',
+      environment: { kind: 'process' },
+      uses: ['store'],
+      surfaces: [PAGE_SURFACE],
+      agent: { name: 'Ender', model: { kind: 'chat' }, prompt: ['prompt/system.md'] },
+    },
+    { 'views/page.js': 'export {};\n', 'prompt/system.md': 'The first prompt.' },
+  );
+  await linkApp(daemon, dir);
+  const host = await attach(daemon.url, daemon.dataRoot, false);
+  const bystander = await attach(daemon.url, daemon.dataRoot, false);
+  const hostSeq = (await host.client.hello()).seq;
+  const hosting = await openStream(daemon.url, host.token, hostSeq);
+  const watching = await openStream(
+    daemon.url,
+    bystander.token,
+    (await bystander.client.hello()).seq,
+  );
+  try {
+    const view = await hostView(daemon, 'ender', host);
+    const read = () => daemon.raw('GET', view.path('/apps/ender/store/key'), undefined, host.token);
+    assert.equal((await read()).status, 200, 'the view answers before the change');
+    const revision = (await daemon.client.apps.get('ender')).revision;
+
+    await writeFile(join(dir, 'prompt', 'system.md'), 'The second prompt.');
+    await until('the prompt edit to move the revision', async () =>
+      (await daemon.client.apps.get('ender')).revision !== revision ? true : null,
+    );
+    assert.equal((await read()).status, 200, 'a prompt edit leaves the view');
+
+    await writeFile(join(dir, 'views', 'page.js'), 'export const changed = true;\n');
+    const ended = await hosting.waitFor(
+      (e) => e.type === 'view.ended' && e.instance === view.instance,
+      'the view’s end',
+    );
+    assert.deepEqual(ended, { type: 'view.ended', to: host.id, instance: view.instance });
+    const answer = await read();
+    assert.deepEqual(
+      [answer.status, answer.body],
+      [404, { error: 'not-found', message: 'this window hosts no such view' }],
+    );
+    await new Promise((r) => setTimeout(r, 500));
+    assert.ok(
+      !hosting.events.some((e) => e.type === 'view.ended' && e.instance !== view.instance),
+      'only the ended view is named',
+    );
+    assert.ok(
+      !watching.events.some((e) => e.type === 'view.ended'),
+      'a window that hosts none of the views hears no end',
+    );
+  } finally {
+    await hosting.close();
+    await watching.close();
+  }
 });

@@ -66,7 +66,7 @@ A LoRA adapter changes how a model answers without a second copy of its weights.
 - **Token probabilities** adds token probabilities to API responses, and **Logit bias** makes chosen tokens more or less likely.
 - **Prompt** contains the system prompt, **Enable thinking** and a reasoning budget for models that reason, and a chat template with its variables.
 
-For image models, **Generation** sets size, steps, guidance, seed, sampler and scheduler, and how the runtime saves graphics memory. **Prompt** contains the negative prompt.
+For image models, **Generation** sets size, steps, guidance, seed, sampler and scheduler, and how the runtime saves graphics memory. **Prompt** contains the negative prompt. An image model starts from the size, steps and guidance of its model family, such as 512 by 512, 20 steps and guidance 7.5 for Stable Diffusion 1.5. Where a family's fast and full models have the same files, it starts from 20 steps and guidance 1, which both draw with. Apps see your saved values as the defaults of the model's jobs. **Model arguments** sets options the runtime reads for some model families, such as `qwen_image_zero_cond_t`, as a JSON object of the keys the selected runtime lists. Qwen-Image-Edit 2511 edits well only with `qwen_image_zero_cond_t` set to `true`: the runtime sets it itself where the file carries the 2511 timestep marker, as unsloth's GGUF files do. Set it here for a 2511 file without the marker, which the Server cannot tell apart from earlier releases.
 
 ## Audio settings {#audio}
 

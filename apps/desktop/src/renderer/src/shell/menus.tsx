@@ -260,7 +260,8 @@ function OpenWithPlaces({ anchor, target }: { anchor: MenuAnchor; target: string
   const { platform, panels } = shell;
   const [always, setAlways] = useState(false);
   const opened = JSON.parse(target) as
-    { path: string; session: string | null } | { asset: string; name: string; mediaType: string };
+    | { path: string; session: string | null; from?: string }
+    | { asset: string; name: string; mediaType: string };
   const kind = 'asset' in opened ? fileKind(opened.name, opened.mediaType)! : kindOf(opened.path)!;
   const open = (place: string) => {
     closeMenus();
@@ -268,7 +269,7 @@ function OpenWithPlaces({ anchor, target }: { anchor: MenuAnchor; target: string
     void (
       'asset' in opened
         ? panels.openAssetIn(opened.asset, opened.name, place)
-        : panels.openFileIn(opened.path, opened.session, place)
+        : panels.openFileIn(opened.path, opened.session, place, opened.from)
     ).then(notifyRefusal);
   };
   const alwaysLabel = `Always use this app for ${kind} files`;

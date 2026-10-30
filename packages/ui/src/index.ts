@@ -321,7 +321,7 @@ export { factLines, reviewLines } from './market/facts.js';
 export { SignInMethod } from './SignInMethod.js';
 export { SidebarAction } from './SidebarAction.js';
 export { ModelFit, ModelMemory } from './ModelFit.js';
-export { ModelAvatar } from './ModelAvatar.js';
+export { ModelAvatar, PublisherPicturesContext, type PublisherPictures } from './ModelAvatar.js';
 export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnostics.js';
 export { UsageData, type UsageSender } from './UsageData.js';
 export { useEscape } from './escape.js';

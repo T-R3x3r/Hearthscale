@@ -213,6 +213,29 @@ The diagram and chart libraries add several megabytes to your view's bundle.
 
 `Lightbox` shows pictures over the window, one at a time. A click or the wheel zooms, a drag pans, the arrow keys step through `items`, and Escape closes it. `onSave` and `onOpen` add their buttons. `PictureCompare` lays two pictures of the same shape over each other, each at the width of its box, so a picture and its upscale line up. A line the user drags or moves with the arrow keys splits them. A `src` is any address the view loads, such as a `blob:` address of an asset's bytes. `Slider` sets a number from `min` to `max`, 0 to 1 unless you name them, and shows `shown` after its track.
 
+## Show the Server's models {#models}
+
+```tsx
+import { ModelAvatar, PublisherPicturesContext } from '@hearthscale/app-ui';
+
+const base = app.getHostContext()['hearthscale/publishers'].url;
+const pictures = (server, owner) => `${base}${server}/${owner}`;
+
+<PublisherPicturesContext value={pictures}>
+  {cards.map((card) => (
+    <ModelAvatar key={card.id} identity={card.identity} server={card.provider} />
+  ))}
+</PublisherPicturesContext>;
+```
+
+`ModelAvatar` shows a model's publisher: the picture the model's Server keeps,
+at the address `hearthscale/publishers` in the host context names, else the
+publisher's bundled mark, else its initial. `server` is the Server the model
+comes from: a card's `provider`, or the Server a Discover search ran on. Use it
+in lists of your own, such as two models side by side. A view loads no
+picture from Hugging Face. For a model the user chooses, place a
+[model slot](/docs/developers/views/slots#model).
+
 ## Preview a view outside Hearthscale {#previews-outside-hearthscale}
 
 For a standalone preview or component story, import both stylesheets. Use the same root classes and background as a hosted view:
