@@ -535,6 +535,9 @@ export interface CompanionOption {
 export interface HubCandidate {
   /** The model id the pull makes, with the projector a lone one picks. */
   id: string;
+  /** The name the pulled model goes by where no other model of the
+   *  library shares it, as `CatalogModel.label` names it. */
+  name: string;
   path: string;
   quantization: string;
   /** Every byte the pull writes for this file, its set and its projector. */
@@ -569,9 +572,10 @@ export interface HubCandidate {
 /** `GET /control/discover?task=&q=&sort=` answers the repositories of one
  *  task that `q` matches, or with no `q` the whole set, at most 30, as
  *  `HubRepository[]`; and `GET /control/discover/{owner}/{repo}` one
- *  repository as `HubListing`: the files a runtime of the Server runs, and
- *  how many files it publishes in all, so a repository whose listing
- *  yields no candidate is one no runtime there runs. Both read Hugging
+ *  repository as `HubListing`: the files a runtime of the Server runs, how
+ *  many files it publishes in all, so a repository whose listing yields
+ *  no candidate is one no runtime there runs, and every file a pull of
+ *  another repository's model can name as a companion. Both read Hugging
  *  Face on a person's act and on nothing else, and with no token, so they
  *  reach the public repositories alone; the Server's own window reads the
  *  same answers from `/local/discover`, with the token the person stored. */
@@ -580,5 +584,6 @@ export interface HubListing {
   model: HubRepository;
   files: number;
   candidates: HubCandidate[];
+  companions: CompanionOption[];
   capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
 }

@@ -350,7 +350,7 @@ export function workLabel(
   return { label: label?.title ?? 'A tool', mark };
 }
 
-/** A call's words with how far its job got: "Making an image, 42 %" for
+/** A call's words with how far its job got: "Making an image, 42%" for
  *  `generate`, and the call's own label with the share for any other
  *  tool whose body submitted a job. */
 export function progressLabel(
@@ -483,10 +483,9 @@ export function groupMark(entries: WorkEntry[], ctx: WordContext): WorkMark {
   return same ? first : { role: 'hammer' };
 }
 
-/** A share of a whole as a percent: "42 %", the sign kept on the
- *  number's line. */
+/** A share of a whole as a percent: "42%". */
 export function percentWords(share: number): string {
-  return `${Math.round(share * 100)}\u00a0%`;
+  return `${Math.round(share * 100)}%`;
 }
 
 /** A size at the largest unit that still leaves a number worth reading:

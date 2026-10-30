@@ -680,6 +680,7 @@ pub struct HubProjector {
 #[schemars(inline, extend("tsType" = "HubCandidate"))]
 pub struct HubCandidate {
     pub id: String,
+    pub name: String,
     pub path: String,
     pub quantization: String,
     pub size_bytes: u64,
@@ -716,6 +717,7 @@ pub struct HubListing {
     pub model: HubRepository,
     pub files: u64,
     pub candidates: Vec<HubCandidate>,
+    pub companions: Vec<CompanionOption>,
     pub capabilities: HubCapabilities,
 }
 

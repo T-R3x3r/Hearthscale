@@ -102,7 +102,7 @@ themselves. Never write a colour, and never write a dark-scheme rule.
   border, `--cardb` a field's border.
 - **Ink:** `--text` for primary text, `--mut` for secondary text, `--dim`
   for captions and marks only, never for sentences.
-- **States:** `--hov` under the pointer, `--press` while it presses,
+- **States:** `--hov` under the pointer, `--pressed` while it presses,
   `--selection` and `--selection-ink` for a selected row or tile. Inside
   `hs-settings-content`, `--hov` is `--hov-page`, which shows on the window,
   and on a `SettingsCard` it is `--hov-plate`, which shows on the card: the
@@ -140,7 +140,7 @@ motion, the duration tokens are 0, so a move that reads them becomes a cut.
 ```
 
 A keyboard focus shows `box-shadow: var(--focus)` on buttons and rows, and
-a press shows `--press` on a button and an icon button; the kit's parts
+a press shows `--pressed` on a button and an icon button; the kit's parts
 draw both. A text field shows no ring: its caret is the focus. Do not set
 `scrollbar-width` or `scrollbar-color`: either one drops the scrollbar the
 kit draws.

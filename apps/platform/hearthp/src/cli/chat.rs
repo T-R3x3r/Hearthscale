@@ -27,7 +27,7 @@ fn loading_words(label: &str, load: Option<f64>) -> String {
     match load {
         None => format!("Loading {label} into memory"),
         Some(load) => format!(
-            "Loading {label} into memory, {} %",
+            "Loading {label} into memory, {}%",
             (load * 100.0 + 0.5).floor()
         ),
     }

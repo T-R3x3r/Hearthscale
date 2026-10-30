@@ -343,7 +343,9 @@ pub fn music_input(
         None
     };
     if let Some(duration) = spec.request.iter().find(|o| o.name == "duration_sec") {
-        let longest = window.map_or(LONGEST_SECONDS, |window| window.min(LONGEST_SECONDS));
+        let longest = window.map_or(LONGEST_SECONDS, |window| {
+            window.floor().min(LONGEST_SECONDS)
+        });
         let mut seconds = json!({ "type": "number", "minimum": 1, "maximum": longest, "description": "The longest the music may run, in seconds." });
         if let Some(default) = duration
             .default

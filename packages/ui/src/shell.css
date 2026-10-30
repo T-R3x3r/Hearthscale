@@ -3914,6 +3914,19 @@ span.hs-chip[data-tone]:hover {
   align-items: center;
   gap: calc(var(--space) * 1.25);
 }
+/* A choice keeps the width of its chosen, heavier words, so choosing it
+   moves none of its neighbours. */
+.hs-chip[data-sel] > .hs-chip-text[data-text] {
+  display: inline-flex;
+  flex-direction: column;
+}
+.hs-chip[data-sel] > .hs-chip-text[data-text]::after {
+  content: attr(data-text);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: var(--fw-semi);
+}
 .hs-chip[data-sel='true'] {
   background: var(--hov);
   border-color: var(--tipline);
@@ -4141,6 +4154,7 @@ span.hs-chip[data-tone]:hover {
   line-height: 1.15;
   color: var(--text);
   text-align: center;
+  text-wrap: balance;
 }
 
 .hs-walk-sub {
@@ -6078,7 +6092,7 @@ html.hs-view .hs-tooltip {
     [data-variant='danger'],
     [data-variant='ghost']
   ):active:not(:disabled) {
-  background: var(--press);
+  background: var(--pressed);
 }
 .hs-button:focus-visible {
   outline: none;
@@ -6129,7 +6143,7 @@ html.hs-view .hs-tooltip {
   border: 0;
   border-radius: var(--r-ctl);
   background: transparent;
-  color: var(--dim);
+  color: var(--mut);
   cursor: pointer;
 }
 .hs-icon-button[data-size='sm'] {
@@ -6150,7 +6164,7 @@ html.hs-view .hs-tooltip {
   color: var(--text);
 }
 .hs-icon-button:active:not(:disabled) {
-  background: var(--press);
+  background: var(--pressed);
   color: var(--text);
 }
 .hs-icon-button:focus-visible {

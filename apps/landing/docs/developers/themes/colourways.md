@@ -43,7 +43,7 @@ Unsupported values are rejected with a file and line number.
 | `--card`, `--cardb`                  | A card or a field on that surface, and its border.                                                                                               |
 | `--line`, `--sline`                  | A divider, and a stronger line, such as the rule next to a quote.                                                                                |
 | `--hov`, `--hov-page`, `--hov-plate` | The hover background on glass, on page content such as Settings, and on a settings card.                                                         |
-| `--press`                            | The plate of a button or an icon button while the pointer presses it.                                                                            |
+| `--pressed`                          | The plate of a button or an icon button while the pointer presses it.                                                                            |
 | `--act`, `--btnhov`                  | The background of a pressed or active control, and of a hovered button. `--act` is a translucent white in light mode.                            |
 | `--plate`, `--plate-menu`            | The fill of a settings card and its rows, and of a menu or dialog over the window.                                                               |
 | `--selection`, `--selection-ink`     | The fill and the ink of a selected row or menu item.                                                                                             |

@@ -158,7 +158,7 @@ function ModelRow({
     (model.progress?.totalBytes ? model.progress.receivedBytes / model.progress.totalBytes : 0);
   return (
     <InfoRow
-      title={model.name}
+      title={model.label}
       sub={`${model.role}, ${sizeWords(model.sizeBytes)}${model.reason ? `. ${model.reason}` : ''}`}
       value={
         held ? (
@@ -185,15 +185,46 @@ async function localServer(): Promise<string> {
   return (await client.models.servers()).find((server) => server.here)!.id;
 }
 
-/** What the row of a Hugging Face file says before its press, as a library
- *  row says it: the kind, and every byte the press installs by the
- *  Server's listing of the repository, the file with its shards and its
- *  one projector, the projector it names among several and each companion
- *  it names; then the Server's words where it cannot install the file. A
- *  part the listing does not hold leaves the size out. */
-function hubWords(listing: HubListing, file: HubFile): string {
-  const candidate = listing.candidates.find((c) => c.path === file.file);
-  const choices = candidate ? [...candidate.requires, ...candidate.offers] : [];
+/** The listings of the repositories a Hugging Face file names, by
+ *  repository, and the Server's words why one of them did not read. */
+interface HubRead {
+  listings: Record<string, HubListing>;
+  problem: string | null;
+}
+
+/** Reads, once each, the listing of every repository a Hugging Face file
+ *  names: its own, which holds the file and its projector, and the
+ *  repository of each companion. */
+async function readHub(file: HubFile): Promise<HubRead> {
+  const repos = [...new Set([file.repo, ...(file.companions ?? []).map((c) => c.repo)])];
+  try {
+    const server = await localServer();
+    const answers = await Promise.allSettled(
+      repos.map((repo) => client.models.repository(server, repo)),
+    );
+    const read: HubRead = { listings: {}, problem: null };
+    answers.forEach((answer, at) => {
+      if (answer.status === 'fulfilled') read.listings[repos[at]!] = answer.value;
+      else read.problem ??= engineWords(answer.reason);
+    });
+    return read;
+  } catch (e) {
+    return { listings: {}, problem: engineWords(e) };
+  }
+}
+
+/** The row of a Hugging Face file before its press, as a library row
+ *  says it: the name its repository's listing gives the file's model, or
+ *  the file's name until that listing reads; then its role and every byte
+ *  the press installs, each part by the listing of its own repository: the
+ *  file with its shards and its one projector, the projector it names
+ *  among several and each companion it names. A part no listing holds
+ *  leaves the size out. The Server's words follow where it cannot install
+ *  the file, and stand alone where a listing did not read. */
+function hubRow(read: HubRead, file: HubFile): { title: string; sub: string } {
+  const candidate = read.listings[file.repo]?.candidates.find((c) => c.path === file.file);
+  const title = candidate?.name ?? file.file.split('/').pop() ?? file.file;
+  if (read.problem !== null) return { title, sub: read.problem };
   const projector =
     file.projector && candidate && candidate.projectorOptions.length > 0
       ? candidate.projectorOptions.find((p) => p.path === file.projector)?.sizeBytes
@@ -203,15 +234,16 @@ function hubWords(listing: HubListing, file: HubFile): string {
     projector,
     ...(file.companions ?? []).map(
       (companion) =>
-        choices
-          .find((need) => need.role === companion.role)
-          ?.options.find((o) => o.repo === companion.repo && o.path === companion.file)?.sizeBytes,
+        read.listings[companion.repo]?.companions.find((o) => o.path === companion.file)?.sizeBytes,
     ),
   ];
   const size = parts.every((part): part is number => part !== undefined)
     ? `, ${sizeWords(parts.reduce((sum, part) => sum + part, 0))}`
     : '';
-  return `${file.kind}${size}${candidate?.reason ? `. ${candidate.reason}` : ''}`;
+  return {
+    title,
+    sub: `${candidate?.role ?? file.kind}${size}${candidate?.reason ? `. ${candidate.reason}` : ''}`,
+  };
 }
 
 /** This computer's model library while `read` holds, and the share of
@@ -280,26 +312,18 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   /** The installs pressed, by card: null while the install is planned,
    *  then the card the model installs as. */
   const [installs, setInstalls] = useState<Record<number, string | null>>({});
-  /** What each Hugging Face row says before its press, by card, read once
-   *  the card shows: `hubWords`, or the Server's words why its listing did
-   *  not read. */
-  const [hubSubs, setHubSubs] = useState<Record<number, string>>({});
-  const shown = intro?.cards[index]?.download;
+  /** The listings each Hugging Face card's row reads, by card, asked once
+   *  for every card when the introduction opens. */
+  const [hubReads, setHubReads] = useState<Record<number, HubRead>>({});
+  const hubAsked = useRef(new Set<number>());
   useEffect(() => {
-    if (!shown || typeof shown === 'string' || index in hubSubs) return;
-    let live = true;
-    void (async () => {
-      try {
-        const listing = await client.models.repository(await localServer(), shown.repo);
-        if (live) setHubSubs((held) => ({ ...held, [index]: hubWords(listing, shown) }));
-      } catch (e) {
-        if (live) setHubSubs((held) => ({ ...held, [index]: engineWords(e) }));
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [index, shown]);
+    intro?.cards.forEach((card, at) => {
+      const want = card.download;
+      if (!want || typeof want === 'string' || hubAsked.current.has(at)) return;
+      hubAsked.current.add(at);
+      void readHub(want).then((read) => setHubReads((held) => ({ ...held, [at]: read })));
+    });
+  }, [intro]);
 
   if (!intro) return null;
 
@@ -324,7 +348,8 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   const problem = pullProblem ?? libraryProblem;
 
   /** The row of a card's download: the library's row of the model, or, for
-   *  a Hugging Face file the library does not list yet, its file. */
+   *  a Hugging Face file the library does not list yet, the row its
+   *  repositories' listings make. */
   const downloadRow = (at: number, want: OnboardingDownload) => {
     if (typeof want === 'string') {
       const model = library?.models.find((m) => m.id === want) ?? null;
@@ -344,19 +369,23 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
     }
     const card = installs[at];
     const model = card ? (library?.models.find((m) => cardOf(m) === card) ?? null) : null;
-    return model ? (
-      <ModelRow
-        model={model}
-        fraction={pulling[cardOf(model)]}
-        onDownload={() => void install(at, want)}
-      />
-    ) : (
+    if (model) {
+      return (
+        <ModelRow
+          model={model}
+          fraction={pulling[cardOf(model)]}
+          onDownload={() => void install(at, want)}
+        />
+      );
+    }
+    const { title, sub } = hubRow(hubReads[at] ?? { listings: {}, problem: null }, want);
+    return (
       <InfoRow
-        title={want.file.split('/').pop() ?? want.file}
-        sub={hubSubs[at] ?? want.kind}
+        title={title}
+        sub={sub}
         value={
           at in installs ? (
-            'Downloading'
+            `Downloading, ${percentWords(0)}`
           ) : (
             <SettingsButton strong label="Download" onClick={() => void install(at, want)} />
           )
@@ -403,6 +432,17 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
       onIndex={setIndex}
       onClose={onClose}
       onDone={() => {
+        // A card's model this computer already holds is the app's as much
+        // as one its press downloads: the same install answers its card
+        // and makes it the app's model where the app has none.
+        intro.cards.forEach((card, at) => {
+          const model = library?.models.find((m) => m.id === card.download);
+          if (model && HELD.has(model.state) && !(at in installs)) {
+            client.apps.installModel(id, cardOf(model)).catch((e: unknown) => {
+              console.error(`${id}: ${card.download} did not become its model: ${engineWords(e)}`);
+            });
+          }
+        });
         window.hearthscale.markOnboardingSeen(id, intro.version);
         onClose();
       }}

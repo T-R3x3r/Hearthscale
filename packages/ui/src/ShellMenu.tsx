@@ -481,9 +481,12 @@ export function useFloatingTips(placement?: TipPlacement) {
   const [shown, setShown] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   const [hide] = useState(() => () => setShown(null));
   return (key: string, text: string | undefined, chip?: string) => ({
+    // A press closes the tip until the pointer leaves, as the CSS tip does,
+    // so no tip stays under a menu its element opens.
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
       onMouseLeave: () => setShown(null),
+      onMouseDown: () => setShown(null),
     },
     tip:
       text && shown?.key === key && shown.anchor.isConnected ? (

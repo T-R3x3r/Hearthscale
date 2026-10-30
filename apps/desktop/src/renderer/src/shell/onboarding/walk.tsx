@@ -50,11 +50,11 @@ export function useWalk(apps: AppRecord[]) {
   const introDismissed = useRef(new Set<string>());
   // An enabled app's introduction, from the catalogue as it stands, and a
   // version the manifest raises shows the new one. The client's own first
-  // run comes first, and one walkthrough is on screen at a time.
+  // run comes first, finished or closed, and one walkthrough is on screen
+  // at a time.
   useEffect(() => {
     if (walk) return;
     const seen = window.hearthscale.onboardingSeen();
-    if (seen.client !== true) return;
     const app = apps.find(
       (a) =>
         a.state === 'enabled' &&

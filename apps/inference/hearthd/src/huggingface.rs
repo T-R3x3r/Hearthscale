@@ -872,6 +872,7 @@ async fn audiocpp_candidates(
     http: &reqwest::Client,
     reach: Reach,
     repo: &str,
+    repo_name: &str,
     revision: &str,
     entries: &[Entry],
 ) -> Result<Vec<Candidate>> {
@@ -942,6 +943,13 @@ async fn audiocpp_candidates(
             }
             candidates.push(Candidate {
                 id: model_id(repo, canonical, None)?,
+                name: crate::library::bare_name(
+                    &carried
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| model_name(repo_name, canonical, "gguf")),
+                    "gguf",
+                ),
                 path: canonical.to_owned(),
                 quantization: package
                     .precision
@@ -2018,6 +2026,9 @@ fn urlencoding(text: &str) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
     pub id: String,
+    /// The name the pulled model goes by where no other model of the
+    /// library shares it, as `library::label` names it.
+    pub name: String,
     pub path: String,
     pub quantization: String,
     /// Every byte the pull writes for this file, its set and its projector.
@@ -2132,8 +2143,9 @@ pub struct ProjectorOption {
 }
 
 /// What a repository holds: the files an engine on this machine could run,
-/// and how many files it publishes in all — a repository whose whole
-/// listing yields no candidate is one no engine here runs.
+/// how many files it publishes in all — a repository whose whole listing
+/// yields no candidate is one no engine here runs — and every file a pull
+/// of another repository's model can name as a companion.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Listing {
@@ -2141,6 +2153,7 @@ pub struct Listing {
     pub model: Found,
     pub files: usize,
     pub candidates: Vec<Candidate>,
+    pub companions: Vec<CompanionOption>,
     pub capabilities: crate::contract::CatalogCapabilities,
 }
 
@@ -2152,8 +2165,11 @@ pub async fn candidates(
     pipelines: Option<&[String]>,
 ) -> Result<Listing> {
     let (metadata, entries) = listing(http, reach, repo).await?;
+    let (_, repo_name) = repo
+        .split_once('/')
+        .context("Model repository must be <owner>/<repository>")?;
     let mut candidates = if architecture(&metadata) == Some(crate::audiocpp::ARCHITECTURE) {
-        audiocpp_candidates(http, reach, repo, &metadata.sha, &entries).await?
+        audiocpp_candidates(http, reach, repo, repo_name, &metadata.sha, &entries).await?
     } else {
         Vec::new()
     };
@@ -2215,6 +2231,10 @@ pub async fn candidates(
                 &entry.path,
                 selected.map(|projector| projector.path.as_str()),
             )?,
+            name: crate::library::bare_name(
+                &model_name(repo_name, set.as_deref().unwrap_or(&entry.path), format),
+                format,
+            ),
             path: entry.path.clone(),
             quantization: quantization(set.as_deref().unwrap_or(&entry.path)),
             size_bytes: members.iter().map(|(e, _)| e.size).sum::<u64>(),
@@ -2292,6 +2312,11 @@ pub async fn candidates(
         repo: repo.to_string(),
         files: entries.len(),
         candidates,
+        companions: entries
+            .iter()
+            .filter(|entry| weights_file(&entry.path) || name_of(&entry.path) == TOKENIZER)
+            .map(|entry| CompanionOption::new(repo, entry))
+            .collect(),
         capabilities: crate::contract::CatalogCapabilities {
             tasks,
             vision,

@@ -301,6 +301,6 @@ Two plus two is four.
 (100 in, 10 out, end_turn)
 ```
 
-While the Server loads the model, `chat` prints `Loading Qwen3 4B into memory, 40 %` on one line. The percentage is omitted if the Server doesn't report one. While loading waits for memory, the line displays the Server's message instead. Then `chat` streams the answer without the model's reasoning. The final line reports token usage and the stop reason.
+While the Server loads the model, `chat` prints `Loading Qwen3 4B into memory, 40%` on one line. The percentage is omitted if the Server doesn't report one. While loading waits for memory, the line displays the Server's message instead. Then `chat` streams the answer without the model's reasoning. The final line reports token usage and the stop reason.
 
 The model is the card of the chat role, which may run on another computer or provider. If nothing can run the chat role, the command fails with the reason.

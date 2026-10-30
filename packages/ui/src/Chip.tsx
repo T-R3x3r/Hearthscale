@@ -28,7 +28,12 @@ export function Chip({ children, tone = 'neutral', icon, title, selected, onClic
   const content = (
     <>
       {icon && <span className="hs-chip-mark">{icon}</span>}
-      <span className="hs-chip-text">{children}</span>
+      <span
+        className="hs-chip-text"
+        {...(selected !== undefined && typeof children === 'string' && { 'data-text': children })}
+      >
+        {children}
+      </span>
       {tip}
     </>
   );

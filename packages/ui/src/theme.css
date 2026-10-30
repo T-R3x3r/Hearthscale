@@ -166,7 +166,7 @@
        while the pointer presses it: the text blended into what lies under
        them, so they show on any surface and follow a colourway. */
     --hov-plate: color-mix(in srgb, var(--text) 7%, var(--plate));
-    --press: color-mix(in srgb, var(--text) 14%, transparent);
+    --pressed: color-mix(in srgb, var(--text) 14%, transparent);
     --act: rgba(158, 166, 182, 0.19);
     --accent: #ff9d2e;
     /* The ink of a link in text: the accent in both schemes, kept apart

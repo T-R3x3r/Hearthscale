@@ -277,7 +277,7 @@ pub fn label(record: &ModelRecord, library: &[ModelRecord], curated: &[String]) 
         if curated.contains(&model.id) {
             model.name.clone()
         } else {
-            bare_name(model)
+            bare_name(&model.name, &model.format)
         }
     };
     let name = named(record);
@@ -322,13 +322,13 @@ pub fn label(record: &ModelRecord, library: &[ModelRecord], curated: &[String]) 
 
 /// A model's name without a trailing segment that names its file format,
 /// words split on dashes and underscores.
-fn bare_name(record: &ModelRecord) -> String {
-    let suffix = format!("-{}", record.format).to_lowercase();
-    let bare: String = if record.name.to_lowercase().ends_with(&suffix) {
-        let keep = record.name.chars().count() - suffix.chars().count();
-        record.name.chars().take(keep).collect()
+pub fn bare_name(name: &str, format: &str) -> String {
+    let suffix = format!("-{format}").to_lowercase();
+    let bare: String = if name.to_lowercase().ends_with(&suffix) {
+        let keep = name.chars().count() - suffix.chars().count();
+        name.chars().take(keep).collect()
     } else {
-        record.name.clone()
+        name.to_owned()
     };
     let mut name = String::with_capacity(bare.len());
     let mut joined = false;
