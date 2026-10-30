@@ -3,17 +3,19 @@
 //! so a paired Server takes them as this computer's does. An upload is
 //! kept under the data root once the free disk holds its stated length
 //! above a floor, beside the uploads still arriving, and it is its
-//! requester's alone. A render request takes the uploads its input names
-//! for the job it queues, and they go when that job ends; one no job has
-//! taken goes an hour after it arrived, and the uploads of an earlier run
-//! go as the Server starts.
+//! requester's alone; one that sends nothing for a minute is refused. A
+//! render request takes the uploads its input names for the job it
+//! queues, and they go when that job ends, or at once where the request
+//! is refused; its requester removes one no job has taken with
+//! `DELETE /control/uploads/{id}`, and it goes an hour after it arrived;
+//! the uploads of an earlier run go as the Server starts.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{header, HeaderMap};
@@ -38,6 +40,9 @@ const FLOOR_BYTES: u64 = 500 * 1024 * 1024;
 /// How long a refused upload's body is still read.
 const LINGER: Duration = Duration::from_secs(2);
 
+/// How long an upload may send nothing before it is refused.
+const IDLE: Duration = Duration::from_secs(60);
+
 /// An upload an input names, as an adapter reads it: its media type and
 /// the file of its bytes, which stays until the job that took it ends.
 #[derive(Serialize, Deserialize)]
@@ -45,13 +50,6 @@ const LINGER: Duration = Duration::from_secs(2);
 pub struct Asset {
     pub media_type: String,
     pub path: PathBuf,
-}
-
-impl Asset {
-    /// The upload's bytes, read whole.
-    pub fn bytes(&self) -> Result<Vec<u8>> {
-        std::fs::read(&self.path).context("reading an upload")
-    }
 }
 
 /// Who reads an upload.
@@ -134,12 +132,10 @@ impl Drop for Arriving<'_> {
 }
 
 /// The uploads a render request took: the job it queues keeps them, and
-/// a refused request lets them go, back to waiting for their expiry, or
-/// removed where the Server stored them for that request.
+/// a refused request removes them.
 pub struct Taken<'a> {
     uploads: &'a Uploads,
     taken: Vec<(String, Asset)>,
-    stored: bool,
 }
 
 impl Taken<'_> {
@@ -155,15 +151,9 @@ impl Taken<'_> {
 impl Drop for Taken<'_> {
     fn drop(&mut self) {
         let ids: Vec<String> = self.taken.drain(..).map(|(id, _)| id).collect();
-        if self.stored {
+        if !ids.is_empty() {
             self.uploads
                 .remove(|id, _| ids.iter().any(|taken| taken == id));
-        } else {
-            for id in &ids {
-                if let Some(upload) = self.uploads.held().get_mut(id) {
-                    upload.reader = Reader::Nobody;
-                }
-            }
         }
     }
 }
@@ -278,8 +268,22 @@ impl Uploads {
         Ok(Taken {
             uploads: self,
             taken,
-            stored: false,
         })
+    }
+
+    /// Removes an upload of the requester's that no job has taken. Another
+    /// requester's, like one that does not exist, is no upload of theirs.
+    pub fn delete(&self, requester: &str, id: &str) -> Result<()> {
+        match self.held().get(id) {
+            Some(upload) if upload.requester == requester => {
+                if upload.reader != Reader::Nobody {
+                    return Err(invalid(format!("upload {id} is the input of a job")));
+                }
+            }
+            _ => return Err(invalid(format!("no upload {id}"))),
+        }
+        self.remove(|upload, _| upload == id);
+        Ok(())
     }
 
     /// Stores bytes a route holds as an upload its own request takes at
@@ -301,7 +305,6 @@ impl Uploads {
         let taken = Taken {
             uploads: self,
             taken: vec![(id.clone(), file())],
-            stored: true,
         };
         Ok((taken, file()))
     }
@@ -365,6 +368,19 @@ pub async fn upload(
     }
 }
 
+/// `DELETE /control/uploads/{id}`: removes an upload of the caller's that
+/// no job has taken.
+pub async fn delete(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    match state.renders.uploads.delete(principal_of(&peer).0, &id) {
+        Ok(()) => axum::http::StatusCode::NO_CONTENT.into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
 async fn receive(
     state: &SharedState,
     requester: &str,
@@ -385,22 +401,22 @@ async fn receive(
     let uploads = &state.renders.uploads;
     let arriving = uploads.arrive(length)?;
     let mut file = tokio::fs::File::create(&arriving.partial).await?;
-    let mut received = 0u64;
-    while let Some(frame) = body.frame().await {
-        let frame = frame.map_err(|e| invalid(format!("The upload broke off: {e}")))?;
-        let Ok(data) = frame.into_data() else {
-            continue;
-        };
-        received += data.len() as u64;
-        if received > length {
+    loop {
+        let next = tokio::time::timeout(IDLE, body.frame())
+            .await
+            .map_err(|_| {
+                invalid(format!(
+                    "The upload sent nothing for {} seconds",
+                    IDLE.as_secs()
+                ))
+            })?;
+        let Some(frame) = next else {
             break;
+        };
+        let frame = frame.map_err(|e| invalid(format!("The upload broke off: {e}")))?;
+        if let Ok(data) = frame.into_data() {
+            file.write_all(&data).await?;
         }
-        file.write_all(&data).await?;
-    }
-    if received != length {
-        return Err(invalid(format!(
-            "The upload's Content-Length states {length} bytes, and its body holds {received}"
-        )));
     }
     file.flush().await?;
     drop(file);

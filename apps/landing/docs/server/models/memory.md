@@ -83,11 +83,20 @@ and job.
 A model's first job on a runtime build uses, in this order, the model's
 jobs on other builds of the runtime, then the jobs of the build's other
 models, then the size of its files. With nothing measured, a job that runs
-on the graphics card counts its files in system memory as well as on the
-card, because a runtime reads its weights through system memory and keeps
-them there when the card cannot hold them beside its work. The Server can
-draw images in tiles to reduce graphics memory. Jobs that still cannot fit
-wait for busy models or are refused before starting.
+on the graphics card counts its main weights on the card, and its other
+files, such as text encoders and a VAE, in system memory, where a runtime
+keeps them when the card has no room for them beside its work. A first job
+that does not fit that way is refused only if it does not fit with all its
+files on the card either, so every model gets a first run that the Server
+can measure. The Server can draw images in tiles to reduce graphics
+memory. Jobs that still cannot fit wait for busy models or are refused
+before starting.
+
+On Windows, the Server counts the system memory a job uses once: its
+working set, or the system memory a graphics card uses for it where that
+is more, as when a full card's driver moves memory there. An integrated
+graphics adapter's memory counts as the job's graphics memory, which is
+system memory on such a computer.
 
 A job that grows past its estimate is stopped in three cases:
 

@@ -217,8 +217,6 @@ const bridge = {
       ipcRenderer.invoke('hs:platform:request', method, path, body),
     streamOpen: (id: string, method: string, path: string, body?: unknown): Promise<StreamOpened> =>
       ipcRenderer.invoke('hs:platform:stream-open', id, method, path, body),
-    upload: (path: string, bytes: Uint8Array, mediaType: string): Promise<Answer> =>
-      ipcRenderer.invoke('hs:platform:upload', path, bytes, mediaType),
     /** Reads a file the person picked and uploads it into a session. */
     uploadFile: (path: string, session: string): Promise<Answer> =>
       ipcRenderer.invoke('hs:platform:upload-file', path, session),
@@ -648,6 +646,31 @@ const bridge = {
   setCommands: (ids: string[]): void => ipcRenderer.send('hs:commands', ids),
 };
 contextBridge.exposeInMainWorld('hearthscale', bridge);
+
+// An upload's bytes reach the main process over a port the page posts to
+// itself, which this world hands on: a message port passes no bridge.
+window.addEventListener('message', (event) => {
+  const head = event.data as {
+    type?: unknown;
+    path?: unknown;
+    mediaType?: unknown;
+    size?: unknown;
+  };
+  if (event.source !== window || head?.type !== 'hs:platform:upload') return;
+  const [port] = event.ports;
+  if (
+    !port ||
+    typeof head.path !== 'string' ||
+    typeof head.mediaType !== 'string' ||
+    typeof head.size !== 'number'
+  )
+    return;
+  ipcRenderer.postMessage(
+    'hs:platform:upload',
+    { path: head.path, mediaType: head.mediaType, size: head.size },
+    [port],
+  );
+});
 
 /** What the shell renderer reaches as `window.hearthscale`. */
 export type Bridge = typeof bridge;

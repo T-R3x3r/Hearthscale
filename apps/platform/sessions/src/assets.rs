@@ -8,7 +8,7 @@ use std::io::SeekFrom;
 use std::path::Path;
 
 use authority::Error;
-use authority::http::{body_of, upload_asset};
+use authority::http::{body_of, media_type_of, upload_asset};
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path as RouteId, Query, State};
@@ -48,7 +48,11 @@ async fn upload(
         id: session,
     };
     let name = query.get("name").map(|n| toolkit::js::trim(n).to_string());
-    let asset = upload_asset(&s.assets, &headers, body, owner, name).await?;
+    // A body that names no type holds bytes of no known kind, as HTTP reads
+    // such a body.
+    let media_type =
+        media_type_of(&headers).unwrap_or_else(|| "application/octet-stream".to_string());
+    let asset = upload_asset(&s.assets, media_type, &headers, body, owner, name).await?;
     Ok((
         StatusCode::CREATED,
         axum::Json(serde_json::to_value(asset).unwrap_or_default()),

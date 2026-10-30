@@ -60,6 +60,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/v1/chat/completions", post(chat))
         .route("/v1/images/generations", post(images))
         .route("/control/uploads", post(crate::uploads::upload))
+        .route("/control/uploads/{id}", delete(crate::uploads::delete))
         .route("/control/renders", get(render_list).post(render_submit))
         .route("/control/renders/{job_id}", get(render_status))
         .route(
@@ -1129,8 +1130,8 @@ async fn render_status(
     }
 }
 
-/// One output of a completed render job, handed over once, as its media
-/// type.
+/// One output of a completed render job, handed over once and streamed
+/// from its file, as its media type.
 async fn render_output(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
@@ -1184,23 +1185,52 @@ async fn render_output(
             )
         }
     };
-    match job.outputs.get_mut(index).and_then(Option::take) {
-        Some(bytes) => (
-            [
-                (axum::http::header::CONTENT_TYPE, media_type),
-                (axum::http::header::CACHE_CONTROL, "no-store"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        None => error(
+    let Some(file) = job.outputs.get_mut(index).and_then(Option::take) else {
+        return error(
             StatusCode::GONE,
             fail(
                 "invalid_request",
                 format!("output {index} of render {job_id} was already read"),
             ),
+        );
+    };
+    drop(jobs);
+    // The output's file goes as it is taken; the file opened here reads on
+    // until the answer has sent it.
+    let opened = std::fs::File::open(&file);
+    drop(file);
+    match opened.and_then(|opened| streamed(opened, media_type)) {
+        Ok(answer) => answer,
+        Err(e) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            anyhow::anyhow!("output {index} of render {job_id}: {e}"),
         ),
     }
+}
+
+/// An open file's bytes as an answer of its media type, read as they go.
+fn streamed(file: std::fs::File, media_type: &'static str) -> std::io::Result<Response> {
+    use tokio::io::AsyncReadExt as _;
+    let length = file.metadata()?.len();
+    let parts =
+        futures_util::stream::try_unfold(tokio::fs::File::from_std(file), |mut file| async move {
+            let mut part = vec![0u8; 256 * 1024];
+            let read = file.read(&mut part).await?;
+            if read == 0 {
+                return Ok::<_, std::io::Error>(None);
+            }
+            part.truncate(read);
+            Ok(Some((axum::body::Bytes::from(part), file)))
+        });
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, media_type.to_owned()),
+            (axum::http::header::CACHE_CONTROL, "no-store".to_owned()),
+            (axum::http::header::CONTENT_LENGTH, length.to_string()),
+        ],
+        Body::from_stream(parts),
+    )
+        .into_response())
 }
 
 /// The latest preview picture of a running render job, as its media type.

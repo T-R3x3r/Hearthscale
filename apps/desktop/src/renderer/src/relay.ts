@@ -1,16 +1,16 @@
 /**
  * A client transport over the main process's relay, which holds the
- * token: a request or an upload answered whole, and a streamed answer
- * that arrives as frames under an id the page picks, which the shell's
- * renderer builds over its way to main.
+ * token: a request answered whole, an upload whose bytes stream to the
+ * main process over a port, and a streamed answer that arrives as frames
+ * under an id the page picks, which the shell's renderer builds over its
+ * way to main.
  */
 import { ClientError, type Answer, type ErrorCode, type Transport } from '@hearthscale/client';
-import type { StreamFrame, StreamOpened } from '../../main/daemon.ts';
+import type { StreamFrame, StreamOpened, UploadAsk, UploadPart } from '../../main/daemon.ts';
 
 /** How one page reaches the relay. */
 interface Relay {
   request(method: string, path: string, body?: unknown): Promise<Answer>;
-  upload(path: string, bytes: Uint8Array, mediaType: string): Promise<Answer>;
   streamOpen(id: string, method: string, path: string, body?: unknown): Promise<StreamOpened>;
   streamAbort(id: string): void;
   onStream(fn: (id: string, frame: StreamFrame) => void): () => void;
@@ -24,6 +24,46 @@ interface Opened {
 
 interface RelayTransport extends Transport {
   open(method: string, path: string, body: unknown, signal: AbortSignal): Promise<Opened>;
+}
+
+/** One sending of an upload: a port the page posts to itself, which its
+ *  preload hands to the main process, and a part of the body each time
+ *  the main process asks for one; answers the platform's answer, or that
+ *  the main process asks for the upload once more. */
+function sendOver(
+  path: string,
+  body: Blob,
+  mediaType: string,
+): Promise<Exclude<UploadAsk, { next: true }>> {
+  const { port1, port2 } = new MessageChannel();
+  const reader = body.stream().getReader();
+  const send = (part: UploadPart) => port1.postMessage(part);
+  return new Promise((resolve) => {
+    port1.onmessage = ({ data }: MessageEvent<UploadAsk>) => {
+      if ('next' in data) {
+        reader.read().then(
+          (read) => send(read.done ? { done: true } : { chunk: read.value }),
+          (e: unknown) => send({ error: e instanceof Error ? e.message : String(e) }),
+        );
+        return;
+      }
+      port1.close();
+      void reader.cancel();
+      resolve(data);
+    };
+    window.postMessage({ type: 'hs:platform:upload', path, mediaType, size: body.size }, '*', [
+      port2,
+    ]);
+  });
+}
+
+/** One upload, sent once more where the main process found the window's
+ *  attachment refused and registered it again. */
+async function uploadOver(path: string, body: Blob, mediaType: string): Promise<Answer> {
+  const first = await sendOver(path, body, mediaType);
+  if ('answer' in first) return first.answer;
+  const again = await sendOver(path, body, mediaType);
+  return 'answer' in again ? again.answer : again.retry;
 }
 
 export function relayTransport(relay: Relay): RelayTransport {
@@ -87,7 +127,7 @@ export function relayTransport(relay: Relay): RelayTransport {
 
   return {
     request: (method, path, body) => relay.request(method, path, body),
-    upload: (path, bytes, mediaType) => relay.upload(path, bytes, mediaType),
+    upload: (path, body, mediaType) => uploadOver(path, body, mediaType),
     stream: async (method, path, body, signal) => (await open(method, path, body, signal)).body,
     open,
   };

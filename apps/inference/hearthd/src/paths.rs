@@ -113,6 +113,11 @@ pub fn uploads_dir() -> PathBuf {
     data_dir().join("uploads")
 }
 
+/// The working files and the outputs of media jobs.
+pub fn jobs_dir() -> PathBuf {
+    data_dir().join("jobs")
+}
+
 /// The folder this program runs from.
 fn exe_dir() -> PathBuf {
     std::env::current_exe()

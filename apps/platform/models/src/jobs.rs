@@ -7,7 +7,8 @@
 //! way, and cancelled on the host when the caller cancels. An input field
 //! of format `asset` names an asset the app holds, which goes to the
 //! Server first as an upload streamed from the store, the job's input
-//! naming the upload in its place. Every move of a job is a `job.progress`
+//! naming the upload in its place, and which is removed from the Server
+//! again where the job fails before it queues. Every move of a job is a `job.progress`
 //! frame. Each output is an asset of the session the job ran for, or else
 //! of the app, and also of the app that submitted the job when the session
 //! is another app's; or, where the request names a folder, a file written
@@ -531,8 +532,15 @@ impl Jobs {
         })?;
         let mut uploads = HashMap::with_capacity(named.len());
         for id in named {
-            let upload = self.upload(&endpoint, &id, cancel).await?;
-            uploads.insert(id, upload);
+            match self.upload(&endpoint, &id, cancel).await {
+                Ok(upload) => {
+                    uploads.insert(id, upload);
+                }
+                Err(words) => {
+                    self.discard(&endpoint, uploads.values()).await;
+                    return Err(words);
+                }
+            }
         }
         each_asset(&schema, &mut input, &mut |id, _| {
             let upload = uploads
@@ -546,7 +554,27 @@ impl Jobs {
             "input": input,
             "priority": job.priority.as_str(),
         });
-        self.render(job, &endpoint, &request, cancel).await
+        self.render(job, &endpoint, &request, cancel, &uploads)
+            .await
+    }
+
+    /// Removes the uploads of a job the Server did not queue, which would
+    /// otherwise wait out their expiry on its disk; one the Server removed
+    /// with its refusal is gone already.
+    async fn discard<'a>(&self, endpoint: &Endpoint, uploads: impl Iterator<Item = &'a String>) {
+        for upload in uploads {
+            let path = format!("/control/uploads/{upload}");
+            if let Err(e) = send(endpoint, Call::delete(&path)).await {
+                self.log.write(
+                    "models",
+                    LogLevel::Warn,
+                    &format!(
+                        "{}: upload {upload} was not removed: {}",
+                        endpoint.provider, e.message
+                    ),
+                );
+            }
+        }
     }
 
     /// Sends an asset the app holds to the Server as an upload, streamed
@@ -764,29 +792,40 @@ impl Jobs {
 
     /// One render job: the Server answers a job at once and runs it from
     /// its queue; the job is followed until it ends, its previews shown on
-    /// the way, and each of its outputs read once.
+    /// the way, and each of its outputs read once. A job the Server does
+    /// not queue removes the uploads sent for it.
     async fn render(
         &self,
         job: &Job,
         endpoint: &Endpoint,
         request: &Value,
         cancel: &CancellationToken,
+        uploads: &HashMap<String, String>,
     ) -> Result<Made, String> {
-        let submitted = send(
-            endpoint,
-            Call::post("/control/renders", Some(request)).cancel(cancel),
-        )
-        .await
-        .map_err(|e| e.message)?;
-        if !submitted.ok() {
-            return Err(refusal_of(submitted, &endpoint.provider).await.message);
-        }
-        let accepted = body_json(submitted, Some(cancel)).await?;
-        let remote = accepted
-            .get("jobId")
-            .and_then(Value::as_str)
-            .ok_or("the Server accepted the job and named no id for it")?
-            .to_string();
+        let queued = async {
+            let submitted = send(
+                endpoint,
+                Call::post("/control/renders", Some(request)).cancel(cancel),
+            )
+            .await
+            .map_err(|e| e.message)?;
+            if !submitted.ok() {
+                return Err(refusal_of(submitted, &endpoint.provider).await.message);
+            }
+            let accepted = body_json(submitted, Some(cancel)).await?;
+            accepted
+                .get("jobId")
+                .and_then(Value::as_str)
+                .map(String::from)
+                .ok_or_else(|| "the Server accepted the job and named no id for it".to_string())
+        };
+        let remote = match queued.await {
+            Ok(remote) => remote,
+            Err(words) => {
+                self.discard(endpoint, uploads.values()).await;
+                return Err(words);
+            }
+        };
         let pair = (endpoint.provider.clone(), remote.clone());
         self.followed(|pairs| pairs.push(pair.clone()));
         let mut preview = Preview::default();

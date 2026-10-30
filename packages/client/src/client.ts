@@ -933,7 +933,11 @@ export function connect(
     assets: {
       upload: async (session, name, mediaType, bytes) => {
         const path = `/assets${query({ session, name })}`;
-        const answer = await transport.upload(path, bytes, mediaType);
+        const answer = await transport.upload(
+          path,
+          new Blob([bytes as Uint8Array<ArrayBuffer>]),
+          mediaType,
+        );
         checkAnswer(answer, path);
         return answer.body as Asset;
       },
@@ -1019,7 +1023,8 @@ export function connect(
       open: (body) => call('POST', '/models/dictations', body),
       audio: async (id, pcm) => {
         const path = `/models/dictations/${id}/audio`;
-        checkAnswer(await transport.upload(path, pcm, 'application/octet-stream'), path);
+        const sound = new Blob([pcm as Uint8Array<ArrayBuffer>]);
+        checkAnswer(await transport.upload(path, sound, 'application/octet-stream'), path);
       },
       end: (id) => act('POST', `/models/dictations/${id}/end`),
       events: async function* (id, signal) {
@@ -1127,8 +1132,7 @@ export function connect(
       message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
       upload: async (instance, file) => {
         const path = `/views/assets${query({ instance, name: file.name })}`;
-        const bytes = new Uint8Array(await file.blob.arrayBuffer());
-        const answer = await transport.upload(path, bytes, file.mediaType);
+        const answer = await transport.upload(path, file.blob, file.mediaType);
         checkAnswer(answer, path);
         return answer.body as { asset: string };
       },

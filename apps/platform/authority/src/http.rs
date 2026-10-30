@@ -76,18 +76,35 @@ pub fn body_of(bytes: &[u8]) -> Value {
 /// How long a refused upload's body is still read.
 const LINGER: Duration = Duration::from_secs(2);
 
-/// Keeps a request's body as a new asset of an owner as it arrives: of the
-/// media type `Content-Type` names, and of the size `Content-Length`
-/// states, which the disk and the owner's share of the assets' room must
-/// hold before any byte is kept.
+/// How long an upload may send nothing before it is refused.
+const IDLE: Duration = Duration::from_secs(60);
+
+/// The media type a request's `Content-Type` names, without its
+/// parameters.
+pub fn media_type_of(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
+}
+
+/// Keeps a request's body as a new asset of an owner, of `media_type`, as
+/// it arrives: of the size `Content-Length` states, which the disk and the
+/// owner's share of the assets' room must hold before any byte is kept.
+/// An upload that sends nothing for a minute is refused, and its room let
+/// go.
 pub async fn upload_asset(
     assets: &Arc<AssetStore>,
+    media_type: String,
     headers: &HeaderMap,
     mut body: Body,
     owner: AssetOwner,
     name: Option<String>,
 ) -> Result<Asset, Refusal> {
-    let kept = keep(assets, headers, &mut body, owner, name).await;
+    let kept = keep(assets, media_type, headers, &mut body, owner, name).await;
     if kept.is_err() {
         // A sender still sending when the refusal comes would see the
         // connection reset, and lose the refusal, if the body went unread;
@@ -107,19 +124,12 @@ pub async fn upload_asset(
 
 async fn keep(
     assets: &Arc<AssetStore>,
+    media_type: String,
     headers: &HeaderMap,
     body: &mut Body,
     owner: AssetOwner,
     name: Option<String>,
 ) -> Result<Asset, Refusal> {
-    let media_type = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(';').next())
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .unwrap_or("application/octet-stream")
-        .to_string();
     let length = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
@@ -135,9 +145,17 @@ async fn keep(
     }
     let full = |e: store::Error| Refusal::new(ErrorCode::StorageFull, e.to_string());
     let mut arriving = assets.arrive(length, &owner).map_err(full)?;
-    while let Some(frame) =
-        std::future::poll_fn(|cx| std::pin::Pin::new(&mut *body).poll_frame(cx)).await
-    {
+    loop {
+        let next = std::future::poll_fn(|cx| std::pin::Pin::new(&mut *body).poll_frame(cx));
+        let Some(frame) = tokio::time::timeout(IDLE, next).await.map_err(|_| {
+            Refusal::new(
+                ErrorCode::Invalid,
+                format!("the upload sent nothing for {} seconds", IDLE.as_secs()),
+            )
+        })?
+        else {
+            break;
+        };
         let frame = frame
             .map_err(|e| Refusal::new(ErrorCode::Invalid, format!("the upload broke off: {e}")))?;
         if let Ok(data) = frame.into_data() {

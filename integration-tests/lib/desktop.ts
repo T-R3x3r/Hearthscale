@@ -355,13 +355,27 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
+/** Presses a rung of the rail's ladder as a person does: the pointer comes
+ *  onto the ladder, which unfolds, and the press comes once the ladder is
+ *  open and the rung has stopped moving. */
+export async function pressLadderRung(page: Page, rung: Locator): Promise<void> {
+  await page.locator('.hs-ladder').hover();
+  await until(page, 'the ladder to unfold and settle', async () =>
+    rung.evaluate(
+      (el) =>
+        el.closest('.hs-ladder')?.getAttribute('data-open') === 'true' &&
+        el.getAnimations().length === 0,
+    ),
+  );
+  await rung.click();
+}
+
 /** Opens Settings from the rail's ladder, as a tab of the focused tile,
  *  and one page by its name. */
 export async function openSettings(page: Page, pageName?: string): Promise<void> {
   const nav = page.locator('.hs-nav-column:has(input[aria-label="Search settings"])');
   if (!(await nav.isVisible())) {
-    await page.locator('.hs-ladder').hover();
-    await page.locator('.hs-ladder-rung[aria-label="Settings"]').click();
+    await pressLadderRung(page, page.locator('.hs-ladder-rung[aria-label="Settings"]'));
   }
   await visible(page, nav, 'the settings navigation');
   if (pageName) {

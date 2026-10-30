@@ -28,7 +28,7 @@ use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::memory::probe::Peak;
 use crate::model_settings::AudioConfig;
-use crate::render::{Input, Job, Made, Priority, TEXT};
+use crate::render::{Input, Job, Made, Output, Priority, TEXT};
 use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
 use crate::uploads::Asset;
@@ -731,15 +731,16 @@ pub struct Segment {
 }
 
 /// A transcript as a job's output, with its timed segments.
-pub fn transcript(text: &str, segments: Vec<Segment>) -> Made {
-    Made {
+pub fn transcript(text: &str, segments: Vec<Segment>) -> Result<Made> {
+    Ok(Made {
         data: Some(json!({ "segments": segments })),
-        ..Made::one("transcript.txt", TEXT, text.as_bytes().to_vec())
-    }
+        ..Made::one(Output::written("transcript.txt", TEXT, text.as_bytes())?)
+    })
 }
 
 /// A stretch of a recording one engine hears at once, in samples from the
-/// recording's start, and whether it starts inside the part before it.
+/// recording's start, and whether it starts inside the part before it,
+/// which is then the part kept just before it.
 #[derive(Clone, Copy)]
 pub struct Part {
     start: u64,
@@ -765,6 +766,11 @@ const PAUSE_FRAMES: usize = 10;
 /// What a part repeats of the part before it where its cut finds no
 /// pause, in seconds.
 const OVERLAP_SECONDS: f64 = 1.0;
+
+/// How much louder than the quietest 20 ms of the ten seconds a cut looks
+/// in a pause may be, in decibels: the recording's own noise, a hum or a
+/// room, is no voice.
+const NOISE_DB: f64 = 6.0;
 
 /// The loudness of each stretch of `frame` samples of a mono 16-bit
 /// recording, read from its file.
@@ -793,10 +799,11 @@ fn levels(path: &Path, wav: &Wav, frame: u64) -> Result<Vec<f32>> {
 
 /// Cuts a mono 16-bit recording into parts of at most `longest` seconds,
 /// the whole recording where it is no longer. A part ends in the middle of
-/// the quietest 200 ms of the ten seconds before its longest end; where
-/// that stretch is louder than a pause, the next part starts a second
-/// before the cut, so a word cut in two is heard whole in one of them. A
-/// part with no voice in it is left out.
+/// the quietest 200 ms of the ten seconds before its longest end. That
+/// stretch is a pause where it holds no voice, or is at most 6 dB louder
+/// than the quietest 20 ms of those ten seconds; where it is not a pause,
+/// the next part starts a second before the cut, so a word cut in two is
+/// heard whole in one of them. A part with no voice in it is left out.
 pub fn cut(path: &Path, wav: &Wav, longest: f64) -> Result<Vec<Part>> {
     let samples = wav.data / 2;
     if wav.seconds() <= longest {
@@ -846,16 +853,19 @@ pub fn cut(path: &Path, wav: &Wav, longest: f64) -> Result<Vec<Part>> {
             .map(|at| (at, loudest(at)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .expect("the stretch before a part's end holds a pause's length");
+        let floor = levels[from..limit].iter().copied().fold(f32::MAX, f32::min);
         let end = at + PAUSE_FRAMES / 2;
-        if voiced(start, end) {
+        let kept = voiced(start, end);
+        if kept {
             parts.push(Part {
                 start: start as u64 * frame,
                 end: end as u64 * frame,
                 overlaps,
             });
         }
-        let paused = f64::from(level) <= crate::streams::VOICE_DBFS;
-        overlaps = !paused;
+        let paused =
+            f64::from(level) <= crate::streams::VOICE_DBFS.max(f64::from(floor) + NOISE_DB);
+        overlaps = kept && !paused;
         start = if paused { end } else { end - overlap };
     }
     Ok(parts)
@@ -883,38 +893,69 @@ fn plain(word: &str) -> String {
         .collect()
 }
 
-/// The most words a part's text repeats of the part before it: what one
-/// second of speech holds, with room.
+/// The most words a part's text makes of the second it shares with the
+/// part before it: what one second of speech holds, with room.
 const SEAM_WORDS: usize = 8;
 
-/// The words of a part that starts inside the part before it, less those
-/// it repeats of that part's last words.
-fn after_seam(before: &str, text: &str) -> String {
-    let last: Vec<String> = before.split_whitespace().map(plain).collect();
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let first: Vec<String> = words.iter().map(|word| plain(word)).collect();
-    let repeated = (1..=SEAM_WORDS.min(last.len()).min(first.len()))
-        .rev()
-        .find(|&n| last[last.len() - n..] == first[..n])
-        .unwrap_or(0);
-    words[repeated..].join(" ")
+/// The most words a part's text may start with before one word alone it
+/// hears again: what it makes of the piece of a word the cut went through.
+const SEAM_PIECES: usize = 2;
+
+/// Where the text of a part that starts inside the part before it meets
+/// that part's text: the words to drop from the end of the earlier text,
+/// a piece of the word the cut went through, and from the start of the
+/// later one, the words it hears again and those it made of the sound
+/// before them, all among its first `SEAM_WORDS`. The earlier text's last
+/// word matches a whole word as its start where the words before it match
+/// too; one word alone matches only whole, after at most `SEAM_PIECES`
+/// others.
+fn seam(before: &[&str], after: &[&str]) -> (usize, usize) {
+    let last: Vec<String> = before.iter().map(|word| plain(word)).collect();
+    let first: Vec<String> = after.iter().map(|word| plain(word)).collect();
+    for n in (1..=SEAM_WORDS.min(last.len()).min(first.len())).rev() {
+        for skip in 0..=(SEAM_WORDS - n).min(first.len() - n) {
+            let anchored = n >= 2;
+            if !anchored && skip > SEAM_PIECES {
+                break;
+            }
+            let (tail, head) = (&last[last.len() - n..], &first[skip..skip + n]);
+            if tail[..n - 1] != head[..n - 1] {
+                continue;
+            }
+            let (cut, whole) = (&tail[n - 1], &head[n - 1]);
+            if cut == whole {
+                return (0, skip + n);
+            }
+            if anchored && !cut.is_empty() && whole.starts_with(cut.as_str()) {
+                return (1, skip + n - 1);
+            }
+        }
+    }
+    (0, 0)
 }
 
 /// The transcript of a recording heard in parts: the parts' texts one
-/// after another, each part a segment.
-pub fn transcript_of(wav: &Wav, parts: &[Part], texts: Vec<String>) -> Made {
+/// after another, each part a segment. A part that starts inside the one
+/// before it keeps the words both heard once, and its segment starts where
+/// the one before it ends.
+pub fn transcript_of(wav: &Wav, parts: &[Part], texts: Vec<String>) -> Result<Made> {
     let seconds = |sample: u64| sample as f64 / f64::from(wav.rate);
     let mut segments: Vec<Segment> = Vec::with_capacity(parts.len());
     for (part, text) in parts.iter().zip(texts) {
-        let text = text.trim();
-        let text = match segments.last() {
-            Some(before) if part.overlaps => after_seam(&before.text, text),
-            _ => text.to_owned(),
-        };
+        let mut words: Vec<&str> = text.split_whitespace().collect();
+        let mut start = seconds(part.start);
+        if let Some(before) = segments.last_mut().filter(|_| part.overlaps) {
+            let earlier: Vec<&str> = before.text.split_whitespace().collect();
+            let (cut, repeated) = seam(&earlier, &words);
+            let kept = earlier[..earlier.len() - cut].join(" ");
+            before.text = kept;
+            words.drain(..repeated);
+            start = before.end;
+        }
         segments.push(Segment {
-            start: seconds(part.start),
+            start,
             end: seconds(part.end),
-            text,
+            text: words.join(" "),
         });
     }
     let text = segments
@@ -1080,7 +1121,7 @@ pub async fn transcribe(
                 ));
             };
             let segments = whisper_segments(&output_path.with_extension("json"))?;
-            Ok((transcript(text.trim(), segments), output.peak))
+            Ok((transcript(text.trim(), segments)?, output.peak))
         }
         "sherpa-onnx" => {
             let wav = wav(&audio.path)?;
@@ -1195,7 +1236,7 @@ pub async fn transcribe(
                         .progress(state, id, (done + 1) as f64 / runs.len() as f64);
                 }
             }
-            Ok((transcript_of(&wav, &parts, texts), peak))
+            Ok((transcript_of(&wav, &parts, texts)?, peak))
         }
         engine => Err(fail(
             "engine_absent",
@@ -1234,9 +1275,7 @@ pub async fn speak(
     ceiling: crate::job::Ceiling,
 ) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
-    let dir = tempfile::Builder::new()
-        .prefix("hearthscale-speech-")
-        .tempdir()?;
+    let dir = crate::render::scratch("hearthscale-speech-")?;
     let output_path = dir.path().join("speech.wav");
     let mut command = audio_command(&engines::binary(&spec));
     let (kind, weights) = if let Some(weights) = library::asset_path(&model, "kokoro") {
@@ -1315,12 +1354,9 @@ pub async fn speak(
         speech_progress,
     )
     .await?;
-    let wav = std::fs::read(&output_path).context("speech runtime produced no WAV")?;
-    anyhow::ensure!(
-        wav.len() >= 44 && wav.starts_with(b"RIFF"),
-        "speech runtime produced an invalid WAV"
-    );
-    Ok((Made::one("speech.wav", "audio/wav", wav), output.peak))
+    wav(&output_path).context("speech runtime produced no valid WAV")?;
+    let speech = Output::kept("speech.wav", "audio/wav", &output_path)?;
+    Ok((Made::one(speech), output.peak))
 }
 
 /// whisper-cli's `--print-progress` line on stderr: `…: progress =  35%`.

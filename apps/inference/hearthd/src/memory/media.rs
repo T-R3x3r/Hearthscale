@@ -17,14 +17,16 @@
 //! describes. A model none of whose jobs on the build has been measured
 //! takes the most its jobs held on the family's other builds, else its
 //! weights and the most that the build's other models of the kind held
-//! beyond theirs at the request's size, by the same growth; the first job
-//! of a build plans its weights and the bytes the build's files hold on
-//! disk in system memory, its weights on the graphics device too where it
-//! computes there, and commits what it holds. A runtime reads its weights
-//! through system memory, and one whose part of the device is short of
-//! them and the work it computes beside them keeps them there and moves
-//! each part to the device as it computes, so a part of the device the
-//! broker does not give adds nothing to that first plan's system memory.
+//! beyond theirs at the request's size, by the same growth. The first job
+//! of a build plans, where it computes on a graphics device, its main
+//! weights there and the rest of its files in system memory: a runtime
+//! keeps its encoders and other parts there where the device has no room
+//! for them beside its main weights and the work it computes with, and
+//! what the device does not give of the main weights goes there too. The
+//! bytes the build's files hold on disk are in system memory as well, and
+//! it commits what it holds. Such a job is refused only where it would not
+//! fit with all its weights on the device either, so a model is never
+//! refused before a job of it has been measured.
 //!
 //! One job cannot show which part of what it held grows with its request,
 //! so the growth past the sizes measured comes only from two sizes: the
@@ -134,6 +136,8 @@ pub struct Inputs<'a> {
     pub build_mib: u64,
     pub model: &'a str,
     pub weights_mib: u64,
+    /// Of the weights, the main ones its runtime computes with on a device.
+    pub main_mib: u64,
     /// Another model's weights in MiB, by id, where the library holds it.
     pub weights_of: &'a dyn Fn(&str) -> Option<u64>,
     /// The graphics device a job of a kind that computes on one uses; none
@@ -147,9 +151,10 @@ struct Takes {
     system_mib: u64,
     /// What it commits, where earlier jobs measured it.
     commit_mib: Option<u64>,
-    /// Whether `system_mib` holds the weights `graphics_mib` plans on the
-    /// device too.
-    weights_in_host: bool,
+    /// For a job nothing measured, what it takes with all its weights on
+    /// the device and the build's files in system memory, the least it
+    /// can take there.
+    all_on_device: Option<(u64, u64)>,
 }
 
 /// One plan.
@@ -205,6 +210,30 @@ pub fn plan(request: &Request, inputs: &Inputs, name: &str) -> Planned {
 
 fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
     let takes = takes(request, tiled, inputs);
+    let planned = weigh(request, tiled, inputs, name, &takes);
+    // A job nothing measured is refused only where it cannot run with all
+    // its weights on the device either, so its first run measures it.
+    match takes.all_on_device {
+        Some((graphics_mib, system_mib))
+            if matches!(
+                planned.decision,
+                Decision::Crowded { .. } | Decision::Refuse { .. }
+            ) =>
+        {
+            let least = Takes {
+                graphics_mib,
+                system_mib,
+                commit_mib: None,
+                all_on_device: None,
+            };
+            weigh(request, tiled, inputs, name, &least)
+        }
+        _ => planned,
+    }
+}
+
+/// The broker's decision on a job that takes `takes`.
+fn weigh(request: &Request, tiled: bool, inputs: &Inputs, name: &str, takes: &Takes) -> Planned {
     let (devices, host_mib) = match inputs.device.filter(|_| request.kind.on_device()) {
         Some(device) => (
             BTreeMap::from([(device.to_owned(), takes.graphics_mib)]),
@@ -213,7 +242,6 @@ fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
         None => (BTreeMap::new(), takes.graphics_mib + takes.system_mib),
     };
     let need = Need {
-        weights_in_host: takes.weights_in_host,
         devices,
         host_mib,
         growth_mib: 0,
@@ -230,10 +258,10 @@ fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
 
 /// What the job takes, from its own model's jobs on the build, else the
 /// most its model's jobs held on the family's other builds, else from the
-/// build's other models of the kind, else its weights and the build's
-/// files in system memory with its weights on the device too where it
-/// computes there; never less than a job of its size or less that was
-/// stopped held.
+/// build's other models of the kind, else its main weights on the device
+/// where it computes there and its other files and the build's in system
+/// memory; never less than a job of its size or less that was stopped
+/// held.
 fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     let kind = request.kind.name();
     let key = |model: &str, tiled: bool| Key {
@@ -330,11 +358,12 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     let on_device = request.kind.on_device() && inputs.device.is_some();
     let Some(total) = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.resident_mib))
     else {
+        let main = if on_device { inputs.main_mib } else { 0 };
         return Takes {
-            graphics_mib: if on_device { inputs.weights_mib } else { 0 },
-            system_mib: inputs.weights_mib + inputs.build_mib,
+            graphics_mib: main,
+            system_mib: inputs.build_mib + inputs.weights_mib.saturating_sub(main),
             commit_mib: None,
-            weights_in_host: on_device,
+            all_on_device: on_device.then_some((inputs.weights_mib, inputs.build_mib)),
         };
     };
     let commit_mib = estimate(|took| took.commit_mib);
@@ -343,7 +372,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
             graphics_mib: 0,
             system_mib: total,
             commit_mib,
-            weights_in_host: false,
+            all_on_device: None,
         };
     }
     let graphics = estimate(|took| took.graphics_mib)
@@ -353,7 +382,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         graphics_mib: graphics,
         system_mib: total - graphics,
         commit_mib,
-        weights_in_host: false,
+        all_on_device: None,
     }
 }
 

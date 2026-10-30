@@ -17,8 +17,9 @@ export interface Answer {
 }
 
 export interface Transport {
-  /** One request whose body is bytes, for an upload. */
-  upload(path: string, bytes: Uint8Array, mediaType: string): Promise<Answer>;
+  /** One request whose body is a Blob's bytes, sent as they are read, for
+   *  an upload. */
+  upload(path: string, body: Blob, mediaType: string): Promise<Answer>;
   request(method: string, path: string, body?: unknown): Promise<Answer>;
   /** The answer's bytes as they arrive; a refusal throws `ClientError`. */
   stream(
@@ -94,14 +95,11 @@ export function httpTransport(url: string, token: string): Transport {
       }
       return res.body;
     },
-    async upload(path, bytes, mediaType) {
+    async upload(path, body, mediaType) {
       const res = await fetch(`${url}${path}`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': mediaType },
-        body: bytes.buffer.slice(
-          bytes.byteOffset,
-          bytes.byteOffset + bytes.byteLength,
-        ) as ArrayBuffer,
+        body,
       });
       const text = await res.text();
       return { status: res.status, body: parseJson(text), text };
@@ -116,7 +114,7 @@ export function viewTransport(transport: Transport, instance: string): Transport
   const under = (path: string) => `/view/${instance}${path}`;
   return {
     request: (method, path, body) => transport.request(method, under(path), body),
-    upload: (path, bytes, mediaType) => transport.upload(under(path), bytes, mediaType),
+    upload: (path, body, mediaType) => transport.upload(under(path), body, mediaType),
     stream: (method, path, body, signal) => transport.stream(method, under(path), body, signal),
   };
 }

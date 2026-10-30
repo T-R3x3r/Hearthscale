@@ -35,6 +35,7 @@ import { ENGINE_PORT, startDaemon, type Daemon } from '../../lib/daemon.ts';
 import {
   launchDesktop,
   openSettings,
+  pressLadderRung,
   readClientFile,
   until,
   visible,
@@ -231,8 +232,7 @@ async function pressRung(page: Page, ms = 15_000): Promise<string[] | null> {
   const before = (await starts()).length;
   // The ladder unfolds as the pointer comes onto it, and a press folds it.
   await page.mouse.move(0, 0);
-  await page.locator('.hs-ladder').hover();
-  await rung(page).click();
+  await pressLadderRung(page, rung(page));
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const now = await starts();

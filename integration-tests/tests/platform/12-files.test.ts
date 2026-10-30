@@ -865,6 +865,19 @@ test('an upload states its size, and one the disk or the session’s room cannot
   const refusal = full.json as { error: string; message: string };
   assert.equal(refusal.error, 'storage.full');
   assert.match(refusal.message, /^the disk has room for \d+ MB more$/);
+  const room = Number(/(\d+) MB/.exec(refusal.message)![1]) * 1024 * 1024;
+  const share = await sendUpload(
+    path,
+    { 'content-type': 'audio/wav', 'content-length': String(Math.floor(room / 2)) },
+    Buffer.from('RIFF'),
+  );
+  assert.equal(share.status, 409, 'half the disk is more than a session’s quarter');
+  const over = share.json as { error: string; message: string };
+  assert.equal(over.error, 'storage.full');
+  assert.match(
+    over.message,
+    /^the session's assets would take more than \d+ MB, a quarter of the room the disk leaves them$/,
+  );
   const partials = () => readdirSync(join(daemon.dataRoot, 'assets', '.partial'));
   assert.deepEqual(partials(), [], 'no part of a refused upload is kept');
 

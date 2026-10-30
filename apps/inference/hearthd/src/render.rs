@@ -7,8 +7,9 @@
 //! ones; one-at-a-time mode instead closes admission, waits for active text
 //! requests and unloads every text model before an image or music job.
 //! Every job exposes progress and cancellation, the latest preview its
-//! engine drew while it runs, and hands each of its outputs over once. The
-//! uploads a job reads go as it ends.
+//! engine drew while it runs, and hands each of its outputs over once,
+//! from a file it keeps on disk until then. The uploads a job reads go as
+//! it ends.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -150,11 +151,80 @@ pub struct OutputRow {
     pub bytes: u64,
 }
 
-/// One file a job made.
+/// One file a job made, kept in the jobs folder until it is taken or the
+/// job's record goes, and its size.
 pub struct Output {
     pub name: String,
     pub media_type: &'static str,
-    pub bytes: Vec<u8>,
+    pub file: tempfile::TempPath,
+    pub bytes: u64,
+}
+
+/// The folder of every job's working files and outputs, which a run of
+/// the Server starts empty.
+fn jobs_folder() -> anyhow::Result<std::path::PathBuf> {
+    let folder = crate::paths::jobs_dir();
+    std::fs::create_dir_all(&folder)?;
+    Ok(folder)
+}
+
+/// A job's working folder, in the jobs folder, so that the files it makes
+/// move into place as outputs; it goes when it is dropped.
+pub fn scratch(prefix: &str) -> anyhow::Result<tempfile::TempDir> {
+    Ok(tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(jobs_folder()?)?)
+}
+
+/// Removes the working files and outputs an earlier run left, as the
+/// Server starts.
+pub fn clear() {
+    let folder = crate::paths::jobs_dir();
+    if let Err(e) = std::fs::remove_dir_all(&folder) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!("{}: {e}", folder.display());
+        }
+    }
+}
+
+impl Output {
+    /// A file a job made in its working folder, moved into the jobs folder
+    /// as an output.
+    pub fn kept(
+        name: impl Into<String>,
+        media_type: &'static str,
+        file: &std::path::Path,
+    ) -> anyhow::Result<Self> {
+        let bytes = std::fs::metadata(file)?.len();
+        let path =
+            jobs_folder()?.join(format!("output-{}", hex::encode(rand::random::<[u8; 8]>())));
+        std::fs::rename(file, &path)?;
+        Ok(Self {
+            name: name.into(),
+            media_type,
+            file: tempfile::TempPath::try_from_path(path)?,
+            bytes,
+        })
+    }
+
+    /// Bytes a job made, written into the jobs folder as an output.
+    pub fn written(
+        name: impl Into<String>,
+        media_type: &'static str,
+        bytes: &[u8],
+    ) -> anyhow::Result<Self> {
+        use std::io::Write as _;
+        let mut file = tempfile::Builder::new()
+            .prefix("output-")
+            .tempfile_in(jobs_folder()?)?;
+        file.write_all(bytes)?;
+        Ok(Self {
+            name: name.into(),
+            media_type,
+            file: file.into_temp_path(),
+            bytes: bytes.len() as u64,
+        })
+    }
 }
 
 /// What a job made: its files, and what it states beside them.
@@ -164,13 +234,9 @@ pub struct Made {
 }
 
 impl Made {
-    pub fn one(name: &str, media_type: &'static str, bytes: Vec<u8>) -> Self {
+    pub fn one(output: Output) -> Self {
         Self {
-            outputs: vec![Output {
-                name: name.to_owned(),
-                media_type,
-                bytes,
-            }],
+            outputs: vec![output],
             data: None,
         }
     }
@@ -214,8 +280,8 @@ pub struct Job {
     /// Taken by the worker when the job starts.
     input: Option<Input>,
     pub state: JobState,
-    /// The bytes of each output the state lists, each taken once.
-    pub outputs: Vec<Option<Vec<u8>>>,
+    /// The file of each output the state lists, each taken once.
+    pub outputs: Vec<Option<tempfile::TempPath>>,
     /// The latest preview picture while the job runs, with its media type.
     pub preview: Option<(&'static str, Vec<u8>)>,
     cancel: bool,
@@ -598,7 +664,7 @@ impl Renders {
     }
 
     /// Ends a job as completed with what it made: the state lists the outputs,
-    /// the job keeps their bytes.
+    /// the job keeps their files.
     fn complete(&self, id: &str, made: Made) {
         if let Some(job) = self.jobs.lock().unwrap().get_mut(id) {
             let rows = made
@@ -607,13 +673,13 @@ impl Renders {
                 .map(|output| OutputRow {
                     name: output.name.clone(),
                     media_type: output.media_type,
-                    bytes: output.bytes.len() as u64,
+                    bytes: output.bytes,
                 })
                 .collect();
             job.outputs = made
                 .outputs
                 .into_iter()
-                .map(|output| Some(output.bytes))
+                .map(|output| Some(output.file))
                 .collect();
             job.preview = None;
             job.state = JobState::Completed {
@@ -646,25 +712,27 @@ pub async fn output(state: &SharedState, id: String) -> anyhow::Result<Vec<u8>> 
         id,
     };
     loop {
-        {
+        let taken = {
             let mut jobs = state.renders.jobs.lock().unwrap();
             let job = jobs
                 .get_mut(&pending.id)
                 .context("the media job disappeared")?;
             match &job.state {
-                JobState::Completed { .. } => {
-                    return job
-                        .outputs
+                JobState::Completed { .. } => Some(
+                    job.outputs
                         .first_mut()
                         .and_then(Option::take)
-                        .context("the media job finished without output")
-                }
+                        .context("the media job finished without output")?,
+                ),
                 JobState::Failed { error, code } => return Err(fail(code, error.clone())),
                 JobState::Cancelled => {
                     return Err(fail("cancelled", "the media job was cancelled"))
                 }
-                _ => {}
+                _ => None,
             }
+        };
+        if let Some(file) = taken {
+            return Ok(std::fs::read(&file)?);
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
     }

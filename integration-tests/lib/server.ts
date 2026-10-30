@@ -87,11 +87,14 @@ export const engineSet = (): { engines: EngineRecord[] } =>
   JSON.parse(readFileSync(ENGINE_SET, 'utf8'));
 
 /** The models the cache holds, by the work each is there for: one of each
- *  job kind, and `edit`, an image model that reads reference pictures. */
+ *  job kind, `edit`, an image model that reads reference pictures, and
+ *  `short-transcription`, a transcription model that hears at most 30 s at
+ *  once, so the Server hears a longer recording in parts. */
 const MODEL_KINDS = [
   'chat',
   'embedding',
   'transcription',
+  'short-transcription',
   'diarization',
   'separation',
   'upscale',

@@ -3,8 +3,10 @@
  * uploads: one states its media type and its size, one the disk cannot
  * hold is refused before any of it is kept, a render request names only
  * an upload of its own that no job has taken, the job takes it and it goes
- * when the job ends, and every upload goes as the Server starts again; the
- * OpenAI transcription route keeps its own 25 MiB. Then whole recordings
+ * when the job ends, a request refused once it took its uploads removes
+ * them, the requester deletes one no job has taken, and every upload goes
+ * as the Server starts again; the OpenAI transcription route keeps its own
+ * 25 MiB. Then whole recordings
  * past that size in one job: a quarter hour of speech transcribed to its
  * last words and diarized to its end, and a three-minute stereo song
  * separated into stems as long as the song. Last, the platform's job path:
@@ -177,6 +179,12 @@ describe('uploads', () => {
       code: 'invalid_request',
       message: `upload ${audio.upload} is the input of another job`,
     });
+    const held = await server.raw('DELETE', `/control/uploads/${audio.upload}`);
+    assert.equal(held.status, 400);
+    assert.deepEqual(errorOf(held), {
+      code: 'invalid_request',
+      message: `upload ${audio.upload} is the input of a job`,
+    });
 
     const end = await server.ended(jobId);
     if (!refusedForMemory(t, end)) assert.equal(end.state, 'completed', JSON.stringify(end));
@@ -191,6 +199,42 @@ describe('uploads', () => {
       code: 'invalid_request',
       message: `no upload ${audio.upload}`,
     });
+  });
+
+  test('a request refused for an input that does not fit keeps its uploads, one refused after it took them removes them, and the requester deletes an upload no job has taken', async () => {
+    const audio = await server.upload('audio/wav', wav(tones(1, 16000), 16000));
+    const unfit = await transcription({ audio, tempo: 1 });
+    assert.equal(unfit.status, 400, unfit.text);
+    assert.ok(
+      (await server.uploadFiles()).includes(fileOf(audio.upload)),
+      'an input that does not fit leaves its upload',
+    );
+    const removed = await server.raw('DELETE', `/control/uploads/${audio.upload}`);
+    assert.equal(removed.status, 204, removed.text);
+    assert.equal(
+      (await server.uploadFiles()).includes(fileOf(audio.upload)),
+      false,
+      'the deleted upload is gone',
+    );
+    const again = await server.raw('DELETE', `/control/uploads/${audio.upload}`);
+    assert.equal(again.status, 400);
+    assert.deepEqual(errorOf(again), {
+      code: 'invalid_request',
+      message: `no upload ${audio.upload}`,
+    });
+
+    const twoChannels = await server.upload('audio/wav', wav(stereo(tones(1, 16000)), 16000, 2));
+    const refused = await transcription({ audio: twoChannels });
+    assert.equal(refused.status, 400);
+    assert.deepEqual(errorOf(refused), {
+      code: 'invalid_request',
+      message: 'upload a mono, 16-bit PCM WAV file',
+    });
+    assert.equal(
+      (await server.uploadFiles()).includes(fileOf(twoChannels.upload)),
+      false,
+      'the refused request removed its upload',
+    );
   });
 
   test('the OpenAI transcription route keeps its own 25 MiB', async () => {

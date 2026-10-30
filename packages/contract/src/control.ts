@@ -191,12 +191,14 @@ export interface RenderUpload {
 
 /** `POST /control/uploads`: one file a render request will name, its bytes
  *  the body, streamed, `Content-Type` its media type and `Content-Length`
- *  its size, which the Server's free disk must hold before it keeps any.
- *  An upload is its requester's alone. The job a render request queues
- *  takes the uploads it names, and they go when that job ends; a render
- *  request the Server refuses removes the uploads of the requester's it
- *  names that no job reads; an upload no request names goes an hour after
- *  it arrived, and every upload goes as the Server starts. */
+ *  its size, which the Server's free disk must hold before it keeps any;
+ *  an upload that sends nothing for 60 s is refused. An upload is its
+ *  requester's alone. The job a render request queues takes the uploads
+ *  it names, and they go when that job ends; a render request whose input
+ *  fits its model but which the Server refuses removes the uploads it
+ *  names. `DELETE /control/uploads/{id}` removes an upload of the
+ *  requester's that no job has taken, which otherwise goes an hour after
+ *  it arrived; every upload goes as the Server starts. */
 export interface UploadAccepted {
   upload: string;
   /** The bytes the Server holds. */

@@ -6,14 +6,16 @@
 //! place, and commits the row and the first reference in one transaction
 //! before it answers. Bytes that arrive in parts, such as an upload's, go
 //! to the partial file as they come, hashed on the way, once the room for
-//! the length their sender states is there. Cleanup runs at boot and after
+//! the length their sender states is there, counted in flight while they
+//! come, so uploads at once share the room. Cleanup runs at boot and after
 //! every release, serialised with publication. Missing bytes for a
 //! referenced asset are a storage error, never grounds for a sweep.
 
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 use contract::asset::{Asset, AssetOwner, AssetOwnerKind, AssetReference};
@@ -84,6 +86,26 @@ pub struct AssetStore {
     dir: PathBuf,
     /// Publication and cleanup, one after another; absent once closed.
     db: Mutex<Option<Connection>>,
+    /// The assets arriving now, always taken before `db` where both are.
+    flight: Arc<Mutex<InFlight>>,
+}
+
+/// The assets arriving now: the bytes still to come of all of them, which
+/// the free disk does not show yet, and the bytes each owner's arriving
+/// assets will hold, which its share does not count yet.
+#[derive(Default)]
+struct InFlight {
+    left: u64,
+    owners: HashMap<(&'static str, String), u64>,
+}
+
+fn lock_flight(flight: &Mutex<InFlight>) -> MutexGuard<'_, InFlight> {
+    flight.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// An owner as the bytes in flight are counted by.
+fn key_of(owner: &AssetOwner) -> (&'static str, String) {
+    (owner.kind.as_str(), owner.id.clone())
 }
 
 impl AssetStore {
@@ -112,6 +134,7 @@ impl AssetStore {
         Ok(AssetStore {
             dir: data_root.join("assets"),
             db: Mutex::new(Some(db)),
+            flight: Arc::default(),
         })
     }
 
@@ -177,9 +200,10 @@ impl AssetStore {
         owner: &AssetOwner,
         name: Option<&str>,
     ) -> Result<Asset> {
+        let flight = lock_flight(&self.flight);
         self.with_db(|db| {
             let id = id_of(data);
-            let known = self.admit(db, &id, data.len() as u64, owner)?;
+            let known = self.admit(db, &flight, &id, data.len() as u64, owner, false)?;
             if !known {
                 let partial = self.dir.join(".partial").join(random_hex(8));
                 let mut file = File::create(&partial)?;
@@ -203,6 +227,7 @@ impl AssetStore {
         owner: &AssetOwner,
         name: Option<&str>,
     ) -> Result<Asset> {
+        let flight = lock_flight(&self.flight);
         let published = self.with_db(|db| {
             let mut hash = Sha256::new();
             let mut read = File::open(file)?;
@@ -218,7 +243,7 @@ impl AssetStore {
             }
             drop(read);
             let id = hex(&hash.finalize());
-            let known = self.admit(db, &id, size, owner)?;
+            let known = self.admit(db, &flight, &id, size, owner, true)?;
             if !known {
                 fs::OpenOptions::new().write(true).open(file)?.sync_all()?;
                 fs::create_dir_all(self.dir.join(&id[..2]))?;
@@ -226,6 +251,7 @@ impl AssetStore {
             }
             refer(db, &id, size, media_type, owner, name, known)
         });
+        drop(flight);
         if file.exists() {
             let _ = fs::remove_file(file);
         }
@@ -236,35 +262,56 @@ impl AssetStore {
     /// name, refused as a publication is when the owner would hold more
     /// than its share.
     pub fn share(&self, id: &str, owner: &AssetOwner, name: Option<&str>) -> Result<Asset> {
+        let flight = lock_flight(&self.flight);
         self.with_db(|db| {
             let Some(held) = asset(db, id)? else {
                 return Err(Error::Message(format!("there is no asset {id}")));
             };
-            self.admit(db, id, held.bytes, owner)?;
+            self.admit(db, &flight, id, held.bytes, owner, false)?;
             refer(db, id, held.bytes, &held.media_type, owner, name, true)
         })
     }
 
     /// Whether bytes of `size` with this id may be published for an owner:
-    /// refused when the volume would fall under its floor or the owner
-    /// would hold more than its share; answers whether the store holds
-    /// them already.
-    fn admit(&self, db: &Connection, id: &str, size: u64, owner: &AssetOwner) -> Result<bool> {
+    /// refused when bytes not on the volume yet would take it under its
+    /// floor, or the owner would hold more than its share; answers whether
+    /// the store holds them already. `written` says the bytes lie on the
+    /// volume already.
+    fn admit(
+        &self,
+        db: &Connection,
+        flight: &InFlight,
+        id: &str,
+        size: u64,
+        owner: &AssetOwner,
+        written: bool,
+    ) -> Result<bool> {
         let known = asset(db, id)?.is_some();
         let counted = if known && held(db, id, owner)? {
             0
         } else {
             size
         };
-        self.fits(db, if known { 0 } else { size }, counted, owner)?;
+        let new = if known || written { 0 } else { size };
+        self.fits(db, flight, new, counted, owner)?;
         Ok(known)
     }
 
     /// Refuses in words `new` bytes the volume would not hold above its
-    /// floor, or `counted` more bytes of the owner's past its share of the
-    /// room the assets have.
-    fn fits(&self, db: &Connection, new: u64, counted: u64, owner: &AssetOwner) -> Result<()> {
-        let free = free_bytes(&self.dir).saturating_sub(STORAGE_FLOOR_BYTES);
+    /// floor beside the bytes still to arrive, or `counted` more bytes of
+    /// the owner's, beside its assets arriving, past its share of the room
+    /// the assets have.
+    fn fits(
+        &self,
+        db: &Connection,
+        flight: &InFlight,
+        new: u64,
+        counted: u64,
+        owner: &AssetOwner,
+    ) -> Result<()> {
+        let free = free_bytes(&self.dir)
+            .saturating_sub(STORAGE_FLOOR_BYTES)
+            .saturating_sub(flight.left);
         if new > free {
             return Err(Error::Message(format!(
                 "the disk has room for {} MB more",
@@ -272,7 +319,8 @@ impl AssetStore {
             )));
         }
         let share = total_bytes(db)?.saturating_add(free) / OWNER_SHARE;
-        if owner_bytes(db, owner)? + counted > share {
+        let arriving = flight.owners.get(&key_of(owner)).copied().unwrap_or(0);
+        if owner_bytes(db, owner)? + arriving + counted > share {
             return Err(Error::Message(format!(
                 "the {}'s assets would take more than {} MB, a quarter of the room the disk leaves them",
                 owner.kind.as_str(),
@@ -286,14 +334,21 @@ impl AssetStore {
     /// parts; refused in words, before any of them, where the volume or
     /// the owner's share has no room for them.
     pub fn arrive(&self, size: u64, owner: &AssetOwner) -> Result<Arriving> {
-        self.with_db(|db| self.fits(db, size, size, owner))?;
+        let mut flight = lock_flight(&self.flight);
+        self.with_db(|db| self.fits(db, &flight, size, size, owner))?;
         let path = self.dir.join(".partial").join(random_hex(8));
+        let file = File::create(&path)?;
+        flight.left += size;
+        *flight.owners.entry(key_of(owner)).or_default() += size;
         Ok(Arriving {
-            file: Some(File::create(&path)?),
+            file: Some(file),
             path,
             hash: Sha256::new(),
             length: size,
             left: size,
+            flight: self.flight.clone(),
+            owner: key_of(owner),
+            counted: true,
         })
     }
 
@@ -317,8 +372,12 @@ impl AssetStore {
             file.sync_all()?;
         }
         let id = hex(&std::mem::take(&mut arrived.hash).finalize());
+        // Its bytes lie on the volume now, and its owner's share counts
+        // them from here as an asset of the owner's.
+        arrived.uncount();
+        let flight = lock_flight(&self.flight);
         self.with_db(|db| {
-            let known = self.admit(db, &id, arrived.length, owner)?;
+            let known = self.admit(db, &flight, &id, arrived.length, owner, true)?;
             if !known {
                 fs::create_dir_all(self.dir.join(&id[..2]))?;
                 fs::rename(&arrived.path, self.path(&id))?;
@@ -396,13 +455,18 @@ impl AssetStore {
 
 /// A new asset's bytes as they arrive: a partial file on the store's
 /// volume, the hash of what came, and the length its sender stated, which
-/// the bytes may not pass. The file goes with it unless it is published.
+/// the bytes may not pass and which the store counts in flight. The file
+/// and the count go with it unless it is published.
 pub struct Arriving {
     file: Option<File>,
     path: PathBuf,
     hash: Sha256,
     length: u64,
     left: u64,
+    flight: Arc<Mutex<InFlight>>,
+    owner: (&'static str, String),
+    /// Whether the store still counts it in flight.
+    counted: bool,
 }
 
 impl Arriving {
@@ -422,12 +486,31 @@ impl Arriving {
         file.write_all(bytes)?;
         self.hash.update(bytes);
         self.left -= count;
+        if self.counted {
+            lock_flight(&self.flight).left -= count;
+        }
         Ok(())
+    }
+
+    /// Takes it off the bytes in flight.
+    fn uncount(&mut self) {
+        if !std::mem::take(&mut self.counted) {
+            return;
+        }
+        let mut flight = lock_flight(&self.flight);
+        flight.left -= self.left;
+        if let Some(held) = flight.owners.get_mut(&self.owner) {
+            *held -= self.length;
+            if *held == 0 {
+                flight.owners.remove(&self.owner);
+            }
+        }
     }
 }
 
 impl Drop for Arriving {
     fn drop(&mut self) {
+        self.uncount();
         self.file = None;
         let _ = remove_if_present(&self.path);
     }

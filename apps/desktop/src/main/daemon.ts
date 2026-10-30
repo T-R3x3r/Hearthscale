@@ -9,11 +9,12 @@
  * through this process, so the token never reaches a renderer.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { openAsBlob } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Entry } from '@napi-rs/keyring';
-import type { WebContents } from 'electron';
+import type { MessagePortMain, WebContents } from 'electron';
 import {
   PLATFORM_API,
   PLATFORM_NAMES,
@@ -56,6 +57,16 @@ export type StreamOpened =
 
 /** One frame of a streamed answer relayed from the main process. */
 export type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
+
+/** What the main process asks of the page over an upload's port: its next
+ *  part; the platform's answer; or, where the platform refused the
+ *  window's attachment, its answer and the word to send the upload once
+ *  more on the fresh attachment. */
+export type UploadAsk = { next: true } | { answer: Answer } | { retry: Answer };
+
+/** What the page sends over an upload's port: a part, the end, or what
+ *  stopped it reading its bytes. */
+export type UploadPart = { chunk: Uint8Array } | { done: true } | { error: string };
 
 /** The window's attachment, on the daemon at `url`. */
 interface WindowAttachment {
@@ -155,9 +166,10 @@ export class Daemon {
         this.openStream(event.sender, id, method, path, body),
     );
     hear('hs:platform:stream-abort', (_event, id: string) => this.streams.get(id)?.abort());
-    answer('hs:platform:upload', (_event, path: string, bytes: Uint8Array, mediaType: string) =>
-      this.upload(path, bytes, mediaType),
-    );
+    hear('hs:platform:upload', (event, head: { path: string; mediaType: string; size: number }) => {
+      const [port] = event.ports;
+      if (port) void this.uploadOver(port, head.path, head.mediaType, head.size);
+    });
     answer('hs:platform:upload-file', (_event, path: string, session: string) =>
       this.uploadFile(path, session),
     );
@@ -370,13 +382,16 @@ export class Daemon {
   /** One call on the window's attachment. An `unauthorized` answer means
    *  the daemon restarted behind this process, the attachment's grace ran
    *  out or the quit detached it: the window registers again and the call
-   *  is made once more, unless the quit is detaching the window. */
+   *  is made once more, unless the quit is detaching the window. A raw
+   *  body is the request's bytes: a Blob, sent again on the fresh
+   *  attachment, or a stream of `size` bytes, which cannot be, so its
+   *  `unauthorized` answer is the caller's to act on. */
   private async authorized(
     method: string,
     path: string,
     body: unknown,
     signal?: AbortSignal,
-    raw?: { bytes: Uint8Array; mediaType: string },
+    raw?: { body: Blob | ReadableStream<Uint8Array>; mediaType: string; size: number },
   ): Promise<Response> {
     const held = this.window;
     const token = held?.attachment?.token ?? null;
@@ -395,15 +410,13 @@ export class Daemon {
         headers: {
           authorization: `Bearer ${token}`,
           ...(raw
-            ? { 'content-type': raw.mediaType }
+            ? { 'content-type': raw.mediaType, 'content-length': String(raw.size) }
             : body !== undefined && { 'content-type': 'application/json' }),
         },
         ...(raw
           ? {
-              body: raw.bytes.buffer.slice(
-                raw.bytes.byteOffset,
-                raw.bytes.byteOffset + raw.bytes.byteLength,
-              ) as ArrayBuffer,
+              body: raw.body,
+              ...(raw.body instanceof ReadableStream && { duplex: 'half' as const }),
             }
           : body !== undefined && { body: JSON.stringify(body) }),
         ...(signal && { signal }),
@@ -425,16 +438,52 @@ export class Daemon {
       });
     const first = await call(token);
     if (first.status !== 401) return first;
+    if (raw?.body instanceof ReadableStream) {
+      await this.attach(held, url);
+      return first;
+    }
     await first.body?.cancel();
     return call((await this.attach(held, url)).token);
   }
 
-  /** One upload on the window's attachment: the bytes are the body. */
-  private upload(path: string, bytes: Uint8Array, mediaType: string): Promise<Answer> {
-    return answerOf(this.authorized('POST', path, undefined, undefined, { bytes, mediaType }));
+  /** One upload whose bytes the window's page streams over a port, a part
+   *  each time this side asks for one, so a body of any size passes
+   *  without being held whole. A refused attachment asks the page to send
+   *  the upload once more, on the fresh one. */
+  private async uploadOver(
+    port: MessagePortMain,
+    path: string,
+    mediaType: string,
+    size: number,
+  ): Promise<void> {
+    const waiting: ((part: UploadPart) => void)[] = [];
+    port.on('message', ({ data }) => waiting.shift()?.(data as UploadPart));
+    port.start();
+    const ask = (message: UploadAsk) => port.postMessage(message);
+    const body = new ReadableStream<Uint8Array>({
+      pull: async (controller) => {
+        const part = await new Promise<UploadPart>((resolve) => {
+          waiting.push(resolve);
+          ask({ next: true });
+        });
+        if ('chunk' in part) controller.enqueue(part.chunk);
+        else if ('done' in part) controller.close();
+        else controller.error(new Error(part.error));
+      },
+    });
+    let answered: Answer;
+    try {
+      const sent = this.authorized('POST', path, undefined, undefined, { body, mediaType, size });
+      answered = await answerOf(sent);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      answered = { status: 503, body: { error: 'unavailable', message }, text: '' };
+    }
+    ask(answered.status === 401 ? { retry: answered } : { answer: answered });
+    port.close();
   }
 
-  /** A picture or a sound the person picked, read here and uploaded into
+  /** A picture or a sound the person picked, streamed from its file into
    *  a session on the window's attachment, so its bytes never pass through
    *  a renderer. Any other file goes to a session as a path. */
   private async uploadFile(path: string, session: string) {
@@ -447,9 +496,15 @@ export class Daemon {
         text: '',
       };
     }
-    const bytes = new Uint8Array(await readFile(path));
+    const file = await openAsBlob(path, { type });
     const target = `/assets?session=${encodeURIComponent(session)}&name=${encodeURIComponent(name)}`;
-    return this.upload(target, bytes, type);
+    return answerOf(
+      this.authorized('POST', target, undefined, undefined, {
+        body: file,
+        mediaType: type,
+        size: file.size,
+      }),
+    );
   }
 
   /** The bytes of an asset as the daemon sent them, read on the window's

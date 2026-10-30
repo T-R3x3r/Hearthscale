@@ -12,7 +12,7 @@
  * - `cache.json`: the model of each kind, the two whisper.cpp builds, the
  *   release sources, and the engine set and catalogue it was filled for.
  *
- * It reads GitHub and Hugging Face and downloads about 10.4 GB on its first
+ * It reads GitHub and Hugging Face and downloads about 10.5 GB on its first
  * run; a later run downloads only what the engine set, the catalogue or
  * the models below moved. No other Server may run on this computer
  * meanwhile.
@@ -47,7 +47,8 @@ import type { CatalogModel, HealthStatus } from '../packages/contract/src/index.
  *  are the smallest the Server runs: the 4-bit GGUF of Stable Diffusion 1.5
  *  and the catalogue's Stable Audio 3 Small. The edit model is the
  *  smallest that follows reference pictures: FLUX.2 klein 4B in 4 bits,
- *  with Qwen3 4B as its text encoder and the FLUX.2 VAE, about 5.3 GB. */
+ *  with Qwen3 4B as its text encoder and the FLUX.2 VAE, about 5.3 GB. The
+ *  short transcription model is Whisper tiny.en for sherpa-onnx, in 8 bits. */
 const MODELS: {
   kind: ModelKind;
   catalogue?: string;
@@ -57,6 +58,10 @@ const MODELS: {
   { kind: 'chat', catalogue: 'hearthscale/qwen3-0.6b' },
   { kind: 'embedding', catalogue: 'qwen/qwen3-embedding-0.6b' },
   { kind: 'transcription', hf: { repo: 'ggerganov/whisper.cpp', file: 'ggml-tiny.en.bin' } },
+  {
+    kind: 'short-transcription',
+    hf: { repo: 'csukuangfj/sherpa-onnx-whisper-tiny.en', file: 'tiny.en-encoder.int8.onnx' },
+  },
   { kind: 'diarization', catalogue: 'nvidia/sortformer-4spk-v2' },
   { kind: 'separation', catalogue: 'audio-cpp/htdemucs' },
   { kind: 'upscale', catalogue: 'comfy-org/real-esrgan-x4plus' },

@@ -88,16 +88,18 @@ A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`
 
 ### Send a file {#uploads}
 
-Send each file a job reads to `POST /control/uploads` before the job. Put the file's bytes in the body, its media type in `Content-Type` and its size in `Content-Length`. The response is `{ "upload": "<id>", "bytes": <size> }`. A file can be any size. The Server checks its free disk against `Content-Length` before it keeps any of the file, and refuses a file it has no room for with 507 `disk_full`.
+Send each file a job reads to `POST /control/uploads` before the job. Put the file's bytes in the body, its media type in `Content-Type` and its size in `Content-Length`. The response is `{ "upload": "<id>", "bytes": <size> }`. A file can be any size. The Server checks its free disk against `Content-Length` before it keeps any of the file, and refuses a file it has no room for with 507 `disk_full`. An upload that sends nothing for 60 seconds is refused.
 
-An upload is yours alone: a job that another computer sends cannot name it. The job that names an upload takes it, and the Server deletes the file when the job ends, so send the file again for another job. The Server deletes an upload that no job names an hour after it arrives, and deletes every upload when it starts.
+An upload is yours alone: a job that another computer sends cannot name it. The job that names an upload takes it, and the Server deletes the file when the job ends, so send the file again for another job. A job request the Server refuses deletes the uploads it named, once its input fits the model. To delete an upload no job has taken, send `DELETE /control/uploads/{id}`. The Server also deletes such an upload an hour after it arrives, and deletes every upload when it starts.
+
+A picture in a job's input is a PNG or a JPEG of at most 8192 pixels on each side. The job's outputs stay on the Server's disk until you read them.
 
 ### Long recordings {#long}
 
 A recording can be any length. The engine hears it whole where it can, and otherwise the Server cuts it into parts:
 
 - whisper.cpp hears the whole recording.
-- A sherpa-onnx Whisper model hears at most 29.5 seconds at a time. The Server cuts the recording into parts of at most 29 seconds, each at the quietest moment of its last 10 seconds. Where that moment is not silent, the next part repeats the last second, and words heard twice are kept once. One run of the model hears up to an hour of parts.
+- A sherpa-onnx Whisper model hears at most 29.5 seconds at a time. The Server cuts the recording into parts of at most 29 seconds, each at the quietest moment of its last 10 seconds. Where that moment is louder than -45 dBFS and more than 6 dB louder than the quietest 20 ms of those 10 seconds, the next part repeats the last second, and words heard twice are kept once. One run of the model hears up to an hour of parts.
 - NeMo-Speech.cpp hears a recording of up to 512 MiB whole, about 4.6 hours at 16 kHz, and cuts it itself where its model holds less. The Server cuts a longer recording into parts of that size, at pauses.
 - Sortformer diarization hears the whole recording and keeps each speaker's number across it.
 - audio.cpp separation cuts the recording itself into overlapping stretches its model holds.

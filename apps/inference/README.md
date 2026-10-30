@@ -236,14 +236,19 @@ RAM nor page file, so a job is weighed on two figures: what it touches
 against the memory free, and what it commits against what the system can
 still commit. `job.rs` reads each job's process every 100 ms: on Windows
 its working set, its commit (graphics memory included) and its graphics
-cards' own (dedicated) memory, and at its end the system's own peaks of
-the first two; on Linux its resident memory, and the kernel's peak on
-every 25 ms pass, since a zombie's status names no memory; on a Mac
-nothing. The working set and the resident memory hold the buffers a
-runtime shares with its graphics card once, so the card's shared usage is
-not added: a stable-diffusion.cpp job with 4.3 GB of weights in Vulkan
-host memory shows that 4.3 GB as shared usage and inside a 4.4 GB working
-set. The measurement record keeps what the latest job of
+memory, and at its end the system's own peaks of the first two; on Linux
+its resident memory, and the kernel's peak on every 25 ms pass, since a
+zombie's status names no memory; on a Mac nothing. Each byte counts once
+(`probe::Watch`). A card of its own counts its dedicated usage as graphics
+memory; its shared usage holds the buffers the runtime pins for it, which
+the working set holds too (a stable-diffusion.cpp job with 4.3 GB of
+weights in Vulkan host memory shows 4.3 GB of shared usage inside a
+4.4 GB working set), and what the driver moves to system memory from a
+full card, which it does not, so the system memory a job held is the
+larger of its working set and that shared usage. An integrated adapter's
+memory, dedicated and shared, lies outside the working set and counts as
+the graphics memory of a unified device, which the broker counts in
+system memory. The measurement record keeps what the latest job of
 each request size held, by build, model and whether an image was drawn in
 tiles. The plan for a request is what a job of that size held; between
 two sizes, for an image the line through them and otherwise what the
@@ -253,15 +258,18 @@ grows by the build's other models' steepest growth, and not at all where
 none shows: one job cannot show which part of what it held grows with its
 request. A model with no measured job on its build takes the most its
 jobs held on the family's other builds, else its weights and the most the
-build's other models held beyond theirs; a build's first job plans its
-weights and the bytes the build's files hold on disk in system memory, its
-weights on the graphics device too where it computes there, and commits
-what it holds. A runtime reads its weights through system memory, and one
-given less of the device than its weights and its work keeps them there
-(stable-diffusion.cpp's `--auto-fit` keeps every part whose weights and
-work reserve do not fit in system memory and moves it in as it computes),
-so a first job's system memory is its weights whatever the device gives
-(`Need::weights_in_host`). Where the whole picture does not get the
+build's other models held beyond theirs. A build's first job plans, where
+it computes on a graphics device, its main weights there
+(`library::main_mib`: the `weights`, `shard` or `diffusion_model` files)
+and its other files with the build's in system memory, and what the
+device does not give of the main weights goes to system memory too:
+stable-diffusion.cpp's `--auto-fit` keeps the encoders and the VAE in
+system memory even where the budget holds every weight, since each part
+it places on the card needs its work reserve beside it. Such a first plan
+that the broker would refuse is weighed again with all the weights on the
+device, and refused only where that does not fit either, so no model is
+refused for good before a job of it has been measured. Where the whole
+picture does not get the
 graphics memory it needs now, the plan draws it in tiles; past that the
 job is refused before its process starts, in the words of a language
 model's load. While a job runs within its plan it runs on. Past its plan,
@@ -411,9 +419,12 @@ the interactive jobs, which the OpenAI routes and a request that says so
 make, run before the batch. A job's files arrive before it as uploads
 (`uploads.rs`): streamed bodies of `/control/uploads`, each its
 requester's, kept once the free disk holds the length they state, and
-removed when the job that took them ends or an hour after they came. A
-recording of any length is heard whole where its engine holds it, else in
-parts `audio.rs` cuts at pauses. A media job, like a plan, is its requester's:
+removed when the job that took them ends, when the request that named
+them is refused, on the requester's `DELETE`, or an hour after they came.
+A job reads its pictures and recordings from those files, and keeps its
+outputs as files under `jobs/` until they are taken. A recording of any
+length is heard whole where its engine holds it, else in parts
+`audio.rs` cuts at pauses. A media job, like a plan, is its requester's:
 `/control/renders` and the `render/progress` frame show a job only to the
 peer, or to loopback, that asked for it, a revoked peer's jobs are
 cancelled, and `/local/renders` lists and cancels every job for the

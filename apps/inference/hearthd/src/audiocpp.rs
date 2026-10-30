@@ -2,8 +2,8 @@
 //! GGUF header states: the family that loads it, the tasks it runs, the
 //! options a request may set, and the packages of files it comes in. The
 //! music and separation adapters' inputs are refined from those options,
-//! and each job runs one `audiocpp_cli` process, whose WAV files are read
-//! from the job's own folder.
+//! and each job runs one `audiocpp_cli` process, whose WAV files are kept
+//! from the job's own folder as its outputs.
 
 use std::path::{Path, PathBuf};
 
@@ -760,9 +760,7 @@ pub async fn run(
     let state = state.clone();
     let id = id.to_owned();
     tokio::task::spawn_blocking(move || {
-        let folder = tempfile::Builder::new()
-            .prefix("hearthscale-audio-")
-            .tempdir()?;
+        let folder = crate::render::scratch("hearthscale-audio-")?;
         let written = folder.path().join("out");
         std::fs::create_dir(&written)?;
         // The request goes in a request file, which carries text of any
@@ -826,24 +824,13 @@ pub async fn run(
                 ),
             ));
         }
-        let read = |path: &Path| std::fs::read(path).context("reading the audio audio.cpp wrote");
         let outputs = match request.kind {
-            Kind::Separation => stems(&label, &files, &request.stems, read)?,
-            _ if files.len() == 1 => vec![Output {
-                name: "music.wav".into(),
-                media_type: "audio/wav",
-                bytes: read(&files[0])?,
-            }],
+            Kind::Separation => stems(&label, &files, &request.stems)?,
+            _ if files.len() == 1 => vec![Output::kept("music.wav", "audio/wav", &files[0])?],
             _ => files
                 .iter()
                 .enumerate()
-                .map(|(n, path)| {
-                    Ok(Output {
-                        name: format!("music-{}.wav", n + 1),
-                        media_type: "audio/wav",
-                        bytes: read(path)?,
-                    })
-                })
+                .map(|(n, path)| Output::kept(format!("music-{}.wav", n + 1), "audio/wav", path))
                 .collect::<Result<Vec<_>>>()?,
         };
         Ok((
@@ -889,12 +876,7 @@ fn written_audio(folder: &Path) -> Result<Vec<PathBuf>> {
 /// The stems a separation keeps, each named by its file: the ones asked
 /// for in that order, or every one the model wrote. A stem asked for that
 /// the model does not write fails the job, naming the ones it does.
-fn stems(
-    label: &str,
-    files: &[PathBuf],
-    wanted: &[String],
-    read: impl Fn(&Path) -> Result<Vec<u8>>,
-) -> Result<Vec<Output>> {
+fn stems(label: &str, files: &[PathBuf], wanted: &[String]) -> Result<Vec<Output>> {
     let stem = |path: &PathBuf| {
         path.file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
@@ -917,12 +899,6 @@ fn stems(
         kept
     };
     kept.into_iter()
-        .map(|path| {
-            Ok(Output {
-                name: format!("{}.wav", stem(path)),
-                media_type: "audio/wav",
-                bytes: read(path)?,
-            })
-        })
+        .map(|path| Output::kept(format!("{}.wav", stem(path)), "audio/wav", path))
         .collect()
 }

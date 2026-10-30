@@ -35,6 +35,7 @@ const JOBS: Record<ModelKind, string[]> = {
   chat: [],
   embedding: [],
   transcription: ['transcription'],
+  'short-transcription': ['transcription'],
   diarization: ['diarization'],
   separation: ['separation'],
   upscale: ['upscale'],
@@ -45,7 +46,10 @@ const JOBS: Record<ModelKind, string[]> = {
 };
 
 /** The role of each cached model's row, where it is not its kind. */
-const ROLES: Partial<Record<ModelKind, string>> = { edit: 'image' };
+const ROLES: Partial<Record<ModelKind, string>> = {
+  'short-transcription': 'transcription',
+  edit: 'image',
+};
 
 interface Host {
   endpointId: string;

@@ -2231,6 +2231,7 @@ impl AppState {
             build_mib,
             model: &model.id,
             weights_mib: library::files_mib(model),
+            main_mib: library::main_mib(model),
             weights_of: &weights_of,
             device: device.as_deref(),
         };

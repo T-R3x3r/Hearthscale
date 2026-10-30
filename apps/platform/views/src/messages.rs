@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use authority::http::{fault, refused, upload_asset};
+use authority::http::{fault, media_type_of, refused, upload_asset};
 use authority::principals::Caller;
 use axum::Extension;
 use axum::Json;
@@ -269,7 +269,22 @@ pub(crate) async fn upload(
     let Some(name) = query.get("name").cloned() else {
         return refused(ErrorCode::Invalid, "an upload names its file in name");
     };
-    match upload_asset(&views.assets, &headers, body, owner_of(&view), Some(name)).await {
+    let Some(media_type) = media_type_of(&headers) else {
+        return refused(
+            ErrorCode::Invalid,
+            "an upload names its media type in Content-Type",
+        );
+    };
+    match upload_asset(
+        &views.assets,
+        media_type,
+        &headers,
+        body,
+        owner_of(&view),
+        Some(name),
+    )
+    .await
+    {
         Ok(asset) => (StatusCode::CREATED, Json(json!({ "asset": asset.id }))).into_response(),
         Err(no) => no.into_response(),
     }

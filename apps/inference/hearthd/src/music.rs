@@ -11,7 +11,7 @@ use crate::{
     adapters::{object, typed, Published},
     fail::fail,
     library::ModelRecord,
-    render::{Input, Job, Made, Priority},
+    render::{Input, Job, Made, Output, Priority},
     state::SharedState,
 };
 
@@ -316,5 +316,8 @@ pub async fn generate(
         )
     })
     .await??;
-    Ok((Made::one("music.wav", "audio/wav", wav), peak))
+    Ok((
+        Made::one(Output::written("music.wav", "audio/wav", &wav)?),
+        peak,
+    ))
 }

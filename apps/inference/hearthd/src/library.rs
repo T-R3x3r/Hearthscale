@@ -182,14 +182,36 @@ pub fn present(record: &ModelRecord) -> bool {
             .all(|f| file_path(&record.id, f).exists())
 }
 
+/// Whether a file holds a model's main weights: the weights file, a shard
+/// of a shard set, or the diffusion model an image runtime loads beside
+/// its encoders.
+fn main_part(file: &ModelFile) -> bool {
+    matches!(file.part.as_str(), "weights" | "shard" | "diffusion_model")
+}
+
 /// The weights file: the first shard of a shard set, or the one `weights`
 /// part.
 pub fn weights_path(record: &ModelRecord) -> Option<PathBuf> {
     record
         .files
         .iter()
-        .find(|f| matches!(f.part.as_str(), "weights" | "shard" | "diffusion_model"))
+        .find(|f| main_part(f))
         .map(|f| file_path(&record.id, f))
+}
+
+/// The main weights a runtime computes with, in MiB; every file of a
+/// model that names no main part, as a pipeline of components does.
+pub fn main_mib(record: &ModelRecord) -> u64 {
+    if !record.files.iter().any(main_part) {
+        return files_mib(record);
+    }
+    record
+        .files
+        .iter()
+        .filter(|file| main_part(file))
+        .map(|file| file.size_bytes)
+        .sum::<u64>()
+        / (1024 * 1024)
 }
 
 /// The weights a load reads from disk, in MiB: the weights file or every

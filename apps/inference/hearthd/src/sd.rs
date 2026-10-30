@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -44,7 +44,8 @@ pub fn input(model: &ModelRecord, published: &Published) -> Option<Value> {
     if model.role != "image" || model.engine != ENGINE {
         return None;
     }
-    let side = json!({ "type": "integer", "minimum": 64, "maximum": 8192, "multipleOf": 64 });
+    let side =
+        json!({ "type": "integer", "minimum": 64, "maximum": LARGEST_SIDE, "multipleOf": 64 });
     let mut properties = Map::new();
     properties.insert(
         "prompt".into(),
@@ -316,7 +317,7 @@ pub fn upscale_queue<'a>(
     Box::pin(async move {
         let job: UpscaleJob = typed(input)?;
         let picture = Picture::of(&job.image)?;
-        let (width, height) = picture.size()?;
+        let (width, height) = (picture.width, picture.height);
         let _plan = state.residency.lock().await;
         let model = state
             .model(model_id)
@@ -361,9 +362,7 @@ pub fn upscale(
     cancelled: impl Fn() -> bool,
     mut on_progress: impl FnMut(f64) + Send,
 ) -> Result<(Made, Peak)> {
-    let folder = tempfile::Builder::new()
-        .prefix("hearthscale-upscale-")
-        .tempdir()?;
+    let folder = crate::render::scratch("hearthscale-upscale-")?;
     let output = folder.path().join("image.png");
     let mut command = std::process::Command::new(exe);
     command
@@ -371,7 +370,7 @@ pub fn upscale(
         .args(["-M", "upscale", "--upscale-model"])
         .arg(weights)
         .arg("-i")
-        .arg(upscale.picture.write(folder.path(), "input")?)
+        .arg(&upscale.picture.path)
         .arg("-o")
         .arg(&output);
     let finished = crate::job::run(ENGINE, command, None, ceiling, cancelled, |line| {
@@ -379,7 +378,7 @@ pub fn upscale(
             on_progress(f64::from(done.min(total)) / f64::from(total));
         }
     })?;
-    let png = std::fs::read(&output).map_err(|e| {
+    let picture = Output::kept("image.png", "image/png", &output).map_err(|e| {
         fail(
             "engine_failed",
             format!(
@@ -388,20 +387,32 @@ pub fn upscale(
             ),
         )
     })?;
-    Ok((Made::one("image.png", "image/png", png), finished.peak))
+    Ok((Made::one(picture), finished.peak))
 }
 
-/// A picture a job reads, with the extension of its format.
+/// The longest side of a picture a job draws or reads.
+const LARGEST_SIDE: u32 = 8192;
+
+/// The bytes a picture file of a size may take beside its pixels at 16
+/// bits to each of four channels, stored without compression: room for
+/// the format's own chunks.
+const PICTURE_ROOM: u64 = 1024 * 1024;
+
+/// A picture a job reads: its upload's file, which the runtime reads, and
+/// its width and height.
 pub struct Picture {
-    bytes: Vec<u8>,
-    extension: &'static str,
+    path: PathBuf,
+    pub width: u32,
+    pub height: u32,
 }
 
 impl Picture {
+    /// A PNG or JPEG upload whose header states a size the runtime takes,
+    /// on a file no larger than such a picture holds.
     fn of(asset: &Asset) -> Result<Self> {
-        let extension = match asset.media_type.as_str() {
-            "image/png" => "png",
-            "image/jpeg" => "jpg",
+        let png = match asset.media_type.as_str() {
+            "image/png" => true,
+            "image/jpeg" => false,
             other => {
                 return Err(fail(
                     "invalid_request",
@@ -409,47 +420,65 @@ impl Picture {
                 ))
             }
         };
+        let (width, height) = size_of(&asset.path, png)?;
+        if width == 0 || height == 0 || width > LARGEST_SIDE || height > LARGEST_SIDE {
+            return Err(fail(
+                "invalid_request",
+                format!(
+                    "The picture is {width} by {height}, and stable-diffusion.cpp reads pictures of 1 to {LARGEST_SIDE} on each side"
+                ),
+            ));
+        }
+        let bytes = std::fs::metadata(&asset.path)?.len();
+        let most = u64::from(width) * u64::from(height) * 8 + PICTURE_ROOM;
+        if bytes > most {
+            return Err(fail(
+                "invalid_request",
+                format!(
+                    "The picture's file holds {bytes} bytes, more than a picture of {width} by {height} takes"
+                ),
+            ));
+        }
         Ok(Self {
-            bytes: asset.bytes()?,
-            extension,
+            path: asset.path.clone(),
+            width,
+            height,
         })
     }
+}
 
-    fn write(&self, folder: &Path, stem: &str) -> Result<PathBuf> {
-        let path = folder.join(format!("{stem}.{}", self.extension));
-        std::fs::write(&path, &self.bytes)?;
-        Ok(path)
+/// A picture's width and height, as its PNG header or its JPEG frame
+/// header states them, read from its file.
+fn size_of(path: &Path, png: bool) -> Result<(u32, u32)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let unreadable = || fail("invalid_request", "The picture's size cannot be read");
+    let mut file = std::io::BufReader::new(std::fs::File::open(path)?);
+    if png {
+        let mut head = [0u8; 24];
+        file.read_exact(&mut head).map_err(|_| unreadable())?;
+        if &head[12..16] != b"IHDR" {
+            return Err(unreadable());
+        }
+        let side =
+            |at: usize| u32::from_be_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]);
+        return Ok((side(16), side(20)));
     }
-
-    /// The picture's width and height, as its PNG header or its JPEG
-    /// frame header states them.
-    fn size(&self) -> Result<(u32, u32)> {
-        let bytes = &self.bytes;
-        let unreadable = || fail("invalid_request", "The picture's size cannot be read");
-        if self.extension == "png" {
-            if bytes.len() < 24 || &bytes[12..16] != b"IHDR" {
-                return Err(unreadable());
-            }
-            let side = |at: usize| {
-                u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-            };
-            return Ok((side(16), side(20)));
+    file.seek(SeekFrom::Start(2))?;
+    loop {
+        let mut marker = [0u8; 4];
+        file.read_exact(&mut marker).map_err(|_| unreadable())?;
+        if marker[0] != 0xFF {
+            return Err(unreadable());
         }
-        let mut at = 2;
-        while at + 9 <= bytes.len() {
-            if bytes[at] != 0xFF {
-                return Err(unreadable());
-            }
-            let marker = bytes[at + 1];
-            let length = usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
-            // The start-of-frame markers, less the ones that are not frames.
-            if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
-                let side = |at: usize| u32::from(u16::from_be_bytes([bytes[at], bytes[at + 1]]));
-                return Ok((side(at + 7), side(at + 5)));
-            }
-            at += 2 + length;
+        let length = u16::from_be_bytes([marker[2], marker[3]]);
+        // The start-of-frame markers, less the ones that are not frames.
+        if (0xC0..=0xCF).contains(&marker[1]) && !matches!(marker[1], 0xC4 | 0xC8 | 0xCC) {
+            let mut frame = [0u8; 5];
+            file.read_exact(&mut frame).map_err(|_| unreadable())?;
+            let side = |at: usize| u32::from(u16::from_be_bytes([frame[at], frame[at + 1]]));
+            return Ok((side(3), side(1)));
         }
-        Err(unreadable())
+        file.seek_relative(i64::from(length) - 2)?;
     }
 }
 
@@ -508,9 +537,7 @@ pub fn generate(
     mut on_progress: impl FnMut(f64) + Send,
     mut on_preview: impl FnMut(Vec<u8>) + Send,
 ) -> Result<(Made, Peak)> {
-    let folder = tempfile::Builder::new()
-        .prefix("hearthscale-render-")
-        .tempdir()?;
+    let folder = crate::render::scratch("hearthscale-render-")?;
     let pictures = folder.path().join("pictures");
     std::fs::create_dir(&pictures)?;
     let input = &args.input;
@@ -580,22 +607,18 @@ pub fn generate(
     if let Some(init) = &input.init {
         command
             .arg("--init-img")
-            .arg(init.picture.write(folder.path(), "init")?)
+            .arg(&init.picture.path)
             .arg("--strength")
             .arg(init.strength.to_string());
         if let Some(mask) = &init.mask {
-            command
-                .arg("--mask")
-                .arg(mask.write(folder.path(), "mask")?);
+            command.arg("--mask").arg(&mask.path);
         }
     }
     // The engine reads references as the model's family takes them, the
     // positions of several included; `--increase-ref-index` would put
     // every family on increasing positions.
-    for (n, reference) in input.references.iter().enumerate() {
-        command
-            .arg("--ref-image")
-            .arg(reference.write(folder.path(), &format!("reference-{}", n + 1))?);
+    for reference in &input.references {
+        command.arg("--ref-image").arg(&reference.path);
     }
     if let Some(scale) = input.image_cfg_scale {
         command.arg("--img-cfg-scale").arg(scale.to_string());
@@ -662,13 +685,7 @@ pub fn generate(
     let outputs = drawn
         .iter()
         .enumerate()
-        .map(|(n, path)| {
-            Ok(Output {
-                name: format!("image-{}.png", n + 1),
-                media_type: "image/png",
-                bytes: std::fs::read(path).context("reading a rendered picture")?,
-            })
-        })
+        .map(|(n, path)| Output::kept(format!("image-{}.png", n + 1), "image/png", path))
         .collect::<Result<Vec<_>>>()?;
     // The engine draws the picture at index n with the job's seed plus n.
     let seeds: Vec<i64> = (0..i64::from(count)).map(|n| input.seed + n).collect();

@@ -217,13 +217,13 @@ pub fn drivers() -> std::collections::HashMap<String, String> {
 /// takes room in the system's commit, and the two are weighed apart.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Peak {
-    /// In its graphics devices' own memory, as read while it ran; none
-    /// where the system names no process's graphics memory, as on Linux
-    /// and on a Mac.
+    /// On its graphics devices, as read while it ran: a card's own memory,
+    /// and all an integrated adapter uses for it; none where the system
+    /// names no process's graphics memory, as on Linux and on a Mac.
     pub graphics_mib: Option<u64>,
-    /// The system memory it touched: its working set on Windows, its
-    /// resident memory on Linux, either of which holds the buffers it
-    /// shares with a graphics device once. None on a Mac.
+    /// The system memory it touched, each part once: on Windows its working
+    /// set, or what cards of their own use for it in system memory where
+    /// that is more; on Linux its resident memory. None on a Mac.
     pub resident_mib: Option<u64>,
     /// What it committed, its graphics memory included, which Windows
     /// charges to the commit too. None off Windows.
@@ -241,6 +241,19 @@ struct Counters {
     peak: Peak,
 }
 
+/// What one process holds through its graphics adapters now, in MiB.
+#[derive(Clone, Copy, Default)]
+struct Adapters {
+    /// A card's own memory, and all an integrated adapter uses for it,
+    /// which is the system's and lies outside the working set; none where
+    /// the system names none of it.
+    graphics_mib: Option<u64>,
+    /// What cards of their own use for it in system memory: the buffers it
+    /// pins for them, which its working set holds too, and what a driver
+    /// moves there from a full card, which it does not.
+    shared_mib: u64,
+}
+
 /// Follows one running process's memory: `sample` reads it while the
 /// process runs, `count` reads only its working set and commit, which
 /// costs far less, `now` and `held` answer what the last readings saw and
@@ -254,6 +267,12 @@ pub struct Watch {
     /// The system's own peaks as the last reading saw them: Linux drops
     /// them once the process is gone.
     peaked: Peak,
+    /// The counter instances of the integrated adapters.
+    integrated: Vec<String>,
+    /// What cards of their own use for the process in system memory, as
+    /// the last sample read it and at its most.
+    shared_mib: u64,
+    shared_peak_mib: u64,
 }
 
 impl Watch {
@@ -263,19 +282,27 @@ impl Watch {
             held: Peak::default(),
             now: Peak::default(),
             peaked: Peak::default(),
+            integrated: platform::integrated(),
+            shared_mib: 0,
+            shared_peak_mib: 0,
         }
     }
 
     pub fn sample(&mut self, child: &std::process::Child) {
-        let dedicated = platform::graphics_of(self.pid);
-        self.now.graphics_mib = dedicated;
-        self.held.graphics_mib = self.held.graphics_mib.max(dedicated);
+        let adapters = platform::graphics_of(self.pid, &self.integrated);
+        self.now.graphics_mib = adapters.graphics_mib;
+        self.held.graphics_mib = self.held.graphics_mib.max(adapters.graphics_mib);
+        self.shared_mib = adapters.shared_mib;
+        self.shared_peak_mib = self.shared_peak_mib.max(adapters.shared_mib);
         self.count(child);
     }
 
     pub fn count(&mut self, child: &std::process::Child) {
         if let Some(counters) = platform::counters_of(child) {
-            self.now.resident_mib = counters.now.resident_mib;
+            self.now.resident_mib = counters
+                .now
+                .resident_mib
+                .map(|mib| mib.max(self.shared_mib));
             self.now.commit_mib = counters.now.commit_mib;
             self.held.resident_mib = self.held.resident_mib.max(self.now.resident_mib);
             self.held.commit_mib = self.held.commit_mib.max(self.now.commit_mib);
@@ -295,12 +322,15 @@ impl Watch {
 
     /// The most it held: the system's own peaks of its working set and its
     /// commit, as it keeps them once the process has exited or as the last
-    /// reading saw them, and never less than a reading saw.
+    /// reading saw them, the working set's no less than the most cards of
+    /// their own used for it in system memory, and never less than a
+    /// reading saw.
     pub fn peak(&self, child: &std::process::Child) -> Peak {
         let kept = platform::counters_of(child).map_or(self.peaked, |c| c.peak);
+        let touched = kept.resident_mib.map(|mib| mib.max(self.shared_peak_mib));
         Peak {
             graphics_mib: self.held.graphics_mib,
-            resident_mib: self.held.resident_mib.max(kept.resident_mib),
+            resident_mib: self.held.resident_mib.max(touched),
             commit_mib: self.held.commit_mib.max(kept.commit_mib),
         }
     }
@@ -310,7 +340,9 @@ impl Watch {
 mod platform {
     use std::collections::HashMap;
 
-    use super::{runtime_view, unified, Counters, DeviceMemory, Peak, Source, SystemMemory, MIB};
+    use super::{
+        runtime_view, unified, Adapters, Counters, DeviceMemory, Peak, Source, SystemMemory, MIB,
+    };
     use crate::engines::Device;
 
     /// Below this much dedicated memory an adapter is integrated graphics,
@@ -533,21 +565,50 @@ mod platform {
             .collect()
     }
 
-    /// What one process holds now in its graphics devices' own memory, in
-    /// MiB; none where the counters name none of it. The system memory a
-    /// device uses for the process, its shared usage, is left out: the
-    /// buffers the process maps there are in its working set already.
-    pub fn graphics_of(pid: u32) -> Option<u64> {
+    /// The counter instances of the integrated adapters.
+    pub fn integrated() -> Vec<String> {
+        adapters()
+            .into_iter()
+            .filter(|adapter| adapter.dedicated_mib < INTEGRATED_MIB)
+            .map(|adapter| adapter.instance)
+            .collect()
+    }
+
+    /// What one process holds through its graphics adapters now: on each,
+    /// its dedicated usage, and its shared usage as an integrated adapter's
+    /// memory or, on a card of its own, apart.
+    pub fn graphics_of(pid: u32, integrated: &[String]) -> Adapters {
         let prefix = format!("pid_{pid}_");
-        let reading = counters(&["\\GPU Process Memory(*)\\Dedicated Usage"])
-            .into_iter()
-            .next()?;
-        let mine: Vec<u64> = reading
-            .into_iter()
-            .filter(|(instance, _)| instance.starts_with(&prefix))
-            .map(|(_, bytes)| bytes)
-            .collect();
-        (!mine.is_empty()).then(|| mine.iter().sum::<u64>() / MIB)
+        let mut readings = counters(&[
+            "\\GPU Process Memory(*)\\Dedicated Usage",
+            "\\GPU Process Memory(*)\\Shared Usage",
+        ])
+        .into_iter();
+        let (dedicated, shared) = (
+            readings.next().unwrap_or_default(),
+            readings.next().unwrap_or_default(),
+        );
+        let mut graphics: Option<u64> = None;
+        let mut apart = 0;
+        for (instance, bytes) in &dedicated {
+            if instance.starts_with(&prefix) {
+                *graphics.get_or_insert(0) += bytes;
+            }
+        }
+        for (instance, bytes) in &shared {
+            let Some(adapter) = instance.strip_prefix(&prefix) else {
+                continue;
+            };
+            if integrated.iter().any(|name| name == adapter) {
+                *graphics.get_or_insert(0) += bytes;
+            } else {
+                apart += bytes;
+            }
+        }
+        Adapters {
+            graphics_mib: graphics.map(|bytes| bytes / MIB),
+            shared_mib: apart / MIB,
+        }
     }
 
     /// A process's working set and commit, now and at their most, which
@@ -741,7 +802,9 @@ mod platform {
 mod platform {
     use std::collections::HashMap;
 
-    use super::{runtime_view, unified, Counters, DeviceMemory, Peak, Source, SystemMemory, MIB};
+    use super::{
+        runtime_view, unified, Adapters, Counters, DeviceMemory, Peak, Source, SystemMemory, MIB,
+    };
     use crate::engines::Device;
 
     /// NVIDIA devices through NVML, AMD devices through the kernel's
@@ -853,8 +916,12 @@ mod platform {
         HashMap::new()
     }
 
-    pub fn graphics_of(_pid: u32) -> Option<u64> {
-        None
+    pub fn integrated() -> Vec<String> {
+        Vec::new()
+    }
+
+    pub fn graphics_of(_pid: u32, _integrated: &[String]) -> Adapters {
+        Adapters::default()
     }
 
     /// A process's resident memory now and at its most, as the kernel keeps
@@ -913,7 +980,7 @@ mod platform {
 mod platform {
     use std::collections::HashMap;
 
-    use super::{unified, Counters, DeviceMemory, Peak, SystemMemory};
+    use super::{unified, Adapters, Counters, DeviceMemory, Peak, SystemMemory};
     use crate::engines::Device;
 
     /// Apple silicon has one pool: a Metal device may hold what the system
@@ -933,8 +1000,12 @@ mod platform {
         HashMap::new()
     }
 
-    pub fn graphics_of(_pid: u32) -> Option<u64> {
-        None
+    pub fn integrated() -> Vec<String> {
+        Vec::new()
+    }
+
+    pub fn graphics_of(_pid: u32, _integrated: &[String]) -> Adapters {
+        Adapters::default()
     }
 
     /// macOS names no figure of one process's memory: each reading is
