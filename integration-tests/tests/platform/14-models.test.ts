@@ -900,7 +900,7 @@ describe('the catalogue, roles and app cards', () => {
     assert.deepEqual(after.appEffective['pick-app']!.chat, {
       card: null,
       reason:
-        'The model chosen for Agent of pick-app, plain-1, is not a chat model that takes tool definitions.',
+        'The model chosen for Test pick-app, plain-1, is not a chat model that takes tool definitions.',
       candidates: ['ollama/qwen:7b', 'local-fake/model-a', 'local-fake/model-b'],
     });
     await clearChoices(daemon);
@@ -1167,7 +1167,7 @@ describe('completions', () => {
     assert.deepEqual(forApp.body, {
       error: 'unavailable',
       message:
-        'The model chosen for pick-app, nw-1, is not available: it states no context window. Pick another one in Settings.',
+        'The model chosen for Test pick-app, nw-1, is not available: it states no context window. Pick another one in Settings.',
     });
     assert.equal(windowless.to('/v1/chat/completions').length, 0, 'nothing was sent');
     await clearChoices(daemon);

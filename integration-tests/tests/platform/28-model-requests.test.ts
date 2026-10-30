@@ -390,7 +390,7 @@ test('a request whose provider does not answer reads words that name the provide
   assert.ok(chosen.last && 'done' in chosen.last, JSON.stringify(chosen.last));
   assert.match(
     chosen.last.error ?? '',
-    /^The model chosen for asker, .+, is not available: Gone Fake does not answer\. Try again later\.$/,
+    /^The model chosen for Asker asker, .+, is not available: Gone Fake does not answer\. Try again later\.$/,
     'the app’s chosen card names its provider in plain words, with no second remedy',
   );
   await daemon.client.models.setAppCard('asker', 'chat', null);
@@ -459,7 +459,7 @@ test('a manifest’s task need is a consent fact, and a card that does not state
   await daemon.client.models.setAppCard('tasker', 'embedding', 'ollama/embed-b:latest');
   assert.deepEqual((await daemon.client.models.list()).appEffective.tasker!.embedding, {
     card: null,
-    reason: `The model chosen for tasker, embed-b:latest, is not an embedding model for ${TASK_NEED}.`,
+    reason: `The model chosen for Asker tasker, embed-b:latest, is not an embedding model for ${TASK_NEED}.`,
     candidates: [],
   });
   const named = await call<Outcome>('tasker', 'submit', {

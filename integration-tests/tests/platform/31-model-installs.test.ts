@@ -31,10 +31,8 @@ let daemon: Daemon;
 let view: HostedView;
 const local = new FakeProvider(['model-a']);
 
-/** Why this computer's Server does not answer, as its row says while
- *  nothing listens on its port. */
-const UNREACHED = 'connect ECONNREFUSED 127.0.0.1:7283';
-/** What a request reads while this computer's Server does not answer. */
+/** What a request and the list of Servers read while this computer's
+ *  Server does not answer. */
 const AWAY = 'This computer’s Hearthscale Server does not answer. Start it, then try again.';
 const DISCOVER_PRESS =
   "capability.denied: a Server's Discover is read only inside a call a person's press started";
@@ -159,7 +157,7 @@ after(async () => {
 
 test('the Servers an app may install on list this computer’s own with why it does not answer, and no other provider', async () => {
   const servers = [
-    { id: 'hearthd', name: 'This device', here: true, status: 'unreachable', message: UNREACHED },
+    { id: 'hearthd', name: 'This device', here: true, status: 'unreachable', message: AWAY },
   ];
   assert.deepEqual(
     await unpressed('servers', {}),

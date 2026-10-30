@@ -67,11 +67,12 @@ impl JobRefusal {
     }
 }
 
-/// An enabled app as the registry reads it: the agent a session of it
-/// runs, and the kinds of model its manifest names with what it needs of
-/// each.
+/// An enabled app as the registry reads it: the name a person sees it
+/// under, the agent a session of it runs, and the kinds of model its
+/// manifest names with what it needs of each.
 pub struct EnabledApp {
     pub id: String,
+    pub name: String,
     pub agent: Option<AgentDefinition>,
     pub models: IndexMap<ModelKind, ModelNeed>,
 }

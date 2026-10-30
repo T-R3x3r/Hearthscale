@@ -460,6 +460,28 @@ struct Seen {
 }
 
 impl State {
+    /// Why the provider does not answer, in the words a request reads:
+    /// the plain words of one that is not reached, else its row's own;
+    /// none while it answers.
+    fn away(&self) -> Option<String> {
+        match self.status {
+            ProviderStatus::Ready => None,
+            ProviderStatus::Unreachable => Some(away_words(&self.record)),
+            _ => self.message.clone(),
+        }
+    }
+
+    /// The provider stopped answering: its last cards stay listed and
+    /// cannot run, each saying why, so none offers a download or an ask.
+    fn unanswered(&mut self) {
+        let words = self.away();
+        for card in &mut self.cards {
+            card.state = CardState::Unavailable;
+            card.reason = words.clone();
+            card.progress = None;
+        }
+    }
+
     /// What a window reads of the provider right now, so a probe that moved
     /// nothing emits nothing.
     fn seen(&self) -> Seen {
@@ -789,11 +811,12 @@ impl Need {
 }
 
 /// Where a choice is made: the session's own model, the app it runs for
-/// with the tasks its manifest needs of the kind, and the agent whose need
-/// it meets.
+/// with the name a person sees it under where it is enabled and the tasks
+/// its manifest needs of the kind, and the agent whose need it meets.
 #[derive(Default, Clone, Copy)]
 struct Context<'a> {
     app: Option<&'a str>,
+    name: Option<&'a str>,
     tasks: &'a [String],
     agent: Option<&'a AgentDefinition>,
     session: Option<&'a str>,
@@ -984,9 +1007,7 @@ impl Inner {
             .and_then(|app| self.file.apps.get(app))
             .and_then(|cards| cards.get(&need.kind));
         if let Some(app_card) = app_card {
-            let whose = context
-                .agent
-                .map_or(context.app.unwrap_or(""), |agent| agent.name.as_str());
+            let whose = context.name.or(context.app).unwrap_or("");
             return chosen(
                 app_card,
                 &format!("The model chosen for {whose}"),
@@ -1198,6 +1219,7 @@ impl Inner {
         let tasks = tasks_of(app, kind);
         let context = Context {
             app: Some(&app.id),
+            name: Some(&app.name),
             tasks: &tasks,
             agent,
             session: None,
@@ -1221,6 +1243,7 @@ impl Inner {
                 Some(kind),
                 Context {
                     app: Some(&app.id),
+                    name: Some(&app.name),
                     tasks: &tasks,
                     agent,
                     session: None,
@@ -1681,17 +1704,19 @@ impl Registry {
         }
     }
 
-    /// The Hugging Face tasks an enabled app's manifest needs of its card
-    /// of a kind; none for no app.
-    fn tasks(&self, app: Option<&str>, kind: &str) -> Vec<String> {
+    /// What a choice reads of an enabled app for a kind: the Hugging Face
+    /// tasks its manifest needs of its card, and the name a person sees it
+    /// under; neither for no app, or one that is not enabled.
+    fn app_of(&self, app: Option<&str>, kind: &str) -> (Vec<String>, Option<String>) {
         let Some(app) = app else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
-        let enabled = self.options.apps.enabled();
-        enabled
-            .iter()
+        self.options
+            .apps
+            .enabled()
+            .into_iter()
             .find(|a| a.id == app)
-            .map(|a| tasks_of(a, kind))
+            .map(|a| (tasks_of(&a, kind), Some(a.name)))
             .unwrap_or_default()
     }
 
@@ -1703,9 +1728,10 @@ impl Registry {
         app: &str,
         agent: Option<&AgentDefinition>,
     ) -> EffectiveModel {
-        let tasks = self.tasks(Some(app), kind);
+        let (tasks, name) = self.app_of(Some(app), kind);
         let context = Context {
             app: Some(app),
+            name: name.as_deref(),
             tasks: &tasks,
             agent,
             ..Context::default()
@@ -1730,9 +1756,10 @@ impl Registry {
     /// The card an app's own request of a kind runs on, or the card of the
     /// kind's role for no app at all.
     pub fn card_for(&self, app: Option<&str>, kind: &str) -> Result<ModelCard, String> {
-        let tasks = self.tasks(app, kind);
+        let (tasks, name) = self.app_of(app, kind);
         let context = Context {
             app,
+            name: name.as_deref(),
             tasks: &tasks,
             ..Context::default()
         };
@@ -1749,9 +1776,10 @@ impl Registry {
         agent: &AgentDefinition,
         session_model: Option<&str>,
     ) -> EffectiveModel {
-        let tasks = self.tasks(Some(app), CHAT);
+        let (tasks, name) = self.app_of(Some(app), CHAT);
         let context = Context {
             app: Some(app),
+            name: name.as_deref(),
             tasks: &tasks,
             agent: Some(agent),
             session: session_model,
@@ -1794,9 +1822,10 @@ impl Registry {
         if !starting {
             return false;
         }
-        let tasks = self.tasks(Some(app), CHAT);
+        let (tasks, name) = self.app_of(Some(app), CHAT);
         let context = Context {
             app: Some(app),
+            name: name.as_deref(),
             tasks: &tasks,
             agent: Some(agent),
             session: session_model,
@@ -1815,9 +1844,10 @@ impl Registry {
         agent: &AgentDefinition,
         session_model: Option<&str>,
     ) -> Result<ModelCard, String> {
-        let tasks = self.tasks(Some(app), CHAT);
+        let (tasks, name) = self.app_of(Some(app), CHAT);
         let context = Context {
             app: Some(app),
+            name: name.as_deref(),
             tasks: &tasks,
             agent: Some(agent),
             session: session_model,
@@ -2860,7 +2890,8 @@ impl Registry {
     }
 
     /// Every Hearthscale Server this computer names: its own first, then
-    /// each paired one in the order the person added them.
+    /// each paired one in the order the person added them; one that does
+    /// not answer says why in the words a request reads.
     pub fn servers(&self) -> Vec<ModelServer> {
         self.lock()
             .states
@@ -2871,7 +2902,7 @@ impl Registry {
                 name: s.record.label.clone(),
                 here: s.record.id == LOCAL_ENGINE_ID,
                 status: s.status,
-                message: s.message.clone(),
+                message: s.away(),
             })
             .collect()
     }
@@ -3394,6 +3425,7 @@ impl LinkEvents for Sink {
                 s.message = Some(message);
                 s.checked_at = now();
             }
+            s.unanswered();
             s.seen() != before
         });
         if moved == Some(true) {

@@ -254,7 +254,7 @@ paired. Each is `{ id, name, here, status, message? }`:
 | `name`    | The name the user sees it under.                                                               |
 | `here`    | `true` for this computer's own Server.                                                         |
 | `status`  | `ready` when the Server answers; `unreachable`, `unauthenticated` or `error` when it does not. |
-| `message` | Why the Server does not answer, in its words.                                                  |
+| `message` | Why the Server does not answer, in plain words for the user.                                   |
 
 Discover and install name the Server they use. Hearthscale picks none for
 you.
