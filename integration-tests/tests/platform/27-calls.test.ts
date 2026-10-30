@@ -4,7 +4,8 @@
  * a press started, its grant lasting, its own certificate trusted once the
  * person accepts it; `ctx.net.fetch` answering the address after its
  * redirects and stopping at its time limit; the web-standard globals, Intl,
- * Temporal and WebAssembly; `ctx.region()` once a window states it; a
+ * Temporal and WebAssembly; `ctx.region()` once a window states it, kept
+ * in the data root for a start with no window yet; a
  * notice that opens a place in the app and carries buttons, whose press
  * reaches the backend, also after it stopped; `ctx.surfaces.show` beside
  * the conversation a window shows; and a tool only a person's press starts,
@@ -19,7 +20,7 @@ import { createServer as createHttps, type Server as HttpsServer } from 'node:ht
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { startWithModel, type Daemon } from '../../lib/daemon.ts';
+import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { PAGE_SURFACE, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { BRIDGE, textOf, until } from '../../lib/extensions.ts';
@@ -936,4 +937,17 @@ test('a tool only a press starts is refused to a backend on its own, a window’
     !(await daemon.client.capabilities.list('agentic')).some((e) => e.name === 'sender_send'),
     'no agent is shown the tool',
   );
+});
+
+// ---- The kept region ---------------------------------------------------------------
+
+test('ctx.region() answers the region the last window stated while no window has reported, also after a restart', async () => {
+  const dataRoot = daemon.dataRoot;
+  assert.deepEqual(JSON.parse(await readFile(join(dataRoot, 'region.json'), 'utf8')), {
+    locale: 'ja-JP',
+    timeZone: 'Asia/Tokyo',
+  });
+  await daemon.stop({ keep: true });
+  daemon = await startDaemon({ dataRoot });
+  assert.deepEqual(await call('region'), { ok: { locale: 'ja-JP', timeZone: 'Asia/Tokyo' } });
 });

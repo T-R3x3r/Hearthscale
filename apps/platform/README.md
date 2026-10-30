@@ -148,7 +148,8 @@ index/       the shared index in `search.db`: each app's documents cut
 sensors/     the broker of the person's sensors and actions: the
              computer the last window reported, each request it sends that
              window, the uses that run now, the log in `sensors.jsonl`,
-             the one switch in `sensors.json`, and the routes under
+             the one switch in `sensors.json`, the last reported region
+             in `region.json`, and the routes under
              /sensors
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over

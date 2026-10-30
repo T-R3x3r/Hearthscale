@@ -697,7 +697,8 @@ export interface AppContext {
   /** How the person reads dates and numbers, as the window of the computer
    *  they use states it: a BCP 47 locale with the hour cycle and the first
    *  day of the week of the system's settings, and the IANA time zone.
-   *  Rejects while no window has stated it. */
+   *  While no window is open, the region the last window stated, also
+   *  after a restart. Rejects before any window has stated it. */
   region(): Promise<Region>;
   surfaces: {
     /** Brings a surface this app's manifest places in the rail or a tab, or

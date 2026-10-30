@@ -95,10 +95,10 @@ async fn computer(
         return refusal;
     }
     match parsed::<ComputerReport>(&body) {
-        Ok(report) => {
-            sensors.report(&caller.attachment.id, report);
-            Json(sensors.state()).into_response()
-        }
+        Ok(report) => match sensors.report(&caller.attachment.id, report) {
+            Ok(()) => Json(sensors.state()).into_response(),
+            Err(words) => authority::http::fault(words),
+        },
         Err(words) => refused(ErrorCode::Invalid, words),
     }
 }

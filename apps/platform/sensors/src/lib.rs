@@ -85,6 +85,8 @@ struct Held {
     stopped: bool,
     /// The computers by the window that reported each, the current last.
     computers: Vec<(String, ComputerReport)>,
+    /// The region the last report stated, as `region.json` keeps it.
+    region: Option<Region>,
     uses: Vec<Use>,
     pending: HashMap<String, (String, oneshot::Sender<Answer>)>,
     /// Each app's note by the window that shows it.
@@ -101,6 +103,7 @@ struct Switch {
 
 pub struct Sensors {
     file: PathBuf,
+    region_file: PathBuf,
     recordings: PathBuf,
     assets: Arc<AssetStore>,
     log: log::UseLog,
@@ -137,10 +140,12 @@ fn events_of(sensor: Sensor) -> &'static str {
 }
 
 impl Sensors {
-    /// The broker, with the switch as `sensors.json` keeps it and the log
-    /// in `sensors.jsonl`, both in the data root. A switch file that cannot
-    /// be read keeps every sensor and action stopped, and the daemon's log
-    /// says why.
+    /// The broker, with the switch as `sensors.json` keeps it, the last
+    /// reported region as `region.json` keeps it and the log in
+    /// `sensors.jsonl`, all in the data root. A switch file that cannot be
+    /// read keeps every sensor and action stopped, a region file that
+    /// cannot be read waits for the next report, and the daemon's log says
+    /// why.
     pub fn open(
         data_root: &Path,
         attachments: Arc<Attachments>,
@@ -163,10 +168,27 @@ impl Sensors {
             );
             Switch { stopped: true }
         });
+        let region_file = data_root.join("region.json");
+        let region = match std::fs::read(&region_file) {
+            Ok(bytes) => serde_json::from_slice::<Region>(&bytes)
+                .map(Some)
+                .map_err(|e| format!("{} does not parse: {e}", region_file.display())),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{} cannot be read: {e}", region_file.display())),
+        };
+        let region = region.unwrap_or_else(|words| {
+            daemon_log.write(
+                "sensors",
+                LogLevel::Error,
+                &format!("{words}; the region waits for a window's report"),
+            );
+            None
+        });
         let recordings = data_root.join("recordings");
         recording::clear(&recordings);
         Arc::new_cyclic(|me| Sensors {
             file,
+            region_file,
             recordings,
             assets,
             log: log::UseLog::open(data_root.join("sensors.jsonl")),
@@ -174,6 +196,7 @@ impl Sensors {
             emit,
             held: Mutex::new(Held {
                 stopped: switch.stopped,
+                region,
                 ..Held::default()
             }),
             backends: OnceLock::new(),
@@ -240,12 +263,14 @@ impl Sensors {
     }
 
     /// The region of the computer the person uses now, as its window last
-    /// reported it; none while no window has reported one.
+    /// reported it; while no window is open, the region the last report
+    /// stated; none before any window reported one.
     pub fn region(&self) -> Option<Region> {
-        self.held()
-            .computers
+        let held = self.held();
+        held.computers
             .last()
             .map(|(_, report)| report.region.clone())
+            .or_else(|| held.region.clone())
     }
 
     /// The window that serves a sensor now, or why none does; `ability`
@@ -1008,14 +1033,28 @@ impl Sensors {
             .map_err(|e| format!("{}: {e}", self.file.display()))
     }
 
-    /// A window reported its computer, which serves from now on.
-    fn report(&self, attachment: &str, report: ComputerReport) {
-        {
+    /// A window reported its computer, which serves from now on, and a
+    /// changed region is written to `region.json`.
+    fn report(&self, attachment: &str, report: ComputerReport) -> Result<(), String> {
+        let written = {
             let mut held = self.held();
+            let written = if held.region.as_ref() == Some(&report.region) {
+                Ok(())
+            } else {
+                held.region = Some(report.region.clone());
+                serde_json::to_string_pretty(&report.region)
+                    .map_err(|e| e.to_string())
+                    .and_then(|text| {
+                        atomic_write(&self.region_file, format!("{text}\n").as_bytes())
+                            .map_err(|e| format!("{}: {e}", self.region_file.display()))
+                    })
+            };
             held.computers.retain(|(id, _)| id != attachment);
             held.computers.push((attachment.into(), report));
-        }
+            written
+        };
         self.changed();
+        written
     }
 
     /// A window ended: its computer goes, the uses it served end, and the

@@ -95,6 +95,7 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
         "renders.json",
         "sensors.json",
         "sensors.jsonl",
+        "region.json",
         "triggers.json",
         "alarms.json",
         "folder-watches.json",
