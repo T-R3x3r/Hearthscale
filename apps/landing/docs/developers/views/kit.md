@@ -3,7 +3,7 @@ title: Build with the UI kit
 description: Build views with Hearthscale's CSS classes, tokens, React components and Remix Icons.
 ---
 
-The UI kit, `@hearthscale/app-ui`, provides Hearthscale's design tokens, public `hs-*` CSS classes, React components and the full [Remix Icon](https://remixicon.com/) set. Views built with the kit match Hearthscale and follow the user's theme, colourway and colour scheme automatically.
+The UI kit, `@hearthscale/app-ui`, provides Hearthscale's design tokens, public `hs-*` CSS classes, React components and the full [Remix Icon](https://remixicon.com/) set. Views built with the kit match Hearthscale and follow the user's theme, colourway and colour scheme automatically. For the rules of spacing, layout and words, see [Design your views](/docs/developers/views/design).
 
 ## Use the classes and tokens {#what-every-view-already-has}
 
