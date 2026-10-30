@@ -931,16 +931,8 @@ export type SurfaceOp = 'navigate' | 'evaluate' | 'screenshot' | 'show' | 'close
  * What a request asks of the computer that serves the sensors.
  */
 export type SensorOp =
-  | (
-      | 'capture.start'
-      | 'capture.stop'
-      | 'context.read'
-      | 'unwatch'
-      | 'type'
-      | 'paste'
-      | 'keys'
-      | 'overlay.hide'
-    )
+  | ('capture.stop' | 'context.read' | 'unwatch' | 'type' | 'paste' | 'keys' | 'overlay.hide')
+  | 'capture.start'
   | 'capture.devices'
   | 'controllers.list'
   | 'system.read'
@@ -1554,11 +1546,22 @@ export type AppEffectiveModel = {
  * The kinds of model an app's Discover search lists, each a task word of
  * the inference contract's `HubTask` whose models answer an app's
  * requests: chat models in GGUF, one word for each kind of media and
- * vector model, and every format a runtime of the Server reads. Draft
- * weights, which load only beside another model, are none of them.
+ * vector model a runtime of the Server installs from Hugging Face, and
+ * every format a runtime of the Server reads. Draft weights, which load
+ * only beside another model, are none of them, and an upscaler, which the
+ * Server takes from its catalogue alone, has no word.
  */
 export type DiscoverTask =
-  'text' | 'image' | 'transcription' | 'speech' | 'music' | 'embedding' | 'rerank' | 'all';
+  | 'text'
+  | 'image'
+  | 'transcription'
+  | 'diarization'
+  | 'separation'
+  | 'speech'
+  | 'music'
+  | 'embedding'
+  | 'rerank'
+  | 'all';
 /**
  * What an app asks to install on a Hearthscale Server: a card a Server
  * lists and does not hold, by its id, or a file of a Hugging Face
@@ -1881,8 +1884,11 @@ export type NewProviderKind = 'openai-compatible' | 'hearthd';
 /**
  * What a transcription stream tells an app's backend: the open
  * segment's text so far, a segment's final text with its start and end in
- * seconds from the stream's start, a failure, and the end after the last
- * segment.
+ * seconds of the sound written to the stream, counted from its first
+ * sample, a failure, and the end after the last segment. A stream that is
+ * written every part of a capture from its first holds the capture's own
+ * time: a segment's start in milliseconds is the `at` of the capture's
+ * sound at that point.
  */
 export type ListenEvent =
   | {
@@ -1954,19 +1960,22 @@ export type Sensor =
 export type SensorAct = 'started' | 'stopped' | 'read' | 'acted' | 'refused';
 /**
  * A part of a capture, `POST /sensors/captures/<id>`, which the app's
- * backend hears as `capture.chunk`.
+ * backend hears as `capture.chunk`. Sound comes as 16 kHz mono 16-bit
+ * PCM whatever its source, and as parts of half a second, one after
+ * another with no gap, silence included.
  */
 export type CaptureChunk =
   | {
       seq: number;
+      at: number;
       pcm: string;
-      rate: number;
       level: number;
       voice: boolean;
       kind: 'audio';
     }
   | {
       seq: number;
+      at: number;
       image: string;
       mediaType: string;
       width: number;
@@ -4564,6 +4573,14 @@ export interface HostedView {
    */
   assetBytes: string;
   /**
+   * The address a file of the app's data folder streams from: this
+   * address and the file's path inside the folder, its parts joined by
+   * `/` and each percent-encoded, read whole or by one byte range, by
+   * `fetch` or as the source of a picture, a sound or a video. It answers
+   * while the view is hosted.
+   */
+  dataBytes: string;
+  /**
    * The path of the app's data folder on the platform's machine, which
    * its view reads with `hearthscale/fs/*`.
    */
@@ -5408,6 +5425,16 @@ export interface Region {
 export interface SensorAnswer {
   value?: unknown;
   error?: string;
+}
+/**
+ * When a capture began: the moment its first sample or picture was
+ * taken, in milliseconds since the Unix epoch on the clock of the
+ * computer that captures, which every capture there shares. Each part
+ * states its own time from this moment, so the parts of two captures line
+ * up on one clock.
+ */
+export interface CaptureStarted {
+  startedAt: number;
 }
 /**
  * A device a capture can take, as `ctx.capture.devices` lists it: a

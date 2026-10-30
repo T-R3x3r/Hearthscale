@@ -601,7 +601,7 @@ test(
     const trigger = state!.trigger as Extract<TriggerState['trigger'], { kind: 'program' }>;
     const helper = await startHelper();
     try {
-      assert.equal(helper.protocol, 4, 'the helper speaks the protocol these requests are in');
+      assert.equal(helper.protocol, 5, 'the helper speaks the protocol these requests are in');
       assert.deepEqual(
         await helper.ask({ request: 'own', own: [realpathSync.native(dirname(own))] }),
         { ok: true },

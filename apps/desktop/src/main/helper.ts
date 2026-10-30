@@ -36,7 +36,7 @@ import type {
 } from '@hearthscale/contract';
 
 /** The protocol this client speaks. */
-const PROTOCOL = 4;
+const PROTOCOL = 5;
 
 /** How long a started helper has to name its protocol. */
 const HELLO_MS = 10_000;
@@ -94,6 +94,7 @@ type Answer =
   | { controllers: Controller[] }
   | { devices: { vendorId: string; productId: string }[] }
   | { ok: true }
+  | { ok: true; startedAt: number }
   | { error: string };
 
 type HelperLine =
@@ -222,10 +223,16 @@ export class Helper {
 
   /** Starts capturing the sound of a process, as the capture `capture`;
    *  answers once it runs. */
-  async startSound(capture: string, process: number): Promise<void> {
+  /** Starts capturing a program's sound; answers when the capture's
+   *  first sample was taken, in milliseconds since the Unix epoch. */
+  async startSound(capture: string, process: number): Promise<number> {
     const answer = await this.ask({ request: 'sound-start', capture, process });
     if ('error' in answer) throw new Error(answer.error);
+    if (!('startedAt' in answer) || typeof answer.startedAt !== 'number') {
+      throw new Error('The helper stated no start of the capture.');
+    }
     this.sounds.add(capture);
+    return answer.startedAt;
   }
 
   async stopSound(capture: string): Promise<void> {

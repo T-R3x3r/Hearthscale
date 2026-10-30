@@ -523,6 +523,9 @@ fn model_id(repo: &str, file: &str, projector: Option<&str>) -> Result<String> {
     ))
 }
 
+/// The architecture NeMo's converter names a speaker diarization GGUF.
+const DIARIZATION_ARCHITECTURE: &str = "sortformer";
+
 fn engine_of(
     path: &str,
     repo: &str,
@@ -557,7 +560,7 @@ fn engine_of(
         "gguf" if image && companion => None,
         "gguf" if image => Some(("stable-diffusion.cpp", "gguf", "image")),
         "gguf" if architecture == Some("asr") => Some(("nemo-speech", "gguf", "transcription")),
-        "gguf" if architecture == Some("sortformer") => {
+        "gguf" if architecture == Some(DIARIZATION_ARCHITECTURE) => {
             Some(("nemo-speech", "gguf", "diarization"))
         }
         "gguf" => gguf_role(&name, &repo, &metadata.hub).map(|role| ("llama.cpp", "gguf", role)),
@@ -1568,6 +1571,14 @@ pub async fn search(
         "" | "text" => vec!["filter=gguf"],
         "image" => vec!["pipeline_tag=text-to-image"],
         "transcription" => vec!["pipeline_tag=automatic-speech-recognition"],
+        "diarization" => vec![
+            "filter=gguf&filter=speaker-diarization",
+            "filter=gguf&pipeline_tag=voice-activity-detection",
+        ],
+        "separation" => vec![
+            "filter=gguf&filter=source-separation",
+            "filter=gguf&pipeline_tag=audio-to-audio",
+        ],
         "speech" => vec!["pipeline_tag=text-to-speech"],
         "music" => vec![
             "pipeline_tag=text-to-audio&filter=diffusers",
@@ -1600,9 +1611,19 @@ pub async fn search(
     };
     if !query.is_empty() && task == "draft" {
         filters = vec!["filter=gguf"];
-    } else if !query.is_empty() && matches!(task, "embedding" | "rerank") {
+    } else if !query.is_empty()
+        && matches!(task, "embedding" | "rerank" | "diarization" | "separation")
+    {
         filters.push("filter=gguf");
     }
+    // A diarization or separation search keeps the repositories whose GGUF
+    // a runtime here runs as that kind: NeMo-Speech's speaker diarization,
+    // and audio.cpp, whose files the listing reads for a separation model.
+    let architecture = match task {
+        "diarization" => Some(DIARIZATION_ARCHITECTURE),
+        "separation" => Some(crate::audiocpp::ARCHITECTURE),
+        _ => None,
+    };
     let requests = filters.into_iter().map(|filter| {
         let url = format!("https://huggingface.co/api/models?{filter}{search}&limit=30&sort={sort}&direction=-1&{EXPAND}");
         async move {
@@ -1617,6 +1638,11 @@ pub async fn search(
     let mut seen = std::collections::HashSet::new();
     for answer in futures_util::future::join_all(requests).await {
         for row in answer? {
+            if architecture.is_some()
+                && row.gguf.as_ref().and_then(|g| g.architecture.as_deref()) != architecture
+            {
+                continue;
+            }
             if matches!(task, "embedding" | "rerank" | "text" | "" | "draft") {
                 let role = gguf_role("", &row.id.to_lowercase(), &row);
                 let expected = if matches!(task, "" | "text") {

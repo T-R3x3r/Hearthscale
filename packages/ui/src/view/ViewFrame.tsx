@@ -77,6 +77,7 @@ export interface ViewInstance {
   assets: string;
   assetBytes: string;
   data: string;
+  dataBytes: string;
   sizes: ViewSize[];
   title: string;
   policy: ViewPolicy;
@@ -374,6 +375,7 @@ interface ViewState {
   assets: string;
   assetBytes: string;
   data: string;
+  dataBytes: string;
   tab: boolean;
   windowed: boolean;
   mode: DisplayMode;
@@ -435,6 +437,7 @@ function hostContext(
     'hearthscale/assets': { url: state.assets },
     'hearthscale/assetBytes': { url: state.assetBytes },
     'hearthscale/data': { path: state.data },
+    'hearthscale/dataBytes': { url: state.dataBytes },
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
     'hearthscale/widgetState': state.widgetState,
@@ -767,6 +770,7 @@ export function ViewFrame({
             assets: minted.assets,
             assetBytes: minted.assetBytes,
             data: minted.data,
+            dataBytes: minted.dataBytes,
             tab: rendered === null,
             windowed: latest.current.ownWindow !== undefined,
             mode: latest.current.mode,
@@ -1167,6 +1171,7 @@ export function ViewFrame({
         assets: minted.assets,
         assetBytes: minted.assetBytes,
         data: minted.data,
+        dataBytes: minted.dataBytes,
         tab: rendered === null,
         windowed: ownWindow !== undefined,
         mode,

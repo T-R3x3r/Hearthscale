@@ -41,6 +41,12 @@ pub struct HostedView {
     /// whole or by one byte range, by `fetch` or as the source of a
     /// picture, a sound or a video. It answers while the view is hosted.
     pub asset_bytes: String,
+    /// The address a file of the app's data folder streams from: this
+    /// address and the file's path inside the folder, its parts joined by
+    /// `/` and each percent-encoded, read whole or by one byte range, by
+    /// `fetch` or as the source of a picture, a sound or a video. It answers
+    /// while the view is hosted.
+    pub data_bytes: String,
     /// The path of the app's data folder on the platform's machine, which
     /// its view reads with `hearthscale/fs/*`.
     pub data: String,

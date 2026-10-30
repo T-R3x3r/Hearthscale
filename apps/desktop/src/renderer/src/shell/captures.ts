@@ -1,7 +1,11 @@
 /**
  * The captures the window page runs for the platform: the microphone, the
  * sound the computer plays, the camera and the pictures of a window, and
- * the lists of their devices. The sound the computer plays is the monitor
+ * the lists of their devices. A capture states when its first sample or
+ * picture was taken, on the computer's clock, and each part its time from
+ * then: a sound part by the samples before it, which the audio graph
+ * delivers without a gap, silence included, and a picture by when it was
+ * taken. The sound the computer plays is the monitor
  * device of PulseAudio or PipeWire on Linux, and on Windows the system's
  * loopback, which the page opens through `getDisplayMedia` once the main
  * process holds its choice, as it holds a window's; the page lets go of
@@ -152,8 +156,15 @@ async function soundStream(source: CaptureSource, args: Record<string, unknown>)
   return stream;
 }
 
+/** A capture the page runs: how to stop it, and when its first sample or
+ *  picture was taken, in milliseconds since the Unix epoch. */
+export interface OpenedCapture {
+  stop: () => void;
+  startedAt: number;
+}
+
 /** Opens a sound source, sends its parts, and answers how to stop it. */
-async function openSound(request: SensorRequest, source: CaptureSource): Promise<() => void> {
+async function openSound(request: SensorRequest, source: CaptureSource): Promise<OpenedCapture> {
   const id = String(request.args.capture);
   const stream = await soundStream(source, request.args);
   let seq = 0;
@@ -170,8 +181,8 @@ async function openSound(request: SensorRequest, source: CaptureSource): Promise
       .chunk(id, {
         kind: 'audio',
         seq,
+        at: (seq * PART * 1000) / RATE,
         pcm: base64Of(new Uint8Array(pcm16(part).buffer)),
-        rate: RATE,
         level: loudness(part),
         voice: voiced(part),
       })
@@ -181,10 +192,11 @@ async function openSound(request: SensorRequest, source: CaptureSource): Promise
     seq += 1;
   };
   stopCapture = await capture(stream, PART, send);
+  const startedAt = Date.now();
   for (const track of stream.getTracks()) {
     track.addEventListener('ended', () => end('The device stopped.'));
   }
-  return () => end();
+  return { stop: () => end(), startedAt };
 }
 
 /** The captures of pictures that run in the page. */
@@ -227,7 +239,7 @@ async function pictureOf(video: HTMLVideoElement) {
 /** Opens a window or the camera, takes the first picture before it
  *  answers, so a capture that cannot run fails its start, then sends one
  *  each interval until it stops; answers how to stop it. */
-async function openPictures(request: SensorRequest, source: CaptureSource): Promise<() => void> {
+async function openPictures(request: SensorRequest, source: CaptureSource): Promise<OpenedCapture> {
   const id = String(request.args.capture);
   const interval = intervalOf(request.args.interval);
   const stream = await pictureStream(source, deviceOf(request.args));
@@ -240,8 +252,10 @@ async function openPictures(request: SensorRequest, source: CaptureSource): Prom
   video.muted = true;
   video.srcObject = stream;
   let next: Awaited<ReturnType<typeof pictureOf>>;
+  let taken: number;
   try {
     await video.play();
+    taken = Date.now();
     next = await pictureOf(video);
   } catch (e) {
     release(stream);
@@ -263,15 +277,25 @@ async function openPictures(request: SensorRequest, source: CaptureSource): Prom
     reason ??= source === 'capture.window' ? 'The window closed.' : 'The device stopped.';
     stop();
   });
+  const startedAt = taken;
   void (async () => {
     let seq = 0;
     while (!stopped) {
       const started = Date.now();
       try {
-        await client.sensors.chunk(id, { kind: 'frame', seq, mediaType: 'image/jpeg', ...next });
+        await client.sensors.chunk(id, {
+          kind: 'frame',
+          seq,
+          at: taken - startedAt,
+          mediaType: 'image/jpeg',
+          ...next,
+        });
         seq += 1;
         await sleep(Math.max(0, interval - (Date.now() - started)));
-        if (!stopped) next = await pictureOf(video);
+        if (!stopped) {
+          taken = Date.now();
+          next = await pictureOf(video);
+        }
       } catch (e) {
         if (!(e instanceof ClientError && e.status === 404)) {
           reason ??= e instanceof Error ? e.message : String(e);
@@ -282,11 +306,12 @@ async function openPictures(request: SensorRequest, source: CaptureSource): Prom
     stop();
     if (reason) void client.sensors.chunk(id, { kind: 'ended', reason }).catch(() => {});
   })();
-  return stop;
+  return { stop, startedAt };
 }
 
-/** Opens a capture of a source the page runs; answers how to stop it. */
-export function openCapture(request: SensorRequest): Promise<() => void> {
+/** Opens a capture of a source the page runs; answers how to stop it and
+ *  when it began. */
+export function openCapture(request: SensorRequest): Promise<OpenedCapture> {
   const source = sourceOf(request.args);
   return source === 'capture.camera' || source === 'capture.window'
     ? openPictures(request, source)

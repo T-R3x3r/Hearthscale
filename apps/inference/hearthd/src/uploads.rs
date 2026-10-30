@@ -37,7 +37,7 @@ const EXPIRY: Duration = Duration::from_secs(3600);
 /// that reads it writes beside it.
 const FLOOR_BYTES: u64 = 500 * 1024 * 1024;
 
-/// How long a refused upload's body is still read.
+/// How long a refused request's body is still read.
 const LINGER: Duration = Duration::from_secs(2);
 
 /// How long an upload may send nothing before it is refused.
@@ -356,16 +356,20 @@ pub async fn upload(
     match receive(&state, principal_of(&peer).0, &headers, &mut body).await {
         Ok(accepted) => Json(accepted).into_response(),
         Err(e) => {
-            // A sender still sending when the refusal comes would see the
-            // connection reset, and lose the refusal, if the body went
-            // unread; reading it a while longer lets the refusal arrive.
-            tokio::spawn(async move {
-                let rest = async { while let Some(Ok(_)) = body.frame().await {} };
-                let _ = tokio::time::timeout(LINGER, rest).await;
-            });
+            linger(body);
             refuse(e)
         }
     }
+}
+
+/// Reads the rest of a refused request's body a while longer, in the
+/// background: a sender still sending when the refusal comes would see the
+/// connection reset, and lose the refusal, if the body went unread.
+pub(crate) fn linger(mut body: Body) {
+    tokio::spawn(async move {
+        let rest = async { while let Some(Ok(_)) = body.frame().await {} };
+        let _ = tokio::time::timeout(LINGER, rest).await;
+    });
 }
 
 /// `DELETE /control/uploads/{id}`: removes an upload of the caller's that

@@ -175,8 +175,11 @@ pub struct IndexHit {
 
 /// What a transcription stream tells an app's backend: the open
 /// segment's text so far, a segment's final text with its start and end in
-/// seconds from the stream's start, a failure, and the end after the last
-/// segment.
+/// seconds of the sound written to the stream, counted from its first
+/// sample, a failure, and the end after the last segment. A stream that is
+/// written every part of a capture from its first holds the capture's own
+/// time: a segment's start in milliseconds is the `at` of the capture's
+/// sound at that point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ListenEvent {

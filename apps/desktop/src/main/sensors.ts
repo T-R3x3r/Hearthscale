@@ -34,6 +34,7 @@ import { ClientError, type Client } from '@hearthscale/client';
 import type {
   Ability,
   CaptureDevice,
+  CaptureStarted,
   ComputerReport,
   ControllerChange,
   DesktopContext,
@@ -42,7 +43,7 @@ import type {
   SystemState,
 } from '@hearthscale/contract';
 import { deviceOf, intervalOf, JPEG_QUALITY, sourceOf } from '../shared/capture.ts';
-import { loudness, RATE, voiced } from '../shared/sound.ts';
+import { loudness, PART, RATE, voiced } from '../shared/sound.ts';
 import type { Helper } from './helper.ts';
 import type { Overlays } from './overlays.ts';
 import type { ViewWindows } from './view-windows.ts';
@@ -493,24 +494,28 @@ export class ComputerSensors {
   }
 
   /** Starts capturing the sound of the program `device` names by its
-   *  process; answers once the helper captures it. */
-  private async startProgram(capture: string, args: Record<string, unknown>): Promise<null> {
+   *  process; answers once the helper captures it, with when its first
+   *  sample was taken. */
+  private async startProgram(
+    capture: string,
+    args: Record<string, unknown>,
+  ): Promise<CaptureStarted> {
     const device = deviceOf(args);
     if (device === undefined || !/^\d+$/.test(device)) {
       throw new Error('"device" names a program by its process, as devices lists it.');
     }
     this.programs.set(capture, { seq: 0 });
     try {
-      await this.helper.startSound(capture, Number(device));
+      return { startedAt: await this.helper.startSound(capture, Number(device)) };
     } catch (e) {
       this.programs.delete(capture);
       throw e;
     }
-    return null;
   }
 
-  /** Sends a part of a program's sound, with its loudness; a capture the
-   *  platform no longer takes stops. */
+  /** Sends a part of a program's sound, with its loudness and its time,
+   *  which the samples before it on the helper's timeline give; a capture
+   *  the platform no longer takes stops. */
   private programSound(capture: string, pcm: string): void {
     const run = this.programs.get(capture);
     const client = this.client();
@@ -522,8 +527,8 @@ export class ComputerSensors {
       .chunk(capture, {
         kind: 'audio',
         seq,
+        at: (seq * PART * 1000) / RATE,
         pcm,
-        rate: RATE,
         level: loudness(samples),
         voice: voiced(samples),
       })
@@ -535,11 +540,18 @@ export class ComputerSensors {
   }
 
   /** Takes the first picture before it answers, so a capture that cannot
-   *  run fails its start, then sends one each interval until it stops. */
-  private async startFrames(capture: string, args: Record<string, unknown>): Promise<null> {
+   *  run fails its start, then sends one each interval until it stops;
+   *  answers when the first was taken, and each states its time from
+   *  then. */
+  private async startFrames(
+    capture: string,
+    args: Record<string, unknown>,
+  ): Promise<CaptureStarted> {
     const interval = intervalOf(args.interval);
     const region = regionOf(args.region);
     const device = deviceOf(args);
+    const startedAt = Date.now();
+    let taken = startedAt;
     let next = await this.frame(device, region);
     const run = { stop: false };
     this.frames.set(capture, run);
@@ -553,12 +565,16 @@ export class ComputerSensors {
           await client.sensors.chunk(capture, {
             kind: 'frame',
             seq,
+            at: taken - startedAt,
             mediaType: 'image/jpeg',
             ...next,
           });
           seq += 1;
           await sleep(Math.max(0, interval - (Date.now() - started)));
-          if (!run.stop) next = await this.frame(device, region);
+          if (!run.stop) {
+            taken = Date.now();
+            next = await this.frame(device, region);
+          }
         } catch (e) {
           if (!(e instanceof ClientError && e.status === 404)) {
             const reason = e instanceof Error ? e.message : String(e);
@@ -571,7 +587,7 @@ export class ComputerSensors {
       }
       this.frames.delete(capture);
     })();
-    return null;
+    return { startedAt };
   }
 
   private context(): DesktopContext {

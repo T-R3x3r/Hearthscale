@@ -199,6 +199,13 @@ export interface ViewHostContext {
   /** The path of the app's data folder, where its backend keeps files,
    *  which the view reads with `hearthscale/fs/*`. */
   'hearthscale/data': { path: string };
+  /** The address a file of the app's data folder streams from: this
+   *  address and the file's path inside the folder, its parts joined by
+   *  `/` and each percent-encoded, read whole or by one byte range, by
+   *  `fetch` or as the source of a picture, a sound or a video, where
+   *  `hearthscale/fs/raw` reads a file of at most 64 MiB whole. It answers
+   *  while the view is hosted. */
+  'hearthscale/dataBytes': { url: string };
   /** The app's settings; absent for an app that declares none. */
   'hearthscale/settings'?: SettingValues;
   /** What the view's chips hold from its last `ui/update-model-context`;

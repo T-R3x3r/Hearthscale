@@ -467,6 +467,8 @@ export type HubTask =
   | 'text'
   | 'image'
   | 'transcription'
+  | 'diarization'
+  | 'separation'
   | 'speech'
   | 'music'
   | 'embedding'

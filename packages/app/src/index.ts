@@ -283,16 +283,19 @@ export interface OverlayNote {
 export type CaptureSource =
   'microphone' | 'system-sound' | 'program-sound' | 'screen' | 'window' | 'camera';
 
-/** A part of a capture: sound as 16-bit little-endian mono PCM with its
- *  loudness in dBFS and whether it holds a voice, or one picture of the
- *  screen, a window or the camera. */
+/** A part of a capture: sound as 16 kHz 16-bit little-endian mono PCM
+ *  with its loudness in dBFS and whether it holds a voice, half a second
+ *  after the part before it, silence included; or one picture of the
+ *  screen, a window or the camera. `at` is the milliseconds from the
+ *  capture's start to the part's first sample or to when the picture was
+ *  taken. */
 export type CapturedPart =
   | {
       capture: string;
       kind: 'audio';
       seq: number;
+      at: number;
       pcm: Uint8Array;
-      rate: number;
       level: number;
       voice: boolean;
     }
@@ -300,6 +303,7 @@ export type CapturedPart =
       capture: string;
       kind: 'frame';
       seq: number;
+      at: number;
       image: Uint8Array;
       mediaType: string;
       width: number;
@@ -537,8 +541,11 @@ export interface AppContext {
     devices(source: CaptureSource): Promise<CaptureDevice[]>;
     /** Starts capturing a source of the person's computer, which the
      *  manifest's `uses` names as `capture.<source>`, and answers the
-     *  capture's id. Sound comes as 16 kHz mono 16-bit PCM in parts of
-     *  about half a second; the screen, a window and the camera as a JPEG
+     *  capture's id and `startedAt`, when its first sample or picture was
+     *  taken in milliseconds since the Unix epoch on the computer that
+     *  captures, the clock every capture there shares: a part's moment is
+     *  `startedAt + at`. Sound comes as 16 kHz mono 16-bit PCM in parts of
+     *  half a second, one after another, silence included; the screen, a window and the camera as a JPEG
      *  picture every `interval` ms (1000 unless named, at least 250), the
      *  screen cut to `region` when named. `device` names a device of
      *  `devices`; a window and a program need one. `echo` takes the
@@ -555,7 +562,7 @@ export interface AppContext {
         echo?: boolean;
         keep?: boolean;
       },
-    ): Promise<string>;
+    ): Promise<{ capture: string; startedAt: number }>;
     /** Answers whether the capture ran; for a capture with `keep`, the id
      *  of the recording's asset. */
     stop(capture: string): Promise<boolean | string>;

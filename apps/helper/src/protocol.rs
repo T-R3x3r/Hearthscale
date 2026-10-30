@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 /// The protocol the helper speaks, which its first line names; a client
 /// that speaks another refuses the helper.
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "request", rename_all = "kebab-case", deny_unknown_fields)]

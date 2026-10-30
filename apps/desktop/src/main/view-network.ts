@@ -143,7 +143,8 @@ function assetsOf(daemon: string, app: string): string {
 }
 
 /** The daemon's address under which an app's views read the bytes of the
- *  assets their conversations or their app hold, each by its own instance. */
+ *  assets their conversations or their app hold and of the files of the
+ *  app's data folder, each by its own instance. */
 function assetBytesOf(daemon: string, app: string): string {
   return `${daemon}/apps/${app}/views/`;
 }

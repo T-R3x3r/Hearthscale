@@ -5,11 +5,13 @@
  * the backend's. An app backend runs its declared tools in its own fenced
  * host, its `uses` decide the namespaces it reaches and a body's flags what
  * it may do, and a host with no call stops. Views are served, hosted and
- * called, and read the bytes of their assets by address; an app's readers
- * claim extensions for the read tool through promotion.
+ * called, and read the bytes of their assets and of their app's data
+ * folder by address; an app's readers claim extensions for the read tool
+ * through promotion.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
@@ -1141,6 +1143,108 @@ test('a view reads the bytes of its conversation’s assets at the address its h
 
   await daemon.client.views.release(hosted.instance);
   const released = await fetch(`${hosted.assetBytes}${assetPart.asset}`);
+  assert.equal(released.status, 404, 'the address answers only while the view is hosted');
+  await released.body?.cancel();
+});
+
+test('a view reads the files of its app’s data folder at the address its host names, whole or by one range and before any token, and nothing outside the folder; the backend imports one as an asset with no roots', async () => {
+  await linkApp(
+    daemon,
+    await writeApp(
+      daemon,
+      {
+        id: 'keeper',
+        name: 'Keeper',
+        version: '1.0.0',
+        description: 'Keeps recordings in its data folder.',
+        environment: { kind: 'process' },
+        surfaces: [PAGE_SURFACE],
+        tools: [
+          {
+            name: 'keep',
+            title: 'Keep',
+            description: 'Imports a file of the data folder as an asset.',
+            input: { type: 'object', properties: { path: { type: 'string' } } },
+            mutating: false,
+            outbound: false,
+          },
+        ],
+        capabilities: { tools: ['keep'] },
+      },
+      {
+        'views/page.js': 'export {};\n',
+        'backend.js': `'use strict';
+let ctx;
+module.exports = {
+  activate(context) {
+    ctx = context;
+  },
+  tools: {
+    async keep(input) {
+      return { asset: await ctx.assets.import({ root: 'data', path: input.path }, 'audio/wav') };
+    },
+  },
+};
+`,
+      },
+    ),
+  );
+  const folder = join(daemon.dataRoot, 'app-data', 'keeper');
+  const recording = Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 7) % 256));
+  await mkdir(join(folder, 'recordings'), { recursive: true });
+  await writeFile(join(folder, 'recordings', 'meeting one.wav'), recording);
+  const outside = join(daemon.scratch, 'beside-keeper');
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, 'secret.wav'), 'not the app’s');
+  await symlink(outside, join(folder, 'elsewhere'), 'junction');
+
+  const hosted = await daemon.client.views.instance({ app: 'keeper', view: 'page', input: {} });
+  assert.equal(hosted.dataBytes, `${daemon.url}/apps/keeper/views/${hosted.instance}/data/`);
+  const at = (path: string, headers: Record<string, string> = {}) =>
+    fetch(`${hosted.dataBytes}${path}`, { headers });
+
+  const whole = await at('recordings/meeting%20one.wav');
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get('content-type'), 'audio/wav');
+  assert.equal(whole.headers.get('accept-ranges'), 'bytes');
+  assert.ok(Buffer.from(await whole.arrayBuffer()).equals(recording), 'the file comes whole');
+  const part = await at('recordings/meeting%20one.wav', { range: 'bytes=100-199' });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 100-199/${recording.length}`);
+  assert.ok(Buffer.from(await part.arrayBuffer()).equals(recording.subarray(100, 200)));
+
+  for (const path of [
+    'recordings/missing.wav',
+    'recordings',
+    'elsewhere/secret.wav',
+    'recordings/..%2F..%2Fpages%2Fbackend.js',
+  ]) {
+    const refused = await at(path);
+    assert.equal(refused.status, 404, path);
+    assert.deepEqual(
+      await refused.json(),
+      {
+        error: 'not-found',
+        message: `keeper keeps no file ${decodeURIComponent(path)} in its data folder`,
+      },
+      path,
+    );
+  }
+  const otherApp = await fetch(
+    `${daemon.url}/apps/pages/views/${hosted.instance}/data/recordings/meeting%20one.wav`,
+  );
+  assert.equal(otherApp.status, 404, 'the instance answers only under its own app');
+  await otherApp.body?.cancel();
+
+  const imported = await daemon.client.capabilities.call('keeper', 'keeper_keep', {
+    path: 'recordings/meeting one.wav',
+  });
+  assert.deepEqual(imported.structured, {
+    asset: createHash('sha256').update(recording).digest('hex'),
+  });
+
+  await daemon.client.views.release(hosted.instance);
+  const released = await at('recordings/meeting%20one.wav');
   assert.equal(released.status, 404, 'the address answers only while the view is hosted');
   await released.body?.cancel();
 });

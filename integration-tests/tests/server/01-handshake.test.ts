@@ -45,6 +45,23 @@ const JOBS: Record<ModelKind, string[]> = {
   music: ['music'],
 };
 
+/** The Hugging Face task each cached model's row states for its kind,
+ *  whichever repository it came from, so that a need that names the task
+ *  sees it. */
+const TASKS: Record<ModelKind, string> = {
+  chat: 'text-generation',
+  embedding: 'feature-extraction',
+  transcription: 'automatic-speech-recognition',
+  'short-transcription': 'automatic-speech-recognition',
+  diarization: 'voice-activity-detection',
+  separation: 'audio-to-audio',
+  upscale: 'image-to-image',
+  speech: 'text-to-speech',
+  image: 'text-to-image',
+  edit: 'text-to-image',
+  music: 'text-to-audio',
+};
+
 /** The role of each cached model's row, where it is not its kind. */
 const ROLES: Partial<Record<ModelKind, string>> = {
   'short-transcription': 'transcription',
@@ -160,7 +177,7 @@ describe('what the Server says of itself', () => {
     assert.ok(host.memoryMib > 0);
   });
 
-  test('the catalogue document lists every cached model as present with the jobs it runs, and a curated row not on disk as absent', async () => {
+  test('the catalogue document lists every cached model as present with the jobs it runs and the task of its kind, and a curated row not on disk as absent', async () => {
     const document = await server.catalogue();
     assert.equal(document.catalogVersion, catalogue().catalogVersion);
     assert.equal(document.runtimesInstalling, false);
@@ -173,6 +190,10 @@ describe('what the Server says of itself', () => {
       assert.equal(row.location, 'device');
       assert.ok(row.label.length > 0);
       if (kind !== 'chat') assert.equal(row.role, ROLES[kind] ?? kind);
+      assert.ok(
+        row.capabilities.tasks.includes(TASKS[kind]),
+        `${id} states ${TASKS[kind]}: ${row.capabilities.tasks.join(', ')}`,
+      );
     }
     const curated = catalogue().models.find((m) => !Object.values(cache.models).includes(m.id))!;
     const absent = document.models.find((m) => m.id === curated.id)!;

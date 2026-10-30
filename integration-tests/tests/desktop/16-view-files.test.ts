@@ -3,18 +3,20 @@
  * `hearthscale/ui/upload-file` of a large Blob: the client reads the Blob
  * in parts and streams them to the platform, which keeps the asset by the
  * hash of its bytes, so an asset whose id is the hash of the Blob's bytes
- * and whose size is the Blob's arrived whole. A view reads its assets'
- * bytes at the address its host context names, by `fetch` whole or by one
- * range and as the source of a sound, and no other conversation's. A
- * view's `ui/download-file` on a click inside it saves where the save
- * dialog points, a large Blob streamed into the file and a text as MCP
- * Apps writes it.
+ * and whose size is the Blob's arrived whole. A file the person picks
+ * with the view's own file input, and one dropped on the view, reach
+ * `upload-file` as a Blob. A view reads its assets' bytes and the files of
+ * its app's data folder at the addresses its host context names, by
+ * `fetch` whole or by one range and as the source of a sound, and no other
+ * conversation's. A view's `ui/download-file` on a click inside it saves
+ * where the save dialog points, a large Blob streamed into the file and a
+ * text as MCP Apps writes it.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Frame } from 'playwright-core';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
@@ -25,14 +27,17 @@ const MiB = 1024 * 1024;
 /** The size of the large Blob, in MiB. */
 const SIZE_MIB = 300;
 
-/** The view of the app. Once it has connected to its host: `largeBlob`
- *  builds a Blob of `mib` MiB, byte `j` of MiB `i` being `(7i + j) % 251`;
- *  `upload` uploads a Blob and answers its asset; `sound` builds a WAV of
- *  one second of a tone; `read` fetches an asset's bytes at the address
- *  the host context names, with a `Range` when one is given; `duration`
- *  loads an asset as a sound's source and answers its length, or the
- *  error it met; and a press of the button saves `window.saving` with
- *  `ui/download-file`, its outcome in `window.saved`. */
+/** The view of the app. Once it has connected to its host: `bases` holds
+ *  the addresses of its assets' bytes and of its data folder's files that
+ *  the host context names; `largeBlob` builds a Blob of `mib` MiB, byte
+ *  `j` of MiB `i` being `(7i + j) % 251`; `upload` uploads a Blob and
+ *  answers its asset; `sound` builds a WAV of one second of a tone; `read`
+ *  fetches an address, with a `Range` when one is given; `duration` loads
+ *  an address as a sound's source and answers its length, or the error it
+ *  met; a press of the button saves `window.saving` with
+ *  `ui/download-file`, its outcome in `window.saved`; and a file picked
+ *  with the file input or dropped on the zone is uploaded, its asset in
+ *  `window.picked` or `window.dropped`. */
 const FILES_PAGE = `import {
   App,
   McpUiMessageResultSchema as Answer,
@@ -45,8 +50,20 @@ button.type = 'button';
 button.id = 'save';
 button.textContent = 'Save';
 document.body.append(button);
+const pick = document.createElement('input');
+pick.type = 'file';
+pick.id = 'pick';
+document.body.append(pick);
+const zone = document.createElement('div');
+zone.id = 'zone';
+zone.textContent = 'Drop a file here';
+document.body.append(zone);
 await app.connect(new PostMessageTransport(window.parent, window.parent));
-const base = app.getHostContext()['hearthscale/assetBytes'].url;
+const context = app.getHostContext();
+window.bases = {
+  assets: context['hearthscale/assetBytes'].url,
+  data: context['hearthscale/dataBytes'].url,
+};
 window.largeBlob = (mib) => {
   const part = new Uint8Array(${MiB});
   let blob = new Blob([]);
@@ -84,8 +101,8 @@ window.sound = () => {
   }
   return new Blob([bytes.buffer], { type: 'audio/wav' });
 };
-window.read = async (asset, range) => {
-  const res = await fetch(base + asset, range ? { headers: { range } } : {});
+window.read = async (address, range) => {
+  const res = await fetch(address, range ? { headers: { range } } : {});
   const bytes = new Uint8Array(await res.arrayBuffer());
   return {
     status: res.status,
@@ -95,14 +112,23 @@ window.read = async (asset, range) => {
     head: Array.from(bytes.subarray(0, 16)),
   };
 };
-window.duration = (asset) =>
+window.duration = (address) =>
   new Promise((resolve) => {
     const sound = new Audio();
     sound.preload = 'auto';
     sound.addEventListener('loadedmetadata', () => resolve(sound.duration));
     sound.addEventListener('error', () => resolve('error ' + (sound.error && sound.error.code)));
-    sound.src = base + asset;
+    sound.src = address;
   });
+const uploaded = (file) => window.upload(file, file.name, file.type || 'application/octet-stream');
+pick.addEventListener('change', () => {
+  window.picked = uploaded(pick.files[0]);
+});
+zone.addEventListener('dragover', (event) => event.preventDefault());
+zone.addEventListener('drop', (event) => {
+  event.preventDefault();
+  window.dropped = uploaded(event.dataTransfer.files[0]);
+});
 button.addEventListener('click', () => {
   window.saved = app
     .downloadFile({ contents: [window.saving] })
@@ -157,11 +183,12 @@ after(async () => {
 });
 
 type FilesView = {
+  bases: { assets: string; data: string };
   largeBlob(mib: number): Blob;
   upload(blob: Blob, name: string, mediaType: string): Promise<string>;
   sound(): Blob;
   read(
-    asset: string,
+    address: string,
     range?: string,
   ): Promise<{
     status: number;
@@ -170,10 +197,53 @@ type FilesView = {
     size: number;
     head: number[];
   }>;
-  duration(asset: string): Promise<number | string>;
+  duration(address: string): Promise<number | string>;
   saving: unknown;
   saved: Promise<{ isError?: boolean; error?: string }> | undefined;
+  picked: Promise<string> | undefined;
+  dropped: Promise<string> | undefined;
 };
+
+/** Fetches an address from inside the view, with a `Range` when one is
+ *  given. */
+const readAt = (address: string, range?: string) =>
+  frame.evaluate(({ address, range }) => (window as unknown as FilesView).read(address, range), {
+    address,
+    range,
+  });
+
+/** Loads an address as a sound's source inside the view; answers its
+ *  length, or the error it met. */
+const lengthAt = (address: string) =>
+  frame.evaluate((address) => (window as unknown as FilesView).duration(address), address);
+
+/** The addresses the view's host context names. */
+const basesOf = () => frame.evaluate(() => (window as unknown as FilesView).bases);
+
+/** A WAV of one second of a tone at 16 kHz, as the view's `sound` builds
+ *  it. */
+function toneWav(): Buffer {
+  const rate = 16000;
+  const bytes = Buffer.alloc(44 + rate * 2);
+  bytes.write('RIFF', 0, 'ascii');
+  bytes.writeUInt32LE(36 + rate * 2, 4);
+  bytes.write('WAVEfmt ', 8, 'ascii');
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(rate, 24);
+  bytes.writeUInt32LE(rate * 2, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write('data', 36, 'ascii');
+  bytes.writeUInt32LE(rate * 2, 40);
+  for (let i = 0; i < rate; i++) {
+    bytes.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * i) / rate)), 44 + i * 2);
+  }
+  return bytes;
+}
+
+const sha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 
 test(`a view uploads a Blob of ${SIZE_MIB} MiB, and it arrives whole`, async () => {
   const asset = await frame.evaluate((mib) => {
@@ -188,43 +258,75 @@ test(`a view uploads a Blob of ${SIZE_MIB} MiB, and it arrives whole`, async () 
   assert.equal(head.headers.get('content-range'), `bytes 0-0/${SIZE_MIB * MiB}`);
   await head.body?.cancel();
 
-  const tail = await frame.evaluate(
-    ({ asset, from }) => (window as unknown as FilesView).read(asset, `bytes=${from}-`),
-    { asset, from: SIZE_MIB * MiB - 16 },
-  );
+  const from = SIZE_MIB * MiB - 16;
+  const tail = await readAt(`${(await basesOf()).assets}${asset}`, `bytes=${from}-`);
   const last = new Uint8Array(MiB);
   largeParts(SIZE_MIB, (part) => last.set(part));
   assert.deepEqual(tail, {
     status: 206,
     type: 'application/octet-stream',
-    range: `bytes ${SIZE_MIB * MiB - 16}-${SIZE_MIB * MiB - 1}/${SIZE_MIB * MiB}`,
+    range: `bytes ${from}-${SIZE_MIB * MiB - 1}/${SIZE_MIB * MiB}`,
     size: 16,
     head: Array.from(last.subarray(MiB - 16)),
   });
 });
 
-test('a view reads its assets’ bytes at its address, whole, by range and as a sound’s source, and no other conversation’s', async () => {
+test('a file the person picks with the view’s file input, and one dropped on it, reach upload-file as a Blob', async () => {
+  const picked = join(desktop.home, 'picked.wav');
+  await writeFile(picked, toneWav());
+  const chooser = desktop.page.waitForEvent('filechooser');
+  await frame.click('#pick');
+  await (await chooser).setFiles(picked);
+  await frame.waitForFunction(() => (window as unknown as FilesView).picked !== undefined);
+  assert.equal(
+    await frame.evaluate(() => (window as unknown as FilesView).picked!),
+    sha256(toneWav()),
+    'the picked file arrives whole',
+  );
+
+  const dataTransfer = await frame.evaluateHandle(() => {
+    const dropped = new DataTransfer();
+    dropped.items.add(new File(['dropped bytes'], 'note.txt', { type: 'text/plain' }));
+    return dropped;
+  });
+  await frame.dispatchEvent('#zone', 'drop', { dataTransfer });
+  await frame.waitForFunction(() => (window as unknown as FilesView).dropped !== undefined);
+  assert.equal(
+    await frame.evaluate(() => (window as unknown as FilesView).dropped!),
+    sha256('dropped bytes'),
+    'the dropped file arrives whole',
+  );
+});
+
+test('a view reads its assets’ bytes and its data folder’s files at their addresses, whole, by range and as a sound’s source, and no other conversation’s', async () => {
+  const bases = await basesOf();
   const asset = await frame.evaluate(() => {
     const view = window as unknown as FilesView;
     return view.upload(view.sound(), 'tone.wav', 'audio/wav');
   });
-  const whole = await frame.evaluate((id) => (window as unknown as FilesView).read(id), asset);
-  assert.deepEqual(
-    [whole.status, whole.type, whole.range, whole.size],
-    [200, 'audio/wav', null, 44 + 16000 * 2],
-  );
-  assert.deepEqual(whole.head.slice(0, 4), [...Buffer.from('RIFF')]);
-  const part = await frame.evaluate(
-    (id) => (window as unknown as FilesView).read(id, 'bytes=8-11'),
-    asset,
-  );
-  assert.deepEqual(
-    [part.status, part.range, part.head],
-    [206, `bytes 8-11/${44 + 16000 * 2}`, [...Buffer.from('WAVE')]],
-  );
-  const length = await frame.evaluate((id) => (window as unknown as FilesView).duration(id), asset);
-  assert.equal(typeof length, 'number', `the sound loads: ${length}`);
-  assert.ok(Math.abs((length as number) - 1) < 0.05, `the sound lasts a second: ${length}`);
+  const folder = join(daemon.dataRoot, 'app-data', 'files', 'kept');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'tone one.wav'), toneWav());
+  const size = 44 + 16000 * 2;
+
+  for (const address of [`${bases.assets}${asset}`, `${bases.data}kept/tone%20one.wav`]) {
+    const whole = await readAt(address);
+    assert.deepEqual(
+      [whole.status, whole.type, whole.range, whole.size],
+      [200, 'audio/wav', null, size],
+      address,
+    );
+    assert.deepEqual(whole.head.slice(0, 4), [...Buffer.from('RIFF')]);
+    const part = await readAt(address, 'bytes=8-11');
+    assert.deepEqual(
+      [part.status, part.range, part.head],
+      [206, `bytes 8-11/${size}`, [...Buffer.from('WAVE')]],
+      address,
+    );
+    const length = await lengthAt(address);
+    assert.equal(typeof length, 'number', `the sound at ${address} loads: ${length}`);
+    assert.ok(Math.abs((length as number) - 1) < 0.05, `the sound lasts a second: ${length}`);
+  }
 
   const other = await daemon.client.sessions.create({ app: 'notes' });
   const elsewhere = await daemon.client.assets.upload(
@@ -233,11 +335,10 @@ test('a view reads its assets’ bytes at its address, whole, by range and as a 
     'text/plain',
     new TextEncoder().encode('in another conversation'),
   );
-  const theirs = await frame.evaluate(
-    (id) => (window as unknown as FilesView).read(id),
-    elsewhere.id,
-  );
+  const theirs = await readAt(`${bases.assets}${elsewhere.id}`);
   assert.equal(theirs.status, 404, 'a view reads only what its conversation or its app holds');
+  const outside = await readAt(`${bases.data}..%2F..%2Fapp-data%2Fnotes`);
+  assert.equal(outside.status, 404, 'a view reads only inside its app’s data folder');
 });
 
 test(`a view saves a Blob of ${SIZE_MIB} MiB through the save dialog on a click, streamed into the file, and a text as MCP Apps writes it`, async () => {

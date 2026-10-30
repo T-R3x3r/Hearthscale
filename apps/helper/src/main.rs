@@ -60,7 +60,7 @@ fn answer(line: &str) -> Value {
             capture,
             process,
         }) => match system::sound::start(capture, process) {
-            Ok(()) => json!({ "id": id, "ok": true }),
+            Ok(started_at) => json!({ "id": id, "ok": true, "startedAt": started_at }),
             Err(why) => json!({ "id": id, "error": why }),
         },
         Ok(Request::SoundStop { id, capture }) => {

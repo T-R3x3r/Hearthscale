@@ -1041,8 +1041,8 @@ pub fn file_under(root: &std::path::Path, name: &str) -> Option<Vec<u8>> {
 }
 
 /// The path of a file under a folder, resolved and confined; none for one
-/// outside.
-fn path_under(root: &std::path::Path, name: &str) -> Option<PathBuf> {
+/// outside, by its name or by a link it leads through.
+pub fn path_under(root: &std::path::Path, name: &str) -> Option<PathBuf> {
     if name.contains("..") || name.contains('\0') {
         return None;
     }

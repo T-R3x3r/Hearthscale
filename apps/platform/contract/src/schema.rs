@@ -49,9 +49,9 @@ use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::remote::{PairAnswer, RemoteState};
 use crate::sensors::{
-    CaptureChunk, CaptureDevice, ComputerReport, Controller, ControllerChange, DesktopContext,
-    MediaKeyPress, OverlayClosed, OverlayView, SensorAnswer, SensorLogEntry, SensorsState,
-    SystemState,
+    CaptureChunk, CaptureDevice, CaptureStarted, ComputerReport, Controller, ControllerChange,
+    DesktopContext, MediaKeyPress, OverlayClosed, OverlayView, SensorAnswer, SensorLogEntry,
+    SensorsState, SystemState,
 };
 use crate::session::{
     AskAnswer, AskPreviewRequest, ComposerTarget, ConversationImport, Entry, ReplyDraft, Session,
@@ -447,6 +447,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<ComputerReport>,
     SchemaGenerator::subschema_for::<SensorAnswer>,
     SchemaGenerator::subschema_for::<CaptureChunk>,
+    SchemaGenerator::subschema_for::<CaptureStarted>,
     SchemaGenerator::subschema_for::<CaptureDevice>,
     SchemaGenerator::subschema_for::<DesktopContext>,
     SchemaGenerator::subschema_for::<Controller>,

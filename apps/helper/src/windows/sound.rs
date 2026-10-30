@@ -12,7 +12,9 @@
 //! stream. The packets' positions on the performance counter place them on
 //! a timeline that keeps to the clock: a gap is filled with silence, and
 //! while no packet comes, silence fills the timeline up to `LAG` behind
-//! the clock.
+//! the clock. The start answers the moment the timeline begins, in
+//! milliseconds since the Unix epoch, so each part's time is its samples
+//! before it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::ManuallyDrop;
@@ -152,8 +154,9 @@ fn sessions() -> windows::core::Result<BTreeSet<u32>> {
 }
 
 /// Starts to capture the sound of a process and of the processes it
-/// started, as `capture`; answers once the capture runs.
-pub fn start(capture: String, process: u32) -> Result<(), String> {
+/// started, as `capture`; answers once the capture runs, with the moment
+/// its timeline begins in milliseconds since the Unix epoch.
+pub fn start(capture: String, process: u32) -> Result<f64, String> {
     if !has_process_loopback() {
         return Err("The sound of one program needs Windows 10 version 2004 or later.".into());
     }
@@ -189,9 +192,9 @@ pub fn start(capture: String, process: u32) -> Result<(), String> {
         let (capture, stopped) = (capture.clone(), stopped.clone());
         move || run(&capture, process, &stopped, &started)
     });
-    result.recv().expect("the capture answers its start")?;
+    let started_at = result.recv().expect("the capture answers its start")?;
     captures.insert(capture, Capture { stopped, thread });
-    Ok(())
+    Ok(started_at)
 }
 
 /// Stops a capture, and waits for its thread, so that no part of it
@@ -208,10 +211,10 @@ pub fn stop(capture: &str) {
 }
 
 /// The thread of one capture.
-fn run(capture: &str, process: u32, stopped: &AtomicBool, started: &Sender<Result<(), String>>) {
+fn run(capture: &str, process: u32, stopped: &AtomicBool, started: &Sender<Result<f64, String>>) {
     let ran = in_mta(|| match Stream::open(process) {
         Ok(stream) => {
-            let _ = started.send(Ok(()));
+            let _ = started.send(Ok(stream.started_at));
             stream.run(capture, stopped)
         }
         Err(why) => {
@@ -268,6 +271,8 @@ struct Stream {
     ended: Owned<HANDLE>,
     /// The performance counter at the start.
     start: i128,
+    /// The start in milliseconds since the Unix epoch.
+    started_at: f64,
     /// The program's process, whose tree is read again each `TREE_CHECK`.
     process: u32,
 }
@@ -322,6 +327,9 @@ impl Stream {
                 ready,
                 ended,
                 start: now(),
+                started_at: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0.0, |since| since.as_secs_f64() * 1000.0),
                 process,
             })
         }

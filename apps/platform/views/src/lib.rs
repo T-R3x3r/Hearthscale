@@ -94,9 +94,10 @@ type Shared = Arc<Views>;
 
 /// The view routes, and `reachable`, the routes a view reaches, with the
 /// store a view alone reaches: at the root for the window itself, and
-/// under `/view/<instance>` for the views it hosts. Beside them, the route
-/// that answers before any token: an asset's bytes at the address a
-/// view's host context names.
+/// under `/view/<instance>` for the views it hosts. Beside them, the routes
+/// that answer before any token: an asset's bytes and the bytes of a file
+/// of the app's data folder, at the addresses a view's host context
+/// names.
 pub fn routes(views: Views, reachable: Router) -> (Router, Router) {
     let shared = Arc::new(views);
     let reachable = reachable.merge(app_store::routes().with_state(shared.clone()));
@@ -104,6 +105,10 @@ pub fn routes(views: Views, reachable: Router) -> (Router, Router) {
         .route(
             "/apps/{app}/views/{instance}/assets/{asset}",
             get(resources::bytes),
+        )
+        .route(
+            "/apps/{app}/views/{instance}/data/{*path}",
+            get(resources::data_bytes),
         )
         .with_state(shared.clone());
     let guarded = Router::new()
@@ -350,6 +355,7 @@ async fn mint(
         Json(HostedView {
             assets: format!("http://{host}/apps/{app}/ui/assets/"),
             asset_bytes: format!("http://{host}/apps/{app}/views/{}/assets/", minted.instance),
+            data_bytes: format!("http://{host}/apps/{app}/views/{}/data/", minted.instance),
             data: views.app_data_dir.join(app).to_string_lossy().into_owned(),
             instance: minted.instance,
             title: framed.title,

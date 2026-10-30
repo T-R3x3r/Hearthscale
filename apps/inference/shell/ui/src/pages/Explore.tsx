@@ -556,6 +556,8 @@ export function ExplorePage({
                   { value: 'rerank', label: 'Reranking' },
                   { value: 'image', label: 'Image generation' },
                   { value: 'transcription', label: 'Transcription' },
+                  { value: 'diarization', label: 'Speaker diarization' },
+                  { value: 'separation', label: 'Source separation' },
                   { value: 'speech', label: 'Speech synthesis' },
                   { value: 'music', label: 'Music generation' },
                   { value: 'speech-packs', label: 'Speech packs' },

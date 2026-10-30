@@ -1144,12 +1144,12 @@ impl Hosts {
                 needs(manifest, Uses::of_sensor(sensor))?;
                 let mut args = params.as_object().cloned().unwrap_or_default();
                 args.remove("source");
-                let capture = deps
+                let (capture, started) = deps
                     .sensors
                     .capture(app, sensor, args)
                     .await
                     .map_err(|words| denied(&words))?;
-                Ok(json!({ "capture": capture }))
+                Ok(json!({ "capture": capture, "startedAt": started.started_at }))
             }
             "capture.devices" => {
                 let sensor = captured(str_of(&params, "source")?)?;

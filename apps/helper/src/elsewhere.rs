@@ -34,7 +34,7 @@ pub mod sound {
         Err(not_built())
     }
 
-    pub fn start(_capture: String, _process: u32) -> Result<(), String> {
+    pub fn start(_capture: String, _process: u32) -> Result<f64, String> {
         Err(not_built())
     }
 

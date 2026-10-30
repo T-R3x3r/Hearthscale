@@ -283,8 +283,7 @@ function buildContext(params) {
   if ([...uses].some((u) => u.startsWith('capture.'))) {
     ctx.capture = {
       devices: (source) => rpc('capture.devices', { source }),
-      start: async (source, options) =>
-        (await rpc('capture.start', { ...(options ?? {}), source })).capture,
+      start: (source, options) => rpc('capture.start', { ...(options ?? {}), source }),
       stop: (capture) => rpc('capture.stop', { capture }),
       on: (event, fn) =>
         event === 'chunk'

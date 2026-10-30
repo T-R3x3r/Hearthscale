@@ -11,6 +11,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use axum::{body::Body, extract::Request, middleware::Next, response::Response};
 use futures_util::StreamExt;
+use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
 use tracing::Instrument;
 use tracing_subscriber::{layer::Context, registry::LookupSpan, Layer};
@@ -314,25 +315,37 @@ pub async fn audit(mut req: Request, next: Next) -> Response {
             .get("content-type")
             .is_some_and(|v| v.to_str().unwrap_or("").starts_with("application/json"));
         if json {
-            let body = std::mem::replace(req.body_mut(), Body::empty());
+            let mut body = std::mem::replace(req.body_mut(), Body::empty());
             let (limit, words) = crate::server::body_limit(req.uri().path());
-            let bytes = match axum::body::to_bytes(body, limit).await {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    let e = e.into_inner();
-                    return if e.is::<http_body_util::LengthLimitError>() {
-                        crate::server::error(
-                            axum::http::StatusCode::PAYLOAD_TOO_LARGE,
-                            crate::fail::fail("invalid_request", words),
-                        )
-                    } else {
-                        crate::server::error(
+            let mut read = Vec::new();
+            let larger = loop {
+                match body.frame().await {
+                    None => break false,
+                    Some(Err(e)) => {
+                        return crate::server::error(
                             axum::http::StatusCode::BAD_REQUEST,
                             anyhow::anyhow!("the request's body could not be read: {e}"),
                         )
-                    };
+                    }
+                    Some(Ok(frame)) => {
+                        let Ok(data) = frame.into_data() else {
+                            continue;
+                        };
+                        if read.len() + data.len() > limit {
+                            break true;
+                        }
+                        read.extend_from_slice(&data);
+                    }
                 }
             };
+            if larger {
+                crate::uploads::linger(body);
+                return crate::server::error(
+                    axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                    crate::fail::fail("invalid_request", words),
+                );
+            }
+            let bytes = axum::body::Bytes::from(read);
             if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {
                 if let Some(model) = value["model"]
                     .as_str()

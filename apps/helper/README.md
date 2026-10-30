@@ -18,7 +18,7 @@ a client of another protocol refuses it; `src/protocol.rs` and the client's
 on both sides.
 
 ```
-helper  {"event":"hello","protocol":4}
+helper  {"event":"hello","protocol":5}
 client  {"id":1,"request":"own","own":["<a program or a folder of Hearthscale>"]}
 helper  {"id":1,"ok":true}
 client  {"id":2,"request":"watch","watches":[
@@ -31,7 +31,7 @@ helper  {"event":"fired","watch":"<watch>","data":{"phase":"pressed"}}
 client  {"id":3,"request":"sound-programs"}
 helper  {"id":3,"programs":[{"process":1234,"program":"zoom.exe"}]}
 client  {"id":4,"request":"sound-start","capture":"<capture>","process":1234}
-helper  {"id":4,"ok":true}
+helper  {"id":4,"ok":true,"startedAt":1761800000000.5}
 helper  {"event":"sound","capture":"<capture>","pcm":"<base64>"}
 helper  {"event":"sound-ended","capture":"<capture>","reason":"The program ended."}
 client  {"id":5,"request":"sound-stop","capture":"<capture>"}
@@ -71,7 +71,9 @@ each, by program and then process. `sound-start` takes only a process
 `sound-programs` lists, and refuses one whose tree, the process and the
 processes it started, holds one of Hearthscale's programs: the loopback
 hears a whole tree or everything but it, never one process. It answers `ok`
-once the capture runs, and an error in words otherwise; a capture ends,
+once the capture runs, with `startedAt`, the moment its first sample was
+taken in milliseconds since the Unix epoch, and an error in words
+otherwise; a capture ends,
 read once a second, once one of Hearthscale's programs runs in the tree. Each `sound` part is half a
 second: 8000 samples of 16 kHz mono 16-bit little-endian PCM, at the pace
 of the clock also while the program plays nothing; the samples after the

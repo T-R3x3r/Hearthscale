@@ -172,6 +172,7 @@ pub struct SensorLogEntry {
 /// What a request asks of the computer that serves the sensors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum SensorOp {
+    /// Starts a capture, answered as [`CaptureStarted`].
     #[serde(rename = "capture.start")]
     CaptureStart,
     #[serde(rename = "capture.stop")]
@@ -247,8 +248,21 @@ pub struct SensorAnswer {
     pub error: Option<String>,
 }
 
+/// When a capture began: the moment its first sample or picture was
+/// taken, in milliseconds since the Unix epoch on the clock of the
+/// computer that captures, which every capture there shares. Each part
+/// states its own time from this moment, so the parts of two captures line
+/// up on one clock.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureStarted {
+    pub started_at: JsNumber,
+}
+
 /// A part of a capture, `POST /sensors/captures/<id>`, which the app's
-/// backend hears as `capture.chunk`.
+/// backend hears as `capture.chunk`. Sound comes as 16 kHz mono 16-bit
+/// PCM whatever its source, and as parts of half a second, one after
+/// another with no gap, silence included.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "kind",
@@ -256,18 +270,22 @@ pub struct SensorAnswer {
     rename_all_fields = "camelCase"
 )]
 pub enum CaptureChunk {
-    /// Sound as 16-bit little-endian mono PCM in base64, with its loudness
-    /// in dBFS and whether it holds a voice.
+    /// Sound as 16 kHz 16-bit little-endian mono PCM in base64, with its
+    /// loudness in dBFS and whether it holds a voice; `at` is the
+    /// milliseconds from the capture's start to the part's first sample,
+    /// counted in the samples before it.
     Audio {
         seq: u64,
+        at: JsNumber,
         pcm: String,
-        rate: u32,
         level: JsNumber,
         voice: bool,
     },
-    /// One picture of the screen, a window or the camera, in base64.
+    /// One picture of the screen, a window or the camera, in base64; `at`
+    /// is the milliseconds from the capture's start to when it was taken.
     Frame {
         seq: u64,
+        at: JsNumber,
         image: String,
         media_type: String,
         width: u32,

@@ -12,13 +12,19 @@
  * app's slot, and which the app's next install of it answers again with no
  * card; a model that is there, a file of another kind than the app names,
  * a file the Server does not run and one the repository does not publish
- * are refused in words; and a catalogue row the Server lacks shows the
- * same card through a view's install route.
+ * are refused in words; a catalogue row the Server lacks shows the same
+ * card through a view's install route; and a download the Server makes
+ * over the network shows its progress while it runs, in order and within
+ * the file's size, before its end. Every download ends once, as `ready`,
+ * and nothing of it follows the end.
  *
  * Every case that searches, lists a repository or installs a Hugging Face
  * file reads Hugging Face, so this file needs the network. The allowed
  * install copies the cached Qwen3 0.6B file where its checksum still
- * matches the repository's, and downloads its 640 MB where it does not.
+ * matches the repository's, and downloads its 640 MB where it does not; a
+ * copy may end before any of its progress shows. The download over the
+ * network fetches a quantisation of the same model the cache never holds,
+ * about 215 MB, on every run.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,6 +49,9 @@ const REPO = 'Qwen/Qwen3-0.6B-GGUF';
 const FILE = 'Qwen3-0.6B-Q8_0.gguf';
 /** The cached chat model's file, as a Hugging Face file of this Server. */
 const HUB: HubInstall = { server: 'hearthd', kind: 'chat', repo: REPO, file: FILE };
+/** A Hugging Face file the cache never holds, which the Server downloads
+ *  over the network. */
+const FETCHED = { repo: 'unsloth/Qwen3-0.6B-GGUF', file: 'Qwen3-0.6B-UD-IQ1_S.gguf' };
 /** A curated row the cache never downloads. */
 const ABSENT = 'hearthscale/qwen3-4b';
 const HERE = 'This device';
@@ -130,6 +139,55 @@ const plansOfApp = async () =>
   (await server.plans()).filter((p) => p.owner.kind === 'app' && p.owner.app === 'installer');
 
 const isInstallCard = (ask: { kind: string }) => ask.kind === 'model.install';
+
+type DownloadEvent = Extract<PlatformEvent, { type: 'model.download' }>;
+
+/** The download events of one card after `mark` until its end, checked as
+ *  every run allows: the download ends once, as `ready`; each event before
+ *  the end is `downloading`, with no fewer bytes than the one before it
+ *  and never more than the `total` the file holds; and no event of the
+ *  card follows the end. Answers the events before the end. */
+async function followed(
+  recorder: Recorder,
+  card: string,
+  mark: number,
+  total: number,
+): Promise<DownloadEvent[]> {
+  const ofCard = (e: PlatformEvent): e is DownloadEvent =>
+    e.type === 'model.download' && e.download.card === card;
+  await recorder.waitFor((e) => ofCard(e) && e.download.state !== 'downloading', mark, 600_000);
+  await new Promise((r) => setTimeout(r, 1000));
+  const seen = recorder.events.slice(mark, await recorder.sync()).filter(ofCard);
+  const end = seen.findIndex((e) => e.download.state !== 'downloading');
+  assert.deepEqual(seen[end]!.download, { card, state: 'ready' }, 'the download ends ready');
+  assert.equal(seen.length, end + 1, 'no event of the card follows its end');
+  let received = 0;
+  for (const event of seen.slice(0, end)) {
+    assert.equal(event.download.state, 'downloading');
+    const progress = event.download.progress;
+    if (!progress) continue;
+    assert.equal(progress.totalBytes, total, 'the progress counts the file’s size');
+    assert.ok(
+      progress.receivedBytes >= received && progress.receivedBytes <= total,
+      `the bytes grow within the file: ${received} then ${progress.receivedBytes} of ${total}`,
+    );
+    received = progress.receivedBytes;
+  }
+  return seen.slice(0, end);
+}
+
+/** What the app's backend heard of one card's download: its progress in
+ *  order, then its end. */
+async function heardOf(card: string): Promise<ModelDownload[]> {
+  const heard = (await unpressed('heard', {})).ok as ModelDownload[];
+  const mine = heard.filter((d) => d.card === card);
+  assert.deepEqual(mine.at(-1), { card, state: 'ready' }, 'the backend heard the end');
+  assert.ok(
+    mine.slice(0, -1).every((d) => d.state === 'downloading'),
+    'and only progress before it',
+  );
+  return mine;
+}
 
 before(async () => {
   // The platform's start checks that nothing holds the Server's port, so
@@ -265,26 +323,11 @@ test('an install the person allows answers the model’s card, whose download th
   const card = `hearthd/${candidate.id}`;
   const recorder = await Recorder.open(daemon);
   try {
+    const mark = recorder.events.length;
     const asking = pressed('install', { target: HUB });
     await answerAsk(daemon, isInstallCard, { allow: true, option: 'install' }, 120_000);
     assert.deepEqual(await asking, { ok: card });
-
-    const ended = (await recorder.waitFor(
-      (e) =>
-        e.type === 'model.download' &&
-        e.download.card === card &&
-        e.download.state !== 'downloading',
-      0,
-      600_000,
-    )) as Extract<PlatformEvent, { type: 'model.download' }>;
-    assert.deepEqual(ended.download, { card, state: 'ready' });
-    const running = recorder.events.filter(
-      (e): e is Extract<PlatformEvent, { type: 'model.download' }> =>
-        e.type === 'model.download' &&
-        e.download.card === card &&
-        e.download.state === 'downloading',
-    );
-    assert.ok(running.length > 0, 'the download showed while it ran');
+    await followed(recorder, card, mark, candidate.sizeBytes);
 
     const ready = (await daemon.client.models.list()).cards.find((c) => c.id === card);
     assert.ok(ready, 'the model is a card of the Server');
@@ -295,10 +338,7 @@ test('an install the person allows answers the model’s card, whose download th
       [[{ kind: 'app', app: 'installer', slot: 'chat' }, 'ready', candidate.id]],
     );
 
-    const heard = (await unpressed('heard', {})).ok as ModelDownload[];
-    const mine = heard.filter((d) => d.card === card);
-    assert.deepEqual(mine.at(-1), { card, state: 'ready' }, 'the backend heard the end');
-    assert.ok(mine.slice(0, -1).every((d) => d.state === 'downloading'));
+    await heardOf(card);
 
     assert.deepEqual(
       await pressed('install', { target: HUB }),
@@ -353,4 +393,39 @@ test('a catalogue row the Server lacks shows the same card through a view’s in
     'refused',
     /is already on This device$/,
   );
+});
+
+test('a download the Server makes over the network shows its progress while it runs, in order and within the file’s size, then its end once', async () => {
+  const listed = (await pressed('repository', { server: 'hearthd', repo: FETCHED.repo }))
+    .ok as HubListing;
+  const fetched = listed.candidates.find((c) => c.path === FETCHED.file);
+  assert.ok(
+    fetched,
+    `${FETCHED.repo} lists ${FETCHED.file}: ${JSON.stringify(listed).slice(0, 300)}`,
+  );
+  const card = `hearthd/${fetched.id}`;
+  const recorder = await Recorder.open(daemon);
+  try {
+    const mark = recorder.events.length;
+    const asking = pressed('install', {
+      target: { server: 'hearthd', kind: 'chat', ...FETCHED } satisfies HubInstall,
+    });
+    await answerAsk(daemon, isInstallCard, { allow: true, option: 'install' }, 120_000);
+    assert.deepEqual(await asking, { ok: card });
+    const running = await followed(recorder, card, mark, fetched.sizeBytes);
+    assert.ok(
+      running.some((e) => (e.download.progress?.receivedBytes ?? 0) > 0),
+      'the event stream showed the bytes as they arrived',
+    );
+    assert.ok(
+      running.some(
+        (e) => e.download.progress && e.download.progress.receivedBytes < fetched.sizeBytes,
+      ),
+      'and showed them before the last arrived',
+    );
+    const ready = (await daemon.client.models.list()).cards.find((c) => c.id === card);
+    assert.equal(ready?.state, 'ready', 'the model is a ready card of the Server');
+  } finally {
+    await recorder.close();
+  }
 });

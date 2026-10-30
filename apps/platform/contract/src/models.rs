@@ -534,14 +534,18 @@ pub struct ModelServer {
 /// The kinds of model an app's Discover search lists, each a task word of
 /// the inference contract's `HubTask` whose models answer an app's
 /// requests: chat models in GGUF, one word for each kind of media and
-/// vector model, and every format a runtime of the Server reads. Draft
-/// weights, which load only beside another model, are none of them.
+/// vector model a runtime of the Server installs from Hugging Face, and
+/// every format a runtime of the Server reads. Draft weights, which load
+/// only beside another model, are none of them, and an upscaler, which the
+/// Server takes from its catalogue alone, has no word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DiscoverTask {
     Text,
     Image,
     Transcription,
+    Diarization,
+    Separation,
     Speech,
     Music,
     Embedding,
@@ -555,6 +559,8 @@ impl DiscoverTask {
             DiscoverTask::Text => "text",
             DiscoverTask::Image => "image",
             DiscoverTask::Transcription => "transcription",
+            DiscoverTask::Diarization => "diarization",
+            DiscoverTask::Separation => "separation",
             DiscoverTask::Speech => "speech",
             DiscoverTask::Music => "music",
             DiscoverTask::Embedding => "embedding",

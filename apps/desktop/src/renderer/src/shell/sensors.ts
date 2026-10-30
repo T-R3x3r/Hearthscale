@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react';
 import { usePersonAsked } from '@hearthscale/ui';
 import type {
+  CaptureStarted,
   OverlayView,
   PlatformEvent,
   SensorRequest,
@@ -68,8 +69,9 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
       const source = request.args.source;
       if (request.op === 'capture.devices' && listsInPage(source)) return devicesOf(source);
       if (request.op === 'capture.start' && capturesInPage(source)) {
-        captures.set(capture, await openCapture(request));
-        return null;
+        const opened = await openCapture(request);
+        captures.set(capture, opened.stop);
+        return { startedAt: opened.startedAt } satisfies CaptureStarted;
       }
       if (request.op === 'overlay.view') {
         await showOverlay(request.app, request.args as unknown as OverlayView);

@@ -22,8 +22,8 @@ use std::time::Duration;
 use authority::tokens::Attachments;
 use contract::events::PlatformEvent;
 use contract::sensors::{
-    CaptureChunk, CaptureDevice, Computer, ComputerReport, OverlayAnchor, OverlayView, Region,
-    Sensor, SensorAct, SensorOp, SensorRequest, SensorUse, SensorsState,
+    CaptureChunk, CaptureDevice, CaptureStarted, Computer, ComputerReport, OverlayAnchor,
+    OverlayView, Region, Sensor, SensorAct, SensorOp, SensorRequest, SensorUse, SensorsState,
 };
 use ports::{Log, LogLevel};
 use recording::{Recorded, Recording};
@@ -411,14 +411,15 @@ impl Sensors {
         }
     }
 
-    /// Starts a capture of a sensor for an app; answers its id. With
-    /// `keep`, a sound capture is recorded whole.
+    /// Starts a capture of a sensor for an app; answers its id and when
+    /// its first sample or picture was taken, as the window that captures
+    /// states it. With `keep`, a sound capture is recorded whole.
     pub async fn capture(
         &self,
         app: &str,
         sensor: Sensor,
         mut args: Map<String, Value>,
-    ) -> Result<String, String> {
+    ) -> Result<(String, CaptureStarted), String> {
         if !sensor.is_captured() {
             return Err(format!("{} is not captured", sensor.as_str()));
         }
@@ -455,10 +456,18 @@ impl Sensors {
         let started = self
             .ask(&attachment, app, SensorOp::CaptureStart, args)
             .await;
-        let words = match started {
-            Ok(_) if self.runs(&id) => {
+        let words = match started.map(serde_json::from_value::<CaptureStarted>) {
+            Ok(Ok(started)) if self.runs(&id) => {
                 self.log.record(app, sensor, SensorAct::Started, None);
-                return Ok(id);
+                return Ok((id, started));
+            }
+            Ok(Err(e)) => {
+                let args = Map::from_iter([("capture".to_string(), json!(id))]);
+                let _ = self
+                    .ask(&attachment, app, SensorOp::CaptureStop, args)
+                    .await;
+                self.take(|u| u.id == id);
+                format!("the window stated no start of the capture: {e}")
             }
             // The stop that took the capture while it started may have
             // reached the window before the device was open, so it is sent
@@ -1059,7 +1068,7 @@ impl Sensors {
             return Err("the capture runs on another window".into());
         }
         let full = match &chunk {
-            CaptureChunk::Audio { pcm, rate, .. } => self.record(capture, pcm, *rate)?,
+            CaptureChunk::Audio { pcm, .. } => self.record(capture, pcm)?,
             _ => false,
         };
         let chunk = if full {
@@ -1105,17 +1114,11 @@ impl Sensors {
 
     /// Adds a sound part to the capture's recording, where it has one;
     /// answers whether the recording is full and the part not in it.
-    fn record(&self, capture: &str, pcm: &str, rate: u32) -> Result<bool, String> {
+    fn record(&self, capture: &str, pcm: &str) -> Result<bool, String> {
         let mut held = self.held();
         let Some(recording) = held.recordings.get_mut(capture) else {
             return Ok(false);
         };
-        if rate != recording::RATE {
-            return Err(format!(
-                "a kept capture's sound comes at {} Hz",
-                recording::RATE
-            ));
-        }
         Ok(matches!(recording.add(pcm)?, Recorded::Full))
     }
 

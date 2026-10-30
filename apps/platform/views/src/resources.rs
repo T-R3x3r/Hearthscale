@@ -519,6 +519,46 @@ pub(crate) async fn bytes(
     answer
 }
 
+/// `GET /apps/{app}/views/{instance}/data/{path}`, which answers before any
+/// token, at the address a view's host context names: the bytes of a file
+/// of the app's data folder, whole or by one `Range`, as the media type of
+/// its extension. The path lies inside the folder by its name and by every
+/// link it leads through. The instance stands for the view, as it does for
+/// the view's assets.
+pub(crate) async fn data_bytes(
+    State(views): State<Shared>,
+    RoutePath((app, instance, path)): RoutePath<(String, String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(view) = views.attachments.view(&instance).filter(|v| v.app == app) else {
+        return refused(ErrorCode::NotFound, "no such view");
+    };
+    let folder = views.app_data_dir.join(&view.app);
+    let file = apps::path_under(&folder, &path).filter(|file| file.is_file());
+    let Some(file) = file else {
+        return refused(
+            ErrorCode::NotFound,
+            format!("{} keeps no file {path} in its data folder", view.app),
+        );
+    };
+    let size = match tokio::fs::metadata(&file).await {
+        Ok(meta) => meta.len(),
+        Err(e) => return fault(e),
+    };
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
+    let mut answer = match ranged_body(&file, size, range).await {
+        Ok(answer) => answer,
+        Err(e) => return fault(e),
+    };
+    let out = answer.headers_mut();
+    out.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(toolkit::kinds::media_type_of(&file.to_string_lossy())),
+    );
+    out.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    answer
+}
+
 /// `POST /views/resources/write`, a hosted view's `openai/resources/write`
 /// of a file opened in its app.
 pub(crate) async fn write(
