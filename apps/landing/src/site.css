@@ -336,6 +336,32 @@
   text-decoration: none;
 }
 
+/* Over a ground the page's own words stand out too little from, the nav's
+   words, and the words of the store's bar joined to it, take the other
+   colour; nothing else of either changes. */
+.site-nav[data-ink='light'],
+.site-nav[data-bar-ink='light'][data-joined='true'] ~ main .hs-market-bar {
+  --text: var(--glass-on-dark-ink);
+  --mut: var(--glass-on-dark-ink);
+  --dim: var(--glass-on-dark-ink);
+  color: var(--text);
+}
+
+.site-nav[data-ink='dark'],
+.site-nav[data-bar-ink='dark'][data-joined='true'] ~ main .hs-market-bar {
+  --text: var(--glass-on-light-ink);
+  --mut: var(--glass-on-light-ink);
+  --dim: var(--glass-on-light-ink);
+  color: var(--text);
+}
+
+/* The site draws the lockup at its zoom, where the word's drop of a pixel
+   sets it lower beside the mark than the apps' title bars show it; half the
+   drop places it as they do. */
+.site .hs-lockup-word {
+  top: 0.5px;
+}
+
 /* On a wide screen the sheet is no box; the links lie in the bar. */
 .site-nav-menu {
   display: none;
@@ -596,16 +622,54 @@ button.site-glass-link:disabled {
 
 .site-body {
   margin: 0;
-  max-width: 30ch;
+  max-width: 48ch;
   font-size: 19px;
   line-height: 1.5;
   color: var(--mut);
   text-wrap: pretty;
 }
 
-.site-placeholder {
+/* A row's picture: the shader fills a square with the card's corners, and
+   the part of the app stands on it at the place the row gives, running off
+   the far edges. */
+.site-art {
+  position: relative;
   aspect-ratio: 1 / 1;
   width: 100%;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  isolation: isolate;
+}
+
+.site-art-ground {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.site-art-ground > * {
+  width: 100%;
+  height: 100%;
+}
+
+.site-art-shot {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: var(--w);
+  height: auto;
+  border-radius: var(--r-card);
+  border: var(--bw) solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.4),
+    0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.site[data-theme='light'] .site-art-shot {
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 30px 80px rgba(20, 20, 40, 0.28),
+    0 8px 24px rgba(20, 20, 40, 0.18);
 }
 
 /* ── The close ─────────────────────────────────────────────────────────── */
@@ -2710,16 +2774,17 @@ button.site-glass-link:disabled {
 }
 
 /* The banner takes the top of the page, under the bare nav, and runs
-   from edge to edge; a short window gives it the height its words need. */
+   from edge to edge, low enough that the featured cover shows on the
+   first screen; a short window gives it the height its words need. */
 .site-store .hs-market-hero {
   height: auto;
-  min-height: 56vh;
+  min-height: 34vh;
   padding-top: 88px;
 }
 
 @media (max-width: 960px) {
   .site-store .hs-market-hero {
-    min-height: 44vh;
+    min-height: 30vh;
     padding-top: 110px;
   }
 }

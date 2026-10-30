@@ -60,6 +60,10 @@
           "type": "string"
         }
       },
+      "cover": {
+        "description": "The address of `cover.webp`, `cover.png` or `cover.jpg` at the\nrelease tag: the wide picture the listing wears where it is\nfeatured. Only a listing with one can be featured.",
+        "type": "string"
+      },
       "readme": {
         "description": "The address of the README at the release tag.",
         "type": "string"
@@ -393,6 +397,10 @@
         "items": {
           "type": "string"
         }
+      },
+      "cover": {
+        "description": "The address of `cover.webp`, `cover.png` or `cover.jpg` at the\nrelease tag: the wide picture the listing wears where it is\nfeatured. Only a listing with one can be featured.",
+        "type": "string"
       },
       "readme": {
         "description": "The address of the README at the release tag.",

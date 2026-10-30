@@ -303,6 +303,12 @@ person's decision or on a step outside the repository.
   versions on the site; a second language; a help popover.** The client
   carries the documentation of its own version; the site shows the
   newest.
+- **Account roles on the admin dashboard.** The api's `/admin` routes list
+  accounts and set roles; the dashboard's Accounts page shows figures and
+  has no control for a role.
+- **The front page's picture as a turn through apps**, each shown with the
+  model it runs. It waits for more first-party apps that show well; the
+  front page shows one picture of the app.
 
 ## Accounts and payments
 
@@ -321,9 +327,6 @@ person's decision or on a step outside the repository.
   documents it put in the shared index; whether an app may search what
   other apps put, such as files, meetings, notes and memory in one place,
   and the consent line for it, is not decided.
-- **An operator console.** The api's `/admin` routes list accounts, set
-  roles and feature or remove Marketplace entries, but no page calls them,
-  and whether the product has an operator console is not decided.
 - **A scheduled run that schedules again.** A run's conversation has the
   same tools as any other, so a run told to "remind me" can create another
   schedule, and an every-minute schedule that does so multiplies. Whether a
@@ -331,7 +334,6 @@ person's decision or on a step outside the repository.
   Schedules app.
 - **The Server download's step list in its final wording**, on the
   installer's cards.
-- **The design pass over the store**, on the site and in the client.
 - **One inset for the settings and Server dashboard cards.** Beside
   `--pad-card` (13 by 15 px), the settings rows and card headers stand in
   18 px, a model card 4 by 18, a model's settings 8 and 20, a text area 16,

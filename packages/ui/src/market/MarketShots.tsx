@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type DependencyList, type ReactNode } from 'react';
-import { useAdaptiveGlass } from '../adaptive.js';
+import { useEffect, useRef, useState } from 'react';
 import { Lightbox } from '../Lightbox.js';
-import { ChevronDownGlyph } from '../shell-icons.js';
+import { GlassTurn } from './GlassTurn.js';
 import { useEdges } from './edges.js';
 
 /**
@@ -18,6 +17,8 @@ export function MarketShots({ shots, name }: { shots: string[]; name: string }) 
   // Where the strip stands, so an arrow reads the picture that has
   // scrolled under it.
   const [scrolled, setScrolled] = useState(0);
+  // Each picture that loads counts, so an arrow reads it once it is there.
+  const [loaded, setLoaded] = useState(0);
   useEffect(() => {
     const element = strip.current!;
     const read = () => setScrolled(Math.round(element.scrollLeft));
@@ -38,31 +39,31 @@ export function MarketShots({ shots, name }: { shots: string[]; name: string }) 
       <div ref={strip} className="hs-market-shots">
         {shots.map((src, i) => (
           <button key={src} type="button" onClick={() => setOpen(i)}>
-            <img src={src} alt="" loading="lazy" crossOrigin="anonymous" />
+            <img
+              src={src}
+              alt=""
+              loading="lazy"
+              crossOrigin="anonymous"
+              onLoad={() => setLoaded((n) => n + 1)}
+            />
           </button>
         ))}
       </div>
       {!edges.start && (
-        <GlassControl
-          className="hs-market-shots-arrow"
+        <GlassTurn
           side="start"
           label="Earlier screenshots"
-          deps={[scrolled]}
+          deps={[scrolled, loaded]}
           onClick={() => step(-1)}
-        >
-          <ChevronDownGlyph size={16} />
-        </GlassControl>
+        />
       )}
       {!edges.end && (
-        <GlassControl
-          className="hs-market-shots-arrow"
+        <GlassTurn
           side="end"
           label="Later screenshots"
-          deps={[scrolled]}
+          deps={[scrolled, loaded]}
           onClick={() => step(1)}
-        >
-          <ChevronDownGlyph size={16} />
-        </GlassControl>
+        />
       )}
       {open !== null && (
         <Lightbox
@@ -72,38 +73,5 @@ export function MarketShots({ shots, name }: { shots: string[]; name: string }) 
         />
       )}
     </div>
-  );
-}
-
-/** A round glass button over a picture, in the glass of the ground under
- *  it, read again whenever `deps` change. */
-function GlassControl({
-  className,
-  side,
-  label,
-  deps,
-  onClick,
-  children,
-}: {
-  className: string;
-  side: 'start' | 'end';
-  label: string;
-  deps: DependencyList;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useAdaptiveGlass(ref, deps);
-  return (
-    <button
-      ref={ref}
-      type="button"
-      className={`${className} hs-glassbtn`}
-      data-side={side}
-      aria-label={label}
-      onClick={onClick}
-    >
-      {children}
-    </button>
   );
 }

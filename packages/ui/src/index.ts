@@ -200,6 +200,9 @@ export {
   DashboardNote,
   type DashboardFrameProps,
   type DashboardPage,
+  DashboardActions,
+  DashboardSaid,
+  type DashboardAction,
 } from './Dashboard.js';
 export { WorldMap, type WorldMapProps } from './WorldMap.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
@@ -312,6 +315,7 @@ export {
 } from './market/MarketBrowse.js';
 export { MarketDetail, companionsWord } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
+export { colourLuminance, luminanceBehind } from './adaptive.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { MarketRate } from './market/MarketRate.js';

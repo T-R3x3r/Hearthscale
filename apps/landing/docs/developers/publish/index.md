@@ -94,7 +94,7 @@ Listing content comes from the release tag. Publish a release to change it.
 | Name, description, version and payment kind                       | The package's manifest                                                                                |
 | Categories                                                        | The package's manifest                                                                                |
 | Sample prompts under **Try asking**                               | The manifest's `examples`                                                                             |
-| Icon, screenshots and the text under **About**                    | The icon, `screenshots/` and `README.md` beside the manifest                                          |
+| Icon, screenshots, cover and the text under **About**             | The icon, `screenshots/`, the cover and `README.md` beside the manifest                               |
 | **Access and requirements**                                       | What the app asks for in its manifest: the facts `hearthscale pack` prints                            |
 | **Also installed**                                                | The manifest's `recommends`                                                                           |
 | Publisher, repository and licence                                 | GitHub: the account that owns the repository, and the licence GitHub reports                          |
