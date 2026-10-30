@@ -110,16 +110,26 @@ Themes request no access, so `pack` prints no access facts. [Check your theme](/
 
 Commit these beside the manifest. The Marketplace reads them at the release tag, rather than from release attachments.
 
-| File           | Requirement                                                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| The icon       | Up to 256 KiB. An app's icon must be in the zip and in the repository. A theme's is `icon.svg` or `icon.png`, in the repository only. |
-| `README.md`    | Required. Describe the package, its setup and any payment or account needs.                                                           |
-| `screenshots/` | PNG, JPEG or WebP files, up to 2 MiB each. The first ten by file name are shown. Larger files are skipped with a warning.             |
-| `LICENSE`      | At the repository root, so GitHub can identify it.                                                                                    |
+| File                                     | Requirement                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| The icon                                 | Up to 256 KiB. An app's icon must be in the zip and in the repository. A theme's is `icon.svg` or `icon.png`, in the repository only. |
+| `README.md`                              | Required. Describe the package, its setup and any payment or account needs.                                                           |
+| `screenshots/`                           | PNG, JPEG or WebP files, up to 2 MiB each. The first ten by file name are shown. Larger files are skipped with a warning.             |
+| `cover.webp`, `cover.png` or `cover.jpg` | Optional. 2400 by 1000 pixels, up to 2 MiB. Only a listing with a cover can be featured.                                              |
+| `LICENSE`                                | At the repository root, so GitHub can identify it.                                                                                    |
 
 Name screenshots in display order, such as `01.png`, `02.png`. The first is the listing and shared-link preview. Exclude credentials and private work.
 
 README Markdown renders without HTML. Relative links and images resolve at the release tag. Add a language to code fences for highlighting.
+
+### Add a cover {#cover}
+
+Hearthscale features a few listings at the top of the Marketplace, on the website and in the app. A featured listing shows its cover, with its icon, name and description over the lower part. Only a listing with a cover can be featured.
+
+1. Draw an illustration of what your package does, 2400 by 1000 pixels. Use a picture, not a screenshot.
+2. Keep the lower left calm, because the icon, the name and the description sit there. A narrow screen shows only the middle, so keep the main subject there.
+3. Save it as `cover.webp`, `cover.png` or `cover.jpg` beside the manifest, at most 2 MiB, and commit it.
+4. Publish a release. The Marketplace reads the cover at the release tag, and the scan reports it.
 
 ## Check the release archive
 

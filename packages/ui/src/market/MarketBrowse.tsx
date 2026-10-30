@@ -12,6 +12,7 @@ import { Chip } from '../Chip.js';
 import { SettingsSearch } from '../settings.js';
 import { MenuSurface, MItem, anchorFrom, type MenuAnchor } from '../ShellMenu.js';
 import { MarketMark } from './MarketMark.js';
+import { MarketFeature } from './MarketFeature.js';
 
 /** The kind a listing stands under: a headless app is an app. */
 export type ListingKind = 'app' | 'connector' | 'theme';
@@ -43,8 +44,8 @@ const MARKET_SORTS: { id: MarketSort; label: string }[] = [
  *  the rest: three columns of four. */
 const SECTION_ROWS = 12;
 
-/** How many entries a strip of large tiles holds. */
-const TILES = 3;
+/** How many of the latest updates the front lists. */
+const UPDATED_ROWS = 6;
 
 /** How many entries the search offers. */
 const SEARCH_ROWS = 8;
@@ -95,6 +96,11 @@ function search(entries: MarketEntry[], query: string): MarketEntry[] {
     .sort((a, b) => a.r - b.r || a.e.name.localeCompare(b.e.name))
     .slice(0, SEARCH_ROWS)
     .map(({ e }) => e);
+}
+
+/** Whether an entry is featured, which only an entry with a cover can be. */
+function featuredCover(entry: MarketEntry): entry is MarketEntry & { cover: string } {
+  return entry.featured === true && entry.cover !== undefined;
 }
 
 /** A hue of a name's own, for a plate. */
@@ -380,51 +386,17 @@ export function MarketBrowse({
   const shown = browse(entries, filters);
   const kind = MARKET_KINDS.find((k) => k.id === filters.kind)!;
   const front = filters.kind === 'all' && filters.category === null;
-  const featured = front ? shown.filter((e) => e.featured).slice(0, TILES) : [];
+  const featured = front ? shown.filter(featuredCover) : [];
   const updated = front
     ? [...shown]
         .filter((e) => !e.featured)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, TILES)
+        .slice(0, UPDATED_ROWS)
     : [];
   const set = (patch: Partial<MarketFilters>) => onFilters({ ...filters, ...patch });
   const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
   const word = (e: MarketEntry) => status?.(e) ?? 'View';
 
-  const tiles = (list: MarketEntry[]) => (
-    <div className="hs-market-tiles">
-      {list.map((e, i) => {
-        const shot = e.screenshots[0];
-        return (
-          <Link key={e.id} entry={e} className="hs-market-tile" {...linking}>
-            {shot ? (
-              <img className="hs-market-tile-shot" src={shot} alt="" loading="lazy" />
-            ) : (
-              <span
-                className="hs-market-tile-plate"
-                style={{ '--hue': hueOf(e.id) } as CSSProperties}
-              >
-                <MarketMark entry={e} size={i === 0 ? 128 : 72} />
-              </span>
-            )}
-            <span className="hs-market-tile-copy">
-              <span className="hs-market-tile-kind">{kindLabel(e.kind)}</span>
-              <strong>{e.name}</strong>
-              <span>{e.description}</span>
-            </span>
-            <span className="hs-market-tile-foot">
-              <MarketMark entry={e} size={36} />
-              <span className="hs-market-tile-who">
-                <strong>{e.name}</strong>
-                <span>{e.source.publisher}</span>
-              </span>
-              <span className="hs-market-view hs-glassbtn">{word(e)}</span>
-            </span>
-          </Link>
-        );
-      })}
-    </div>
-  );
   const rows = (list: MarketEntry[]) => (
     <MarketRows list={list} {...(status && { status })} {...linking} />
   );
@@ -483,7 +455,7 @@ export function MarketBrowse({
           </p>
         ) : front ? (
           <>
-            {featured.length > 0 && tiles(featured)}
+            {featured.length > 0 && <MarketFeature list={featured} word={word} {...linking} />}
             {section(apps!)}
             {updated.length > 0 && (
               <section className="hs-market-section">
@@ -493,7 +465,7 @@ export function MarketBrowse({
                     <ChevronDownGlyph size={13} />
                   </button>
                 </h2>
-                {tiles(updated)}
+                {rows(updated)}
               </section>
             )}
             {section(connectors!)}

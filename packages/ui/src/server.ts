@@ -23,16 +23,23 @@ export {
   DashboardNote,
   type DashboardFrameProps,
   type DashboardPage,
+  DashboardActions,
+  DashboardSaid,
+  type DashboardAction,
 } from './Dashboard.js';
 export { WorldMap } from './WorldMap.js';
+export { Button } from './Button.js';
 export {
   BrainGlyph,
   ChartGlyph,
   GlobeGlyph,
   LaptopGlyph,
+  MarketGlyph,
   NetworkGlyph,
   PersonGlyph,
+  TrashGlyph,
 } from './shell-icons.js';
+export { MarketMark } from './market/MarketMark.js';
 
 export { MARKET_KINDS, MarketBrowse } from './market/MarketBrowse.js';
 export { MarketDetail, information as entryInformation } from './market/MarketDetail.js';

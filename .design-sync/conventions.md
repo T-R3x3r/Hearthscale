@@ -166,7 +166,7 @@ One part's own light and shade is a token of its own, never a literal in
 its rule: a swatch's glass (`--shadow-orb`, `--shadow-orb-lift`,
 `--gloss-orb`), a slider's thumb and a colour track's marker
 (`--shadow-thumb`, `--ring-marker`), an app's mark on the Marketplace
-(`--shadow-logo`, `--gloss-logo`, `--shadow-tile-logo`, `--scrim-tile`),
+(`--shadow-logo`, `--gloss-logo`, `--shadow-feature-logo`, `--scrim-feature`),
 the installer's fill (`--gloss-fill`, `--gloss-fill-edge`), a walkthrough's
 glass press (`--film-*`, `--shadow-press`, `--shadow-ticked`), a control's
 glass over a picture (`--glass-on-light*`, `--glass-on-dark*`) and the
@@ -227,9 +227,10 @@ tokens of their own, and a theme that reshapes the shell leaves them as they
 are: `--fs-docs`, `--fs-docs-aside`, `--fs-docs-note`, `--fs-docs-tab`,
 `--fs-docs-code`, `--fs-docs-code-title` and `--docs-callout-info` for a
 documentation page, whose corners read the shape roles above; `--fs-market-title`,
-`--fs-market-lead`, `--fs-market-tile`, `--fs-market-tile-first`,
+`--fs-market-lead`, `--fs-market-feature`,
 `--fs-market-name`, `--fs-market-name-narrow`, `--fs-market-line`,
-`--fs-market-fact` and `--fw-market-name` for the store.
+`--fs-market-fact` and `--fw-market-name` for the store, with the shape of a
+featured cover, `--market-cover-ratio`.
 
 A value set at run time on the element that reads it is declared on
 `.hs-shell` with a default, so the stylesheet names no variable that is

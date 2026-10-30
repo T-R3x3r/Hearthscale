@@ -48,7 +48,7 @@ routes list accounts and roles for `ADMIN_EMAILS`. Social sign-in reads the
 
 The usage dashboard is every request for `admin.` + `PUBLIC_URL`'s host
 (`admin.hearthscale.com`), and that host gets nothing else but the
-stylesheet under `/ui`: six pages the api draws from
+stylesheet under `/ui`: seven pages the api draws from
 `@hearthscale/ui/server` (`src/routes/dashboard.tsx`, one module per page
 in `src/dashboard/`), for admins only. Each page reads PostHog's query API
 with HogQL (`POSTHOG_APP_HOST`, `POSTHOG_PROJECT_ID`,
@@ -59,7 +59,12 @@ the country Cloudflare names, and the Website page the site's visitors by
 the country of their browser's time zone; a count of visitors over more
 than a day adds up each day's visitors, since PostHog gives a visitor a
 new id each day. A setting unset, the pages answer 503 in words; PostHog
-unreachable or refusing, 502 with its reason.
+unreachable or refusing, 502 with its reason. The Marketplace page lists
+every listing from Postgres with its state, downloads, rating and last
+scan, and the installs and removals PostHog counted where it can read
+them; its buttons are forms that post to `/marketplace/<id>/<verb>`
+(feature, unfeature, scan, remove after a page that asks, restore), which
+refuse a post whose `Origin` is not the dashboard's (`src/market/admin.ts`).
 A visitor with no session goes to the site's `/account`, which
 returns to the dashboard after the sign-in: the session cookie reaches the
 dashboard only through `SITE_DOMAIN`, so without it the dashboard says so

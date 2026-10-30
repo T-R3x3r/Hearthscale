@@ -4,18 +4,18 @@
  * platform's own API, then given a short title. Sessions that were there
  * before are archived, so the sidebar carries only the demo set.
  *
- *     pnpm exec tsx apps/landing/scripts/seed-demo.ts
+ *     pnpm exec tsx apps/landing/scripts/seed-demo.ts <platform data root>
  *
  * Needs the desktop running with Ash installed and a local model ready.
- * The daemon is found the way the CLI finds it: the discovery file in the
- * platform's data root names its port, and the keychain holds the
- * bootstrap token this script registers one attachment with.
+ * The data root is the daemon's own folder, `%LOCALAPPDATA%\Hearthscale\platform`
+ * on Windows. The daemon is found the way the CLI finds it: the discovery
+ * file in that folder names its port, and the keychain holds the bootstrap
+ * token this script registers one attachment with.
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
 import { connect, hello, register } from '@hearthscale/client';
-import { platformDataRoot } from '../../desktop/src/main/data-root.ts';
 
 const APP = 'ash';
 
@@ -51,7 +51,8 @@ const SESSIONS: { title: string; prompt: string }[] = [
   },
 ];
 
-const root = platformDataRoot();
+if (!process.argv[2]) throw new Error('name the platform data root');
+const root = resolve(process.argv[2]);
 const discovery = JSON.parse(readFileSync(join(root, 'hearthp.json'), 'utf8')) as {
   port: number;
   instanceId: string;

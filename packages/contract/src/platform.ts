@@ -4214,6 +4214,12 @@ export interface MarketPackageEntry {
    */
   screenshots: string[];
   /**
+   * The address of `cover.webp`, `cover.png` or `cover.jpg` at the
+   * release tag: the wide picture the listing wears where it is
+   * featured. Only a listing with one can be featured.
+   */
+  cover?: string;
+  /**
    * The address of the README at the release tag.
    */
   readme: string;
@@ -4342,6 +4348,12 @@ export interface MarketThemeEntry {
    * tag, at most ten.
    */
   screenshots: string[];
+  /**
+   * The address of `cover.webp`, `cover.png` or `cover.jpg` at the
+   * release tag: the wide picture the listing wears where it is
+   * featured. Only a listing with one can be featured.
+   */
+  cover?: string;
   /**
    * The address of the README at the release tag.
    */

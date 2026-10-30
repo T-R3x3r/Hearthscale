@@ -196,6 +196,10 @@ pub struct MarketArtifact {
     /// The addresses of the pictures under `screenshots/` at the release
     /// tag, at most ten.
     pub screenshots: Vec<String>,
+    /// The address of `cover.webp`, `cover.png` or `cover.jpg` at the
+    /// release tag: the wide picture the listing wears where it is
+    /// featured. Only a listing with one can be featured.
+    pub cover: Option<String>,
     /// The address of the README at the release tag.
     pub readme: String,
     pub source: ListingSource,

@@ -54,6 +54,9 @@ const MAX_ICON_BYTES = 256 * 1024;
 const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
 const MAX_SCREENSHOTS = 10;
 const SCREENSHOT_TYPES = /\.(png|jpe?g|webp)$/i;
+/** The names a listing's cover may have at the root of its folder, the
+ *  first that exists standing. */
+const COVER_NAMES = ['cover.webp', 'cover.png', 'cover.jpg'];
 
 /** Hosts a bundle names that reach nothing: namespaces, and this machine. */
 const NOT_NETWORK = new Set(['www.w3.org', 'localhost', '127.0.0.1', '0.0.0.0']);
@@ -909,16 +912,17 @@ function discloses(patterns: string[], address: Address): boolean {
   );
 }
 
-/** The icon, the screenshots and the README as files in the repository at
- *  the tag, each checked to exist there. A theme names no icon in its
- *  archive, so `icon.svg` or `icon.png` at the repository root stands. */
+/** The icon, the screenshots, the cover and the README as files in the
+ *  repository at the tag, each checked to exist there. A theme names no
+ *  icon in its archive, so `icon.svg` or `icon.png` at the repository root
+ *  stands. */
 async function readPictures(
   f: Findings,
   repo: GitHubRepo,
   tag: string,
   folder: string,
   iconName: Schemed | null,
-): Promise<{ icon: Schemed; screenshots: string[]; readme: string }> {
+): Promise<{ icon: Schemed; screenshots: string[]; cover?: string; readme: string }> {
   const within = (path: string) => (folder ? `${folder}/${path}` : path);
   const at = (path: string) => rawAddress(repo.full_name, tag, within(path));
   // The first of the names that is a file at the tag, as its address.
@@ -970,5 +974,22 @@ async function readPictures(
     }
   }
   f.pass('pictures', `${screenshots.length} screenshots`);
-  return { icon, screenshots, readme };
+
+  let cover: string | undefined;
+  for (const name of COVER_NAMES) {
+    const found = await fetch(at(name), { method: 'HEAD' });
+    if (!found.ok) continue;
+    if (Number(found.headers.get('content-length') ?? 0) > MAX_SCREENSHOT_BYTES) {
+      f.warning(
+        'pictures',
+        `${name} weighs more than ${MAX_SCREENSHOT_BYTES / 1024 / 1024} MB and is not shown`,
+        name,
+      );
+    } else {
+      cover = at(name);
+      f.pass('pictures', `the cover is ${name}`);
+    }
+    break;
+  }
+  return { icon, screenshots, ...(cover && { cover }), readme };
 }
