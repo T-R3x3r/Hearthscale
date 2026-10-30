@@ -42,6 +42,8 @@ pub struct Limits {
     pub device_limit_mib: Option<u64>,
     /// System memory kept free for the system and other programs.
     pub system_reserve_mib: u64,
+    /// What the system can still commit that is kept for other programs.
+    pub commit_reserve_mib: u64,
     /// The most system memory models may take.
     pub system_limit_mib: Option<u64>,
     /// The most models loaded at once.
@@ -60,6 +62,13 @@ fn automatic_reserve_mib() -> u64 {
     }
 }
 
+/// What the system can still commit that the Server keeps for other
+/// programs, in MiB. A program that cannot commit fails its allocation
+/// rather than slowing the computer, and Windows grows a page file it
+/// manages on demand beyond what the Server counts on, so this is less
+/// than what it keeps free of RAM.
+const COMMIT_RESERVE_MIB: u64 = 1024;
+
 /// The same limits without the ones the person set on graphics and system
 /// memory, to tell whether those are what holds a load or a job back.
 pub fn unlimited(limits: &Limits) -> Limits {
@@ -77,6 +86,7 @@ pub fn limits(settings: &Settings, system: &SystemMemory) -> Limits {
             .map_or_else(automatic_reserve_mib, u64::from),
         device_limit_mib: settings.device_limit_mib.map(u64::from),
         system_reserve_mib: (system.total_mib / 10).max(2048),
+        commit_reserve_mib: COMMIT_RESERVE_MIB,
         system_limit_mib: settings.system_limit_mib.map(u64::from),
         max_loaded: settings.max_loaded.map(|n| n as usize),
     }
@@ -174,26 +184,92 @@ pub enum Decision {
         /// free, and on Windows what it can still commit.
         room_mib: u64,
     },
-    /// Busy models hold what the load needs; it waits for them.
+    /// Busy models and jobs hold what the load needs, and it fits once
+    /// they finish; it waits for them.
     Wait {
         reason: String,
     },
-    /// Other programs hold the memory the load needs: it takes `need_mib`
-    /// and `free_mib` is free for it once every idle model has unloaded.
-    /// `commit` where the limit is what Windows can still commit, the
-    /// graphics memory counted, rather than the system memory free. The
-    /// load would take `graphics_mib` of the devices as they stand and
-    /// `system_mib` of system memory beside what it may still fill.
-    Crowded {
-        need_mib: u64,
-        free_mib: u64,
-        commit: bool,
-        graphics_mib: u64,
-        system_mib: u64,
-    },
+    /// Other programs hold the memory the load needs.
+    Crowded(Crowded),
     Refuse {
         reason: String,
     },
+}
+
+/// A load other programs crowd out, as it stands once every model and job
+/// of the Server's that can let go has.
+#[derive(Debug, PartialEq)]
+pub struct Crowded {
+    /// What the load needs of the pool that stops it.
+    pub need_mib: u64,
+    /// What that pool has for it.
+    pub free_mib: u64,
+    /// What the Server keeps of that pool for other programs.
+    pub kept_mib: u64,
+    /// The pool is what Windows can still commit, RAM and page file
+    /// together, which counts graphics memory as well; else it is the
+    /// system memory free.
+    pub commit: bool,
+    /// What the load would take of the devices as they stand.
+    pub graphics_mib: u64,
+    /// What it would take of system memory beside what it may still fill.
+    pub system_mib: u64,
+}
+
+impl Crowded {
+    /// The words of the refusal: what the load needs, for what `what`
+    /// names where it names something, which limit stops it, what is free
+    /// under that limit, and what the person does about it.
+    pub fn words(&self, name: &str, what: &str) -> String {
+        let what = if what.is_empty() {
+            String::new()
+        } else {
+            format!(" {what}")
+        };
+        let short = amount(self.need_mib.saturating_sub(self.free_mib));
+        let free = if self.free_mib == 0 {
+            "nothing".to_owned()
+        } else {
+            amount(self.free_mib)
+        };
+        let kept = amount(self.kept_mib);
+        if self.commit {
+            let parts = if self.graphics_mib > 0 {
+                format!(
+                    "{}: {} of graphics memory and {} of system memory",
+                    amount(self.graphics_mib + self.system_mib),
+                    amount(self.graphics_mib),
+                    amount(self.system_mib)
+                )
+            } else {
+                format!("{} of system memory", amount(self.system_mib))
+            };
+            format!(
+                "{name} takes {parts}{what}, and Windows must commit about {} for it, its \
+                 graphics memory included. Windows' commit limit, RAM and page file together, \
+                 leaves {free} for it now, beside the {kept} the Server keeps for other \
+                 programs. Close other programs to free {short}, give Windows a larger page \
+                 file by freeing space on its disk or setting a larger size, or choose a \
+                 smaller model.",
+                amount(self.need_mib)
+            )
+        } else {
+            format!(
+                "{name} needs about {} of system memory{what}, and the computer has {free} \
+                 free for it now, beside the {kept} the Server keeps free for other programs. \
+                 Close other programs to free {short}, or choose a smaller model.",
+                amount(self.need_mib)
+            )
+        }
+    }
+}
+
+/// The context a request needs, as the words of a refusal name it.
+pub fn context_words(tokens: u32) -> String {
+    format!(
+        "for the {} tokens of context the request needs",
+        grouped(tokens.into())
+    )
 }
 
 /// A model loaded less recently than this is unloaded before a model loaded
@@ -299,8 +375,14 @@ pub fn decide(
     if let Some(chosen) = pools.enough(need, &best, &required, &all) {
         return pools.load(need, best, chosen, None);
     }
-    let names: Vec<&str> = busy.iter().map(|h| h.name.as_str()).collect();
-    if !names.is_empty() {
+    // Busy models and jobs hold the rest: the load waits for them where it
+    // fits once they finish and every idle model has gone.
+    let mut gone = required;
+    gone.extend(all.iter().map(|h| h.id.as_str()));
+    gone.extend(busy.iter().filter(|h| !h.pinned).map(|h| h.id.as_str()));
+    let budget = pools.within_devices(need, &best, &gone);
+    if !busy.is_empty() && pools.fits(need, &budget, &gone) {
+        let names: Vec<&str> = busy.iter().map(|h| h.name.as_str()).collect();
         return Decision::Wait {
             reason: format!("Waiting for {} to finish", names.join(" and ")),
         };
@@ -312,36 +394,32 @@ pub fn decide(
                 .to_owned(),
         };
     }
-    // What still blocks once every idle model has gone: the memory other
-    // programs hold, or the share the person gives models. Of system
-    // memory and the commit, the one it lacks more of is named.
-    let mut gone = required;
-    gone.extend(all.iter().map(|h| h.id.as_str()));
-    let budget = pools.within_devices(need, &best, &gone);
+    // What still blocks once every model and job that can let go has: the
+    // memory other programs hold, or the share the person gives models. Of
+    // system memory and the commit, the one it lacks more of is named.
     let system = pools.system_need(need, &budget);
     let free = pools.system_free(&gone);
     let graphics = pools.on_devices(&budget);
     let held = system - need.growth_mib;
     let mut crowded =
-        (system > free && system <= pools.system_available(&gone)).then_some(Decision::Crowded {
+        (system > free && system <= pools.system_available(&gone)).then_some(Crowded {
             need_mib: system,
             free_mib: free,
+            kept_mib: limits.system_reserve_mib,
             commit: false,
             graphics_mib: graphics,
             system_mib: held,
         });
     if let Some(commit) = pools.commit_free(&gone) {
         let total = pools.commit_need(need, &budget);
-        let lacks = |decision: &Option<Decision>| match decision {
-            Some(Decision::Crowded {
-                need_mib, free_mib, ..
-            }) => need_mib.saturating_sub(*free_mib),
-            _ => 0,
-        };
-        if total > commit && total - commit > lacks(&crowded) {
-            crowded = Some(Decision::Crowded {
+        let lacks = crowded.as_ref().map_or(0, |crowded| {
+            crowded.need_mib.saturating_sub(crowded.free_mib)
+        });
+        if total > commit && total - commit > lacks {
+            crowded = Some(Crowded {
                 need_mib: total,
                 free_mib: commit,
+                kept_mib: limits.commit_reserve_mib,
                 commit: true,
                 graphics_mib: graphics,
                 system_mib: held,
@@ -349,7 +427,7 @@ pub fn decide(
         }
     }
     if let Some(crowded) = crowded {
-        return crowded;
+        return Decision::Crowded(crowded);
     }
     if system > pools.system_cap() {
         return Decision::Refuse {
@@ -416,39 +494,6 @@ fn beyond_cap(
             amount(total)
         ),
     }
-}
-
-/// The words of a load that other programs crowd out: what it needs, for
-/// the context a request needs where one states it, what is free, and what
-/// the person does about it.
-pub fn crowded_words(
-    name: &str,
-    need_mib: u64,
-    free_mib: u64,
-    commit: bool,
-    context: Option<u32>,
-) -> String {
-    let (need, free) = (amount(need_mib), amount(free_mib));
-    let what = context.map_or_else(String::new, |tokens| {
-        format!(
-            " for the {} tokens of context the request needs",
-            grouped(tokens.into())
-        )
-    });
-    let state = if commit {
-        format!(
-            "{name} needs about {need} of memory{what}, its graphics memory included, and \
-             Windows has {free} left to give now."
-        )
-    } else {
-        format!(
-            "{name} needs about {need} of system memory{what}, and the computer has {free} free now."
-        )
-    };
-    format!(
-        "{state} Close other programs to free {}, or choose a smaller model.",
-        amount(need_mib.saturating_sub(free_mib))
-    )
 }
 
 /// Why this computer cannot hold a model of `model_mib` by the rule of
@@ -572,7 +617,7 @@ pub fn job_ceiling(
         commit_mib: pools.commit_need(need, budget),
         share_mib: pools.system_available(&none),
         floor_mib: limits.system_reserve_mib + unfilled,
-        commit_floor_mib: limits.system_reserve_mib + uncommitted,
+        commit_floor_mib: limits.commit_reserve_mib + uncommitted,
         shows: Default::default(),
     }
 }
@@ -722,7 +767,7 @@ impl Pools<'_> {
             holder.held() + self.on_devices(&holder.claim.devices)
         });
         let (_, uncommitted) = self.split(gone, Holder::uncommitted);
-        Some((commit + freed).saturating_sub(self.limits.system_reserve_mib + uncommitted))
+        Some((commit + freed).saturating_sub(self.limits.commit_reserve_mib + uncommitted))
     }
 
     /// The system memory a new load can take now: the least of the

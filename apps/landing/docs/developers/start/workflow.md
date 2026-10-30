@@ -25,7 +25,9 @@ Build [views](/docs/developers/views#write-the-entry) and bundled MCP servers be
 
 ## When a change takes effect
 
-Saving any file, including files in `node_modules` or `.git`, rebuilds the app. The next turn or tool call starts the rebuilt backend. Close and reopen a view's tab to load its changes.
+Saving a file rebuilds the app, except files in hidden folders, such as `.git`, and in `node_modules`. A rebuild that changes no file of the package links nothing again. The next turn or tool call starts the rebuilt backend. Each open view of the app loads again in its place, in a tab, a slot, a modal, an overlay or a popover, on its path and its conversation, with the state it saved last.
+
+`dev` asks for the link in the terminal. When its input is not a terminal, as when an agent runs it, it leaves the question to the card in the desktop window.
 
 Development links are enabled immediately, aren't quarantined after crashes, and are restored when the daemon restarts with `--dev`.
 

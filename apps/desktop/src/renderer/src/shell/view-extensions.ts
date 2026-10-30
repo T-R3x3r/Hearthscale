@@ -44,10 +44,10 @@ interface ExtensionWindow {
     near: string | null,
     at?: { path?: string; file?: OpenedFile },
   ): string | null;
-  /** Opens a file in the person's default for its kind or in its one
-   *  place, or lets the person pick among its places; answers why it did
-   *  not open, or null. */
-  openFile(path: string, near: string | null): Promise<string | null>;
+  /** Opens a file of a view's app in the person's default for its kind
+   *  or in its one place, or lets the person pick among its places;
+   *  answers why it did not open, or null. */
+  openFile(path: string, near: string | null, app: string): Promise<string | null>;
 }
 
 /** The app each conversation belongs to, which never changes. */
@@ -583,12 +583,12 @@ export function viewExtensions(
             );
           }
           if (found.dir) {
-            await client.opens.system({ path: found.real });
+            await client.opens.system({ path: found.real, app: view.app });
             const failed = await window.hearthscale.openPath(found.real);
             if (failed) throw new Error(failed);
             return {};
           }
-          const refused = await host.openFile(found.real, view.session ?? null);
+          const refused = await host.openFile(found.real, view.session ?? null, view.app);
           if (refused) throw new Error(refused);
           return {};
         }

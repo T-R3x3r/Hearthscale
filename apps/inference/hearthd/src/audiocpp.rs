@@ -12,7 +12,7 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::adapters::{asset, object, Published};
+use crate::adapters::{asset, defaults, object, Published};
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::memory::probe::Peak;
@@ -314,8 +314,13 @@ fn options(spec: &Spec, properties: &mut Map<String, Value>, required: &mut Vec<
 /// The input of a music job on a model of the family: the description,
 /// as comma-separated tags where the model reads it from its `tags`
 /// option, the fields its spec's options stand for, a source recording
-/// where its spec edits audio, and the rest of its options by name.
-pub fn music_input(model: &ModelRecord, _: &Published) -> Option<Value> {
+/// where its spec edits audio, and the rest of its options by name. A
+/// field a saved music setting sets takes that setting as its default.
+pub fn music_input(
+    model: &ModelRecord,
+    settings: &crate::model_settings::ModelSettings,
+    _: &Published,
+) -> Option<Value> {
     let spec = spec_of(model, "music")?;
     let mut properties = Map::new();
     let mut required = vec!["prompt".to_owned()];
@@ -356,12 +361,27 @@ pub fn music_input(model: &ModelRecord, _: &Published) -> Option<Value> {
     }
     options(spec, &mut properties, &mut required);
     let required: Vec<&str> = required.iter().map(String::as_str).collect();
-    Some(object(properties, &required, Map::new()))
+    let mut schema = object(properties, &required, Map::new());
+    let saved: Vec<(String, Option<Value>)> = SETTINGS
+        .iter()
+        .map(|setting| (field(setting.option), (setting.value)(&settings.music)))
+        .collect();
+    defaults(
+        &mut schema,
+        saved
+            .iter()
+            .map(|(field, value)| (field.as_str(), value.clone())),
+    );
+    Some(schema)
 }
 
 /// The input of a separation job on a model of the family: a 44.1 kHz
 /// recording, the stems to keep, and its spec's options by name.
-pub fn separation_input(model: &ModelRecord, _: &Published) -> Option<Value> {
+pub fn separation_input(
+    model: &ModelRecord,
+    _: &crate::model_settings::ModelSettings,
+    _: &Published,
+) -> Option<Value> {
     let spec = spec_of(model, "separation")?;
     let mut properties = Map::new();
     let mut required = vec!["audio".to_owned()];

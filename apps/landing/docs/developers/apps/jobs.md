@@ -51,8 +51,11 @@ input, in `jobs` on its card. Read it with
 [`ctx.models.list({ kind })`](/docs/developers/apps/models#list) and build
 your form or your request from it: a field the model does not read is left
 out of its schema, and its limits, such as the largest picture or the
-longest clip, are the schema's. Hearthscale checks the input against the
-schema of the model that runs the job, and refuses one that does not match.
+longest clip, are the schema's. A field's `default` is what the job takes
+when your input leaves the field out: the model's saved settings, such as
+an image model's size, steps and guidance. Hearthscale checks the input
+against the schema of the model that runs the job, and refuses one that
+does not match.
 
 An embedding takes `{ texts }`, from 1 to 256 texts, on every embedding
 model. The inputs of the first other kinds:
@@ -119,8 +122,9 @@ with the same input to draw the same picture again; without a seed, the
 Server draws one. A seed is from 0 to 4294967295, and `count` draws that
 many pictures, each with the next seed, so `seed` plus `count` less one
 stays within that bound. `width` and `height` are multiples of 64 from 64
-to 8192; without them, the job draws at the model's saved size, 512 by 512
-unless the user set another. `image` starts from a picture, and
+to 8192; without them, the job draws at the schema's `default` size: the
+size of the model's family, such as 512 by 512 for Stable Diffusion 1.5 and
+1024 by 1024 for FLUX.2, unless the user saved another. `image` starts from a picture, and
 `strength`, from 0 to 1, sets how far the job moves from it. `mask` needs
 `image`: a picture whose white part is drawn anew. Make `mask` the size of
 `image`, and give the job that size in `width` and `height`: scale or crop
@@ -163,7 +167,9 @@ text-to-image model such as FLUX.1 dev, Qwen-Image or Z-Image Turbo reads
 the pictures but was not trained on them, and Stable Diffusion 3 ignores
 them. Hearthscale cannot tell an edit model from a text-to-image model of
 the same family by its files, so let the user pick the model, or name an
-edit model's card. A complete Stable Diffusion 1.x, 2.x or XL checkpoint
+edit model's card. A Qwen-Image-Edit model with a GGUF encoder reads its
+references well only when it was installed with the encoder's vision
+projector; see [install a model](/docs/developers/apps/models#install). A complete Stable Diffusion 1.x, 2.x or XL checkpoint
 reads no references, and its schema has none.
 
 ### Make music {#music}
@@ -271,7 +277,10 @@ leaves assets intact.
 
 The Server estimates memory from model weights, request size and earlier
 measurements. Jobs wait for busy models, use tiled image generation when
-possible, or fail with an explanation if they cannot fit.
+possible, or fail with an explanation if they cannot fit. The card's
+`memory` is the check a job of the size its words name meets as it starts:
+`ready` is `false` where the job would be refused now, and its `words` name
+the limit, the memory free or Windows' commit limit, and what helps.
 See [Server memory planning](/docs/server/models/memory#media).
 
 ## Progress on the tool call {#progress-on-the-call}

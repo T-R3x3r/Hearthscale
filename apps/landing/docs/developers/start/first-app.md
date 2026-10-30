@@ -114,7 +114,7 @@ style.textContent = `
     height: 48px; padding: 0 16px; color: var(--mut); }`;
 document.head.append(style);
 
-let session = null;
+let session;
 
 function placeChat() {
   return call('hearthscale/ui/slots', {
@@ -152,7 +152,7 @@ await showCount();
 
 Hearthscale loads the module in a sandboxed frame and supplies the MCP Apps library and [UI kit](/docs/developers/views/kit).
 
-- `hearthscale/ui/slots` reserves space for the chat. `session: null` starts a new conversation; `hearthscale/ui/slot-session` supplies its ID after the first message.
+- `hearthscale/ui/slots` reserves space for the chat. With no `session`, it shows the tab's conversation; `session: null`, as the button sets it, starts a new one. `hearthscale/ui/slot-session` supplies the ID the chat shows, and a new conversation's after its first message.
 - `hearthscale/sessions/list` reads this app's conversations, allowed by `uses: ["sessions"]`.
 - The `hs-*` classes, Remix Icon and colour token follow the user's theme.
 

@@ -54,7 +54,7 @@ Server offers only files it can run. An original repository may hold weights in 
 | Embeddings and reranking | GGUF models made for feature extraction, similarity or ranking                       |
 | Draft weights            | EAGLE3, DFlash, DSpark or MTP GGUF weights                                           |
 | LoRA adapters            | GGUF LoRA adapters of a language model, whose file name says LoRA                    |
-| Image generation         | Complete diffusion checkpoints, or separate weights with their VAE and text encoders |
+| Image generation         | GGUF or safetensors files of a model family stable-diffusion.cpp draws pictures with |
 | Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, or NeMo speech GGUF      |
 | Speaker diarization      | Sortformer GGUF for NeMo-Speech.cpp                                                  |
 | Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                  |
@@ -67,7 +67,11 @@ An audio.cpp GGUF states its model in its own header: the tasks it runs, the opt
 :::
 
 :::accordion{title="An image model needs extra files"}
-Some image models need a VAE or text encoders beside their weights. Server finds them in the repository or in the model's family and picks one for each role. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
+Server reads an image file's header to tell its model family, such as Stable Diffusion, FLUX, Qwen-Image or Z-Image, and the files that family needs beside it. A complete Stable Diffusion 1.x, 2.x or XL checkpoint needs none. Other families need a VAE and text encoders: CLIP-L and T5-XXL for FLUX.1, those and CLIP-G for Stable Diffusion 3, a language model encoder for FLUX.2, Qwen-Image and Z-Image, and a tokenizer file as well for Lens and MOSS-Image. A .ckpt file has no header to read, so choose the model's .safetensors or GGUF file. Video models are not offered.
+
+Models that read reference pictures through their encoder, such as Qwen-Image-Edit, also take the encoder's vision projector, an `mmproj` file, where the encoder is a GGUF file: choose it under **Language model vision projector**, or leave it at **None** where the encoder holds its vision part already or you draw from text alone.
+
+Server finds the files in the repository or in the model's family and picks one for each role. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
 :::
 
 :::accordion{title="The repository could not be read"}

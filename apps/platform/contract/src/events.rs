@@ -353,6 +353,12 @@ pub enum PlatformEvent {
         #[serialize_always]
         state: Option<ModelContextState>,
     },
+    /// A view a window hosts ended, for the one attachment `to` names: its
+    /// app, or the app whose conversation shows it, changed, was updated,
+    /// switched off or removed. The window loads the view again in its
+    /// place.
+    #[serde(rename = "view.ended")]
+    ViewEnded { to: String, instance: String },
     /// The bytes of an opened file a view subscribed to changed, for the
     /// one attachment `to` names: the window that hosts the view.
     #[serde(rename = "view.resource.updated")]

@@ -166,6 +166,9 @@ pub struct AppState {
     freed: tokio::sync::Notify,
     /// The memory decisions the Memory view lists.
     pub journal: crate::memory::Journal,
+    /// Whether each present model's load or job starts now, by model id,
+    /// as the catalogue stated it last.
+    ready: std::sync::Mutex<BTreeMap<String, bool>>,
     /// Serialises the Share usage data switch with sending the weekly
     /// reports.
     pub reports: tokio::sync::Mutex<()>,
@@ -519,6 +522,7 @@ impl AppState {
             reads: crate::reads::Reads::default(),
             freed: tokio::sync::Notify::new(),
             journal: crate::memory::Journal::default(),
+            ready: std::sync::Mutex::new(BTreeMap::new()),
             reports: tokio::sync::Mutex::new(()),
             telemetry,
             contexts: std::sync::Mutex::new(learned_contexts()),
@@ -820,6 +824,7 @@ impl AppState {
                 &[
                     ("image.sampler", "--sampling-method"),
                     ("image.scheduler", "--scheduler"),
+                    ("image.modelArgs", model_settings::MODEL_ARGS),
                 ]
             } else {
                 &[]
@@ -1613,6 +1618,7 @@ impl AppState {
                     memory,
                     jobs: crate::adapters::jobs(
                         &m,
+                        &self.resolved_settings(&m),
                         published.get(&m.engine).unwrap_or(&Default::default()),
                     ),
                 }
@@ -1908,14 +1914,11 @@ impl AppState {
                 room_mib,
             } => (budget, evict, shrunk, room_mib),
             Decision::Wait { reason } => return Ok(Attempt::Wait(reason)),
-            Decision::Crowded {
-                need_mib,
-                free_mib,
-                commit,
-                ..
-            } => {
-                let reason =
-                    crate::memory::crowded_words(&label, need_mib, free_mib, commit, least);
+            Decision::Crowded(crowded) => {
+                let reason = crowded.words(
+                    &label,
+                    &least.map_or_else(String::new, crate::memory::context_words),
+                );
                 self.journal.note(format!("Refused {label}: {reason}"));
                 let seconds = began.elapsed().as_secs_f64();
                 crate::telemetry::load_finished(
@@ -2263,7 +2266,14 @@ impl AppState {
         let planned_took = planned.took();
         let need = &planned.need;
         let budget = match self
-            .take_decision(planned.decision, &holders, &snapshot, need, name)
+            .take_decision(
+                planned.decision,
+                &holders,
+                &snapshot,
+                need,
+                name,
+                &format!("for {}", request.about),
+            )
             .await?
         {
             Admission::Load(budget) => budget,
@@ -2316,7 +2326,8 @@ impl AppState {
 
     /// Takes the broker's decision on a need: refuses in words, waits, or
     /// unloads the idle holders it names and answers what the need may
-    /// take on each device.
+    /// take on each device. `what` names the request in the words of a
+    /// refusal, where they name it.
     async fn take_decision(
         &self,
         decision: Decision,
@@ -2324,6 +2335,7 @@ impl AppState {
         snapshot: &crate::memory::probe::Snapshot,
         need: &crate::memory::Need,
         name: &str,
+        what: &str,
     ) -> Result<Admission> {
         let (budget, evict, shrunk) = match decision {
             Decision::Load {
@@ -2333,13 +2345,8 @@ impl AppState {
                 ..
             } => (budget, evict, shrunk),
             Decision::Wait { reason } => return Ok(Admission::Wait(reason)),
-            Decision::Crowded {
-                need_mib,
-                free_mib,
-                commit,
-                ..
-            } => {
-                let reason = crate::memory::crowded_words(name, need_mib, free_mib, commit, None);
+            Decision::Crowded(crowded) => {
+                let reason = crowded.words(name, what);
                 self.journal.note(format!("Refused {name}: {reason}"));
                 return Err(fail("model_unavailable", reason));
             }
@@ -2418,7 +2425,7 @@ impl AppState {
         let holders = self.memory_holders().await;
         let (need, decision) = resident_decision(&snapshot, &limits, &holders, needs, name);
         let admission = self
-            .take_decision(decision, &holders, &snapshot, need, name)
+            .take_decision(decision, &holders, &snapshot, need, name, "")
             .await?;
         if let Admission::Load(budget) = &admission {
             self.hold_grant(id, name, need, granted(need, budget), None);
@@ -2444,6 +2451,14 @@ impl AppState {
         let label = self.label(model);
         let (build, planned, memory) =
             self.job_plan(model, request, &snapshot, &holders, &settings, &label)?;
+        if matches!(
+            planned.decision,
+            Decision::Crowded(_) | Decision::Refuse { .. }
+        ) {
+            self.journal
+                .note(format!("Refused {label}: {}", memory.words));
+            return Err(fail("model_unavailable", memory.words));
+        }
         let limits = crate::memory::limits(&settings, &snapshot.system);
         // The job has the whole device: what its plan puts there stays there.
         let ceiling = |limits: &crate::memory::Limits| {
@@ -2484,8 +2499,10 @@ impl AppState {
     /// clip of the length they ask, a picture to enlarge of the side
     /// `sd::PLANNED_SIDE`, else the longest text, audio or clip a request
     /// may carry. A model on a resident engine is planned as its
-    /// engine, which takes the same memory for audio of any length. None
-    /// where its family has no build selected.
+    /// engine, which takes the same memory for audio of any length. In
+    /// one-at-a-time mode a job of the graphics device's lane is planned
+    /// as it starts, every text model and idle engine gone. None where its
+    /// family has no build selected.
     fn media_memory(
         &self,
         model: &ModelRecord,
@@ -2518,7 +2535,7 @@ impl AppState {
         let resolved = self.resolved_settings(model);
         let ((units, about), tiled) = match kind {
             crate::render::Kind::Image => {
-                let (width, height) = resolved.image.size();
+                let (width, height) = resolved.image.size()?;
                 (
                     crate::render::image_size(width, height),
                     resolved.image.vae_tiling.filter(|tiled| *tiled),
@@ -2548,6 +2565,23 @@ impl AppState {
             about,
             tiled,
         };
+        let alone: Vec<Holder>;
+        let holders =
+            if kind.on_device() && settings.render_mode == crate::settings::RenderMode::Exclusive {
+                alone = holders
+                    .iter()
+                    .filter(|holder| {
+                        holder.busy
+                            && self
+                                .model(&holder.id)
+                                .is_none_or(|model| !library::text_role(&model.role))
+                    })
+                    .cloned()
+                    .collect();
+                &alone
+            } else {
+                holders
+            };
         self.job_plan(model, &request, snapshot, holders, settings, SUBJECT)
             .ok()
             .map(|(_, _, memory)| memory)
@@ -2810,14 +2844,10 @@ impl AppState {
                 (takes, true)
             }
             Decision::Wait { .. } => (whole, true),
-            Decision::Crowded {
-                graphics_mib,
-                system_mib,
-                ..
-            } => (
+            Decision::Crowded(crowded) => (
                 Takes {
-                    graphics_mib: *graphics_mib,
-                    system_mib: *system_mib,
+                    graphics_mib: crowded.graphics_mib,
+                    system_mib: crowded.system_mib,
                     growth_mib: need.growth_mib,
                 },
                 false,
@@ -3127,7 +3157,28 @@ impl AppState {
                 }
             }
         }
+        drop(routers);
+        drop(_plan);
         self.freed.notify_waiters();
+        self.restate_readiness().await;
+    }
+
+    /// Says the catalogue changed where whether a model's load or job
+    /// starts now has changed since the catalogue last stated it: what
+    /// other programs hold moves without the Server's doing.
+    async fn restate_readiness(&self) {
+        let ready: BTreeMap<String, bool> = self
+            .catalog_document()
+            .await
+            .models
+            .into_iter()
+            .filter_map(|row| Some((row.id, row.memory?.ready)))
+            .collect();
+        let mut last = self.ready.lock().unwrap();
+        if *last != ready {
+            *last = ready;
+            self.events.control(ControlEvent::CatalogChanged);
+        }
     }
 
     /// How much of the graphics memory each resident model's process held
@@ -4262,7 +4313,8 @@ impl AppState {
     }
 
     /// Puts a record into the library, replacing the row of the same id.
-    fn put(&self, record: ModelRecord) {
+    fn put(&self, mut record: ModelRecord) {
+        library::with_family(&mut record);
         let mut models = self.models.write().unwrap();
         match models.iter_mut().find(|m| m.id == record.id) {
             Some(row) => *row = record,

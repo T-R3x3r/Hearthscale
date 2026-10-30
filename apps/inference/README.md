@@ -129,6 +129,32 @@ MiniMax-Music3's component directory is one model; a component GGUF with
 no spec of its own takes the spec of the GGUF beside it that names it. The
 record keeps the spec, so a catalogue row carries it too.
 
+An image model's family (`image_families.rs`) is read from its main
+weights' header, a GGUF's tensor directory or a safetensors header, by the
+rules and in the order of stable-diffusion.cpp's model loader at the
+pinned build; never from a name. The family names the companion roles the
+Hugging Face reader asks for (`vae`, `clip_l`, `clip_g`, `t5xxl`, `llm`,
+`tokenizer`), the roles it takes where an install names a file (`offers`:
+`llm_vision`, the vision projector a GGUF encoder lacks, for the families
+whose encoder reads the reference pictures; `sd.rs` passes it only to a job
+with references), and the picture size, steps and guidance the model's
+settings start from (`library::with_family`, at load and as a record
+enters the library, beneath the catalogue row's own defaults and the
+person's). Where a family's releases share one layout and draw with other
+values, a distilled release beside its base (Z-Image and Z-Image-Turbo,
+FLUX.2 klein and klein base), it starts from guidance 1, which the
+distilled release needs, and the base's steps. A family the Server does
+not run is refused in words that name it: video families, the inpainting
+and control variants, PiD, Ideogram 4, LLaDA-Image and SenseNova-U1.5. A
+`.ckpt` has no header to read and is refused. Each job's schema states the
+model's resolved settings as its fields' `default`s (`adapters::defaults`),
+and an image job whose settings state no size or steps is refused. An
+image model's `modelArgs` setting takes the keys the selected build's help
+lists for `--model-args`, read at its survey; the runtime sets
+`qwen_image_zero_cond_t` itself for a file that carries the
+`__index_timestep_zero__` marker, so the Server states no family value for
+it.
+
 A stable-diffusion.cpp image model's schema offers `references` by how it
 loads, not by its family (`sd.rs`): an edit model and the text-to-image
 model of its family (FLUX.1 Kontext and dev, Qwen-Image-Edit and
@@ -189,13 +215,22 @@ is read to hold whenever the broker weighs it: NeMo-Speech.cpp reads its
 weights at its first request, not at its start.
 
 `decide` in `memory/mod.rs` gives a load its budget, or unloads idle models
-first, or has it wait for busy ones, or refuses it. A load must fit what is
-free now (system memory less a tenth of it, at least 2 GB, kept free, less
-what loaded models may still fill) and on Windows what can still be
-committed; where it does not, the plan shortens its context down to
-`fitMinContext`, and past that the load is refused in words that say what
-it needs, what is free, and to close other programs or choose a smaller
-model. The budget reaches the engine as that model's own `fit-target`,
+first, or has it wait for busy ones where it fits once they finish, or
+refuses it. A load must fit what is free now (system memory less a tenth of
+it, at least 2 GB, kept free, less what loaded models may still fill) and
+on Windows what can still be committed, less 1 GiB kept for other
+programs: a program that cannot commit fails its allocation rather than
+slowing the computer, and Windows still grows its page file into the disk
+space the Server does not count on. Where it does not fit, the plan
+shortens its context down to `fitMinContext`, and past that the load is
+refused in words (`memory::Crowded::words`) that state the plan's figures,
+the limit that stops it (the system memory free, or Windows' commit limit
+with the page file), what is free under it, and what helps: close other
+programs, a larger page file for the commit, or a smaller model. The
+catalogue states that one plan: a row's `memory` is the decision a load or
+a job of its size meets as it starts, `ready` where it starts now or after
+the busy holders finish, and the sweeper says `catalog/changed` whenever a
+row's `ready` changes, as the memory other programs hold moves. The budget reaches the engine as that model's own `fit-target`,
 stated in the build's view of free memory. A smaller model does not push
 out a larger one used within two minutes. The sweeper unloads an idle model
 whose process lost graphics memory to the driver since it loaded: Windows
@@ -256,7 +291,10 @@ larger held; past the largest, the growth between the two largest sizes
 goes on, in the square of the pixels for an image. Past one size alone it
 grows by the build's other models' steepest growth, and not at all where
 none shows: one job cannot show which part of what it held grows with its
-request. A model with no measured job on its build takes the most its
+request. A measured job's graphics memory plans at least the model's main
+weights on a device where the job computes on one: a job measured while
+the card was full of other work held them in system memory, which the
+plan would ask of RAM where the card has room. A model with no measured job on its build takes the most its
 jobs held on the family's other builds, else its weights and the most the
 build's other models held beyond theirs. A build's first job plans, where
 it computes on a graphics device, its main weights there
@@ -276,13 +314,17 @@ model's load. While a job runs within its plan it runs on. Past its plan,
 `job.rs` stops it at once where the system's free memory falls below what
 the Server keeps free (a tenth of system memory, at least 2 GB) and what
 the other models and jobs could still take as it started, or on Windows
-what the system can still commit falls below the same of the commit, or
+what the system can still commit falls below the 1 GiB kept and what the
+others could still commit, or
 where what it touches passes the share of system memory models may take
 beside the other models and jobs (within the limit in Model defaults);
 the system is read only while a process is past its plan. Its job fails
-as `model_unavailable`; what it held is kept as a stop, and the plan for
-that size and larger takes at least that until a job of that size or
-larger runs to its end. The ledger holds the plan while the job runs,
+as `model_unavailable`, in words that name the pool it outgrew; what it
+held is kept as a stop, and the plan for that size and larger takes at
+least that until a job of that size or larger runs to its end. A stop
+shows the least the job needs, never more, so a model's plan rises stop by
+stop toward what it needs and falls back to what a job that ran to its end
+held. The ledger holds the plan while the job runs,
 one-at-a-time jobs too: what the plan has the job touch and commit, less
 what its readings show, counts as taken for every other decision, as a
 starting engine's whole plan does. The runtime may take all a new load could
@@ -293,7 +335,9 @@ with `on` (and `off` otherwise) for a build whose help lists `on|off` for
 what a job holds follows what the card has free. The music worker holds
 PyTorch to that budget and, where the person chose no memory mode, gets
 `none`, `model` or `group` by what fits. In one-at-a-time mode a job waits
-for its turn and unloads every text model.
+for its turn and unloads every text model, and is refused before its
+process starts where its plan does not fit even then; the catalogue plans
+such a job the same way, every text model and idle engine gone.
 
 `measurements.rs` appends one JSON line per load, completion and media job
 to `<data>/measurements.jsonl` (rotated at 8 MiB): load seconds with the
@@ -408,7 +452,11 @@ read-only and with no token, so an app or a paired platform finds the
 public files this Server's runtimes run (`/control/discover` searches one
 task, `/control/discover/{owner}/{repo}` lists one repository's runnable
 files with their companion needs; the window's `/local/discover` routes
-read the same with the person's token); chat, `/v1/embeddings`,
+read the same with the person's token), and
+`/v1/publishers/{owner}/picture` answers a Hub publisher's picture, which
+`publisher_pictures.rs` reads with no token and keeps under
+`publisher-pictures/`, a found one checked again after seven days and a
+publisher without one after a day; chat, `/v1/embeddings`,
 `/v1/rerank`, and one queue of media jobs (`render.rs`) for images, music,
 speech and transcription, which `/control/renders` submits and follows and the
 OpenAI routes under `/v1/images` and `/v1/audio` also feed. A job kind is

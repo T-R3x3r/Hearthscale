@@ -268,7 +268,7 @@ pub enum LinkError {
 
 impl From<ModelError> for LinkError {
     fn from(e: ModelError) -> Self {
-        LinkError::Other(e.message)
+        LinkError::Other(e.row_words())
     }
 }
 

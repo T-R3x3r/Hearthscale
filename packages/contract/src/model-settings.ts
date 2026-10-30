@@ -112,6 +112,9 @@ export interface ImageConfig {
   clipOnCpu?: boolean;
   vaeOnCpu?: boolean;
   vaeTiling?: boolean;
+  /** The runtime's model arguments, by key, among the keys the selected
+   *  build lists for `--model-args`. */
+  modelArgs?: Record<string, string>;
 }
 
 export interface AudioConfig {

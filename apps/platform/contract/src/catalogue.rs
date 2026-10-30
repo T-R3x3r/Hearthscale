@@ -367,10 +367,13 @@ pub struct FileOpenRequest {
 
 /// The body of `POST /opens/system`: a file or a folder the person opens
 /// in the system's own program, by its absolute path on the platform's
-/// machine.
+/// machine; `app`, the app whose view opens it, which opens its own data
+/// folder and the files in it.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SystemOpen {
     pub path: String,
+    pub app: Option<String>,
 }
 
 /// The body of `POST /opens/hand`: a view hands another app a file of a

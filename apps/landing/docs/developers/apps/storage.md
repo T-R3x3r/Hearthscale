@@ -84,6 +84,12 @@ Views use `hearthscale/db/query`, `exec` and `batch` with the same
 arguments, on the same database. In a view, bytes are `{ "$bytes": "<base64>" }`.
 A request stops when its call ends.
 
+Requests that meet, from the backend and the views alike, wait for each other
+up to 5 seconds, also on the first use of a new database. A request that
+waits longer fails with `the database stayed busy for 5 s: another request of
+the app held it that long`. A `batch` takes the database for writing as it
+begins.
+
 The database is the file `db.sqlite` in the app's data folder, so it
 survives uninstall with the rest of the folder.
 
@@ -105,8 +111,8 @@ services; Hearthscale holds their passwords and sign-ins.
 
 `ctx.assets.put(bytes, mediaType, name?)` returns an ID; `get(id)` retrieves it.
 `import(path, mediaType)` copies from a mount, and `ctx.fs.export(asset, path)`
-writes to a read-write mount. Exporting to a mount other than `data` inside
-a tool requires `mutating`.
+writes to a read-write mount, making the folders above the path. Exporting to
+a mount other than `data` inside a tool requires `mutating`.
 
 Returned assets belong to the calling conversation and appear in its transcript.
 Save user-facing files in a folder the user granted.
@@ -143,6 +149,10 @@ files here: a job's `save` writes them there, and a view plays them from
 the folder's streamed address, by range. A file stays until your app
 removes it, also after the app is removed, until the user deletes its
 **Left behind** data.
+
+`ctx.fs.write`, `writeBytes`, `export` and `rename` make the folders above the
+path they write. A failed file operation names the path inside its mount, as
+Node does, such as `ENOENT: no such file or directory, open 'notes/today.md'`.
 
 Do not edit its `store.json` or `db.sqlite`; use `ctx.store` and `ctx.db`.
 Invalid JSON breaks store calls.

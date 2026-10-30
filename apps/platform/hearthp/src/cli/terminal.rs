@@ -2,7 +2,7 @@
 //! others wrote, with its control characters escaped, and a yes-or-no
 //! question for a card no window answered first.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 
 use contract::session::Ask;
 use hyper::Method;
@@ -24,10 +24,18 @@ pub fn printable(line: &str) -> String {
         .collect()
 }
 
-/// Prints the question and reads one line; answers whether it says yes.
-pub async fn confirm(question: String) -> bool {
+/// Asks the question of a card in the terminal and reads one line;
+/// answers whether it says yes. With no terminal on standard input it
+/// reads nothing and never answers: it says that the card waits for a
+/// window, which answers it.
+pub async fn confirm(question: &str) -> bool {
     let mut out = std::io::stdout();
-    let _ = out.write_all(question.as_bytes());
+    if !std::io::stdin().is_terminal() {
+        let _ = writeln!(out, "{question} Answer its card in a window.");
+        let _ = out.flush();
+        return std::future::pending().await;
+    }
+    let _ = write!(out, "{question} [y/N] ");
     let _ = out.flush();
     let line = tokio::task::spawn_blocking(|| {
         let mut line = String::new();

@@ -178,6 +178,13 @@ export interface ViewSource {
   unsubscribe(instance: string, uri: string): Promise<void>;
   /** Hears each change of a file the view watches. */
   onResourceUpdated(instance: string, fn: (uri: string) => void): () => void;
+  /** Hears the platform end the hosted view: its app, or the app whose
+   *  conversation shows it, changed, was updated, switched off or
+   *  removed. */
+  onEnded(instance: string, fn: () => void): () => void;
+  /** Hears each change of an app: its package, its state or its
+   *  review. */
+  onAppChanged(app: string, fn: () => void): () => void;
   /** The view's context: its blocks become chips of the window, aimed at
    *  one of its slots when the update names one; `activation` is whether
    *  a click inside the view started it. */
@@ -207,6 +214,9 @@ export interface ViewSource {
   /** Opens a web address or a `hearthscale:` link a view links to; `from`
    *  is the view's app. */
   openLink(url: string, from: string): void;
+  /** The address a model's publisher picture loads from, followed by the
+   *  Server's id, `/` and the publisher. */
+  publishers: string;
   /** Serves the `hearthscale/*` extensions and `openai/files/open` to one
    *  view; `notify` sends the view one notification. */
   extensions(
@@ -376,6 +386,7 @@ interface ViewState {
   assetBytes: string;
   data: string;
   dataBytes: string;
+  publishers: string;
   tab: boolean;
   windowed: boolean;
   mode: DisplayMode;
@@ -438,6 +449,7 @@ function hostContext(
     'hearthscale/assetBytes': { url: state.assetBytes },
     'hearthscale/data': { path: state.data },
     'hearthscale/dataBytes': { url: state.dataBytes },
+    'hearthscale/publishers': { url: state.publishers },
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
     'hearthscale/widgetState': state.widgetState,
@@ -629,7 +641,14 @@ function downloadOf(content: unknown): ViewDownload {
  * a window of its own, an overlay or a popover, gives that window the size
  * it reports and closes it when it asks to be torn down.
  * The view wears the host's look from its first paint and follows each
- * change.
+ * change. When the platform ends the view, as its app changes, the view
+ * loads again in its place, and a view that failed loads again once its
+ * app changes. A form in the view submits and goes nowhere: the frame
+ * allows forms, and the view's policy, `form-action 'none'`, sends none.
+ * A document the view loads in its own place, as its own reload does,
+ * connects as a new one: what the one before started ends, and it starts
+ * with no slots, uncovered, with the tool's input and result and the
+ * state the view saved last.
  * @category Chat
  */
 export function ViewFrame({
@@ -682,6 +701,11 @@ export function ViewFrame({
   latest.current = { source, mode, slots, widgetState, display, modal, naming, ownWindow };
   /** The state the view saved before this document loaded. */
   const started = useRef<unknown>(null);
+  /** The host context the view was given last. */
+  const given = useRef<HostContext | null>(null);
+  /** How many times the view was registered again: the platform ended it,
+   *  or its app changed while it showed a failure. */
+  const [renewals, setRenewals] = useState(0);
 
   // The view is registered before its frame loads: its title names the
   // frame, and what it may reach is in the capabilities it starts with.
@@ -707,7 +731,18 @@ export function ViewFrame({
         .then((answer) => latest.current.source.release(answer.instance))
         .catch(() => undefined);
     };
-  }, [rendered?.session, rendered?.call, target.app, target.view]);
+  }, [rendered?.session, rendered?.call, target.app, target.view, renewals]);
+
+  // A view the platform ended loads again in its place, and one that
+  // failed loads again once its app changes.
+  useEffect(() => {
+    if (!minted) return;
+    return latest.current.source.onEnded(minted.instance, () => setRenewals((n) => n + 1));
+  }, [minted]);
+  useEffect(() => {
+    if (!failure) return;
+    return latest.current.source.onAppChanged(target.app, () => setRenewals((n) => n + 1));
+  }, [failure, target.app]);
 
   /** Whether a result's view may move out from under its result, into a
    *  tab or a modal. */
@@ -734,6 +769,28 @@ export function ViewFrame({
       resource: {},
       resourceLink: {},
     };
+    const first = hostContext(
+      latest.current.source.appearance,
+      latest.current.source.region,
+      frame,
+      {
+        assets: minted.assets,
+        assetBytes: minted.assetBytes,
+        data: minted.data,
+        dataBytes: minted.dataBytes,
+        publishers: latest.current.source.publishers,
+        tab: rendered === null,
+        windowed: latest.current.ownWindow !== undefined,
+        mode: latest.current.mode,
+        movable,
+        size: null,
+        modelContext: null,
+        settings: minted.settings,
+        widgetState: started.current,
+        deepLink: surface?.path,
+      },
+    );
+    given.current = first;
     const bridge = new AppBridge(
       null,
       HOST,
@@ -761,45 +818,48 @@ export function ViewFrame({
           hearthscale,
         },
       },
-      {
-        hostContext: hostContext(
-          latest.current.source.appearance,
-          latest.current.source.region,
-          frame,
-          {
-            assets: minted.assets,
-            assetBytes: minted.assetBytes,
-            data: minted.data,
-            dataBytes: minted.dataBytes,
-            tab: rendered === null,
-            windowed: latest.current.ownWindow !== undefined,
-            mode: latest.current.mode,
-            movable,
-            size: null,
-            modelContext: null,
-            settings: minted.settings,
-            widgetState: started.current,
-            deepLink: surface?.path,
-          },
-        ),
-      },
+      { hostContext: first },
     );
     bridgeRef.current = bridge;
-    const served = latest.current.source.extensions(
-      {
-        instance,
-        app: target.app,
-        ...(rendered && { session: rendered.session }),
-        uses,
-      },
-      (method, params) => {
-        if (!disposed) {
-          void protocolOf(bridge)
-            .notification({ method, params })
-            .catch(() => undefined);
-        }
-      },
-    );
+    const serve = () =>
+      latest.current.source.extensions(
+        {
+          instance,
+          app: target.app,
+          ...(rendered && { session: rendered.session }),
+          uses,
+        },
+        (method, params) => {
+          if (!disposed) {
+            void protocolOf(bridge)
+              .notification({ method, params })
+              .catch(() => undefined);
+          }
+        },
+      );
+    let served = serve();
+    /** The opened files the view's document watches. */
+    const watched = new Set<string>();
+    /** The documents that started in the frame. */
+    let documents = 0;
+    // A document after the first, such as the view's own reload, starts
+    // as a view loaded again does: what the one before started ends, and
+    // it reads the state the view saved last.
+    const renew = () => {
+      documents += 1;
+      if (documents === 1) return;
+      served.close();
+      served = serve();
+      for (const uri of watched) {
+        void latest.current.source.unsubscribe(instance, uri).catch(() => undefined);
+      }
+      watched.clear();
+      started.current = latest.current.widgetState?.value ?? null;
+      if (given.current) {
+        given.current = { ...given.current, 'hearthscale/widgetState': started.current };
+        bridge.setHostContext(given.current);
+      }
+    };
     bridge.onsandboxready = () => {
       void (async () => {
         try {
@@ -998,13 +1058,14 @@ export function ViewFrame({
           return {};
         }
         case 'resources/subscribe':
-        case 'resources/unsubscribe':
+        case 'resources/unsubscribe': {
           if (typeof params.uri !== 'string') throw new Error('a watch names a resource');
-          await (request.method === 'resources/subscribe' ? live.subscribe : live.unsubscribe)(
-            instance,
-            params.uri,
-          );
+          const subscribe = request.method === 'resources/subscribe';
+          await (subscribe ? live.subscribe : live.unsubscribe)(instance, params.uri);
+          if (subscribe) watched.add(params.uri);
+          else watched.delete(params.uri);
           return {};
+        }
         case 'openai/resources/write':
           return live.write(instance, params as unknown as ResourceWrite);
       }
@@ -1125,6 +1186,9 @@ export function ViewFrame({
     const transport = new FrameTransport(
       frame.contentWindow,
       frame.ownerDocument.defaultView ?? window,
+      (message) => {
+        if ('method' in message && 'id' in message && message.method === 'ui/initialize') renew();
+      },
     );
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));
     return () => {
@@ -1166,23 +1230,25 @@ export function ViewFrame({
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame) return;
-    bridgeRef.current?.setHostContext(
-      hostContext(source.appearance, source.region, frame, {
-        assets: minted.assets,
-        assetBytes: minted.assetBytes,
-        data: minted.data,
-        dataBytes: minted.dataBytes,
-        tab: rendered === null,
-        windowed: ownWindow !== undefined,
-        mode,
-        movable,
-        size,
-        modelContext,
-        settings,
-        widgetState: started.current,
-        deepLink: surface?.path,
-      }),
-    );
+    const bridge = bridgeRef.current;
+    if (!bridge) return;
+    given.current = hostContext(source.appearance, source.region, frame, {
+      assets: minted.assets,
+      assetBytes: minted.assetBytes,
+      data: minted.data,
+      dataBytes: minted.dataBytes,
+      publishers: source.publishers,
+      tab: rendered === null,
+      windowed: ownWindow !== undefined,
+      mode,
+      movable,
+      size,
+      modelContext,
+      settings,
+      widgetState: started.current,
+      deepLink: surface?.path,
+    });
+    bridge.setHostContext(given.current);
   }, [
     source.appearance,
     source.region,
@@ -1212,10 +1278,11 @@ export function ViewFrame({
           minted && (
             <div className="hs-view-sheet">
               <iframe
+                key={minted.instance}
                 ref={frameRef}
                 className="hs-view-iframe"
                 src={source.proxyUrl(target.app, target.view)}
-                sandbox="allow-scripts allow-same-origin"
+                sandbox="allow-scripts allow-same-origin allow-forms"
                 allow={[NO_FOCUS_THEFT, ...frameFeatures(minted.policy)].join('; ')}
                 title={minted.title}
                 aria-label={minted.title}

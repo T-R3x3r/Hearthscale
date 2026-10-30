@@ -3,12 +3,16 @@
  * over the colour-blob layer, with the solid panels floating on it. The
  * window's state comes from the hooks beside this file, called here in
  * order, and reaches the parts through `ShellContext`; the one event
- * stream every part feeds from goes out through `PlatformEvents`.
+ * stream every part feeds from goes out through `PlatformEvents`. A
+ * model's publisher picture comes from the platform, which asks the
+ * model's Server for it.
  *
  * `.hs-shell-frame` has exactly one in-flow child, the frame body. Every
  * other layer is absolute or fixed, or lives inside the inner window, so
  * nothing can push the layout down.
  */
+import { useCallback } from 'react';
+import { PublisherPicturesContext } from '@hearthscale/ui';
 import { PlatformEvents } from '../events.ts';
 import { useAsks } from './asks.tsx';
 import { useChat } from './chat.ts';
@@ -25,7 +29,7 @@ import { OpenWithMenu, RailMenu, TileMenu, useMenus } from './menus.tsx';
 import { useWalk, Walk } from './onboarding/walk.tsx';
 import { usePages } from './pages.ts';
 import { usePanels } from './panels.tsx';
-import { usePlatform, usePlatformStream } from './platform.ts';
+import { PUBLISHERS_PATH, usePlatform, usePlatformStream } from './platform.ts';
 import { QuitSheet } from './QuitSheet.tsx';
 import { TicketSheet, useTickets } from './rooms.tsx';
 import { useDeviceGrants } from './devices.ts';
@@ -70,55 +74,65 @@ export function Shell() {
   const triggers = useTriggers({ platform });
 
   const { sdrag } = frame;
+  const daemonUrl = platform.daemon?.kind === 'running' ? platform.daemon.url : null;
+  const pictures = useCallback(
+    (server: string | undefined, owner: string) =>
+      daemonUrl && server
+        ? `${daemonUrl}${PUBLISHERS_PATH}${encodeURIComponent(server)}/${encodeURIComponent(owner)}`
+        : undefined,
+    [daemonUrl],
+  );
   return (
-    <PlatformEvents.Provider value={platform.subscribeTurn}>
-      <ShellContext.Provider
-        value={{
-          platform,
-          walk,
-          frame,
-          menus,
-          workspace,
-          pages,
-          sessions,
-          memory,
-          keys,
-          composer,
-          tickets,
-          panels,
-          chat,
-          modals,
-          asks,
-          commands,
-          sensors,
-          triggers,
-        }}
-      >
-        <div
-          className="hs-shell-frame"
-          data-sdrag={sdrag ? 'true' : 'false'}
-          onClick={menus.closeMenus}
+    <PublisherPicturesContext value={pictures}>
+      <PlatformEvents.Provider value={platform.subscribeTurn}>
+        <ShellContext.Provider
+          value={{
+            platform,
+            walk,
+            frame,
+            menus,
+            workspace,
+            pages,
+            sessions,
+            memory,
+            keys,
+            composer,
+            tickets,
+            panels,
+            chat,
+            modals,
+            asks,
+            commands,
+            sensors,
+            triggers,
+          }}
         >
-          <div className="hs-frame-tint" />
-          <div className="hs-frame-glass" />
-          <div className="hs-frame-gloss" />
-          <div className="hs-frame-grain" />
+          <div
+            className="hs-shell-frame"
+            data-sdrag={sdrag ? 'true' : 'false'}
+            onClick={menus.closeMenus}
+          >
+            <div className="hs-frame-tint" />
+            <div className="hs-frame-glass" />
+            <div className="hs-frame-gloss" />
+            <div className="hs-frame-grain" />
 
-          <div className="hs-frame-body">
-            <Side />
-            <InnerWindow />
+            <div className="hs-frame-body">
+              <Side />
+              <InnerWindow />
+            </div>
+            <Caption />
+
+            <TileMenu />
+            <TicketSheet />
+            <RailMenu />
+            <OpenWithMenu />
+            <QuitSheet />
+            <Walk />
           </div>
-          <Caption />
-
-          <TileMenu />
-          <TicketSheet />
-          <RailMenu />
-          <OpenWithMenu />
-          <QuitSheet />
-          <Walk />
-        </div>
-        <ViewWindows />
-      </ShellContext.Provider>
-    </PlatformEvents.Provider>
+          <ViewWindows />
+        </ShellContext.Provider>
+      </PlatformEvents.Provider>
+    </PublisherPicturesContext>
   );
 }

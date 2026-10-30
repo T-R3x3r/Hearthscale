@@ -75,12 +75,14 @@ function repoOf(text: string): string | null {
     : null;
 }
 
-/** One required companion: a file found in the model's family, or the
- *  repository and file the user names instead. */
+/** One companion: a file found in the model's family, or the repository
+ *  and file the user names instead; none for a role the model only
+ *  offers. */
 function CompanionPicker({
   role,
   label,
   options,
+  optional = false,
   fallback,
   chosen,
   disabled,
@@ -89,6 +91,8 @@ function CompanionPicker({
   role: string;
   label: string;
   options: CompanionOption[];
+  /** The model loads the role where a file is named, and runs without. */
+  optional?: boolean;
   /** The found file the role goes back to when the user leaves the
    *  manual choice. */
   fallback: CompanionOption | undefined;
@@ -133,6 +137,7 @@ function CompanionPicker({
           value={chosen ? optionKey(chosen) : ''}
           menuHeight={280}
           options={[
+            ...(optional ? [{ value: '', label: 'None' }] : []),
             ...options.map((option) => ({
               value: optionKey(option),
               label: `${fileName(option.path)} from ${option.repo}`,
@@ -226,7 +231,7 @@ function fitAssets(
   projector: string,
   companions: Record<string, CompanionOption>,
 ): { bytes: number; note?: string } {
-  const chosenBytes = candidate.requires.reduce(
+  const chosenBytes = [...candidate.requires, ...candidate.offers].reduce(
     (sum, need) => sum + (companions[need.role]?.sizeBytes ?? 0),
     0,
   );
@@ -477,11 +482,13 @@ export function HubDownloads({
                     repo: downloadListing!.repo,
                     file: selected.path,
                     ...(selectedProjector ? { projector: selectedProjector.path } : {}),
-                    companions: selected.requires.map((need) => ({
-                      role: need.role,
-                      repo: companions[need.role]!.repo,
-                      file: companions[need.role]!.path,
-                    })),
+                    companions: [...selected.requires, ...selected.offers]
+                      .filter((need) => companions[need.role])
+                      .map((need) => ({
+                        role: need.role,
+                        repo: companions[need.role]!.repo,
+                        file: companions[need.role]!.path,
+                      })),
                   },
                 })
                   .then((prepared) => {
@@ -535,13 +542,18 @@ export function HubDownloads({
               />
             </div>
           )}
-          {selected.requires.map((need) => (
+          {[...selected.requires, ...selected.offers].map((need) => (
             <CompanionPicker
               key={`${selected.path}:${need.role}`}
               role={need.role}
               label={need.label}
               options={need.options}
-              fallback={defaultCompanion(selected, need.options)}
+              optional={selected.offers.includes(need)}
+              fallback={
+                selected.offers.includes(need)
+                  ? undefined
+                  : defaultCompanion(selected, need.options)
+              }
               chosen={companions[need.role]}
               disabled={downloading}
               onPick={(chosen) =>
@@ -568,7 +580,7 @@ export function HubDownloads({
             ]}
             secondary={componentFacts([
               ...selected.components,
-              ...selected.requires
+              ...[...selected.requires, ...selected.offers]
                 .filter((need) => companions[need.role])
                 .map((need) => ({ label: need.label, path: companions[need.role]!.path })),
               ...(selectedProjector

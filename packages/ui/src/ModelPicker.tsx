@@ -89,7 +89,7 @@ export function whereWords(
 
 function CardMark({ card, size }: { card: ModelCard | null; size: number }) {
   return card?.identity ? (
-    <ModelAvatar identity={card.identity} size={size} />
+    <ModelAvatar identity={card.identity} server={card.provider} size={size} />
   ) : (
     <LaptopGlyph size={size} className="hs-provider-mark" />
   );

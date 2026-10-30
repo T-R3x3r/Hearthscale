@@ -111,7 +111,14 @@ export interface ModelInstance {
   tokensPerSecond?: number;
 }
 
-/** Resolved publisher identity, independent of the model architecture. */
+/** Resolved publisher identity, independent of the model architecture.
+ *  `GET /v1/publishers/{owner}/picture` answers the picture of the Hub
+ *  user or organisation `repository` names first: its bytes as
+ *  `image/png`, `image/jpeg`, `image/webp`, `image/gif` or
+ *  `image/svg+xml`, with `cache-control: max-age=86400`. A 404
+ *  `invalid_request` says no picture is known for the owner, and a 400
+ *  `invalid_request` refuses a name that is not one Hub path segment of
+ *  ASCII letters, digits, `-`, `_` and `.`. */
 export interface ModelIdentity {
   publisher: string;
   /** The Hub repository whose publisher supplies the artwork; null for other sources. */
@@ -178,7 +185,9 @@ export interface CatalogModel {
  *  items of an array, names a file by its asset id on the app's side,
  *  `contentMediaType` saying what it takes, and its `description` the
  *  limits the model sets on it; it reaches the Server as a `RenderUpload`
- *  in the same place. */
+ *  in the same place. A property's `default` is what the model's saved
+ *  settings give a job that leaves it out, as an image model's picture
+ *  size, steps and guidance. */
 export interface JobSpec {
   input: Record<string, unknown>;
 }
@@ -219,10 +228,14 @@ export interface MemoryPlan {
   /** The context a language model's load takes, shorter than its settings
    *  ask where the memory free now holds no more; absent for a media job. */
   contextTokens?: number;
-  /** Whether a load can start now. */
+  /** Whether the broker takes the load or the job now: it starts at once,
+   *  or once the busy models and jobs it waits for finish. It is the check
+   *  a load or a job meets as it starts, on the memory free now, and the
+   *  catalogue says it changed when it does. */
   ready: boolean;
-  /** The plan in words, or why the load cannot start now and what the
-   *  person closes or chooses. */
+  /** The plan in words, or why the load cannot start now: the limit that
+   *  stops it, the system memory free or what Windows can still commit,
+   *  and what the person closes or changes. */
   words: string;
 }
 
@@ -536,6 +549,11 @@ export interface HubCandidate {
    *  file for each, found in the model's family, the first unless the
    *  person chooses another. */
   requires: { role: string; label: string; options: CompanionOption[] }[];
+  /** The companion roles the model loads where a pull names a file for
+   *  them, which the repository does not supply: `llm_vision`, the vision
+   *  part of a language model encoder, for a family that reads reference
+   *  pictures through it. */
+  offers: { role: string; label: string; options: CompanionOption[] }[];
   /** Whether the repository holds vision projectors beside the file. */
   projector: boolean;
   /** The projectors to choose from where there is more than one, each

@@ -885,6 +885,11 @@ export type PlatformEvent =
   | {
       to: string;
       instance: string;
+      type: 'view.ended';
+    }
+  | {
+      to: string;
+      instance: string;
       uri: string;
       type: 'view.resource.updated';
     }
@@ -4836,10 +4841,12 @@ export interface AssetOpen {
 /**
  * The body of `POST /opens/system`: a file or a folder the person opens
  * in the system's own program, by its absolute path on the platform's
- * machine.
+ * machine; `app`, the app whose view opens it, which opens its own data
+ * folder and the files in it.
  */
 export interface SystemOpen {
   path: string;
+  app?: string;
 }
 /**
  * The body of `POST /opens/picked`: files the person picked in the

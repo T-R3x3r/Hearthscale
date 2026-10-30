@@ -132,6 +132,82 @@ pub(crate) async fn identity_metadata(
     .context("Reading publisher metadata")
 }
 
+/// The picture the Hub shows for a user or an organisation. None where
+/// the Hub names none, or names one off its own `https:` hosts, of a type
+/// the Server does not keep, or larger than it keeps.
+pub(crate) async fn publisher_picture(
+    http: &reqwest::Client,
+    reach: Reach,
+    owner: &str,
+) -> Result<Option<crate::publisher_pictures::Picture>> {
+    use crate::publisher_pictures::{Picture, MAX_BYTES, TYPES};
+    let mut named = None;
+    for kind in ["organizations", "users"] {
+        let answer = authorized(
+            http,
+            reach,
+            &format!("https://huggingface.co/api/{kind}/{owner}/avatar"),
+        )
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await?;
+        if answer.status() == reqwest::StatusCode::NOT_FOUND {
+            continue;
+        }
+        let answer: serde_json::Value = answer
+            .error_for_status()?
+            .json()
+            .await
+            .context("Reading a publisher's picture address")?;
+        named = answer["avatarUrl"].as_str().map(str::to_owned);
+        break;
+    }
+    let Some(named) = named else {
+        return Ok(None);
+    };
+    let url = reqwest::Url::parse("https://huggingface.co/")?.join(&named)?;
+    if url.scheme() != "https"
+        || !url
+            .host_str()
+            .is_some_and(|host| host == "huggingface.co" || host.ends_with(".huggingface.co"))
+    {
+        return Ok(None);
+    }
+    let mut answer = authorized(http, reach, url.as_str())
+        .header(reqwest::header::ACCEPT, TYPES.join(", "))
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await?;
+    if answer.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    answer = answer.error_for_status()?;
+    let Some(media_type) = answer
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| TYPES.contains(&value.as_str()))
+    else {
+        return Ok(None);
+    };
+    if answer
+        .content_length()
+        .is_some_and(|length| length > MAX_BYTES as u64)
+    {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    while let Some(part) = answer.chunk().await? {
+        if bytes.len() + part.len() > MAX_BYTES {
+            return Ok(None);
+        }
+        bytes.extend_from_slice(&part);
+    }
+    Ok((!bytes.is_empty()).then_some(Picture { media_type, bytes }))
+}
+
 /// The address the answer's `Link` header names as the next page.
 fn next_link(response: &reqwest::Response) -> Option<String> {
     response
@@ -289,6 +365,7 @@ pub async fn record(
     let Assets {
         mut members,
         missing,
+        offers,
     } = assets(
         http,
         reach,
@@ -332,9 +409,14 @@ pub async fn record(
         };
         files.push(companion_file(http, reach, companion).await?);
     }
+    for role in &offers {
+        if let Some(companion) = companions.iter().find(|c| c.role == *role) {
+            files.push(companion_file(http, reach, companion).await?);
+        }
+    }
     if let Some(extra) = companions
         .iter()
-        .find(|c| !missing.iter().any(|role| c.role == *role))
+        .find(|c| !missing.iter().chain(&offers).any(|role| c.role == *role))
     {
         return Err(fail(
             "invalid_request",
@@ -400,13 +482,15 @@ async fn companion_file(
     let (metadata, entries) = listing(http, reach, &companion.repo).await?;
     let Some(entry) = entries
         .iter()
-        .find(|e| e.path == companion.file && weights_file(&e.path))
+        .find(|e| e.path == companion.file && fills(&companion.role, &e.path))
     else {
         return Err(fail(
             "invalid_request",
             format!(
-                "{} publishes no weights file named {}",
-                companion.repo, companion.file
+                "{} publishes no {} file named {}",
+                companion.repo,
+                role_label(&companion.role),
+                companion.file
             ),
         ));
     };
@@ -446,8 +530,8 @@ impl CompanionOption {
     }
 }
 
-/// Every weights file of a repository a companion role could be filled
-/// from, the ones whose names fit the role first.
+/// Every file of a repository a companion role could be filled from, the
+/// ones whose names fit the role first.
 pub async fn companion_files(
     http: &reqwest::Client,
     reach: Reach,
@@ -457,7 +541,7 @@ pub async fn companion_files(
     let (_, entries) = listing(http, reach, repo).await?;
     let mut files: Vec<(bool, CompanionOption)> = entries
         .iter()
-        .filter(|entry| weights_file(&entry.path))
+        .filter(|entry| fills(role, &entry.path))
         .map(|entry| {
             (
                 suits(role, name_of(&entry.path)),
@@ -616,7 +700,7 @@ async fn audiocpp_spec(
     named: &Entry,
     entries: &[Entry],
 ) -> Result<crate::audiocpp::Carried> {
-    let header = gguf_prefix(http, reach, repo, revision, named, crate::gguf::header).await?;
+    let header = header_prefix(http, reach, repo, revision, named, crate::gguf::header).await?;
     if header.architecture != crate::audiocpp::ARCHITECTURE {
         return Err(fail(
             "engine_absent",
@@ -632,7 +716,8 @@ async fn audiocpp_spec(
             && entry.path.ends_with(".gguf")
             && folder_of(&entry.path) == folder
     }) {
-        let Ok(header) = gguf_prefix(http, reach, repo, revision, entry, crate::gguf::header).await
+        let Ok(header) =
+            header_prefix(http, reach, repo, revision, entry, crate::gguf::header).await
         else {
             continue;
         };
@@ -819,7 +904,7 @@ async fn audiocpp_candidates(
         let reads: Vec<_> = next
             .iter()
             .copied()
-            .map(|entry| gguf_prefix(http, reach, repo, revision, entry, crate::gguf::header))
+            .map(|entry| header_prefix(http, reach, repo, revision, entry, crate::gguf::header))
             .collect();
         let headers: Vec<Result<crate::gguf::Header>> =
             stream::iter(reads).buffered(8).collect().await;
@@ -875,6 +960,7 @@ async fn audiocpp_candidates(
                     })
                     .collect(),
                 requires: Vec::new(),
+                offers: Vec::new(),
                 projector: false,
                 projector_options: Vec::new(),
                 role: role.to_owned(),
@@ -958,11 +1044,13 @@ fn gguf_role(name: &str, repo: &str, metadata: &SearchRow) -> Option<&'static st
 }
 
 /// The files one named file pulls with it, each with the part it plays,
-/// and the companion roles the repository does not supply, which a pull
-/// names from wherever the user found them.
+/// the companion roles the repository does not supply, which a pull names
+/// from wherever the user found them, and the roles the model loads where
+/// a pull names a file for them.
 struct Assets<'a> {
     members: Vec<(&'a Entry, &'static str)>,
     missing: Vec<&'static str>,
+    offers: Vec<&'static str>,
 }
 
 /// What a file's part is called where a person reads or chooses it.
@@ -973,6 +1061,8 @@ pub fn role_label(role: &str) -> &'static str {
         "clip_g" => "CLIP-G text encoder",
         "t5xxl" => "T5-XXL text encoder",
         "llm" => "Language model text encoder",
+        "llm_vision" => "Language model vision projector",
+        "tokenizer" => "Text encoder tokenizer",
         "projector" => "Vision projector",
         "shard" => "Shard",
         "component" => "Component",
@@ -998,12 +1088,25 @@ fn suits(role: &str, name: &str) -> bool {
         "clip_l" => lower.contains("clip_l") || lower.contains("clip-l"),
         "clip_g" => lower.contains("clip_g") || lower.contains("clip-g"),
         "t5xxl" => lower.starts_with("t5") || lower.contains("t5xxl"),
+        "tokenizer" => name == TOKENIZER,
+        "llm_vision" => filename_segment(name, "mmproj"),
         _ => false,
     }
 }
 
-/// Whether a file can be a companion at all: weights in a format sd-cli
-/// reads.
+/// Whether a file can fill a companion role at all: a tokenizer's JSON for
+/// the tokenizer, else weights in a format sd-cli reads.
+fn fills(role: &str, path: &str) -> bool {
+    match role {
+        "tokenizer" => name_of(path) == TOKENIZER,
+        _ => weights_file(path),
+    }
+}
+
+/// The file a tokenizer companion is.
+const TOKENIZER: &str = "tokenizer.json";
+
+/// Whether a file holds weights in a format sd-cli reads.
 fn weights_file(path: &str) -> bool {
     let name = path.to_ascii_lowercase();
     name.ends_with(".safetensors") || name.ends_with(".gguf") || name.ends_with(".ckpt")
@@ -1029,24 +1132,24 @@ async fn assets<'a>(
             )
             .await?,
             missing: Vec::new(),
+            offers: Vec::new(),
         });
     }
-    let layout = if engine == "stable-diffusion.cpp" && named.path.ends_with(".gguf") {
-        Some(
-            gguf_prefix(
-                http,
-                reach,
-                repo,
-                revision,
-                named,
-                crate::gguf::image_layout,
+    let family = if engine == crate::sd::ENGINE {
+        let read = if named.path.ends_with(".gguf") {
+            crate::image_families::of_gguf
+        } else if named.path.ends_with(".safetensors") {
+            crate::image_families::of_safetensors
+        } else {
+            anyhow::bail!(
+                "The Server tells an image model's family from its file's header, which a .ckpt file does not have; choose its .safetensors or GGUF file"
             )
-            .await?,
-        )
+        };
+        Some(header_prefix(http, reach, repo, revision, named, read).await?)
     } else {
         None
     };
-    assets_with_layout(named, entries, engine, repo, layout)
+    assets_with_family(named, entries, engine, repo, family)
 }
 
 /// Every file a Diffusers modular pipeline loads from its own repository:
@@ -1134,9 +1237,10 @@ async fn modular_pipeline_assets<'a>(
     Ok(chosen)
 }
 
-/// What `read` finds in the start of a repository's GGUF, fetched in
-/// bounded byte ranges that grow while the part it reads runs past them.
-async fn gguf_prefix<T>(
+/// What `read` finds in the start of a repository's GGUF or safetensors
+/// file, fetched in bounded byte ranges that grow while the part it reads
+/// runs past them.
+async fn header_prefix<T>(
     http: &reqwest::Client,
     reach: Reach,
     repo: &str,
@@ -1144,7 +1248,7 @@ async fn gguf_prefix<T>(
     entry: &Entry,
     read: fn(&[u8]) -> Result<T>,
 ) -> Result<T> {
-    anyhow::ensure!(entry.size >= 24, "GGUF file is too short");
+    anyhow::ensure!(entry.size >= 24, "The file is too short to hold a header");
     let path = entry
         .path
         .split('/')
@@ -1169,7 +1273,7 @@ async fn gguf_prefix<T>(
             .error_for_status()?;
         anyhow::ensure!(
             response.status() == reqwest::StatusCode::PARTIAL_CONTENT,
-            "The model host did not honor a bounded GGUF header request"
+            "The model host did not honor a bounded header request"
         );
         let expected = format!("bytes {start}-{}/{}", target - 1, entry.size);
         anyhow::ensure!(
@@ -1178,18 +1282,18 @@ async fn gguf_prefix<T>(
                 .get(reqwest::header::CONTENT_RANGE)
                 .and_then(|header| header.to_str().ok())
                 == Some(expected.as_str()),
-            "The model host returned an unexpected GGUF byte range"
+            "The model host returned an unexpected byte range"
         );
         let mut stream = response.bytes_stream();
         while let Some(chunk) = stream.next().await {
             let chunk = chunk?;
             anyhow::ensure!(
                 prefix.len() + chunk.len() <= target,
-                "GGUF header response exceeds its requested range"
+                "The header response exceeds its requested range"
             );
             prefix.extend_from_slice(&chunk);
         }
-        anyhow::ensure!(prefix.len() == target, "Incomplete GGUF header response");
+        anyhow::ensure!(prefix.len() == target, "Incomplete header response");
         match read(&prefix) {
             Ok(found) => return Ok(found),
             Err(error)
@@ -1201,7 +1305,7 @@ async fn gguf_prefix<T>(
             {
                 anyhow::ensure!(
                     target < limit,
-                    "The GGUF tensor directory is incomplete or exceeds the 4 MiB inspection limit"
+                    "The file's header is incomplete or exceeds the 4 MiB inspection limit"
                 );
                 target = (target * 4).min(limit);
             }
@@ -1210,12 +1314,12 @@ async fn gguf_prefix<T>(
     }
 }
 
-fn assets_with_layout<'a>(
+fn assets_with_family<'a>(
     named: &'a Entry,
     entries: &'a [Entry],
     engine: &str,
     repo: &str,
-    layout: Option<crate::gguf::ImageLayout>,
+    family: Option<&'static crate::image_families::Family>,
 ) -> Result<Assets<'a>> {
     let folder = named
         .path
@@ -1267,6 +1371,7 @@ fn assets_with_layout<'a>(
                     (tokens, "tokens"),
                 ],
                 missing: Vec::new(),
+                offers: Vec::new(),
             });
         }
         let tokens = unique(&|name| name == "tokens.txt", "tokens")?;
@@ -1305,30 +1410,11 @@ fn assets_with_layout<'a>(
         return Ok(Assets {
             members: chosen,
             missing: Vec::new(),
+            offers: Vec::new(),
         });
     }
-    if engine == "stable-diffusion.cpp" {
-        let name = name_of(&named.path).to_lowercase();
-        // A checkpoint whose header is not read is taken as separate
-        // diffusion weights when its name or repository says so.
-        let layout = layout.unwrap_or(
-            if repo.to_lowercase().contains("flux")
-                || name.starts_with("diffusion")
-                || name.starts_with("unet")
-            {
-                crate::gguf::ImageLayout::Flux
-            } else {
-                crate::gguf::ImageLayout::Complete
-            },
-        );
-        let mut roles = layout.companions().to_vec();
-        if layout == crate::gguf::ImageLayout::Flux
-            && siblings
-                .iter()
-                .any(|entry| suits("clip_g", name_of(&entry.path)))
-        {
-            roles.push("clip_g");
-        }
+    if let Some(family) = family {
+        let roles = family.companions;
         let mut members = vec![(
             named,
             if roles.is_empty() {
@@ -1338,7 +1424,12 @@ fn assets_with_layout<'a>(
             },
         )];
         let mut missing = Vec::new();
-        for role in roles {
+        let mut offers = Vec::new();
+        for (&role, required) in roles
+            .iter()
+            .map(|role| (role, true))
+            .chain(family.offers.iter().map(|role| (role, false)))
+        {
             let found: Vec<_> = siblings
                 .iter()
                 .copied()
@@ -1346,10 +1437,15 @@ fn assets_with_layout<'a>(
                 .collect();
             match found.as_slice() {
                 [one] => members.push((one, role)),
-                _ => missing.push(role),
+                _ if required => missing.push(role),
+                _ => offers.push(role),
             }
         }
-        return Ok(Assets { members, missing });
+        return Ok(Assets {
+            members,
+            missing,
+            offers,
+        });
     }
     let chosen = if let Some(stem) = shard_stem(&named.path) {
         let mut shards: Vec<_> = entries
@@ -1378,6 +1474,7 @@ fn assets_with_layout<'a>(
     Ok(Assets {
         members: chosen,
         missing: Vec::new(),
+        offers: Vec::new(),
     })
 }
 
@@ -1934,12 +2031,24 @@ pub struct Candidate {
     /// The companion roles the repository does not supply; a pull names a
     /// file for each.
     pub requires: Vec<Requirement>,
+    /// The companion roles the model loads where a pull names a file for
+    /// them, which the repository does not supply.
+    pub offers: Vec<Requirement>,
     pub projector: bool,
     pub projector_options: Vec<ProjectorOption>,
     pub role: String,
     pub format: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+/// A companion role as a listing names it, before its options are found.
+fn requirement(role: &str) -> Requirement {
+    Requirement {
+        role: role.to_owned(),
+        label: role_label(role).to_owned(),
+        options: Vec::new(),
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -1996,7 +2105,7 @@ async fn companion_options(
         for role in roles {
             let mut found: Vec<CompanionOption> = entries
                 .iter()
-                .filter(|entry| weights_file(&entry.path) && suits(role, name_of(&entry.path)))
+                .filter(|entry| fills(role, &entry.path) && suits(role, name_of(&entry.path)))
                 .map(|entry| CompanionOption::new(member, entry))
                 .collect();
             found.sort_by_key(|option| (!option.verifiable, option.path.clone()));
@@ -2056,7 +2165,7 @@ pub async fn candidates(
         if set.is_some() && !entry.path.contains("-00001-of-") {
             continue;
         }
-        let (mut members, missing, reason) = match assets(
+        let (mut members, missing, offers, reason) = match assets(
             http,
             reach,
             entry,
@@ -2068,9 +2177,10 @@ pub async fn candidates(
         )
         .await
         {
-            Ok(assets) => (assets.members, assets.missing, None),
+            Ok(assets) => (assets.members, assets.missing, assets.offers, None),
             Err(error) => (
                 vec![(entry, "weights")],
+                Vec::new(),
                 Vec::new(),
                 Some(error.to_string()),
             ),
@@ -2117,14 +2227,8 @@ pub async fn candidates(
                     path: e.path.clone(),
                 })
                 .collect(),
-            requires: missing
-                .iter()
-                .map(|role| Requirement {
-                    role: (*role).to_owned(),
-                    label: role_label(role).to_owned(),
-                    options: Vec::new(),
-                })
-                .collect(),
+            requires: missing.iter().map(|role| requirement(role)).collect(),
+            offers: offers.iter().map(|role| requirement(role)).collect(),
             engine: engine.to_string(),
             verifiable: reason.is_none() && members.iter().all(|(e, _)| verifiable(e)),
             projector: !projectors.is_empty(),
@@ -2138,7 +2242,8 @@ pub async fn candidates(
     let roles: Vec<String> = {
         let mut roles: Vec<String> = candidates
             .iter()
-            .flat_map(|candidate| candidate.requires.iter().map(|need| need.role.clone()))
+            .flat_map(|candidate| candidate.requires.iter().chain(&candidate.offers))
+            .map(|need| need.role.clone())
             .collect();
         roles.sort_unstable();
         roles.dedup();
@@ -2146,7 +2251,7 @@ pub async fn candidates(
     };
     let options = companion_options(http, reach, repo, &metadata.hub.tags, &roles).await;
     for candidate in &mut candidates {
-        for need in &mut candidate.requires {
+        for need in candidate.requires.iter_mut().chain(&mut candidate.offers) {
             need.options = options.get(&need.role).cloned().unwrap_or_default();
         }
     }

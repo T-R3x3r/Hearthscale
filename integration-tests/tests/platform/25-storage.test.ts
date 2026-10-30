@@ -3,17 +3,20 @@
  * views' `hearthscale/db/*` (one statement, a schema, a batch that rolls
  * back, parameters by place and by name, bytes both ways, FTS5 and the
  * JSON functions, ATTACH and the folder pragmas refused, a query that
- * stops when its call is cancelled, the file gone with the app's data);
+ * stops when its call is cancelled, requests that meet on a new database
+ * waiting for each other, the file gone with the app's data);
  * byte files on its mounts through `ctx.fs` (ranges, stat, mkdir, rename,
- * remove, the mount itself refused, writes to the data mount from any
- * tool and elsewhere only from a mutating one); its views reading its own
+ * remove, the mount itself refused, an export and the writes that name a
+ * path making the folders above it, failures naming the path inside the
+ * mount, writes to the data mount from any tool and elsewhere only from a
+ * mutating one); its views reading its own
  * data folder and package files at the addresses the host context names;
  * and the space it uses on its environment.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
@@ -128,8 +131,12 @@ module.exports = {
     ctx = context;
   },
   tools: {
-    look() {
-      return { db: typeof ctx.db, fs: typeof ctx.fs };
+    async look() {
+      const query = await ctx.db.query('SELECT 1').then(
+        () => 'answered',
+        (e) => e.message,
+      );
+      return { db: typeof ctx.db, fs: typeof ctx.fs, query };
     },
   },
 };
@@ -164,6 +171,8 @@ const run = async (steps) => {
             return ctx.fs.remove(s.at, s.options);
           case 'put':
             return ctx.assets.put(new Uint8Array(s.size).fill(7), 'application/octet-stream', 'filler.bin');
+          case 'export':
+            return ctx.fs.export(s.asset, s.at);
           default:
             throw new Error('no step ' + s.op);
         }
@@ -535,6 +544,48 @@ test('a view reaches its own app’s database with the same requests, bytes as b
   );
 });
 
+test('requests that meet on a new database wait for each other, and none is refused as locked', async () => {
+  await linkApp(
+    daemon,
+    await writeApp(
+      daemon,
+      {
+        id: 'ledger',
+        name: 'Ledger',
+        version: '1.0.0',
+        description: 'An app whose first requests meet on its new database.',
+        environment: { kind: 'process' },
+        uses: ['db'],
+        surfaces: [PAGE_SURFACE],
+      },
+      { 'views/page.js': 'export {};\n' },
+    ),
+  );
+  const view = await hostView(daemon, 'ledger');
+  const route = (op: string) => view.path(`/apps/ledger/db/${op}`);
+  for (let round = 0; round < 20; round++) {
+    for (const side of ['', '-wal', '-shm', '-journal']) {
+      await rm(join(appData('ledger'), `db.sqlite${side}`), { force: true });
+    }
+    const answers = await Promise.all([
+      daemon.raw('POST', route('exec'), {
+        sql: 'CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, title TEXT); CREATE TABLE IF NOT EXISTS tags (id INTEGER PRIMARY KEY, name TEXT);',
+      }),
+      ...Array.from({ length: 4 }, () =>
+        daemon.raw('POST', route('query'), { sql: 'SELECT count(*) AS n FROM sqlite_master' }),
+      ),
+      daemon.raw('POST', route('batch'), {
+        statements: [
+          { sql: 'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY)' },
+          { sql: 'INSERT INTO notes DEFAULT VALUES' },
+        ],
+      }),
+    ]);
+    for (const answer of answers)
+      assert.equal(answer.status, 200, `round ${round}: ${answer.text}`);
+  }
+});
+
 test('a database is reached by its own app’s views only, and by an app that names it', async () => {
   const records = await hostView(daemon, 'records');
   const files = await hostView(daemon, 'files');
@@ -560,7 +611,11 @@ test('a database is reached by its own app’s views only, and by an app that na
     200,
   );
   const namespaces = await daemon.client.capabilities.call('plain', 'plain_look', {});
-  assert.deepEqual(namespaces.structured, { db: 'undefined', fs: 'object' });
+  assert.deepEqual(namespaces.structured, {
+    db: 'object',
+    fs: 'object',
+    query: 'capability.denied: the manifest does not use "db"',
+  });
   assert.equal(existsSync(join(appData('plain'), 'db.sqlite')), false);
 });
 
@@ -645,6 +700,36 @@ test('remove takes a file, an empty folder, or with recursive a whole folder; a 
   assert.equal(existsSync(join(appData('files'), 'z')), false);
   assert.ok(existsSync(join(appData('files'), 'moved')), 'only the empty folder named went');
   assert.ok(existsSync(appData('files')), 'the data folder stays');
+});
+
+test('export and the writes that name a path make the folders above it, and a failure names the path inside its mount', async () => {
+  // The bytes the space test below puts, so the app holds one asset across the file.
+  const [asset] = await look([{ op: 'put', size: 3000 }]);
+  const id = asset!.ok as string;
+  const [exported, written, bytes, read, missing, underFile] = await look([
+    { op: 'export', asset: id, at: { root: 'data', path: 'pictures/run-1/out.bin' } },
+    { op: 'write', at: { root: 'data', path: 'notes/2026/10/today.md' }, text: 'kept' },
+    { op: 'writeBytes', at: { root: 'data', path: 'blobs/a/b.bin' }, bytes: [1, 2, 3] },
+    { op: 'read', at: { root: 'data', path: 'notes/2026/10/today.md' } },
+    { op: 'read', at: { root: 'data', path: 'nothing/here.txt' } },
+    { op: 'write', at: { root: 'data', path: 'notes/2026/10/today.md/inside.txt' }, text: 'x' },
+  ]);
+  assert.deepEqual(
+    [exported, written, bytes, read],
+    [{ ok: null }, { ok: null }, { ok: null }, { ok: 'kept' }],
+  );
+  assert.deepEqual(
+    [...(await readFile(join(appData('files'), 'pictures', 'run-1', 'out.bin')))],
+    new Array(3000).fill(7),
+  );
+  assert.deepEqual([...(await readFile(join(appData('files'), 'blobs', 'a', 'b.bin')))], [1, 2, 3]);
+  assert.deepEqual(missing, {
+    error: "ENOENT: no such file or directory, open 'nothing/here.txt'",
+  });
+  assert.match(underFile!.error ?? '', /^E[A-Z]+: .+, mkdir 'notes\/2026\/10\/today\.md'$/);
+  for (const failed of [missing, underFile]) {
+    assert.ok(!failed!.error!.includes(daemon.dataRoot), failed!.error);
+  }
 });
 
 test('a write to a mount the person gave needs a mutating tool; a read does not', async () => {

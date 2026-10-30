@@ -33,6 +33,8 @@ const local = new FakeProvider(['model-a']);
 /** Why this computer's Server does not answer, as its row says while
  *  nothing listens on its port. */
 const UNREACHED = 'connect ECONNREFUSED 127.0.0.1:7283';
+/** What a request reads while this computer's Server does not answer. */
+const AWAY = 'This computer’s Hearthscale Server does not answer. Start it, then try again.';
 const DISCOVER_PRESS =
   "capability.denied: a Server's Discover is read only inside a call a person's press started";
 const INSTALL_PRESS =
@@ -175,9 +177,9 @@ test('a Server’s Discover is read only inside a press, and is refused in words
     error: DISCOVER_PRESS,
   });
 
-  assert.deepEqual(await pressed('discover', { server: 'hearthd', search }), { error: UNREACHED });
+  assert.deepEqual(await pressed('discover', { server: 'hearthd', search }), { error: AWAY });
   assert.deepEqual(await pressed('repository', { server: 'hearthd', repo: 'owner/name' }), {
-    error: UNREACHED,
+    error: AWAY,
   });
   for (const server of ['local-fake', 'nope']) {
     assert.deepEqual(
@@ -210,7 +212,7 @@ test('a Server’s Discover is read only inside a press, and is refused in words
 
 test('an install of a Hugging Face file is asked for only inside a press, names a target of one form, and is refused in words for a Server that does not answer or is none', async () => {
   assert.deepEqual(await unpressed('install', { target: HUB }), { error: INSTALL_PRESS });
-  assert.deepEqual(await pressed('install', { target: HUB }), { error: UNREACHED });
+  assert.deepEqual(await pressed('install', { target: HUB }), { error: AWAY });
   assert.deepEqual(await pressed('install', { target: { ...HUB, server: 'local-fake' } }), {
     error: 'no Hearthscale Server "local-fake"',
   });
@@ -242,16 +244,16 @@ test('a view reaches the Servers, their Discover and an install through its own 
     view.client.models.discover('hearthd', { task: 'image', search: 'flux' }),
     403,
     'refused',
-    UNREACHED,
+    AWAY,
   );
-  await refused(view.client.models.repository('hearthd', 'owner/name'), 403, 'refused', UNREACHED);
+  await refused(view.client.models.repository('hearthd', 'owner/name'), 403, 'refused', AWAY);
   await refused(
     view.client.models.discover('hearthd', { task: 'pictures' as DiscoverTask }),
     400,
     'invalid',
     /^the search: unknown variant `pictures`/,
   );
-  await refused(view.client.apps.installModel('installer', HUB), 403, 'refused', UNREACHED);
+  await refused(view.client.apps.installModel('installer', HUB), 403, 'refused', AWAY);
   await refused(
     view.client.apps.installModel('installer', 'local-fake/model-a'),
     403,

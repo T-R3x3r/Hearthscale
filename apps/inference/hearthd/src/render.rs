@@ -415,6 +415,8 @@ pub struct ImageInput {
     pub clip_on_cpu: bool,
     pub vae_on_cpu: bool,
     pub vae_tiling: bool,
+    /// The runtime's model arguments, by key.
+    pub model_args: std::collections::BTreeMap<String, String>,
 }
 
 impl ImageInput {
@@ -1099,17 +1101,19 @@ fn stopped(
         ),
         crate::job::Pool::System => format!(
             "{name} needs more than {touched} of system memory for {about}, more than the \
-             computer had free beside what the Server keeps free and what other models and \
-             jobs may still take, so the Server stopped it. Close other programs, or choose a \
-             smaller model."
+             computer had free beside what the Server keeps free for other programs and what \
+             other models and jobs may still take, so the Server stopped it. Close other \
+             programs, or choose a smaller model."
         ),
         crate::job::Pool::Commit => {
             let committed = crate::memory::amount(peak.commit_mib.unwrap_or(ceiling.commit_mib));
             format!(
-                "{name} needs more than {committed} of memory for {about}, its graphics memory \
-                 included, more than Windows could still give beside what the Server keeps free \
-                 and what other models and jobs may still take, so the Server stopped it. Close \
-                 other programs, or choose a smaller model."
+                "{name} needs Windows to commit more than {committed} for {about}, its graphics \
+                 memory included, more than Windows' commit limit, RAM and page file together, \
+                 could still give beside what the Server keeps for other programs and what other \
+                 models and jobs may still take, so the Server stopped it. Close other programs, \
+                 give Windows a larger page file by freeing space on its disk or setting a larger \
+                 size, or choose a smaller model."
             )
         }
     };

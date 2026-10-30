@@ -367,7 +367,11 @@ export function ModelSettingsPage({
     );
   };
   const json = (
-    id: 'generation.structuredOutput.schema' | 'generation.logitBias' | 'prompt.chatTemplateKwargs',
+    id:
+      | 'generation.structuredOutput.schema'
+      | 'generation.logitBias'
+      | 'prompt.chatTemplateKwargs'
+      | 'image.modelArgs',
     label: string,
     hint: string,
     current: unknown,
@@ -415,7 +419,7 @@ export function ModelSettingsPage({
             value = parsed as Record<string, unknown>;
           } catch {
             throw new Error(
-              `${id === 'generation.structuredOutput.schema' ? 'JSON schema' : id === 'generation.logitBias' ? 'Logit bias' : 'Chat template variables'} must be a valid JSON object.`,
+              `${id === 'generation.structuredOutput.schema' ? 'JSON schema' : id === 'generation.logitBias' ? 'Logit bias' : id === 'image.modelArgs' ? 'Model arguments' : 'Chat template variables'} must be a valid JSON object.`,
             );
           }
         }
@@ -433,6 +437,13 @@ export function ModelSettingsPage({
           };
         if (id === 'prompt.chatTemplateKwargs')
           next.prompt = { ...next.prompt, chatTemplateKwargs: value };
+        if (id === 'image.modelArgs')
+          next.image = {
+            ...next.image,
+            modelArgs:
+              value &&
+              Object.fromEntries(Object.entries(value).map(([key, item]) => [key, String(item)])),
+          };
       }
       for (const [id, value] of Object.entries(reset ? {} : listInputs)) {
         const values = value
@@ -1046,6 +1057,12 @@ export function ModelSettingsPage({
                         value,
                         label: value,
                       })),
+                    )}
+                    {json(
+                      'image.modelArgs',
+                      'Model arguments',
+                      `A JSON object of the runtime's model arguments, for example {"qwen_image_zero_cond_t": "true"}. This runtime takes ${(document?.supportedValues['image.modelArgs'] ?? []).join(', ') || 'none'}. Leave empty to inherit.`,
+                      settings.image?.modelArgs,
                     )}
                   </SettingsCard>
                   <SettingsSection>Memory</SettingsSection>

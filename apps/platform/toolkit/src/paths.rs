@@ -151,6 +151,17 @@ pub fn reaches_any(path: &Path, set: &[PathBuf]) -> bool {
     set.iter().any(|entry| is_inside(&landing, &real(entry)))
 }
 
+/// Why a path of the deny-read set is not opened, in words true for it:
+/// one that reaches the platform's data root holds Hearthscale's own data,
+/// and any other credentials or another program's secrets.
+pub fn denied_words(path: &Path, data_root: &Path) -> &'static str {
+    if reaches_any(path, &[data_root.to_path_buf()]) {
+        "This path holds Hearthscale\u{2019}s own data, so it is not opened."
+    } else {
+        "This path holds credentials or another program\u{2019}s secrets, so it is not opened."
+    }
+}
+
 /// True when the path is a file that exists; a folder or a missing path
 /// is not one.
 pub fn is_one_file(path: &Path) -> bool {

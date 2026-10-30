@@ -416,6 +416,29 @@ async function writeIdentities(data: string, models: string[]): Promise<void> {
   );
 }
 
+/** Publishers' pictures kept as checked now, by owner: a picture's bytes
+ *  and media type, or null for an owner the Hub names no picture for, so
+ *  the Server reads none of them from the Hub. */
+export async function writePictures(
+  data: string,
+  pictures: Record<string, { type: string; bytes: Buffer } | null>,
+): Promise<void> {
+  const folder = join(data, 'publisher-pictures');
+  await mkdir(folder, { recursive: true });
+  const now = Math.floor(Date.now() / 1000);
+  for (const [owner, picture] of Object.entries(pictures))
+    if (picture) await replaceFile(join(folder, `${owner.toLowerCase()}.picture`), picture.bytes);
+  await writeJson(
+    join(folder, 'index.json'),
+    Object.fromEntries(
+      Object.entries(pictures).map(([owner, picture]) => [
+        owner.toLowerCase(),
+        { media_type: picture?.type ?? null, checked_at: now },
+      ]),
+    ),
+  );
+}
+
 /** The usage data switch off before the Server reads its record, as the
  *  desktop client leaves it, so the Server records and sends nothing. */
 async function quiet(data: string): Promise<void> {

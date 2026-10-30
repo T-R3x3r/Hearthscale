@@ -206,6 +206,13 @@ export interface ViewHostContext {
    *  `hearthscale/fs/raw` reads a file of at most 64 MiB whole. It answers
    *  while the view is hosted. */
   'hearthscale/dataBytes': { url: string };
+  /** The address a model's publisher picture loads from as the source of
+   *  a picture: this address, the Hearthscale Server the model comes from
+   *  (a card's `provider`, or the Server a Discover search ran on), `/`,
+   *  and the Hugging Face user or organisation that publishes it (the
+   *  first part of its `identity.repository`). It answers 404 for a
+   *  publisher the Server knows no picture of. */
+  'hearthscale/publishers': { url: string };
   /** The app's settings; absent for an app that declares none. */
   'hearthscale/settings'?: SettingValues;
   /** What the view's chips hold from its last `ui/update-model-context`;
@@ -322,8 +329,14 @@ export type ViewResourceRead = {
  *  its own authority and the view never reads or types into; `web`, the
  *  tab's web page on the app's own partition, which reaches only the hosts
  *  the app declares, and which the view drives with `hearthscale/web/*`.
- *  A view reserves at most one `web` slot. */
-export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards', 'terminal', 'web'] as const;
+ *  A view reserves at most one `web` slot. `model`, the shell's model
+ *  picker for one kind of model the app runs: the app's usable models of
+ *  that kind with their publishers' pictures, the ones a Server can
+ *  download or install for it, each with the memory it takes and its
+ *  download; a pick sets the app's model of that kind, the choice its page
+ *  in Settings shows, and the picker follows that choice wherever it
+ *  changes. */
+export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards', 'terminal', 'web', 'model'] as const;
 
 export type HostSlotKind = (typeof HOST_SLOT_KINDS)[number];
 
@@ -354,9 +367,12 @@ export interface HostSlot {
   id: string;
   kind: HostSlotKind;
   /** On a `chat` or `composer` slot: the conversation of the view's app
-   *  it shows. Null or absent, it shows a new conversation, which the
-   *  first message creates in `project` when one is named, and
-   *  `hearthscale/ui/slot-session` tells the view its id. */
+   *  it shows; null, a new conversation, which the first message creates
+   *  in `project` when one is named, and `hearthscale/ui/slot-session`
+   *  tells the view its id. Absent, the first chat slot of a rail tab
+   *  shows the tab's conversation, and any other slot a new one. A
+   *  conversation the first chat slot of a rail tab names, null among
+   *  them, becomes the tab's. */
   session?: string | null;
   project?: string;
   /** On a `terminal` slot: the folder its shell starts in, inside a folder
@@ -365,6 +381,9 @@ export interface HostSlot {
    *  shell it opened while the platform holds it, and the shell ends with
    *  the tab. */
   cwd?: string;
+  /** On a `model` slot: the kind of model it chooses, one the app's
+   *  manifest names in `models` or its agent runs on. */
+  model?: ModelKind;
   insets: SlotInsets;
   /** On a `chat` slot: at most `SLOT_HOLES_MAX` rectangles where the
    *  view's own drawing shows through the chat and takes the pointer,
@@ -382,6 +401,10 @@ export const TERMINAL_SLOT_ID = /^[A-Za-z0-9_-]{1,64}$/;
  *  wide with this much of the view above its bottom edge. */
 export const SLOT_MIN_WIDTH = 280;
 export const SLOT_MIN_HEIGHT = 200;
+
+/** The least size the shell draws a `model` slot at, in CSS pixels. */
+export const MODEL_SLOT_MIN_WIDTH = 120;
+export const MODEL_SLOT_MIN_HEIGHT = 24;
 
 /** The notifications the host sends every view that reserved a slot. */
 export type HostSlotNotification =
@@ -440,7 +463,8 @@ export const TAB_ICON_CHARS = 64 * 1024;
 /** The host methods beyond MCP Apps that every view may call. */
 export interface ViewHostMethods {
   /** Reserves rectangles of a view that fills a tab, each for a part the
-   *  shell draws and answers there: the chat, the composer or the cards.
+   *  shell draws and answers there: the chat, the composer, the cards, the
+   *  person's shell, the tab's web page or a model picker.
    *  The list replaces the last one; an empty list gives every rectangle
    *  back, and a new document of the view starts with none. A slot is cut
    *  to the view. A slot below `SLOT_MIN_WIDTH` or `SLOT_MIN_HEIGHT`, or

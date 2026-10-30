@@ -35,7 +35,7 @@ pub use listen::Tell;
 pub use openai::SseFrames;
 pub use registry::Emit;
 pub use registry::InstallCard;
-pub use routes::{completion_of, options_refusal, pictures_of, routes};
+pub use routes::{completion_of, open_routes, options_refusal, pictures_of, routes};
 
 use crate::jobs::Jobs;
 use crate::registry::{Registry, RegistryOptions};
@@ -147,6 +147,7 @@ impl Models {
             assets: options.assets.clone(),
             apps: options.apps.clone(),
             emit: options.emit.clone(),
+            log: options.log.clone(),
         })
         .await?;
         let jobs = Arc::new(Jobs::new(

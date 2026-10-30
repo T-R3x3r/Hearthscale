@@ -91,7 +91,10 @@ system file manager.
 
 Credential, key-store, browser-profile and protected Hearthscale data paths
 are refused below Bypass when opening in an app, and at every level for
-system handlers or folders. Workspaces and memory stores remain accessible.
+system handlers or folders. Your app's own data folder and its files are the
+exception: they open in your app's views, the system app and the file
+manager at every level. Another app's data stays refused. Workspaces and
+memory stores remain accessible.
 
 To let the user choose files instead, call `hearthscale/ui/select-files` on
 a click. It works at every level without `uses`; read the returned files

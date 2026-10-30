@@ -1,6 +1,7 @@
 //! The two planes. The contract plane — served on loopback and to granted
-//! iroh peers — reads the catalogue and the public Hugging Face
-//! repositories the runtimes here run, and uses models. The local plane —
+//! iroh peers — reads the catalogue, its publishers' pictures and the
+//! public Hugging Face repositories the runtimes here run, and uses
+//! models. The local plane —
 //! loopback only — changes the host: engines, loads, pulls, settings,
 //! grants, knocks, and reads Hugging Face with the person's own token.
 
@@ -90,6 +91,7 @@ pub fn router(state: SharedState) -> Router {
             post(chat).layer(axum::extract::DefaultBodyLimit::max(MAX_CHAT_BYTES)),
         )
         .route("/v1/images/generations", post(images))
+        .route("/v1/publishers/{owner}/picture", get(publisher_picture))
         .route("/control/uploads", post(crate::uploads::upload))
         .route("/control/uploads/{id}", delete(crate::uploads::delete))
         .route("/control/renders", get(render_list).post(render_submit))
@@ -277,6 +279,44 @@ async fn control_model_warm(
         }
     });
     StatusCode::ACCEPTED.into_response()
+}
+
+/// The picture of a Hugging Face user or organisation, the owner a
+/// model's `identity.repository` names first, as `publisher_pictures`
+/// keeps it.
+async fn publisher_picture(
+    State(state): State<SharedState>,
+    axum::extract::Path(owner): axum::extract::Path<String>,
+) -> Response {
+    if !crate::model_identity::valid_name(&owner) {
+        return error(
+            StatusCode::BAD_REQUEST,
+            fail(
+                "invalid_request",
+                format!("{owner:?} is not the name of a Hugging Face user or organisation."),
+            ),
+        );
+    }
+    match crate::publisher_pictures::picture(&state.http, &owner).await {
+        Some(picture) => (
+            [
+                (axum::http::header::CONTENT_TYPE, picture.media_type),
+                (
+                    axum::http::header::CACHE_CONTROL,
+                    "max-age=86400".to_owned(),
+                ),
+            ],
+            picture.bytes,
+        )
+            .into_response(),
+        None => error(
+            StatusCode::NOT_FOUND,
+            fail(
+                "invalid_request",
+                format!("No picture is known for the publisher {owner}."),
+            ),
+        ),
+    }
 }
 
 /// One SSE frame per broadcast event the reader admits; a subscriber that

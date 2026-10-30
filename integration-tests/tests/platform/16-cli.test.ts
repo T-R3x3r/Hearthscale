@@ -11,7 +11,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
@@ -504,7 +504,7 @@ test('chat streams one completion on the chat card and starts no conversation', 
   assert.match(failed.stderr, /scripted status 400/);
 });
 
-test('dev builds a folder outside it, links it after the terminal yes, and rebuilds on a change', async () => {
+test('dev builds a folder outside it, leaves the link card to a window when its input is not a terminal, and rebuilds on a change of the package only', async () => {
   const source = await writeApp(
     daemon,
     {
@@ -517,9 +517,13 @@ test('dev builds a folder outside it, links it after the terminal yes, and rebui
     { 'prompt/system.md': 'The first prompt.', 'notes.txt': 'not part of the package' },
   );
   const seq = lastSeq();
-  const running = startCli(['dev', source], { dataRoot: daemon.dataRoot });
+  // Standard input is a pipe, as for a command an agent runs, and an
+  // answer on it is no answer to the card.
+  const running = startCli(['dev', source], { dataRoot: daemon.dataRoot, input: 'y\n' });
   try {
-    const asked = await running.waitFor(/Link (.+) as an app on this daemon\? \[y\/N\] /);
+    const asked = await running.waitFor(
+      /Link (.+) as an app on this daemon\? Answer its card in a window\.\n/,
+    );
     const built = asked[1]!;
     outside.push(built);
     assert.equal(dirname(built), tmpdir(), 'the build lands in the temp folder');
@@ -527,7 +531,12 @@ test('dev builds a folder outside it, links it after the terminal yes, and rebui
     const ask = (await daemon.client.asks.list()).find((a) => a.kind === 'app.dev');
     assert.deepEqual(ask?.facts, { path: built }, 'the card names the build folder');
     assert.deepEqual((await readdir(built)).sort(), ['app.json', 'prompt'], 'only the package');
-    running.child.stdin!.write('y\n');
+    await new Promise((r) => setTimeout(r, 1_000));
+    assert.ok(
+      (await daemon.client.asks.list()).some((a) => a.id === ask!.id),
+      'the card waits for a window',
+    );
+    await daemon.client.asks.answer(ask!.id, { allow: true, option: 'yes' });
     await running.waitFor(/linked devapp@1\.0\.0\+0 from .+\n/);
     await running.waitFor(/watching .+; press Ctrl-C to stop\n/);
     const out = running.stdout();
@@ -542,22 +551,45 @@ test('dev builds a folder outside it, links it after the terminal yes, and rebui
     assert.ok(cliId.type === 'surface.registered');
     const answered = acts.find((e) => e.type === 'ask.answered');
     assert.ok(answered?.type === 'ask.answered');
+    assert.notDeepEqual(
+      answered.by,
+      { kind: 'surface', id: cliId.id },
+      'the command answered nothing',
+    );
     assert.deepEqual(
-      { by: answered.by, kind: answered.kind, option: answered.option, allow: answered.allow },
-      { by: { kind: 'surface', id: cliId.id }, kind: 'app.dev', option: 'yes', allow: true },
-      'the terminal answered the card',
+      { kind: answered.kind, option: answered.option, allow: answered.allow },
+      { kind: 'app.dev', option: 'yes', allow: true },
+      'the window answered the card',
     );
     assert.ok(acts.some((e) => e.type === 'app.dev-linked' && e.path === built));
 
     await writeFile(join(source, 'prompt', 'system.md'), 'The second prompt.');
     await running.waitFor(/rebuilt\n/);
-    await until(
+    const second = await until(
       () => daemon.client.apps.get('devapp'),
       (r) => r.revision !== record.revision,
       'the revision moving',
     );
     assert.equal(readFileSync(join(built, 'prompt', 'system.md'), 'utf8'), 'The second prompt.');
     await running.waitFor(/devapp: enabled\n/);
+
+    // A file the package does not carry, the folders no package carries and
+    // a file's times alone move nothing.
+    const printed = running.stdout().length;
+    await writeFile(join(source, 'notes.txt'), 'still not part of the package');
+    await mkdir(join(source, '.git'), { recursive: true });
+    await writeFile(join(source, '.git', 'index'), 'a commit');
+    await mkdir(join(source, 'node_modules', 'left'), { recursive: true });
+    await writeFile(join(source, 'node_modules', 'left', 'index.js'), 'module.exports = 1;');
+    const later = new Date(Date.now() + 60_000);
+    await utimes(join(source, 'prompt', 'system.md'), later, later);
+    await new Promise((r) => setTimeout(r, 3_000));
+    assert.equal(running.stdout().slice(printed), '', 'no rebuild was printed');
+    assert.equal(
+      (await daemon.client.apps.get('devapp')).revision,
+      second.revision,
+      'the daemon linked nothing again',
+    );
   } finally {
     await running.kill();
   }
@@ -623,17 +655,25 @@ test('dev stops at an invalid app.json with the reason, as the workflow page say
   }
 });
 
-test('dev ends when the terminal answers no', async () => {
+test('dev ends when the window refuses the link card, and the end of its input answers nothing', async () => {
   const source = await writeApp(daemon, {
     id: 'devno',
     name: 'Dev no',
     version: '1.0.0',
     description: 'An app the person does not link.',
   });
-  const refused = startCli(['dev', source], { dataRoot: daemon.dataRoot, input: 'n\n' });
+  const refused = startCli(['dev', source], { dataRoot: daemon.dataRoot, input: '' });
   try {
-    const asked = await refused.waitFor(/Link (.+) as an app on this daemon\? \[y\/N\] /);
+    const asked = await refused.waitFor(
+      /Link (.+) as an app on this daemon\? Answer its card in a window\.\n/,
+    );
     outside.push(asked[1]!);
+    await new Promise((r) => setTimeout(r, 1_000));
+    const card = (await daemon.client.asks.list()).find(
+      (a) => a.kind === 'app.dev' && a.facts.path === asked[1],
+    );
+    assert.ok(card, 'the closed input left the card open');
+    await daemon.client.asks.answer(card.id, { allow: false });
     await until(
       () => refused.stderr(),
       (text) => text.length > 0,

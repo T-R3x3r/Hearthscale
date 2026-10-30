@@ -419,22 +419,23 @@ fn rumble_args(params: &Value) -> Result<Map<String, Value>, String> {
 fn import(
     assets: &AssetStore,
     file: &Path,
+    named: &Path,
     media_type: &str,
     owner: &AssetOwner,
     name: Option<&str>,
 ) -> Result<String, String> {
     use std::io::Read as _;
-    let mut source = std::fs::File::open(file).map_err(|e| node_words(&e, "open", file))?;
+    let mut source = std::fs::File::open(file).map_err(|e| node_words(&e, "open", named))?;
     let size = source
         .metadata()
-        .map_err(|e| node_words(&e, "stat", file))?
+        .map_err(|e| node_words(&e, "stat", named))?
         .len();
     let mut arriving = assets.arrive(size, owner).map_err(|e| e.to_string())?;
     let mut part = vec![0u8; 1 << 16];
     loop {
         let read = source
             .read(&mut part)
-            .map_err(|e| node_words(&e, "read", file))?;
+            .map_err(|e| node_words(&e, "read", named))?;
         if read == 0 {
             break;
         }
@@ -499,24 +500,44 @@ pub fn change_store(
 
 /// The bytes of a file that a range names, its `offset` and `length` cut
 /// to the file, read alone; the whole file when no range is named.
-fn read_range(path: &Path, range: Option<&Value>) -> Result<Vec<u8>, String> {
+fn read_range(path: &Path, range: Option<&Value>) -> std::io::Result<Vec<u8>> {
     use std::io::{Read, Seek, SeekFrom};
-    let words = |e: std::io::Error| node_words(&e, "open", path);
     let Some(range) = range else {
-        return std::fs::read(path).map_err(words);
+        return std::fs::read(path);
     };
     let offset = range.get("offset").and_then(Value::as_u64).unwrap_or(0);
     let length = range.get("length").and_then(Value::as_u64).unwrap_or(0);
-    let mut file = std::fs::File::open(path).map_err(words)?;
-    let size = file.metadata().map_err(words)?.len();
+    let mut file = std::fs::File::open(path)?;
+    let size = file.metadata()?.len();
     let start = offset.min(size);
     let end = start.saturating_add(length).min(size);
-    file.seek(SeekFrom::Start(start)).map_err(words)?;
+    file.seek(SeekFrom::Start(start))?;
     let mut bytes = Vec::new();
-    file.take(end - start)
-        .read_to_end(&mut bytes)
-        .map_err(words)?;
+    file.take(end - start).read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+/// The path inside its mount that a request names, which the words of a
+/// failed file operation name in place of the path on the platform's
+/// machine: `.` for the mount itself.
+fn inside(params: &Value) -> PathBuf {
+    match params.get("path").and_then(Value::as_str) {
+        Some(path) if !path.is_empty() => PathBuf::from(path),
+        _ => PathBuf::from("."),
+    }
+}
+
+/// The folder above a path inside a mount, as `inside` names it.
+fn folder_above(named: &Path) -> &Path {
+    named
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
+/// Why an asset's bytes could not be read.
+fn asset_words(id: &str, e: &std::io::Error) -> String {
+    format!("the bytes of the asset {id} could not be read: {e}")
 }
 
 /// The token that ends a request: its call's, or the backend's end for one
@@ -586,7 +607,7 @@ fn saved_folder(hosts: &Weak<Hosts>, app: &str, save: &Value) -> Result<PathBuf,
     let hosts = hosts.upgrade().ok_or("the platform is stopping")?;
     let mounts = hosts.mounts_of(app);
     let folder = save_folder(&mounts, save)?;
-    std::fs::create_dir_all(&folder).map_err(|e| node_words(&e, "mkdir", &folder))?;
+    std::fs::create_dir_all(&folder).map_err(|e| node_words(&e, "mkdir", &inside(save)))?;
     save_folder(&mounts, save)
 }
 
@@ -600,6 +621,19 @@ impl Hosts {
             Some(words) => Err(words),
             None => Ok(path),
         }
+    }
+
+    /// The absolute path a write names inside a mount the app may write,
+    /// with the folders above it made where they are missing, and checked
+    /// again once they are: a link put in a folder's place meanwhile
+    /// refuses the write.
+    fn writable(&self, running: &Running, params: &Value) -> Result<PathBuf, String> {
+        let target = self.mounted(running, params, true)?;
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| node_words(&e, "mkdir", folder_above(&inside(params))))?;
+        }
+        self.mounted(running, params, true)
     }
 
     /// One request of a running backend, made inside the call it names
@@ -671,7 +705,8 @@ impl Hosts {
                 let Some(asset) = asset.filter(|_| app_holds(deps, app, id)) else {
                     return Err(format!("this app holds no asset {id}"));
                 };
-                let bytes = read_range(&deps.assets.path(id), params.get("range"))?;
+                let bytes = read_range(&deps.assets.path(id), params.get("range"))
+                    .map_err(|e| asset_words(id, &e))?;
                 Ok(json!({ "bytes": STANDARD.encode(bytes), "mediaType": asset.media_type }))
             }
             "assets.put" => {
@@ -688,6 +723,7 @@ impl Hosts {
             }
             "assets.import" => {
                 let target = self.mounted(running, &params, false)?;
+                let named = inside(&params);
                 let name = str_of(&params, "path")?
                     .rsplit(['/', '\\'])
                     .next()
@@ -695,7 +731,14 @@ impl Hosts {
                 let media_type = str_of(&params, "mediaType")?.to_string();
                 let (assets, owner) = (deps.assets.clone(), app_owner(app));
                 tokio::task::spawn_blocking(move || {
-                    import(&assets, &target, &media_type, &owner, name.as_deref())
+                    import(
+                        &assets,
+                        &target,
+                        &named,
+                        &media_type,
+                        &owner,
+                        name.as_deref(),
+                    )
                 })
                 .await
                 .map_err(|e| e.to_string())?
@@ -1527,12 +1570,12 @@ impl Hosts {
             "fs.read" => {
                 let target = self.mounted(running, &params, false)?;
                 use std::io::Read;
-                let file =
-                    std::fs::File::open(&target).map_err(|e| node_words(&e, "open", &target))?;
+                let file = std::fs::File::open(&target)
+                    .map_err(|e| node_words(&e, "open", &inside(&params)))?;
                 let mut head = Vec::new();
                 file.take(READ_MAX_BYTES as u64)
                     .read_to_end(&mut head)
-                    .map_err(|e| node_words(&e, "read", &target))?;
+                    .map_err(|e| node_words(&e, "read", &inside(&params)))?;
                 if head.contains(&0) {
                     return Err(format!("{} is a binary file", str_of(&params, "path")?));
                 }
@@ -1556,16 +1599,18 @@ impl Hosts {
             }
             "fs.readBytes" => {
                 let target = self.mounted(running, &params, false)?;
-                let bytes = read_range(&target, params.get("range"))?;
+                let bytes = read_range(&target, params.get("range"))
+                    .map_err(|e| node_words(&e, "open", &inside(&params)))?;
                 Ok(json!({ "bytes": STANDARD.encode(bytes) }))
             }
             "fs.writeBytes" => {
                 writes(call, &params)?;
-                let target = self.mounted(running, &params, true)?;
                 let bytes = STANDARD
                     .decode(str_of(&params, "bytes")?)
                     .map_err(|_| "\"bytes\" is base64".to_string())?;
-                atomic_write(&target, &bytes).map_err(|e| node_words(&e, "open", &target))?;
+                let target = self.writable(running, &params)?;
+                atomic_write(&target, &bytes)
+                    .map_err(|e| node_words(&e, "open", &inside(&params)))?;
                 Ok(Value::Null)
             }
             "fs.stat" => {
@@ -1580,28 +1625,31 @@ impl Hosts {
                             .map(store::clock::iso_of),
                     })),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Null),
-                    Err(e) => Err(node_words(&e, "stat", &target)),
+                    Err(e) => Err(node_words(&e, "stat", &inside(&params))),
                 }
             }
             "fs.mkdir" => {
                 writes(call, &params)?;
                 let target = self.mounted(running, &params, true)?;
-                std::fs::create_dir_all(&target).map_err(|e| node_words(&e, "mkdir", &target))?;
+                std::fs::create_dir_all(&target)
+                    .map_err(|e| node_words(&e, "mkdir", &inside(&params)))?;
                 Ok(Value::Null)
             }
             "fs.rename" => {
                 writes(call, &params)?;
                 let from = self.mounted(running, &params, true)?;
-                let mut to = params.clone();
-                to["path"] = Value::String(str_of(&params, "to")?.to_string());
-                let to = self.mounted(running, &to, true)?;
+                let mut moved = params.clone();
+                moved["path"] = Value::String(str_of(&params, "to")?.to_string());
+                let to = self.mounted(running, &moved, true)?;
                 if from == to || to.starts_with(&from) {
-                    return Err(format!("{} cannot move into itself", from.display()));
+                    return Err(format!(
+                        "{} cannot move into itself",
+                        inside(&params).display()
+                    ));
                 }
-                if let Some(parent) = to.parent() {
-                    std::fs::create_dir_all(parent).map_err(|e| node_words(&e, "mkdir", parent))?;
-                }
-                std::fs::rename(&from, &to).map_err(|e| node_words(&e, "rename", &from))?;
+                let to = self.writable(running, &moved)?;
+                std::fs::rename(&from, &to)
+                    .map_err(|e| node_words(&e, "rename", &inside(&params)))?;
                 Ok(Value::Null)
             }
             "fs.remove" => {
@@ -1619,13 +1667,13 @@ impl Hosts {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Value::Null),
                     Err(e) => Err(e),
                 };
-                removed.map_err(|e| node_words(&e, "rm", &target))?;
+                removed.map_err(|e| node_words(&e, "rm", &inside(&params)))?;
                 Ok(Value::Null)
             }
             "fs.list" => {
                 let target = self.mounted(running, &params, false)?;
-                let entries =
-                    std::fs::read_dir(&target).map_err(|e| node_words(&e, "scandir", &target))?;
+                let entries = std::fs::read_dir(&target)
+                    .map_err(|e| node_words(&e, "scandir", &inside(&params)))?;
                 let (mut dirs, mut files) = (Vec::new(), Vec::new());
                 for entry in entries.flatten() {
                     let name = entry.file_name().to_string_lossy().into_owned();
@@ -1641,16 +1689,17 @@ impl Hosts {
             }
             "fs.write" => {
                 writes(call, &params)?;
-                let target = self.mounted(running, &params, true)?;
-                atomic_write(&target, str_of(&params, "text")?.as_bytes())
-                    .map_err(|e| node_words(&e, "open", &target))?;
+                let text = str_of(&params, "text")?;
+                let target = self.writable(running, &params)?;
+                atomic_write(&target, text.as_bytes())
+                    .map_err(|e| node_words(&e, "open", &inside(&params)))?;
                 Ok(Value::Null)
             }
             "fs.edit" => {
                 writes(call, &params)?;
                 let target = self.mounted(running, &params, true)?;
                 let raw = std::fs::read_to_string(&target)
-                    .map_err(|e| node_words(&e, "open", &target))?;
+                    .map_err(|e| node_words(&e, "open", &inside(&params)))?;
                 let (bom, text) = strip_bom(&raw);
                 let ending = detect_line_ending(text);
                 let edited = apply_edits(
@@ -1663,19 +1712,19 @@ impl Hosts {
                 )?;
                 let written = format!("{bom}{}", restore_line_endings(&edited, ending));
                 atomic_write(&target, written.as_bytes())
-                    .map_err(|e| node_words(&e, "open", &target))?;
+                    .map_err(|e| node_words(&e, "open", &inside(&params)))?;
                 Ok(Value::Null)
             }
             "fs.export" => {
                 writes(call, &params)?;
-                let target = self.mounted(running, &params, true)?;
                 let id = str_of(&params, "asset")?;
                 if !app_holds(deps, app, id) {
                     return Err(format!("this app holds no asset {id}"));
                 }
-                let path = deps.assets.path(id);
-                let bytes = std::fs::read(&path).map_err(|e| node_words(&e, "open", &path))?;
-                atomic_write(&target, &bytes).map_err(|e| node_words(&e, "open", &target))?;
+                let bytes = std::fs::read(deps.assets.path(id)).map_err(|e| asset_words(id, &e))?;
+                let target = self.writable(running, &params)?;
+                atomic_write(&target, &bytes)
+                    .map_err(|e| node_words(&e, "open", &inside(&params)))?;
                 Ok(Value::Null)
             }
             "sessions.list" => {
@@ -2073,8 +2122,8 @@ impl Hosts {
                 Some("text") => str_of(material, "text")?.to_string(),
                 Some("file") => {
                     let target = self.mounted(running, material, false)?;
-                    let bytes =
-                        std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
+                    let bytes = std::fs::read(&target)
+                        .map_err(|e| node_words(&e, "open", &inside(material)))?;
                     if bytes.len() > READ_MAX_BYTES || bytes.contains(&0) {
                         return Err(format!("{source} is not a text file of at most 256 KiB"));
                     }
@@ -2147,9 +2196,9 @@ impl Hosts {
                 Ok(())
             }
             Some("file") => {
-                let target = self.mounted(running, &answer["file"], true)?;
+                let target = self.writable(running, &answer["file"])?;
                 atomic_write(&target, end.text.as_bytes())
-                    .map_err(|e| node_words(&e, "open", &target))
+                    .map_err(|e| node_words(&e, "open", &inside(&answer["file"])))
             }
             _ => Ok(()),
         }

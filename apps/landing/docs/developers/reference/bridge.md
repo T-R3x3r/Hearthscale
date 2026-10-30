@@ -22,9 +22,10 @@ extension fields that a narrower result schema would discard. Refusals reject
 with `McpError`; display its reason after the `MCP error <code>:` prefix.
 
 Types are in `@hearthscale/app`: `ViewHostMethods`, `ViewExtensionMethods`,
-`ViewExtensionCall`, `ViewExtensionNotification` and `ViewHostContext`. In a
-view you bundle, `extensionCall(app)` from `@hearthscale/app/view` gives the
-same `call`, typed: each method's params in, its result out.
+`ViewMethods` (both together), `HostCall`, `ViewExtensionNotification` and
+`ViewHostContext`. In a view you bundle, `hostCall(app)` from
+`@hearthscale/app/view` gives the same `call`, typed for every method on this
+page: each method's params in, its result out.
 **Click** below means a recent click or key press inside the view is required.
 
 ## Standard requests and host context {#what-the-host-offers}
@@ -68,6 +69,9 @@ way the person reads them. Additional host-context keys are:
 - `hearthscale/dataBytes`: `{ url }`, the address a file of the data folder
   streams from, whole or by range, followed by its path inside the folder.
   See [Read your app's data folder](/docs/developers/views/context#app-files).
+- `hearthscale/publishers`: `{ url }`, the address a model's publisher picture
+  loads from, followed by the model's Server, `/` and the publisher. See
+  [Show the Server's models](/docs/developers/views/kit#models).
 - `hearthscale/settings`: declared app settings.
 - `openai/modelContext`: remaining context chips.
 - `hearthscale/widgetState`: saved view state.
@@ -160,6 +164,36 @@ until updated). `archived: true` lists only archived conversations.
 
 Deleting a conversation deletes its helpers. Deleting a project keeps its
 conversations outside projects. Creating projects requires `agent.projects`.
+
+`hearthscale/sessions/entries` answers the conversation's whole log, oldest
+first. Each entry holds `seq`, `id`, `at`, `session`, `by` (who wrote it),
+`origin` and `type`, and the fields of its type. `Entry` in
+`@hearthscale/app` types them all.
+
+| `type`                                                           | What it records                                                                                           |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `session.created`                                                | The conversation began: its `app`, `agent`, `project` and the conversation it was forked or spawned from. |
+| `session.title`                                                  | A new `title`.                                                                                            |
+| `session.filing`                                                 | Its `project`, `pinned`, `archived` and `rank`.                                                           |
+| `session.settings`                                               | The `model` the user chose for it.                                                                        |
+| `session.leaf`                                                   | The entry the conversation goes on from (`to`), after an edit or a retry.                                 |
+| `session.roots`                                                  | The folders and files attached to it.                                                                     |
+| `session.level`                                                  | Its permission `level`.                                                                                   |
+| `session.result`                                                 | The structured `result` a turn ended with.                                                                |
+| `session.closed`                                                 | The conversation closed.                                                                                  |
+| `user.message`                                                   | The user's `parts`, after the entry `parent` names.                                                       |
+| `agent.message`                                                  | The model's `parts`, `toolCalls`, `usage`, `stop`, `model`, `provider` and `error`.                       |
+| `turn.started`, `turn.finished`                                  | A turn starting on its `model`, and ending with its `stopReason`.                                         |
+| `call.prepared`, `call.dispatched`                               | A tool call's `name` and `arguments`, then where it runs.                                                 |
+| `tool.result`                                                    | A call's `content`, `structured`, `isError` and the `view` that shows it.                                 |
+| `consent.decision`                                               | How a call's permission was decided, and by whom.                                                         |
+| `ask.opened`, `ask.closed`                                       | A card in the conversation, then its `outcome`, `option` and the user's `text`.                           |
+| `cell.started`, `cell.ended`, `process.started`, `process.ended` | A program a call ran, its `outcome` and the tail of its `output`.                                         |
+| `app.entry`                                                      | An entry your app wrote: its `kind`, `data` and the `context` the model reads.                            |
+| `asset.described`                                                | The `text` a model wrote for a picture `asset`.                                                           |
+| `compaction.cleared`, `compaction.folded`, `compaction.failed`   | The history made shorter for the model, or why it was not.                                                |
+| `budget.reached`                                                 | A turn reached a limit (`what`).                                                                          |
+| `repair.interrupted`                                             | The `calls` a stop cut short.                                                                             |
 
 Notifications: `hearthscale/sessions/changed` (`{ session }`),
 `hearthscale/sessions/deleted` (`{ id }`), and
@@ -283,7 +317,9 @@ the user chooses. Safe file types can open in the system app. Folders open
 in the system file manager.
 
 The system app and file manager always refuse credential, browser-profile
-and Hearthscale data paths. App views refuse protected paths below Bypass.
+and Hearthscale data paths, all but your app's own data folder and its files.
+Opening in an app refuses protected paths below Bypass, all but the data of
+the app that opens them.
 
 `hearthscale/surfaces/open` opens a rail/tab surface beside the requesting or
 focused tile, or selects its existing tab. A `path` beginning with `/` becomes

@@ -41,11 +41,13 @@ use crate::hearthd::{
     role_kind, vision_rows,
 };
 use crate::openai::{
-    Call, Endpoint, Hold, Key, ModelError, Progress, data_url, send, stream_chat, truthy,
+    Call, Endpoint, Hold, Key, ModelError, Progress, data_url, refusal_of, send, stream_chat,
+    truthy,
 };
 use crate::{AppCatalogue, EnabledApp};
 use net::dial::{Dial, dial, endpoint_id_from};
 use net::http::{Answer, Http};
+use ports::Log;
 
 const LOCAL_ENGINE_ID: &str = "hearthd";
 
@@ -223,6 +225,37 @@ pub struct RegistryOptions {
     /// need.
     pub apps: Arc<dyn AppCatalogue>,
     pub emit: Emit,
+    /// Where a request that meets a provider that does not answer leaves
+    /// what its connection met.
+    pub log: Arc<dyn Log>,
+}
+
+/// Whether a name can be a Hugging Face user or organisation: one path
+/// segment of ASCII letters, digits, `-`, `_` and `.`.
+pub fn publisher_named(owner: &str) -> bool {
+    !owner.is_empty()
+        && owner != "."
+        && owner != ".."
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+/// What a request reads when a provider does not answer, naming it as the
+/// person knows it: this computer's Server, a paired Server by its
+/// computer's name, any other provider by its label.
+fn away_words(record: &Record) -> String {
+    if record.id == LOCAL_ENGINE_ID {
+        "This computer\u{2019}s Hearthscale Server does not answer. Start it, then try again."
+            .into()
+    } else if let Some(remote) = &record.remote {
+        format!(
+            "{} does not answer. It may be off, or not on a network this computer can reach.",
+            remote.name
+        )
+    } else {
+        format!("{} does not answer. Try again later.", record.label)
+    }
 }
 
 /// Why a registry change did not happen: a refusal in words, or a fault
@@ -770,6 +803,15 @@ impl Inner {
             .map_or(provider.to_string(), |s| s.record.label.clone())
     }
 
+    /// The words of a card whose provider does not answer, naming the
+    /// provider as the person knows it; none while it answers.
+    fn away_of(&self, id: &str) -> Option<String> {
+        self.states
+            .get(provider_of(id))
+            .filter(|state| state.status == ProviderStatus::Unreachable)
+            .map(|state| away_words(&state.record))
+    }
+
     /// The card an id names, or the reason in words it cannot serve a
     /// request. A chat card without a window is listed and cannot run,
     /// because everything a turn sends is sized on that number.
@@ -778,6 +820,9 @@ impl Inner {
             .states
             .values()
             .find_map(|state| state.cards.iter().find(|c| c.id == id).map(|c| (state, c)));
+        if let Some(away) = self.away_of(id) {
+            return Err(away);
+        }
         let Some((state, card)) = found else {
             // A runtime found stopped since the daemon started lists no
             // cards, and says why.
@@ -889,6 +934,10 @@ impl Inner {
         let chosen = |id: &str, what: &str, remedy: &str, source: ModelSource| -> Choice {
             let name = self.name_of(id);
             match self.usable(id) {
+                // A provider that does not answer names its own remedy.
+                Err(reason) if self.away_of(id).is_some() => {
+                    Err(format!("{what}, {name}, is not available: {reason}"))
+                }
                 Err(reason) => Err(format!(
                     "{what}, {name}, is not available: {} {remedy}",
                     ended(&reason)
@@ -1064,11 +1113,17 @@ impl Inner {
     fn utility_role(&self) -> Option<Result<ModelCard, (String, String)>> {
         let set = self.file.roles.get(UTILITY)?;
         Some(self.usable_of(set, CHAT).map_err(|reason| {
-            let words = format!(
-                "The utility model, {}, is not available: {} Pick another one in Settings, Providers.",
-                self.name_of(set),
-                ended(&reason)
-            );
+            let words = match self.away_of(set) {
+                Some(_) => format!(
+                    "The utility model, {}, is not available: {reason}",
+                    self.name_of(set)
+                ),
+                None => format!(
+                    "The utility model, {}, is not available: {} Pick another one in Settings, Providers.",
+                    self.name_of(set),
+                    ended(&reason)
+                ),
+            };
             (set.clone(), words)
         }))
     }
@@ -1325,6 +1380,8 @@ impl Registry {
             record.kind == ProviderKind::Hearthd,
             self.http.clone(),
             key,
+            away_words(record),
+            self.options.log.clone(),
         ))
     }
 
@@ -1547,10 +1604,15 @@ impl Registry {
         model: Option<&str>,
     ) -> Result<ModelCard, String> {
         match model {
-            Some(model) => self
-                .lock()
-                .usable_of(model, kind)
-                .map_err(|words| format!("{model} cannot run: {words}")),
+            Some(model) => {
+                let inner = self.lock();
+                inner
+                    .usable_of(model, kind)
+                    .map_err(|words| match inner.away_of(model) {
+                        Some(away) => away,
+                        None => format!("{model} cannot run: {words}"),
+                    })
+            }
             None => self.card_for(app, kind),
         }
     }
@@ -2395,6 +2457,38 @@ impl Registry {
         .map(Ok)
     }
 
+    /// The picture of a model's publisher, a Hugging Face user or
+    /// organisation `publisher_named` takes, as the Hearthscale Server
+    /// `server` keeps it: its bytes and its media type; none where that
+    /// Server knows no picture of the publisher, or the reason in words.
+    pub async fn publisher_picture(
+        &self,
+        server: &str,
+        owner: &str,
+    ) -> Result<Option<(Vec<u8>, String)>, String> {
+        let (endpoint, _, _) = self.server(server)?;
+        let answer = send(
+            &endpoint,
+            Call::get(&format!("/v1/publishers/{owner}/picture")),
+        )
+        .await
+        .map_err(|e| e.message)?;
+        if answer.status == 404 {
+            return Ok(None);
+        }
+        if !answer.ok() {
+            return Err(refusal_of(answer, &endpoint.provider).await.message);
+        }
+        let media = answer
+            .content_type
+            .as_ref()
+            .and_then(|value| value.to_str().ok())
+            .filter(|media| media.starts_with("image/"))
+            .map(str::to_string)
+            .ok_or("the Server's picture states no image type")?;
+        Ok(Some((answer.bytes(None).await?.to_vec(), media)))
+    }
+
     /// A Hearthscale Server by its id while it serves: its endpoint, its
     /// name, and whether it is this computer's own; or the reason in words.
     fn server(&self, id: &str) -> Result<(Endpoint, String, bool), String> {
@@ -2409,11 +2503,12 @@ impl Registry {
             .endpoint
             .clone()
             .filter(|_| state.status == ProviderStatus::Ready)
-            .ok_or_else(|| {
-                state
+            .ok_or_else(|| match state.status {
+                ProviderStatus::Unreachable => away_words(&state.record),
+                _ => state
                     .message
                     .clone()
-                    .unwrap_or_else(|| format!("{name} is not reached now"))
+                    .unwrap_or_else(|| format!("{name} is not reached now")),
             })?;
         Ok((endpoint, name, id == LOCAL_ENGINE_ID))
     }
@@ -2831,7 +2926,7 @@ impl Registry {
                         "upstream_unavailable" => ProviderStatus::Unreachable,
                         _ => ProviderStatus::Error,
                     };
-                    s.message = Some(e.message);
+                    s.message = Some(e.row_words());
                 }
                 Err(Failure::Other(words)) => {
                     s.status = ProviderStatus::Error;

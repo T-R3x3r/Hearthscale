@@ -34,7 +34,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::openai::{Call, send, truthy};
-use crate::registry::{Error, is_role, listed, model_of};
+use crate::registry::{Error, is_role, listed, model_of, publisher_named};
 use crate::{JobOrder, JobRefusal, Models};
 use net::http::Answer;
 
@@ -97,6 +97,40 @@ pub fn routes(models: Shared) -> Router {
         .route("/dictations/{id}/events", get(dictation_events))
         .route("/dictations/{id}", delete(dictation_close))
         .with_state(models)
+}
+
+/// The route that answers before any token: the picture of a model's
+/// publisher, `/ui/publishers/<server>/<owner>`, which the Hearthscale
+/// Server `server` keeps, for the window and the views to show as an
+/// image. A publisher that Server knows no picture of answers 404.
+pub fn open_routes(models: Shared) -> Router {
+    Router::new()
+        .route("/ui/publishers/{server}/{owner}", get(publisher_picture))
+        .with_state(models)
+}
+
+async fn publisher_picture(
+    State(models): State<Shared>,
+    Path((server, owner)): Path<(String, String)>,
+) -> Response {
+    if !publisher_named(&owner) {
+        return refused(
+            ErrorCode::Invalid,
+            format!("\"{owner}\" names no publisher"),
+        );
+    }
+    match models.registry.publisher_picture(&server, &owner).await {
+        Ok(Some((bytes, media))) => Response::builder()
+            .header(header::CONTENT_TYPE, media)
+            .header(header::CACHE_CONTROL, "max-age=86400")
+            .body(Body::from(bytes))
+            .unwrap_or_default(),
+        Ok(None) => refused(
+            ErrorCode::NotFound,
+            format!("no picture of the publisher {owner} is known"),
+        ),
+        Err(words) => refused(ErrorCode::Unavailable, words),
+    }
 }
 
 /// A fault no route foresaw, answered in words and logged.

@@ -94,6 +94,17 @@ else console.log(chosen.card, chosen.source);
 `recommended`, or `{ card: null, reason }`. It has no conversation argument
 and never returns source `session`.
 
+### Let the user choose a model {#choose}
+
+Draw no model picker of your own. Where your view lets the user choose the
+model of a kind, place a [model slot](/docs/developers/views/slots#model):
+Hearthscale draws its own picker there, with each model's publisher picture,
+the memory it takes and its download, and a pick sets your app's model of
+that kind, the same choice as your app's page in **Settings → Apps**. Your
+requests then run on it without naming `model`. To show the Server's models
+in a list of your own, such as two models side by side or Discover results,
+use the kit's [`ModelAvatar`](/docs/developers/views/kit#models).
+
 ## Get a completion from the chat model {#complete-on-the-chat-model}
 
 ```javascript
@@ -118,6 +129,12 @@ Deltas contain `{ text, reasoning?, logprobs? }`. The final delta is
 `{ done: true, stop, usage?, toolCalls?, error? }`; `stop` is `end_turn`,
 `tool_calls`, `length`, `cancelled` or `error`. Failures arrive in that delta,
 not as rejected promises.
+
+A completion, a job, a transcription stream, a Discover search or an install
+whose provider does not answer fails in words that name it as the user knows
+it, which you can show as they are: `This computer’s Hearthscale Server does
+not answer. Start it, then try again.`, a paired Server by its computer's
+name, or another provider by its name. The technical cause goes to the log.
 
 Work a person waits on runs first. A completion or a job that your backend
 starts inside a tool call of a conversation or a view, or that a view starts
@@ -192,7 +209,9 @@ app needs. With `state`, it answers the models in that state instead:
 `absent` for the models a Hearthscale Server lists and does not hold yet,
 which you can [ask to install](#install), `downloading` for the ones on
 their way, and `unavailable` for the ones that cannot run on their
-computer now. Each card has these fields:
+computer now. A kind of `chosen` with no model holds `reason`: plain words
+for the user, such as why the chosen model cannot run and what to do, which
+a view shows as it is. Each card has these fields:
 
 | Field                          | Value                                                                                                                               |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -208,7 +227,7 @@ computer now. Each card has these fields:
 | `state`                        | `ready`, `absent`, `downloading` or `unavailable`.                                                                                  |
 | `reason`                       | Why it cannot run, or why its last download failed, where its provider says.                                                        |
 | `progress`                     | `{ receivedBytes, totalBytes }` while it downloads, where its Server reports it.                                                    |
-| `memory`                       | What loading it takes now, where a Hearthscale Server plans it.                                                                     |
+| `memory`                       | What loading it or a job of it takes now, where a Hearthscale Server plans it; `ready` is the check the load or job meets.          |
 
 ## Choose a Server {#servers}
 
@@ -283,7 +302,20 @@ picture describer the Server keeps for itself are left out:
 | `reason`                                   | Why the Server cannot install the file, where it cannot.                                                                                                |
 | `projectorOptions`                         | The vision projectors to choose from, where there is more than one, each `{ path, id, sizeBytes, verifiable }`. The `id` is the model id with that one. |
 | `requires`                                 | The companion files the repository does not hold, such as a VAE or a text encoder, each `{ role, label, options }`. `options` lists files that fill it. |
+| `offers`                                   | The companion files the model loads where the install names one, in the same form, such as an encoder's vision projector.                               |
 | `components`                               | The companion files the repository holds beside the weights.                                                                                            |
+
+An image file's `requires` follows its model family, which the Server reads
+from the file's header: `vae` and `llm` for FLUX.2, Qwen-Image and Z-Image;
+`vae`, `clip_l` and `t5xxl` for FLUX.1, with `clip_g` for Stable Diffusion 3. Lens and MOSS-Image also take a `tokenizer`, a `tokenizer.json` file. A
+complete Stable Diffusion 1.x, 2.x or XL checkpoint requires none. A `.ckpt`
+file has a `reason`: choose the model's safetensors or GGUF file.
+
+Qwen-Image, Qwen-Image 2.1, Mage-Flow, Boogu-Image, Krea 2, LongCat-Image
+and FIBO 2 read reference pictures through their encoder, so `offers`
+names `llm_vision`: the encoder's vision projector, an `mmproj` GGUF beside
+a GGUF encoder in its repository. Name one in `companions` for a model you
+edit pictures with, such as Qwen-Image-Edit.
 
 Both read Hugging Face, so they run only inside a call that a user's click
 started, and in a view only on a click. They read it with no token, so
@@ -324,7 +356,7 @@ const card = await ctx.models.install({
 | `repo`       | The repository, `<owner>/<name>`.                                                                                                                    |
 | `file`       | A candidate's `path`.                                                                                                                                |
 | `projector`  | The `path` of the projector you chose, where the candidate's `projectorOptions` offers more than one.                                                |
-| `companions` | One file for each role the candidate `requires`: `{ role, repo, file }`, where `file` is an option's `path`.                                         |
+| `companions` | One file for each role the candidate `requires`, and for a role it `offers` you want: `{ role, repo, file }`, where `file` is an option's `path`.    |
 
 The Server plans the install first. It reads the files and their
 checksums, picks the runtime and checks the disk, and writes nothing.

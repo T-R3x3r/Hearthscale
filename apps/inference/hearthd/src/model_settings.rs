@@ -196,11 +196,14 @@ pub struct ImageConfig {
     pub vae_on_cpu: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vae_tiling: Option<bool>,
+    /// The runtime's model arguments, by key, as `--model-args` takes them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_args: Option<BTreeMap<String, String>>,
 }
 impl ImageConfig {
-    /// The picture's width and height: 512 by 512 where none is set.
-    pub fn size(&self) -> (u32, u32) {
-        (self.width.unwrap_or(512), self.height.unwrap_or(512))
+    /// The picture's width and height, where both are set.
+    pub fn size(&self) -> Option<(u32, u32)> {
+        Some((self.width?, self.height?))
     }
 
     pub fn with(&self, over: &Self) -> Self {
@@ -220,6 +223,7 @@ impl ImageConfig {
             clip_on_cpu: over.clip_on_cpu.or(self.clip_on_cpu),
             vae_on_cpu: over.vae_on_cpu.or(self.vae_on_cpu),
             vae_tiling: over.vae_tiling.or(self.vae_tiling),
+            model_args: over.model_args.clone().or_else(|| self.model_args.clone()),
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -493,8 +497,12 @@ pub const TEXT_OPTIONS: &[TextOption] = &[
     ),
 ];
 
+/// The sd-cli option that carries model arguments, whose keys its help
+/// lists.
+pub const MODEL_ARGS: &str = "--model-args";
+
 /// An image field that is an sd-cli option: the CPU placements are
-/// `--backend` assignments, the rest flags.
+/// `--backend` assignments, the model arguments one list, the rest flags.
 pub struct ImageOption {
     pub field: &'static str,
     pub option: &'static str,
@@ -518,6 +526,9 @@ pub const IMAGE_OPTIONS: &[ImageOption] = &[
     image("image.clipOnCpu", "backend", |i| i.clip_on_cpu),
     image("image.vaeOnCpu", "backend", |i| i.vae_on_cpu),
     image("image.vaeTiling", "vae-tiling", |i| i.vae_tiling),
+    image("image.modelArgs", "model-args", |i| {
+        i.model_args.as_ref().map(|args| !args.is_empty())
+    }),
 ];
 
 #[derive(Serialize)]
@@ -979,6 +990,15 @@ impl ImageConfig {
                 return Err(fail("invalid_config", format!("The selected image runtime does not support --{}. Choose another runtime or clear that setting.", image.option)));
             }
         }
+        if let Some(args) = self.model_args.as_ref().filter(|args| !args.is_empty()) {
+            let keys = values.get(MODEL_ARGS).ok_or_else(|| fail("invalid_config", format!("The selected image runtime did not publish the keys of {MODEL_ARGS}. Clear the model arguments to use it.")))?;
+            if let Some(key) = args.keys().find(|key| !keys.contains(key)) {
+                return Err(fail(
+                    "invalid_config",
+                    format!("The selected image runtime takes no model argument {key}"),
+                ));
+            }
+        }
         for (selected, option) in [
             (&self.sampler, "--sampling-method"),
             (&self.scheduler, "--scheduler"),
@@ -1012,6 +1032,23 @@ impl ImageConfig {
             ));
         }
         range("cfgScale", self.cfg_scale, 0.0, 100.0)?;
+        let word = |value: &str, extra: &[u8]| {
+            !value.is_empty()
+                && value.len() <= 64
+                && value
+                    .bytes()
+                    .all(|ch| ch.is_ascii_alphanumeric() || extra.contains(&ch))
+        };
+        if self.model_args.iter().flatten().any(|(key, value)| {
+            !word(key, b"_")
+                || key.bytes().any(|ch| ch.is_ascii_uppercase())
+                || !word(value, b"_+.-")
+        }) {
+            return Err(fail(
+                "invalid_config",
+                "Model arguments take keys of lowercase letters, digits and underscores, and values of letters, digits and _+.- up to 64 characters",
+            ));
+        }
         for value in [&self.sampler, &self.scheduler].into_iter().flatten() {
             if value.is_empty()
                 || value.len() > 64

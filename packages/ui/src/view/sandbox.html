@@ -40,7 +40,9 @@
       // the view takes from its tab's page hands the view the keyboard the
       // host gave this frame. A view in a window of its own, which the
       // host's page opened and draws into, hears that page: its messages
-      // name the opener of this frame's page as their source.
+      // name the opener of this frame's page as their source. A form of the
+      // view submits, so its `submit` handlers run, and the view's policy,
+      // `form-action 'none'`, sends it nowhere.
       const host = window.parent;
       const fromHost = (source) =>
         source === host || (host.opener !== null && source === host.opener);
@@ -70,7 +72,7 @@
           if (message.method === RESOURCE) {
             const params = message.params || {};
             const frame = document.createElement('iframe');
-            frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+            frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
             frame.setAttribute('referrerpolicy', 'no-referrer');
             const devices = Array.isArray(params['hearthscale/devices'])
               ? params['hearthscale/devices'].filter((name) => DEVICES.has(name))

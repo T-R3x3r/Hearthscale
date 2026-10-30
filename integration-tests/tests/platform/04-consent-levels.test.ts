@@ -225,7 +225,7 @@ test('Auto is unavailable, with the reason, while no model resolves for the util
     assert.deepEqual(levels.apps, {});
     assert.match(
       levels.autoUnavailable ?? '',
-      /^The utility model, .+, is not available: .+ Pick another one in Settings, Providers\.$/,
+      /^The utility model, .+, is not available: Stopped utility does not answer\. Try again later\.$/,
     );
   } finally {
     await utility.restore();

@@ -113,7 +113,7 @@ Where the selected stable-diffusion.cpp build has `--ref-image`, an image model 
 
 Only a model made for editing follows its references: FLUX.1 Kontext, FLUX.2 and Qwen-Image-Edit models do. FLUX.1 dev, Qwen-Image, Z-Image Turbo and the other text-to-image models of those families read the pictures but were not trained on them, and Stable Diffusion 3 ignores them. An edit model and the text-to-image model of its family have the same tensors, so the Server offers `references` on both. A complete Stable Diffusion 1.x, 2.x or XL checkpoint reads no references, and its schema has no `references` field.
 
-A Qwen-Image-Edit model also reads its references through the vision part of its Qwen2.5-VL encoder, where the encoder file holds one, as the combined safetensors file does. A GGUF encoder has no vision part, so the engine passes the pictures to the diffusion model alone. For edits, choose the safetensors encoder.
+A Qwen-Image-Edit model also reads its references through the vision part of its Qwen2.5-VL encoder, where the encoder file holds one, as the combined safetensors file does. A GGUF encoder has no vision part: install the model with the encoder's vision projector, its `mmproj` GGUF, as the `llm_vision` companion, and the Server gives it to the runtime for each job with references. Qwen-Image 2.1, Mage-Flow, Boogu-Image, Krea 2, LongCat-Image and FIBO 2 read their references the same way.
 
 Set `priority` to `"interactive"` for a job a person waits on and to `"batch"` for any other job. On each worker, interactive jobs run before batch jobs, each class in the order it came. The OpenAI-shaped routes run their jobs as interactive.
 

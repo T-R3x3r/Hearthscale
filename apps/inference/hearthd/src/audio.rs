@@ -22,12 +22,12 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::adapters::{asset, object, typed, Published};
+use crate::adapters::{asset, defaults, object, typed, Published};
 use crate::engines::{self, EngineSpec};
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::memory::probe::Peak;
-use crate::model_settings::AudioConfig;
+use crate::model_settings::{AudioConfig, ModelSettings};
 use crate::render::{Input, Job, Made, Output, Priority, TEXT};
 use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
@@ -99,8 +99,9 @@ fn usable(state: &SharedState, id: &str, role: &str) -> Result<ModelRecord> {
     Ok(model)
 }
 
-/// The input of a speech job on a model sherpa-onnx speaks with.
-pub fn speech_input(model: &ModelRecord, _: &Published) -> Option<Value> {
+/// The input of a speech job on a model sherpa-onnx speaks with, each
+/// field's default the model's saved settings.
+pub fn speech_input(model: &ModelRecord, settings: &ModelSettings, _: &Published) -> Option<Value> {
     if model.role != "speech" || model.engine != "sherpa-onnx" {
         return None;
     }
@@ -122,7 +123,15 @@ pub fn speech_input(model: &ModelRecord, _: &Published) -> Option<Value> {
         "speed".into(),
         json!({ "type": "number", "minimum": 0.25, "maximum": 4, "description": "How fast the voice speaks, 1 being its own pace." }),
     );
-    Some(object(properties, &["text"], Map::new()))
+    let mut schema = object(properties, &["text"], Map::new());
+    defaults(
+        &mut schema,
+        [
+            ("voice", settings.audio.speaker.map(|v| json!(v))),
+            ("speed", settings.audio.speed.map(|v| json!(v))),
+        ],
+    );
+    Some(schema)
 }
 
 /// How many speakers a Kokoro model has: its voices file holds one style
@@ -204,10 +213,14 @@ pub async fn submit_speech(
 /// The runtimes a transcription model runs on.
 const TRANSCRIBERS: [&str; 3] = ["whisper.cpp", "sherpa-onnx", "nemo-speech"];
 
-/// The input of a transcription job. Weights that transcribe English only
-/// take no language, and a model whose engine takes no hints takes no
-/// words.
-pub fn transcription_input(model: &ModelRecord, _: &Published) -> Option<Value> {
+/// The input of a transcription job, its language's default the model's
+/// saved language. Weights that transcribe English only take no language,
+/// and a model whose engine takes no hints takes no words.
+pub fn transcription_input(
+    model: &ModelRecord,
+    settings: &ModelSettings,
+    _: &Published,
+) -> Option<Value> {
     if model.role != "transcription" || !TRANSCRIBERS.contains(&model.engine.as_str()) {
         return None;
     }
@@ -228,7 +241,12 @@ pub fn transcription_input(model: &ModelRecord, _: &Published) -> Option<Value> 
     if let Some(bound) = words_bound(model) {
         properties.insert("words".into(), words_schema(bound));
     }
-    Some(object(properties, &["audio"], Map::new()))
+    let mut schema = object(properties, &["audio"], Map::new());
+    defaults(
+        &mut schema,
+        [("language", settings.audio.language.clone().map(Value::from))],
+    );
+    Some(schema)
 }
 
 /// The most bytes a model's hint words take, with a comma and a space
@@ -403,7 +421,7 @@ pub async fn submit_transcription(
 
 /// The input of a diarization job on a model nemo-speech diarizes with,
 /// with the speakers its weights tell apart.
-pub fn diarization_input(model: &ModelRecord, _: &Published) -> Option<Value> {
+pub fn diarization_input(model: &ModelRecord, _: &ModelSettings, _: &Published) -> Option<Value> {
     if model.role != "diarization" || model.engine != "nemo-speech" {
         return None;
     }

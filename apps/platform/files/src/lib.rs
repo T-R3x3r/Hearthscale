@@ -26,7 +26,7 @@ use harness::Roots;
 use ports::agents::Agents;
 use store::sessions::SessionStore;
 use toolkit::files::{Kind, NOT_A_FILE, read_words};
-use toolkit::paths::{is_within_any, reaches_any, resolve};
+use toolkit::paths::{denied_words, is_within_any, reaches_any, resolve};
 
 /// The folders and files the person gave an app, by its id.
 pub type MountsOf = dyn Fn(&str) -> Vec<PathBuf> + Send + Sync;
@@ -57,10 +57,6 @@ pub fn routes(files: Files) -> Router {
         .nest("/vcs", vcs::routes())
         .with_state(Arc::new(files))
 }
-
-/// The refusal of a path in the deny-read set, as a panel shows it.
-const DENY_READ_WORDS: &str =
-    "This path holds credentials or another program\u{2019}s secrets, so it is not opened.";
 
 /// The refusal of a path a view names outside its app's mounts.
 const OUTSIDE_WORDS: &str = "This path is outside the folders and files the person gave this app.";
@@ -107,6 +103,11 @@ impl Query {
 }
 
 impl Files {
+    /// The platform's data root, which holds `app-data`.
+    pub(crate) fn data_root(&self) -> &Path {
+        self.app_data_dir.parent().unwrap_or(&self.app_data_dir)
+    }
+
     /// The deny-read set a panel of an app reads under: none at Bypass all
     /// permissions.
     fn denied_for(&self, app: &str) -> &[PathBuf] {
@@ -149,7 +150,7 @@ impl Files {
         }
         let own = self.app_data_dir.join(app);
         if !is_within_any(&path, std::slice::from_ref(&own)) {
-            refuse_denied(&path, self.denied_for(app))?;
+            refuse_denied(&path, self.denied_for(app), self.data_root())?;
         }
         Ok((path, app.to_string()))
     }
@@ -158,9 +159,12 @@ impl Files {
 /// Refuses a path inside the deny-read set a panel reads under, as written
 /// or by its real path, so a link, a junction or a short name reaches
 /// nothing the written path does not.
-fn refuse_denied(path: &Path, denied: &[PathBuf]) -> Result<(), Error> {
+fn refuse_denied(path: &Path, denied: &[PathBuf], data_root: &Path) -> Result<(), Error> {
     if reaches_any(path, denied) {
-        return Err(Error::refused(ErrorCode::Refused, DENY_READ_WORDS));
+        return Err(Error::refused(
+            ErrorCode::Refused,
+            denied_words(path, data_root),
+        ));
     }
     Ok(())
 }

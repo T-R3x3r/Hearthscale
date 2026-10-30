@@ -2,7 +2,8 @@
  * A view surface that fills its tab, and the slots it reserves: what the
  * shell draws over the view in each, the chat or the composer alone on a
  * conversation of the view's app, the app's requests alone, the person's
- * own live shell, or the tab's web page. Each part lies on its slot,
+ * own live shell, the shell's model picker for one kind of model the app
+ * runs, or the tab's web page. Each part lies on its slot,
  * anchored to the view's edges by the slot's insets, so it follows its
  * tile in the same frame; the composer and the cards lie on the slot's
  * bottom edge and grow upward, and the view hears their height. A slot
@@ -22,16 +23,20 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import {
+  MODEL_SLOT_MIN_HEIGHT,
+  MODEL_SLOT_MIN_WIDTH,
   SLOT_MIN_HEIGHT,
   SLOT_MIN_WIDTH,
   type AppRecord,
   type HostSlot,
   type HostSlotKind,
   type HostSlotNotification,
+  type ModelKind,
   type OpenedFile,
 } from '@hearthscale/contract';
 import {
   LiveTerminal,
+  ModelPicker,
   textDraft,
   ViewFrame,
   type SlotHost,
@@ -55,6 +60,10 @@ import { widgetStateOf } from './workspace/widgetState.ts';
  *  have at least this height of the box above that edge. */
 function fits(slot: HostSlot, box: { width: number; height: number }): boolean {
   const width = box.width - slot.insets.left - slot.insets.right;
+  if (slot.kind === 'model') {
+    const high = box.height - slot.insets.top - slot.insets.bottom;
+    return width >= MODEL_SLOT_MIN_WIDTH && high >= MODEL_SLOT_MIN_HEIGHT;
+  }
   const tall = slot.kind === 'chat' || slot.kind === 'terminal';
   const height = box.height - slot.insets.bottom - (tall ? slot.insets.top : 0);
   return width >= SLOT_MIN_WIDTH && height >= SLOT_MIN_HEIGHT;
@@ -105,6 +114,27 @@ function SlotTerminal({ tab, app, slot }: { tab: string; app: string; slot: Host
       onQuote={(shell, text) =>
         memory.addToShelf([{ kind: 'selection', id: crypto.randomUUID(), shell, text }])
       }
+    />
+  );
+}
+
+/** The shell's model picker on a model slot: the app's own model of the
+ *  slot's kind, which a pick sets, with the downloads it shows; nothing
+ *  for a kind the app does not run. */
+function SlotModel({ app, kind }: { app: AppRecord; kind: ModelKind }) {
+  const { platform, composer } = useShell();
+  const { models, downloads, serverStarting } = platform;
+  const own = composer.appModelOf(app, kind);
+  if (!own || !models) return null;
+  return (
+    <ModelPicker
+      kinds={[own.entry]}
+      providers={models.providers}
+      {...(serverStarting && { waiting: 'Starting the Server…' })}
+      downloads={downloads}
+      asked={composer.asked}
+      onPick={(_kind, card) => own.pick(card)}
+      onDownload={composer.download}
     />
   );
 }
@@ -196,7 +226,7 @@ function SlotBox({
   const clip = kind === 'chat' ? holesClip(slot, floor) : undefined;
   useLayoutEffect(() => {
     const el = part.current;
-    if (!el || kind === 'chat' || kind === 'terminal') return;
+    if (!el || kind === 'chat' || kind === 'terminal' || kind === 'model') return;
     let last = -1;
     const report = () => {
       const height = Math.round(el.getBoundingClientRect().height);
@@ -273,6 +303,20 @@ function SlotLayer({
     return () => sizes.disconnect();
   }, [layer]);
 
+  // The conversation of a rail tab, which the first chat slot of its page
+  // shows while the page names none; undefined for a tab of a surface.
+  const tabRow = workspace.state.tabs[tab];
+  const tabSession = tabRow?.kind === 'app' ? tabRow.session : undefined;
+  const firstChat = slots.find((s) => s.kind === 'chat');
+  /** The conversation a slot's report names: its own, null for a new one,
+   *  or for the first chat slot of a rail tab that names none, the
+   *  tab's. */
+  const reportedOf = (slot: HostSlot) =>
+    slot.session !== undefined
+      ? slot.session
+      : slot === firstChat && tabSession !== undefined
+        ? tabSession
+        : null;
   // A conversation the chat or composer of a slot moved to, or a new one
   // with null, which the shell shows until the view reports the slot
   // again with another.
@@ -280,12 +324,12 @@ function SlotLayer({
     {},
   );
   const sessionOf = (slot: HostSlot) => {
-    const reported = slot.session ?? null;
+    const reported = reportedOf(slot);
     const held = bound[slot.id];
     return held && held.from === reported ? held.to : reported;
   };
   const moveTo = (slot: HostSlot, session: string | null) => {
-    setBound((m) => ({ ...m, [slot.id]: { from: slot.session ?? null, to: session } }));
+    setBound((m) => ({ ...m, [slot.id]: { from: reportedOf(slot), to: session } }));
     tell({ method: 'hearthscale/ui/slot-session', params: { id: slot.id, session } });
   };
   // A move ends once the view reports its slot with another conversation,
@@ -294,11 +338,11 @@ function SlotLayer({
     setBound((m) => {
       const left = Object.entries(m).filter(([id, held]) => {
         const slot = slots.find((s) => s.id === id);
-        return slot === undefined || (slot.session ?? null) === held.from;
+        return slot === undefined || reportedOf(slot) === held.from;
       });
       return left.length === Object.keys(m).length ? m : Object.fromEntries(left);
     });
-  }, [slots]);
+  }, [slots, tabSession]);
 
   // When each slot last moved, for the press guard of the cards on it.
   const moves = useRef(new Map<string, { insets: string; at: number }>());
@@ -332,7 +376,7 @@ function SlotLayer({
     return session ? [session] : [];
   });
   const shownWords = shown.join(' ');
-  const docks = drawn.some((slot) => slot.kind !== 'terminal');
+  const docks = drawn.some((slot) => slot.kind !== 'terminal' && slot.kind !== 'model');
   const talking = drawn.find((slot) => slot.kind === 'chat' || slot.kind === 'composer');
   talk.current = talking
     ? {
@@ -348,25 +392,31 @@ function SlotLayer({
   useEffect(() => () => asks.reportPage(tab, null), [tab]);
 
   // The conversation of the page's first chat and its tab's follow each
-  // other: the first chat the page draws opens on the tab's conversation,
-  // the shell opening one, or a new one, moves the chat, and the page
-  // moving the chat moves its tab's label, in whichever tile it stands.
-  const tabRow = workspace.state.tabs[tab];
-  const tabSession = tabRow?.kind === 'app' ? tabRow.session : undefined;
-  const chatSlot = drawn.find((s) => s.kind === 'chat');
+  // other, in whichever tile the tab stands: a conversation the page names
+  // for the chat, null for a new one, becomes the tab's; a chat that names
+  // none shows the tab's, and the page hears which; the shell opening a
+  // conversation in the tab, or a new one, moves the chat; and the chat
+  // moving moves the tab.
+  const chatSlot = firstChat && drawn.includes(firstChat) ? firstChat : undefined;
   const chatSession = chatSlot ? sessionOf(chatSlot) : undefined;
-  const seen = useRef({ tab: tabSession, chat: chatSession });
-  const opened = useRef(false);
+  const named = chatSlot?.session;
+  const seen = useRef<{ tab?: string | null; chat?: string | null; named?: string | null }>({});
   useEffect(() => {
     const was = seen.current;
-    seen.current = { tab: tabSession, chat: chatSession };
+    seen.current = {
+      tab: tabSession,
+      chat: chatSession,
+      ...(chatSlot && { named }),
+    };
     if (tabSession === undefined || chatSlot === undefined || chatSession === undefined) return;
-    const first = !opened.current;
-    opened.current = true;
+    if (named === undefined && (was.chat === undefined || was.named !== undefined)) {
+      moveTo(chatSlot, tabSession);
+    }
     if (tabSession === chatSession) return;
-    if (first ? tabSession !== null : tabSession !== was.tab) moveTo(chatSlot, tabSession);
+    if (named !== undefined && named !== was.named) workspace.showSession(tab, named, true);
+    else if (tabSession !== was.tab) moveTo(chatSlot, tabSession);
     else if (chatSession !== was.chat) workspace.showSession(tab, chatSession, true);
-  }, [tabSession, chatSession]);
+  }, [tabSession, chatSession, named, chatSlot === undefined]);
 
   const paged = asks.pagedOf(app.id, tab);
   const pagedOn =
@@ -389,6 +439,13 @@ function SlotLayer({
           return (
             <SlotBox key={slot.id} slot={slot} tell={tell}>
               <SlotTerminal tab={tab} app={app.id} slot={slot} />
+            </SlotBox>
+          );
+        }
+        if (slot.kind === 'model') {
+          return (
+            <SlotBox key={slot.id} slot={slot} tell={tell}>
+              <SlotModel app={app} kind={slot.model!} />
             </SlotBox>
           );
         }

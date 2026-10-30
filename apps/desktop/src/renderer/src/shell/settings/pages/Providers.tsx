@@ -591,7 +591,7 @@ export function ProvidersPage() {
             <ListRow
               key={row.id}
               id={`device-${row.id}`}
-              mark={<ModelAvatar identity={row.identity} size={18} />}
+              mark={<ModelAvatar identity={row.identity} server={device?.id} size={18} />}
               title={row.label}
               sub={[sizeWords(row.sizeBytes), row.quantization, stateWords(row)]
                 .filter(Boolean)
