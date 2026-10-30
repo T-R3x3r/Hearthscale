@@ -4557,6 +4557,13 @@ export interface HostedView {
    */
   assets: string;
   /**
+   * The address an asset the view's conversation references, or else
+   * its app holds, streams from: this address and the asset's id, read
+   * whole or by one byte range, by `fetch` or as the source of a
+   * picture, a sound or a video. It answers while the view is hosted.
+   */
+  assetBytes: string;
+  /**
    * The path of the app's data folder on the platform's machine, which
    * its view reads with `hearthscale/fs/*`.
    */
@@ -5203,6 +5210,23 @@ export interface TriggerState {
  */
 export interface HotkeyKeys {
   keys: string | null;
+}
+/**
+ * A hotkey trigger of an app, as its backend reads it with
+ * `ctx.triggers.hotkeys`.
+ */
+export interface HotkeyState {
+  name: string;
+  /**
+   * The keys that fire the hotkey now, the person's or else the
+   * declared ones; none where neither names any, or where another
+   * app's hotkey holds them.
+   */
+  keys?: string;
+  /**
+   * The app whose hotkey holds the keys this one names.
+   */
+  takenBy?: string;
 }
 /**
  * What a hotkey fires with. A `hold` hotkey fires `pressed` and

@@ -1383,6 +1383,21 @@ pub struct TriggerState {
     pub taken_by: Option<String>,
 }
 
+/// A hotkey trigger of an app, as its backend reads it with
+/// `ctx.triggers.hotkeys`.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyState {
+    pub name: String,
+    /// The keys that fire the hotkey now, the person's or else the
+    /// declared ones; none where neither names any, or where another
+    /// app's hotkey holds them.
+    pub keys: Option<String>,
+    /// The app whose hotkey holds the keys this one names.
+    pub taken_by: Option<String>,
+}
+
 /// The keys the person sets for a hotkey, `PUT
 /// /triggers/{app}/{name}/keys`; null goes back to the declared keys.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

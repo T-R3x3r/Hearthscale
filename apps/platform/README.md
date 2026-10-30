@@ -227,8 +227,10 @@ node --experimental-transform-types --no-warnings --test tests/platform/00-smoke
 
 A module crate exposes an axum `Router` with its own state and no
 fallback. `hearthp`'s boot adds it, one line per module, to one of three
-routers: `open`, whose routes answer before any token (the kit under `/ui`
-and an app's files under `/apps/<id>/ui`); `reachable`, the routes a view
+routers: `open`, whose routes answer before any token (the kit under `/ui`,
+an app's files under `/apps/<id>/ui`, and the bytes of the assets a hosted
+view reads under `/apps/<id>/views/<instance>/assets`, which `views::routes`
+hands back beside its own); `reachable`, the routes a view
 may reach, which `views::routes` serves as they are and under
 `/view/<instance>` (`.nest("/models", models::routes(..))`); and
 `modules`, every other one. `api::router` puts every route of `modules`

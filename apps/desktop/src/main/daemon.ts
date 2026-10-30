@@ -34,6 +34,7 @@ import {
 } from '@hearthscale/client';
 import { platformDataRoot } from './data-root.ts';
 import { platform } from './platform/index.ts';
+import { partsOver } from './ports.ts';
 import { answer, hear } from './window-channels.ts';
 
 /** How long a started child has to write its discovery file. */
@@ -58,15 +59,11 @@ export type StreamOpened =
 /** One frame of a streamed answer relayed from the main process. */
 export type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
 
-/** What the main process asks of the page over an upload's port: its next
- *  part; the platform's answer; or, where the platform refused the
- *  window's attachment, its answer and the word to send the upload once
- *  more on the fresh attachment. */
-export type UploadAsk = { next: true } | { answer: Answer } | { retry: Answer };
-
-/** What the page sends over an upload's port: a part, the end, or what
- *  stopped it reading its bytes. */
-export type UploadPart = { chunk: Uint8Array } | { done: true } | { error: string };
+/** How the main process ends an upload over a port: with the platform's
+ *  answer; or, where the platform refused the window's attachment, with
+ *  its answer and the word to send the upload once more on the fresh
+ *  attachment. */
+export type UploadEnd = { answer: Answer } | { retry: Answer };
 
 /** The window's attachment, on the daemon at `url`. */
 interface WindowAttachment {
@@ -166,9 +163,15 @@ export class Daemon {
         this.openStream(event.sender, id, method, path, body),
     );
     hear('hs:platform:stream-abort', (_event, id: string) => this.streams.get(id)?.abort());
-    hear('hs:platform:upload', (event, head: { path: string; mediaType: string; size: number }) => {
+    hear('hs:platform:upload', (event, head: Record<string, unknown> | null) => {
       const [port] = event.ports;
-      if (port) void this.uploadOver(port, head.path, head.mediaType, head.size);
+      const { path, mediaType, size } = head ?? {};
+      if (!port) return;
+      if (typeof path !== 'string' || typeof mediaType !== 'string' || typeof size !== 'number') {
+        port.close();
+        return;
+      }
+      void this.uploadOver(port, path, mediaType, size);
     });
     answer('hs:platform:upload-file', (_event, path: string, session: string) =>
       this.uploadFile(path, session),
@@ -446,31 +449,16 @@ export class Daemon {
     return call((await this.attach(held, url)).token);
   }
 
-  /** One upload whose bytes the window's page streams over a port, a part
-   *  each time this side asks for one, so a body of any size passes
-   *  without being held whole. A refused attachment asks the page to send
-   *  the upload once more, on the fresh one. */
+  /** One upload whose bytes the window's page streams over a port. A
+   *  refused attachment asks the page to send the upload once more, on the
+   *  fresh one. */
   private async uploadOver(
     port: MessagePortMain,
     path: string,
     mediaType: string,
     size: number,
   ): Promise<void> {
-    const waiting: ((part: UploadPart) => void)[] = [];
-    port.on('message', ({ data }) => waiting.shift()?.(data as UploadPart));
-    port.start();
-    const ask = (message: UploadAsk) => port.postMessage(message);
-    const body = new ReadableStream<Uint8Array>({
-      pull: async (controller) => {
-        const part = await new Promise<UploadPart>((resolve) => {
-          waiting.push(resolve);
-          ask({ next: true });
-        });
-        if ('chunk' in part) controller.enqueue(part.chunk);
-        else if ('done' in part) controller.close();
-        else controller.error(new Error(part.error));
-      },
-    });
+    const body = partsOver(port);
     let answered: Answer;
     try {
       const sent = this.authorized('POST', path, undefined, undefined, { body, mediaType, size });
@@ -479,7 +467,8 @@ export class Daemon {
       const message = e instanceof Error ? e.message : String(e);
       answered = { status: 503, body: { error: 'unavailable', message }, text: '' };
     }
-    ask(answered.status === 401 ? { retry: answered } : { answer: answered });
+    const end: UploadEnd = answered.status === 401 ? { retry: answered } : { answer: answered };
+    port.postMessage(end);
     port.close();
   }
 

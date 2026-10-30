@@ -190,6 +190,12 @@ export interface ViewHostContext {
   /** The address of the app's own package files under `assets/`, which the
    *  view fetches, streams with byte ranges, and loads worklets from. */
   'hearthscale/assets': { url: string };
+  /** The address an asset of the view's conversation, or else of its app,
+   *  streams from: this address and the asset's id, read whole or by one
+   *  byte range, by `fetch` or as the source of a picture, a sound or a
+   *  video, as `resources/read` of `hearthscale-asset://<asset>` reads it
+   *  whole. It answers while the view is hosted. */
+  'hearthscale/assetBytes': { url: string };
   /** The path of the app's data folder, where its backend keeps files,
    *  which the view reads with `hearthscale/fs/*`. */
   'hearthscale/data': { path: string };

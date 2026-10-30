@@ -10,8 +10,6 @@ mod memory;
 mod skills;
 mod warm;
 
-pub use assets::ranged_body;
-
 use std::any::Any;
 use std::path::PathBuf;
 use std::sync::Arc;

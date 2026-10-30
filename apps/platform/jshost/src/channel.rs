@@ -1102,6 +1102,9 @@ impl Hosts {
             "alarms.list" => {
                 serde_json::to_value(deps.triggers.alarm_list(app)).map_err(|e| e.to_string())
             }
+            "triggers.hotkeys" => {
+                serde_json::to_value(deps.triggers.hotkeys_of(app)?).map_err(|e| e.to_string())
+            }
             "triggers.watch" => {
                 let trigger = str_of(&params, "name")?;
                 let place = self.mounted(running, &params, false)?;

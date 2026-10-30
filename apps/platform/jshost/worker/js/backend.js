@@ -349,6 +349,12 @@ function buildContext(params) {
         }),
     };
   }
+  if (params.triggers.some((t) => t.kind === 'hotkey')) {
+    ctx.triggers.hotkeys = {
+      list: () => rpc('triggers.hotkeys', {}),
+      on: (_event, fn) => onEvent('triggers.hotkeys', (d) => fn(d.hotkeys)),
+    };
+  }
   if (params.triggers.some((t) => t.kind === 'folder')) {
     ctx.triggers.watch = (name, at) => rpc('triggers.watch', { ...at, name });
     ctx.triggers.unwatch = (name, at) => rpc('triggers.unwatch', { ...(at ?? {}), name });

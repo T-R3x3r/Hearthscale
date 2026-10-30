@@ -168,7 +168,7 @@ async fn raw(
         ));
     }
     let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
-    let mut answer = sessions::ranged_body(&path, size, range)
+    let mut answer = authority::http::ranged_body(&path, size, range)
         .await
         .map_err(|e| Error::Failed(e.to_string()))?;
     let kind = toolkit::kinds::media_type_of(&path.to_string_lossy());

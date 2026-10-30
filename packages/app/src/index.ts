@@ -46,6 +46,7 @@ import type {
   HostSlotKind,
   HostSlotNotification,
   HotkeyFire,
+  HotkeyState,
   HubCandidate,
   HubCompanion,
   HubInstall,
@@ -150,6 +151,7 @@ export type {
   HostSlotKind,
   HostSlotNotification,
   HotkeyFire,
+  HotkeyState,
   HubCandidate,
   HubCompanion,
   HubInstall,
@@ -504,6 +506,16 @@ export interface AppContext {
     /** Ends a folder trigger's watch of one place, or every watch of the
      *  trigger when no place is named. Answers whether any ended. */
     unwatch?(name: string, at?: { root: string; path?: string }): Promise<boolean>;
+    /** With a hotkey trigger: the keys that fire each of the app's
+     *  hotkeys now, the person's or else the declared ones, so the app
+     *  can show them; `keys` is absent where none are set or another
+     *  app's hotkey holds them, which `takenBy` names. */
+    hotkeys?: {
+      list(): Promise<HotkeyState[]>;
+      /** Hears a move of the keys of any of them, with every one as
+       *  `list` answers it. */
+      on(event: 'change', fn: (hotkeys: HotkeyState[]) => void): () => void;
+    };
   };
   /** With a time trigger in the manifest: alarms the platform keeps and
    *  fires at their time, starting the backend when it is stopped. A time

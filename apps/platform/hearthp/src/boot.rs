@@ -952,8 +952,10 @@ async fn boot(
         emit: Arc::new(move |event| emit.emit(event)),
     });
     started.remote = Some(remote.clone());
+    let (views, view_bytes) = views::routes(views, reachable);
+    let open = open.merge(view_bytes);
     let modules = Router::new()
-        .merge(views::routes(views, reachable))
+        .merge(views)
         .nest("/remote", remote::routes(remote.clone()))
         .merge(consent::routes(Consent {
             asks,
@@ -1048,6 +1050,14 @@ async fn boot(
     Ok((port, attachments, asked))
 }
 
+/// Tells each running backend whose app's hotkeys moved the keys that
+/// fire them now.
+fn tell_hotkeys(triggers: &Triggers, hosts: &Hosts) {
+    for (app, hotkeys) in triggers.hotkeys_moved() {
+        hosts.event(&app, "triggers.hotkeys", json!({ "hotkeys": hotkeys }));
+    }
+}
+
 /// The ids of the enabled apps, in id order.
 fn enabled_apps(catalogue: &Catalogue) -> Vec<String> {
     catalogue
@@ -1067,7 +1077,8 @@ fn enabled_apps(catalogue: &Catalogue) -> Vec<String> {
 /// a conversation an app started tells that app when a turn of it ends; a
 /// change of a grant or an app brings the index's watches in line, and a
 /// change of a provider or a role indexes again what a new embedding card
-/// covers. The work runs on tasks of its own, because a store emits while
+/// covers; a change of the triggers or the apps tells each backend whose
+/// hotkeys moved their keys now. The work runs on tasks of its own, because a store emits while
 /// it holds its lock.
 fn react(
     events: &Arc<EventBus>,
@@ -1130,9 +1141,16 @@ fn react(
                 json!({ "room": room, "from": from, "data": data }),
             );
         }
+        PlatformEvent::TriggersChanged => {
+            let (changed, told) = (triggers.clone(), hosts.clone());
+            tokio::spawn(async move { tell_hotkeys(&changed, &told) });
+        }
         PlatformEvent::AppChanged { .. } => {
-            let changed = triggers.clone();
-            tokio::spawn(async move { changed.apps_changed() });
+            let (changed, told) = (triggers.clone(), hosts.clone());
+            tokio::spawn(async move {
+                changed.apps_changed();
+                tell_hotkeys(&changed, &told);
+            });
             let servers = mcp.clone();
             tokio::spawn(async move { servers.apps_changed().await });
             let index = index.clone();

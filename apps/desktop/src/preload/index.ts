@@ -21,7 +21,6 @@ import type {
   ViewAppearance,
   WebContact,
 } from '@hearthscale/contract';
-import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState, ServerTarget } from '../main/server-app.ts';
@@ -274,8 +273,6 @@ const bridge = {
     grantsChanged: (): void => ipcRenderer.send('hs:devices:grants'),
   },
   views: {
-    download: (file: ViewDownload): Promise<boolean> =>
-      ipcRenderer.invoke('hs:view:download', file),
     pickRoot: (
       app: string,
       purpose: string,
@@ -647,29 +644,15 @@ const bridge = {
 };
 contextBridge.exposeInMainWorld('hearthscale', bridge);
 
-// An upload's bytes reach the main process over a port the page posts to
-// itself, which this world hands on: a message port passes no bridge.
+// A Blob's bytes reach the main process over a port the page posts to
+// itself, which this world hands on: a message port passes no bridge. The
+// main process reads the rest of the head.
+const PORTED = new Set(['hs:platform:upload', 'hs:view:download']);
 window.addEventListener('message', (event) => {
-  const head = event.data as {
-    type?: unknown;
-    path?: unknown;
-    mediaType?: unknown;
-    size?: unknown;
-  };
-  if (event.source !== window || head?.type !== 'hs:platform:upload') return;
+  const { type, ...head } = (event.data ?? {}) as { type?: unknown };
   const [port] = event.ports;
-  if (
-    !port ||
-    typeof head.path !== 'string' ||
-    typeof head.mediaType !== 'string' ||
-    typeof head.size !== 'number'
-  )
-    return;
-  ipcRenderer.postMessage(
-    'hs:platform:upload',
-    { path: head.path, mediaType: head.mediaType, size: head.size },
-    [port],
-  );
+  if (event.source !== window || typeof type !== 'string' || !PORTED.has(type) || !port) return;
+  ipcRenderer.postMessage(type, head, [port]);
 });
 
 /** What the shell renderer reaches as `window.hearthscale`. */

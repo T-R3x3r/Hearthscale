@@ -6,7 +6,8 @@
  * way to main.
  */
 import { ClientError, type Answer, type ErrorCode, type Transport } from '@hearthscale/client';
-import type { StreamFrame, StreamOpened, UploadAsk, UploadPart } from '../../main/daemon.ts';
+import type { StreamFrame, StreamOpened, UploadEnd } from '../../main/daemon.ts';
+import { sendOver } from './ports.ts';
 
 /** How one page reaches the relay. */
 interface Relay {
@@ -26,43 +27,13 @@ interface RelayTransport extends Transport {
   open(method: string, path: string, body: unknown, signal: AbortSignal): Promise<Opened>;
 }
 
-/** One sending of an upload: a port the page posts to itself, which its
- *  preload hands to the main process, and a part of the body each time
- *  the main process asks for one; answers the platform's answer, or that
- *  the main process asks for the upload once more. */
-function sendOver(
-  path: string,
-  body: Blob,
-  mediaType: string,
-): Promise<Exclude<UploadAsk, { next: true }>> {
-  const { port1, port2 } = new MessageChannel();
-  const reader = body.stream().getReader();
-  const send = (part: UploadPart) => port1.postMessage(part);
-  return new Promise((resolve) => {
-    port1.onmessage = ({ data }: MessageEvent<UploadAsk>) => {
-      if ('next' in data) {
-        reader.read().then(
-          (read) => send(read.done ? { done: true } : { chunk: read.value }),
-          (e: unknown) => send({ error: e instanceof Error ? e.message : String(e) }),
-        );
-        return;
-      }
-      port1.close();
-      void reader.cancel();
-      resolve(data);
-    };
-    window.postMessage({ type: 'hs:platform:upload', path, mediaType, size: body.size }, '*', [
-      port2,
-    ]);
-  });
-}
-
 /** One upload, sent once more where the main process found the window's
  *  attachment refused and registered it again. */
 async function uploadOver(path: string, body: Blob, mediaType: string): Promise<Answer> {
-  const first = await sendOver(path, body, mediaType);
+  const head = { type: 'hs:platform:upload', path, mediaType, size: body.size };
+  const first = await sendOver<UploadEnd>(head, body);
   if ('answer' in first) return first.answer;
-  const again = await sendOver(path, body, mediaType);
+  const again = await sendOver<UploadEnd>(head, body);
   return 'answer' in again ? again.answer : again.retry;
 }
 

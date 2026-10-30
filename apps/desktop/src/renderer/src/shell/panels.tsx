@@ -14,6 +14,8 @@ import { fileKind } from '@hearthscale/contract';
 import { textDraft, useScheme, type TerminalSource, type ViewSource } from '@hearthscale/ui';
 import { useViewAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
+import { sendOver } from '../ports.ts';
+import type { DownloadEnd } from '../../../main/views.ts';
 import { viewProxyUrl } from '../../../shared/view-host.ts';
 import { TERMINAL_KEYS } from './keybindings.ts';
 import type { MemoryState } from './memory.ts';
@@ -499,7 +501,9 @@ export function usePanels({
       message: (instance, message) => client.views.message(instance, message),
       draft: (text) => draftRef.current(textDraft(text)),
       show: (session) => openSessionRef.current(session),
-      download: (file) => window.hearthscale.views.download(file),
+      download: async (file) =>
+        (await sendOver<DownloadEnd>({ type: 'hs:view:download', name: file.name }, file.blob))
+          .saved,
       openLink: (url, from) => chatLive.current.openLink(url, from),
       extensions,
       appearance: viewAppearance,

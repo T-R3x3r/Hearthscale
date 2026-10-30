@@ -94,11 +94,19 @@ type Shared = Arc<Views>;
 
 /// The view routes, and `reachable`, the routes a view reaches, with the
 /// store a view alone reaches: at the root for the window itself, and
-/// under `/view/<instance>` for the views it hosts.
-pub fn routes(views: Views, reachable: Router) -> Router {
+/// under `/view/<instance>` for the views it hosts. Beside them, the route
+/// that answers before any token: an asset's bytes at the address a
+/// view's host context names.
+pub fn routes(views: Views, reachable: Router) -> (Router, Router) {
     let shared = Arc::new(views);
     let reachable = reachable.merge(app_store::routes().with_state(shared.clone()));
-    Router::new()
+    let open = Router::new()
+        .route(
+            "/apps/{app}/views/{instance}/assets/{asset}",
+            get(resources::bytes),
+        )
+        .with_state(shared.clone());
+    let guarded = Router::new()
         .route("/views/instances", post(mint))
         .route("/views/instances/{instance}", delete(release))
         .route("/views/policy/{app}/{view}", get(framing::policy))
@@ -122,7 +130,8 @@ pub fn routes(views: Views, reachable: Router) -> Router {
             reachable
                 .route("/{*rest}", any(unserved))
                 .layer(middleware::from_fn_with_state(shared, view_caller)),
-        )
+        );
+    (guarded, open)
 }
 
 /// A route a view reaches that this daemon does not serve.
@@ -340,6 +349,7 @@ async fn mint(
         StatusCode::CREATED,
         Json(HostedView {
             assets: format!("http://{host}/apps/{app}/ui/assets/"),
+            asset_bytes: format!("http://{host}/apps/{app}/views/{}/assets/", minted.instance),
             data: views.app_data_dir.join(app).to_string_lossy().into_owned(),
             instance: minted.instance,
             title: framed.title,

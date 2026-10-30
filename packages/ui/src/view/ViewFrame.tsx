@@ -66,14 +66,16 @@ export interface ViewResult {
 }
 
 /** A hosted view as the platform registered it: the instance the host
- *  names it by, the address of its app's assets, the path of its app's
- *  data folder, the placements its app
+ *  names it by, the address of its app's package files, the address its
+ *  assets' bytes stream from, the path of its app's data folder, the
+ *  placements its app
  *  declares for it, its title, what it may reach, its app's `uses`, its
  *  app's settings when the app declares any, and whether a `ui://` view's
  *  server asks for the host's border. */
 export interface ViewInstance {
   instance: string;
   assets: string;
+  assetBytes: string;
   data: string;
   sizes: ViewSize[];
   title: string;
@@ -142,11 +144,12 @@ export interface ViewMessage {
   activation: boolean;
 }
 
-/** A file a view hands over to be saved: its name, its media type, and
- *  its bytes as text or in base64. */
-export type ViewDownload = { name: string; mediaType: string } & (
-  { text: string } | { blob: string }
-);
+/** A file a view hands over to be saved: its name and its bytes, which
+ *  stream into the file the person picks. */
+export interface ViewDownload {
+  name: string;
+  blob: Blob;
+}
 
 /** How a host reaches the platform on a view's behalf. */
 export interface ViewSource {
@@ -272,6 +275,10 @@ export interface WindowHost {
 /** The most a view's saved state may take, as JSON text. */
 export const WIDGET_STATE_MAX = 64 * 1024;
 
+/** The most bytes a file a view hands over as text or in base64 holds; a
+ *  larger one goes as a `Blob`, which streams. */
+const INLINE_FILE_BYTES = 64 * 1024 * 1024;
+
 /** Where a view's saved state is kept: the value it saved last, which a
  *  view loaded again starts with, and the keeping of a new one. */
 export interface WidgetStateHost {
@@ -356,7 +363,8 @@ function dressed(html: string, a: ViewAppearance): string {
 }
 
 /** What the view follows besides the look: the address of its package's
- *  assets, the path of its app's data folder, whether it is a surface that
+ *  files, the address its assets' bytes stream from, the path of its app's
+ *  data folder, whether it is a surface that
  *  fills a tab or a window of its own, where a result's view
  *  is drawn and whether it may move,
  *  the size of its frame once laid out, what its chips hold, its app's
@@ -364,6 +372,7 @@ function dressed(html: string, a: ViewAppearance): string {
  *  opened it on. */
 interface ViewState {
   assets: string;
+  assetBytes: string;
   data: string;
   tab: boolean;
   windowed: boolean;
@@ -424,6 +433,7 @@ function hostContext(
     ...(region && { locale: region.locale, timeZone: region.timeZone }),
     'hearthscale/appearance': appearanceSheet(a),
     'hearthscale/assets': { url: state.assets },
+    'hearthscale/assetBytes': { url: state.assetBytes },
     'hearthscale/data': { path: state.data },
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
@@ -559,7 +569,9 @@ function needsClick(method: ViewExtensionMethod, params: Record<string, unknown>
 }
 
 /** The file one embedded resource of `ui/download-file` holds, named by
- *  the last part of its address. */
+ *  the last part of its address: its `blob` a `Blob`, or as MCP Apps
+ *  writes it, its text or its bytes in base64, each up to
+ *  `INLINE_FILE_BYTES`. */
 function downloadOf(content: unknown): ViewDownload {
   const resource =
     typeof content === 'object' &&
@@ -574,11 +586,21 @@ function downloadOf(content: unknown): ViewDownload {
   if (!resource || typeof resource.uri !== 'string')
     throw new Error('the host saves only the bytes a view hands it, as an embedded resource');
   const name = decodeURIComponent(resource.uri.split(/[/\\]/).pop() ?? '') || 'download';
-  const mediaType =
-    typeof resource.mimeType === 'string' ? resource.mimeType : 'application/octet-stream';
-  if (typeof resource.text === 'string') return { name, mediaType, text: resource.text };
-  if (typeof resource.blob === 'string') return { name, mediaType, blob: resource.blob };
-  throw new Error('an embedded resource holds its text or its blob');
+  const type = typeof resource.mimeType === 'string' ? resource.mimeType : '';
+  if (resource.blob instanceof Blob) return { name, blob: resource.blob };
+  const inline = typeof resource.text === 'string' ? resource.text : resource.blob;
+  if (typeof inline !== 'string')
+    throw new Error('an embedded resource holds its text or its blob');
+  const bytes = typeof resource.text === 'string' ? inline.length : (inline.length / 4) * 3;
+  if (bytes > INLINE_FILE_BYTES)
+    throw new Error(
+      `a file handed over as text or in base64 holds at most ${INLINE_FILE_BYTES / 1024 / 1024} MiB; a larger one goes as a Blob`,
+    );
+  if (typeof resource.text === 'string') return { name, blob: new Blob([inline], { type }) };
+  return {
+    name,
+    blob: new Blob([Uint8Array.from(atob(inline), (c) => c.charCodeAt(0))], { type }),
+  };
 }
 
 /**
@@ -743,6 +765,7 @@ export function ViewFrame({
           frame,
           {
             assets: minted.assets,
+            assetBytes: minted.assetBytes,
             data: minted.data,
             tab: rendered === null,
             windowed: latest.current.ownWindow !== undefined,
@@ -872,14 +895,23 @@ export function ViewFrame({
         params.uri,
         extra._meta as Record<string, unknown> | undefined,
       );
-    // Every request the SDK has no handler of its own for: the slots, the
-    // focus and the name of the tab, modals, picked and uploaded files,
-    // saved state, the watches and writes of resources, the tab's web page
-    // and the `hearthscale/*` extensions.
+    // Every request the SDK has no handler of its own for: a saved file,
+    // whose embedded resource may hold a `Blob` the SDK's schema does not
+    // take, the slots, the focus and the name of the tab, modals, picked
+    // and uploaded files, saved state, the watches and writes of
+    // resources, the tab's web page and the `hearthscale/*` extensions.
     protocolOf(bridge).fallbackRequestHandler = async (request) => {
       const params = (request.params ?? {}) as Record<string, unknown>;
       const { source: live } = latest.current;
       switch (request.method) {
+        case 'ui/download-file': {
+          if (!clicked(params._meta)) throw new Error('a file is saved on a click inside the view');
+          if (!Array.isArray(params.contents)) throw new Error('contents lists the files to save');
+          for (const content of params.contents) {
+            if (!(await live.download(downloadOf(content)))) return { isError: true };
+          }
+          return { isError: false };
+        }
         case 'hearthscale/ui/slots': {
           if (!latest.current.slots) throw new Error('only a view that fills a tab reserves slots');
           const reserved = readSlots(params);
@@ -1010,9 +1042,8 @@ export function ViewFrame({
       if (!disposed) setModelContext(answer.state);
       return { _meta: { 'openai/modelContext': { updateId: answer.updateId } } };
     };
-    // The SDK's schemas of `ui/message` and `ui/download-file` keep no
-    // `_meta`; the request's own `_meta` reaches the handler as
-    // `extra._meta`.
+    // The SDK's schema of `ui/message` keeps no `_meta`; the request's own
+    // `_meta` reaches the handler as `extra._meta`.
     bridge.onmessage = async (params, extra) => {
       const meta = extra._meta as Record<string, unknown> | undefined;
       const options = (meta?.['openai/message'] ?? {}) as { target?: unknown; send?: unknown };
@@ -1032,13 +1063,6 @@ export function ViewFrame({
       if ('draft' in answer) {
         if (answer.draft) latest.current.source.draft(answer.draft);
       } else if (newOne) latest.current.source.show(answer.session);
-      return { isError: false };
-    };
-    bridge.ondownloadfile = async (params, extra) => {
-      if (!clicked(extra._meta)) throw new Error('a file is saved on a click inside the view');
-      for (const content of params.contents) {
-        if (!(await latest.current.source.download(downloadOf(content)))) return { isError: true };
-      }
       return { isError: false };
     };
     // On a click inside the view, an `https:` page opens in the person's
@@ -1141,6 +1165,7 @@ export function ViewFrame({
     bridgeRef.current?.setHostContext(
       hostContext(source.appearance, source.region, frame, {
         assets: minted.assets,
+        assetBytes: minted.assetBytes,
         data: minted.data,
         tab: rendered === null,
         windowed: ownWindow !== undefined,

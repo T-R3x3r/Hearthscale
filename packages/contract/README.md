@@ -237,7 +237,8 @@ view written for ChatGPT runs unchanged: `openai/modelContext`,
 `openai/resources/write`, `openai/files/open` and `openai/deepLink`. The
 host adds context chips (`ui/update-model-context`, each block a removable
 chip that rides the next message as a `context` part), `ui/message` with
-`openai/message` (`target`, `send`), `sampling`, `ui/download-file`,
+`openai/message` (`target`, `send`), `sampling`, `ui/download-file` (an
+embedded resource's `blob` a `Blob` too, which streams),
 sandbox permissions and the CSP of `environment.network`, and the
 `hearthscale/ui/*` methods: modal, widget state, the tab's name, file
 picks and uploads.

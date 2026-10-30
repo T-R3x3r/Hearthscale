@@ -1,19 +1,23 @@
 //! How a route answers and reads: a refusal answers the one error body
 //! with the status its code names, a fault answers 500 in words, a
-//! request's body that is not JSON reads as `{}`, and an upload's body
-//! streams into the asset store as it arrives.
+//! request's body that is not JSON reads as `{}`, an upload's body
+//! streams into the asset store as it arrives, and a file's bytes stream
+//! out whole or by one `Range`.
 
+use std::io::SeekFrom;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Json;
-use axum::body::{Body, HttpBody};
+use axum::body::{Body, Bytes, HttpBody};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use contract::asset::{Asset, AssetOwner};
 use contract::surface::{ErrorBody, ErrorCode};
 use serde_json::{Value, json};
 use store::assets::AssetStore;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::Error;
 use crate::principals::Refusal;
@@ -172,4 +176,82 @@ async fn keep(
     })
     .await
     .map_err(|e| Refusal::new(ErrorCode::StorageFull, e.to_string()))?
+}
+
+/// The bytes one read of a streamed range takes.
+const CHUNK: usize = 64 * 1024;
+
+/// The one range a `Range` header names, as first and last byte, or the
+/// whole file when it names none; `None` for a range that starts past the
+/// end. A last byte past the end is the file's last.
+fn range_of(header: Option<&str>, size: u64) -> Option<(u64, u64, bool)> {
+    let whole = Some((0, size - 1, false));
+    let Some(spec) = header.and_then(|h| h.strip_prefix("bytes=")) else {
+        return whole;
+    };
+    let Some((from, to)) = spec.split_once('-') else {
+        return whole;
+    };
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(from) || !digits(to) {
+        return whole;
+    }
+    let number = |s: &str| s.parse::<u64>().unwrap_or(u64::MAX);
+    let (start, end) = match (from.is_empty(), to.is_empty()) {
+        (true, false) => (size.saturating_sub(number(to)), size - 1),
+        (false, true) => (number(from), size - 1),
+        (false, false) => (number(from), number(to).min(size - 1)),
+        (true, true) => (0, size - 1),
+    };
+    (start <= end && end < size).then_some((start, end, true))
+}
+
+/// The whole file, or the one range a `Range` header names, as the
+/// answer's body; the caller sets the type. A range that starts past the
+/// end answers 416 with the size.
+pub async fn ranged_body(path: &Path, size: u64, range: Option<&str>) -> std::io::Result<Response> {
+    let builder = Response::builder().header(header::ACCEPT_RANGES, "bytes");
+    let failed = std::io::Error::other;
+    if size == 0 {
+        return builder
+            .header(header::CONTENT_LENGTH, "0")
+            .body(Body::empty())
+            .map_err(failed);
+    }
+    let Some((start, end, partial)) = range_of(range, size) else {
+        return builder
+            .status(StatusCode::RANGE_NOT_SATISFIABLE)
+            .header(header::CONTENT_RANGE, format!("bytes */{size}"))
+            .body(Body::empty())
+            .map_err(failed);
+    };
+    let mut file = tokio::fs::File::open(path).await?;
+    file.seek(SeekFrom::Start(start)).await?;
+    let length = end - start + 1;
+    let stream = futures_util::stream::unfold((file, length), |(mut file, left)| async move {
+        if left == 0 {
+            return None;
+        }
+        let mut chunk = vec![0; CHUNK.min(left as usize)];
+        match file.read(&mut chunk).await {
+            Ok(0) => None,
+            Ok(read) => {
+                chunk.truncate(read);
+                Some((
+                    Ok::<_, std::io::Error>(Bytes::from(chunk)),
+                    (file, left - read as u64),
+                ))
+            }
+            Err(e) => Some((Err(e), (file, 0))),
+        }
+    });
+    let builder = builder.header(header::CONTENT_LENGTH, length.to_string());
+    let builder = if partial {
+        builder
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"))
+    } else {
+        builder
+    };
+    builder.body(Body::from_stream(stream)).map_err(failed)
 }

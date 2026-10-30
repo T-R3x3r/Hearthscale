@@ -14,5 +14,6 @@ uuid.workspace = true
 keyring.workspace = true
 keyring-core.workspace = true
 tokio.workspace = true
+futures-util.workspace = true
 indexmap.workspace = true
 axum.workspace = true

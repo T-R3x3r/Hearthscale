@@ -20,16 +20,19 @@ use std::time::Duration;
 
 use apps::hands::Hands;
 use apps::opens::{ASSET_SCHEME, FILE_SCHEME, Opened, Opens};
-use authority::http::{body_of, fault, refused};
+use authority::Error;
+use authority::http::{body_of, fault, ranged_body, refused};
 use authority::principals::{Caller, Refusal};
 use authority::tokens::{Attachments, ViewInstance};
 use axum::Extension;
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Path as RoutePath, State};
+use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use contract::asset::Asset;
 use contract::events::PlatformEvent;
 use contract::surface::ErrorCode;
 use contract::views::ResourceWriteResult;
@@ -43,7 +46,7 @@ use toolkit::files::Kind;
 
 use crate::contexts::BASE64;
 use crate::messages::owner_of;
-use crate::{Emit, Shared};
+use crate::{Emit, Shared, Views};
 
 /// The most bytes one write may carry.
 const WRITE_BYTES: usize = 64 * 1024 * 1024;
@@ -448,17 +451,9 @@ pub(crate) async fn read(
             Err(words) => refused(ErrorCode::NotFound, words),
         };
     };
-    let owner = owner_of(&view);
-    let held = match (views.assets.get(id), views.assets.held(id, &owner)) {
-        (Ok(asset), Ok(held)) => asset.filter(|_| held),
-        (Err(e), _) | (_, Err(e)) => return fault(e),
-    };
-    let Some(asset) = held else {
-        let words = match view.session {
-            Some(_) => "the session references no such asset".to_string(),
-            None => format!("{} holds no such asset", view.app),
-        };
-        return refused(ErrorCode::NotFound, words);
+    let asset = match held_by(&views, &view, id) {
+        Ok(asset) => asset,
+        Err(no) => return no.into_response(),
     };
     let bytes = match std::fs::read(views.assets.path(id)) {
         Ok(bytes) => bytes,
@@ -468,6 +463,60 @@ pub(crate) async fn read(
         "contents": [{ "uri": uri, "mimeType": asset.media_type, "blob": STANDARD.encode(bytes) }]
     }))
     .into_response()
+}
+
+/// An asset the view's conversation references, or else its app holds;
+/// the refusal for any other.
+fn held_by(views: &Views, view: &ViewInstance, id: &str) -> Result<Asset, Error> {
+    let failed = |e: store::Error| Error::Failed(e.to_string());
+    let asset = views.assets.get(id).map_err(failed)?;
+    let held = views.assets.held(id, &owner_of(view)).map_err(failed)?;
+    asset.filter(|_| held).ok_or_else(|| {
+        let words = match view.session {
+            Some(_) => "the session references no such asset".to_string(),
+            None => format!("{} holds no such asset", view.app),
+        };
+        Error::Refused(Refusal::new(ErrorCode::NotFound, words))
+    })
+}
+
+/// `GET /apps/{app}/views/{instance}/assets/{asset}`, which answers before
+/// any token, at the address a view's host context names: the bytes of an
+/// asset the view's conversation references, or else its app holds, whole
+/// or by one `Range`, as its media type. The instance, which only the view
+/// and the window that hosts it know, stands for the view, and answers
+/// only while the view is hosted.
+pub(crate) async fn bytes(
+    State(views): State<Shared>,
+    RoutePath((app, instance, id)): RoutePath<(String, String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(view) = views.attachments.view(&instance).filter(|v| v.app == app) else {
+        return refused(ErrorCode::NotFound, "no such view");
+    };
+    let asset = match held_by(&views, &view, &id) {
+        Ok(asset) => asset,
+        Err(no) => return no.into_response(),
+    };
+    let path = views.assets.path(&id);
+    let size = match tokio::fs::metadata(&path).await {
+        Ok(meta) => meta.len(),
+        Err(e) => return fault(e),
+    };
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
+    let mut answer = match ranged_body(&path, size, range).await {
+        Ok(answer) => answer,
+        Err(e) => return fault(e),
+    };
+    let out = answer.headers_mut();
+    if let Ok(value) = asset.media_type.parse() {
+        out.insert(header::CONTENT_TYPE, value);
+    }
+    out.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=31536000, immutable"),
+    );
+    answer
 }
 
 /// `POST /views/resources/write`, a hosted view's `openai/resources/write`

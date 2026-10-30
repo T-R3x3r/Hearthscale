@@ -12,7 +12,8 @@
 //! the person's keys; one that cannot be read is logged with its reason,
 //! and every inbound trigger gets a new secret and every hotkey its
 //! declared keys. A fired trigger starts the app's backend and reaches
-//! its `ctx.triggers.on(name)` with the data it carries.
+//! its `ctx.triggers.on(name)` with the data it carries. A backend reads
+//! the keys that fire each of its hotkeys now, and hears when they move.
 
 mod alarms;
 mod fired;
@@ -36,8 +37,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use contract::app::{
-    ACCELERATOR, ACCELERATOR_WORDS, AppRecord, AppState, HotkeyKeys, TriggerDeclaration,
-    TriggerState,
+    ACCELERATOR, ACCELERATOR_WORDS, AppRecord, AppState, HotkeyKeys, HotkeyState,
+    TriggerDeclaration, TriggerState,
 };
 use contract::events::PlatformEvent;
 use contract::surface::ErrorCode;
@@ -87,6 +88,8 @@ pub struct Triggers {
     /// When each app's second of publishing began, and how many events it
     /// published in it.
     published: Mutex<HashMap<String, (Instant, u32)>>,
+    /// The hotkeys each app's backend was last told of.
+    told: Mutex<HashMap<String, Vec<HotkeyState>>>,
     me: Weak<Triggers>,
 }
 
@@ -189,6 +192,7 @@ impl Triggers {
             alarms,
             folders,
             published: Mutex::new(HashMap::new()),
+            told: Mutex::new(HashMap::new()),
             me: me.clone(),
         })
     }
@@ -311,6 +315,59 @@ impl Triggers {
             write_kept(&self.file, &*kept)?;
         }
         Ok(states)
+    }
+
+    /// The hotkeys of the enabled apps that can run, by app, each with the
+    /// keys that fire it now.
+    fn hotkeys(&self) -> Result<BTreeMap<String, Vec<HotkeyState>>, String> {
+        let mut by_app: BTreeMap<String, Vec<HotkeyState>> = BTreeMap::new();
+        for state in self.list()? {
+            if !matches!(state.trigger, TriggerDeclaration::Hotkey { .. }) {
+                continue;
+            }
+            by_app
+                .entry(state.app.clone())
+                .or_default()
+                .push(HotkeyState {
+                    name: state.trigger.name().to_string(),
+                    keys: state.keys.filter(|_| state.taken_by.is_none()),
+                    taken_by: state.taken_by,
+                });
+        }
+        Ok(by_app)
+    }
+
+    /// An app's hotkeys, each with the keys that fire it now.
+    pub fn hotkeys_of(&self, app: &str) -> Result<Vec<HotkeyState>, String> {
+        Ok(self.hotkeys()?.remove(app).unwrap_or_default())
+    }
+
+    /// The apps whose hotkeys moved since their backends were last told,
+    /// each with its hotkeys now; none, logged, where the triggers cannot
+    /// be read.
+    pub fn hotkeys_moved(&self) -> Vec<(String, Vec<HotkeyState>)> {
+        let now = match self.hotkeys() {
+            Ok(now) => now,
+            Err(words) => {
+                self.log.write("triggers", LogLevel::Warn, &words);
+                return Vec::new();
+            }
+        };
+        let mut told = self.told.lock().unwrap_or_else(|e| e.into_inner());
+        let mut moved = Vec::new();
+        for app in told.keys().cloned().collect::<Vec<_>>() {
+            if !now.contains_key(&app) {
+                told.remove(&app);
+                moved.push((app, Vec::new()));
+            }
+        }
+        for (app, hotkeys) in now {
+            if told.get(&app) != Some(&hotkeys) {
+                told.insert(app.clone(), hotkeys.clone());
+                moved.push((app, hotkeys));
+            }
+        }
+        moved
     }
 
     /// Sets the keys of an enabled app's hotkey, or with none goes back to

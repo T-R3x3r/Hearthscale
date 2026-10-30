@@ -223,6 +223,11 @@ impl Attachments {
         Some(view)
     }
 
+    /// The view hosted under an instance, by whichever attachment, or none.
+    pub fn view(&self, instance: &str) -> Option<ViewInstance> {
+        self.lock().views.get(instance).cloned()
+    }
+
     /// The view an attachment hosts under an instance, or none.
     pub fn view_of(&self, attachment: &str, instance: &str) -> Option<ViewInstance> {
         self.lock()

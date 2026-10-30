@@ -31,7 +31,35 @@ pub struct Peer(pub String);
 
 /// The largest JSON body a route of the contract plane reads, axum's own
 /// limit: a media job's files arrive before it as uploads.
-pub(crate) const MAX_REQUEST_BYTES: usize = 2 * 1024 * 1024;
+const MAX_REQUEST_BYTES: usize = 2 * 1024 * 1024;
+
+/// The largest body of a chat completion, which carries its pictures
+/// inline in base64 as OpenAI's form does: the 50 MB of pictures and text
+/// one request to OpenAI's chat completions holds.
+const MAX_CHAT_BYTES: usize = 50 * 1024 * 1024;
+
+/// The most a route's JSON body holds, and the words that refuse a larger
+/// one.
+pub(crate) fn body_limit(path: &str) -> (usize, String) {
+    let mib = |bytes: usize| bytes / (1024 * 1024);
+    if path == "/v1/chat/completions" {
+        (
+            MAX_CHAT_BYTES,
+            format!(
+                "The request is larger than the Server reads: a chat completion's body, its pictures in base64 among it, holds at most {} MiB.",
+                mib(MAX_CHAT_BYTES)
+            ),
+        )
+    } else {
+        (
+            MAX_REQUEST_BYTES,
+            format!(
+                "The request is larger than the Server reads: its body holds at most {} MiB, and a job's files go first as uploads.",
+                mib(MAX_REQUEST_BYTES)
+            ),
+        )
+    }
+}
 
 /// How long a chat that the router answered with a server error waits to
 /// learn whether the model's process ended.
@@ -57,7 +85,10 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/health", get(health))
         .route("/control/endpoint", get(endpoint_info))
         .route("/v1/models", get(v1_models))
-        .route("/v1/chat/completions", post(chat))
+        .route(
+            "/v1/chat/completions",
+            post(chat).layer(axum::extract::DefaultBodyLimit::max(MAX_CHAT_BYTES)),
+        )
         .route("/v1/images/generations", post(images))
         .route("/control/uploads", post(crate::uploads::upload))
         .route("/control/uploads/{id}", delete(crate::uploads::delete))

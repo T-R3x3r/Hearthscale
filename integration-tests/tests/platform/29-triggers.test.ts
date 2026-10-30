@@ -1,8 +1,9 @@
 /**
  * The triggers that start an app's backend and reach its handlers: a
  * hotkey declared without keys, off until the person sets some, the keys
- * the person sets held to the manifest's rules, and the first hotkey to
- * hold a combination keeping it; a program trigger fed by the native
+ * the person sets held to the manifest's rules, the first hotkey to hold
+ * a combination keeping it, and a backend that reads the keys of its
+ * hotkeys and hears each move; a program trigger fed by the native
  * helper as the desktop client feeds it, which hears a windowless program
  * start and end and leaves out Hearthscale's own programs by their path,
  * and the data a window's fire may carry; alarms on a fixed schedule from
@@ -36,13 +37,18 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { PAGE_SURFACE, linkApp, writeApp } from '../../lib/fixtures.ts';
-import { exited } from '../../lib/attach.ts';
+import { exited, logLines } from '../../lib/attach.ts';
 import { until } from '../../lib/extensions.ts';
 import { pathHash, refused } from '../../lib/sessions.ts';
 import { hostView, isRefusal } from '../../lib/workspace.ts';
 import { assertBuilt, endTree, repo } from '../../lib/repo.ts';
 import { heard, heardAfter, hearing, type Heard } from '../../lib/triggers.ts';
-import type { Alarm, FolderFire, TriggerState } from '../../../packages/contract/src/index.ts';
+import type {
+  Alarm,
+  FolderFire,
+  HotkeyState,
+  TriggerState,
+} from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let dataRoot = '';
@@ -56,6 +62,12 @@ const HELD = 'Control+Alt+Shift+F19';
 /** Keys the person sets. */
 const PERSON = 'Control+Alt+Shift+F20';
 const PERSON_TOO = 'Control+Alt+Shift+F21';
+/** The keys the keyed app's `open` hotkey declares. */
+const OPEN = 'Control+Alt+Shift+F22';
+/** The keys the rival app holds, which the keyed app's `grab` declares too. */
+const RIVAL = 'Control+Alt+Shift+F23';
+/** The keys the person sets for the keyed app's `note` hotkey. */
+const NOTE = 'Control+Alt+Shift+F24';
 /** The file name of the program the launcher app hears. */
 const PROBE = 'hsprobe.exe';
 
@@ -99,8 +111,14 @@ const run = (s) => {
       return ctx.fs.mkdir(s.at);
     case 'write':
       return ctx.fs.write(s.at, s.text);
+    case 'hotkeys':
+      return ctx.triggers.hotkeys.list();
     case 'has':
-      return { alarms: typeof ctx.alarms, watch: typeof ctx.triggers.watch };
+      return {
+        alarms: typeof ctx.alarms,
+        watch: typeof ctx.triggers.watch,
+        hotkeys: typeof ctx.triggers.hotkeys,
+      };
     default:
       throw new Error('no step ' + s.op);
   }
@@ -109,6 +127,9 @@ module.exports = {
   activate(context) {
     ctx = context;
     ${hearing(names)}
+    ctx.triggers.hotkeys?.on('change', (hotkeys) => {
+      void ctx.log('info', 'hotkeys ' + JSON.stringify(hotkeys));
+    });
   },
   tools: {
     async steps(input) {
@@ -421,6 +442,57 @@ test('the first hotkey to hold keys keeps them, and another that names them is t
   );
   const kept = await keptFile<{ keys: Record<string, string> }>('triggers.json');
   assert.equal(kept.keys['zeta/talk'], undefined);
+});
+
+/** Each list of hotkeys an app's backend heard a move with, oldest
+ *  first. */
+function hotkeyMoves(app: string): HotkeyState[][] {
+  const line = new RegExp(`\\[app:${app}\\] hotkeys (.*)$`);
+  return logLines(dataRoot).flatMap((text) => {
+    const found = line.exec(text);
+    return found ? [JSON.parse(found[1]!) as HotkeyState[]] : [];
+  });
+}
+
+test('a backend reads the keys of its hotkeys, declared or the person’s, none where none are set or another app holds them, and hears each move', async () => {
+  await triggerApp('rival', 'Rival keys', [{ name: 'grab', kind: 'hotkey', keys: RIVAL }]);
+  assert.equal((await stateOf('rival', 'grab'))?.keys, RIVAL, 'the rival holds its keys first');
+  await triggerApp('keyed', 'Keyed keys', [
+    { name: 'note', kind: 'hotkey' },
+    { name: 'open', kind: 'hotkey', keys: OPEN },
+    { name: 'grab', kind: 'hotkey', keys: RIVAL },
+  ]);
+  const keyed = (list: Step[]) => steps('keyed', list);
+  const first: HotkeyState[] = [
+    { name: 'note' },
+    { name: 'open', keys: OPEN },
+    { name: 'grab', takenBy: 'rival' },
+  ];
+  assert.deepEqual(await keyed([{ op: 'has' }, { op: 'hotkeys' }]), [
+    { ok: { alarms: 'undefined', watch: 'undefined', hotkeys: 'object' } },
+    { ok: first },
+  ]);
+
+  /** Waits until the backend heard this list last. */
+  const heardLast = (hotkeys: HotkeyState[], what: string) =>
+    until(what, async () => {
+      const last = hotkeyMoves('keyed').at(-1);
+      return JSON.stringify(last) === JSON.stringify(hotkeys) ? true : undefined;
+    });
+
+  await daemon.client.triggers.setKeys('keyed', 'note', NOTE);
+  const set: HotkeyState[] = [{ name: 'note', keys: NOTE }, first[1]!, first[2]!];
+  await heardLast(set, 'the backend to hear the keys the person set');
+  assert.deepEqual(await keyed([{ op: 'hotkeys' }]), [{ ok: set }]);
+
+  await daemon.client.triggers.setKeys('keyed', 'note', null);
+  await heardLast(first, 'the backend to hear the keys cleared');
+  assert.deepEqual(await keyed([{ op: 'hotkeys' }]), [{ ok: first }]);
+
+  await daemon.client.apps.disable('rival');
+  const freed: HotkeyState[] = [first[0]!, first[1]!, { name: 'grab', keys: RIVAL }];
+  await heardLast(freed, 'the backend to hear the keys the rival let go of');
+  assert.deepEqual(await keyed([{ op: 'hotkeys' }]), [{ ok: freed }]);
 });
 
 // ---- Programs ------------------------------------------------------------------
@@ -768,12 +840,12 @@ test('an alarm that names no time trigger, no time, a time without its offset, a
   );
   assert.deepEqual(outcomes.slice(8), [{ ok: false }, { ok: [] }], 'nothing was kept');
   assert.deepEqual(await clock([{ op: 'has' }]), [
-    { ok: { alarms: 'object', watch: 'undefined' } },
+    { ok: { alarms: 'object', watch: 'undefined', hotkeys: 'undefined' } },
   ]);
   assert.deepEqual(
     await inbox([{ op: 'has' }]),
-    [{ ok: { alarms: 'undefined', watch: 'function' } }],
-    'only an app with a time trigger has ctx.alarms, and only one with a folder trigger can watch',
+    [{ ok: { alarms: 'undefined', watch: 'function', hotkeys: 'undefined' } }],
+    'only an app with a time trigger has ctx.alarms, only one with a folder trigger can watch, and only one with a hotkey reads its keys',
   );
 });
 

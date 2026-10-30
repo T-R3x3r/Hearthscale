@@ -5,8 +5,8 @@
  * the backend's. An app backend runs its declared tools in its own fenced
  * host, its `uses` decide the namespaces it reaches and a body's flags what
  * it may do, and a host with no call stops. Views are served, hosted and
- * called, and an app's readers claim extensions for the read tool through
- * promotion.
+ * called, and read the bytes of their assets by address; an app's readers
+ * claim extensions for the read tool through promotion.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -1093,6 +1093,56 @@ test("a window hosts a view for one tool result, and the view calls only its own
     ['viewer_search', 'viewer_secret'],
     'the calls that ran are logged, and the refused ones are not',
   );
+});
+
+test('a view reads the bytes of its conversation’s assets at the address its host names, whole or by one range and before any token, while it is hosted, and no other conversation’s', async () => {
+  const { session, result } = await searched();
+  const assetPart = result.content.find((p) => p.kind === 'asset') as
+    { kind: 'asset'; asset: string } | undefined;
+  assert.ok(assetPart, 'the asset the search answered is in the result');
+  const hosted = await daemon.client.views.instance({
+    app: 'viewer',
+    view: 'hits',
+    session,
+    call: result.callId,
+  });
+  assert.equal(hosted.assetBytes, `${daemon.url}/apps/viewer/views/${hosted.instance}/assets/`);
+  const said = 'hit list for thanks';
+  const whole = await fetch(`${hosted.assetBytes}${assetPart.asset}`);
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get('content-type'), 'text/plain');
+  assert.equal(whole.headers.get('accept-ranges'), 'bytes');
+  assert.equal(await whole.text(), said);
+  const part = await fetch(`${hosted.assetBytes}${assetPart.asset}`, {
+    headers: { range: 'bytes=4-7' },
+  });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 4-7/${said.length}`);
+  assert.equal(await part.text(), said.slice(4, 8));
+
+  const other = await daemon.client.sessions.create({ app: 'inbox' });
+  const elsewhere = await daemon.client.assets.upload(
+    other.id,
+    'other.txt',
+    'text/plain',
+    new TextEncoder().encode('in another conversation'),
+  );
+  const theirs = await fetch(`${hosted.assetBytes}${elsewhere.id}`);
+  assert.equal(theirs.status, 404);
+  assert.deepEqual(await theirs.json(), {
+    error: 'not-found',
+    message: 'the session references no such asset',
+  });
+  const otherApp = await fetch(
+    `${daemon.url}/apps/inbox/views/${hosted.instance}/assets/${assetPart.asset}`,
+  );
+  assert.equal(otherApp.status, 404, 'the instance answers only under its own app');
+  assert.deepEqual(await otherApp.json(), { error: 'not-found', message: 'no such view' });
+
+  await daemon.client.views.release(hosted.instance);
+  const released = await fetch(`${hosted.assetBytes}${assetPart.asset}`);
+  assert.equal(released.status, 404, 'the address answers only while the view is hosted');
+  await released.body?.cancel();
 });
 
 test('a click inside a view that changes something asks at Supervised, naming the tool and quoting the label', async () => {

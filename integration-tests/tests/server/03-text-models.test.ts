@@ -3,11 +3,15 @@
  * shape, loaded on first use and recorded with its speeds; a streamed
  * completion closed by its last event; an app's batch request on a model
  * waits for the request a person waits on; embeddings, cut to the
- * dimensions asked and scaled to length one; and the requests the models
- * cannot serve, refused in words. Where the memory free now cannot hold a
- * model, the broker's refusal in words is the outcome checked.
+ * dimensions asked and scaled to length one; the requests the models
+ * cannot serve, refused in words; and a chat completion that carries its
+ * pictures inline up to its own limit, while a body past the limit of its
+ * route is refused in words that name it. Where the memory free now
+ * cannot hold a model, the broker's refusal in words is the outcome
+ * checked.
  */
 import { after, before, describe, test } from 'node:test';
+import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import {
   errorOf,
@@ -169,5 +173,61 @@ describe('refusals', () => {
     assert.equal(empty.status, 400);
     assert.equal(errorOf(empty).code, 'invalid_request');
     assert.match(errorOf(empty).message, /^Embedding input must be nonempty text/);
+  });
+
+  test('a chat completion carries its pictures inline up to 50 MiB, a job’s request 2 MiB, and each larger one is refused in words of its limit', async () => {
+    const MiB = 1024 * 1024;
+    /** A chat request on a model of a role, with a picture of `bytes` bytes
+     *  as a data URL. */
+    const pictured = (model: string, bytes: number) => ({
+      model,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'What is in this picture?' },
+            {
+              type: 'image_url',
+              image_url: { url: `data:image/png;base64,${randomBytes(bytes).toString('base64')}` },
+            },
+          ],
+        },
+      ],
+    });
+    const photo = await server.raw(
+      'POST',
+      '/v1/chat/completions',
+      pictured(cache.models.embedding, 4 * MiB),
+    );
+    assert.equal(photo.status, 400, 'the Server read the whole request and answered for its model');
+    assert.deepEqual(errorOf(photo), {
+      code: 'invalid_request',
+      message: `${cache.models.embedding} does not serve chat completions`,
+    });
+
+    const huge = await server.raw(
+      'POST',
+      '/v1/chat/completions',
+      pictured(cache.models.chat, 51 * MiB),
+    );
+    assert.equal(huge.status, 413);
+    assert.deepEqual(errorOf(huge), {
+      code: 'invalid_request',
+      message:
+        "The request is larger than the Server reads: a chat completion's body, its pictures in base64 among it, holds at most 50 MiB.",
+    });
+
+    const job = await server.raw('POST', '/control/renders', {
+      kind: 'image',
+      model: cache.models.chat,
+      input: { prompt: 'x'.repeat(3 * MiB) },
+      priority: 'interactive',
+    });
+    assert.equal(job.status, 413);
+    assert.deepEqual(errorOf(job), {
+      code: 'invalid_request',
+      message:
+        "The request is larger than the Server reads: its body holds at most 2 MiB, and a job's files go first as uploads.",
+    });
   });
 });

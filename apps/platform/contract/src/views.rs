@@ -36,6 +36,11 @@ pub struct HostedView {
     /// its view fetches, streams and loads worklets from; a worker starts
     /// from the bytes of its file as a `blob:` address.
     pub assets: String,
+    /// The address an asset the view's conversation references, or else
+    /// its app holds, streams from: this address and the asset's id, read
+    /// whole or by one byte range, by `fetch` or as the source of a
+    /// picture, a sound or a video. It answers while the view is hosted.
+    pub asset_bytes: String,
     /// The path of the app's data folder on the platform's machine, which
     /// its view reads with `hearthscale/fs/*`.
     pub data: String,

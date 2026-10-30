@@ -10,7 +10,8 @@
  * differ and the view does not reach into its proxy. Both answers carry
  * the view's content
  * security policy as a header: the daemon's origin for scripts, styles,
- * pictures, fonts and media, the app's own assets for its fetches,
+ * pictures, fonts and media, the app's own package files and the bytes
+ * of the assets its views read for its fetches,
  * WebAssembly, workers from `blob:`, and the hosts its app declares; the proxy frames only its view's origin. A
  * request filter on every session that frames views is the enforcement
  * that holds whatever policy a document carries: a request from inside a
@@ -141,12 +142,19 @@ function assetsOf(daemon: string, app: string): string {
   return `${daemon}/apps/${app}/ui/assets/`;
 }
 
+/** The daemon's address under which an app's views read the bytes of the
+ *  assets their conversations or their app hold, each by its own instance. */
+function assetBytesOf(daemon: string, app: string): string {
+  return `${daemon}/apps/${app}/views/`;
+}
+
 /** The policy header of a view's page: it reaches the kit, its app's own
- *  assets and the hosts its policy names. */
+ *  package files, the bytes of the assets it reads and the hosts its
+ *  policy names. */
 function policyHeader(daemon: string, app: string, policy: ViewPolicy): string {
   const resources = policy.resourceDomains.join(' ');
   const listed = (sources: string[]) => (sources.length > 0 ? sources.join(' ') : "'none'");
-  const assets = assetsOf(daemon, app);
+  const assets = `${assetsOf(daemon, app)} ${assetBytesOf(daemon, app)}`;
   return [
     "default-src 'none'",
     `script-src 'unsafe-inline' 'wasm-unsafe-eval' ${daemon} ${resources}`,
@@ -289,8 +297,8 @@ export class ViewNetwork {
 
   /** Whether a request may go: anything of a frame outside a view, and
    *  from inside one the pages of its own app, the daemon's resources, its
-   *  app's own assets by any request but a frame's, and the declared
-   *  hosts. A request of no frame goes as the window's own navigation, and
+   *  app's own package files and the bytes of its assets by any request
+   *  but a frame's, and the declared hosts. A request of no frame goes as the window's own navigation, and
    *  over the network on to its headers, which name its origin. */
   private admits(details: OnBeforeRequestListenerDetails): boolean {
     if (!details.frame) {
@@ -308,7 +316,9 @@ export class ViewNetwork {
     if (url.origin === daemon) {
       return (
         (FROM_DAEMON.has(details.resourceType) && OPEN_ROUTES.test(url.pathname)) ||
-        (details.resourceType !== 'subFrame' && url.href.startsWith(assetsOf(daemon, view.app)))
+        (details.resourceType !== 'subFrame' &&
+          (url.href.startsWith(assetsOf(daemon, view.app)) ||
+            url.href.startsWith(assetBytesOf(daemon, view.app))))
       );
     }
     const sources = sourcesFor(this.reach(view.app, view.view), details.resourceType);

@@ -315,20 +315,15 @@ pub async fn audit(mut req: Request, next: Next) -> Response {
             .is_some_and(|v| v.to_str().unwrap_or("").starts_with("application/json"));
         if json {
             let body = std::mem::replace(req.body_mut(), Body::empty());
-            let bytes = match axum::body::to_bytes(body, crate::server::MAX_REQUEST_BYTES).await {
+            let (limit, words) = crate::server::body_limit(req.uri().path());
+            let bytes = match axum::body::to_bytes(body, limit).await {
                 Ok(bytes) => bytes,
                 Err(e) => {
                     let e = e.into_inner();
                     return if e.is::<http_body_util::LengthLimitError>() {
                         crate::server::error(
                             axum::http::StatusCode::PAYLOAD_TOO_LARGE,
-                            crate::fail::fail(
-                                "invalid_request",
-                                format!(
-                                    "The request is larger than the Server reads: its body holds at most {} MiB, and a job's files go first as uploads.",
-                                    crate::server::MAX_REQUEST_BYTES / (1024 * 1024)
-                                ),
-                            ),
+                            crate::fail::fail("invalid_request", words),
                         )
                     } else {
                         crate::server::error(

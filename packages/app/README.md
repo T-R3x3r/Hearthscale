@@ -60,7 +60,12 @@ A view whose app names `models` in `uses` asks the model with MCP's
 the files the person picked, which the view reads with `resources/read`;
 `hearthscale/ui/upload-file` (`{ name, mediaType, blob }`, `blob` a `Blob`)
 keeps its bytes as an asset the view reads back as
-`hearthscale-asset://<asset>`.
+`hearthscale-asset://<asset>`, or streamed and by byte range at the address
+`hearthscale/assetBytes` in the host context names, followed by the asset's
+id, as a `fetch` or as the source of a picture, a sound or a video.
+`ui/download-file` saves where the person picks on a click; an embedded
+resource's `blob` may be a `Blob`, which streams into the file, beside the
+text and the base64 of MCP Apps, which hold at most 64 MiB.
 
 A view that fills a tab has a web page of its tab: the shell loads it on
 the app's own partition, where it reaches only the hosts of

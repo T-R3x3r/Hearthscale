@@ -1,16 +1,53 @@
 /**
  * What the window's own view frames ask of this process: a file a view
- * hands over, saved where the person picks, and the system's picker for a
- * view's app, whose pick becomes the app's grant and a mount.
+ * hands over, streamed from the page into the file the person picks, and
+ * the system's picker for a view's app, whose pick becomes the app's
+ * grant and a mount.
  */
-import { writeFile } from 'node:fs/promises';
+import { open, rm, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, dialog, type BrowserWindow } from 'electron';
+import { app, dialog, type BrowserWindow, type MessagePortMain } from 'electron';
 import type { Mount } from '@hearthscale/client';
 import { whileDialog } from './cover.ts';
 import type { Daemon } from './daemon.ts';
 import { fileName } from './files.ts';
-import { answer } from './window-channels.ts';
+import { partsOver } from './ports.ts';
+import { answer, hear } from './window-channels.ts';
+
+/** How the main process ends a file a view hands over: whether it was
+ *  saved. */
+export type DownloadEnd = { saved: boolean };
+
+/** Saves a file a view hands over where the person picks: the save dialog
+ *  is the person's consent, and the bytes stream from the page over its
+ *  port into the file as they are written. A file that breaks off part
+ *  way is removed. */
+async function saveOver(win: BrowserWindow, port: MessagePortMain, name: string): Promise<void> {
+  const end = (saved: boolean) => {
+    port.postMessage({ saved } satisfies DownloadEnd);
+    port.close();
+  };
+  const picked = await whileDialog(
+    dialog.showSaveDialog(win, {
+      defaultPath: join(app.getPath('downloads'), fileName(name) || 'download'),
+    }),
+  );
+  if (picked.canceled || !picked.filePath) return end(false);
+  const reader = partsOver(port).getReader();
+  let file: FileHandle | undefined;
+  try {
+    file = await open(picked.filePath, 'w');
+    for (let read = await reader.read(); !read.done; read = await reader.read()) {
+      await file.write(read.value);
+    }
+    await file.close();
+  } catch {
+    await file?.close().catch(() => undefined);
+    await rm(picked.filePath, { force: true });
+    return end(false);
+  }
+  end(true);
+}
 
 /** The system's picker for one app, its button naming the access: the
  *  person's act on this window. The pick becomes the app's grant on the
@@ -55,25 +92,14 @@ async function pickRoot(
 }
 
 export function registerViews(win: BrowserWindow, daemon: Daemon): void {
-  // The save dialog is the person's consent; the bytes are the ones the
-  // view handed over.
-  answer('hs:view:download', async (_event, file: unknown) => {
-    const raw = (file ?? {}) as Partial<{ name: unknown; text: unknown; blob: unknown }>;
-    const bytes =
-      typeof raw.text === 'string'
-        ? Buffer.from(raw.text, 'utf8')
-        : typeof raw.blob === 'string'
-          ? Buffer.from(raw.blob, 'base64')
-          : null;
-    if (!bytes || typeof raw.name !== 'string') throw new Error('a file holds its name and bytes');
-    const picked = await whileDialog(
-      dialog.showSaveDialog(win, {
-        defaultPath: join(app.getPath('downloads'), fileName(raw.name) || 'download'),
-      }),
-    );
-    if (picked.canceled || !picked.filePath) return false;
-    await writeFile(picked.filePath, bytes);
-    return true;
+  hear('hs:view:download', (event, head: Record<string, unknown> | null) => {
+    const [port] = event.ports;
+    if (!port) return;
+    if (typeof head?.name !== 'string') {
+      port.close();
+      return;
+    }
+    void saveOver(win, port, head.name);
   });
   // The system's picker for a view the window frames, after the person's
   // click inside it.

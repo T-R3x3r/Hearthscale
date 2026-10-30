@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use crate::account::{AccountDirectory, AccountState};
 use crate::accounts::{AccountCredential, AccountListing, AppAccount};
 use crate::app::{
-    AlarmFire, AppRecord, DeviceFire, EventFire, FolderFire, HotkeyFire, HotkeyKeys, InUseFire,
-    Manifest, ProgramFire, SystemFire, TriggerState,
+    AlarmFire, AppRecord, DeviceFire, EventFire, FolderFire, HotkeyFire, HotkeyKeys, HotkeyState,
+    InUseFire, Manifest, ProgramFire, SystemFire, TriggerState,
 };
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
@@ -431,6 +431,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<SettingsPatch>,
     SchemaGenerator::subschema_for::<TriggerState>,
     SchemaGenerator::subschema_for::<HotkeyKeys>,
+    SchemaGenerator::subschema_for::<HotkeyState>,
     SchemaGenerator::subschema_for::<HotkeyFire>,
     SchemaGenerator::subschema_for::<InUseFire>,
     SchemaGenerator::subschema_for::<ProgramFire>,
