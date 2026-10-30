@@ -1,6 +1,6 @@
 {
   "name": "@hearthscale/app-ui",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The UI kit of a Hearthscale app's view: the design system's tokens, hs-* classes and React parts, and the whole Remix Icon set.",
   "license": "MIT",
   "homepage": "https://hearthscale.com/docs/developers/views/kit",
