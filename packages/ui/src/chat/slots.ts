@@ -94,7 +94,7 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
   for (const [at, raw] of list.entries()) {
     const where = `slot ${at + 1}`;
     if (!raw || typeof raw !== 'object') return `${where} is not an object`;
-    const { id, kind, session, project, cwd, model, insets, holes } = raw as Record<
+    const { id, kind, session, project, modelPicker, cwd, model, insets, holes } = raw as Record<
       string,
       unknown
     >;
@@ -107,6 +107,10 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
       return `${where} names its conversation by its id`;
     if (project !== undefined && typeof project !== 'string')
       return `${where} names its project by its id`;
+    if (modelPicker !== undefined && typeof modelPicker !== 'boolean')
+      return `${where} says with true or false whether its composer shows the model picker`;
+    if (modelPicker !== undefined && kind !== 'chat' && kind !== 'composer')
+      return `${where} sets modelPicker, which only a chat or a composer slot takes`;
     if (kind === 'terminal' && !TERMINAL_SLOT_ID.test(id))
       return `${where} names its shell with letters, digits, - and _`;
     if (kind === 'terminal' && (typeof cwd !== 'string' || !cwd))
@@ -142,6 +146,7 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
       kind: kind as HostSlotKind,
       ...(session !== undefined && { session: session as string | null }),
       ...(typeof project === 'string' && { project }),
+      ...(modelPicker === false && { modelPicker }),
       ...(kind === 'terminal' && { cwd: cwd as string }),
       ...(kind === 'model' && { model: model as ModelKind }),
       ...(Array.isArray(holes) &&

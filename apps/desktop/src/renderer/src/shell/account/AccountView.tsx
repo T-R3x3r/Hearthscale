@@ -17,6 +17,7 @@ import {
   SettingsNote,
   SettingsSection,
   ShellConfirm,
+  SignOutGlyph,
   StatusWord,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
@@ -163,6 +164,7 @@ export function AccountView({ front }: { front: boolean }) {
           title="Sign out of your account?"
           body="This computer leaves your account until you sign in again."
           action="Sign out"
+          icon={<SignOutGlyph size={13} />}
           onConfirm={() => {
             setLeaving(false);
             window.hearthscale.telemetry.account('signed_out');

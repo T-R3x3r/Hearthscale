@@ -59,6 +59,7 @@ installer.
 | remark-parse, unified                                                                       | MIT                   |
 | Shiki                                                                                       | MIT                   |
 | tldts-experimental, tldts-core                                                              | MIT                   |
+| undici                                                                                      | MIT                   |
 | Vega, Vega-Lite, vega-interpreter                                                           | BSD-3-Clause          |
 | Zod                                                                                         | MIT                   |
 

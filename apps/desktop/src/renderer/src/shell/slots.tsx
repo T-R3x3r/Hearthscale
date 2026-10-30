@@ -460,6 +460,7 @@ function SlotLayer({
               {...(slot.project && { project: slot.project })}
               layout={slot.kind}
               {...(instance !== null && { slot: { instance, id: slot.id } })}
+              modelPicker={slot.modelPicker !== false}
               current={current}
               onSession={async (made) => {
                 // The tab shows the new conversation, and the platform

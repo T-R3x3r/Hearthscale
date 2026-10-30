@@ -565,6 +565,7 @@ export function AppPage({
               : 'Its folder and the access you gave it go. Your conversations with it stay. Its own data and the record of what you approved stay under Left behind on the Permissions page, where you can delete them.'
           }
           action={app.dev ? 'Unlink' : `Remove ${manifest.name}`}
+          {...(app.dev && { icon: <CloseGlyph size={11} /> })}
           onConfirm={() => {
             setDoomed(null);
             void act(async () => {

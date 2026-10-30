@@ -129,6 +129,7 @@ export {
   LinkGlyph,
   MailGlyph,
   KeyGlyph,
+  SignOutGlyph,
   RestartGlyph,
   progressGlyph,
   ServerGlyph,

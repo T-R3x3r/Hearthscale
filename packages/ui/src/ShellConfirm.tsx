@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { useAsksPerson } from './asking.js';
 import { Button } from './Button.js';
+import { TrashGlyph } from './shell-icons.js';
 
 export interface ShellConfirmProps {
   title: string;
@@ -10,6 +11,9 @@ export interface ShellConfirmProps {
   /** The action's look: `danger` where the action destroys something,
    *  `primary` where it installs or buys. */
   tone?: 'danger' | 'primary';
+  /** The mark before the action's label. A `danger` action without one
+   *  carries the delete mark. */
+  icon?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -22,6 +26,7 @@ export function ShellConfirm({
   body,
   action,
   tone = 'danger',
+  icon = tone === 'danger' ? <TrashGlyph size={13} /> : undefined,
   onConfirm,
   onCancel,
 }: ShellConfirmProps) {
@@ -52,7 +57,7 @@ export function ShellConfirm({
           <Button className="hs-confirm-cancel" onClick={onCancel}>
             Cancel
           </Button>
-          <Button className="hs-confirm-action" variant={tone} onClick={onConfirm}>
+          <Button className="hs-confirm-action" variant={tone} icon={icon} onClick={onConfirm}>
             {action}
           </Button>
         </div>

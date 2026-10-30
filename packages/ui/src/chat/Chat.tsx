@@ -31,7 +31,7 @@ import {
 } from '@hearthscale/contract';
 import { Lightbox, type LightboxItem } from '../Lightbox.js';
 import { tokenMs } from '../motion/motion.js';
-import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
+import { AttachGlyph, ChevronDownGlyph, FolderGlyph, RestartGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
 import { ThreadMark } from '../ThreadMark.js';
 import type { ViewTarget } from '../view/ViewFrame.js';
@@ -1482,6 +1482,7 @@ export function Chat(props: ChatProps) {
               title="Regenerate from here?"
               body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager under the prompt brings them back.`}
               action="Regenerate"
+              icon={<RestartGlyph size={13} />}
               onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
               onCancel={() => setConfirm(null)}
             />

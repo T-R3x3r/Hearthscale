@@ -2,9 +2,10 @@
  * The shell's chat of one conversation of an app, in a chat tab or in a
  * slot an app's view reserved: the transcript and the composer, or the
  * composer alone. Its composer docks the requests of its conversation,
- * shows the model picker, the load of its model and the app's level in
- * its footer, and on its shelf the context chips of the window's views
- * that aim at no slot, with those the slot's own view aims at it.
+ * shows the model picker where its slot does not hide it, the load of its
+ * model and the app's level in its footer, and on its shelf the context
+ * chips of the window's views that aim at no slot, with those the slot's
+ * own view aims at it.
  */
 import { useMemo } from 'react';
 import type { AppRecord, Ask, ChipSlot } from '@hearthscale/contract';
@@ -21,6 +22,7 @@ export function AppChat({
   project,
   layout = 'chat',
   slot,
+  modelPicker = true,
   current,
   onSession,
   onOpenSession,
@@ -38,6 +40,8 @@ export function AppChat({
   /** The view's slot the chat lies in, whose aimed chips it shows and
    *  sends. */
   slot?: ChipSlot;
+  /** Whether the composer shows the model picker. */
+  modelPicker?: boolean;
   /** The chat lies where the person works now: its composer may take the
    *  keyboard focus. */
   current: boolean;
@@ -114,7 +118,8 @@ export function AppChat({
       {...(forkedFrom && { forkedFrom })}
       onOpenSession={onOpenSession}
       records={chatRecords}
-      {...(chosen.kinds.length > 0 &&
+      {...(modelPicker &&
+        chosen.kinds.length > 0 &&
         models && {
           composerModels: (
             <ModelPicker

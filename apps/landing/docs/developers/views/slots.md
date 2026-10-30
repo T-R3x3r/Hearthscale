@@ -103,6 +103,31 @@ reports `{ id, height }` initially and on changes, so your view can make room.
 `hearthscale/ui/focus-slot` with `{ id }` focuses a chat or composer slot
 following a click or key press in your view.
 
+## Hide the model picker {#model-picker}
+
+The composer of a chat or composer slot shows your app's model picker: your
+agent's model first, then the other kinds of model your manifest declares.
+If your app chooses its models only on its page in **Settings → Apps**, set
+`modelPicker: false` on the slot:
+
+```javascript
+await call('hearthscale/ui/slots', {
+  slots: [
+    {
+      id: 'chat',
+      kind: 'chat',
+      session,
+      modelPicker: false,
+      insets: { left: 0, top: 0, right: 0, bottom: 0 },
+    },
+  ],
+});
+```
+
+The composer then draws no model picker, and its other controls keep their
+places. Leave `modelPicker` out to show the picker. Only `chat` and
+`composer` slots take it.
+
 ## Show approval cards (`cards`) {#cards}
 
 Use a cards slot for requests when your view has no composer. It grows upward

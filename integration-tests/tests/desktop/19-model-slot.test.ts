@@ -5,7 +5,9 @@
  * sets the app's model of that kind, the choice the platform's models
  * answer names, and the view hears it as `hearthscale/models/chosen`; the
  * slot follows that choice when it changes elsewhere, and the view hears
- * that change too.
+ * that change too. A chat slot's composer shows the app's model picker,
+ * and with `modelPicker: false` shows none, its other controls in the
+ * same places.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,6 +47,37 @@ await app.request(
           kind: 'model',
           model: 'chat',
           insets: { left: 0, top: 0, right: 0, bottom: Math.max(0, innerHeight - 48) },
+        },
+      ],
+    },
+  },
+  Answer,
+);
+`;
+
+/** The view of the talker app: two chat slots, `shown` over the top half
+ *  of the page, and `hidden`, with `modelPicker: false`, over the bottom
+ *  half. */
+const TALKER_PAGE = `import {
+  App,
+  McpUiMessageResultSchema as Answer,
+  PostMessageTransport,
+} from '@modelcontextprotocol/ext-apps';
+
+const app = new App({ name: 'Talker', version: '1.0.0' }, {}, { autoResize: false });
+await app.connect(new PostMessageTransport(window.parent, window.parent));
+const half = Math.round(innerHeight / 2);
+await app.request(
+  {
+    method: 'hearthscale/ui/slots',
+    params: {
+      slots: [
+        { id: 'shown', kind: 'chat', insets: { left: 0, top: 0, right: 0, bottom: half } },
+        {
+          id: 'hidden',
+          kind: 'chat',
+          modelPicker: false,
+          insets: { left: 0, top: half, right: 0, bottom: 0 },
         },
       ],
     },
@@ -99,6 +132,35 @@ before(async () => {
     ),
   );
   await daemon.client.models.setAppCard('chooser', 'chat', 'slot-fake/m-a');
+  await linkApp(
+    daemon,
+    await writeApp(
+      daemon,
+      {
+        id: 'talker',
+        name: 'Test talker',
+        version: '1.0.0',
+        description:
+          'An app whose view shows two chats, one with the model picker and one without.',
+        environment: { kind: 'process' },
+        agent: {
+          name: 'Agent of talker',
+          model: { kind: 'chat', tools: true },
+          prompt: ['prompt.md'],
+        },
+        surfaces: [
+          {
+            id: 'main',
+            kind: 'view',
+            title: 'talker',
+            entry: 'views/main.js',
+            placements: ['rail'],
+          },
+        ],
+      },
+      { 'views/main.js': TALKER_PAGE, 'prompt.md': 'You are the talker.' },
+    ),
+  );
   desktop = await launchDesktop({ dataRoot: daemon.dataRoot });
 });
 
@@ -165,4 +227,46 @@ test('a view’s model slot shows the shell’s picker on the app’s model, end
     kind: 'chat',
     chosen: { card: 'slot-fake/m-a', source: 'app' },
   });
+});
+
+test('a chat slot’s composer shows the app’s model picker, and with modelPicker false shows none, its level control and Send in the same places', async () => {
+  const page = desktop.page;
+  const plate = page.locator('.hs-rail-plate[aria-label="talker"]');
+  await until(page, 'the talker plate', async () => ((await plate.count()) === 1 ? true : null));
+  await plate.click();
+  const shown = page.locator('.hs-slot[data-slot="shown"]');
+  const hidden = page.locator('.hs-slot[data-slot="hidden"]');
+  await visible(
+    page,
+    shown.locator('.hs-composer-footer .hs-model-trigger').first(),
+    'the model picker in the composer of the slot that shows it',
+  );
+  await visible(
+    page,
+    hidden.locator('.hs-composer-footer .hs-composer-send'),
+    'the composer of the slot with modelPicker false',
+  );
+  assert.equal(
+    await hidden.locator('.hs-model-picker').count(),
+    0,
+    'the composer of the slot with modelPicker false shows no model picker',
+  );
+
+  /** Where a part of a slot's composer footer lies, from its slot's left
+   *  and right edges. */
+  const placeOf = async (slot: Locator, part: string) => {
+    const box = (await slot.boundingBox())!;
+    const at = (await slot.locator(`.hs-composer-footer ${part}`).boundingBox())!;
+    return {
+      left: Math.round(at.x - box.x),
+      right: Math.round(box.x + box.width - (at.x + at.width)),
+    };
+  };
+  for (const part of ['.hs-level', '.hs-composer-send']) {
+    assert.deepEqual(
+      await placeOf(hidden, part),
+      await placeOf(shown, part),
+      `${part} lies in the same place in both composers`,
+    );
+  }
 });

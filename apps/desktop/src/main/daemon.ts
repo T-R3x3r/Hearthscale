@@ -15,6 +15,7 @@ import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Entry } from '@napi-rs/keyring';
 import type { MessagePortMain, WebContents } from 'electron';
+import { Agent, fetch as undiciFetch, type RequestInit as UndiciRequestInit } from 'undici';
 import {
   PLATFORM_API,
   PLATFORM_NAMES,
@@ -45,6 +46,20 @@ const CALL_MS = 2000;
 
 /** How often the quit reads the count of turns still draining. */
 const DRAIN_POLL_MS = 500;
+
+/** The connections of this process's requests to the platform. An answer
+ *  may start and run as late as it likes: a tool call, a completion or a
+ *  stream runs as long as the platform holds it, and the platform or the
+ *  person's Stop ends it. */
+const platformAgent = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+
+/** One request to the platform, on those connections. undici's types and
+ *  the DOM's declare the same fetch classes apart, so the request and its
+ *  answer cross from one declaration to the other here. */
+function platformFetch(url: string, init: RequestInit): Promise<Response> {
+  const sent = undiciFetch(url, { ...(init as UndiciRequestInit), dispatcher: platformAgent });
+  return sent as unknown as Promise<Response>;
+}
 
 export type DaemonState =
   | { kind: 'starting' }
@@ -408,7 +423,7 @@ export class Daemon {
     }
     const url = this.state.url;
     const call = (token: string) =>
-      fetch(`${url}${path}`, {
+      platformFetch(`${url}${path}`, {
         method,
         headers: {
           authorization: `Bearer ${token}`,
@@ -504,7 +519,7 @@ export class Daemon {
     if (this.state.kind !== 'running' || !attachment) {
       return new Response(null, { status: 503 });
     }
-    return fetch(`${this.state.url}/assets/${encodeURIComponent(id)}`, {
+    return platformFetch(`${this.state.url}/assets/${encodeURIComponent(id)}`, {
       headers: { authorization: `Bearer ${attachment.token}`, ...(range && { range }) },
     });
   }
@@ -663,7 +678,7 @@ export class Daemon {
   /** Ends one attachment on its daemon. A detach that fails is logged: the
    *  attachment then ends only with the daemon's grace for it. */
   private async detach({ url, surfaceId, token }: WindowAttachment): Promise<void> {
-    const failure = await fetch(`${url}/surfaces/${surfaceId}`, {
+    const failure = await platformFetch(`${url}/surfaces/${surfaceId}`, {
       method: 'DELETE',
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(CALL_MS),

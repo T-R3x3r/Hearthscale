@@ -329,6 +329,8 @@ export const LinkGlyph = remix('link', 'link');
 export const MailGlyph = remix('mail', 'mail-line');
 /** A passkey that signs in to an account. @category Icons */
 export const KeyGlyph = remix('key', 'key-2-line');
+/** Sign out of an account. @category Icons */
+export const SignOutGlyph = remix('sign-out', 'logout-box-r-line');
 /** A restart: an update installed, a reply regenerated, a step tried
  *  again. @category Icons */
 export const RestartGlyph = remix('restart', 'restart-line');

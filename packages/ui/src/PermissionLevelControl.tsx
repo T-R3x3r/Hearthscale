@@ -228,6 +228,7 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
             title={warned.title}
             body={warned.body}
             action={PERMISSION_LEVEL_LABELS.bypass}
+            icon={<LevelBypassGlyph size={13} />}
             onConfirm={() => {
               setWarning(null);
               onChange('bypass');

@@ -105,6 +105,9 @@ importers:
       koffi:
         specifier: ^3.3.1
         version: 3.3.1
+      undici:
+        specifier: ^7.29.0
+        version: 7.29.0
     devDependencies:
       '@hearthscale/client':
         specifier: workspace:*
@@ -11922,8 +11925,7 @@ snapshots:
 
   undici@6.28.1: {}
 
-  undici@7.29.0:
-    optional: true
+  undici@7.29.0: {}
 
   unicorn-magic@0.4.1: {}
 
