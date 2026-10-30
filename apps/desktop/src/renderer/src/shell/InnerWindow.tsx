@@ -14,7 +14,7 @@ export function InnerWindow() {
     <div className="hs-window-wrap">
       <div className="hs-window-tiles">
         {daemon?.kind === 'stopped' && (
-          <div className="hs-window-notice" role="alert">
+          <div className="hs-window-notice hs-scrim" role="alert">
             <Card variant="gate">
               <span className="hs-window-notice-text">{daemon.reason}</span>
               <Button
@@ -34,7 +34,7 @@ export function InnerWindow() {
           </div>
         )}
         {floatingAsks.length > 0 && (
-          <div className="hs-ask-float">{askPanel(floatingAsks, 'floating', null)}</div>
+          <div className="hs-ask-float hs-scrim">{askPanel(floatingAsks, 'floating', null)}</div>
         )}
         <WorkspaceView />
       </div>

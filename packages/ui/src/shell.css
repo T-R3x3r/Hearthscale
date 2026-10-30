@@ -377,6 +377,17 @@
   flex-direction: column;
 }
 
+/* The dim under an overlay's card. It covers the whole window, the rail
+   and the caption bar included, wherever the overlay's own box lies, and
+   takes the pointer there. The overlay names the fill in `--scrim-fill`. */
+.hs-scrim::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--scrim-fill);
+}
+
 /* The platform's stop, told inside the window whatever it shows: a card
    over the content, which the layout under it never makes room for. */
 .hs-window-notice {
@@ -386,7 +397,7 @@
   display: grid;
   place-items: center;
   padding: var(--pad-row-x);
-  background: var(--scrim-soft);
+  --scrim-fill: var(--scrim-soft);
 }
 .hs-window-notice .hs-card {
   max-width: calc(var(--space) * 105);
@@ -1830,7 +1841,12 @@
   display: grid;
   place-items: center;
   padding: calc(var(--space) * 6);
-  background: var(--scrim-soft);
+  --scrim-fill: var(--scrim-soft);
+}
+/* Over one tab, the dim covers that tab alone, so its tile's lane and the
+   other tiles stay in use. */
+.hs-ask-float:not(.hs-scrim) {
+  background: var(--scrim-fill);
 }
 
 .hs-ask[data-placement='floating'] {
@@ -4082,7 +4098,7 @@ span.hs-chip[data-tone]:hover {
   z-index: 80;
   display: grid;
   place-items: center;
-  background: var(--scrim-walk);
+  --scrim-fill: var(--scrim-walk);
 }
 
 .hs-walk[data-host='window'] {
@@ -6209,7 +6225,7 @@ html.hs-view .hs-tooltip {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--scrim-dialog);
+  --scrim-fill: var(--scrim-dialog);
 }
 .hs-modal {
   position: relative;

@@ -101,7 +101,11 @@ export function Walkthrough({
   const last = shown === cards.length - 1;
 
   return (
-    <div className="hs-walk" data-host={host} {...(!framed && { onClick: onClose })}>
+    <div
+      className={framed ? 'hs-walk' : 'hs-walk hs-scrim'}
+      data-host={host}
+      {...(!framed && { onClick: onClose })}
+    >
       <div
         className="hs-walk-card"
         role="dialog"

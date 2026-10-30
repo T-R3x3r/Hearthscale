@@ -22,7 +22,7 @@ export function Modal({ title, children, onClose, width = 460 }: ModalProps) {
     return () => previous?.focus();
   }, []);
   return (
-    <div onClick={onClose} className="hs-modal-backdrop">
+    <div onClick={onClose} className="hs-modal-backdrop hs-scrim">
       <div
         ref={panel}
         tabIndex={-1}

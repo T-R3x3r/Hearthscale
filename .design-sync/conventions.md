@@ -398,6 +398,10 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   modal errors. A destructive or irreversible action asks through
   `<ShellConfirm>`; a small text entry opens in `<ShellTextSheet>`; a list to
   pick from opens in `<SelectionDialog>`.
+- **A dim over the window is `hs-scrim`.** The overlay names its fill in
+  `--scrim-fill`, and the dim reaches the rail and the caption bar wherever
+  the overlay's own box lies. Only a dim that blocks one tab stays inside
+  that tab.
 - **Settings are cards under muted headings.** Every group starts with a
   `<SettingsSection>` (`first` on the first one) and sits in one
   `<SettingsCard>`; rows are `<ToggleRow>`, `<InfoRow>`, `<FactRow>` (a row of

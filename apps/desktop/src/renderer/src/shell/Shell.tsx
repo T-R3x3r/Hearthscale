@@ -116,12 +116,13 @@ export function Shell() {
             <div className="hs-frame-glass" />
             <div className="hs-frame-gloss" />
             <div className="hs-frame-grain" />
+            {/* Before the frame body, so every dim over the window covers it. */}
+            <Caption />
 
             <div className="hs-frame-body">
               <Side />
               <InnerWindow />
             </div>
-            <Caption />
 
             <TileMenu />
             <TicketSheet />
