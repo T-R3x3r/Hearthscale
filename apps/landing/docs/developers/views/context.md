@@ -76,6 +76,25 @@ const { data: bytes, mediaType } = await call('hearthscale/fs/raw', {
 A view reads only its own app's folder. To write there, call a tool of your
 backend: a write to the `data` mount needs no `mutating` tool.
 
+`fs/raw` answers a file of at most 64 MiB, whole and in base64. A larger
+file, such as a long recording or a mix, streams from the address in the
+host context's `hearthscale/dataBytes`, followed by the file's path inside
+the data folder:
+
+```javascript
+const dataBytes = app.getHostContext()['hearthscale/dataBytes'].url;
+const path = ['tracks', song.id, 'music.wav'].map(encodeURIComponent).join('/');
+player.src = dataBytes + path;
+```
+
+Join the parts of the path with `/` and percent-encode each one. The
+address works as an [asset's](#asset-bytes) does: no token, the whole file
+or one byte range, as the source of an `<img>`, `<audio>` or `<video>` or
+with `fetch`, and only while the view is open. The media type comes from
+the file's extension, and the browser keeps no copy. A path that leaves the
+data folder, by its name or through a link, answers `404` with
+"<app> keeps no file <path> in its data folder".
+
 ## Use devices {#devices}
 
 ```json title="app.json"
@@ -171,13 +190,27 @@ For a streamed completion with the full request, call `hearthscale/models/comple
 
 ## Save, pick and upload files {#files-the-view-hands-over-and-files-it-asks-for}
 
-| Request                       | What it does                                                                                                                                                                                                                                                                                                   |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ui/download-file`            | Saves the bytes the view sends, as an embedded resource, where the user picks in the system's save dialog. Needs a click. See [Save a file](#save).                                                                                                                                                            |
-| `hearthscale/ui/select-files` | Lets the user pick files in the system's dialog, at every level. Filter by extension (`.png`), media type (`image/png`) or family (`image/*`). Needs a click.                                                                                                                                                  |
-| `hearthscale/ui/upload-file`  | Stores a `Blob` as an asset of the view's conversation, or else of its app. The bytes stream to the store, so a file can be as large as the [room assets have](/docs/developers/apps/storage#keep-blobs-as-assets) allows. The view reads it back as `hearthscale-asset://<asset>` and passes it to its tools. |
+| Request                       | What it does                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui/download-file`            | Saves the bytes the view sends, as an embedded resource, where the user picks in the system's save dialog. Needs a click. See [Save a file](#save).                                                                                                                                                                                            |
+| `hearthscale/ui/select-files` | Lets the user pick files in the system's dialog, at every level. Filter by extension (`.png`), media type (`image/png`) or family (`image/*`). Needs a click.                                                                                                                                                                                  |
+| `hearthscale/ui/upload-file`  | Stores a `Blob` as an asset of the view's conversation, or else of its app. The bytes stream to the store, so a file can be as large as the [space assets have](/docs/developers/apps/storage#keep-blobs-as-assets) allows. The view reads it back as `hearthscale-asset://<asset>` or [streams it](#asset-bytes), and passes it to its tools. |
 
 `select-files` returns the files, and the view reads them with `resources/read`. Picking files is a handoff that only the user can make, so the picker shows at every permission level. It grants the view the picked files and nothing else.
+
+To make a file of the user's an asset, such as a recording for a job, the view can also take it from its own `<input type="file">` or from a `drop` event, and pass the `File` to `upload-file`:
+
+```javascript
+const input = document.querySelector('input[type="file"]');
+input.onchange = async () => {
+  const [file] = input.files;
+  const { asset } = await call('hearthscale/ui/upload-file', {
+    name: file.name,
+    mediaType: file.type,
+    blob: file,
+  });
+};
+```
 
 ### Save a file {#save}
 

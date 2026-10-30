@@ -103,8 +103,9 @@ Declare models used outside agent conversations, for example:
 ```
 
 Each key is a kind word, such as `chat`, `image`, `music`, `speech`,
-`transcription`, `embedding`, `rerank`, or any kind a runtime adds: a
-lowercase letter, then lowercase letters, digits and dashes.
+`transcription`, `separation`, `upscale`, `diarization`, `embedding`,
+`rerank`, or any kind a runtime adds: a lowercase letter, then lowercase
+letters, digits and dashes.
 Each requires a `required` boolean and gets a settings row. Required models
 appear on the enable card and listing. `tasks`, one or more Hugging Face
 task words, such as `text-to-image`, names what the kind's model must do:
@@ -200,8 +201,9 @@ Undeclared namespaces are unavailable to backends and views.
 Core agent tools, `ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask`,
 `ctx.surfaces` for the app's own surfaces and basic view UI methods need no
 entry. `ctx.events.publish` follows `capabilities.events`, and `ctx.skills`
-an `agent`. `assets.import` needs
-`roots`; `ctx.net` follows `environment.network` and `environment.listen`. See
+an `agent`. `assets.import` from the `data` mount needs no entry, and from
+a folder the user granted it needs `roots`; `ctx.net` follows
+`environment.network` and `environment.listen`. See
 [Permissions](/docs/developers/apps/permissions).
 
 ## Settings, the @ list and sample prompts {#settings-the-list-and-examples}

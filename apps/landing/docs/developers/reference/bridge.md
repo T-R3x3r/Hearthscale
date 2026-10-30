@@ -65,6 +65,9 @@ way the person reads them. Additional host-context keys are:
   [Stream an asset](/docs/developers/views/context#asset-bytes).
 - `hearthscale/data`: `{ path }`, the app's data folder, which `fs/list`,
   `fs/read` and `fs/raw` read.
+- `hearthscale/dataBytes`: `{ url }`, the address a file of the data folder
+  streams from, whole or by range, followed by its path inside the folder.
+  See [Read your app's data folder](/docs/developers/views/context#app-files).
 - `hearthscale/settings`: declared app settings.
 - `openai/modelContext`: remaining context chips.
 - `hearthscale/widgetState`: saved view state.
@@ -191,19 +194,19 @@ Shared with `ctx.db`. Bytes are `{ "$bytes": "<base64>" }`. See
 
 ## Folders and files (`roots`) {#roots}
 
-| Method                      | Params                                                                                                         | Result                                                                                                                   |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `hearthscale/roots/list`    | `{}`                                                                                                           | `{ mounts }`                                                                                                             |
-| `hearthscale/roots/request` | `{ purpose, shape: 'folder' \| 'file', mode: 'read' \| 'read-write' }`. Click.                                 | `{ mount }`, with `mount: null` when refused                                                                             |
-| `hearthscale/fs/list`       | `{ path }`                                                                                                     | `{ path, root, dirs, files }`, hidden ones left out                                                                      |
-| `hearthscale/fs/read`       | `{ path }`                                                                                                     | `{ path, size, binary, text?, cut? }`: the first 256 KiB as text unless binary, with `cut: true` when the file is longer |
-| `hearthscale/fs/raw`        | `{ path }`                                                                                                     | `{ data, mediaType }`, a whole file of at most 64 MiB in base64                                                          |
-| `hearthscale/fs/icon`       | `{ path, folder? }`                                                                                            | `{ icon }`, with a PNG `data:` URL for the system's file-type icon, or `icon: null`                                      |
-| `hearthscale/vcs/repo`      | `{ path }`                                                                                                     | `{ repo }`, with the repository and branch, or `repo: null`                                                              |
-| `hearthscale/vcs/refs`      | `{ root }`                                                                                                     | The branches available for comparison and the checked-out branch                                                         |
-| `hearthscale/vcs/log`       | `{ root, base }`                                                                                               | `{ commits, truncated }`: the current branch's commits that `base` does not hold, newest first, at most 200              |
-| `hearthscale/vcs/diff`      | One scope of a comparison: `working`, `staged`, `branch` with `base`, or `commit` with its full id in `commit` | The scope's patch                                                                                                        |
-| `hearthscale/vcs/file`      | One file of a scope                                                                                            | The complete file from the comparison's new side                                                                         |
+| Method                      | Params                                                                                                         | Result                                                                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `hearthscale/roots/list`    | `{}`                                                                                                           | `{ mounts }`                                                                                                                           |
+| `hearthscale/roots/request` | `{ purpose, shape: 'folder' \| 'file', mode: 'read' \| 'read-write' }`. Click.                                 | `{ mount }`, with `mount: null` when refused                                                                                           |
+| `hearthscale/fs/list`       | `{ path }`                                                                                                     | `{ path, root, dirs, files }`, hidden ones left out                                                                                    |
+| `hearthscale/fs/read`       | `{ path }`                                                                                                     | `{ path, size, binary, text?, cut? }`: the first 256 KiB as text unless binary, with `cut: true` when the file is longer               |
+| `hearthscale/fs/raw`        | `{ path }`                                                                                                     | `{ data, mediaType }`, a whole file of at most 64 MiB in base64; a larger file of the data folder streams from `hearthscale/dataBytes` |
+| `hearthscale/fs/icon`       | `{ path, folder? }`                                                                                            | `{ icon }`, with a PNG `data:` URL for the system's file-type icon, or `icon: null`                                                    |
+| `hearthscale/vcs/repo`      | `{ path }`                                                                                                     | `{ repo }`, with the repository and branch, or `repo: null`                                                                            |
+| `hearthscale/vcs/refs`      | `{ root }`                                                                                                     | The branches available for comparison and the checked-out branch                                                                       |
+| `hearthscale/vcs/log`       | `{ root, base }`                                                                                               | `{ commits, truncated }`: the current branch's commits that `base` does not hold, newest first, at most 200                            |
+| `hearthscale/vcs/diff`      | One scope of a comparison: `working`, `staged`, `branch` with `base`, or `commit` with its full id in `commit` | The scope's patch                                                                                                                      |
+| `hearthscale/vcs/file`      | One file of a scope                                                                                            | The complete file from the comparison's new side                                                                                       |
 
 Paths are absolute on the daemon's computer and must stay within the app's
 data folder (`hearthscale/data` in the host context) or granted files or

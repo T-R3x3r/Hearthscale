@@ -16,19 +16,44 @@ conversations; `models` covers direct backend requests.
 }
 ```
 
-Each key is a kind word: a lowercase letter, then lowercase letters, digits
-and dashes. Use `chat` for completions and the kind of each job you run,
-such as `embedding`, `image`, `music`, `speech`, `transcription`, or any
-kind a runtime adds. The shared index searches with the app's `embedding`
-and `rerank` models; see [Search text](/docs/developers/apps/search).
+Each key is a kind word: the word for what a model does, a lowercase
+letter, then lowercase letters, digits and dashes. Use `chat` for
+completions and the kind of each job you run, such as `embedding`, `image`,
+`music`, `speech`, `transcription`, `separation`, `upscale`, `diarization`,
+or any kind a runtime adds. The shared index searches with the app's
+`embedding` and `rerank` models; see [Search text](/docs/developers/apps/search).
 `required: true` adds a model requirement to the enable card and listing.
+
+Each model the user can run has a **model card**: its entry in
+[`ctx.models.list`](#list), named by its card id, `<provider>/<model>`. Other
+pages say **card** for a request the user answers in the window, such as the
+install card.
 
 `tasks` names the Hugging Face tasks your app needs of the kind's model,
 such as `text-to-image` or `image-to-image`. A model suits the app only
-when its card states every one of them, so the pickers offer only those,
-and a model the user picked that states fewer is refused with the reason.
-A model whose provider states no tasks never suits a need that names
-some. The tasks show on the enable card and the listing with the kind.
+when its model card states every one of them, so the pickers offer only
+those, and a model the user picked that states fewer is refused with the
+reason. A model whose provider states no tasks never suits a need that
+names some. The tasks show on the enable card and the listing with the
+kind. `task` in [`list`](#list) takes the same Hugging Face words;
+[`discover`](#discover) has words of its own, in its table below.
+
+A Hearthscale Server's model card states the tasks of the Hugging Face
+repository it was installed from, and always the task of its kind:
+
+| Kind            | Task                           |
+| --------------- | ------------------------------ |
+| `chat`          | `text-generation`              |
+| `image`         | `text-to-image`                |
+| `upscale`       | `image-to-image`               |
+| `speech`        | `text-to-speech`               |
+| `transcription` | `automatic-speech-recognition` |
+| `diarization`   | `voice-activity-detection`     |
+| `music`         | `text-to-audio`                |
+| `separation`    | `audio-to-audio`               |
+| `embedding`     | `feature-extraction`           |
+| `rerank`        | `text-ranking`                 |
+
 Declare the APIs you call:
 
 ```json title="app.json"
@@ -224,22 +249,22 @@ text to look for; leave it out for the whole list. `sort` is `trending`,
 `downloads`, `likes` or `updated`; without it, trending repositories come
 first. `task` is one of these; any other word is refused:
 
-| `task`          | What it lists                               |
-| --------------- | ------------------------------------------- |
-| `text`          | Chat models in GGUF.                        |
-| `image`         | Image models.                               |
-| `transcription` | Speech recognition models.                  |
-| `speech`        | Text-to-speech models.                      |
-| `music`         | Music models.                               |
-| `embedding`     | Embedding models in GGUF.                   |
-| `rerank`        | Reranking models in GGUF.                   |
-| `all`           | Every format a runtime of the Server reads. |
+| `task`          | What it lists                                |
+| --------------- | -------------------------------------------- |
+| `text`          | Chat models in GGUF.                         |
+| `image`         | Image models.                                |
+| `transcription` | Speech recognition models.                   |
+| `diarization`   | Speaker diarization models in GGUF.          |
+| `separation`    | Models that split music into stems, in GGUF. |
+| `speech`        | Text-to-speech models.                       |
+| `music`         | Music models.                                |
+| `embedding`     | Embedding models in GGUF.                    |
+| `rerank`        | Reranking models in GGUF.                    |
+| `all`           | Every format a runtime of the Server reads.  |
 
-Separation and diarization models have no task word of their own: search
-`all` with a name, or read a repository you know with `repository`, such as
-`audio-cpp/audio.cpp-gguf`, which holds a folder for each audio.cpp music
-and separation model. Upscale models come only from the Server's own list:
-read them with `list({ kind: 'upscale', state: 'absent' })`.
+An upscale model has no word: upscalers come only from the Server's own
+list. Read them with `list({ kind: 'upscale', state: 'absent' })`, and
+install one by its card id.
 
 `repository(server, repo)` lists one repository, `<owner>/<name>`, as the
 Server reads it: `{ repo, model, files, candidates, capabilities }`.
@@ -252,7 +277,7 @@ picture describer the Server keeps for itself are left out:
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `path`                                     | The file to name in [`install`](#install).                                                                                                              |
 | `id`                                       | The model id the install makes. The model's card id is `<server>/<id>`.                                                                                 |
-| `role`, `engine`, `format`, `quantization` | The task the model serves, the runtime that runs it, its format and its quantization.                                                                   |
+| `role`, `engine`, `format`, `quantization` | The kind word the model serves, such as `image`, which `install` takes as `kind`; the runtime that runs it, its format and its quantization.            |
 | `sizeBytes`                                | Every byte the install writes: the file, its shards and its projector.                                                                                  |
 | `verifiable`                               | Whether every file publishes a checksum. The Server writes only checked bytes, so it refuses a file without one.                                        |
 | `reason`                                   | Why the Server cannot install the file, where it cannot.                                                                                                |
@@ -405,8 +430,10 @@ await listening.end();
 ```
 
 A segment ends at a pause. `segment` carries the final text of each segment in
-order, with its start and end in seconds, and `done` follows the last segment
-after `end()`. A model that hears speech as it comes, such as Nemotron 3.5 ASR
+order, with its start and end in seconds from the first sample written to the
+stream, and `done` follows the last segment after `end()`. To place segments
+on the clock of a capture, see
+[Line up two captures](/docs/developers/apps/sensors#timing). A model that hears speech as it comes, such as Nemotron 3.5 ASR
 Streaming, also sends `partial` with the open segment's words while they are
 spoken; other models send each segment once it ends. A segment that fails
 sends `error` with its `index` and the reason. A stream that fails sends

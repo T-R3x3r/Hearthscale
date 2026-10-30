@@ -6,16 +6,16 @@ description: Choose where your app keeps its data, start the backend quickly and
 Choose storage by data ownership and sensitivity. App data is shared with
 views; credentials stay in the system keychain.
 
-| Data                                | Where                                      | Needs in `uses`                    |
-| ----------------------------------- | ------------------------------------------ | ---------------------------------- |
-| Small app-wide values               | `ctx.store`                                | `store`                            |
-| Records you query and search        | `ctx.db`                                   | `db`                               |
-| Passwords, keys and tokens          | `ctx.secrets`                              | `secrets`                          |
-| The user's accounts                 | `ctx.accounts`                             | `accounts` in the manifest         |
-| Pictures, documents and other blobs | `ctx.assets`                               | `roots` to import or export a file |
-| Files the backend keeps for itself  | The app's data folder, the `data` mount    |                                    |
-| Files the user works with           | A mount the user granted, through `ctx.fs` | `roots`                            |
-| What a view keeps for its next load | `hearthscale/ui/set-widget-state`          |                                    |
+| Data                                | Where                                      | Needs in `uses`                                      |
+| ----------------------------------- | ------------------------------------------ | ---------------------------------------------------- |
+| Small app-wide values               | `ctx.store`                                | `store`                                              |
+| Records you query and search        | `ctx.db`                                   | `db`                                                 |
+| Passwords, keys and tokens          | `ctx.secrets`                              | `secrets`                                            |
+| The user's accounts                 | `ctx.accounts`                             | `accounts` in the manifest                           |
+| Pictures, documents and other blobs | `ctx.assets`                               | `roots` to import from or export to a granted folder |
+| Files the backend keeps for itself  | The app's data folder, the `data` mount    |                                                      |
+| Files the user works with           | A mount the user granted, through `ctx.fs` | `roots`                                              |
+| What a view keeps for its next load | `hearthscale/ui/set-widget-state`          |                                                      |
 
 ## Store app-wide values {#store-app-state}
 
@@ -111,12 +111,22 @@ a tool requires `mutating`.
 Returned assets belong to the calling conversation and appear in its transcript.
 Save user-facing files in a folder the user granted.
 
+Assets are kept on the disk, so they survive a restart. Each one has owners:
+`put` and `import` give it to your app, and a tool result that returns it
+gives it to that conversation as well. An asset your app holds stays until
+`ctx.assets.release(id)`, also after your app is removed, until the user
+deletes its **Left behind** data. An asset a conversation holds goes when
+the conversation is deleted. The bytes go once no owner holds them. Media
+your app keeps for a long time, such as songs the user made, can live as
+files in its [data folder](#data) instead.
+
 Assets can use the free space of the disk down to 500 MiB. Your app, and each
-of its conversations, holds at most a quarter of the room assets have: the
-bytes they already hold and the free space above those 500 MiB. A `put`, an
-`import` or a view's upload past either limit fails with an error that says
-so, before a byte is kept. An upload that sends nothing for a minute fails
-too. The app's settings page shows
+of its conversations, holds at most a quarter of the space assets have: the
+bytes all assets hold now, plus the free space above those 500 MiB. With
+10 GiB of assets and 40.5 GiB free, the assets have 50 GiB, and your app
+holds at most 12.5 GiB. A `put`, an `import` or a view's upload past either
+limit fails with an error that says so, before a byte is kept. An upload
+that sends nothing for a minute fails too. The app's settings page shows
 the space it uses: its data folder, with its database, and the assets it
 holds itself.
 
@@ -127,6 +137,12 @@ Use `ctx.fs` with `{ root: 'data', path }`; it needs no `uses` entry, and its
 writes there need no mutating tool. Programs require `exec` and a mutating
 tool when called from one. Bundled servers see this folder as `/home`.
 Views reach the same folder; see [Files of the app](/docs/developers/views/context#app-files).
+
+Keep large media your app owns, such as a song library or recordings, as
+files here: a job's `save` writes them there, and a view plays them from
+the folder's streamed address, by range. A file stays until your app
+removes it, also after the app is removed, until the user deletes its
+**Left behind** data.
 
 Do not edit its `store.json` or `db.sqlite`; use `ctx.store` and `ctx.db`.
 Invalid JSON breaks store calls.
@@ -154,7 +170,7 @@ Put work requiring user input in tools.
 ```javascript
 let ctx;
 
-module.exports = {
+export default {
   async activate(context) {
     ctx = context;
     const index = await ctx.store.get('index');

@@ -119,6 +119,47 @@ five seconds:
 Other requests, including `ui/message` with `send: false`, need no click.
 Browser activation cannot be faked by view code.
 
+Work that takes longer than five seconds, such as a long song to save,
+takes two clicks: the first starts the work, and a **Save** button that
+shows once it is done saves it. Get the bytes ready before you show the
+button, so the second click sends them at once:
+
+```javascript
+import { McpUiMessageResultSchema } from '@modelcontextprotocol/ext-apps';
+
+const call = (method, params = {}) => app.request({ method, params }, McpUiMessageResultSchema);
+const make = document.querySelector('.make');
+const save = document.querySelector('.save');
+let making = null;
+let song = null;
+
+make.onclick = async () => {
+  save.hidden = true;
+  const input = { prompt: 'Calm piano', seconds: 240 };
+  making = (await call('hearthscale/jobs/submit', { kind: 'music', input })).job.id;
+};
+app.fallbackNotificationHandler = async ({ method, params }) => {
+  const { job } = params;
+  if (method !== 'hearthscale/jobs/progress' || job.id !== making || job.status !== 'completed')
+    return;
+  const bytes = app.getHostContext()['hearthscale/assetBytes'].url;
+  song = await (await fetch(bytes + job.outputs[0].asset)).blob();
+  save.hidden = false;
+};
+save.onclick = () =>
+  call('ui/download-file', {
+    contents: [
+      {
+        type: 'resource',
+        resource: { uri: 'file:///song.wav', mimeType: 'audio/wav', blob: song },
+      },
+    ],
+  });
+```
+
+`app` is connected as in [Connect to Hearthscale](#connect). The view needs
+`jobs` in `uses`.
+
 So a view cannot refresh data from the network on its own. Let the backend
 fetch it, on a [trigger](/docs/developers/apps/triggers) or in a service
 backend, and keep it; the view reads what the backend kept with a read-only

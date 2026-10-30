@@ -17,8 +17,9 @@ An undeclared namespace is absent from `ctx`; view calls to it fail. The
 beside each method, and the [View bridge](/docs/developers/reference/bridge)
 lists view requirements.
 
-`ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask` and `ctx.surfaces` need no entry, except
-`ctx.assets.import`, which needs `roots`. `ctx.net` follows `environment.network`
+`ctx.assets`, `ctx.apps`, `ctx.settings`, `ctx.ask` and `ctx.surfaces` need no entry.
+`ctx.assets.import` reads the `data` mount with no entry, and a folder the
+user granted with `roots`. `ctx.net` follows `environment.network`
 and `environment.listen`.
 Slots, tab names, modals, widget state and web-page controls need no `uses` entry.
 

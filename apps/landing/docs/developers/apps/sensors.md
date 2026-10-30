@@ -36,7 +36,7 @@ programs closes, and every request is refused until they switch it off.
 ```javascript
 const microphones = await ctx.capture.devices('microphone');
 // [{ id: 'f3a1…', name: 'Headset Microphone (USB Audio)' }, …]
-const capture = await ctx.capture.start('microphone', { device: microphones[0].id });
+const { capture } = await ctx.capture.start('microphone', { device: microphones[0].id });
 ```
 
 `ctx.capture.devices(source)` lists the devices of a source your manifest
@@ -54,7 +54,7 @@ and neither is a window whose program the system does not name: on macOS,
 ## Capture sound {#sound}
 
 ```javascript
-const capture = await ctx.capture.start('microphone');
+const { capture } = await ctx.capture.start('microphone');
 ctx.capture.on('chunk', (part) => {
   if (part.kind === 'audio' && part.voice) transcriber.push(part.pcm);
 });
@@ -63,11 +63,13 @@ ctx.capture.on('ended', ({ capture, reason }) => ctx.log('warn', reason));
 await ctx.capture.stop(capture);
 ```
 
-Sound comes as 16 kHz mono 16-bit little-endian PCM, in parts of about half a
-second, from the system's default input or the `device` you name, with no
+Sound comes as 16 kHz mono 16-bit little-endian PCM from every source, in
+parts of half a second one after another with no gap, silence included,
+from the system's default input or the `device` you name, with no
 noise suppression or gain control, and no echo cancellation unless you ask
-for it. Each part carries its `seq`, its loudness `level` in dBFS and `voice`,
-which is true when a stretch of 20 ms in it is louder than -45 dBFS. A capture
+for it. Each part carries its `seq`, its time `at`, its loudness `level` in
+dBFS and `voice`, which is true when a stretch of 20 ms in it is louder than
+-45 dBFS. A capture
 keeps the backend running, also while the user works in other windows, until
 the app stops it, the user stops all sensors, or the window that captures
 closes. A capture that ends without the app stopping it, also when its device
@@ -77,6 +79,42 @@ A backend can run several captures at once, such as the microphone and the
 sound of a call, each with its own id. Each part names its `capture`, so
 keep the two apart, such as one [transcription
 stream](/docs/developers/apps/models#listen) for each.
+
+### Line up two captures {#timing}
+
+`start` answers `{ capture, startedAt }`. `startedAt` is when the first
+sample or picture was taken, in milliseconds since the Unix epoch on the
+computer that captures, and every capture on that computer shares the
+clock. Each part's `at` is its time from the capture's start, in
+milliseconds: for sound, `seq` times 500. A part's moment is
+`startedAt + at`, so the parts of two captures line up:
+
+```javascript
+const notes = [];
+const streams = {};
+async function follow(source, options, who) {
+  const stream = await ctx.models.listen({ language: 'en' });
+  const { capture, startedAt } = await ctx.capture.start(source, options);
+  streams[capture] = stream;
+  stream.on('segment', ({ text, start }) =>
+    notes.push({ who, text, at: startedAt + start * 1000 }),
+  );
+}
+ctx.capture.on('chunk', (part) => {
+  if (part.kind === 'audio') void streams[part.capture]?.write(part.pcm);
+});
+await follow('microphone', { echo: true }, 'me');
+await follow('system-sound', {}, 'call');
+// once both end: notes.sort((a, b) => a.at - b.at)
+```
+
+Open each stream before its capture, so the stream gets every part from
+the first. Such a stream counts its segments' `start` and `end`, in
+seconds, from the capture's first sample, so a segment's moment is the
+capture's `startedAt` plus `start` in milliseconds.
+For a diarization job on the whole meeting, mix the two in one recording:
+keep both with `keep: true`, and add their samples into one 16 kHz mono
+WAV, the later one shifted by the difference of the two `startedAt`.
 
 `echo: true` on the microphone turns on Chromium's echo cancellation for
 all sound the computer plays (`echoCancellation: "all"`), so that the other
@@ -108,7 +146,7 @@ browser gives, such as for music. Declare `microphone` in the manifest's
 ### Keep the whole recording {#keep}
 
 ```javascript
-const capture = await ctx.capture.start('system-sound', { keep: true });
+const { capture } = await ctx.capture.start('system-sound', { keep: true });
 // later
 const asset = await ctx.capture.stop(capture);
 const { bytes } = await ctx.assets.get(asset); // a WAV file
@@ -125,7 +163,7 @@ is dropped. `keep` takes sound alone.
 ## Capture pictures {#screen}
 
 ```javascript
-const capture = await ctx.capture.start('screen', {
+const { capture } = await ctx.capture.start('screen', {
   interval: 2000,
   region: { x: 0, y: 0, width: 800, height: 600 },
 });

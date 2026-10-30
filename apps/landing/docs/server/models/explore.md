@@ -5,7 +5,7 @@ description: Search Hugging Face in Explore and download a file that fits your c
 
 **Explore** lists trending models from Hugging Face. Search by name, or paste a repository as `owner/name` or as its Hugging Face link to open it.
 
-The first menu filters the results by task: **All models**, **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speech synthesis**, **Music generation**, **Speech packs** or **Draft weights**. The second menu sorts them: **Trending**, **Most downloaded**, **Most liked** or **Recently updated**. Icons on a result show what the model can do, such as see pictures, use tools or reason.
+The first menu filters the results by task: **All models**, **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speaker diarization**, **Source separation**, **Speech synthesis**, **Music generation**, **Speech packs** or **Draft weights**. The second menu sorts them: **Trending**, **Most downloaded**, **Most liked** or **Recently updated**. Icons on a result show what the model can do, such as see pictures, use tools or reason.
 
 :::figure{caption="Explore with a model open: its downloads, likes, download options and details."}
 ![Explore with Qwen3 0.6B selected, showing Download options with one GGUF file and Full GPU offload possible.](/docs/images/server-explore.jpg)

@@ -6,6 +6,15 @@ description: Learn how apps are packaged, enabled and run in Hearthscale.
 An app is a folder with `app.json`. Hearthscale reads its manifest and asks
 the user to approve access before running code.
 
+## Words in these pages {#words}
+
+| Word      | What it means                                                                                                                                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| window    | The Hearthscale desktop window on the computer the user works at. It shows your views and the cards, and it can run on another computer than the platform.                                                   |
+| card      | A request the user answers in the window, such as the enable card or an install card. A model's entry in `ctx.models.list` is its [model card](/docs/developers/apps/models#declare-the-kinds-the-app-runs). |
+| kind word | The word for what a model does, such as `chat`, `image` or `separation`.                                                                                                                                     |
+| room      | Copies of your app on several computers that send each other messages. See [Rooms](/docs/developers/apps/peers).                                                                                             |
+
 ## Files in an app folder {#the-folder}
 
 | File                   | Contents                                                                                                       |

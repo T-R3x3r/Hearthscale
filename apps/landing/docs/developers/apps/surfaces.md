@@ -56,7 +56,7 @@ See [Views](/docs/developers/views) and [Web pages](/docs/developers/views/web).
 ## Add actions to the rail button's menu {#quick-actions}
 
 ```json
-"quickActions": [{ "title": "Part reference", "tool": "cad.reference", "args": { "view": "table" } }]
+"quickActions": [{ "title": "Part reference", "tool": "part_reference", "args": { "view": "table" } }]
 ```
 
 A rail surface's quick actions call tools with `args`, defaulting to `{}`.

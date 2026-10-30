@@ -211,7 +211,7 @@ The diagram and chart libraries add several megabytes to your view's bundle.
 <Slider label="Strength" value={strength} onChange={setStrength} step={0.05} shown={`${Math.round(strength * 100)}%`} />
 ```
 
-`Lightbox` shows pictures over the window, one at a time. A click or the wheel zooms, a drag pans, the arrow keys step through `items`, and Escape closes it. `onSave` and `onOpen` add their buttons. `PictureCompare` lays two pictures of the same size over each other, split by a line the user drags or moves with the arrow keys. A `src` is any address the view loads, such as a `blob:` address of an asset's bytes. `Slider` sets a number from `min` to `max`, 0 to 1 unless you name them, and shows `shown` after its track.
+`Lightbox` shows pictures over the window, one at a time. A click or the wheel zooms, a drag pans, the arrow keys step through `items`, and Escape closes it. `onSave` and `onOpen` add their buttons. `PictureCompare` lays two pictures of the same shape over each other, each at the width of its box, so a picture and its upscale line up. A line the user drags or moves with the arrow keys splits them. A `src` is any address the view loads, such as a `blob:` address of an asset's bytes. `Slider` sets a number from `min` to `max`, 0 to 1 unless you name them, and shows `shown` after its track.
 
 ## Preview a view outside Hearthscale {#previews-outside-hearthscale}
 

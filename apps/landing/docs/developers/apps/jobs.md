@@ -76,15 +76,33 @@ takes; an asset of another type is refused. Its `description` states the
 limits the model sets, such as the longest source a music model changes
 or how many speakers a diarization model tells apart.
 
+### Files a job reads {#files}
+
+| Field                                              | Takes                                          |
+| -------------------------------------------------- | ---------------------------------------------- |
+| `image`, `mask` and `references` of an `image` job | PNG or JPEG, at most 8192 pixels on each side. |
+| `image` of an `upscale` job                        | PNG or JPEG, at most 8192 pixels on each side. |
+| `audio` of a `transcription` or `diarization` job  | Mono 16-bit PCM WAV, at 8 to 384 kHz.          |
+| `audio` of a `separation` job                      | PCM WAV at 44.1 kHz, mono or stereo.           |
+| `audio` of a `music` job                           | WAV, no longer than its `description` states.  |
+
 A recording can be any length: a whole song to separate, or a whole
-meeting to transcribe and diarize. A recording to transcribe or to diarize
-is a mono, 16-bit PCM WAV; a recording to separate is a 44.1 kHz PCM WAV.
-Before the job starts, Hearthscale streams each asset to the Server,
-on this computer or another one, so the job waits while a large file
-travels. The Server refuses a file its disk has no room for, and a job
-that needs more memory than the Server's computer has fails with the
-reason. How each engine hears a long recording is in
-[Long recordings](/docs/server/api/media#long).
+meeting to transcribe and diarize. Before the job starts, Hearthscale
+streams each asset to the Server, on this computer or another one, so the
+job waits while a large file travels. The Server refuses a file its disk
+has no space for, and a job that needs more memory than the Server's
+computer has fails with the reason. How each engine hears a long recording
+is in [Long recordings](/docs/server/api/media#long).
+
+To run a job on the user's own file, take it in the view from an
+`<input type="file">` or a `drop` event, and pass the `File`, a `Blob`, to
+`hearthscale/ui/upload-file`; the answer's asset goes in the job's input.
+A file in another format is yours to convert first. Decode a sound, such as
+an MP3, with the Web Audio API's `decodeAudioData` in an
+`OfflineAudioContext` of the rate the job takes, and write its samples as a
+WAV. Draw a picture of another format on a canvas and take it as PNG with
+`canvas.toBlob`. See
+[Save, pick and upload files](/docs/developers/views/context#files-the-view-hands-over-and-files-it-asks-for).
 
 ### Draw a picture again, or a part of it {#pictures}
 
@@ -98,11 +116,21 @@ const job = await ctx.jobs.submit({
 
 Each picture comes back with its seed in `data.seeds`. Send that `seed`
 with the same input to draw the same picture again; without a seed, the
-Server draws one. `count` draws that many pictures, each with the next
-seed. `image` starts from a picture, and `strength`, from 0 to 1, sets how
-far the job moves from it. `mask` needs `image`: a picture whose white
-part is drawn anew. An `upscale` job takes one `image` and returns it
-larger.
+Server draws one. A seed is from 0 to 4294967295, and `count` draws that
+many pictures, each with the next seed, so `seed` plus `count` less one
+stays within that bound. `width` and `height` are multiples of 64 from 64
+to 8192; without them, the job draws at the model's saved size, 512 by 512
+unless the user set another. `image` starts from a picture, and
+`strength`, from 0 to 1, sets how far the job moves from it. `mask` needs
+`image`: a picture whose white part is drawn anew. Make `mask` the size of
+`image`, and give the job that size in `width` and `height`: scale or crop
+both pictures to multiples of 64 first.
+
+An `upscale` job takes one `image` and returns it as many times larger as
+the model makes it, four times on each side for Real-ESRGAN x4plus. The
+kit's [`PictureCompare`](/docs/developers/views/kit#pictures) draws both of
+its pictures at the width of its box, so pass the picture and its upscale
+as they are to compare them.
 
 ### Make a picture from pictures {#references}
 
@@ -145,7 +173,8 @@ before you offer an action:
 
 - `prompt` describes the music. Where its `description` says so, the model
   reads it as comma-separated tags, such as `lo-fi, piano, 80 bpm`.
-- `seconds` is from 1 to 300, where the model takes a length.
+- `seconds` is the longest the music may run, from 1 to 300, where the
+  model takes a length. The clip can come out shorter.
 - `lyrics`, `seed`, `steps` and `guidance` are there where the model takes
   them.
 - `audio` is there where the model changes or continues a recording. Its
@@ -153,12 +182,33 @@ before you offer an action:
   one is refused with that limit.
 - Every other field is the model's own option, by its name in camel case,
   with the `enum`, bounds, `default` and `description` the model states.
-  ACE-Step 1.5, for example, has `route`, its mode, such as `text2music`,
-  `repaint`, `cover` or `lego`, with `repaintingStart` and `repaintingEnd`
-  for the stretch it redoes, and `bpm` and `keyscale`.
 
-Offer only the actions the schema of the chosen model has: a field it
-does not list is refused.
+A model that works in several modes names them in one of those fields.
+Read them from the model card before you show an action:
+
+```javascript
+const { cards } = await ctx.models.list({ kind: 'music' });
+const input = cards[0].jobs.music.input;
+const modes = input.properties.route?.enum ?? [];
+const sings = 'lyrics' in input.properties;
+```
+
+ACE-Step 1.5 names its modes in `route`. `text2music`, its default, makes a
+song from `prompt` and `lyrics`. `cover` makes the source `audio` again in
+the style of the prompt, as closely as `audioCoverStrength` says. `repaint`
+makes the stretch from `repaintingStart` to `repaintingEnd`, in seconds,
+again and keeps the rest. `lego` adds the track `trackName`, such as
+`drums`, to the source, `extract` takes that track out of it, and
+`complete` adds the tracks `completeTrackClasses` names. Stable Audio 3
+models name theirs in `audioInputKind`: `init_audio` starts from the
+source, and `inpaint_audio` redraws the stretches `inpaintMaskStartSec`
+and `inpaintMaskEndSec` name. A mode such as "continue" or "extend" is
+there only where a model's schema names it. Offer only the actions the
+schema of the chosen model has: a field it does not list is refused.
+
+A music job writes a WAV at the model's own sample rate, which differs
+from model to model: read it from the file's header before you mix the
+clip with other sound. A separation writes its stems at 44.1 kHz.
 
 ### Who said what, and stems {#recordings}
 
@@ -183,7 +233,12 @@ const stop = ctx.jobs.on('progress', (job) => {
 
 Subscribe to progress, then read `get(id)` to catch jobs that already finished.
 `cancel(id)` stops queued or running jobs. A job whose outputs are being
-kept when the cancel arrives completes with them.
+kept when the cancel arrives completes with them. `on('progress')` hears
+every job of your app, also the ones its views submit.
+
+A `music`, `separation` or `diarization` job reports no progress before it
+ends: its `fraction` stays at 0 until it completes, so show that it runs,
+not how far it is.
 
 A job's record has these fields:
 
@@ -236,6 +291,8 @@ holds the assets until released. Jobs outside tool calls belong to the app.
 
 With `save`, each output is written into the folder under its name, and
 replaces a file of that name; the folder is made if it does not exist.
+Outputs of one kind have the same names, such as `music.wav`, so give
+each job a folder of its own, such as `tracks/<song id>`.
 `path` names a folder: a file there, or a mount of one file, is refused.
 The output then carries `path`, its path inside the mount, instead of
 `asset`:
@@ -260,8 +317,11 @@ A job that fails keeps none of its outputs.
 
 Declare `jobs` for `hearthscale/jobs/submit`, `get` and `cancel`. A view
 names `kind`, `input` and `model`; its outputs are assets of the app.
-Changes arrive as `hearthscale/jobs/progress`. View-submitted jobs belong to
-the app.
+`save` is the backend's alone: to keep a view's outputs in a folder, pass
+their assets to a tool that calls `ctx.fs.export`. View-submitted jobs
+belong to the app. A view hears `hearthscale/jobs/progress` for every job
+of its app, the ones its backend submits included, and `get` and `cancel`
+reach each of them.
 
 A view shows a picture or plays a song or a recording straight from its
 asset's address, streamed and by range, instead of reading it whole in

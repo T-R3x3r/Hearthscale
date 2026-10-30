@@ -22,7 +22,7 @@ as **Starts when you press CommandOrControl+Shift+Space in any program**.
 ```
 
 ```javascript
-module.exports = {
+export default {
   activate(ctx) {
     ctx.triggers.on('dictate', ({ phase }) =>
       phase === 'pressed' ? startDictation() : stopDictation(),
@@ -91,12 +91,16 @@ A hotkey with `"hold": true` fires `pressed` when the keys go down and
 
 The user can change a hotkey's keys at any time, so read them before you
 show them. A backend with a hotkey trigger has `ctx.triggers.hotkeys`.
-Views cannot read triggers, so give the view an app-only tool:
+Views cannot read triggers, so give the view an app-only tool, and tell it
+of a change with an event:
 
 ```json title="app.json"
+"uses": ["events"],
+"triggers": [{ "name": "new-note", "kind": "hotkey", "keys": "CommandOrControl+Shift+N" }],
 "tools": [
   {
     "name": "hotkey_keys",
+    "title": "Hotkey keys",
     "description": "The keys of the app's hotkeys now.",
     "input": { "type": "object", "properties": {} },
     "mutating": false,
@@ -107,19 +111,41 @@ Views cannot read triggers, so give the view an app-only tool:
 ```
 
 ```javascript title="backend.js"
-tools: {
-  async hotkey_keys() {
-    return { hotkeys: await ctx.triggers.hotkeys.list() };
+let ctx;
+
+export default {
+  activate(context) {
+    ctx = context;
+    ctx.triggers.hotkeys.on('change', (hotkeys) => {
+      void ctx.events.emit({ name: 'hotkeys', data: hotkeys, durable: false });
+    });
   },
-},
+  tools: {
+    async hotkey_keys() {
+      return { hotkeys: await ctx.triggers.hotkeys.list() };
+    },
+  },
+};
 ```
 
+The view's `app` is connected as in [Build a view](/docs/developers/views#connect):
+
 ```javascript title="views/notes.js"
+const hint = document.querySelector('.hint');
+const isMac = navigator.userAgent.includes('Mac');
+
+function show(hotkeys) {
+  const hotkey = hotkeys.find((h) => h.name === 'new-note');
+  hint.textContent = hotkey?.keys
+    ? `Press ${hotkey.keys.replace('CommandOrControl', isMac ? 'Cmd' : 'Ctrl')} for a new note`
+    : 'Set the keys for a new note in Settings → Apps, on this app’s page';
+}
+
 const { structuredContent } = await app.callServerTool({ name: 'hotkey_keys', arguments: {} });
-const { keys } = structuredContent.hotkeys.find((h) => h.name === 'new-note');
-hint.textContent = keys
-  ? `Press ${keys.replace('CommandOrControl', isMac ? 'Cmd' : 'Ctrl')}`
-  : 'Set keys for this hotkey in the app settings';
+show(structuredContent.hotkeys);
+app.fallbackNotificationHandler = async ({ method, params }) => {
+  if (method === 'hearthscale/events/event' && params.name === 'hotkeys') show(params.data);
+};
 ```
 
 `list()` answers each hotkey trigger as `{ name, keys?, takenBy? }`.
@@ -127,7 +153,10 @@ hint.textContent = keys
 manifest names. `keys` is absent when no keys are set, or when another
 app's hotkey holds them; then `takenBy` names that app.
 `ctx.triggers.hotkeys.on('change', fn)` calls `fn` with the whole list
-each time the keys of any of your app's hotkeys move.
+each time the keys of any of your app's hotkeys move, while the backend
+runs. A stopped backend hears no change, so the view reads the keys again
+each time it opens. The user records keys on the app's page in
+**Settings → Apps**, under the app's triggers.
 
 ### Programs, devices and the computer {#events}
 
