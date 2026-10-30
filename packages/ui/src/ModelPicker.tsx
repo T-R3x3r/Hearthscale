@@ -198,6 +198,7 @@ function Picker({
         <div className="hs-picker-search">
           <TextInput
             placeholder="Search models"
+            spellCheck={false}
             value={query}
             autoFocus
             onChange={(e) => setQuery(e.target.value)}

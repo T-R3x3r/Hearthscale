@@ -80,7 +80,7 @@ export function RichTextEditor({
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false } }),
+      StarterKit.configure({ link: { openOnClick: false, autolink: false } }),
       TaskList,
       TaskItem.configure({ nested: true }),
       ModelText,

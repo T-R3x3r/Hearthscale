@@ -191,7 +191,7 @@ The diagram and chart libraries add several megabytes to your view's bundle.
 />
 ```
 
-`content` is read when the page opens. To change the page later, use the Tiptap editor you get through `ref`. Words a model wrote show in the muted ink: give them the `model` mark, or write them as `<span data-model>…</span>` in the Markdown. Text the user types never takes the mark. Pass your own Tiptap extensions in `extensions`.
+`content` is read when the page opens. To change the page later, use the Tiptap editor you get through `ref`. Words a model wrote show in the muted ink: give them the `model` mark, or write them as `<span data-model>…</span>` in the Markdown. Text the user types never takes the mark, and words typed at the end of a link stay outside it. Pass your own Tiptap extensions in `extensions`.
 
 ## Show a toast or a popover {#toasts-and-popovers}
 

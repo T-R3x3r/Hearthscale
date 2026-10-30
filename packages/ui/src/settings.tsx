@@ -183,6 +183,7 @@ export function SettingsSearch({
         className="hs-in hs-urlin"
         aria-label={placeholder}
         placeholder={placeholder}
+        spellCheck={false}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
